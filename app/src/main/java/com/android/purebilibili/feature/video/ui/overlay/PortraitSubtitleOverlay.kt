@@ -78,6 +78,8 @@ import com.android.purebilibili.feature.video.subtitle.SubtitleAutoPreference
 import com.android.purebilibili.feature.video.ui.section.resolveSubtitleLanguageLabel
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 
 /**
@@ -166,14 +168,14 @@ fun PortraitSubtitleHost(
     }?.let(::resolveSubtitleTrackDisplayLabel)
         ?: resolveSubtitleLanguageLabel(
             languageCode = success.subtitlePrimaryLanguage,
-            fallbackLabel = "中文"
+            fallbackLabel = stringResource(R.string.w9v_subtitle_lang_zh)
         )
     val secondaryLabel = success.subtitleTracks.firstOrNull {
         it.trackKey == success.subtitleSecondaryTrackKey
     }?.let(::resolveSubtitleTrackDisplayLabel)
         ?: resolveSubtitleLanguageLabel(
             languageCode = success.subtitleSecondaryLanguage,
-            fallbackLabel = "英文"
+            fallbackLabel = stringResource(R.string.w9v_subtitle_lang_en)
         )
     val trackOptions = buildSubtitleTrackOptions(
         tracks = success.subtitleTracks,

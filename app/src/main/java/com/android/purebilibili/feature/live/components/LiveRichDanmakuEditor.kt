@@ -39,6 +39,8 @@ import com.android.purebilibili.feature.live.liveDraftEmoteResources
 import com.android.purebilibili.feature.live.liveDraftPreviewSegments
 import com.android.purebilibili.feature.live.projectLiveRichDraftEdit
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /** 原始草稿由页面持有；原生可编辑跨度仅负责回复前缀与表情的行内呈现。 */
 @Composable
@@ -120,7 +122,7 @@ private class LiveRichEditText(context: Context) : ClipboardSafeEditText(context
         imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         maxLines = 3
         minHeight = (48 * resources.displayMetrics.density).roundToInt()
-        hint = "输入弹幕内容"
+        hint = context.getString(R.string.w12_live_input_dm_hint)
         setOnEditorActionListener { _, action, _ ->
             if (action == EditorInfo.IME_ACTION_SEND) {
                 publish()

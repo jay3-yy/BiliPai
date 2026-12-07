@@ -2,6 +2,8 @@
 
 package com.android.bilipai.tv.ui
 
+import androidx.compose.ui.res.stringResource
+import com.android.bilipai.tv.R
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
@@ -35,10 +37,16 @@ import com.android.purebilibili.core.theme.DarkSurfaceElevated
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 
 private val railMenu = listOf(
-    TvScreen.Home to "推荐", TvScreen.Popular to "热门", TvScreen.Region to "分区", TvScreen.Following to "关注",
-    TvScreen.Search to "搜索", TvScreen.History to "历史",
-    TvScreen.Folders to "收藏", TvScreen.WatchLater to "稍后再看", TvScreen.Settings to "设置",
-    TvScreen.Login to "账号",
+    TvScreen.Home to R.string.tv_nav_home,
+    TvScreen.Popular to R.string.tv_screen_popular,
+    TvScreen.Region to R.string.tv_nav_region,
+    TvScreen.Following to R.string.tv_nav_following,
+    TvScreen.Search to R.string.tv_screen_search,
+    TvScreen.History to R.string.tv_nav_history,
+    TvScreen.Folders to R.string.tv_action_favorite,
+    TvScreen.WatchLater to R.string.tv_screen_watch_later,
+    TvScreen.Settings to R.string.tv_settings_title,
+    TvScreen.Login to R.string.tv_login_title,
 )
 
 private val railWidth = 200.dp
@@ -80,7 +88,8 @@ internal fun TvSideRail(
     ) {
         Text("BiliPai TV", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(6.dp))
-        railMenu.forEach { (screen, title) ->
+        railMenu.forEach { (screen, titleRes) ->
+            val title = stringResource(titleRes)
             val selected = selectedScreen == screen ||
                 screen == TvScreen.Folders && selectedScreen == TvScreen.Favorites
             TvNavigationItem(
@@ -91,6 +100,6 @@ internal fun TvSideRail(
                     .focusProperties { right = contentFocus },
             ) { Text(if (selected) "• $title" else title) }
         }
-        Text(account ?: "游客", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+        Text(account ?: stringResource(R.string.tv_nav_guest), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
     }
 }

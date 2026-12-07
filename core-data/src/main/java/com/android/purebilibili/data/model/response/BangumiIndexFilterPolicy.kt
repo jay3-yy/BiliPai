@@ -1,4 +1,6 @@
 package com.android.purebilibili.data.model.response
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 enum class BangumiIndexFilterGroupKey {
     ORDER,
@@ -78,8 +80,8 @@ fun resolveBangumiSearchTypeForSeasonType(seasonType: Int): SearchType {
 
 fun resolveBangumiSearchPlaceholder(seasonType: Int): String {
     return when (resolveBangumiSearchTypeForSeasonType(seasonType)) {
-        SearchType.MEDIA_FT -> "输入关键词搜索影视"
-        else -> "输入关键词搜索番剧"
+        SearchType.MEDIA_FT -> coreDataLocalizedString(R.string.cd_bgm_srch_ft, "输入关键词搜索影视")
+        else -> coreDataLocalizedString(R.string.cd_bgm_srch_anime, "输入关键词搜索番剧")
     }
 }
 
@@ -90,43 +92,43 @@ fun resolveBangumiIndexFilterGroups(
     val groups = mutableListOf<BangumiIndexFilterGroup>()
     groups += BangumiIndexFilterGroup(
         key = BangumiIndexFilterGroupKey.ORDER,
-        title = "综合排序",
+        title = coreDataLocalizedString(R.string.cd_bgm_sort_comp, "综合排序"),
         options = listOf(
-            BangumiIndexFilterOption(label = "综合排序", order = 3, sortDirection = 0),
-            BangumiIndexFilterOption(label = "最多播放", order = 2, sortDirection = 0),
-            BangumiIndexFilterOption(label = "最近更新", order = 0, sortDirection = 0),
-            BangumiIndexFilterOption(label = "最高评分", order = 4, sortDirection = 0)
+            BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_sort_comp, "综合排序"), order = 3, sortDirection = 0),
+            BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_sort_views, "最多播放"), order = 2, sortDirection = 0),
+            BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_sort_upd, "最近更新"), order = 0, sortDirection = 0),
+            BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_sort_score, "最高评分"), order = 4, sortDirection = 0)
         )
     )
 
     groups += BangumiIndexFilterGroup(
         key = BangumiIndexFilterGroupKey.STYLE,
-        title = "全部风格",
+        title = coreDataLocalizedString(R.string.cd_bgm_all_styles, "全部风格"),
         options = resolveBangumiStyleOptions(seasonType)
     )
 
     groups += BangumiIndexFilterGroup(
         key = BangumiIndexFilterGroupKey.SEASON_VERSION,
-        title = "全部类型",
+        title = coreDataLocalizedString(R.string.cd_bgm_all_types, "全部类型"),
         options = SEASON_VERSION_OPTIONS
     )
 
     groups += BangumiIndexFilterGroup(
         key = BangumiIndexFilterGroupKey.SPOKEN_LANGUAGE,
-        title = "全部配音",
+        title = coreDataLocalizedString(R.string.cd_bgm_all_audio, "全部配音"),
         options = SPOKEN_LANGUAGE_OPTIONS
     )
 
     groups += BangumiIndexFilterGroup(
         key = BangumiIndexFilterGroupKey.COPYRIGHT,
-        title = "全部版权",
+        title = coreDataLocalizedString(R.string.cd_bgm_all_rights, "全部版权"),
         options = COPYRIGHT_OPTIONS
     )
 
     if (seasonType == BangumiType.ANIME.value || seasonType == BangumiType.GUOCHUANG.value) {
         groups += BangumiIndexFilterGroup(
             key = BangumiIndexFilterGroupKey.SEASON_MONTH,
-            title = "全部季度",
+            title = coreDataLocalizedString(R.string.cd_bgm_all_seasons, "全部季度"),
             options = SEASON_MONTH_OPTIONS
         )
     }
@@ -134,14 +136,14 @@ fun resolveBangumiIndexFilterGroups(
     if (seasonType == BangumiType.DOCUMENTARY.value) {
         groups += BangumiIndexFilterGroup(
             key = BangumiIndexFilterGroupKey.PRODUCER,
-            title = "全部出品",
+            title = coreDataLocalizedString(R.string.cd_bgm_all_producers, "全部出品"),
             options = DOCUMENTARY_PRODUCER_OPTIONS
         )
     }
 
     groups += BangumiIndexFilterGroup(
         key = BangumiIndexFilterGroupKey.YEAR,
-        title = "全部年份",
+        title = coreDataLocalizedString(R.string.cd_bgm_all_years, "全部年份"),
         options = resolveBangumiYearOptions(currentYear)
     )
 
@@ -152,7 +154,7 @@ fun resolveBangumiIndexFilterGroups(
     ) {
         groups += BangumiIndexFilterGroup(
             key = BangumiIndexFilterGroupKey.SEASON_STATUS,
-            title = "付费类型",
+            title = coreDataLocalizedString(R.string.cd_bgm_pay_type, "付费类型"),
             options = SEASON_STATUS_OPTIONS
         )
     }
@@ -221,7 +223,7 @@ fun resolveBangumiIndexFilterKey(
 private fun resolveBangumiStyleOptions(seasonType: Int): List<BangumiIndexFilterOption> {
     return when (seasonType) {
         BangumiType.DOCUMENTARY.value -> DOCUMENTARY_STYLE_OPTIONS
-        else -> listOf(BangumiIndexFilterOption(label = "全部风格", styleId = -1))
+        else -> listOf(BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_all_styles, "全部风格"), styleId = -1))
     }
 }
 
@@ -233,83 +235,90 @@ private fun resolveBangumiYearOptions(currentYear: Int): List<BangumiIndexFilter
             year = "[$year,${year + 1})"
         )
     }
-    return listOf(BangumiIndexFilterOption(label = "全部年份", year = "-1")) +
+    return listOf(BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_all_years, "全部年份"), year = "-1")) +
         recentYears +
         listOf(
             BangumiIndexFilterOption(label = "2015-2010", year = "[2010,2016)"),
             BangumiIndexFilterOption(label = "2009-2005", year = "[2005,2010)"),
             BangumiIndexFilterOption(label = "2004-2000", year = "[2000,2005)"),
-            BangumiIndexFilterOption(label = "90年代", year = "[1990,2000)"),
-            BangumiIndexFilterOption(label = "80年代", year = "[1980,1990)"),
-            BangumiIndexFilterOption(label = "更早", year = "[,1980)")
+            BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_era_90s, "90年代"), year = "[1990,2000)"),
+            BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_era_80s, "80年代"), year = "[1980,1990)"),
+            BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_era_earlier, "更早"), year = "[,1980)")
         )
 }
 
-private val DOCUMENTARY_STYLE_OPTIONS = listOf(
-    BangumiIndexFilterOption(label = "全部风格", styleId = -1),
-    BangumiIndexFilterOption(label = "历史", styleId = 25),
-    BangumiIndexFilterOption(label = "美食", styleId = 39),
-    BangumiIndexFilterOption(label = "人文", styleId = 19),
-    BangumiIndexFilterOption(label = "科技", styleId = 27),
-    BangumiIndexFilterOption(label = "探险", styleId = 29),
-    BangumiIndexFilterOption(label = "宇宙", styleId = 1201),
-    BangumiIndexFilterOption(label = "萌宠", styleId = 1202),
-    BangumiIndexFilterOption(label = "社会", styleId = 1203),
-    BangumiIndexFilterOption(label = "动物", styleId = 989),
-    BangumiIndexFilterOption(label = "自然", styleId = 34),
-    BangumiIndexFilterOption(label = "医疗", styleId = 1204),
-    BangumiIndexFilterOption(label = "军事", styleId = 988),
-    BangumiIndexFilterOption(label = "灾难", styleId = 1205),
-    BangumiIndexFilterOption(label = "旅行", styleId = 31)
+private val DOCUMENTARY_STYLE_OPTIONS
+    get() = listOf(
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_all_styles, "全部风格"), styleId = -1),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_history, "历史"), styleId = 25),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_food, "美食"), styleId = 39),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_humanities, "人文"), styleId = 19),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_tech, "科技"), styleId = 27),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_adventure, "探险"), styleId = 29),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_space, "宇宙"), styleId = 1201),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_pets, "萌宠"), styleId = 1202),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_society, "社会"), styleId = 1203),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_animals, "动物"), styleId = 989),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_nature, "自然"), styleId = 34),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_medical, "医疗"), styleId = 1204),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_military, "军事"), styleId = 988),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_disaster, "灾难"), styleId = 1205),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_tag_travel, "旅行"), styleId = 31)
 )
 
-private val DOCUMENTARY_PRODUCER_OPTIONS = listOf(
-    BangumiIndexFilterOption(label = "全部出品", producerId = -1),
-    BangumiIndexFilterOption(label = "央视", producerId = 4),
+private val DOCUMENTARY_PRODUCER_OPTIONS
+    get() = listOf(
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_all_producers, "全部出品"), producerId = -1),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_prod_cctv, "央视"), producerId = 4),
     BangumiIndexFilterOption(label = "BBC", producerId = 1),
-    BangumiIndexFilterOption(label = "探索频道", producerId = 7),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_prod_discovery, "探索频道"), producerId = 7),
     BangumiIndexFilterOption(label = "NHK", producerId = 2),
-    BangumiIndexFilterOption(label = "历史频道", producerId = 6),
-    BangumiIndexFilterOption(label = "卫视", producerId = 8),
-    BangumiIndexFilterOption(label = "自制", producerId = 9),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_prod_history, "历史频道"), producerId = 6),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_prod_satellite, "卫视"), producerId = 8),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_prod_original, "自制"), producerId = 9),
     BangumiIndexFilterOption(label = "ITV", producerId = 5),
     BangumiIndexFilterOption(label = "SKY", producerId = 3),
     BangumiIndexFilterOption(label = "ZDF", producerId = 10),
-    BangumiIndexFilterOption(label = "合作机构", producerId = 11),
-    BangumiIndexFilterOption(label = "国内其他", producerId = 12),
-    BangumiIndexFilterOption(label = "国外其他", producerId = 13)
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_prod_partner, "合作机构"), producerId = 11),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_prod_cn_other, "国内其他"), producerId = 12),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_prod_intl_other, "国外其他"), producerId = 13)
 )
 
-private val SEASON_STATUS_OPTIONS = listOf(
-    BangumiIndexFilterOption(label = "全部", seasonStatus = "-1"),
-    BangumiIndexFilterOption(label = "免费", seasonStatus = "1"),
-    BangumiIndexFilterOption(label = "付费", seasonStatus = "2,6"),
-    BangumiIndexFilterOption(label = "大会员", seasonStatus = "4,6")
+private val SEASON_STATUS_OPTIONS
+    get() = listOf(
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_all, "全部"), seasonStatus = "-1"),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_free, "免费"), seasonStatus = "1"),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_paid, "付费"), seasonStatus = "2,6"),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_vip_member, "大会员"), seasonStatus = "4,6")
 )
 
-private val SEASON_VERSION_OPTIONS = listOf(
-    BangumiIndexFilterOption(label = "全部类型", seasonVersion = -1),
-    BangumiIndexFilterOption(label = "正片", seasonVersion = 1),
-    BangumiIndexFilterOption(label = "电影", seasonVersion = 2),
-    BangumiIndexFilterOption(label = "其他", seasonVersion = 3)
+private val SEASON_VERSION_OPTIONS
+    get() = listOf(
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_all_types, "全部类型"), seasonVersion = -1),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_ver_feature, "正片"), seasonVersion = 1),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_ver_movie, "电影"), seasonVersion = 2),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_other, "其他"), seasonVersion = 3)
 )
 
-private val SPOKEN_LANGUAGE_OPTIONS = listOf(
-    BangumiIndexFilterOption(label = "全部配音", spokenLanguageType = -1),
-    BangumiIndexFilterOption(label = "原声", spokenLanguageType = 1),
-    BangumiIndexFilterOption(label = "中文配音", spokenLanguageType = 2)
+private val SPOKEN_LANGUAGE_OPTIONS
+    get() = listOf(
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_all_audio, "全部配音"), spokenLanguageType = -1),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_lang_orig, "原声"), spokenLanguageType = 1),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_lang_zh, "中文配音"), spokenLanguageType = 2)
 )
 
-private val COPYRIGHT_OPTIONS = listOf(
-    BangumiIndexFilterOption(label = "全部版权", copyright = "-1"),
-    BangumiIndexFilterOption(label = "独家", copyright = "3"),
-    BangumiIndexFilterOption(label = "其他", copyright = "1,2,4")
+private val COPYRIGHT_OPTIONS
+    get() = listOf(
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_all_rights, "全部版权"), copyright = "-1"),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_exclusive, "独家"), copyright = "3"),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_other, "其他"), copyright = "1,2,4")
 )
 
-private val SEASON_MONTH_OPTIONS = listOf(
-    BangumiIndexFilterOption(label = "全部季度", seasonMonth = -1),
-    BangumiIndexFilterOption(label = "一月", seasonMonth = 1),
-    BangumiIndexFilterOption(label = "四月", seasonMonth = 4),
-    BangumiIndexFilterOption(label = "七月", seasonMonth = 7),
-    BangumiIndexFilterOption(label = "十月", seasonMonth = 10)
+private val SEASON_MONTH_OPTIONS
+    get() = listOf(
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_bgm_all_seasons, "全部季度"), seasonMonth = -1),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_month_jan, "一月"), seasonMonth = 1),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_month_apr, "四月"), seasonMonth = 4),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_month_jul, "七月"), seasonMonth = 7),
+    BangumiIndexFilterOption(label = coreDataLocalizedString(R.string.cd_month_oct, "十月"), seasonMonth = 10)
 )

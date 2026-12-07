@@ -1,6 +1,8 @@
 // 文件路径: feature/settings/AnimationSettingsScreen.kt
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.ui.localizedDescription
+import com.android.purebilibili.core.ui.localizedLabel
 import com.android.purebilibili.app.StatusBarScrollableContent
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -436,7 +438,7 @@ fun AnimationSettingsContent(
                                 }
                             ),
                             options = com.android.purebilibili.core.ui.LiquidSwitchThumbMode.entries.map {
-                                AppSegmentOption(it, it.label)
+                                AppSegmentOption(it, it.localizedLabel())
                             },
                             selectedValue = themeConfiguration.liquidSwitchThumbMode,
                             enabled = switchThumbModeAvailable,
@@ -620,7 +622,7 @@ fun AnimationSettingsContent(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESSIVE_BLUR_RENDERER),
                                 title = settingItemTitle(PROGRESSIVE_BLUR_RENDERER_SETTING_ID, context),
                                 subtitle = if (!state.progressiveTopBlurEnabled) {
-                                    "开启顶栏渐进模糊后生效"
+                                    stringResource(R.string.animation_progressive_renderer_enable_first)
                                 } else {
                                     stringResource(
                                         if (com.android.purebilibili.feature.home.components.isOfficialProgressiveBlurSupported())
@@ -657,7 +659,7 @@ fun AnimationSettingsContent(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESSIVE_TOP_FADE),
                                 title = localizedAnimationSettingTitle("animation.progressive_top_fade_enabled"),
                                 subtitle = if (state.headerBlurEnabled) {
-                                    "关闭顶栏磨砂后生效"
+                                    stringResource(R.string.w9u_require_header_blur_off)
                                 } else {
                                     stringResource(R.string.animation_progressive_fade_summary)
                                 },
@@ -1146,9 +1148,9 @@ fun AnimationSettingsContent(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.SETTINGS_SHARE),
                                 title = settingItemTitle("animation.external_drag_share_enabled"),
                                 subtitle = if (externalDragShareEnabled) {
-                                    "允许长按分享卡片或用键鼠拖拽内容至中转站、原子岛与分屏窗口"
+                                    stringResource(R.string.animation_external_drag_share_on)
                                 } else {
-                                    "关闭后不再从卡片或分享预览发起跨应用系统拖拽"
+                                    stringResource(R.string.animation_external_drag_share_off)
                                 },
                                 checked = externalDragShareEnabled,
                                 onCheckedChange = { value ->
@@ -1174,12 +1176,12 @@ fun AnimationSettingsContent(
                                 SettingsSingleChoicePreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.HAPTIC_TEXTURE),
                                     title = localizedAnimationSettingTitle(HAPTIC_TEXTURE_SETTING_ID),
-                                    subtitle = hapticTexture.description,
+                                    subtitle = hapticTexture.localizedDescription(),
                                     options = com.android.purebilibili.core.ui.AppHapticTexture.entries.map { texture ->
                                         AppSegmentOption(
                                             value = texture,
-                                            label = texture.label,
-                                            description = texture.description,
+                                            label = texture.localizedLabel(),
+                                            description = texture.localizedDescription(),
                                         )
                                     },
                                     selectedValue = hapticTexture,

@@ -95,6 +95,8 @@ import com.android.purebilibili.core.ui.common.copyPlainTextToClipboard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.android.purebilibili.core.ui.components.AppGlassMenuSource
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun VideoShareSheetHost(
@@ -151,16 +153,16 @@ internal fun VideoShareSheet(
     }
     val neutralIconBackground = MaterialTheme.colorScheme.surfaceContainerHighest
     val neutralIconContent = AppContentColors.primaryText()
-    val styleOptions = remember {
+    val styleOptions = remember(context) {
         listOf(
-            AppSegmentOption(VideoShareStyle.LINK, "链接"),
-            AppSegmentOption(VideoShareStyle.CARD, "卡片"),
+            AppSegmentOption(VideoShareStyle.LINK, context.getString(R.string.w10b_share_style_link)),
+            AppSegmentOption(VideoShareStyle.CARD, context.getString(R.string.w10b_share_style_card)),
         )
     }
     val items = listOf(
         VideoShareSheetItem(
             target = VideoShareTarget.BILIBILI_DYNAMIC,
-            label = "分享到动态",
+            label = stringResource(R.string.w10b_share_to_dynamic),
             iconText = null,
             iconVector = Icons.Outlined.DynamicFeed,
             backgroundColor = MaterialTheme.colorScheme.primaryContainer,
@@ -168,7 +170,7 @@ internal fun VideoShareSheet(
         ),
         VideoShareSheetItem(
             target = VideoShareTarget.BILIBILI_FRIENDS,
-            label = "B 站好友",
+            label = stringResource(R.string.w10b_bili_friends),
             iconText = null,
             iconVector = Icons.Outlined.People,
             backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -176,8 +178,8 @@ internal fun VideoShareSheet(
         ),
         VideoShareSheetItem(
             target = VideoShareTarget.WECHAT,
-            label = "微信",
-            iconText = "微",
+            label = stringResource(R.string.w10b_wechat),
+            iconText = stringResource(R.string.w10b_wechat_glyph),
             iconVector = null,
             backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -192,7 +194,7 @@ internal fun VideoShareSheet(
         ),
         VideoShareSheetItem(
             target = VideoShareTarget.COPY_LINK,
-            label = "复制链接",
+            label = stringResource(R.string.w10b_copy_link),
             iconText = null,
             iconVector = Icons.Outlined.Link,
             backgroundColor = neutralIconBackground,
@@ -200,7 +202,7 @@ internal fun VideoShareSheet(
         ),
         VideoShareSheetItem(
             target = VideoShareTarget.MORE,
-            label = "更多",
+            label = stringResource(R.string.w10b_more),
             iconText = null,
             iconVector = Icons.Outlined.MoreHoriz,
             backgroundColor = neutralIconBackground,
@@ -218,7 +220,7 @@ internal fun VideoShareSheet(
             onDismiss = onDismiss,
             onSuccess = { count ->
                 if (count > 0) VideoShareFeedbackEvents.prepared(payload.bvid)
-                Toast.makeText(context, "已发送给 $count 位 B 站好友", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.w10b_sent_to_friends_fmt, count), Toast.LENGTH_SHORT).show()
             },
         )
         return
@@ -261,7 +263,7 @@ internal fun VideoShareSheet(
             context = context,
             payload = effectivePayload,
             style = shareStyle,
-            progressMessage = "正在生成分享卡片",
+            progressMessage = context.getString(R.string.w10b_generating_share_card),
         )
     }
 
@@ -293,7 +295,7 @@ internal fun VideoShareSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AppText(
-                    text = "分享",
+                    text = stringResource(R.string.w10b_share),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
@@ -324,7 +326,7 @@ internal fun VideoShareSheet(
                     com.android.purebilibili.core.ui.components.AppTextButton(
                         onClick = onDismiss,
                         enabled = actionsEnabled,
-                    ) { AppText("关闭") }
+                    ) { AppText(stringResource(R.string.w10b_close)) }
                 }
             }
 
@@ -355,7 +357,7 @@ internal fun VideoShareSheet(
                             when (item.target) {
                                 VideoShareTarget.BILIBILI_DYNAMIC -> {
                                     if (TokenManager.csrfCache.isNullOrBlank()) {
-                                        Toast.makeText(context, "请先登录后分享到动态", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.w10b_login_before_share_dynamic), Toast.LENGTH_SHORT).show()
                                         return@appActionWithFeedback
                                     }
                                     switchingSheet = true
@@ -392,9 +394,9 @@ internal fun VideoShareSheet(
                                     }
                                 }
                                 VideoShareTarget.COPY_LINK -> {
-                                    copyPlainTextToClipboard(context, effectivePayload.url, "视频链接")
+                                    copyPlainTextToClipboard(context, effectivePayload.url, context.getString(R.string.w10b_video_link))
                                     VideoShareFeedbackEvents.prepared(payload.bvid)
-                                    Toast.makeText(context, "已复制链接", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.w10b_link_copied), Toast.LENGTH_SHORT).show()
                                     shareScope.launch {
                                         hideSharePanel()
                                         onDismiss()
@@ -450,12 +452,12 @@ internal fun VideoShareSheet(
                                     if (saved) {
                                         resultHaptic(com.android.purebilibili.core.util.HapticType.MEDIUM)
                                         VideoShareFeedbackEvents.prepared(payload.bvid)
-                                        Toast.makeText(context, "已保存分享卡片到相册", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.w10b_share_card_saved), Toast.LENGTH_SHORT).show()
                                         hideSharePanel()
                                         onDismiss()
                                     } else {
                                         resultHaptic(com.android.purebilibili.core.util.HapticType.HEAVY)
-                                        Toast.makeText(context, "保存分享卡片失败", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.w10b_share_card_save_failed), Toast.LENGTH_SHORT).show()
                                     }
                                 } finally {
                                     savingCardToGallery = false
@@ -485,7 +487,7 @@ internal fun VideoShareSheet(
                                 )
                             }
                             AppText(
-                                text = if (savingCardToGallery) "正在保存分享卡片…" else "保存分享卡片到相册",
+                                text = stringResource(if (savingCardToGallery) R.string.w10b_saving_share_card_dots else R.string.w10b_save_share_card_gallery),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -517,7 +519,7 @@ internal fun VideoShareSheet(
                                 modifier = Modifier.clearAndSetSemantics {},
                             )
                             AppText(
-                                text = "从 ${sourcePayload.positionMs / 60000}:${(sourcePayload.positionMs / 1000 % 60).toString().padStart(2, '0')} 开始播放",
+                                text = stringResource(R.string.w10b_share_start_at_fmt, "${sourcePayload.positionMs / 60000}:${(sourcePayload.positionMs / 1000 % 60).toString().padStart(2, '0')}"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = AppContentColors.primaryText(),
                             )
@@ -529,8 +531,8 @@ internal fun VideoShareSheet(
                     }
                     if (effectivePayload.bvid.isNotBlank()) {
                         val copyBvidClick = appActionWithFeedback(AppHapticScene.TEXT) {
-                            copyPlainTextToClipboard(context, effectivePayload.bvid, "BV号")
-                            Toast.makeText(context, "已复制 ${effectivePayload.bvid}", Toast.LENGTH_SHORT).show()
+                            copyPlainTextToClipboard(context, effectivePayload.bvid, context.getString(R.string.w10b_bvid_label))
+                            Toast.makeText(context, context.getString(R.string.w10b_copied_item_fmt, effectivePayload.bvid), Toast.LENGTH_SHORT).show()
                             shareScope.launch {
                                 hideSharePanel()
                                 onDismiss()
@@ -552,7 +554,7 @@ internal fun VideoShareSheet(
                                 tint = AppContentColors.secondaryText(),
                             )
                             AppText(
-                                text = "复制 BV 号",
+                                text = stringResource(R.string.w10b_copy_bvid),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = AppContentColors.primaryText(),
                                 modifier = Modifier.weight(1f),
@@ -576,7 +578,7 @@ internal fun VideoShareSheet(
                                 context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(effectivePayload.url)))
                                 onDismiss()
                             } catch (_: ActivityNotFoundException) {
-                                Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.w10b_no_app_open_link), Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -596,7 +598,7 @@ internal fun VideoShareSheet(
                             tint = AppContentColors.secondaryText(),
                         )
                         AppText(
-                            text = "在其他应用中打开",
+                            text = stringResource(R.string.w10b_open_in_other_apps),
                             style = MaterialTheme.typography.bodyMedium,
                             color = AppContentColors.primaryText(),
                         )
@@ -719,9 +721,9 @@ private fun VideoSharePreviewCard(
                 } else {
                     AppText(
                         text = when {
-                            cardPreviewFailed -> "卡片生成失败"
-                            shareStyle == VideoShareStyle.CARD -> "图片卡片"
-                            else -> "直达链接"
+                            cardPreviewFailed -> stringResource(R.string.w10b_card_gen_failed)
+                            shareStyle == VideoShareStyle.CARD -> stringResource(R.string.w10b_image_card)
+                            else -> stringResource(R.string.w10b_direct_link)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
@@ -920,7 +922,7 @@ private suspend fun prepareVideoShareMedia(
             Toast.makeText(context, progressMessage, Toast.LENGTH_SHORT).show()
             val cardFile = prepareVideoShareCardFile(context, payload)
             if (cardFile == null) {
-                Toast.makeText(context, "卡片生成失败，已改用链接分享", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.w10b_card_failed_fallback_link), Toast.LENGTH_SHORT).show()
             }
             cardFile
         }
@@ -959,9 +961,9 @@ private fun Context.startTargetedVideoShare(
         startActivityWithTaskFlag(intent)
         VideoShareFeedbackEvents.prepared(payload.bvid)
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, "未安装$appName", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.w10b_app_not_installed_fmt, appName), Toast.LENGTH_SHORT).show()
     } catch (_: Exception) {
-        Toast.makeText(this, "无法打开$appName", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.w10b_cannot_open_app_fmt, appName), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -987,9 +989,9 @@ private fun Context.startMoreVideoShare(
         startActivityWithTaskFlag(chooser)
         VideoShareFeedbackEvents.prepared(payload.bvid)
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, "无法打开分享面板", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.w10b_cannot_open_share_sheet), Toast.LENGTH_SHORT).show()
     } catch (_: Exception) {
-        Toast.makeText(this, "分享失败", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.w10b_share_failed), Toast.LENGTH_SHORT).show()
     }
 }
 

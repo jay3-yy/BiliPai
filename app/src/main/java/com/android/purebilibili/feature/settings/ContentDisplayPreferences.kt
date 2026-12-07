@@ -28,6 +28,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.AppTextField
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.util.localizedString
 
 @Composable
 internal fun ContentDisplayPreferences() {
@@ -39,8 +40,8 @@ internal fun ContentDisplayPreferences() {
     SettingsCardGroup {
         SettingsItemAnchor("content.focus_viewing_hide_stats") {
             AppSwitchPreference(
-                title = "专注观赏（隐藏互动数字）",
-                subtitle = "隐藏卡片与视频详情中的播放量、弹幕数和点赞投币计数，专注作品本身",
+                title = stringResource(R.string.w16a_disc_focus_watch),
+                subtitle = stringResource(R.string.w16b_cd_focus_watch_sub),
                 icon = Icons.Outlined.VisibilityOff,
                 checked = focusViewingHideStats,
                 onCheckedChange = { enabled ->
@@ -50,10 +51,10 @@ internal fun ContentDisplayPreferences() {
         }
         AppPreferenceDivider()
         listOf(
-            Triple(ContentDisplaySettings.SHOW_MEMBER_SHOP, SettingsIconRole.MEMBER_SHOP, "开启后显示 UP 主提供的小店入口"),
-            Triple(ContentDisplaySettings.DYNAMIC_WARNING, SettingsIconRole.DYNAMIC_CONTENT_NOTICE, "显示动态中的风险与争议提示"),
-            Triple(ContentDisplaySettings.BLOCK_GOODS_DYNAMIC, SettingsIconRole.BLOCK_GOODS_DYNAMIC, "过滤商品卡片动态及其转发，刷新列表后生效"),
-            Triple(ContentDisplaySettings.BLOCK_GOODS_REPLY, SettingsIconRole.BLOCK_GOODS_REPLY, "过滤包含商品信息的评论及回复，重新加载评论后生效"),
+            Triple(ContentDisplaySettings.SHOW_MEMBER_SHOP, SettingsIconRole.MEMBER_SHOP, localizedString(R.string.w16b_cd_member_shop_sub, "开启后显示 UP 主提供的小店入口")),
+            Triple(ContentDisplaySettings.DYNAMIC_WARNING, SettingsIconRole.DYNAMIC_CONTENT_NOTICE, localizedString(R.string.w16b_cd_dyn_warn_sub, "显示动态中的风险与争议提示")),
+            Triple(ContentDisplaySettings.BLOCK_GOODS_DYNAMIC, SettingsIconRole.BLOCK_GOODS_DYNAMIC, localizedString(R.string.w16b_cd_blk_goods_dyn_sub, "过滤商品卡片动态及其转发，刷新列表后生效")),
+            Triple(ContentDisplaySettings.BLOCK_GOODS_REPLY, SettingsIconRole.BLOCK_GOODS_REPLY, localizedString(R.string.w16b_cd_blk_goods_rep_sub, "过滤包含商品信息的评论及回复，重新加载评论后生效")),
         ).forEachIndexed { index, (id, role, description) ->
             val enabled by remember(context, id) { ContentDisplaySettings.observe(context, id) }
                 .collectAsStateWithLifecycle(initialValue = ContentDisplaySettings.defaultEnabled(id))

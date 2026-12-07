@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Composable
 internal fun SettingsItemAnchor(
@@ -70,7 +72,7 @@ internal fun SettingsItemAnchor(
                 bringIntoView.bringIntoView()
             }
             highlighted = true
-            view.announceForAccessibility("已定位到${settingsItemDirectory.firstOrNull { it.settingId == settingId }?.title.orEmpty()}")
+            view.announceForAccessibility(localizedString(R.string.w16a_a11y_located_fmt, "已定位到${settingsItemDirectory.firstOrNull { it.settingId == settingId }?.title.orEmpty()}", settingsItemDirectory.firstOrNull { it.settingId == settingId }?.title.orEmpty()))
             delay(SettingsSearchHighlightTiming.HOLD_MILLIS)
         } finally {
             highlighted = false

@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.space
 import com.android.purebilibili.data.model.response.RelationStatData
 import com.android.purebilibili.data.model.response.SpaceTagItem
 import com.android.purebilibili.data.model.response.UpStatData
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class SpaceHeaderMetricItem(
     val label: String,
@@ -36,14 +38,14 @@ internal fun resolveSpaceFollowActionLabel(
     relationStatus: Int = 0,
     isFollowed: Boolean = false,
 ): String {
-    if (isOwner) return "编辑资料"
-    if (relationStatus == 128) return "移除黑名单"
-    if (!isFollowed) return "关注"
+    if (isOwner) return localizedString(R.string.w14_edit_profile, "编辑资料")
+    if (relationStatus == 128) return localizedString(R.string.w14_unblock_blacklist, "移除黑名单")
+    if (!isFollowed) return localizedString(R.string.w14_follow, "关注")
     return when (relationStatus) {
-        1 -> "悄悄关注"
-        4, 6 -> "已互关"
-        -10 -> "特别关注"
-        else -> "已关注"
+        1 -> localizedString(R.string.w14_quiet_follow, "悄悄关注")
+        4, 6 -> localizedString(R.string.w14_mutual_follow, "已互关")
+        -10 -> localizedString(R.string.w14_special_follow, "特别关注")
+        else -> localizedString(R.string.w14_following, "已关注")
     }
 }
 
@@ -111,7 +113,7 @@ internal fun resolveSpaceDisplayTags(
         result.add(
             locationTag
                 ?: SpaceTagItem(
-                    title = if (resolvedIp.startsWith("IP属地")) resolvedIp else "IP属地：$resolvedIp",
+                    title = if (resolvedIp.startsWith("IP属地")) resolvedIp else localizedString(R.string.w14_ip_location_fmt, "IP属地：$resolvedIp", resolvedIp.removePrefix("IP属地：").removePrefix("IP 属地：").trim()),
                     type = "location"
                 )
         )

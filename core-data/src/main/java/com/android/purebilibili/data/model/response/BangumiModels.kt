@@ -4,6 +4,8 @@ package com.android.purebilibili.data.model.response
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import com.android.purebilibili.core.util.IdUtils
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 
 // ========== 番剧/影视响应模型 ==========
@@ -560,14 +562,24 @@ data class BangumiRecordInfo(
 /**
  * 番剧类型枚举
  */
-enum class BangumiType(val value: Int, val label: String) {
+enum class BangumiType(val value: Int, private val defaultLabel: String) {
     ANIME(1, "番剧"),
     MOVIE(2, "电影"),
     DOCUMENTARY(3, "纪录片"),
     GUOCHUANG(4, "国创"),
     TV_SHOW(5, "电视剧"),
-    VARIETY(7, "综艺")
-}
+    VARIETY(7, "综艺");
+
+    val label: String
+        get() = when (this) {
+            ANIME -> R.string.cd_bangumi
+            MOVIE -> R.string.cd_bgm_ver_movie
+            DOCUMENTARY -> R.string.cd_documentary
+            GUOCHUANG -> R.string.cd_guochuang
+            TV_SHOW -> R.string.cd_tv_show
+            VARIETY -> R.string.cd_variety
+            else -> null
+        }?.let { coreDataLocalizedString(it, defaultLabel) } ?: defaultLabel}
 
 // ========== 番剧搜索响应 ==========
 
@@ -780,31 +792,35 @@ data class BangumiFilter(
     }
 
     companion object {
-        val ORDER_OPTIONS = listOf(
-            3 to "综合排序",
-            2 to "最多播放",
-            0 to "最近更新",
-            4 to "最高评分"
+        val ORDER_OPTIONS
+            get() = listOf(
+            3 to coreDataLocalizedString(R.string.cd_bgm_sort_comp, "综合排序"),
+            2 to coreDataLocalizedString(R.string.cd_bgm_sort_views, "最多播放"),
+            0 to coreDataLocalizedString(R.string.cd_bgm_sort_upd, "最近更新"),
+            4 to coreDataLocalizedString(R.string.cd_bgm_sort_score, "最高评分")
         )
         
-        val AREA_OPTIONS = listOf(
-            -1 to "全部地区",
-            1 to "中国大陆",
-            2 to "日本",
-            3 to "美国",
-            4 to "英国",
-            5 to "加拿大",
-            16 to "其他"
+        val AREA_OPTIONS
+            get() = listOf(
+            -1 to coreDataLocalizedString(R.string.cd_bgm_all_areas, "全部地区"),
+            1 to coreDataLocalizedString(R.string.cd_area_mainland, "中国大陆"),
+            2 to coreDataLocalizedString(R.string.cd_area_japan, "日本"),
+            3 to coreDataLocalizedString(R.string.cd_area_us, "美国"),
+            4 to coreDataLocalizedString(R.string.cd_area_uk, "英国"),
+            5 to coreDataLocalizedString(R.string.cd_area_canada, "加拿大"),
+            16 to coreDataLocalizedString(R.string.cd_other, "其他")
         )
         
-        val STATUS_OPTIONS = listOf(
-            -1 to "全部状态",
-            0 to "连载中",
-            1 to "已完结"
+        val STATUS_OPTIONS
+            get() = listOf(
+            -1 to coreDataLocalizedString(R.string.cd_bgm_all_status, "全部状态"),
+            0 to coreDataLocalizedString(R.string.cd_bgm_ongoing, "连载中"),
+            1 to coreDataLocalizedString(R.string.cd_bgm_completed, "已完结")
         )
         
-        val YEAR_OPTIONS = listOf(
-            "-1" to "全部年份",
+        val YEAR_OPTIONS
+            get() = listOf(
+            "-1" to coreDataLocalizedString(R.string.cd_bgm_all_years, "全部年份"),
             "[2025,2026)" to "2025",
             "[2024,2025)" to "2024",
             "[2023,2024)" to "2023",
@@ -819,9 +835,9 @@ data class BangumiFilter(
             "[2010,2015)" to "2010-2014",
             "[2005,2010)" to "2005-2009",
             "[2000,2005)" to "2000-2004",
-            "[1990,2000)" to "90年代",
-            "[1980,1990)" to "80年代",
-            "[,1980)" to "更早"
+            "[1990,2000)" to coreDataLocalizedString(R.string.cd_bgm_era_90s, "90年代"),
+            "[1980,1990)" to coreDataLocalizedString(R.string.cd_bgm_era_80s, "80年代"),
+            "[,1980)" to coreDataLocalizedString(R.string.cd_bgm_era_earlier, "更早")
         )
     }
 }
@@ -938,10 +954,10 @@ data class PugvEpisode(
 
 fun PugvSeasonData.toBangumiDetail(): BangumiDetail {
     val episodesList = episodes.orEmpty().mapIndexed { index, ep ->
-        val resolvedTitle = ep.title.ifBlank { "第${index + 1}讲" }
+        val resolvedTitle = ep.title.ifBlank { coreDataLocalizedString(R.string.cd_lesson_idx_fmt, "第${index + 1}讲", index + 1) }
         val resolvedBadge = ep.label?.takeIf { it.isNotBlank() } ?: when {
-            ep.playable || ep.episodeCanView -> "试看"
-            else -> "付费"
+            ep.playable || ep.episodeCanView -> coreDataLocalizedString(R.string.cd_preview_watch, "试看")
+            else -> coreDataLocalizedString(R.string.cd_bgm_paid, "付费")
         }
         // PUGV episode duration is expressed in seconds (matching PiliPlus' EpisodeItem).
         // Keep the conversion explicit so a short episode is not accidentally treated as ms.
@@ -986,7 +1002,7 @@ fun PugvSeasonData.toBangumiDetail(): BangumiDetail {
         ),
         episodes = episodesList,
         seasonType = 10,
-        seasonTypeName = "课堂",
+        seasonTypeName = coreDataLocalizedString(R.string.cd_classroom, "课堂"),
         total = epCount.takeIf { it > 0 } ?: episodesList.size,
         userStatus = UserStatus(
             follow = if (userStatus?.favored == 1) 1 else 0,

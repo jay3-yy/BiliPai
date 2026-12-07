@@ -61,6 +61,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Velocity
 import com.android.purebilibili.data.model.response.Page
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** Keep the part list's edge drag and remaining fling inside the list, away from its pager. */
 internal object PagePreviewNestedScrollConnection : NestedScrollConnection {
@@ -105,14 +107,14 @@ fun PagesSelector(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppText(
-                text = "视频选集",
+                text = stringResource(R.string.w10v_video_parts_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = AppContentColors.primaryText()
             )
             Spacer(modifier = Modifier.width(8.dp))
             AppText(
-                text = "正在播放：$currentTitle",
+                text = stringResource(R.string.w10v_playing_part_fmt, currentTitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
                 maxLines = 1,
@@ -121,7 +123,7 @@ fun PagesSelector(
             )
             Spacer(modifier = Modifier.width(10.dp))
             AppText(
-                text = "共${pages.size}P",
+                text = stringResource(R.string.w10v_parts_total_fmt, pages.size),
                 style = MaterialTheme.typography.labelMedium,
                 color = AppContentColors.accent(),
                 modifier = Modifier

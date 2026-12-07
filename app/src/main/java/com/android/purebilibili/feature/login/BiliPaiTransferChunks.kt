@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.login
 
 import android.util.Base64
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class BiliPaiTransferChunk(val transferId: String, val index: Int, val total: Int, val data: String)
 
@@ -19,9 +21,9 @@ object BiliPaiTransferChunks {
         } else {
             ((encoded.length + MAX_CHUNKS - 1) / MAX_CHUNKS).coerceAtLeast(PREFERRED_CHUNK_DATA)
         }
-        require(chunkSize <= MAX_CHUNK_DATA) { "传输内容过大，请减少所选设置或插件后重试" }
+        require(chunkSize <= MAX_CHUNK_DATA) { localizedString(R.string.w14_tr_too_large_reduce, "传输内容过大，请减少所选设置或插件后重试") }
         val total = (encoded.length + chunkSize - 1) / chunkSize
-        require(total in 1..MAX_CHUNKS) { "传输内容过大，请减少所选设置或插件后重试" }
+        require(total in 1..MAX_CHUNKS) { localizedString(R.string.w14_tr_too_large_reduce, "传输内容过大，请减少所选设置或插件后重试") }
         return (0 until total).map { index ->
             val start = index * chunkSize
             val end = minOf(start + chunkSize, encoded.length)

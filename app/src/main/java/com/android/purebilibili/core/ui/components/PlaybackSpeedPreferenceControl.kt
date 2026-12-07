@@ -1,5 +1,7 @@
 package com.android.purebilibili.core.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +58,7 @@ fun LongPressSpeedPreferenceControl(
     currentSpeed: Float,
     onSpeedChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    title: String? = "长按临时加速",
+    title: String? = stringResource(R.string.w8s_speed_long_press_title),
     subtitle: String? = null,
     titleTrailingContent: (@Composable () -> Unit)? = null,
 ) {
@@ -113,12 +115,13 @@ fun LongPressSpeedPreferenceControl(
                     MaterialTheme.typography.bodySmall
                 } else MaterialTheme.typography.bodyMedium
                 val valueTint = com.android.purebilibili.core.ui.AppContentColors.secondaryText()
+                val selectSpeedDesc = stringResource(R.string.w8s_speed_long_press_select_desc, formatPlaybackSpeed(displayedSpeed))
                 AppGlassMenuAnchor(
                     onOpen = { glassMenuExpanded = true },
                     modifier = Modifier
                         .heightIn(min = 32.dp)
                         .semantics {
-                            contentDescription = "选择长按倍速，当前 ${formatPlaybackSpeed(displayedSpeed)}"
+                            contentDescription = selectSpeedDesc
                         },
                 ) {
                     Row(
@@ -144,7 +147,7 @@ fun LongPressSpeedPreferenceControl(
                     AppGlassMenu(
                         expanded = glassMenuExpanded,
                         onDismissRequest = { glassMenuExpanded = false },
-                        title = title ?: "长按临时加速",
+                        title = title ?: stringResource(R.string.w8s_speed_long_press_title),
                         useAvailableHeight = true,
                     ) {
                         Column {
@@ -172,7 +175,7 @@ fun LongPressSpeedPreferenceControl(
                             AppDropdownMenuItem(
                                 text = {
                                     AppText(
-                                        if (isCustom) "自定义（${formatPlaybackSpeed(displayedSpeed)}）" else "自定义…",
+                                        if (isCustom) stringResource(R.string.w8s_speed_custom_value_format, formatPlaybackSpeed(displayedSpeed)) else stringResource(R.string.w8s_speed_custom_ellipsis),
                                     )
                                 },
                                 trailingIcon = if (isCustom) {
@@ -194,12 +197,13 @@ fun LongPressSpeedPreferenceControl(
                     }
                 }
             } else {
+                val inputSpeedDesc = stringResource(R.string.w8s_speed_long_press_input_desc, formatPlaybackSpeed(displayedSpeed))
                 AppTextButton(
                     onClick = openCustomEditor,
                     modifier = Modifier
                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .semantics {
-                            contentDescription = "输入长按倍速，当前 ${formatPlaybackSpeed(displayedSpeed)}"
+                            contentDescription = inputSpeedDesc
                         },
                 ) {
                     AppText(
@@ -216,17 +220,17 @@ fun LongPressSpeedPreferenceControl(
         val candidate = parseLongPressSpeedInput(speedInput)
         AppAlertDialog(
             onDismissRequest = { showSpeedEditor = false },
-            title = { AppText("输入长按倍速") },
+            title = { AppText(stringResource(R.string.w8s_speed_long_press_input_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AppTextField(
                         value = speedInput,
                         onValueChange = { speedInput = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = "倍速",
+                        label = stringResource(R.string.w8s_speed_label),
                         placeholder = formatPlaybackSpeed(displayedSpeed),
                         isError = speedInput.isNotBlank() && candidate == null,
-                        supportingText = { AppText("范围 1.0x–8.0x，最多两位小数") }
+                        supportingText = { AppText(stringResource(R.string.w8s_speed_range_hint)) }
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -271,12 +275,12 @@ fun LongPressSpeedPreferenceControl(
                     },
                     enabled = candidate != null
                 ) {
-                    AppText("确定")
+                    AppText(stringResource(R.string.w8s_action_confirm))
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { showSpeedEditor = false }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w8s_action_cancel))
                 }
             }
         )
@@ -290,7 +294,7 @@ fun PlaybackSpeedPreferenceControl(
     options: List<Float>,
     onSpeedChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    title: String? = "默认播放速度",
+    title: String? = stringResource(R.string.w8s_speed_default_title),
     subtitle: String? = null,
     showCurrentValue: Boolean = true
 ) {
@@ -371,12 +375,12 @@ fun PlaybackSpeedOptionsPreferenceControl(
     val candidate = parseNewPlaybackSpeedOption(newSpeedInput, options)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AppText(
-            text = "播放器倍速列表",
+            text = stringResource(R.string.w8s_speed_list_title),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface
         )
         AppText(
-            text = "播放器菜单、双指调速与默认速度共用此列表；长按倍速独立设置。删除已选倍速会自动切换到最接近的选项。1x 不可删除。",
+            text = stringResource(R.string.w8s_speed_list_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -390,7 +394,7 @@ fun PlaybackSpeedOptionsPreferenceControl(
                     color = MaterialTheme.colorScheme.surfaceVariant
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val roleSuffix = if (speed == defaultSpeed) " · 默认" else ""
+                        val roleSuffix = if (speed == defaultSpeed) stringResource(R.string.w8s_speed_default_suffix) else ""
                         AppText(
                             text = formatPlaybackSpeed(speed) + roleSuffix,
                             modifier = Modifier.padding(start = 12.dp),
@@ -404,7 +408,7 @@ fun PlaybackSpeedOptionsPreferenceControl(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "删除 ${formatPlaybackSpeed(speed)} 倍速"
+                                contentDescription = stringResource(R.string.w8s_speed_remove_desc, formatPlaybackSpeed(speed))
                             )
                         }
                     }
@@ -420,10 +424,10 @@ fun PlaybackSpeedOptionsPreferenceControl(
                 value = newSpeedInput,
                 onValueChange = { newSpeedInput = it },
                 modifier = Modifier.weight(1f),
-                label = "新增倍速（0.1–8x）",
+                label = stringResource(R.string.w8s_speed_add_label),
                 isError = newSpeedInput.isNotBlank() && candidate == null,
                 supportingText = if (newSpeedInput.isNotBlank() && candidate == null) {
-                    { AppText("请输入不重复的倍速，最多两位小数") }
+                    { AppText(stringResource(R.string.w8s_speed_add_error)) }
                 } else null
             )
             AppButton(
@@ -436,7 +440,7 @@ fun PlaybackSpeedOptionsPreferenceControl(
                 enabled = candidate != null,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                AppText("添加")
+                AppText(stringResource(R.string.w8s_action_add))
             }
         }
     }

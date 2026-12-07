@@ -1,4 +1,6 @@
 package com.android.purebilibili.feature.download
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val DEFAULT_PARALLEL_CHUNK_THRESHOLD_BYTES = 8L * 1024L * 1024L
 
@@ -99,17 +101,17 @@ internal fun resolveDownloadAssetSummary(task: DownloadTask): DownloadAssetSumma
         val state = task.assetState(kind) ?: return null
         return when (state.status) {
             DownloadAssetStatus.DOWNLOADING -> "$label ${formatAssetProgressPercent(state)}%"
-            DownloadAssetStatus.COMPLETED -> "${label}完成"
-            DownloadAssetStatus.FAILED -> "${label}失败"
-            DownloadAssetStatus.SKIPPED -> "${label}跳过"
-            DownloadAssetStatus.PENDING -> "${label}等待"
+            DownloadAssetStatus.COMPLETED -> localizedString(R.string.w13_dl_asset_completed_fmt, "${label}完成", label)
+            DownloadAssetStatus.FAILED -> localizedString(R.string.w13_dl_asset_failed_fmt, "${label}失败", label)
+            DownloadAssetStatus.SKIPPED -> localizedString(R.string.w13_dl_asset_skipped_fmt, "${label}跳过", label)
+            DownloadAssetStatus.PENDING -> localizedString(R.string.w13_dl_asset_pending_fmt, "${label}等待", label)
         }
     }
     return DownloadAssetSummary(
-        videoText = textFor(DownloadAssetKind.VIDEO, "视频"),
-        audioText = textFor(DownloadAssetKind.AUDIO, "音频"),
-        danmakuText = textFor(DownloadAssetKind.DANMAKU, "弹幕"),
-        subtitleText = textFor(DownloadAssetKind.SUBTITLE, "字幕"),
+        videoText = textFor(DownloadAssetKind.VIDEO, localizedString(R.string.w13_video, "视频")),
+        audioText = textFor(DownloadAssetKind.AUDIO, localizedString(R.string.w13_audio, "音频")),
+        danmakuText = textFor(DownloadAssetKind.DANMAKU, localizedString(R.string.w13_danmaku, "弹幕")),
+        subtitleText = textFor(DownloadAssetKind.SUBTITLE, localizedString(R.string.w13_subtitle, "字幕")),
     )
 }
 

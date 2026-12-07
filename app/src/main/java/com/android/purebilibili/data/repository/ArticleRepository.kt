@@ -12,6 +12,8 @@ import com.android.purebilibili.feature.article.selectRicherArticleBlocks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class ArticleDetailUiModel(
     val articleId: Long,
@@ -79,10 +81,10 @@ object ArticleRepository {
     }
 
     suspend fun getCollection(collectionId: Long): Result<com.android.purebilibili.data.model.response.ArticleCollectionData> = articleRequest {
-        require(collectionId > 0L) { "文集编号无效" }
+        require(collectionId > 0L) { localizedString(R.string.w17_col_invalid, "文集编号无效") }
         val response = articleApi.getCollection(collectionId)
-        check(response.code == 0) { response.message.ifBlank { "文集加载失败" } }
-        requireNotNull(response.data) { "文集暂不可用" }
+        check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w15_art_col_load_err, "文集加载失败") } }
+        requireNotNull(response.data) { localizedString(R.string.w17_col_unavail, "文集暂不可用") }
     }
 
     suspend fun getArticleInfo(articleId: Long): Result<com.android.purebilibili.data.model.response.ArticleInfoData> =
@@ -91,15 +93,15 @@ object ArticleRepository {
                 "id" to articleId.toString(), "mobi_app" to "pc", "from" to "web",
                 "gaia_source" to "main_web",
             )))
-            check(response.code == 0) { response.message.ifBlank { "互动信息加载失败" } }
-            requireNotNull(response.data) { "互动信息暂不可用" }
+            check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w17_stat_load_fail, "互动信息加载失败") } }
+            requireNotNull(response.data) { localizedString(R.string.w17_stat_unavail, "互动信息暂不可用") }
         }
 
     suspend fun setFavorite(articleId: Long, favorite: Boolean): Result<Unit> = articleRequest {
         val csrf = requireArticleCsrf()
         val response = if (favorite) articleApi.addFavorite(articleId, csrf)
             else articleApi.removeFavorite(articleId, csrf)
-        check(response.code == 0) { response.message.ifBlank { "收藏失败，请重试" } }
+        check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w17_fav_fail_retry, "收藏失败，请重试") } }
     }
 
     suspend fun setLike(article: ArticleDetailUiModel, liked: Boolean): Result<Unit> = articleRequest {
@@ -112,12 +114,12 @@ object ArticleRepository {
                 ),
             )
         } else articleApi.likeArticle(article.articleId, if (liked) 1 else 2, csrf)
-        check(response.code == 0) { response.message.ifBlank { "点赞失败，请重试" } }
+        check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w17_like_fail_retry, "点赞失败，请重试") } }
     }
 
     private fun requireArticleCsrf(): String =
         com.android.purebilibili.core.store.TokenManager.csrfCache
-            ?.takeIf { it.isNotBlank() } ?: error("请先登录")
+            ?.takeIf { it.isNotBlank() } ?: error(localizedString(R.string.w11_please_login, "请先登录"))
 
     private suspend fun <T> articleRequest(block: suspend () -> T): Result<T> = withContext(Dispatchers.IO) {
         try {
@@ -143,7 +145,7 @@ object ArticleRepository {
         if (blocks.isEmpty()) return null
         return ArticleDetailUiModel(
             articleId = note.cvid.takeIf { it > 0L } ?: articleId,
-            title = note.title.ifBlank { "公开笔记" },
+            title = note.title.ifBlank { localizedString(R.string.w13_notes_public, "公开笔记") },
             summary = note.summary,
             authorName = note.author?.name.orEmpty(),
             authorMid = note.author?.mid ?: 0L,
@@ -184,7 +186,7 @@ object ArticleRepository {
         val resolvedTitle = title
             .ifBlank { opus?.title.orEmpty() }
             .ifBlank { summary }
-            .ifBlank { "专栏详情" }
+            .ifBlank { localizedString(R.string.w15_art_detail_title, "专栏详情") }
         val resolvedSummary = summary.ifBlank {
             parsedBlocks.filterIsInstance<ArticleContentBlock.Paragraph>()
                 .firstOrNull()

@@ -1,4 +1,6 @@
 package com.android.purebilibili.feature.cast
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class VisibleSsdpDevice(
     val device: SsdpDiscovery.SsdpDevice,
@@ -47,8 +49,8 @@ internal fun resolveVisibleSsdpDevices(
                 if (!isSsdpRendererAdvertisement(device)) return@mapNotNull null
                 return@mapNotNull VisibleSsdpDevice(
                     device = device,
-                    title = "DLNA 设备 · ${runCatching { java.net.URI(device.location).host }.getOrNull() ?: device.location}",
-                    subtitle = "设备信息暂不可用，点击时重试",
+                    title = localizedString(R.string.w15_cast_dlna_dev_fmt, "DLNA 设备 · ${runCatching { java.net.URI(device.location).host }.getOrNull() ?: device.location}", runCatching { java.net.URI(device.location).host }.getOrNull() ?: device.location),
+                    subtitle = localizedString(R.string.w15_cast_dev_info_unavail, "设备信息暂不可用，点击时重试"),
                 )
             }
             if (profile.avTransportEndpoint == null) return@mapNotNull null

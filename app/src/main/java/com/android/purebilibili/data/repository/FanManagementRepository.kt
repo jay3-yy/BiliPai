@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class FanRemoved(val identity: AccountSessionIdentity, val mid: Long)
 
@@ -25,8 +27,8 @@ internal object FanManagementRepository {
 
     private fun credentials(identity: AccountSessionIdentity): Pair<String, String> = synchronized(TokenManager) {
         check(identity == TokenManager.accountIdentity.value && identity.mid == TokenManager.midCache) { "账号已切换，请重新打开页面" }
-        require((identity.mid ?: 0L) > 0L) { "请先登录" }
-        val session = requireNotNull(TokenManager.sessDataCache?.takeIf { it.isNotBlank() }) { "请重新登录" }
+        require((identity.mid ?: 0L) > 0L) { localizedString(R.string.w11_please_login, "请先登录") }
+        val session = requireNotNull(TokenManager.sessDataCache?.takeIf { it.isNotBlank() }) { localizedString(R.string.w17_relogin, "请重新登录") }
         val csrf = TokenManager.csrfCache.orEmpty()
         "SESSDATA=$session; bili_jct=$csrf; DedeUserID=${identity.mid}" to csrf
     }
@@ -40,21 +42,21 @@ internal object FanManagementRepository {
     suspend fun isFan(identity: AccountSessionIdentity, mid: Long): Result<Boolean> = request {
         val (cookie, _) = credentials(identity)
         val response = NetworkModule.api.getFanRelationship(mid, cookie)
-        check(response.code == 0) { response.message.ifBlank { "读取粉丝关系失败（${response.code}）" } }
-        requireNotNull(response.data?.reverseRelation) { "粉丝关系暂不可用" }.isFollowing
+        check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w17_fan_read_fail_fmt, "读取粉丝关系失败（${response.code}）", response.code) } }
+        requireNotNull(response.data?.reverseRelation) { localizedString(R.string.w17_fan_unavail, "粉丝关系暂不可用") }.isFollowing
     }
 
     suspend fun remove(identity: AccountSessionIdentity, mid: Long): Result<Unit> {
         val key = identity to mid
         if (!synchronized(removing) { removing.add(key) }) {
-            return Result.failure(IllegalStateException("正在移除该粉丝，请稍候"))
+            return Result.failure(IllegalStateException(localizedString(R.string.w17_fan_removing, "正在移除该粉丝，请稍候")))
         }
         try {
             val result = request {
                 val (cookie, csrf) = credentials(identity)
                 val fields = fanRemovalFields(requireNotNull(identity.mid), mid, csrf)
                 val response = NetworkModule.api.removeAccountFan(fields, cookie)
-                check(response.code == 0) { response.message.ifBlank { "移除粉丝失败（${response.code}）" } }
+                check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w17_fan_remove_fail_fmt, "移除粉丝失败（${response.code}）", response.code) } }
             }
             if (result.isSuccess) _removed.emit(FanRemoved(identity, mid))
             return result

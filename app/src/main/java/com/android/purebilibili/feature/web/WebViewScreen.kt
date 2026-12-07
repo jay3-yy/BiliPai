@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.web
 
+import com.android.purebilibili.R
 import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,6 +55,7 @@ import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.util.BilibiliNavigationTarget
+import androidx.compose.ui.res.stringResource
 
 /**
  * WebViewScreen - 应用内浏览器
@@ -121,7 +123,7 @@ fun WebViewScreen(
         LaunchedEffect(url) {
             runCatching { uriHandler.openUri(url.trim()) }
                 .onFailure {
-                    Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.w15_web_no_app), Toast.LENGTH_SHORT).show()
                 }
             // Keep the source article/navigation entry, including when no handler exists.
             currentOnBack()
@@ -163,7 +165,7 @@ fun WebViewScreen(
                 .onSuccess { externalUrl = targetUrl }
                 .onFailure {
                     externalOpenGate.release()
-                    Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.w15_web_no_app), Toast.LENGTH_SHORT).show()
                 }
         }
     })
@@ -173,7 +175,7 @@ fun WebViewScreen(
         contentBackdropEnabled = false,
         topBar = {
             AppTopBar(
-                title = title ?: "浏览器",
+                title = title ?: stringResource(R.string.w15_web_browser),
                 navigationIcon = {
                     AppIconButton(onClick = goBack) {
                         AppIcon(rememberAppBackIcon(), contentDescription = "Back")
@@ -182,7 +184,7 @@ fun WebViewScreen(
                 actions = {
                     topBarActions?.invoke(this)
                     TextButton(onClick = { openExternal(externalUrl ?: currentPageUrl) }, modifier = Modifier.appElasticPress()) {
-                        Text("外部打开")
+                        Text(stringResource(R.string.w15_web_open_ext))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -199,8 +201,7 @@ fun WebViewScreen(
         ) {
             if (rendererFailed || externalUrl != null) {
                 Text(
-                    text = if (rendererFailed) "网页渲染异常，请使用外部浏览器打开"
-                        else "已交给外部应用打开，可返回评论区",
+                    text = stringResource(if (rendererFailed) R.string.w15_web_render_err else R.string.w15_web_handed_ext),
                     modifier = Modifier.padding(16.dp)
                 )
             } else {
@@ -247,7 +248,7 @@ fun WebViewScreen(
                                             } catch (_: Exception) {
                                                 browser.finishReportFileSelection(emptyList())
                                                 pendingFileWebView = null
-                                                Toast.makeText(context, "无法打开图片选择器", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, context.getString(R.string.w15_web_picker_err), Toast.LENGTH_SHORT).show()
                                             }
                                             return true
                                         }
@@ -343,7 +344,7 @@ fun WebViewScreen(
                                                             android.net.Uri.parse(urlString),
                                                         ).setPackage(context.packageName)
                                                         runCatching { context.startActivity(intent) }.onFailure {
-                                                            Toast.makeText(context, "无法打开评论链接", Toast.LENGTH_SHORT).show()
+                                                            Toast.makeText(context, context.getString(R.string.w15_web_cmt_link_err), Toast.LENGTH_SHORT).show()
                                                         }
                                                     }
                                                     return true
@@ -480,7 +481,7 @@ fun WebViewScreen(
                                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                                 modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
                             )
-                            Text("正在加载商品…", modifier = Modifier.padding(top = 16.dp))
+                            Text(stringResource(R.string.w15_web_loading_goods), modifier = Modifier.padding(top = 16.dp))
                         }
                     }
                     }

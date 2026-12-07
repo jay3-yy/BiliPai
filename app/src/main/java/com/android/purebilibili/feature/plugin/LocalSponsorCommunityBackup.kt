@@ -20,6 +20,8 @@ import java.io.File
 import java.io.InputStream
 import java.io.PushbackReader
 import java.util.zip.ZipInputStream
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private val BILIBILI_VIDEO_ID = Regex("BV[0-9A-Za-z]{10}")
 private val COPY_SPONSOR_TIMES = Regex(
@@ -48,7 +50,7 @@ internal object LocalSponsorCommunityBackup {
             databaseAccess.withLock {
                 val file = databaseFile(context)
                 if (file.exists()) {
-                    check(file.delete()) { "无法移除空降助手备份" }
+                    check(file.delete()) { localizedString(R.string.w15_sb_backup_del_err, localizedString(R.string.w15_sb_backup_del_err, "无法移除空降助手备份")) }
                     LocalSponsorStore.notifyLibraryChanged()
                 }
             }
@@ -115,7 +117,7 @@ internal object LocalSponsorCommunityBackup {
         }
 
     suspend fun importFromUri(context: Context, uri: Uri): Long = withContext(Dispatchers.IO) {
-        val input = requireNotNull(context.contentResolver.openInputStream(uri)) { "无法读取备份文件" }
+        val input = requireNotNull(context.contentResolver.openInputStream(uri)) { localizedString(R.string.w15_sb_backup_read_err, localizedString(R.string.w15_sb_backup_read_err, "无法读取备份文件")) }
         input.use { importDatabase(context, it) }
     }
 
@@ -151,7 +153,7 @@ internal object LocalSponsorCommunityBackup {
                             if (insert.executeInsert() != -1L) imported++
                         }
                     }
-                    require(imported > 0L) { "备份中没有可用的 B 站空降片段" }
+                    require(imported > 0L) { localizedString(R.string.w15_sb_backup_no_segs, localizedString(R.string.w15_sb_backup_no_segs, "备份中没有可用的 B 站空降片段")) }
                     db.execSQL("CREATE INDEX segments_video ON segments (bvid, cid, start)")
                     db.setTransactionSuccessful()
                     imported
@@ -195,7 +197,7 @@ internal object LocalSponsorCommunityBackup {
                         break
                     }
                 }
-                require(found) { "ZIP 中没有找到 sponsorTimes 片段表" }
+                require(found) { localizedString(R.string.w15_sb_zip_no_table, localizedString(R.string.w15_sb_zip_no_table, "ZIP 中没有找到 sponsorTimes 片段表")) }
             }
         } else {
             readTable(context, buffered, consume)
@@ -210,7 +212,7 @@ internal object LocalSponsorCommunityBackup {
         val header = stream.peekHeader().trimStart('\uFEFF', ' ', '\r', '\n', '\t')
         when {
             header.startsWith("SQLite format 3\u0000") -> readSqlite(context, stream, consume)
-            header.startsWith("PGDMP") -> error("请使用 PostgreSQL 文本备份或 sponsorTimes CSV")
+            header.startsWith("PGDMP") -> error(localizedString(R.string.w15_sb_pgdmp_err, localizedString(R.string.w15_sb_pgdmp_err, "请使用 PostgreSQL 文本备份或 sponsorTimes CSV")))
             header.startsWith("--") || header.startsWith("COPY ", ignoreCase = true) ->
                 readPostgres(stream.bufferedReader(), consume)
             else -> readCsv(PushbackReader(stream.bufferedReader()), consume)
@@ -253,7 +255,7 @@ internal object LocalSponsorCommunityBackup {
                         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? COLLATE NOCASE",
                         arrayOf(TABLE),
                     ).use { cursor ->
-                        require(cursor.moveToFirst()) { "SQLite 备份中没有 sponsorTimes 片段表" }
+                        require(cursor.moveToFirst()) { localizedString(R.string.w15_sb_sqlite_no_table, localizedString(R.string.w15_sb_sqlite_no_table, "SQLite 备份中没有 sponsorTimes 片段表")) }
                     }
                     source.rawQuery("SELECT * FROM $TABLE", null).use { cursor ->
                         val columns = BackupColumns(cursor.columnNames.toList())
@@ -267,11 +269,11 @@ internal object LocalSponsorCommunityBackup {
 
     private fun readPostgres(reader: BufferedReader, consume: (BackupColumns, (Int) -> String?) -> Unit) {
         val header = reader.lineSequence().firstNotNullOfOrNull { COPY_SPONSOR_TIMES.matchEntire(it) }
-        requireNotNull(header) { "SQL 备份中没有 sponsorTimes 的 COPY 数据" }
+        requireNotNull(header) { localizedString(R.string.w15_sb_sql_no_copy, localizedString(R.string.w15_sb_sql_no_copy, "SQL 备份中没有 sponsorTimes 的 COPY 数据")) }
         val columns = BackupColumns(header.groupValues[1].split(',').map { it.trim().trim('"') })
         while (true) {
             val line = reader.readLine()
-            require(line != null) { "SQL 备份中的 sponsorTimes 数据不完整" }
+            require(line != null) { localizedString(R.string.w15_sb_sql_incomplete, localizedString(R.string.w15_sb_sql_incomplete, "SQL 备份中的 sponsorTimes 数据不完整")) }
             if (line == "\\.") return
             val row = line.split('\t')
             consume(columns) { row.getOrNull(it)?.takeUnless { value -> value == "\\N" } }
@@ -279,11 +281,11 @@ internal object LocalSponsorCommunityBackup {
     }
 
     private fun readCsv(reader: PushbackReader, consume: (BackupColumns, (Int) -> String?) -> Unit) {
-        val names = requireNotNull(reader.readCsvRow()) { "备份文件为空" }
+        val names = requireNotNull(reader.readCsvRow()) { localizedString(R.string.w15_sb_backup_empty, localizedString(R.string.w15_sb_backup_empty, "备份文件为空")) }
         val columns = BackupColumns(names)
         while (true) {
             val row = reader.readCsvRow() ?: return
-            require(row.size == names.size) { "CSV 备份中的片段字段数量不一致" }
+            require(row.size == names.size) { localizedString(R.string.w15_sb_csv_cols_mismatch, localizedString(R.string.w15_sb_csv_cols_mismatch, "CSV 备份中的片段字段数量不一致")) }
             consume(columns, row::getOrNull)
         }
     }
@@ -296,7 +298,7 @@ internal object LocalSponsorCommunityBackup {
             val char = read()
             when {
                 char == -1 -> {
-                    require(!quoted) { "CSV 备份中的引号未闭合" }
+                    require(!quoted) { localizedString(R.string.w15_sb_csv_unclosed_quote, localizedString(R.string.w15_sb_csv_unclosed_quote, "CSV 备份中的引号未闭合")) }
                     return if (fields.isEmpty() && field.isEmpty()) null else fields + field.toString()
                 }
                 char == '"'.code -> {
@@ -333,7 +335,7 @@ internal object LocalSponsorCommunityBackup {
         private val shadowHidden = names.indexOfField("shadowHidden")
 
         init {
-            require(listOf(bvid, uuid, start, end, category).all { it >= 0 }) { "文件缺少 sponsorTimes 片段字段" }
+            require(listOf(bvid, uuid, start, end, category).all { it >= 0 }) { localizedString(R.string.w15_sb_missing_cols, localizedString(R.string.w15_sb_missing_cols, "文件缺少 sponsorTimes 片段字段")) }
         }
 
         fun parse(value: (Int) -> String?): BackupSegment? {

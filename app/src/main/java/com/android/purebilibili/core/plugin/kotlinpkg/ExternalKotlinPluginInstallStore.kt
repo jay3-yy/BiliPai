@@ -7,6 +7,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Serializable
 data class ExternalPluginAuthorization(
@@ -53,7 +55,7 @@ class ExternalKotlinPluginInstallStore(
         return runCatching {
             val verifiedPreview = previewPackage(packageBytes).getOrThrow()
             if (verifiedPreview.descriptor.packageSha256 != preview.descriptor.packageSha256) {
-                throw IllegalArgumentException("插件包内容与预览 SHA-256 不一致")
+                throw IllegalArgumentException(localizedString(R.string.w17_kpkg_sha_mismatch, "插件包内容与预览 SHA-256 不一致"))
             }
 
             val manifest = preview.descriptor.manifest

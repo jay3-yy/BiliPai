@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.designsystem.R
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
 import com.android.purebilibili.core.ui.rememberAppChevronUpIcon
 
@@ -29,7 +31,7 @@ fun AppBackToTopButton(
     modifier: Modifier = Modifier,
     buttonModifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
-    contentDescription: String = "回到顶部",
+    contentDescription: String = stringResource(R.string.ds_back_to_top),
 ) {
     val haptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.NAVIGATION)
     val motionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&

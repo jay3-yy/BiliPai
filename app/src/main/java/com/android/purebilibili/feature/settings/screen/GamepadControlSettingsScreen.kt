@@ -2,6 +2,15 @@
 
 package com.android.purebilibili.feature.settings
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
+import com.android.purebilibili.core.input.gamepad.localizedControllerProfileBadgeLabel
+import com.android.purebilibili.core.input.gamepad.localizedControllerProfileDisplayName
+import com.android.purebilibili.core.input.gamepad.localizedCursorColorDisplayName
+import com.android.purebilibili.core.input.gamepad.localizedCursorSizeDisplayName
+import com.android.purebilibili.core.input.gamepad.localizedDescription
+import com.android.purebilibili.core.input.gamepad.localizedGamepadKeyDisplayName
+import com.android.purebilibili.core.input.gamepad.localizedTitle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -112,7 +121,7 @@ fun GamepadControlSettingsScreen(
         SettingsPageScaffold(
             title = settingsDestinationCopy(SettingsSearchTarget.GAMEPAD_CONTROL).title,
             onBack = onBack,
-            backContentDescription = "返回",
+            backContentDescription = stringResource(R.string.w8s_action_back),
             bottomContentPadding = contentBottomPadding,
             lazyListContent = {
                 item {
@@ -207,12 +216,10 @@ fun GamepadControlSettingsBody(
                 SettingsItemAnchor("gamepad.enabled") {
                     AppSwitchPreference(
                         icon = gamepadIcon,
-                        title = "启用手柄全局控制",
-                        subtitle = if (pluginEnabled) {
-                            "连接 Xbox、PlayStation、Switch 或通用手柄后全局操控浏览与视频播放"
-                        } else {
-                            "已关闭；下方配置会保留，重新开启后立即生效"
-                        },
+                        title = stringResource(R.string.w8s_gp_enable_title),
+                        subtitle = stringResource(
+                            if (pluginEnabled) R.string.w8s_gp_enable_on_sub else R.string.w8s_gp_enable_off_sub
+                        ),
                         checked = pluginEnabled,
                         onCheckedChange = { enabled ->
                             com.android.purebilibili.core.util.AnalyticsHelper.logSettingChange(
@@ -230,7 +237,7 @@ fun GamepadControlSettingsBody(
 
         // 3. 手柄型号与按键方案
         Spacer(modifier = Modifier.height(14.dp))
-        AppPreferenceSectionTitle("手柄型号与按键方案")
+        AppPreferenceSectionTitle(stringResource(R.string.w8s_gp_sec_model))
         GamepadSettingsCard {
             Column(
                 modifier = Modifier
@@ -239,20 +246,20 @@ fun GamepadControlSettingsBody(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AppText(
-                    text = "按键图标与适配方案",
+                    text = stringResource(R.string.w8s_gp_layout_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 AppText(
                     text = if (uiConfig.controllerProfileOverride == GamepadControllerProfile.AUTO) {
                         val detectedText = if (uiState.connected) {
-                            "当前自动识别为：${controllerProfileBadgeLabel(uiState.detectedProfile)}"
+                            stringResource(R.string.w8s_gp_detected_format, localizedControllerProfileBadgeLabel(uiState.detectedProfile))
                         } else {
-                            "连接 Xbox / PS4 / PS5 DualSense / Switch / 8BitDo 等手柄时自动匹配"
+                            stringResource(R.string.w8s_gp_detected_hint)
                         }
                         detectedText
                     } else {
-                        "已手动固定为 ${controllerProfileDisplayName(uiConfig.controllerProfileOverride)} 按键风格"
+                        stringResource(R.string.w8s_gp_fixed_profile_format, localizedControllerProfileDisplayName(uiConfig.controllerProfileOverride))
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = AppSurfaceTokens.onSurfaceVariantSummary(),
@@ -268,7 +275,7 @@ fun GamepadControlSettingsBody(
                             onClick = { update(uiConfig.copy(controllerProfileOverride = profile)) },
                             label = {
                                 AppText(
-                                    text = controllerProfileDisplayName(profile),
+                                    text = localizedControllerProfileDisplayName(profile),
                                     maxLines = 1,
                                     overflow = TextOverflow.Clip,
                                 )
@@ -281,12 +288,12 @@ fun GamepadControlSettingsBody(
             SettingsItemAnchor("gamepad.swap_confirm_back") {
                 AppSwitchPreference(
                     icon = swapIcon,
-                    title = "互换确认与返回键",
-                    subtitle = when (effectiveProfile) {
-                        GamepadControllerProfile.PLAYSTATION -> "开启后 ○ 确认、✕ 返回（适配日版/亚洲 PlayStation 习惯）"
-                        GamepadControllerProfile.SWITCH -> "手动强制互换确认与返回按键映射（优先于下方自动适配）"
-                        else -> "开启后 B 确认、A 返回，贴合个人操作习惯"
-                    },
+                    title = stringResource(R.string.w8s_gp_swap_ab_title),
+                    subtitle = stringResource(when (effectiveProfile) {
+                        GamepadControllerProfile.PLAYSTATION -> R.string.w8s_gp_swap_ab_ps
+                        GamepadControllerProfile.SWITCH -> R.string.w8s_gp_swap_ab_switch
+                        else -> R.string.w8s_gp_swap_ab_default
+                    }),
                     checked = uiConfig.swapConfirmBack,
                     enabled = pluginEnabled,
                     onCheckedChange = { update(uiConfig.copy(swapConfirmBack = it)) },
@@ -296,8 +303,8 @@ fun GamepadControlSettingsBody(
             SettingsItemAnchor("gamepad.auto_swap_switch") {
                 AppSwitchPreference(
                     icon = gamepadIcon,
-                    title = "Nintendo Switch 手柄自动适配 A/B",
-                    subtitle = "识别到 Switch Pro / Joy-Con 时自动以右侧 A 键确认、下方 B 键返回",
+                    title = stringResource(R.string.w8s_gp_switch_auto_title),
+                    subtitle = stringResource(R.string.w8s_gp_switch_auto_sub),
                     checked = uiConfig.autoSwapSwitchConfirmBack,
                     enabled = pluginEnabled,
                     onCheckedChange = { update(uiConfig.copy(autoSwapSwitchConfirmBack = it)) },
@@ -307,17 +314,15 @@ fun GamepadControlSettingsBody(
 
         // 4. 提示栏与光标外观
         Spacer(modifier = Modifier.height(14.dp))
-        AppPreferenceSectionTitle("提示栏与光标显示")
+        AppPreferenceSectionTitle(stringResource(R.string.w8s_gp_sec_hud_cursor))
         GamepadSettingsCard {
             SettingsItemAnchor("gamepad.hide_bottom_key_hints") {
                 AppSwitchPreference(
                     icon = hideHudIcon,
-                    title = "隐藏底部键位显示",
-                    subtitle = if (!uiConfig.showLegendHud) {
-                        "已隐藏屏幕底部的手柄键位提示栏，使用中也可按提示栏快捷键随时恢复"
-                    } else {
-                        "开启后隐藏屏幕底部的手柄键位提示栏，使用中也可按提示栏快捷键随时切换"
-                    },
+                    title = stringResource(R.string.w8s_gp_hide_hud_title),
+                    subtitle = stringResource(
+                        if (!uiConfig.showLegendHud) R.string.w8s_gp_hide_hud_on_sub else R.string.w8s_gp_hide_hud_off_sub
+                    ),
                     checked = !uiConfig.showLegendHud,
                     enabled = pluginEnabled,
                     onCheckedChange = { hide -> update(uiConfig.copy(showLegendHud = !hide)) },
@@ -331,7 +336,7 @@ fun GamepadControlSettingsBody(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AppText(
-                    text = "虚拟光标大小",
+                    text = stringResource(R.string.w8s_gp_cursor_size_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -346,7 +351,7 @@ fun GamepadControlSettingsBody(
                             onClick = { update(uiConfig.copy(cursorSize = size)) },
                             label = {
                                 AppText(
-                                    text = cursorSizeDisplayName(size),
+                                    text = localizedCursorSizeDisplayName(size),
                                     maxLines = 1,
                                     overflow = TextOverflow.Clip,
                                 )
@@ -356,7 +361,7 @@ fun GamepadControlSettingsBody(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 AppText(
-                    text = "虚拟光标配色",
+                    text = stringResource(R.string.w8s_gp_cursor_color_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -380,7 +385,7 @@ fun GamepadControlSettingsBody(
                             },
                             label = {
                                 AppText(
-                                    text = cursorColorDisplayName(colorStyle),
+                                    text = localizedCursorColorDisplayName(colorStyle),
                                     maxLines = 1,
                                     overflow = TextOverflow.Clip,
                                 )
@@ -393,8 +398,8 @@ fun GamepadControlSettingsBody(
             SettingsItemAnchor("gamepad.hover_highlight") {
                 AppSwitchPreference(
                     icon = speedIcon,
-                    title = "光标悬停卡片高亮",
-                    subtitle = "移动光标经过视频卡片时触发悬浮抬升反馈",
+                    title = stringResource(R.string.w8s_gp_cursor_hover_title),
+                    subtitle = stringResource(R.string.w8s_gp_cursor_hover_sub),
                     checked = uiConfig.hoverHighlightEnabled,
                     enabled = pluginEnabled,
                     onCheckedChange = { update(uiConfig.copy(hoverHighlightEnabled = it)) },
@@ -404,8 +409,8 @@ fun GamepadControlSettingsBody(
             SettingsItemAnchor("gamepad.auto_hide_cursor") {
                 AppSwitchPreference(
                     icon = touchIcon,
-                    title = "触屏与静止自动隐藏光标",
-                    subtitle = "手指触屏或 4.5 秒无摇杆操作时淡出光标，不遮挡观看",
+                    title = stringResource(R.string.w8s_gp_cursor_autohide_title),
+                    subtitle = stringResource(R.string.w8s_gp_cursor_autohide_sub),
                     checked = uiConfig.autoHideCursor,
                     enabled = pluginEnabled,
                     onCheckedChange = {
@@ -417,7 +422,7 @@ fun GamepadControlSettingsBody(
 
         // 5. 操控模式与摇杆手感
         Spacer(modifier = Modifier.height(14.dp))
-        AppPreferenceSectionTitle("操控模式与摇杆手感")
+        AppPreferenceSectionTitle(stringResource(R.string.w8s_gp_sec_mode_stick))
         GamepadSettingsCard {
             Column(
                 modifier = Modifier
@@ -426,7 +431,7 @@ fun GamepadControlSettingsBody(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AppText(
-                    text = "默认操控模式",
+                    text = stringResource(R.string.w8s_gp_default_mode_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -446,8 +451,8 @@ fun GamepadControlSettingsBody(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     listOf(
-                        GamepadControlMode.CURSOR to "智能光标（推荐）",
-                        GamepadControlMode.FOCUS to "焦点导航",
+                        GamepadControlMode.CURSOR to stringResource(R.string.w8s_gp_mode_cursor_opt),
+                        GamepadControlMode.FOCUS to stringResource(R.string.w8s_gp_mode_focus_opt),
                     ).forEach { (mode, label) ->
                         AppFilterChip(
                             selected = uiConfig.defaultMode == mode,
@@ -466,7 +471,7 @@ fun GamepadControlSettingsBody(
             ) {
                 GamepadSliderRow(
                     icon = gamepadIcon,
-                    title = "左摇杆光标灵敏度",
+                    title = stringResource(R.string.w8s_gp_left_stick_sens),
                     valueLabel = "${(cursorSensitivityDraft * 100).roundToInt()}%",
                     value = cursorSensitivityDraft,
                     valueRange = 0.5f..2.2f,
@@ -475,7 +480,7 @@ fun GamepadControlSettingsBody(
                 )
                 GamepadSliderRow(
                     icon = scrollSpeedIcon,
-                    title = "右摇杆滚动速度",
+                    title = stringResource(R.string.w8s_gp_right_stick_scroll),
                     valueLabel = "${(scrollSensitivityDraft * 100).roundToInt()}%",
                     value = scrollSensitivityDraft,
                     valueRange = 0.5f..2.2f,
@@ -484,7 +489,7 @@ fun GamepadControlSettingsBody(
                 )
                 GamepadSliderRow(
                     icon = deadzoneIcon,
-                    title = "摇杆防漂移死区",
+                    title = stringResource(R.string.w8s_gp_stick_deadzone),
                     valueLabel = "${(stickDeadzoneDraft * 100).roundToInt()}%",
                     value = stickDeadzoneDraft,
                     valueRange = 0.08f..0.32f,
@@ -496,8 +501,8 @@ fun GamepadControlSettingsBody(
             SettingsItemAnchor("gamepad.invert_scroll") {
                 AppSwitchPreference(
                     icon = invertScrollIcon,
-                    title = "反转右摇杆滚动方向",
-                    subtitle = "默认向下推右摇杆向下浏览列表，开启后变为自然拖动方向",
+                    title = stringResource(R.string.w8s_gp_invert_right_y_title),
+                    subtitle = stringResource(R.string.w8s_gp_invert_right_y_sub),
                     checked = uiConfig.invertRightStickScroll,
                     onCheckedChange = { update(uiConfig.copy(invertRightStickScroll = it)) },
                 )
@@ -506,13 +511,13 @@ fun GamepadControlSettingsBody(
 
         // 6. 视频播放操控
         Spacer(modifier = Modifier.height(14.dp))
-        AppPreferenceSectionTitle("视频播放操控")
+        AppPreferenceSectionTitle(stringResource(R.string.w8s_gp_sec_player))
         GamepadSettingsCard {
             SettingsItemAnchor("gamepad.player_shortcuts") {
                 AppSwitchPreference(
                     icon = playerIcon,
-                    title = "播放页手柄快捷操控",
-                    subtitle = "开启后在视频详情页与全屏支持按住右扳机倍速、肩键快进退、弹幕与全屏/三连快捷操作",
+                    title = stringResource(R.string.w8s_gp_player_shortcuts_title),
+                    subtitle = stringResource(R.string.w8s_gp_player_shortcuts_sub),
                     checked = uiConfig.playerShortcutsEnabled,
                     onCheckedChange = { update(uiConfig.copy(playerShortcutsEnabled = it)) },
                 )
@@ -525,7 +530,7 @@ fun GamepadControlSettingsBody(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AppText(
-                    text = "按住 $rtLabel 倍速档位",
+                    text = stringResource(R.string.w8s_gp_rt_boost_title, rtLabel),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -544,7 +549,7 @@ fun GamepadControlSettingsBody(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 AppText(
-                    text = "快进 / 快退步长（按住 $ltLabel + 肩键可切换上下分 P）",
+                    text = stringResource(R.string.w8s_gp_seek_step_title, ltLabel),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -557,7 +562,7 @@ fun GamepadControlSettingsBody(
                         AppFilterChip(
                             selected = uiConfig.seekStepSeconds == seconds,
                             onClick = { update(uiConfig.copy(seekStepSeconds = seconds)) },
-                            label = { AppText(text = "${seconds} 秒", maxLines = 1, overflow = TextOverflow.Clip) },
+                            label = { AppText(text = stringResource(R.string.w8s_gp_seconds_format, seconds), maxLines = 1, overflow = TextOverflow.Clip) },
                         )
                     }
                 }
@@ -566,16 +571,16 @@ fun GamepadControlSettingsBody(
 
         // 7. 自定义键位（按作用域分组）
         Spacer(modifier = Modifier.height(14.dp))
-        AppPreferenceSectionTitle("自定义键位")
+        AppPreferenceSectionTitle(stringResource(R.string.w8s_gp_sec_mapping))
         AppText(
-            text = "点击任意操作后直接按下手柄实体键即可录制（未连接手柄时也可手动点选按键）；同场景冲突键位将自动互换。",
+            text = stringResource(R.string.w8s_gp_mapping_hint),
             style = MaterialTheme.typography.bodySmall,
             color = AppSurfaceTokens.onSurfaceVariantSummary(),
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
         )
 
         GamepadKeyBindingScopeSection(
-            groupTitle = "全局基础按键",
+            groupTitle = stringResource(R.string.w8s_gp_group_global),
             slots = GamepadActionSlot.entries.filter { it.scope == GamepadActionScope.GLOBAL },
             config = uiConfig,
             effectiveProfile = effectiveProfile,
@@ -583,7 +588,7 @@ fun GamepadControlSettingsBody(
         )
         Spacer(modifier = Modifier.height(10.dp))
         GamepadKeyBindingScopeSection(
-            groupTitle = "浏览导航按键",
+            groupTitle = stringResource(R.string.w8s_gp_group_browsing),
             slots = GamepadActionSlot.entries.filter { it.scope == GamepadActionScope.BROWSING },
             config = uiConfig,
             effectiveProfile = effectiveProfile,
@@ -591,7 +596,7 @@ fun GamepadControlSettingsBody(
         )
         Spacer(modifier = Modifier.height(10.dp))
         GamepadKeyBindingScopeSection(
-            groupTitle = "视频播放按键",
+            groupTitle = stringResource(R.string.w8s_gp_group_player),
             slots = GamepadActionSlot.entries.filter { it.scope == GamepadActionScope.PLAYER },
             config = uiConfig,
             effectiveProfile = effectiveProfile,
@@ -610,13 +615,13 @@ fun GamepadControlSettingsBody(
                 AppOutlinedButton(
                     onClick = { update(uiConfig.copy(customBindings = emptyMap())) },
                 ) {
-                    AppText("恢复默认键位")
+                    AppText(stringResource(R.string.w8s_gp_restore_defaults))
                 }
             }
             AppOutlinedButton(
                 onClick = { update(GamepadConfig()) },
             ) {
-                AppText("重置全部手柄设置")
+                AppText(stringResource(R.string.w8s_gp_reset_all))
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
@@ -688,13 +693,13 @@ private fun GamepadKeyBindingScopeSection(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(
-                        text = slot.title,
+                        text = slot.localizedTitle(),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
                         color = AppContentColors.primaryText(),
                     )
                     AppText(
-                        text = slot.description,
+                        text = slot.localizedDescription(),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppSurfaceTokens.onSurfaceVariantSummary(),
                     )
@@ -722,7 +727,7 @@ private fun GamepadKeyBindingScopeSection(
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {
                     AppText(
-                        text = if (customized) "$badge · 自定义" else badge,
+                        text = if (customized) stringResource(R.string.w8s_gp_badge_customized, badge) else badge,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (customized) {
@@ -773,14 +778,14 @@ private fun GamepadKeyCaptureDialog(
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("自定义「${slot.title}」") },
+        title = { AppText(stringResource(R.string.w8s_gp_dialog_title_format, slot.localizedTitle())) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AppText(
-                    text = "直接按下手柄上的任意实体按键即可录制，或在下方快速选择按键。",
+                    text = stringResource(R.string.w8s_gp_dialog_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                 )
@@ -799,8 +804,8 @@ private fun GamepadKeyCaptureDialog(
                     contentAlignment = Alignment.Center,
                 ) {
                     val text = capturedKeyCode?.let {
-                        "已捕获：${formatGamepadKeyDisplayName(it, effectiveProfile)}"
-                    } ?: "当前：${formatGamepadKeyDisplayName(currentKeyCode, effectiveProfile)}\n等待按下手柄按键…"
+                        stringResource(R.string.w8s_gp_dialog_captured, localizedGamepadKeyDisplayName(it, effectiveProfile))
+                    } ?: stringResource(R.string.w8s_gp_dialog_current, localizedGamepadKeyDisplayName(currentKeyCode, effectiveProfile))
                     AppText(
                         text = text,
                         style = MaterialTheme.typography.titleSmall,
@@ -812,14 +817,14 @@ private fun GamepadKeyCaptureDialog(
 
                 if (conflictSlot != null) {
                     AppText(
-                        text = "该按键已分配给「${conflictSlot.title}」，保存后将自动互换键位。",
+                        text = stringResource(R.string.w8s_gp_dialog_conflict, conflictSlot.localizedTitle()),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.accent(),
                     )
                 }
 
                 AppText(
-                    text = "或手动选择常用按键（${controllerProfileBadgeLabel(effectiveProfile)}）：",
+                    text = stringResource(R.string.w8s_gp_dialog_manual_pick, localizedControllerProfileBadgeLabel(effectiveProfile)),
                     style = MaterialTheme.typography.labelMedium,
                     color = AppContentColors.secondaryText(),
                 )
@@ -850,23 +855,23 @@ private fun GamepadKeyCaptureDialog(
                 enabled = capturedKeyCode != null,
                 onClick = { capturedKeyCode?.let(onSave) },
             ) {
-                AppText("保存")
+                AppText(stringResource(R.string.w8s_action_save))
             }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (slot.allowUnbind && currentKeyCode != GamepadKeyCodes.UNBOUND) {
                     AppTextButton(onClick = onUnbindSlot) {
-                        AppText("解绑")
+                        AppText(stringResource(R.string.w8s_gp_unbind))
                     }
                 }
                 if (isCustomized) {
                     AppTextButton(onClick = onResetSlot) {
-                        AppText("默认")
+                        AppText(stringResource(R.string.w8s_gp_default_btn))
                     }
                 }
                 AppTextButton(onClick = onDismiss) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w8s_action_cancel))
                 }
             }
         },
@@ -920,9 +925,9 @@ private fun GamepadStatusAndTesterCard(
                     ) {
                         AppText(
                             text = if (connected) {
-                                controllerName ?: "已连接游戏手柄"
+                                controllerName ?: stringResource(R.string.w8s_gp_connected_fallback)
                             } else {
-                                "未检测到游戏手柄"
+                                stringResource(R.string.w8s_gp_disconnected_title)
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
@@ -938,7 +943,7 @@ private fun GamepadStatusAndTesterCard(
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 AppText(
-                                    text = controllerProfileBadgeLabel(detectedProfile),
+                                    text = localizedControllerProfileBadgeLabel(detectedProfile),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = accent,
@@ -947,7 +952,7 @@ private fun GamepadStatusAndTesterCard(
                         }
                     }
                     val subtitle = if (connected) {
-                        val modeLabel = if (activeMode == GamepadControlMode.CURSOR) "智能光标模式" else "焦点导航模式"
+                        val modeLabel = stringResource(if (activeMode == GamepadControlMode.CURSOR) R.string.w8s_gp_mode_cursor else R.string.w8s_gp_mode_focus)
                         val idInfo = if (vendorId != 0 || productId != 0) {
                             " · ID ${vendorId.toString(16).uppercase().padStart(4, '0')}:${
                                 productId.toString(16).uppercase().padStart(4, '0')
@@ -955,10 +960,11 @@ private fun GamepadStatusAndTesterCard(
                         } else {
                             ""
                         }
-                        val statusPrefix = if (pluginEnabled) modeLabel else "已暂停（开关未开启）"
-                        "$statusPrefix · 最近输入：${telemetry.lastButtonLabel}$idInfo"
+                        val statusPrefix = if (pluginEnabled) modeLabel else stringResource(R.string.w8s_gp_paused_hint)
+                        val lastLabel = telemetry.lastButtonLabel.ifBlank { stringResource(R.string.w8s_gp_waiting_input) }
+                        stringResource(R.string.w8s_gp_telemetry_format, statusPrefix, lastLabel, idInfo)
                     } else {
-                        "支持蓝牙 / USB 连接 Xbox、PlayStation (PS4/PS5)、Switch 及主流第三方手柄"
+                        stringResource(R.string.w8s_gp_support_summary)
                     }
                     AppText(
                         text = subtitle,
@@ -974,7 +980,7 @@ private fun GamepadStatusAndTesterCard(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    StickPreviewDial(label = "左摇杆 (LS)", x = telemetry.leftX, y = telemetry.leftY, accent = accent)
+                    StickPreviewDial(label = stringResource(R.string.w8s_gp_stick_left), x = telemetry.leftX, y = telemetry.leftY, accent = accent)
                     TriggerPreviewBars(
                         ltLabel = ltLabel,
                         rtLabel = rtLabel,
@@ -982,7 +988,7 @@ private fun GamepadStatusAndTesterCard(
                         rtValue = telemetry.rightTrigger,
                         accent = accent,
                     )
-                    StickPreviewDial(label = "右摇杆 (RS)", x = telemetry.rightX, y = telemetry.rightY, accent = accent)
+                    StickPreviewDial(label = stringResource(R.string.w8s_gp_stick_right), x = telemetry.rightX, y = telemetry.rightY, accent = accent)
                 }
             }
         }

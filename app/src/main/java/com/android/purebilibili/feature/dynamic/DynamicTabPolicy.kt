@@ -3,18 +3,23 @@ package com.android.purebilibili.feature.dynamic
 internal data class DynamicTabSpec(
     val id: String,
     val title: String,
-    val logicalIndex: Int
-)
+    val logicalIndex: Int,
+    @androidx.annotation.StringRes val titleRes: Int,
+) {
+    @androidx.compose.runtime.Composable
+    fun localizedTitle(): String = androidx.compose.ui.res.stringResource(titleRes)
+    fun localizedTitle(context: android.content.Context?): String = context?.getString(titleRes) ?: title
+}
 
 internal data class DynamicPagerInvalidPageKey(
     val page: Int
 )
 
 internal val allDynamicTabSpecs: List<DynamicTabSpec> = listOf(
-    DynamicTabSpec(id = "all", title = "全部", logicalIndex = 0),
-    DynamicTabSpec(id = "video", title = "投稿", logicalIndex = 1),
-    DynamicTabSpec(id = "pgc", title = "番剧", logicalIndex = 2),
-    DynamicTabSpec(id = "article", title = "专栏", logicalIndex = 3)
+    DynamicTabSpec(id = "all", title = "全部", logicalIndex = 0, titleRes = com.android.purebilibili.R.string.w11_tab_all),
+    DynamicTabSpec(id = "video", title = "投稿", logicalIndex = 1, titleRes = com.android.purebilibili.R.string.w11_tab_video),
+    DynamicTabSpec(id = "pgc", title = "番剧", logicalIndex = 2, titleRes = com.android.purebilibili.R.string.w11_bangumi),
+    DynamicTabSpec(id = "article", title = "专栏", logicalIndex = 3, titleRes = com.android.purebilibili.R.string.w11_tab_article)
 )
 
 internal val defaultDynamicTabVisibleIds: Set<String> = allDynamicTabSpecs.map { it.id }.toSet()

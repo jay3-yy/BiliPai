@@ -37,6 +37,8 @@ import com.android.purebilibili.core.ui.components.AppCheckbox
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
 import com.android.purebilibili.core.ui.components.AppOutlinedTextField
 import com.android.purebilibili.core.ui.components.AppTextButton
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,7 +96,7 @@ fun FavoriteFolderSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(
-                        text = "添加到收藏夹",
+                        text = stringResource(R.string.w10v_add_to_fav_folder),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -102,7 +104,7 @@ fun FavoriteFolderSheet(
                     if (!sidePanel) {
                         Spacer(modifier = Modifier.height(2.dp))
                         AppText(
-                            text = "可选择多个收藏夹",
+                            text = stringResource(R.string.w10v_select_multiple_folders),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
@@ -111,9 +113,9 @@ fun FavoriteFolderSheet(
                 AppTextButton(
                     onClick = { showCreateDialog = true },
                     enabled = !isSaving,
-                ) { AppText("新建") }
+                ) { AppText(stringResource(R.string.w10v_new_folder)) }
                 if (sidePanel) {
-                    AppTextButton(onClick = onDismissRequest, enabled = !isSaving) { AppText("关闭") }
+                    AppTextButton(onClick = onDismissRequest, enabled = !isSaving) { AppText(stringResource(R.string.w10v_close)) }
                 }
             }
 
@@ -134,7 +136,7 @@ fun FavoriteFolderSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     com.android.purebilibili.core.ui.components.AppEmptyState(
-                        title = "暂无收藏夹",
+                        title = stringResource(R.string.w10v_no_fav_folders),
                         presentation = com.android.purebilibili.core.ui.components.AppContentStatePresentation.INLINE,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -168,7 +170,7 @@ fun FavoriteFolderSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
-                    text = "已选择 ${selectedFolderIds.size} 个收藏夹",
+                    text = stringResource(R.string.w10v_selected_folders_fmt, selectedFolderIds.size),
                     style = MaterialTheme.typography.bodyMedium,
                     color = AppContentColors.secondaryText(),
                     modifier = Modifier.weight(1f),
@@ -184,7 +186,7 @@ fun FavoriteFolderSheet(
                             color = AppContentColors.onAccent(),
                         )
                     } else {
-                        AppText("保存")
+                        AppText(stringResource(R.string.w10v_save))
                     }
                 }
             }
@@ -203,13 +205,13 @@ fun CreateFolderDialog(
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("新建收藏夹") },
+        title = { AppText(stringResource(R.string.w10v_create_fav_folder)) },
         text = {
             Column {
                 AppOutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { AppText("标题") },
+                    label = { AppText(stringResource(R.string.w10v_title)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -217,7 +219,7 @@ fun CreateFolderDialog(
                 AppOutlinedTextField(
                     value = intro,
                     onValueChange = { intro = it },
-                    label = { AppText("简介 (选填)") },
+                    label = { AppText(stringResource(R.string.w10v_intro_optional)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -228,7 +230,7 @@ fun CreateFolderDialog(
                         checked = isPrivate,
                         onCheckedChange = { isPrivate = it }
                     )
-                    AppText("设为私密")
+                    AppText(stringResource(R.string.w10v_set_private))
                 }
             }
         },
@@ -241,12 +243,12 @@ fun CreateFolderDialog(
                 },
                 enabled = title.isNotBlank()
             ) {
-                AppText("创建")
+                AppText(stringResource(R.string.w10v_create))
             }
         },
         dismissButton = {
             AppTextButton(onClick = onDismiss) {
-                AppText("取消")
+                AppText(stringResource(R.string.w10v_cancel))
             }
         }
     )
@@ -281,7 +283,7 @@ fun FavoriteFolderItem(
             )
             Spacer(modifier = Modifier.height(2.dp))
             AppText(
-                text = "${folder.media_count}个内容",
+                text = stringResource(R.string.w10v_folder_media_count_fmt, folder.media_count),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText()
             )

@@ -8,22 +8,36 @@ import com.android.purebilibili.core.store.settingsDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal val liquidGlassReadabilityModePreferencesKey =
     intPreferencesKey("liquid_glass_readability_mode")
 
-enum class GlassPopupPalette(val value: Int, val label: String) {
+enum class GlassPopupPalette(val value: Int, private val defaultLabel: String) {
     DOCK(0, "原有底色"),
     THEME_FROSTED(1, "主题磨砂");
+    val label: String
+        get() = when (this) {
+            DOCK -> R.string.w17_glass_pal_orig
+            THEME_FROSTED -> R.string.w17_glass_pal_theme
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): GlassPopupPalette = entries.firstOrNull { it.value == value } ?: DOCK
     }
 }
 
-enum class GlassMotionStyle(val value: Int, val label: String) {
+enum class GlassMotionStyle(val value: Int, private val defaultLabel: String) {
     STANDARD(0, "标准"),
     ELASTIC(1, "弹性");
+    val label: String
+        get() = when (this) {
+            STANDARD -> R.string.w15_tw_curve_std
+            ELASTIC -> R.string.w17_motion_springy
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): GlassMotionStyle = entries.firstOrNull { it.value == value } ?: STANDARD

@@ -30,6 +30,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.ceil
+import com.android.purebilibili.R
 
 /** Mode 9 is a retained, native multi-object scene, not a Mode 7 text array. */
 @Composable
@@ -239,7 +240,7 @@ private class BasOverlayView(context: Context, private val player: Player) : Vie
         val browser = browsers.firstOrNull { it.activityInfo.packageName == preferred?.activityInfo?.packageName }
             ?: browsers.firstOrNull()
         if (browser == null) {
-            Toast.makeText(context, "未找到可打开弹幕链接的浏览器", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.w9v_bas_no_browser), Toast.LENGTH_SHORT).show()
             return
         }
         try {
@@ -248,9 +249,9 @@ private class BasOverlayView(context: Context, private val player: Player) : Vie
                 .setPackage(browser.activityInfo.packageName)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, "无法打开弹幕链接", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.w9v_bas_cannot_open), Toast.LENGTH_SHORT).show()
         } catch (_: SecurityException) {
-            Toast.makeText(context, "浏览器拒绝打开弹幕链接", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.w9v_bas_browser_rejected), Toast.LENGTH_SHORT).show()
         }
     }
 

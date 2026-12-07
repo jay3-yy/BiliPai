@@ -203,7 +203,7 @@ internal fun HotDanmakuBar(
                             ) {
                                 AppIcon(
                                     imageVector = if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                    contentDescription = if (liked) "取消点赞" else "点赞弹幕",
+                                    contentDescription = stringResource(if (liked) R.string.w9v_unlike else R.string.w9v_danmaku_like_short),
                                     tint = if (liked) AppContentColors.accent() else Color.White,
                                     modifier = Modifier.size(18.dp),
                                 )

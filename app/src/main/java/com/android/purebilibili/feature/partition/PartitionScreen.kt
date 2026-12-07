@@ -214,14 +214,21 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  *  分区数据类
  */
 data class PartitionCategory(
     val id: Int,
-    val name: String
+    val name: String,
+    @androidx.annotation.StringRes val nameRes: Int? = null,
 )
+
+@Composable
+internal fun PartitionCategory.localizedName(): String =
+    nameRes?.let { stringResource(it) } ?: name
 
 /**
  *  所有分区列表 (参考官方 Bilibili API)
@@ -230,42 +237,42 @@ data class PartitionCategory(
  */
 val allPartitions = listOf(
     // === 视频分区（支持 newlist API）===
-    PartitionCategory(1, "动画"),
-    PartitionCategory(13, "番剧"),      // 特殊分区
-    PartitionCategory(167, "国创"),     // 特殊分区
-    PartitionCategory(3, "音乐"),
-    PartitionCategory(129, "舞蹈"),
-    PartitionCategory(4, "游戏"),
-    PartitionCategory(36, "知识"),
-    PartitionCategory(188, "科技"),
-    PartitionCategory(234, "运动"),
-    PartitionCategory(223, "汽车"),
-    PartitionCategory(160, "生活"),
-    PartitionCategory(211, "美食"),
-    PartitionCategory(217, "动物圈"),
-    PartitionCategory(119, "鬼畜"),
-    PartitionCategory(155, "时尚"),
-    PartitionCategory(202, "资讯"),
-    PartitionCategory(5, "娱乐"),
+    PartitionCategory(1, "动画", R.string.w10v_part_anime),
+    PartitionCategory(13, "番剧", R.string.w10v_part_bangumi),      // 特殊分区
+    PartitionCategory(167, "国创", R.string.w10v_part_guochuang),     // 特殊分区
+    PartitionCategory(3, "音乐", R.string.w10v_part_music),
+    PartitionCategory(129, "舞蹈", R.string.w10v_part_dance),
+    PartitionCategory(4, "游戏", R.string.w10v_part_game),
+    PartitionCategory(36, "知识", R.string.w10v_part_knowledge),
+    PartitionCategory(188, "科技", R.string.w10v_part_tech),
+    PartitionCategory(234, "运动", R.string.w10v_part_sports),
+    PartitionCategory(223, "汽车", R.string.w10v_part_car),
+    PartitionCategory(160, "生活", R.string.w10v_part_life),
+    PartitionCategory(211, "美食", R.string.w10v_part_food),
+    PartitionCategory(217, "动物圈", R.string.w10v_part_animal),
+    PartitionCategory(119, "鬼畜", R.string.w10v_part_kichiku),
+    PartitionCategory(155, "时尚", R.string.w10v_part_fashion),
+    PartitionCategory(202, "资讯", R.string.w10v_part_info),
+    PartitionCategory(5, "娱乐", R.string.w10v_part_ent),
     // === 特殊分区（番剧/电影等使用不同 API）===
-    PartitionCategory(23, "电影"),      // 特殊分区
-    PartitionCategory(11, "电视剧"),    // 特殊分区
-    PartitionCategory(177, "纪录片"),   // 特殊分区
-    PartitionCategory(181, "影视")      // 特殊分区
+    PartitionCategory(23, "电影", R.string.w10v_part_movie),      // 特殊分区
+    PartitionCategory(11, "电视剧", R.string.w10v_part_tv),    // 特殊分区
+    PartitionCategory(177, "纪录片", R.string.w10v_part_doc),   // 特殊分区
+    PartitionCategory(181, "影视", R.string.w10v_part_cinephile)      // 特殊分区
 )
 
 internal val partitionTabs = listOf(
-    PartitionCategory(0, "全站"), PartitionCategory(13, "番剧"),
-    PartitionCategory(167, "国创"), PartitionCategory(1, "动画"),
-    PartitionCategory(3, "音乐"), PartitionCategory(129, "舞蹈"),
-    PartitionCategory(4, "游戏"), PartitionCategory(36, "知识"),
-    PartitionCategory(188, "科技"), PartitionCategory(234, "运动"),
-    PartitionCategory(223, "汽车"), PartitionCategory(211, "美食"),
-    PartitionCategory(217, "动物"), PartitionCategory(119, "鬼畜"),
-    PartitionCategory(155, "时尚"), PartitionCategory(5, "娱乐"),
-    PartitionCategory(181, "影视"), PartitionCategory(177, "记录"),
-    PartitionCategory(23, "电影"), PartitionCategory(11, "剧集"),
-    PartitionCategory(-7, "综艺"),
+    PartitionCategory(0, "全站", R.string.w10v_part_all), PartitionCategory(13, "番剧", R.string.w10v_part_bangumi),
+    PartitionCategory(167, "国创", R.string.w10v_part_guochuang), PartitionCategory(1, "动画", R.string.w10v_part_anime),
+    PartitionCategory(3, "音乐", R.string.w10v_part_music), PartitionCategory(129, "舞蹈", R.string.w10v_part_dance),
+    PartitionCategory(4, "游戏", R.string.w10v_part_game), PartitionCategory(36, "知识", R.string.w10v_part_knowledge),
+    PartitionCategory(188, "科技", R.string.w10v_part_tech), PartitionCategory(234, "运动", R.string.w10v_part_sports),
+    PartitionCategory(223, "汽车", R.string.w10v_part_car), PartitionCategory(211, "美食", R.string.w10v_part_food),
+    PartitionCategory(217, "动物", R.string.w10v_part_animal_short), PartitionCategory(119, "鬼畜", R.string.w10v_part_kichiku),
+    PartitionCategory(155, "时尚", R.string.w10v_part_fashion), PartitionCategory(5, "娱乐", R.string.w10v_part_ent),
+    PartitionCategory(181, "影视", R.string.w10v_part_cinephile), PartitionCategory(177, "记录", R.string.w10v_part_doc_short),
+    PartitionCategory(23, "电影", R.string.w10v_part_movie), PartitionCategory(11, "剧集", R.string.w10v_part_tv_short),
+    PartitionCategory(-7, "综艺", R.string.w10v_part_variety),
 )
 
 private val PartitionSideRailItemHeight = 48.dp
@@ -436,7 +443,7 @@ class PartitionFeedViewModel : ViewModel() {
             } else {
                 val rid = if (partition.id == 0) 0 else
                     com.android.purebilibili.data.repository.VideoCatalogRepository.resolveRegionRankingRid(partition.id)
-                if (rid == null) Result.failure(IllegalArgumentException("不支持的分区榜单"))
+                if (rid == null) Result.failure(IllegalArgumentException(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_part_unsupported_rank) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_part_unsupported_rank) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_part_unsupported_rank) ?: "不支持的分区榜单"))
                 else VideoRepository.getRankingVideos(rid = rid)
             }
             if (generation != requestGeneration) return@launch
@@ -462,7 +469,7 @@ class PartitionFeedViewModel : ViewModel() {
                             isLoading = false,
                             isRefreshing = false,
                             error = if (nextVideos.isEmpty()) {
-                                if (isRefresh || isReset) "没有更多内容了" else state.error
+                                if (isRefresh || isReset) com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_no_more_content) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_no_more_content) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_no_more_content) ?: "没有更多内容了" else state.error
                             } else {
                                 null
                             }
@@ -475,7 +482,7 @@ class PartitionFeedViewModel : ViewModel() {
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            error = error.message ?: "加载失败"
+                            error = error.message ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_load_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_load_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_load_failed) ?: "加载失败"
                         )
                     }
                 }
@@ -518,10 +525,10 @@ fun PartitionScreen(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             AppTopBar(
-                title = "分区",
+                title = stringResource(R.string.w10v_part_title),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w10v_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -800,7 +807,7 @@ private fun CompactPartitionSelector(
         partitionTabs.forEach { partition ->
             val isSelected = partition.id == selected.id
             AppDropdownMenuItem(
-                text = { AppText(partition.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                text = { AppText(partition.localizedName(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 selected = isSelected,
                 trailingIcon = if (showSelectionIcon && isSelected) {
                     {
@@ -822,7 +829,7 @@ private fun CompactPartitionSelector(
     Box(modifier) {
         AppGlassMenuAnchor(onOpen = { expanded = true }) {
             AppOutlinedButton(onClick = { expanded = true }) {
-                AppText(selected.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                AppText(selected.localizedName(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(4.dp))
                 AppIcon(rememberAppChevronDownIcon(), contentDescription = null, modifier = Modifier.size(16.dp))
             }
@@ -1612,7 +1619,7 @@ private fun PartitionSideRailItem(
             if (showText) {
                 val fontScale = LocalDensity.current.fontScale.coerceAtLeast(0.01f)
                 AppText(
-                    text = partition.name,
+                    text = partition.localizedName(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
@@ -1827,6 +1834,7 @@ internal fun PartitionSeasonRankCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     // 剧集榜单共用系统窗口来源登记，覆盖番剧、国创、影视与纪录片；不改变卡片材质和布局。
     val transition = com.android.purebilibili.feature.bangumi.rememberBangumiCardTransition(
         seasonId = video.id,
@@ -1859,8 +1867,7 @@ internal fun PartitionSeasonRankCard(
                 )
             }
             AppText(
-                text = "${com.android.purebilibili.core.util.FormatUtils.formatStat(video.stat.view.toLong())} 播放 · " +
-                    "${com.android.purebilibili.core.util.FormatUtils.formatStat(video.stat.favorite.toLong())} 追剧",
+                text = stringResource(R.string.w10v_part_views_follow_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()), com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.favorite.toLong())),
                 style = typography.statistic,
                 color = AppContentColors.secondaryText(),
             )

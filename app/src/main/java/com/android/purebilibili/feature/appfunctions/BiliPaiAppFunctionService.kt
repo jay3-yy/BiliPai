@@ -34,6 +34,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicBoolean
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * Android 16/17 原生 AppFunctions 系统级 AI 能力服务。
@@ -72,7 +74,7 @@ class BiliPaiAppFunctionService : AppFunctionService() {
         val action = when (parsed) {
             is AppFunctionParseResult.Valid -> parsed.action
             is AppFunctionParseResult.UnknownFunction -> {
-                completeError(AppFunctionException.ERROR_FUNCTION_NOT_FOUND, "不支持的功能：${parsed.functionId}")
+                completeError(AppFunctionException.ERROR_FUNCTION_NOT_FOUND, localizedString(R.string.w15_af_unsupported_fmt, "不支持的功能：${parsed.functionId}", parsed.functionId))
                 return
             }
             is AppFunctionParseResult.InvalidArgument -> {
@@ -88,14 +90,14 @@ class BiliPaiAppFunctionService : AppFunctionService() {
                 }
                 completeResult(doc)
             } catch (cancelled: CancellationException) {
-                completeError(AppFunctionException.ERROR_CANCELLED, "操作已取消")
+                completeError(AppFunctionException.ERROR_CANCELLED, localizedString(R.string.w15_af_cancelled, "操作已取消"))
                 throw cancelled
             } catch (denied: SecurityException) {
-                completeError(AppFunctionException.ERROR_DENIED, denied.message ?: "隐私保护已开启")
+                completeError(AppFunctionException.ERROR_DENIED, denied.message ?: localizedString(R.string.w15_af_privacy_denied, "隐私保护已开启"))
             } catch (error: Exception) {
                 completeError(
                     AppFunctionException.ERROR_APP_UNKNOWN_ERROR,
-                    error.message ?: "执行 BiliPai 能力失败",
+                    error.message ?: localizedString(R.string.w15_af_exec_err, "执行 BiliPai 能力失败"),
                 )
             }
         }
@@ -120,12 +122,12 @@ class BiliPaiAppFunctionService : AppFunctionService() {
                 launchRoute(ScreenRoutes.Search.createRoute(action.query))
                 buildResultDocument(
                     functionId = functionId,
-                    summary = "已在 BiliPai 打开搜索：${action.query}",
+                    summary = localizedString(R.string.w15_af_opened_search_fmt, "已在 BiliPai 打开搜索：${action.query}", action.query),
                 )
             }
             BiliPaiAppFunctionAction.OpenWatchLater -> {
                 if (SystemMediaPreferences.libraryProtected(appContext)) {
-                    throw SecurityException("已开启隐私验证，请在应用内查看稍后再看")
+                    throw SecurityException(localizedString(R.string.w15_af_wl_privacy, "已开启隐私验证，请在应用内查看稍后再看"))
                 }
                 launchRoute(ScreenRoutes.WatchLater.route)
                 val previewItems = if (!TokenManager.sessDataCache.isNullOrEmpty()) {
@@ -141,19 +143,19 @@ class BiliPaiAppFunctionService : AppFunctionService() {
                 buildResultDocument(
                     functionId = functionId,
                     summary = if (previewItems.isNotEmpty()) {
-                        "已打开稍后再看，包含 ${previewItems.size} 条最新待看内容"
+                        localizedString(R.string.w15_af_wl_opened_fmt, "已打开稍后再看，包含 ${previewItems.size} 条最新待看内容", previewItems.size)
                     } else {
-                        "已打开稍后再看"
+                        localizedString(R.string.w15_af_wl_opened, "已打开稍后再看")
                     },
                     items = previewItems,
                 )
             }
             BiliPaiAppFunctionAction.ResumeBackgroundAudio -> {
                 if (SystemMediaPreferences.libraryProtected(appContext)) {
-                    throw SecurityException("已开启隐私验证，暂停外部唤起听视频续播")
+                    throw SecurityException(localizedString(R.string.w15_af_audio_privacy, "已开启隐私验证，暂停外部唤起听视频续播"))
                 }
                 val saved = AudioMediaLibrary(appContext).saved()?.current
-                    ?: error("暂无可续播的听视频队列")
+                    ?: error(localizedString(R.string.w15_af_no_audio_queue, "暂无可续播的听视频队列"))
                 val controllerFuture = MediaController.Builder(
                     appContext,
                     SessionToken(appContext, ComponentName(appContext, BackgroundAudioService::class.java)),
@@ -168,7 +170,7 @@ class BiliPaiAppFunctionService : AppFunctionService() {
                 }
                 buildResultDocument(
                     functionId = functionId,
-                    summary = "已开始后台听视频续播：${saved.title}",
+                    summary = localizedString(R.string.w15_af_audio_resumed_fmt, "已开始后台听视频续播：${saved.title}", saved.title),
                     items = listOf(saved.title),
                 )
             }
@@ -177,7 +179,7 @@ class BiliPaiAppFunctionService : AppFunctionService() {
                 val items = formatTodayBangumiSummaryItems(days, maxItems = 8)
                 buildResultDocument(
                     functionId = functionId,
-                    summary = if (items.isEmpty()) "今日暂无番剧更新" else "今日共有 ${items.size} 部番剧更新",
+                    summary = if (items.isEmpty()) localizedString(R.string.w15_wgt_no_anime_today, "今日暂无番剧更新") else localizedString(R.string.w15_af_bangumi_updates_fmt, "今日共有 ${items.size} 部番剧更新", items.size),
                     items = items,
                 )
             }

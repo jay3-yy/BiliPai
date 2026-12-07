@@ -10,6 +10,8 @@ import com.android.purebilibili.core.store.home.DynamicSettingsStore
 import com.android.purebilibili.feature.dynamic.defaultDynamicTabVisibleIds
 import com.android.purebilibili.feature.dynamic.resolveDynamicVisibleTabIdsAfterToggle
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun HomeFeedSettingsSection() {
@@ -81,7 +83,7 @@ internal fun DynamicUpListVisibilityPreference() {
     SettingsItemAnchor("home.dynamic_up_list_visible") {
         com.android.purebilibili.core.ui.components.AppSwitchPreference(
             title = settingItemTitle("home.dynamic_up_list_visible"),
-            subtitle = "显示动态页顶部横向头像栏；关闭后仍可浏览全部动态",
+            subtitle = stringResource(R.string.w16b_dyn_up_strip_sub),
             icon = rememberSettingsSemanticIcon(SettingsIconRole.DYNAMIC_UP_LIST),
             checked = visible,
             onCheckedChange = { value -> scope.launch { DynamicSettingsStore.setUpListVisible(context, value) } },

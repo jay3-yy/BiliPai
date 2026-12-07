@@ -262,6 +262,8 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 
 internal enum class PortraitFavoriteAction {
@@ -1189,7 +1191,7 @@ fun PortraitVideoPager(
                 playbackFailure = PortraitPlaybackFailure(
                     listenerGeneration,
                     PortraitPlaybackRecoverySnapshot(bvid, currentPlayingCid, exoPlayer.currentPosition.coerceAtLeast(0L), intent),
-                    "视频播放失败，请重试",
+                    context.getString(R.string.w10v_video_play_failed_retry),
                     isPlayerError = true,
                 )
                 pendingAutoPlayGeneration = -1
@@ -1549,7 +1551,7 @@ fun PortraitVideoPager(
                                 videoTrackFilter = { VideoTrackCapabilities.filterForPlayback(context, it) },
                             )
                         } ?: run {
-                                failPlayback("没有可播放的视频流，请重试")
+                                failPlayback(context.getString(R.string.w10v_no_playable_stream_retry))
                                 return@fold
                             }
                         if (!shouldApplyLoadResult(
@@ -1720,14 +1722,14 @@ fun PortraitVideoPager(
                         publishPortraitPlaybackMetadata(info, resolvedCid, info.pic.ifBlank { targetCover })
                     },
                     onFailure = {
-                        failPlayback("视频加载失败，请重试")
+                        failPlayback(context.getString(R.string.w10v_video_load_failed_retry))
                     }
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 e.printStackTrace()
-                failPlayback("视频加载失败，请重试")
+                failPlayback(context.getString(R.string.w10v_video_load_failed_retry))
             }
         }
         playbackLoadJob = load
@@ -2513,7 +2515,7 @@ fun PortraitVideoPager(
                         useMeasuredCdn = false,
                     )
                 }) {
-                    AppText("重试播放")
+                    AppText(stringResource(R.string.w10v_retry_play))
                 }
             }
         }
@@ -2532,7 +2534,7 @@ fun PortraitVideoPager(
                     .statusBarsPadding()
                     .padding(top = 64.dp)
             ) {
-                AppText("加载更多推荐 · 重试")
+                AppText(stringResource(R.string.w10v_load_more_rec_retry))
             }
         }
 
@@ -2560,7 +2562,7 @@ fun PortraitVideoPager(
                     (info.bvid != currentPlayingBvid || info.cid != currentPlayingCid)) {
                     NextWatchSuggestion(
                         currentPlayingBvid.orEmpty(), currentPlayingCid, info.bvid, info.cid,
-                        info.title, info.pic, if (hasActiveExternalPlaylist()) "接下来观看" else "推荐观看",
+                        info.title, info.pic, context.getString(if (hasActiveExternalPlaylist()) R.string.w10v_up_next else R.string.w10v_rec_watch),
                         playlistIndex = targetPage
                     )
                 } else null
@@ -4170,7 +4172,7 @@ private fun VideoPageItem(
                     ) {
                         AppIcon(
                             imageVector = Icons.Outlined.Close,
-                            contentDescription = "关闭倍速提示",
+                            contentDescription = stringResource(R.string.w10v_close_speed_hint),
                             tint = Color.White,
                             modifier = Modifier.size(14.dp * longPressSpeedHintScale),
                         )
@@ -4313,7 +4315,7 @@ private fun VideoPageItem(
                 currentAudioLang = currentAudioLanguage,
                 onlineCount = currentSuccess?.takeIf { hasMatchingPageState }?.onlineCount
                     ?.takeIf { it.isNotBlank() }
-                    ?: portraitPagePlayerInfo?.onlineCount?.let { "${it}人正在看" }.orEmpty(),
+                    ?: portraitPagePlayerInfo?.onlineCount?.let { stringResource(R.string.w10v_watching_now_fmt, it) }.orEmpty(),
                 subtitleControlState = portraitSubtitleControls,
                 subtitleTracks = if (hasMatchingPageState) currentSuccess?.subtitleTracks.orEmpty() else
                     com.android.purebilibili.feature.video.subtitle.mapPlayerInfoSubtitleTracks(
@@ -4364,7 +4366,7 @@ private fun VideoPageItem(
                 onToggleVisible = null,
                 onEnterCleanScreen = {
                     onPortraitCleanScreenChange(true)
-                    showPortraitFeedback("已清屏，轻触画面或返回恢复操作栏")
+                    showPortraitFeedback(context.getString(R.string.w10v_clean_screen_toast))
                 },
                 onOpenVideoDetails = { showDetailSheet = true },
                 onOpenAuthorPreview = portraitDetailInfo?.takeIf { it.owner.mid > 0L }?.let {
@@ -4397,15 +4399,15 @@ private fun VideoPageItem(
                                     exoPlayer.videoSize.width, exoPlayer.videoSize.height
                                 )).build()
                             if (!hostActivity.enterPictureInPictureMode(params)) {
-                                showPortraitFeedback("无法进入画中画，请检查系统权限")
+                                showPortraitFeedback(context.getString(R.string.w10v_pip_perm_err))
                             }
                         } catch (_: IllegalStateException) {
-                            showPortraitFeedback("暂时无法进入画中画")
+                            showPortraitFeedback(context.getString(R.string.w10v_pip_temp_unavail))
                         } catch (_: IllegalArgumentException) {
-                            showPortraitFeedback("设备不支持当前画中画参数")
+                            showPortraitFeedback(context.getString(R.string.w10v_pip_params_unsupported))
                         }
                     } else {
-                        showPortraitFeedback("设备不支持画中画")
+                        showPortraitFeedback(context.getString(R.string.w10v_pip_unsupported))
                     }
                 },
                 onLockToggle = {
@@ -4414,19 +4416,19 @@ private fun VideoPageItem(
                 },
                 onFlipHorizontal = {
                     if (surfaceHdrRequired) {
-                        showPortraitFeedback("HDR 原色输出不支持画面翻转，请先切换至普通画质")
+                        showPortraitFeedback(context.getString(R.string.w10v_hdr_flip_unsupported))
                     } else portraitFlippedHorizontal = !portraitFlippedHorizontal
                 },
                 onFlipVertical = {
                     if (surfaceHdrRequired) {
-                        showPortraitFeedback("HDR 原色输出不支持画面翻转，请先切换至普通画质")
+                        showPortraitFeedback(context.getString(R.string.w10v_hdr_flip_unsupported))
                     } else portraitFlippedVertical = !portraitFlippedVertical
                 },
                 onAudioOnlyToggle = onAudioOnlyToggle,
                 onCaptureScreenshot = {
                     val playerView = playerViewRef
                     if (playerView == null) {
-                        showPortraitFeedback("截图失败：播放器未就绪")
+                        showPortraitFeedback(context.getString(R.string.w10v_screenshot_player_not_ready))
                     } else {
                         capturePortraitScreenshot(
                             playerView,
@@ -4457,12 +4459,12 @@ private fun VideoPageItem(
                     scope.launch {
                         val saved = com.android.purebilibili.feature.download.DownloadManager
                             .saveImageToGallery(context, cover, title)
-                        showPortraitFeedback(if (saved) "封面已保存到相册" else "保存失败")
+                        showPortraitFeedback(context.getString(if (saved) R.string.w10v_cover_saved else R.string.w10v_save_failed))
                     }
                 },
                 onDownloadAudio = {
                     if (audioUrl.isBlank()) {
-                        showPortraitFeedback("无法获取音频地址")
+                        showPortraitFeedback(context.getString(R.string.w10v_audio_url_missing))
                     } else {
                         viewModel.enqueueAudioDownload(
                             com.android.purebilibili.feature.download.DownloadTask(
@@ -4474,7 +4476,7 @@ private fun VideoPageItem(
                                 ownerFace = authorFace,
                                 duration = (progressDuration / 1000L).toInt(),
                                 quality = 0,
-                                qualityDesc = "音频",
+                                qualityDesc = context.getString(R.string.w10v_audio),
                                 videoUrl = "",
                                 audioUrl = audioUrl,
                                 audioBackupUrls = currentSuccess?.takeIf { hasMatchingPageState }
@@ -4550,11 +4552,11 @@ private fun VideoPageItem(
                 onDanmakuToggle = toggleDanmaku,
                 onDanmakuInputClick = {
                     when {
-                        !isLoggedIn -> showPortraitFeedback("请先登录")
+                        !isLoggedIn -> showPortraitFeedback(context.getString(R.string.w10v_please_login))
                         com.android.purebilibili.data.repository.DanmakuRepository.isDanmakuServerDisabled(snapshotCid) ->
-                            showPortraitFeedback("UP主已关闭弹幕")
+                            showPortraitFeedback(context.getString(R.string.w10v_up_disabled_danmaku))
                         isCurrentPage && snapshotCid > 0L -> portraitComposerVisible = true
-                        else -> showPortraitFeedback("视频未加载")
+                        else -> showPortraitFeedback(context.getString(R.string.w10v_video_not_loaded))
                     }
                 },
                 onDismissDanmakuComposer = { portraitComposerVisible = false },
@@ -4604,9 +4606,9 @@ private fun VideoPageItem(
                                             fontSize = fontSize, isVipGradualColor = gradual,
                                         )
                                     }
-                                    showPortraitFeedback("发送成功")
+                                    showPortraitFeedback(context.getString(R.string.w10v_send_success))
                                 }.onFailure { error ->
-                                    showPortraitFeedback(error.toUserFriendlyMessage("发送失败"))
+                                    showPortraitFeedback(error.toUserFriendlyMessage(context.getString(R.string.w10v_send_failed)))
                                 }
                             } finally {
                                 portraitComposerSending = false
@@ -4684,8 +4686,8 @@ private fun VideoPageItem(
                                         if (!canShowFavoriteFeedback()) return@launch
                                         favoriteSnackbarHostState.currentSnackbarData?.dismiss()
                                         val result = favoriteSnackbarHostState.showSnackbar(
-                                            message = "已收藏到默认收藏夹",
-                                            actionLabel = "更改",
+                                            message = context.getString(R.string.w10v_favorited_default_folder),
+                                            actionLabel = context.getString(R.string.w10v_change),
                                             duration = androidx.compose.material3.SnackbarDuration.Short,
                                         )
                                         if (result == androidx.compose.material3.SnackbarResult.ActionPerformed &&
@@ -4718,13 +4720,14 @@ private fun VideoPageItem(
                 state = portraitOverlayState,
                 actions = portraitOverlayActions,
             )
+            val portraitDecoderContext = androidx.compose.ui.platform.LocalContext.current
             val portraitDecoderState by remember(exoPlayer) {
                 com.android.purebilibili.core.player.VideoDecoderDiagnostics.observe(exoPlayer)
             }.collectAsStateWithLifecycle()
-            val portraitDebugInfo = remember(portraitDecoderState) {
+            val portraitDebugInfo = remember(portraitDecoderContext, portraitDecoderState) {
                 com.android.purebilibili.feature.video.ui.overlay.PlaybackDebugInfo(
                     videoDecoder = portraitDecoderState.decoderName,
-                    videoDecoderType = portraitDecoderState.kind.label,
+                    videoDecoderType = portraitDecoderState.kind.localizedLabel(portraitDecoderContext),
                     videoDecoderPreference = portraitDecoderState.preference,
                     videoDecoderFallbackReason = portraitDecoderState.fallbackReason,
                     videoDecoderDropWarning = portraitDecoderState.dropRateWarning,
@@ -4779,7 +4782,7 @@ private fun VideoPageItem(
 
         if (showPortraitExternalPlaylist && isCurrentPage && !isInPipMode) {
             com.android.purebilibili.feature.video.ui.components.PlayerSelectionPopup(
-                title = "播放列表",
+                title = stringResource(R.string.w10v_playlist),
                 onDismissRequest = { showPortraitExternalPlaylist = false },
                 maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.6f).dp,
                 minWidth = 220.dp,

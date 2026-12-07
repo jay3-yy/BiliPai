@@ -30,6 +30,8 @@ import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.BangumiReviewItem
 import com.android.purebilibili.data.model.response.BangumiReviewType
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun BangumiReviewCard(
@@ -43,6 +45,7 @@ internal fun BangumiReviewCard(
     onShowMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val longReview = reviewType == BangumiReviewType.LONG
     val secondary = AppContentColors.secondaryText()
     Column(
@@ -51,7 +54,7 @@ internal fun BangumiReviewCard(
                 enabled = !busy,
                 onClick = { if (longReview) onArticleClick() },
                 onLongClick = if (longReview) null else onShowMore,
-                onLongClickLabel = if (longReview) null else "短评操作",
+                onLongClickLabel = if (longReview) null else stringResource(R.string.w12_pgm_short_review_actions),
             )
             .padding(12.dp),
     ) {
@@ -63,7 +66,7 @@ internal fun BangumiReviewCard(
             ) {
                 AsyncImage(
                     model = FormatUtils.fixImageUrl(author.avatar),
-                    contentDescription = "${author.uname}的头像",
+                    contentDescription = stringResource(R.string.w12_pgm_user_avatar_fmt, author.uname),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(34.dp).clip(CircleShape),
                 )
@@ -85,7 +88,7 @@ internal fun BangumiReviewCard(
                             val filled = index < item.score / 2
                             AppIcon(
                                 if (filled) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                contentDescription = if (index == 0) "${item.score / 2}星" else null,
+                                contentDescription = if (index == 0) stringResource(R.string.w12_pgm_stars_fmt, item.score / 2) else null,
                                 tint = if (filled) Color(0xFFFFAD35) else secondary,
                                 modifier = Modifier.size(13.dp),
                             )
@@ -112,7 +115,7 @@ internal fun BangumiReviewCard(
                 AppIconButton(onClick = onDislike, enabled = !busy) {
                     AppIcon(
                         if (item.stat?.disliked == 1) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
-                        contentDescription = if (item.stat?.disliked == 1) "取消点踩" else "点踩",
+                        contentDescription = stringResource(if (item.stat?.disliked == 1) R.string.w12_undislike else R.string.w12_dislike),
                         tint = if (item.stat?.disliked == 1) AppContentColors.accent() else secondary,
                         modifier = Modifier.size(16.dp),
                     )
@@ -123,12 +126,12 @@ internal fun BangumiReviewCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     AppIcon(
                         if (item.stat?.liked == 1) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
-                        contentDescription = if (longReview) "点赞量" else if (item.stat?.liked == 1) "取消点赞" else "点赞",
+                        contentDescription = stringResource(if (longReview) R.string.w12_like_count_cd else if (item.stat?.liked == 1) R.string.w12_unlike else R.string.w12_like),
                         tint = if (item.stat?.liked == 1) AppContentColors.accent() else secondary,
                         modifier = Modifier.size(16.dp),
                     )
                     AppText(
-                        FormatUtils.formatStat((item.stat?.likes ?: 0).toLong()),
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, (item.stat?.likes ?: 0).toLong()),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (item.stat?.liked == 1) AppContentColors.accent() else secondary,
                     )

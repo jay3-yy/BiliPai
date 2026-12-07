@@ -22,6 +22,8 @@ import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 class BiliPaiJsRuntime(
     context: Context,
@@ -97,7 +99,7 @@ class BiliPaiJsRuntime(
     ): Result<List<BiliPaiJsMediaItem>> = runCatching {
         val functionName = installed.manifest.detailFunctionName
         if (functionName.isBlank()) {
-            throw IllegalArgumentException("插件未声明详情函数（detailFunctionName）")
+            throw IllegalArgumentException(localizedString(R.string.w17_js_no_detail_fn, "插件未声明详情函数（detailFunctionName）"))
         }
         val cacheKey = """{"link":${Json.encodeToString(link)}}"""
         moduleCache.read(
@@ -143,10 +145,10 @@ class BiliPaiJsRuntime(
     ): Result<List<BiliPaiJsDanmuComment>> = runCatching {
         val functionName = installed.manifest.danmakuFunctionName
         if (functionName.isBlank()) {
-            throw IllegalArgumentException("插件未声明弹幕函数（danmakuFunctionName）")
+            throw IllegalArgumentException(localizedString(R.string.w17_js_no_dm_fn, "插件未声明弹幕函数（danmakuFunctionName）"))
         }
         if (PluginCapability.DANMAKU_STREAM !in installed.grantedCapabilities) {
-            throw SecurityException("插件未获得 DANMAKU_STREAM 弹幕流权限")
+            throw SecurityException(localizedString(R.string.w17_js_no_dm_perm, "插件未获得 DANMAKU_STREAM 弹幕流权限"))
         }
         val cacheKey = """{"title":${Json.encodeToString(title)}}"""
         moduleCache.read(
@@ -240,7 +242,7 @@ class BiliPaiJsRuntime(
         // 手势层面整次调用作废，转换成用户可读的失败原因。
         @Suppress("NAME_SHADOWING")
         throw IllegalStateException(
-            "执行超时（${timeoutMillis / 1000} 秒）：数据源未在时限内返回，请检查网络或数据源地址是否可达"
+            localizedString(R.string.w17_js_exec_timeout_fmt, "执行超时（${timeoutMillis / 1000} 秒）：数据源未在时限内返回，请检查网络或数据源地址是否可达", timeoutMillis / 1000)
         )
     }
 
@@ -260,7 +262,7 @@ class BiliPaiJsRuntime(
 
         @JavascriptInterface
         fun reject(callId: String, message: String) {
-            result.completeExceptionally(IllegalStateException(message.ifBlank { "JS 插件执行失败" }))
+            result.completeExceptionally(IllegalStateException(message.ifBlank { localizedString(R.string.w17_js_exec_fail, "JS 插件执行失败") }))
         }
     }
 

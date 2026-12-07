@@ -31,6 +31,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class NearbyApproval(
     val peer: NearbyPeer,
@@ -77,7 +79,7 @@ internal data class NearbyState(
     val approval: NearbyApproval? = null,
     val incoming: NearbyIncoming? = null,
     val busy: Boolean = false,
-    val status: String = "开启后可与附近的手机、平板互相接力续播",
+    val status: String = localizedString(R.string.w15_nb_default_status, "开启后可与附近的手机、平板互相接力续播"),
     val localEndpoint: String? = null,
 )
 
@@ -186,7 +188,7 @@ internal class NearbySession(context: Context) {
         mutableState.update {
             it.copy(
                 localDeviceName = effectiveName,
-                status = "设备名称已更新为 $effectiveName",
+                status = localizedString(R.string.w15_nb_name_updated_fmt, "设备名称已更新为 $effectiveName", effectiveName),
             )
         }
         if (server != null) {
@@ -255,7 +257,7 @@ internal class NearbySession(context: Context) {
             it.copy(
                 receiving = true,
                 localEndpoint = localEndpoint,
-                status = "已开启，正在发现局域网设备",
+                status = localizedString(R.string.w15_nb_discovering, "已开启，正在发现局域网设备"),
             )
         }
         restartDiscovery()
@@ -353,7 +355,7 @@ internal class NearbySession(context: Context) {
     fun status(message: String) { mutableState.update { it.copy(status = message) } }
 
     suspend fun localPeer(): NearbyPeer = withContext(Dispatchers.IO) {
-        check(server != null) { "请先开启设备接力" }
+        check(server != null) { localizedString(R.string.w15_nb_turn_on_first, "请先开启设备接力") }
         val endpoint = advertisedEndpoint ?: (localAddress() to NEARBY_PORT)
         NearbyPeer(
             id = identity.pin.take(32),
@@ -368,7 +370,7 @@ internal class NearbySession(context: Context) {
     fun setPairingVisible(visible: Boolean) { allowNearbyPairing = visible }
 
     private suspend fun confirmIdentity(peer: NearbyPeer): Boolean {
-        check(incomingLock.tryLock()) { "正在处理另一台设备的请求" }
+        check(incomingLock.tryLock()) { localizedString(R.string.w15_nb_busy_incoming, "正在处理另一台设备的请求") }
         val approval = NearbyApproval(peer, CompletableDeferred(), nearbyVerificationCode(identity.pin, peer.pin))
         try {
             mutableState.update { it.copy(approval = approval) }
@@ -383,13 +385,13 @@ internal class NearbySession(context: Context) {
     }
 
     suspend fun createPairingCode(hostOverride: String = ""): String = withContext(Dispatchers.IO) {
-        check(server != null) { "请先开启设备接力" }
+        check(server != null) { localizedString(R.string.w15_nb_turn_on_first, "请先开启设备接力") }
         val endpoint = if (hostOverride.isBlank()) localAddress() to NEARBY_PORT else {
             val host = hostOverride.substringBeforeLast(':')
             host to (hostOverride.substringAfterLast(':').toIntOrNull() ?: 0)
         }
         requireLocalAddress(endpoint.first)
-        require(endpoint.second in 1024..65535) { "请填写 IP:端口" }
+        require(endpoint.second in 1024..65535) { localizedString(R.string.w15_nb_enter_ip_port, "请填写 IP:端口") }
         advertisedEndpoint = endpoint
         val token = nearbyToken()
         synchronized(pairingLock) { pairingToken = token; pairingExpiresAt = SystemClock.elapsedRealtime() + 300_000L }
@@ -416,7 +418,7 @@ internal class NearbySession(context: Context) {
         val localIp = runCatching { localAddress() }.getOrDefault("")
         if (code.peer.host.startsWith("10.0.2.") && !localIp.startsWith("10.0.2.")) {
             throw NearbyConnectionFailure(
-                "这是模拟器内部地址（${code.peer.host}），真机无法直连；请改由真机生成配对码，在模拟器端粘贴配对"
+                localizedString(R.string.w15_nb_emu_addr_warn_fmt, "这是模拟器内部地址（${code.peer.host}），真机无法直连；请改由真机生成配对码，在模拟器端粘贴配对", code.peer.host)
             )
         }
         pairPeer(code.peer, code.token)
@@ -434,60 +436,60 @@ internal class NearbySession(context: Context) {
                 link.request(message("pair").copy(token = token, peer = localPeer()))
             }
             val localAccepted = confirmIdentity(peer)
-            if (!localAccepted) throw NearbyConnectionFailure("已取消配对")
+            if (!localAccepted) throw NearbyConnectionFailure(localizedString(R.string.w15_nb_pair_cancelled, "已取消配对"))
             val reply = remote.await()
-            if (reply.kind == "pair_expired") throw NearbyConnectionFailure("对端配对码已失效，请重新生成完整配对码")
+            if (reply.kind == "pair_expired") throw NearbyConnectionFailure(localizedString(R.string.w15_nb_pair_expired, "对端配对码已失效，请重新生成完整配对码"))
             if (reply.kind != "pair_ready" || !reply.accepted) {
-                throw NearbyConnectionFailure("配对未确认；请在两端核对相同的身份校验码")
+                throw NearbyConnectionFailure(localizedString(R.string.w15_nb_pair_unconfirmed, "配对未确认；请在两端核对相同的身份校验码"))
             }
             val committed = link.request(message("pair_commit"))
-            check(committed.kind == "paired" && committed.accepted) { "对端未完成身份确认" }
+            check(committed.kind == "paired" && committed.accepted) { localizedString(R.string.w15_nb_peer_no_id_ack, "对端未完成身份确认") }
             val savedPeer = peer.copy(
                 name = committed.name.takeIf { it.isNotBlank() } ?: peer.name,
                 deviceType = NearbyDeviceFormFactor.fromWire(committed.deviceType).wireValue,
             )
             savePeer(savedPeer)
             confirmed = true
-            status("已与 ${savedPeer.name} 配对，双向连接已建立")
+            status(localizedString(R.string.w15_nb_paired_ok_fmt, "已与 ${savedPeer.name} 配对，双向连接已建立", savedPeer.name))
             ownerScope?.launch(Dispatchers.IO) { pushPresenceToLink(link, localPresence) }
         } finally { if (!confirmed) link.close() }
     }
 
     suspend fun connectTrusted(peer: NearbyPeer) = withOutgoing {
-        require(isTrusted(peer.pin)) { "设备已解除配对" }
+        require(isTrusted(peer.pin)) { localizedString(R.string.w15_nb_unpaired_err, "设备已解除配对") }
         val destination = state.value.discovered.firstOrNull { it.pin == peer.pin } ?: peer
         val link = connect(destination, enrollment = false)
         val reply = link.request(message("hello"))
-        check(reply.kind == "hello" && reply.accepted) { "对端未确认设备身份" }
+        check(reply.kind == "hello" && reply.accepted) { localizedString(R.string.w15_nb_peer_no_hello, "对端未确认设备身份") }
         updatePeerMetadataIfChanged(destination, reply)
-        status("已连接 ${peer.name}，可双向接力")
+        status(localizedString(R.string.w15_nb_connected_ok_fmt, "已连接 ${peer.name}，可双向接力", peer.name))
         ownerScope?.launch(Dispatchers.IO) { pushPresenceToLink(link, localPresence) }
     }
 
     suspend fun send(peer: NearbyPeer, video: NearbyVideo, latest: suspend () -> NearbyVideo): Boolean = withOutgoing {
         video.validate()
-        require(isTrusted(peer.pin)) { "设备已解除配对" }
+        require(isTrusted(peer.pin)) { localizedString(R.string.w15_nb_unpaired_err, "设备已解除配对") }
         val destination = state.value.discovered.firstOrNull { it.pin == peer.pin } ?: peer
         val link = links[peer.pin]?.takeUnless { it.closed } ?: connect(destination, enrollment = false)
         val transferId = nearbyToken()
         snapshots[transferId] = SnapshotSource(peer.pin, latest)
         try {
             val result = link.request(message("video").copy(video = video, transferId = transferId))
-            require(result.kind == "playing" && result.transferId == transferId) { "对方未确认开始播放" }
-            status(if (result.accepted) "${peer.name} 已开始播放" else "对方未接收，当前设备继续播放")
+            require(result.kind == "playing" && result.transferId == transferId) { localizedString(R.string.w15_nb_peer_no_play_ack, "对方未确认开始播放") }
+            status(if (result.accepted) localizedString(R.string.w15_nb_peer_started_fmt, "${peer.name} 已开始播放", peer.name) else localizedString(R.string.w15_nb_peer_declined, "对方未接收，当前设备继续播放"))
             result.accepted
         } finally { snapshots.remove(transferId) }
     }
 
     /** 主动从已信任设备拉取其当前正在播放的内容，并在本机确认播放后通知对端暂停。 */
     suspend fun requestPull(peer: NearbyPeer): NearbyPullSession = withOutgoing {
-        require(isTrusted(peer.pin)) { "设备已解除配对" }
+        require(isTrusted(peer.pin)) { localizedString(R.string.w15_nb_unpaired_err, "设备已解除配对") }
         val destination = state.value.discovered.firstOrNull { it.pin == peer.pin } ?: peer
         val link = links[peer.pin]?.takeUnless { it.closed } ?: connect(destination, enrollment = false)
         val transferId = nearbyToken()
         val reply = link.request(message("pull").copy(transferId = transferId))
         if (reply.kind != "pull_ready" || !reply.accepted || reply.video == null) {
-            throw NearbyConnectionFailure("${peer.name} 当前没有可接力的播放内容")
+            throw NearbyConnectionFailure(localizedString(R.string.w15_nb_peer_no_media_fmt, "${peer.name} 当前没有可接力的播放内容", peer.name))
         }
         val initial = reply.video.also { it.validate() }
         NearbyPullSession(
@@ -497,11 +499,11 @@ internal class NearbySession(context: Context) {
             fetchLatest = {
                 val snap = link.request(message("snapshot").copy(transferId = transferId))
                 require(snap.kind == "snapshot" && snap.accepted && snap.transferId == transferId) {
-                    "对端播放状态已改变"
+                    localizedString(R.string.w15_nb_recv_state_changed, "对端播放状态已改变")
                 }
                 requireNotNull(snap.video).also {
                     it.validate()
-                    require(it.sameContentAs(initial)) { "对端已切换播放内容" }
+                    require(it.sameContentAs(initial)) { localizedString(R.string.w15_nb_peer_switched_media, "对端已切换播放内容") }
                 }
             },
             finish = { accepted ->
@@ -530,8 +532,8 @@ internal class NearbySession(context: Context) {
     }
 
     private suspend fun <T> withOutgoing(block: suspend () -> T): T {
-        check(outgoingLock.tryLock()) { "正在连接另一台设备" }
-        mutableState.update { it.copy(busy = true, status = "正在建立加密连接…") }
+        check(outgoingLock.tryLock()) { localizedString(R.string.w15_nb_connecting_other, "正在连接另一台设备") }
+        mutableState.update { it.copy(busy = true, status = localizedString(R.string.w15_nb_connecting_tls, "正在建立加密连接…")) }
         try { return withContext(Dispatchers.IO) { block() } }
         finally { mutableState.update { it.copy(busy = false) }; outgoingLock.unlock() }
     }
@@ -562,23 +564,23 @@ internal class NearbySession(context: Context) {
         links[peer.pin]?.takeUnless { it.closed }?.let { return it }
         requireLocalAddress(peer.host)
         require(peer.port in 1024..65535)
-        val scope = checkNotNull(ownerScope) { "请先开启设备接力" }
+        val scope = checkNotNull(ownerScope) { localizedString(R.string.w15_nb_turn_on_first, "请先开启设备接力") }
         val socket = identity.tls { it == peer.pin && (enrollment || isTrusted(it)) }
             .socketFactory.createSocket() as SSLSocket
         connections += socket
         var stage = NearbyConnectionStage.CONNECT
         try {
-            if (reportStatus) status("正在连接 ${peer.name}…")
+            if (reportStatus) status(localizedString(R.string.w15_nb_connecting_peer_fmt, "正在连接 ${peer.name}…", peer.name))
             socket.enabledProtocols = socket.supportedProtocols.filter { it == "TLSv1.3" || it == "TLSv1.2" }.toTypedArray()
             socket.soTimeout = 10_000
             socket.connect(InetSocketAddress(peer.host, peer.port), 5000)
             stage = NearbyConnectionStage.HANDSHAKE
-            if (reportStatus) status("地址已连通，正在核对加密身份…")
+            if (reportStatus) status(localizedString(R.string.w15_nb_verifying_tls, "地址已连通，正在核对加密身份…"))
             socket.startHandshake()
             currentCoroutineContext().ensureActive()
-            check(ownerScope === scope) { "设备接力已关闭" }
+            check(ownerScope === scope) { localizedString(R.string.w15_nb_handoff_turned_off, "设备接力已关闭") }
             if (reportStatus) {
-                status(if (enrollment) "加密连接已建立，请在两端核对身份校验码" else "加密连接已建立，等待对端响应")
+                status(if (enrollment) localizedString(R.string.w15_nb_tls_pair_prompt, "加密连接已建立，请在两端核对身份校验码") else localizedString(R.string.w15_nb_tls_wait_peer, "加密连接已建立，等待对端响应"))
             }
             // 连接移交给监听生命周期；请求结束不会关闭双向流。
             socket.soTimeout = 0
@@ -608,7 +610,7 @@ internal class NearbySession(context: Context) {
         val pin = nearbyPin(certificate.publicKey.encoded)
         val peer = state.value.peers.firstOrNull { it.pin == pin } ?: NearbyPeer(
             id = pin.take(32),
-            name = "附近设备",
+            name = localizedString(R.string.w15_nb_nearby_devices, "附近设备"),
             pin = pin,
             host = socket.inetAddress.hostAddress.orEmpty(),
             port = NEARBY_PORT,
@@ -682,7 +684,7 @@ internal class NearbySession(context: Context) {
                 message("presence_ack").copy(accepted = true)
             }
             "pair" -> {
-                require(allowNearbyPairing || pairingOpen()) { "对端未打开设备接力面板" }
+                require(allowNearbyPairing || pairingOpen()) { localizedString(R.string.w15_nb_peer_panel_closed, "对端未打开设备接力面板") }
                 val peer = requireNotNull(request.peer)
                 validatePeer(peer)
                 require(peer.pin == pin)
@@ -708,7 +710,7 @@ internal class NearbySession(context: Context) {
                 val accepted = link.pairingApproved && peer != null
                 if (accepted) {
                     savePeer(requireNotNull(peer))
-                    status("已与 ${peer.name} 配对，双向连接已建立")
+                    status(localizedString(R.string.w15_nb_paired_ok_fmt, "已与 ${peer.name} 配对，双向连接已建立", peer.name))
                     ownerScope?.launch(Dispatchers.IO) { pushPresenceToLink(link, localPresence) }
                 }
                 link.pairingApproved = false
@@ -761,7 +763,7 @@ internal class NearbySession(context: Context) {
                 if (accepted && transfer != null) {
                     pullProvider?.pauseAfterHandoff(transfer.initialMedia)
                     val peerName = state.value.peers.firstOrNull { it.pin == pin }?.name ?: link.peer.name
-                    status("已由 $peerName 接力续播")
+                    status(localizedString(R.string.w15_nb_resumed_from_fmt, "已由 $peerName 接力续播", peerName))
                 }
                 message("pull_committed").copy(transferId = request.transferId, accepted = accepted)
             }
@@ -788,7 +790,7 @@ internal class NearbySession(context: Context) {
                     incomingLock.unlock()
                 }
             }
-            else -> error("不支持的接力消息")
+            else -> error(localizedString(R.string.w15_nb_unsupported_msg, "不支持的接力消息"))
         }
     }
 
@@ -831,7 +833,7 @@ internal class NearbySession(context: Context) {
         .sortedBy { if (it.name.startsWith("wlan") || it.name.startsWith("wifi")) 0 else 1 }
         .flatMap { it.inetAddresses.toList() }
         .filterIsInstance<Inet4Address>().firstOrNull { it.isSiteLocalAddress }?.hostAddress
-        ?: error("未找到局域网地址，请连接 Wi-Fi 后重试")
+        ?: error(localizedString(R.string.w15_nb_no_lan_ip, "未找到局域网地址，请连接 Wi-Fi 后重试"))
 
     private companion object {
         const val TAG = "NearbySession"

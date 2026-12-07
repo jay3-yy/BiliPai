@@ -38,6 +38,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.R
+import com.android.purebilibili.core.theme.AppFontSizePreset
+import com.android.purebilibili.core.theme.AppFontWeightPreset
+import com.android.purebilibili.core.theme.AppUiScalePreset
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
 import com.android.purebilibili.core.ui.adaptiveSquircleBackground
@@ -57,6 +60,7 @@ import com.android.purebilibili.core.ui.wallpaper.LocalGlobalWallpaperBackdropSo
 import com.android.purebilibili.feature.home.components.BottomBarMatchedReusableLiquidDock
 import com.android.purebilibili.feature.home.components.liquid.rememberCombinedBackdrop
 import top.yukonga.miuix.kmp.blur.Backdrop
+import com.android.purebilibili.core.util.localizedString
 
 @Composable
 internal fun useSettingsSearchContentBackdrop(): Boolean =
@@ -192,7 +196,7 @@ internal fun SettingsSearchEmptyState(
         com.android.purebilibili.core.ui.components.AppTextButton(
             onClick = onClearQuery,
             modifier = Modifier.appElasticPress(),
-        ) { AppText("清除搜索") }
+        ) { AppText(stringResource(R.string.settings_search_clear)) }
     }
 }
 
@@ -211,6 +215,7 @@ internal fun resolveSettingsSearchResultTextLayout(
     path: String,
     summarySnippet: String,
     currentValue: String,
+    currentValueFormatter: (String) -> String = { localizedString(R.string.w16b_cur_val_fmt, "当前：$it", it) },
 ): SettingsSearchResultValueLayout {
     val trimmedValue = currentValue.trim()
     val moveValueToSubtitle = trimmedValue.isNotEmpty() &&
@@ -218,7 +223,7 @@ internal fun resolveSettingsSearchResultTextLayout(
     val subtitleLines = buildList {
         if (path.isNotBlank()) add(path)
         if (summarySnippet.isNotBlank()) add(summarySnippet)
-        if (moveValueToSubtitle) add("当前：$trimmedValue")
+        if (moveValueToSubtitle) add(currentValueFormatter(trimmedValue))
     }
     return SettingsSearchResultValueLayout(
         subtitle = subtitleLines.joinToString("\n"),
@@ -234,31 +239,79 @@ internal fun SettingsSearchResultRow(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val context = LocalContext.current
     val titleResId = settingsSearchResultTitleResource(result.settingId)
-    val localizedTitle = if (titleResId != null) stringResource(titleResId) else result.title
+    val localizedTitle = if (titleResId != null) {
+        stringResource(titleResId)
+    } else {
+        settingItemTitleOrNull(result.settingId, context) ?: result.title
+    }
     val summaryResId = settingsSearchResultSummaryResource(result.settingId)
     val localizedSummary = if (summaryResId != null) stringResource(summaryResId) else result.subtitle
     val item = remember(result.settingId) {
         settingsItemDirectory.firstOrNull { it.settingId == result.settingId }
     }
-    val context = LocalContext.current
     val valueFlow = remember(item, context) { item?.observeValue?.invoke(context) }
-    val seedValue = if (result.settingId == SETTINGS_ICON_GLYPHS_SETTING_ID) {
-        stringResource(currentSettingsIconGlyphs().labelResId)
-    } else {
-        item?.readState?.invoke(settingsState)
+    val seedValue = when (result.settingId) {
+        SETTINGS_ICON_GLYPHS_SETTING_ID -> stringResource(currentSettingsIconGlyphs().labelResId)
+        "appearance.app_font_size_preset" -> stringResource(
+            when (settingsState.appFontSizePreset) {
+                AppFontSizePreset.SMALLEST -> R.string.appearance_font_size_smallest
+                AppFontSizePreset.SMALLER -> R.string.appearance_font_size_smaller
+                AppFontSizePreset.SMALL -> R.string.appearance_font_size_small
+                AppFontSizePreset.DEFAULT -> R.string.appearance_font_size_default
+                AppFontSizePreset.LARGE -> R.string.appearance_font_size_large
+                AppFontSizePreset.LARGER -> R.string.appearance_font_size_larger
+                AppFontSizePreset.EXTRA_LARGE -> R.string.appearance_font_size_extra_large
+                AppFontSizePreset.EXTRA_EXTRA_LARGE -> R.string.appearance_font_size_extra_extra_large
+            },
+        )
+        "appearance.app_font_weight_preset" -> stringResource(
+            when (settingsState.appFontWeightPreset) {
+                AppFontWeightPreset.FOLLOW_THEME -> R.string.appearance_font_weight_follow
+                AppFontWeightPreset.MEDIUM -> R.string.appearance_font_weight_medium
+                AppFontWeightPreset.SEMI_BOLD -> R.string.appearance_font_weight_semibold
+                AppFontWeightPreset.BOLD -> R.string.appearance_font_weight_bold
+            },
+        )
+        "appearance.app_ui_scale_preset" -> if (settingsState.appDpiOverridePercent > 0) {
+            "${settingsState.appDpiOverridePercent}%"
+        } else {
+            stringResource(
+                when (settingsState.appUiScalePreset) {
+                    AppUiScalePreset.COMPACT -> R.string.appearance_ui_scale_compact
+                    AppUiScalePreset.STANDARD -> R.string.appearance_ui_scale_standard
+                    AppUiScalePreset.COMFORTABLE -> R.string.appearance_ui_scale_comfortable
+                    AppUiScalePreset.LARGE -> R.string.appearance_ui_scale_large
+                },
+            )
+        }
+        else -> item?.readState?.invoke(settingsState)
             ?: playbackSettingStateValue(result.settingId, settingsState)
     }
-    val currentValue = if (valueFlow != null) {
+    val rawCurrentValue = if (valueFlow != null) {
         val value by valueFlow.collectAsStateWithLifecycle(initialValue = seedValue)
         value
     } else {
         seedValue
     }
+    val currentValue = when (rawCurrentValue) {
+        "开启" -> stringResource(R.string.pb_sub_opt_on)
+        "关闭" -> stringResource(R.string.pb_sub_opt_off)
+        "跟随上次" -> stringResource(R.string.pb_follow_last)
+        "自动" -> stringResource(R.string.pb_ambient_power_auto)
+        else -> rawCurrentValue
+    }
+    val localizedPath = remember(result.path, context) {
+        localizeSettingsSearchPath(result.path, context)
+    }
     val textLayout = resolveSettingsSearchResultTextLayout(
-        path = result.path,
+        path = localizedPath,
         summarySnippet = resolveSettingsSearchDescriptionSnippet(localizedSummary, query),
         currentValue = currentValue,
+        currentValueFormatter = { value ->
+            context.getString(R.string.settings_search_current_value, value)
+        },
     )
     val visual = rememberSettingsEntryVisual(result.target)
     androidx.compose.runtime.CompositionLocalProvider(
@@ -274,6 +327,32 @@ internal fun SettingsSearchResultRow(
                 onClick = onClick,
                 iconTint = visual.iconTint,
             )
+        }
+    }
+}
+
+private fun localizeSettingsSearchPath(
+    rawPath: String,
+    context: android.content.Context,
+): String {
+    if (rawPath.isBlank()) return rawPath
+    return rawPath.split(" / ").joinToString(" / ") { segment ->
+        when (segment) {
+            "设置", localizedString(R.string.settings_title, "设置") -> context.getString(R.string.settings_title)
+            "播放设置", localizedString(R.string.w10v_playback_settings, "播放设置") -> context.getString(R.string.playback_settings_title)
+            "播放速度", localizedString(R.string.pb_section_speed, "播放速度") -> context.getString(R.string.pb_section_speed)
+            "小窗与后台", localizedString(R.string.pb_section_mini_bg, "小窗与后台") -> context.getString(R.string.pb_section_mini_bg)
+            "网络与画质", localizedString(R.string.pb_section_network_quality, "网络与画质") -> context.getString(R.string.pb_section_network_quality)
+            "省流量", localizedString(R.string.pb_jump_data_saver, "省流量") -> context.getString(R.string.pb_section_data_saver)
+            "视频解码", localizedString(R.string.pb_page_decoder, "视频解码") -> context.getString(R.string.pb_section_decoder)
+            "播放器诊断", localizedString(R.string.pb_page_diagnostics, "播放器诊断") -> context.getString(R.string.pb_page_diagnostics)
+            "全屏与手势", localizedString(R.string.pb_page_fullscreen, "全屏与手势") -> context.getString(R.string.pb_page_fullscreen)
+            "互动与评论", localizedString(R.string.pb_jump_comments, "互动与评论") -> context.getString(R.string.pb_section_interaction_comments)
+            "字幕与连播", localizedString(R.string.pb_jump_interaction, "字幕与连播") -> context.getString(R.string.pb_section_subtitles_autoplay)
+            "评论与内容", localizedString(R.string.pb_page_comments, "评论与内容") -> context.getString(R.string.pb_page_comments)
+            else -> SettingsRootCategory.entries.firstOrNull { it.title == segment }
+                ?.let { context.getString(it.titleResource()) }
+                ?: segment
         }
     }
 }

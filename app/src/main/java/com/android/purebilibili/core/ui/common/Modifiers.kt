@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.hypot
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 列表场景长按复制默认超时：高于系统 ~400ms，降低滑动停留误触。 */
 internal const val LIST_LONG_PRESS_COPY_TIMEOUT_MS = 700L
@@ -65,7 +67,7 @@ fun rememberClipboardCopyHandler(): (String, String?) -> Unit {
             if (text.isNotEmpty()) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 copyPlainTextToClipboard(context, text, label ?: "BiliPai")
-                val toastMsg = if (label != null) "已复制 $label" else "已复制到剪贴板"
+                val toastMsg = if (label != null) localizedString(R.string.w17_copied_item_fmt, "已复制 $label", label) else "已复制到剪贴板"
                 if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
                     Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
                 } else if (label != null) {

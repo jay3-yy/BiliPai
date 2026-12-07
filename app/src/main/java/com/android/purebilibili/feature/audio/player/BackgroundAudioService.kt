@@ -296,10 +296,10 @@ class BackgroundAudioService : MediaLibraryService() {
         if (taskRemoved || nativeReleased) return START_NOT_STICKY
         if (intent?.action == ACTION_PROMOTE || intent == null) {
             val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "后台音频", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.w13_aud_bg_channel), NotificationManager.IMPORTANCE_LOW))
             ServiceCompat.startForeground(this, NOTIFICATION_ID,
                 NotificationCompat.Builder(this, CHANNEL_ID).setSmallIcon(resolveAppNotificationSmallIconRes(this))
-                    .setContentTitle("BiliPai").setContentText("正在准备后台音频")
+                    .setContentTitle("BiliPai").setContentText(getString(R.string.w13_aud_preparing_bg))
                     .setSilent(true).setOngoing(true).build(),
                 if (android.os.Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
         }

@@ -14,6 +14,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 面板实际刷新率的标签策略与采样钩子（诊断用）。
@@ -32,7 +34,7 @@ internal fun resolvePanelFrameRateOverrideLabel(refreshRate: Float?): String {
     } else {
         String.format(Locale.US, "%.1f", rate)
     }
-    return "$rateText Hz（面板）"
+    return localizedString(R.string.w17_hz_panel_fmt, "$rateText Hz（面板）", rateText)
 }
 
 private fun Context.findActivity(): Activity? {

@@ -4,6 +4,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.net.URI
 import java.util.concurrent.Semaphore
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class CdnNodeTransfer(
     val host: String,
@@ -423,7 +425,7 @@ internal object CdnTransferRuntime {
         }
         snapshot = snapshot.copy(bannedHostCount = bannedHosts.size)
         if (enabled && !success && !canceled && status != null && status !in 200..299) {
-            snapshot = snapshot.copy(latestTransferEvent = "$host 返回 HTTP $status")
+            snapshot = snapshot.copy(latestTransferEvent = localizedString(R.string.w15_cdn_host_http_fmt, "$host 返回 HTTP $status", host, status))
         }
         publish(true)
     }
@@ -440,7 +442,7 @@ internal object CdnTransferRuntime {
     fun fallback() {
         snapshot = snapshot.copy(
             fallbackCount = snapshot.fallbackCount + 1,
-            latestTransferEvent = "并行读取失败，正在使用单连接继续读取",
+            latestTransferEvent = localizedString(R.string.w15_cdn_parallel_fail_single, "并行读取失败，正在使用单连接继续读取"),
         )
         publish(true)
     }

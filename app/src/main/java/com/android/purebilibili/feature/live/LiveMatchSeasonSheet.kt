@@ -29,6 +29,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,9 +95,9 @@ private fun LiveMatchSeasonContent(
     val active = stages.firstOrNull { it.series?.id == selectedStage } ?: stages.firstOrNull()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppText(state.detail?.season?.title?.ifBlank { "赛季详情" } ?: "赛季详情", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            AppTextButton(enabled = !state.loading && !state.scheduleLoading, onClick = onRefresh) { AppText("刷新") }
-            AppTextButton(onClick = onDismiss) { AppText("关闭") }
+            AppText(state.detail?.season?.title?.ifBlank { stringResource(R.string.w12_match_season_detail) } ?: stringResource(R.string.w12_match_season_detail), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            AppTextButton(enabled = !state.loading && !state.scheduleLoading, onClick = onRefresh) { AppText(stringResource(R.string.w12_refresh)) }
+            AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w12_close)) }
         }
         state.detail?.season?.let { season ->
             if (season.startTime > 0 && season.endTime > 0) {
@@ -107,7 +109,7 @@ private fun LiveMatchSeasonContent(
         // 赛季筛选与赛事分类共用原生材质边界，不随玻璃开关转换为 dock。
         CompositionLocalProvider(LocalAppThemeConfig provides LocalAppThemeConfig.current.copy(liquidGlassEnabled = false, popupGlassEnabled = false, playerGlassEnabled = false)) {
             AppNativeTabRow(
-                options = listOf(AppSegmentOption(0, "晋级与积分"), AppSegmentOption(1, "全部赛程")),
+                options = listOf(AppSegmentOption(0, stringResource(R.string.w12_match_tab_standings)), AppSegmentOption(1, stringResource(R.string.w12_match_tab_all_contests))),
                 selectedValue = tab, onSelectionChange = { tab = it },
                 modifier = Modifier.fillMaxWidth(),
                 indicatorPresentation = AppTabRowIndicatorPresentation.TONAL_PILL,
@@ -118,9 +120,9 @@ private fun LiveMatchSeasonContent(
                 state.loading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { AppCircularProgressIndicator() }
                 state.error != null -> Column(Modifier.padding(16.dp)) {
                     AppText(state.error, color = AppContentColors.secondaryText())
-                    AppTextButton(onClick = onRefresh) { AppText("重试") }
+                    AppTextButton(onClick = onRefresh) { AppText(stringResource(R.string.w12_retry)) }
                 }
-                stages.isEmpty() -> AppText("该赛季暂无阶段与积分数据", modifier = Modifier.padding(16.dp))
+                stages.isEmpty() -> AppText(stringResource(R.string.w12_match_no_stage_data), modifier = Modifier.padding(16.dp))
                 else -> {
                     com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(Modifier.padding(horizontal = 16.dp), onOpen = { stageMenu = true }) {
                         AppTextButton(onClick = { stageMenu = true }) { AppText(stageTitle(active?.series)) }
@@ -152,11 +154,11 @@ private fun LiveMatchSeasonContent(
 
                         if (bracket.any { it.children.isNotEmpty() }) {
                             item {
-                                AppText("对阵与晋级 · 横向查看完整轮次", color = AppContentColors.secondaryText())
+                                AppText(stringResource(R.string.w12_match_bracket_scroll_hint), color = AppContentColors.secondaryText())
                                 LiveMatchBracket(bracket, onOpenGrades = { selectedGradeContest = it }, modifier = Modifier.fillMaxWidth())
                             }
                         } else if (bracket.isNotEmpty()) {
-                            item { AppText("阶段对阵", fontWeight = FontWeight.SemiBold) }
+                            item { AppText(stringResource(R.string.w12_match_stage_bracket), fontWeight = FontWeight.SemiBold) }
                             itemsIndexed(
                                 bracket,
                                 key = { index, _ -> "bracket:${bracketKeys[index]}" },
@@ -167,11 +169,11 @@ private fun LiveMatchSeasonContent(
                                     contest = contest, onLiveClick = onLiveClick, onVideoClick = onVideoClick,
                                     onGradesClick = { selectedGradeContest = it }, modifier = Modifier.fillMaxWidth(),
                                 )
-                                else AppText("${node.homeName.ifBlank { "待定" }} VS ${node.awayName.ifBlank { "待定" }}")
+                                else AppText("${node.homeName.ifBlank { stringResource(R.string.w12_match_tbd) }} VS ${node.awayName.ifBlank { stringResource(R.string.w12_match_tbd) }}")
                             }
                         }
                         if (groups.all { it.teams.isEmpty() }) {
-                            if (bracket.isEmpty()) item { AppText("当前阶段未提供对阵与积分榜，可在全部赛程查看结果。", color = AppContentColors.secondaryText()) }
+                            if (bracket.isEmpty()) item { AppText(stringResource(R.string.w12_match_stage_no_bracket), color = AppContentColors.secondaryText()) }
                         } else groups.forEachIndexed { index, group ->
                             item(key = "group:$index") {
                                 LiveMatchStandingTable(group, standing!!, Modifier.fillMaxWidth())
@@ -195,9 +197,9 @@ private fun LiveMatchSeasonContent(
                         if (state.scheduleLoading) AppCircularProgressIndicator()
                         else if (state.scheduleError != null) {
                             AppText(state.scheduleError, color = AppContentColors.secondaryText())
-                            AppTextButton(onClick = onRetrySchedule) { AppText("重试赛程") }
-                        } else if (state.contests.isEmpty()) AppText("该赛季暂无赛程")
-                        else if (state.hasMore) AppTextButton(onClick = onLoadMore) { AppText("加载更多") }
+                            AppTextButton(onClick = onRetrySchedule) { AppText(stringResource(R.string.w12_match_retry_schedule)) }
+                        } else if (state.contests.isEmpty()) AppText(stringResource(R.string.w12_match_season_no_contests))
+                        else if (state.hasMore) AppTextButton(onClick = onLoadMore) { AppText(stringResource(R.string.w12_load_more)) }
                     }
                 }
             }
@@ -207,7 +209,7 @@ private fun LiveMatchSeasonContent(
 
 private fun stageTitle(stage: LiveMatchStage?): String =
     listOfNotNull(stage?.title?.takeIf { it.isNotBlank() }, stage?.subtitle?.takeIf { it.isNotBlank() })
-        .distinct().joinToString(" · ").ifBlank { "比赛阶段" }
+        .distinct().joinToString(" · ").ifBlank { com.android.purebilibili.core.util.localizedString(R.string.w12_match_stage_fallback, "比赛阶段") }
 
 @Composable
 private fun LiveMatchStandingTable(group: LiveMatchStandingGroup, standing: LiveMatchStanding, modifier: Modifier = Modifier) {
@@ -216,14 +218,14 @@ private fun LiveMatchStandingTable(group: LiveMatchStandingGroup, standing: Live
             if (group.name.isNotBlank()) AppText(group.name, fontWeight = FontWeight.SemiBold)
             // 表格独立横向浏览；窄窗口保留完整列宽，不压缩队名与比分。
             Column(Modifier.horizontalScroll(rememberScrollState())) {
-                StandingRow("排名", "队伍", "胜", "负", if (standing.showDraws) "平" else null, "积分", if (standing.showSmallScore) "净胜分" else null)
+                StandingRow(stringResource(R.string.w12_match_col_rank), stringResource(R.string.w12_match_col_team), stringResource(R.string.w12_match_col_win), stringResource(R.string.w12_match_col_loss), if (standing.showDraws) stringResource(R.string.w12_match_col_draw) else null, stringResource(R.string.w12_match_col_points), if (standing.showSmallScore) stringResource(R.string.w12_match_col_diff) else null)
                 group.teams.forEach { team ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
                         AppText(team.rank?.toString() ?: "—", modifier = Modifier.width(44.dp))
                         Row(Modifier.width(144.dp), verticalAlignment = Alignment.CenterVertically) {
                             AsyncImage(model = liveMatchImageUrl(team.icon), contentDescription = null, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.width(8.dp))
-                            AppText(team.name.ifBlank { "待定" }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            AppText(team.name.ifBlank { stringResource(R.string.w12_match_tbd) }, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         StandingValue(team.wins)
                         StandingValue(team.losses)

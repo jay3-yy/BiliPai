@@ -1,6 +1,8 @@
 @file:OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
 package com.android.bilipai.tv.ui
 
+import androidx.compose.ui.res.stringResource
+import com.android.bilipai.tv.R
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -58,32 +60,32 @@ internal fun TvListToolbar(catalog: TvCatalogState, onFilter: (String, Int) -> U
                         .background(MaterialTheme.colorScheme.surfaceVariant, TvUiTokens.shape(ContainerLevel.Card))
                         .focusProperties { canFocus = interactive }.padding(12.dp), decorationBox = { field ->
                         if (query.isEmpty()) Text(
-                            when { history -> "搜索历史"; watchLater -> "搜索稍后再看"; else -> "搜索收藏内容" },
+                            stringResource(when { history -> R.string.tv_search_history_placeholder; watchLater -> R.string.tv_search_watch_later_placeholder; else -> R.string.tv_search_favorites_placeholder }),
                             color = MaterialTheme.colorScheme.secondary)
                         field()
                     })
-                TvAppButton({ onFilter(query, catalog.viewed) }) { Text("搜索") }
-                if (catalog.keyword.isNotEmpty()) TvAppButton({ onFilter("", catalog.viewed) }) { Text("清除搜索") }
+                TvAppButton({ onFilter(query, catalog.viewed) }) { Text(stringResource(R.string.tv_screen_search)) }
+                if (catalog.keyword.isNotEmpty()) TvAppButton({ onFilter("", catalog.viewed) }) { Text(stringResource(R.string.tv_action_clear_search)) }
             }
             // 历史类型筛选：与移动端 HistoryContentFilter 同值同语义；官方 FilterChip 选中语义。
-            if (history) listOf("all" to "全部", "video" to "视频", "pgc" to "番剧", "live" to "直播", "article" to "专栏")
+            if (history) listOf("all" to stringResource(R.string.tv_filter_all), "video" to stringResource(R.string.tv_filter_video), "pgc" to stringResource(R.string.tv_filter_pgc), "live" to stringResource(R.string.tv_filter_live), "article" to stringResource(R.string.tv_filter_article))
                 .forEach { (value, label) ->
                     TvFilterChip(catalog.historyFilter == value, { onHistoryFilter(value) }) { Text(label) }
                 }
-            if (watchLater) listOf(0 to "全部", 2 to "未看完", 1 to "已看完").forEach { (value, label) ->
+            if (watchLater) listOf(0 to stringResource(R.string.tv_filter_all), 2 to stringResource(R.string.tv_watch_later_unwatched), 1 to stringResource(R.string.tv_watch_later_watched)).forEach { (value, label) ->
                 TvFilterChip(catalog.viewed == value, { onFilter(query, value) }) { Text(label) }
             }
             if (favorites) TvAppButton({ orderDialog = true }) {
-                Text("排序：" + when (favoriteOrder) {
-                    "view" -> "播放量"; "pubtime" -> "投稿时间"; else -> "收藏时间"
-                })
+                Text(stringResource(R.string.tv_sort_label_format, stringResource(when (favoriteOrder) {
+                    "view" -> R.string.tv_fav_order_view; "pubtime" -> R.string.tv_fav_order_pubtime; else -> R.string.tv_fav_order_mtime
+                })))
             }
-            TvNavigationItem(catalog.managing, onManage) { Text(if (catalog.managing) "完成管理" else "管理") }
-            if (history && catalog.managing) TvAppButton(onClear) { Text("清空历史") }
+            TvNavigationItem(catalog.managing, onManage) { Text(stringResource(if (catalog.managing) R.string.tv_action_done_managing else R.string.tv_action_manage)) }
+            if (history && catalog.managing) TvAppButton(onClear) { Text(stringResource(R.string.tv_action_clear_history)) }
         }
-        if (catalog.managing) Text("管理模式：确认卡片打开操作菜单，返回退出管理。", style = MaterialTheme.typography.bodyMedium)
+        if (catalog.managing) Text(stringResource(R.string.tv_manage_mode_hint), style = MaterialTheme.typography.bodyMedium)
     }
-    if (orderDialog) TvChoiceDialog("收藏排序", listOf("mtime" to "收藏时间", "view" to "播放量", "pubtime" to "投稿时间"),
+    if (orderDialog) TvChoiceDialog(stringResource(R.string.tv_fav_order_dialog_title), listOf("mtime" to stringResource(R.string.tv_fav_order_mtime), "view" to stringResource(R.string.tv_fav_order_view), "pubtime" to stringResource(R.string.tv_fav_order_pubtime)),
         onDismiss = { orderDialog = false }, onChoose = { orderDialog = false; onFavoriteOrder(it) },
         selectedValue = favoriteOrder)
 }
@@ -104,7 +106,7 @@ internal fun TvFollowingList(catalog: TvCatalogState, requester: FocusRequester,
                 Text(user.uname + user.sign.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(), maxLines = 2)
             }
         }
-        if (catalog.hasMore) item { TvAppButton(onMore, isLoading = catalog.loading) { Text("加载更多关注") } }
+        if (catalog.hasMore) item { TvAppButton(onMore, isLoading = catalog.loading) { Text(stringResource(R.string.tv_action_load_more_following)) } }
     }
 }
 
@@ -119,8 +121,8 @@ internal fun TvFavoriteDialog(folders: List<FavFolder>, busy: Boolean, saved: Bo
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = 440.dp)
             .tvGlass(TvUiTokens.shape(com.android.purebilibili.core.ui.ContainerLevel.Dialog), DarkSurfaceElevated, sampleBackdrop = false)
             .verticalScroll(rememberScrollState()).padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("选择收藏夹", style = MaterialTheme.typography.titleLarge)
-            if (folders.isEmpty()) Text("当前账号没有收藏夹，可在手机端创建后重试。")
+            Text(stringResource(R.string.tv_choose_folders_title), style = MaterialTheme.typography.titleLarge)
+            if (folders.isEmpty()) Text(stringResource(R.string.tv_choose_folders_empty))
             folders.forEachIndexed { index, folder ->
                 TvNavigationItem(folder.id in selected, {
                     if (!busy) selected = if (folder.id in selected) selected - folder.id else selected + folder.id
@@ -129,8 +131,8 @@ internal fun TvFavoriteDialog(folders: List<FavFolder>, busy: Boolean, saved: Bo
                 }
             }
             TvAppButton({ onSave(selected) }, isLoading = busy,
-                modifier = if (folders.isEmpty()) Modifier.focusRequester(requester) else Modifier) { Text("保存") }
-            TvAppButton({ if (!busy) dismiss() }, enabled = !busy) { Text("取消") }
+                modifier = if (folders.isEmpty()) Modifier.focusRequester(requester) else Modifier) { Text(stringResource(R.string.tv_action_save)) }
+            TvAppButton({ if (!busy) dismiss() }, enabled = !busy) { Text(stringResource(R.string.tv_action_cancel)) }
         }
         LaunchedEffect(requester, interactive) { if (interactive) requester.requestFocus() }
     }

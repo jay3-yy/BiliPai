@@ -35,6 +35,7 @@ import com.android.purebilibili.core.ui.components.*
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.android.purebilibili.core.util.localizedString
 
 private sealed interface PerformanceHistoryLoadState {
     data object Loading : PerformanceHistoryLoadState
@@ -53,9 +54,9 @@ internal fun PerformanceHistoryScreen(onBack: () -> Unit) {
         state = try {
             PerformanceHistoryLoadState.Ready(PerformanceCapture.readHistory(context))
         } catch (error: java.io.IOException) {
-            PerformanceHistoryLoadState.Failed("读取历史失败：${error.localizedMessage}")
+            PerformanceHistoryLoadState.Failed(localizedString(R.string.w16b_perf_hist_read_err_fmt, "读取历史失败：${error.localizedMessage}", error.localizedMessage.orEmpty()))
         } catch (error: org.json.JSONException) {
-            PerformanceHistoryLoadState.Failed("历史报告无法解析：${error.localizedMessage}")
+            PerformanceHistoryLoadState.Failed(localizedString(R.string.w16b_perf_hist_parse_err_fmt, "历史报告无法解析：${error.localizedMessage}", error.localizedMessage.orEmpty()))
         }
     }
     val listState = rememberLazyListState()
@@ -79,11 +80,11 @@ internal fun PerformanceHistoryScreen(onBack: () -> Unit) {
         )
         when (val loaded = state) {
             PerformanceHistoryLoadState.Loading -> Box(Modifier.padding(contentPadding)) {
-                AppText("正在读取本地历史…")
+                AppText(stringResource(R.string.w16b_perf_hist_loading))
             }
             is PerformanceHistoryLoadState.Failed -> Column(Modifier.padding(contentPadding)) {
                 AppText(loaded.message)
-                AppTextButton(onClick = { reload++ }) { AppText("重新读取") }
+                AppTextButton(onClick = { reload++ }) { AppText(localizedString(R.string.w14_reload_short, "重新读取")) }
             }
             is PerformanceHistoryLoadState.Ready -> PerformanceHistoryContent(
                 entries = loaded.entries,
@@ -135,8 +136,8 @@ internal fun PerformanceHistoryContent(
 ) {
     if (entries.isEmpty()) {
         Column(modifier.padding(contentPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppText("还没有性能历史", style = MaterialTheme.typography.titleMedium)
-            AppText("完成一次性能采集后，这里会保留报告、显示排行与坐标图；两次记录可选择基准对比。")
+            AppText(stringResource(R.string.w16b_perf_hist_none_t), style = MaterialTheme.typography.titleMedium)
+            AppText(stringResource(R.string.w16b_perf_hist_none_d))
         }
         return
     }
@@ -159,11 +160,11 @@ internal fun PerformanceHistoryContent(
     val trend = remember(entries, current, metric, scope) {
         comparablePerformanceHistory(entries, current).sortedBy { it.startedWallMs }.map { entry ->
             val measurement = entry.scopes[scope]
-            PerformanceChartPoint(entry.startedWallMs, historyDate(entry, short = true), historyCaption(entry), measurement?.value(metric), measurement?.formatted(metric) ?: "未覆盖")
+            PerformanceChartPoint(entry.startedWallMs, historyDate(entry, short = true), historyCaption(entry), measurement?.value(metric), measurement?.formatted(metric) ?: localizedString(R.string.w16b_not_covered, "未覆盖"))
         }
     }
     val issues = baseline?.let {
-        performanceComparisonIssues(current, it) + if (scope !in it.scopes) listOf("基准未覆盖所选场景") else emptyList()
+        performanceComparisonIssues(current, it) + if (scope !in it.scopes) listOf(stringResource(R.string.w16b_perf_base_uncovered)) else emptyList()
     }.orEmpty()
     val secondary = AppContentColors.secondaryText()
     var summaryExpanded by rememberSaveable(current.id) { mutableStateOf(false) }
@@ -178,29 +179,29 @@ internal fun PerformanceHistoryContent(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppIcon(ImageVector.vectorResource(R.drawable.ic_settings_performance_history_24), null, Modifier.size(24.dp))
-                    AppText("最近 ${entries.size} 次采集", style = MaterialTheme.typography.titleMedium)
+                    AppText(stringResource(R.string.w16b_perf_recent_n_fmt, entries.size), style = MaterialTheme.typography.titleMedium)
                 }
-                AppText("本地保留最近 $PERFORMANCE_HISTORY_LIMIT 次；同次采集的检查点更新同一条记录。", color = secondary, style = MaterialTheme.typography.bodySmall)
-                PerformanceHistoryPicker("当前记录", current.id, entries.map { it.id to historyCaption(it) }, selection::selectCurrent, Modifier.fillMaxWidth())
-                PerformanceHistoryPicker("场景", scope, current.scopeLabels.map { it.key to it.value }, selection::selectScope, Modifier.fillMaxWidth())
+                AppText(stringResource(R.string.w16b_perf_hist_ret_fmt, PERFORMANCE_HISTORY_LIMIT), color = secondary, style = MaterialTheme.typography.bodySmall)
+                PerformanceHistoryPicker(localizedString(R.string.w16b_perf_cur_rec, "当前记录"), current.id, entries.map { it.id to historyCaption(it) }, selection::selectCurrent, Modifier.fillMaxWidth())
+                PerformanceHistoryPicker(localizedString(R.string.w16b_scene, "场景"), scope, current.scopeLabels.map { it.key to it.value }, selection::selectScope, Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PerformanceHistoryPicker("指标", metric.name, PerformanceHistoryMetric.entries.map { it.name to it.label },
+                    PerformanceHistoryPicker(localizedString(R.string.w16b_metric, "指标"), metric.name, PerformanceHistoryMetric.entries.map { it.name to it.label },
                         { selection.metric = PerformanceHistoryMetric.valueOf(it) }, Modifier.weight(1f))
-                    AppTextButton(onClick = { summaryExpanded = !summaryExpanded }, modifier = Modifier.weight(1f)) { AppText(if (summaryExpanded) "收起本次摘要" else "展开本次摘要") }
+                    AppTextButton(onClick = { summaryExpanded = !summaryExpanded }, modifier = Modifier.weight(1f)) { AppText(if (summaryExpanded) localizedString(R.string.w16b_perf_hide_sum, "收起本次摘要") else localizedString(R.string.w16b_perf_show_sum, "展开本次摘要")) }
                 }
                 AppText(historyConditions(current), color = secondary, style = MaterialTheme.typography.bodySmall)
-                if (!current.completed) AppText("当前是未正常结束的检查点，可查看数据，但不参与历史排行或差值比较。", color = secondary)
+                if (!current.completed) AppText(stringResource(R.string.w16b_perf_ckpt_note), color = secondary)
                 if (!current.conditions.recorded) {
-                    AppText("本次采集条件记录不完整，可查看原始数值，暂不参与同条件排行。", color = secondary)
+                    AppText(stringResource(R.string.w16b_perf_cond_incomplete), color = secondary)
                 }
                 val measurement = current.scopes[scope]
                 measurement?.let {
                     AppText("${metric.label}：${it.formatted(metric)}", style = MaterialTheme.typography.titleLarge)
-                    AppText("本次 UI ${it.frames} 帧 · ≥100ms 长帧 ${it.longFrames100Ms ?: "未采集"} · 截止预算可用 ${it.deadlineFrames} 帧", style = MaterialTheme.typography.bodySmall)
+                    AppText(stringResource(R.string.w16b_perf_ui_stat_fmt, it.frames, it.longFrames100Ms?.toString() ?: stringResource(R.string.w16b_not_collected), it.deadlineFrames), style = MaterialTheme.typography.bodySmall)
                 }
                 AppText(
-                    if (scope == PERFORMANCE_SCOPE_ALL) "P95 为全程混合场景的 1ms 桶上界。"
-                    else "分组 P95 取各次转场/各窗口中最慢的桶上界，不将百分位平均；导航只覆盖每窗最近 40 次完整转场。",
+                    if (scope == PERFORMANCE_SCOPE_ALL) stringResource(R.string.w16b_perf_p95_all)
+                    else localizedString(R.string.w16b_perf_p95_grp, "分组 P95 取各次转场/各窗口中最慢的桶上界，不将百分位平均；导航只覆盖每窗最近 40 次完整转场。"),
                     color = secondary, style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -208,38 +209,38 @@ internal fun PerformanceHistoryContent(
         if (summaryExpanded) {
             item(key = "summary", contentType = "summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val summary = current.preview.summary ?: "这份报告未包含摘要。"
+                    val summary = current.preview.summary ?: localizedString(R.string.w16b_perf_no_summary, "这份报告未包含摘要。")
                     AppText(summary, modifier = Modifier.fillMaxWidth())
-                    AppTextButton(onClick = { copy(summary, "性能摘要") }) { AppText("复制摘要") }
+                    AppTextButton(onClick = { copy(summary, localizedString(R.string.w16b_perf_summary, "性能摘要")) }) { AppText(localizedString(R.string.w16b_copy_summary, "复制摘要")) }
                 }
             }
         }
         item(key = "trend", contentType = "chart") {
-            PerformanceHistoryChart("同条件历史趋势 · ${metric.label}", metric.unit, trend, Modifier.fillMaxWidth())
-            AppText("横轴：采集时间；纵轴：所选指标。点击、悬停或用左右键查看点值；下方排行保留已采集数值。", color = secondary, style = MaterialTheme.typography.bodySmall)
+            PerformanceHistoryChart(stringResource(R.string.w16b_perf_trend_fmt, metric.label), metric.unit, trend, Modifier.fillMaxWidth())
+            AppText(stringResource(R.string.w16b_perf_chart_hint), color = secondary, style = MaterialTheme.typography.bodySmall)
         }
         item(key = "comparison", contentType = "comparison") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppIcon(ImageVector.vectorResource(settingsIconResource(R.drawable.ph_arrows_horizontal_24, R.drawable.ms_compare_arrows_24)), null, Modifier.size(24.dp))
-                    AppText("记录对比", style = MaterialTheme.typography.titleMedium)
+                    AppText(stringResource(R.string.w16b_perf_compare), style = MaterialTheme.typography.titleMedium)
                 }
-                PerformanceHistoryPicker("基准记录", selection.baselineId.orEmpty(),
-                    listOf("" to "不对比") + entries.filter { it.id != current.id }.map { it.id to historyCaption(it) },
+                PerformanceHistoryPicker(localizedString(R.string.w16b_perf_baseline_rec, "基准记录"), selection.baselineId.orEmpty(),
+                    listOf("" to localizedString(R.string.w16b_perf_no_compare, "不对比")) + entries.filter { it.id != current.id }.map { it.id to historyCaption(it) },
                     { selection.baselineId = it.takeIf(String::isNotEmpty) }, Modifier.fillMaxWidth())
                 if (baseline == null) {
-                    AppText("选择另一条记录作为基准；会优先选择同设备、同样式和同统计口径的记录。", color = secondary)
+                    AppText(stringResource(R.string.w16b_perf_pick_base_hint), color = secondary)
                 } else {
-                    if (issues.isNotEmpty()) AppText("仅并列展示，不计算差值：${issues.joinToString("；")}", color = secondary)
+                    if (issues.isNotEmpty()) AppText(stringResource(R.string.w16b_perf_side_by_side_fmt, issues.joinToString("；")), color = secondary)
                     PerformanceComparisonContent(current, baseline, scope, metric, issues.isEmpty(), Modifier.fillMaxWidth())
-                    AppText("差值仅描述两次记录；场景操作次数、内容和运行负载仍可能不同。P95 超过 500ms 时不计算精确差值。", color = secondary, style = MaterialTheme.typography.bodySmall)
+                    AppText(stringResource(R.string.w16b_perf_diff_note), color = secondary, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
         item(key = "ranking_title", contentType = "heading") {
-            AppText("同条件性能排行 · 高值优先排查", style = MaterialTheme.typography.titleMedium)
-            AppText("按当前指标降序；不跨设备、系统、构建、材质、采集口径或面板刷新率范围排名。", color = secondary, style = MaterialTheme.typography.bodySmall)
-            if (ranking.isEmpty()) AppText("所选场景暂无同条件的已完成记录；未知指标不参与排行。")
+            AppText(stringResource(R.string.w16b_perf_rank_title), style = MaterialTheme.typography.titleMedium)
+            AppText(stringResource(R.string.w16b_perf_rank_sub), color = secondary, style = MaterialTheme.typography.bodySmall)
+            if (ranking.isEmpty()) AppText(stringResource(R.string.w16b_perf_rank_empty))
         }
         itemsIndexed(ranking, key = { _, entry -> entry.id }, contentType = { _, _ -> "history_record" }) { index, entry ->
             val measurement = entry.scopes.getValue(scope)
@@ -251,7 +252,7 @@ internal fun PerformanceHistoryContent(
                 AppText("${index + 1}", style = MaterialTheme.typography.titleLarge, tapToCopyEnabled = false)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     AppText(historyCaption(entry), style = MaterialTheme.typography.bodyMedium, tapToCopyEnabled = false)
-                    AppText("UI ${measurement.frames} 帧 · 前台 ${entry.foregroundMs / 1000} 秒${if (entry.id == current.id) " · 当前" else ""}", color = secondary, style = MaterialTheme.typography.bodySmall, tapToCopyEnabled = false)
+                    AppText(stringResource(R.string.w16b_perf_row_meta_fmt, measurement.frames, entry.foregroundMs / 1000, if (entry.id == current.id) stringResource(R.string.w16b_dot_current) else ""), color = secondary, style = MaterialTheme.typography.bodySmall, tapToCopyEnabled = false)
                 }
                 AppText(measurement.formatted(metric), style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(), tapToCopyEnabled = false)
             }
@@ -285,36 +286,36 @@ private fun PerformanceComparisonContent(
     val a = current.scopes[scope]
     val b = baseline.scopes[scope]
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (comparable) PerformanceHistoryChart("基准与当前 · ${metric.label}", metric.unit,
+        if (comparable) PerformanceHistoryChart(stringResource(R.string.w16b_perf_base_vs_cur_fmt, metric.label), metric.unit,
             listOf(
-                PerformanceChartPoint(0, "基准", historyCaption(baseline), b?.value(metric), b?.formatted(metric) ?: "未覆盖"),
-                PerformanceChartPoint(1, "当前", historyCaption(current), a?.value(metric), a?.formatted(metric) ?: "未覆盖"),
+                PerformanceChartPoint(0, localizedString(R.string.w16b_baseline, "基准"), historyCaption(baseline), b?.value(metric), b?.formatted(metric) ?: localizedString(R.string.w16b_not_covered, "未覆盖")),
+                PerformanceChartPoint(1, localizedString(R.string.w15_current, "当前"), historyCaption(current), a?.value(metric), a?.formatted(metric) ?: localizedString(R.string.w16b_not_covered, "未覆盖")),
             ), Modifier.fillMaxWidth(), bars = true)
-        AppText("指标　基准 → 当前　（差值：当前−基准）", style = MaterialTheme.typography.labelMedium)
+        AppText(stringResource(R.string.w16b_perf_table_hdr), style = MaterialTheme.typography.labelMedium)
         PerformanceHistoryMetric.entries.forEach { item ->
             val previous = b?.value(item)
             val now = a?.value(item)
             val delta = if (comparable && previous != null && now != null) {
                 val difference = now - previous
-                val unit = if (item in listOf(PerformanceHistoryMetric.JANK_RATE, PerformanceHistoryMetric.DEADLINE_RATE)) "百分点" else item.unit
+                val unit = if (item in listOf(PerformanceHistoryMetric.JANK_RATE, PerformanceHistoryMetric.DEADLINE_RATE)) stringResource(R.string.w16b_percentage_pts) else item.unit
                 val decimals = if (item == PerformanceHistoryMetric.P95 || item == PerformanceHistoryMetric.MAX) 1 else 3
                 "${if (difference > 0) "+" else ""}${performanceNumber(difference, decimals)} $unit"
-            } else "不计算"
+            } else localizedString(R.string.w16b_not_computed, "不计算")
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 AppText(item.label, style = MaterialTheme.typography.labelMedium)
                 AppText("${b?.formatted(item) ?: "未覆盖"} → ${a?.formatted(item) ?: "未覆盖"}（$delta）", style = MaterialTheme.typography.bodySmall)
             }
         }
-        AppText("样本：基准 ${b?.frames ?: "未覆盖"} 帧 / 当前 ${a?.frames ?: "未覆盖"} 帧", style = MaterialTheme.typography.bodySmall)
+        AppText(stringResource(R.string.w16b_perf_samples_fmt, b?.frames?.toString() ?: stringResource(R.string.w16b_not_covered), a?.frames?.toString() ?: stringResource(R.string.w16b_not_covered)), style = MaterialTheme.typography.bodySmall)
     }
 }
 
 private fun historyDate(entry: PerformanceHistoryEntry, short: Boolean = false): String =
     SimpleDateFormat(if (short) "MM/dd HH:mm" else "MM-dd HH:mm:ss", Locale.getDefault()).format(Date(entry.startedWallMs))
 private fun historyCaption(entry: PerformanceHistoryEntry): String =
-    "${historyDate(entry)} · ${entry.version}${if (!entry.completed) " · 检查点" else ""}"
+    "${historyDate(entry)} · ${entry.version}${if (!entry.completed) localizedString(R.string.w16b_dot_checkpoint, " · 检查点") else ""}"
 private fun historyConditions(entry: PerformanceHistoryEntry): String = entry.conditions.let {
     val style = when (it.uiStyle) { "MATERIAL3" -> "MD3"; "MIUIX" -> "Miuix"; else -> it.uiStyle }
-    val display = if (it.panelRates.isEmpty()) "面板刷新率未采集" else "面板 ${it.panelRates.joinToString("/")} Hz"
-    "${it.device} · Android API ${it.sdk} · ${it.buildType}\n$style · 玻璃${if (it.liquidGlass) "开启" else "关闭"} · $display"
+    val display = if (it.panelRates.isEmpty()) localizedString(R.string.w16b_perf_panel_uncol, "面板刷新率未采集") else localizedString(R.string.w16b_perf_panel_hz_fmt, "面板 ${it.panelRates.joinToString("/")} Hz", it.panelRates.joinToString("/"))
+    localizedString(R.string.w16b_perf_cond_fmt, "${it.device} · Android API ${it.sdk} · ${it.buildType}\n$style · 玻璃${if (it.liquidGlass) "开启" else "关闭"} · $display", it.device, it.sdk, it.buildType, style, localizedString(if (it.liquidGlass) R.string.pb_sub_opt_on else R.string.pb_sub_opt_off, if (it.liquidGlass) "开启" else "关闭"), display)
 }

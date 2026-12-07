@@ -15,17 +15,29 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.formatPlaybackSpeed
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 播放速度格式化工具
  */
 object PlaybackSpeed {
 
-    fun formatSpeed(speed: Float): String =
-        if (speed == 1f) "倍速" else formatPlaybackSpeed(speed)
+    fun formatSpeed(speed: Float, context: Context? = null): String =
+        if (speed == 1f) (context?.getString(R.string.w9v_speed_short) ?: "倍速") else formatPlaybackSpeed(speed)
 
-    fun formatSpeedFull(speed: Float): String =
-        if (speed == 1f) "正常" else formatPlaybackSpeed(speed)
+    fun formatSpeedFull(speed: Float, context: Context? = null): String =
+        if (speed == 1f) (context?.getString(R.string.w9v_speed_normal) ?: "正常") else formatPlaybackSpeed(speed)
+
+    @Composable
+    fun formatSpeedLocalized(speed: Float): String =
+        if (speed == 1f) stringResource(R.string.w9v_speed_short) else formatPlaybackSpeed(speed)
+
+    @Composable
+    fun formatSpeedFullLocalized(speed: Float): String =
+        if (speed == 1f) stringResource(R.string.w9v_speed_normal) else formatPlaybackSpeed(speed)
 }
 
 /**
@@ -44,7 +56,7 @@ fun SpeedButton(
         color = Color.Black.copy(alpha = 0.5f)
     ) {
         AppText(
-            text = PlaybackSpeed.formatSpeed(currentSpeed),
+            text = PlaybackSpeed.formatSpeedLocalized(currentSpeed),
             color = if (currentSpeed != 1.0f) AppContentColors.accent() else Color.White,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (currentSpeed != 1.0f) FontWeight.Bold else FontWeight.Normal,

@@ -14,12 +14,14 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.nio.charset.Charset
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val FEED_BODY_LIMIT_BYTES = 2 * 1024 * 1024
 private const val FEED_REQUEST_TIMEOUT_MS = 10_000L
 
-internal class NativeArticleRedirect(val targetUrl: String) : java.io.IOException("此链接应由 B 站原生页面打开")
-internal class ArticleHttpFailure(val statusCode: Int) : java.io.IOException("原文请求失败 $statusCode")
+internal class NativeArticleRedirect(val targetUrl: String) : java.io.IOException(localizedString(R.string.w17_art_use_native_bili, "此链接应由 B 站原生页面打开"))
+internal class ArticleHttpFailure(val statusCode: Int) : java.io.IOException(localizedString(R.string.w17_art_http_err_fmt, "原文请求失败 $statusCode", statusCode))
 internal class ArticleContentUnavailable(val userMessage: String) : java.io.IOException(userMessage)
 
 suspend fun fetchArticleHtml(url: String): Result<String> = fetchReadableArticle(url).map { it.html }
@@ -29,7 +31,7 @@ suspend fun fetchReadableArticle(url: String): Result<ReadableArticle> = withCon
         // 使用 HTTP 客户端的默认标识，避免站点拒绝自定义的阅读器标识。
         publicContentHttpClient.newCall(Request.Builder().url(url.trim()).build())
     } else null
-    if (call == null) return@withContext Result.failure(IllegalArgumentException("原文地址无效"))
+    if (call == null) return@withContext Result.failure(IllegalArgumentException(localizedString(R.string.w17_art_bad_url, "原文地址无效")))
     runCatching {
         // Keep cancellation attached until the body has been read and parsed, so
         // leaving the article interrupts both waiting for headers and reading data.
@@ -50,7 +52,7 @@ suspend fun fetchReadableArticle(url: String): Result<ReadableArticle> = withCon
                             if (!response.isSuccessful) throw ArticleHttpFailure(response.code)
                             val mediaType = response.body.contentType()
                             if (mediaType != null && mediaType.subtype != "html" && mediaType.subtype != "xhtml+xml") {
-                                throw ArticleContentUnavailable("此链接不是可阅读的网页")
+                                throw ArticleContentUnavailable(localizedString(R.string.w17_art_not_webpage, "此链接不是可阅读的网页"))
                             }
                             val stream = response.body.byteStream()
                             val buffer = ByteArray(8 * 1024)
@@ -59,7 +61,7 @@ suspend fun fetchReadableArticle(url: String): Result<ReadableArticle> = withCon
                                 val read = stream.read(buffer)
                                 if (read < 0) break
                                 if (output.size() + read > FEED_BODY_LIMIT_BYTES) {
-                                    throw ArticleContentUnavailable("原文内容超过 2MB")
+                                    throw ArticleContentUnavailable(localizedString(R.string.w17_art_too_large, "原文内容超过 2MB"))
                                 }
                                 output.write(buffer, 0, read)
                             }
@@ -67,7 +69,7 @@ suspend fun fetchReadableArticle(url: String): Result<ReadableArticle> = withCon
                             val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
                             val page = output.toString(charset.name())
                             extractReadableArticle(page, finalUrl.toString())
-                                ?: throw ArticleContentUnavailable("暂时无法提取原文正文")
+                                ?: throw ArticleContentUnavailable(localizedString(R.string.w17_art_extract_fail, "暂时无法提取原文正文"))
                         }
                     }
                     continuation.resumeWith(result)
@@ -91,7 +93,7 @@ suspend fun fetchFeedXml(url: String): Result<String> =
     fetchFeedXmlConditional(url).map { outcome ->
         when (outcome) {
             is FeedFetchOutcome.Modified -> outcome.xml
-            FeedFetchOutcome.NotModified -> error("订阅内容未变化")
+            FeedFetchOutcome.NotModified -> error(localizedString(R.string.w17_feed_not_modified, "订阅内容未变化"))
         }
     }
 
@@ -101,7 +103,7 @@ suspend fun fetchFeedXmlConditional(
     lastModified: String? = null,
 ): Result<FeedFetchOutcome> = withContext(Dispatchers.IO) {
     if (!isHttpFeedUrl(url)) {
-        return@withContext Result.failure(IllegalArgumentException("只接受 http 或 https 订阅地址"))
+        return@withContext Result.failure(IllegalArgumentException(localizedString(R.string.w17_feed_http_only, "只接受 http 或 https 订阅地址")))
     }
     val request = Request.Builder()
         .url(url.trim())
@@ -119,14 +121,14 @@ suspend fun fetchFeedXmlConditional(
             runCatching {
                 call.execute().use { response ->
                     if (response.code == 304) return@use FeedFetchOutcome.NotModified
-                    if (!response.isSuccessful) error("订阅请求失败 ${response.code}")
+                    if (!response.isSuccessful) error(localizedString(R.string.w17_feed_http_err_fmt, "订阅请求失败 ${response.code}", response.code))
                     val stream = response.body.byteStream()
                     val buffer = ByteArray(8 * 1024)
                     val output = ByteArrayOutputStream()
                     while (true) {
                         val read = stream.read(buffer)
                         if (read < 0) break
-                        if (output.size() + read > FEED_BODY_LIMIT_BYTES) error("订阅内容超过 2MB")
+                        if (output.size() + read > FEED_BODY_LIMIT_BYTES) error(localizedString(R.string.w17_feed_too_large, "订阅内容超过 2MB"))
                         output.write(buffer, 0, read)
                     }
                     val bytes = output.toByteArray()
@@ -145,19 +147,20 @@ suspend fun fetchFeedXmlConditional(
         }
     } catch (_: TimeoutCancellationException) {
         call.cancel()
-        Result.failure(IllegalStateException("连接超时"))
+        Result.failure(IllegalStateException(localizedString(R.string.w17_conn_timeout, "连接超时")))
     }
 }
 
 internal fun friendlyFeedError(sourceTitle: String, error: Throwable): String {
     val raw = error.message.orEmpty()
     val reason = when {
-        raw.contains("超时") || raw.contains("timeout", ignoreCase = true) -> "连接超时"
-        raw.contains("订阅请求失败") -> "请求失败 ${raw.substringAfter("订阅请求失败").trim()}"
+        raw.contains("超时") || raw.contains(localizedString(R.string.w17_conn_timeout, "连接超时")) || raw.contains("timeout", ignoreCase = true) -> localizedString(R.string.w17_conn_timeout, "连接超时")
+        raw.contains("订阅请求失败") -> localizedString(R.string.w17_req_fail_detail_fmt, "请求失败 ${raw.substringAfter("订阅请求失败").trim()}", raw.substringAfter("订阅请求失败").trim())
+        raw.contains(localizedString(R.string.w17_feed_req_fail_prefix, "订阅请求失败")) -> localizedString(R.string.w17_req_fail_detail_fmt, "请求失败", raw.substringAfter(localizedString(R.string.w17_feed_req_fail_prefix, "订阅请求失败")).trim())
         raw.contains("failed to connect", ignoreCase = true) ||
-            raw.contains("unable to resolve", ignoreCase = true) -> "连不上"
-        raw.isBlank() -> "加载失败"
-        else -> "暂时打不开"
+            raw.contains("unable to resolve", ignoreCase = true) -> localizedString(R.string.w17_cannot_reach, "连不上")
+        raw.isBlank() -> localizedString(R.string.w11_load_failed, "加载失败")
+        else -> localizedString(R.string.w17_temp_unavail, "暂时打不开")
     }
     return "$sourceTitle：$reason"
 }

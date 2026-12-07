@@ -814,9 +814,10 @@ internal fun resolvePinchZoomReleaseScale(
     return PinchZoomReleaseResult(scale = clampedScale, resetPan = false, snappedToFill = false)
 }
 
-internal fun formatPinchZoomRestoreLabel(scale: Float, showScaleBadge: Boolean): String {
-    if (!showScaleBadge) return "还原画面"
-    return String.format(java.util.Locale.US, "%.1fx · 还原", scale)
+internal fun formatPinchZoomRestoreLabel(scale: Float, showScaleBadge: Boolean, context: android.content.Context? = null): String {
+    if (!showScaleBadge) return context?.getString(com.android.purebilibili.R.string.w10v_reset_frame) ?: "还原画面"
+    val fmt = context?.getString(com.android.purebilibili.R.string.w10v_scale_reset_fmt) ?: "%.1fx · 还原"
+    return String.format(java.util.Locale.US, fmt, scale)
 }
 
 internal data class ChapterSkipTarget(
@@ -839,7 +840,7 @@ internal fun resolveAdjacentChapterTarget(
             ?: return null
         return ChapterSkipTarget(
             positionMs = next.from.toLong() * 1000L,
-            title = next.content.trim().ifEmpty { "下一章" },
+            title = next.content.trim().ifEmpty { com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_next_chapter) ?: "下一章" },
             isNext = true,
         )
     }
@@ -853,7 +854,7 @@ internal fun resolveAdjacentChapterTarget(
     }
     return ChapterSkipTarget(
         positionMs = targetChapter.from.toLong() * 1000L,
-        title = targetChapter.content.trim().ifEmpty { "上一章" },
+        title = targetChapter.content.trim().ifEmpty { com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_prev_chapter) ?: "上一章" },
         isNext = false,
     )
 }
@@ -1013,10 +1014,10 @@ internal fun resolveWillContinuePlaybackAfterCurrentItem(
     return hasNextPage || hasUgcSeasonNext || hasPlaylistNext
 }
 
-internal fun resolveGestureIndicatorLabel(mode: VideoGestureMode): String {
+internal fun resolveGestureIndicatorLabel(mode: VideoGestureMode, context: android.content.Context? = null): String {
     return when (mode) {
-        VideoGestureMode.Brightness -> "亮度"
-        VideoGestureMode.Volume -> "音量"
+        VideoGestureMode.Brightness -> context?.getString(com.android.purebilibili.R.string.w10v_brightness) ?: "亮度"
+        VideoGestureMode.Volume -> context?.getString(com.android.purebilibili.R.string.w10v_volume) ?: "音量"
         else -> ""
     }
 }
@@ -1278,8 +1279,8 @@ internal fun resolveSubtitleLanguageLabel(
 ): String {
     val normalized = languageCode?.lowercase().orEmpty()
     return when {
-        normalized.contains("zh") -> "中文"
-        normalized.contains("en") -> "英文"
+        normalized.contains("zh") -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_lang_zh) ?: "中文"
+        normalized.contains("en") -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_lang_en) ?: "英文"
         languageCode.isNullOrBlank() -> fallbackLabel
         else -> languageCode
     }

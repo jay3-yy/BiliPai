@@ -36,6 +36,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "DanmakuEnhancePlugin"
 
@@ -49,10 +52,10 @@ private const val TAG = "DanmakuEnhancePlugin"
 class DanmakuEnhancePlugin : BuiltinPlugin, DanmakuPluginApi {
 
     override val id = BuiltinPluginIds.DANMAKU_ENHANCE
-    override val name = "弹幕增强"
-    override val description = "关键词屏蔽、按用户ID屏蔽、同传弹幕高亮"
+    override val name: String get() = localizedString(R.string.w15_dm_plugin_name, "弹幕增强")
+    override val description: String get() = localizedString(R.string.w15_dm_plugin_desc, "关键词屏蔽、按用户ID屏蔽、同传弹幕高亮")
     override val version = "1.1.1"
-    override val author = "BiliPai项目组"
+    override val author: String get() = localizedString(R.string.w15_author_bilipai, "BiliPai项目组")
     override val icon: ImageVector = Icons.Outlined.ChatBubble
     override val capabilityManifest: PluginCapabilityManifest = PluginCapabilityManifest(
         pluginId = id,
@@ -194,7 +197,7 @@ class DanmakuEnhancePlugin : BuiltinPlugin, DanmakuPluginApi {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    AppText("启用关键词屏蔽", style = MaterialTheme.typography.bodyLarge)
+                    AppText(stringResource(R.string.w15_dm_enable_kw_block), style = MaterialTheme.typography.bodyLarge)
                 }
                 AppSwitch(
                     checked = enableFilter,
@@ -220,8 +223,8 @@ class DanmakuEnhancePlugin : BuiltinPlugin, DanmakuPluginApi {
                             persistConfig(context, config.copy(blockedUserIds = newValue))
                         }
                     },
-                    label = { AppText("屏蔽用户 ID/哈希") },
-                    placeholder = { AppText("用逗号分隔，如：abc123,7f9d...,123456") },
+                    label = { AppText(stringResource(R.string.w15_dm_block_uids_label)) },
+                    placeholder = { AppText(stringResource(R.string.w15_dm_block_uids_hint)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = false,
                     maxLines = 3
@@ -236,9 +239,9 @@ class DanmakuEnhancePlugin : BuiltinPlugin, DanmakuPluginApi {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    AppText("启用同传高亮", style = MaterialTheme.typography.bodyLarge)
+                    AppText(stringResource(R.string.w15_dm_enable_translator_hl), style = MaterialTheme.typography.bodyLarge)
                     AppText(
-                        "高亮显示同传/翻译弹幕",
+                        stringResource(R.string.w15_dm_enable_translator_hl_sub),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText()
                     )
@@ -264,8 +267,8 @@ class DanmakuEnhancePlugin : BuiltinPlugin, DanmakuPluginApi {
                             persistConfig(context, config.copy(highlightKeywords = newValue))
                         }
                     },
-                    label = { AppText("高亮关键词") },
-                    placeholder = { AppText("用逗号分隔，如：【,】,同传") },
+                    label = { AppText(stringResource(R.string.w15_dm_hl_kw_label)) },
+                    placeholder = { AppText(stringResource(R.string.w15_dm_hl_kw_hint)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = false,
                     maxLines = 3

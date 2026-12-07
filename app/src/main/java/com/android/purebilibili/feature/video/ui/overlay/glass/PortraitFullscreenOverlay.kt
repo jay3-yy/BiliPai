@@ -65,6 +65,8 @@ import com.android.purebilibili.data.model.response.UgcSeason
 import com.android.purebilibili.feature.video.ui.components.CollectionRow
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal fun shouldShowPortraitViewCount(viewCount: Int, compactMode: Boolean): Boolean {
     return viewCount > 0 && !compactMode
@@ -420,7 +422,7 @@ fun PortraitFullscreenOverlay(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             AppText(
-                                text = "正在恢复播放...",
+                                text = stringResource(R.string.w9v_loading_resuming),
                                 color = Color.White,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
                             )
@@ -565,7 +567,7 @@ private fun PortraitProgressControlStrip(
         Spacer(modifier = Modifier.weight(1f))
         if (showSubtitleChip) {
             PortraitChromeChip(
-                label = "字幕",
+                label = stringResource(R.string.w9v_entry_subtitles),
                 highlighted = subtitleEnabled,
                 highlightedColor = AppContentColors.accent(),
                 onClick = onSubtitleClick
@@ -661,6 +663,7 @@ private fun PortraitTopControlBar(
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -681,7 +684,7 @@ private fun PortraitTopControlBar(
             ) {
                 AppIcon(
                     imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                    contentDescription = "返回",
+                    contentDescription = stringResource(R.string.w9v_back),
                     tint = Color.White,
                     modifier = Modifier.size(layoutPolicy.topBackIconSizeDp.dp)
                 )
@@ -692,7 +695,7 @@ private fun PortraitTopControlBar(
             ) {
                 AppIcon(
                     imageVector = Icons.Outlined.Home,
-                    contentDescription = "主界面",
+                    contentDescription = stringResource(R.string.w9v_main_screen),
                     tint = Color.White,
                     modifier = Modifier.size(layoutPolicy.topBackIconSizeDp.dp)
                 )
@@ -702,7 +705,7 @@ private fun PortraitTopControlBar(
                 PlayerControlGlassDock(enabled = true) {
                     AppText(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        text = "${FormatUtils.formatStat(viewCount.toLong())}播放",
+                        text = stringResource(R.string.w9v_stat_views_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, viewCount.toLong())),
                         color = Color.White.copy(alpha = 0.8f),
                         fontSize = layoutPolicy.topViewCountFontSp.sp
                     )
@@ -720,7 +723,7 @@ private fun PortraitTopControlBar(
                 PortraitGlassIconButton(onClick = onAudioModeClick) {
                     AppIcon(
                         imageVector = androidx.compose.material.icons.Icons.Outlined.Headphones,
-                        contentDescription = if (isAudioOnly) "退出听视频" else "听视频",
+                        contentDescription = stringResource(if (isAudioOnly) R.string.w9v_entry_exit_listen_video else R.string.w9v_entry_listen_video),
                         tint = if (isAudioOnly) AppContentColors.accent() else Color.White,
                         modifier = Modifier.size(layoutPolicy.topActionIconSizeDp.dp)
                     )
@@ -729,7 +732,7 @@ private fun PortraitTopControlBar(
             PortraitGlassIconButton(onClick = onSearchClick) {
                 AppIcon(
                     imageVector = Icons.Rounded.Search,
-                    contentDescription = "搜索",
+                    contentDescription = stringResource(R.string.w9v_search),
                     tint = Color.White,
                     modifier = Modifier.size(layoutPolicy.topActionIconSizeDp.dp)
                 )
@@ -738,7 +741,7 @@ private fun PortraitTopControlBar(
                 PortraitGlassIconButton(onClick = onMoreClick) {
                     AppIcon(
                         imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = "菜单",
+                        contentDescription = stringResource(R.string.w9v_menu),
                         tint = Color.White,
                         modifier = Modifier.size(layoutPolicy.topActionIconSizeDp.dp)
                     )
@@ -842,7 +845,7 @@ private fun PortraitVideoInfo(
             if (isCoCreation) {
                 Spacer(modifier = Modifier.width(6.dp))
                 AppText(
-                    text = "等 ${staff.size} 人联合创作 ˅",
+                    text = stringResource(R.string.w9v_joint_creation_more_fmt, staff.size),
                     color = Color.White.copy(alpha = 0.82f),
                     fontSize = (layoutPolicy.authorNameFontSp - 1).coerceAtLeast(9).sp,
                     maxLines = 1,
@@ -856,7 +859,7 @@ private fun PortraitVideoInfo(
             val isFollowed = followStatusKnown && isFollowing
             val buttonColor = if (!followStatusKnown || isFollowed) Color.White.copy(alpha = 0.2f) else AppContentColors.accent()
             val contentColor = if (LocalPlayerControlGlassEnabled.current) Color.White else if (!followStatusKnown || isFollowed) Color.White.copy(alpha = 0.7f) else AppContentColors.onAccent()
-            val buttonText = if (!followStatusKnown) "待确认" else if (isFollowed) "已关注" else "关注"
+            val buttonText = stringResource(if (!followStatusKnown) R.string.w9v_follow_pending else if (isFollowed) R.string.w9v_followed else R.string.w9v_follow)
             val iconVisible = followStatusKnown && !isFollowed
 
             PlayerControlGlassDock(
@@ -872,7 +875,7 @@ private fun PortraitVideoInfo(
                     modifier = Modifier
                         .heightIn(min = layoutPolicy.followButtonHeightDp.dp)
                         .clickable(
-                            onClickLabel = if (followStatusKnown) null else "重新确认状态并关注",
+                            onClickLabel = if (followStatusKnown) null else stringResource(R.string.w9v_follow_recheck_and_follow),
                             onClick = rememberFollowActionWithConfirmation(
                                 targetKey = ownerMid,
                                 userName = authorName,
@@ -1008,7 +1011,7 @@ private fun PortraitStaffSheet(
         contentColor = AppContentColors.primaryText()
     ) {
         AppText(
-            text = "联合创作 · 共 ${staff.size} 人",
+            text = stringResource(R.string.w9v_joint_creation_total_fmt, staff.size),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
@@ -1035,7 +1038,7 @@ private fun PortraitStaffSheet(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(
-                        text = member.name.ifBlank { "用户${member.mid}" },
+                        text = member.name.ifBlank { stringResource(R.string.w9v_user_mid_fmt, member.mid) },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -1076,7 +1079,7 @@ private fun PortraitStaffSheet(
                         )
                     ) {
                         AppText(
-                            text = if (isFollowing) "已关注" else "关注",
+                            text = stringResource(if (isFollowing) R.string.w9v_followed else R.string.w9v_follow),
                             maxLines = 1,
                             softWrap = false,
                             style = MaterialTheme.typography.labelMedium,
@@ -1090,7 +1093,7 @@ private fun PortraitStaffSheet(
                     }
                 } else if (member.mid == ownerMid) {
                     AppText(
-                        text = "UP 主",
+                        text = stringResource(R.string.w9v_up_badge),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.accent()
                     )

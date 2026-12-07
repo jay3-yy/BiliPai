@@ -46,6 +46,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 推荐流过滤插件(移植自 BiliPai 的「推荐流设置」RecommendFilter)。
@@ -58,8 +61,8 @@ import com.android.purebilibili.core.ui.ContainerLevel
 class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
 
     override val id = BuiltinPluginIds.FEED_FILTER
-    override val name = "内容过滤"
-    override val description = "管理视频、评论、弹幕、动态共享屏蔽词，以及视频时长、播放量、点赞率与过滤范围"
+    override val name: String get() = localizedString(R.string.w15_ff_plugin_name, "内容过滤")
+    override val description: String get() = localizedString(R.string.w15_ff_plugin_desc, "管理视频、评论、弹幕、动态共享屏蔽词，以及视频时长、播放量、点赞率与过滤范围")
     override val version = "1.0.0"
     override val author = "qyo123oyq"
     override val icon: ImageVector = ContentFilterEntryIcon
@@ -157,22 +160,22 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
         }
 
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            FilterSection("跨页面屏蔽") {
+            FilterSection(stringResource(R.string.w15_ff_sec_cross_block)) {
                 SharedContentFilterPreferences()
                 RepeatedReplyFilterPreference()
                 ContentFilterHistoryPreference(onClick = onOpenHistory)
-                AppText("手动拉黑的用户在首页、搜索、相关推荐、动态与评论中共用，不受本插件开关和视频白名单影响。")
+                AppText(stringResource(R.string.w15_ff_cross_block_note))
             }
-            FilterSection("过滤规则") {
+            FilterSection(stringResource(R.string.w15_ff_sec_rules)) {
                 NumericCustomSelect(
-                    title = "视频时长过滤",
-                    subtitle = "隐藏时长小于该值的视频(秒)",
+                    title = stringResource(R.string.w15_ff_min_dur_title),
+                    subtitle = stringResource(R.string.w15_ff_min_dur_sub),
                     presets = listOf(
-                        0L to "不过滤",
-                        30L to "30 秒",
-                        60L to "60 秒",
-                        90L to "90 秒",
-                        120L to "120 秒",
+                        0L to stringResource(R.string.w15_ff_no_limit),
+                        30L to stringResource(R.string.w15_sec_30),
+                        60L to stringResource(R.string.w15_sec_60),
+                        90L to stringResource(R.string.w15_sec_90),
+                        120L to stringResource(R.string.w15_sec_120),
                     ),
                     selected = cfg.minDurationForRcmd,
                     customMarker = -1L,
@@ -180,10 +183,10 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
                     onSelect = { persist(cfg.copy(minDurationForRcmd = it)) }
                 )
                 NumericCustomSelect(
-                    title = "播放量过滤",
-                    subtitle = "隐藏播放量低于该值的视频",
+                    title = stringResource(R.string.w15_ff_min_view_title),
+                    subtitle = stringResource(R.string.w15_ff_min_view_sub),
                     presets = listOf(
-                        0L to "不过滤",
+                        0L to stringResource(R.string.w15_ff_no_limit),
                         50L to "50",
                         100L to "100",
                         500L to "500",
@@ -195,10 +198,10 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
                     onSelect = { persist(cfg.copy(minPlayForRcmd = it)) }
                 )
                 NumericCustomSelect(
-                    title = "点赞率过滤",
-                    subtitle = "隐藏点赞率低于该值的视频(%)",
+                    title = stringResource(R.string.w15_ff_like_ratio_title),
+                    subtitle = stringResource(R.string.w15_ff_like_ratio_sub),
                     presets = listOf(
-                        0 to "不过滤",
+                        0 to stringResource(R.string.w15_ff_no_limit),
                         1 to "1%",
                         2 to "2%",
                         3 to "3%",
@@ -211,27 +214,27 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
                 )
                 AppSwitchPreference(
                     icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.FILTER_EXEMPT_FOLLOWED),
-                    title = "已关注 UP 主豁免",
-                    subtitle = "推荐流中已关注的 UP 主不受过滤影响",
+                    title = stringResource(R.string.w15_ff_exempt_following),
+                    subtitle = stringResource(R.string.w15_ff_exempt_following_sub),
                     checked = cfg.exemptFilterForFollowed,
                     onCheckedChange = { persist(cfg.copy(exemptFilterForFollowed = it)) }
                 )
             }
 
-            FilterSection("关键词过滤") {
+            FilterSection(stringResource(R.string.w15_ff_sec_keywords)) {
                 KeywordField(
-                    title = "分区关键词",
-                    subtitle = "按视频分区名(tname)过滤, 每行一个, 支持正则",
+                    title = stringResource(R.string.w15_ff_zone_kw_title),
+                    subtitle = stringResource(R.string.w15_ff_zone_kw_sub),
                     value = cfg.banWordForZone,
                     onValue = { persist(cfg.copy(banWordForZone = it)) }
                 )
             }
 
-            FilterSection("屏蔽用户 / 白名单") {
+            FilterSection(stringResource(R.string.w15_ff_sec_users)) {
                 SharedBlockedUsersPreference()
                 KeywordField(
-                    title = "白名单用户",
-                    subtitle = "每行一个 UID, 白名单用户完全豁免过滤",
+                    title = stringResource(R.string.w15_ff_whitelist_title),
+                    subtitle = stringResource(R.string.w15_ff_whitelist_sub),
                     value = config.whitelistMids.toEditorText(),
                     onValue = {
                         persist(cfg.copy(whitelistMids = parseUidMap(it)))
@@ -239,22 +242,22 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
                 )
             }
 
-            FilterSection("应用于其他信息流") {
+            FilterSection(stringResource(R.string.w15_ff_sec_feeds)) {
                 AppSwitchPreference(
                     icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.FILTER_HOT_VIDEOS),
-                    title = "过滤器也应用于热门视频",
+                    title = stringResource(R.string.w15_ff_apply_popular),
                     checked = cfg.applyToHotVideos,
                     onCheckedChange = { persist(cfg.copy(applyToHotVideos = it)) }
                 )
                 AppSwitchPreference(
                     icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.FILTER_RANKING),
-                    title = "过滤器也应用于排行榜",
+                    title = stringResource(R.string.w15_ff_apply_ranking),
                     checked = cfg.applyToRankVideos,
                     onCheckedChange = { persist(cfg.copy(applyToRankVideos = it)) }
                 )
                 AppSwitchPreference(
                     icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.SEARCH_DISCOVER_SECTION),
-                    title = "过滤器也应用于搜索结果",
+                    title = stringResource(R.string.w15_ff_apply_search),
                     checked = cfg.applyToSearch,
                     onCheckedChange = { persist(cfg.copy(applyToSearch = it)) }
                 )
@@ -297,7 +300,7 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
             AppChoiceOption(value = value, label = label)
         } + AppChoiceOption(
             value = customMarker,
-            label = if (isCustom) "自定义（当前值：$selected）" else "自定义",
+            label = if (isCustom) stringResource(R.string.w15_ff_custom_val_fmt, selected.toString()) else stringResource(R.string.w15_custom),
         )
 
         AppSingleChoicePreference(
@@ -319,7 +322,7 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
         if (showDialog) {
             AppAlertDialog(
                 onDismissRequest = { showDialog = false },
-                title = { AppText("自定义$title") },
+                title = { AppText(stringResource(R.string.w15_ff_custom_title_fmt, title)) },
                 text = {
                     AppOutlinedTextField(
                         value = draft,
@@ -332,10 +335,10 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
                     AppDialogAction(onClick = {
                         parse(draft.trim())?.let { onSelect(it) }
                         showDialog = false
-                    }) { AppText("确定") }
+                    }) { AppText(stringResource(R.string.w15_confirm)) }
                 },
                 dismissButton = {
-                    AppDialogAction(onClick = { showDialog = false }) { AppText("取消") }
+                    AppDialogAction(onClick = { showDialog = false }) { AppText(stringResource(R.string.w15_cancel)) }
                 }
             )
         }

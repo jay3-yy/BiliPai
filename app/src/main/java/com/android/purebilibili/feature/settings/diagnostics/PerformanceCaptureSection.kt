@@ -31,6 +31,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.core.util.localizedString
 
 /** 复用偏好组件和自适应弹窗，玻璃、MD3、Miuix 使用相同功能与各自的容器样式。 */
 @Composable
@@ -60,7 +61,7 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
                     }
                     showConsent = false
                 } catch (failure: java.io.IOException) {
-                    val message = "保存报告失败：${failure.localizedMessage}"
+                    val message = localizedString(R.string.w16b_perf_save_err_fmt, "保存报告失败：${failure.localizedMessage}", failure.localizedMessage.orEmpty())
                     error = message
                     showConsent = false
                     PerformanceCapture.fail(message)
@@ -83,7 +84,7 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PERFORMANCE_CAPTURE),
                 title = PERFORMANCE_CAPTURE_TITLE,
-                subtitle = if (busy) "正在处理报告…" else status.message,
+                subtitle = if (busy) stringResource(R.string.w16b_perf_processing) else status.message,
                 checked = status.recording,
                 enabled = !busy,
                 onCheckedChange = { enabled ->
@@ -96,8 +97,8 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
             AppPreferenceDivider()
             AppPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PERFORMANCE_MARK),
-                title = "标记刚才的问题",
-                subtitle = "记录当前时间，并关联前 30 秒的采样结果",
+                title = stringResource(R.string.w8s_perf_mark_issue),
+                subtitle = stringResource(R.string.w16b_perf_mark_sub),
                 onClick = if (busy) null else { { PerformanceCapture.mark(windowOwner) } },
             )
         }
@@ -107,10 +108,10 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PERFORMANCE_PREVIEW),
                 title = PERFORMANCE_PREVIEW_TITLE,
                 subtitle = when {
-                    status.recording -> "先关闭采集开关，再查看已保存报告"
-                    hasReport == null -> "正在读取报告状态…"
-                    hasReport == true -> "查看采集环境、卡顿页面、问题时段与标记回看，可复制摘要"
-                    else -> "完成一次采集后可查看摘要"
+                    status.recording -> localizedString(R.string.w16b_perf_stop_to_view, "先关闭采集开关，再查看已保存报告")
+                    hasReport == null -> localizedString(R.string.w16b_perf_loading_status, "正在读取报告状态…")
+                    hasReport == true -> localizedString(R.string.w16b_perf_preview_ready, "查看采集环境、卡顿页面、问题时段与标记回看，可复制摘要")
+                    else -> stringResource(R.string.w16b_perf_preview_empty)
                 },
                 onClick = if (busy || status.recording || hasReport != true) null else {
                     {
@@ -120,9 +121,9 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
                             try {
                                 preview = PerformanceCapture.readPreview(context)
                             } catch (failure: java.io.IOException) {
-                                error = "读取报告失败：${failure.localizedMessage}"
+                                error = localizedString(R.string.w16b_perf_read_err_fmt, "读取报告失败：${failure.localizedMessage}", failure.localizedMessage.orEmpty())
                             } catch (failure: org.json.JSONException) {
-                                error = "报告内容无法解析：${failure.localizedMessage}"
+                                error = localizedString(R.string.w16b_perf_parse_err_fmt, "报告内容无法解析：${failure.localizedMessage}", failure.localizedMessage.orEmpty())
                             } catch (failure: IllegalStateException) {
                                 error = failure.message
                             } finally {
@@ -138,17 +139,17 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
             AppPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PERFORMANCE_HISTORY),
                 title = PERFORMANCE_HISTORY_TITLE,
-                subtitle = if (status.recording) "结束采集后查看历史排行、趋势与对比" else "保留最近 $PERFORMANCE_HISTORY_LIMIT 次采集，按场景查看排行、坐标图与基准对比",
+                subtitle = if (status.recording) stringResource(R.string.w16b_perf_hist_stop_first) else stringResource(R.string.w16b_perf_hist_sub_fmt, PERFORMANCE_HISTORY_LIMIT),
                 onClick = if (busy || status.recording) null else { onOpenHistory },
             )
         }
         AppPreferenceDivider()
         AppPreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.PERFORMANCE_REPORT),
-            title = "分享性能报告",
-            subtitle = if (status.recording) "先关闭采集开关，再分享报告"
-                else if (hasReport == null) "正在读取报告状态…"
-                else if (hasReport == true) "报告包含卡顿页面排序、问题时段与人工标记回看摘要" else "开始采集后生成本地报告",
+            title = stringResource(R.string.w16b_perf_share_title),
+            subtitle = if (status.recording) stringResource(R.string.w16b_perf_share_stop_first)
+                else if (hasReport == null) stringResource(R.string.w16b_perf_loading_status)
+                else if (hasReport == true) stringResource(R.string.w16b_perf_share_ready) else stringResource(R.string.w16b_perf_share_empty),
             onClick = if (busy || status.recording || hasReport != true) null else {
                 {
                     busy = true
@@ -159,20 +160,20 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "application/json"
                                 putExtra(Intent.EXTRA_STREAM, uri)
-                                putExtra(Intent.EXTRA_SUBJECT, "BiliPai 性能问题反馈")
-                                putExtra(Intent.EXTRA_TEXT, "请补充问题现象、操作步骤和大致发生时间，并将附件发给开发者。")
-                                clipData = ClipData.newRawUri("性能报告", uri)
+                                putExtra(Intent.EXTRA_SUBJECT, localizedString(R.string.w16b_perf_share_subj, "BiliPai 性能问题反馈"))
+                                putExtra(Intent.EXTRA_TEXT, localizedString(R.string.w16b_perf_share_body, "请补充问题现象、操作步骤和大致发生时间，并将附件发给开发者。"))
+                                clipData = ClipData.newRawUri(localizedString(R.string.w16b_perf_report_chooser, "性能报告"), uri)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(intent, "分享性能报告"))
+                            context.startActivity(Intent.createChooser(intent, localizedString(R.string.w16b_perf_share_title, "分享性能报告")))
                         } catch (failure: java.io.IOException) {
-                            error = "读取报告失败：${failure.localizedMessage}"
+                            error = localizedString(R.string.w16b_perf_read_err_fmt, "读取报告失败：${failure.localizedMessage}", failure.localizedMessage.orEmpty())
                         } catch (failure: org.json.JSONException) {
-                            error = "报告内容无法解析：${failure.localizedMessage}"
+                            error = localizedString(R.string.w16b_perf_parse_err_fmt, "报告内容无法解析：${failure.localizedMessage}", failure.localizedMessage.orEmpty())
                         } catch (failure: IllegalStateException) {
                             error = failure.message
                         } catch (failure: android.content.ActivityNotFoundException) {
-                            error = "没有可接收报告的应用"
+                            error = localizedString(R.string.w16b_perf_no_share_app, "没有可接收报告的应用")
                         } finally {
                             busy = false
                         }
@@ -186,24 +187,24 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
     if (showConsent) {
         AppAlertDialog(
             onDismissRequest = { if (!busy) showConsent = false },
-            title = { AppText("开启性能采集？") },
+            title = { AppText(stringResource(R.string.w16b_perf_consent_title)) },
             text = {
                 PerformanceCaptureConsentContent(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
                 )
             },
             confirmButton = {
-                AppDialogAction(onClick = { changeCapture(true) }) { AppText(if (busy) "正在准备…" else "开启采集") }
+                AppDialogAction(onClick = { changeCapture(true) }) { AppText(if (busy) localizedString(R.string.w16b_preparing_dots, "正在准备…") else localizedString(R.string.w16b_perf_start_btn, "开启采集")) }
             },
-            dismissButton = { AppDialogAction(onClick = { if (!busy) showConsent = false }) { AppText("取消") } },
+            dismissButton = { AppDialogAction(onClick = { if (!busy) showConsent = false }) { AppText(localizedString(R.string.w11_cancel, "取消")) } },
         )
     }
     if (error != null) {
         AppAlertDialog(
             onDismissRequest = { error = null },
-            title = { AppText("性能报告") },
+            title = { AppText(stringResource(R.string.w16b_perf_report_chooser)) },
             text = { AppText(error.orEmpty()) },
-            confirmButton = { AppDialogAction(onClick = { error = null }) { AppText("知道了") } },
+            confirmButton = { AppDialogAction(onClick = { error = null }) { AppText(localizedString(R.string.w11_got_it, "知道了")) } },
         )
     }
 }

@@ -31,6 +31,8 @@ import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppFilterChip
 import com.android.purebilibili.core.ui.components.AppText
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -43,9 +45,9 @@ internal fun DanmakuCompactColorGrid(
 ) {
     val presets = danmakuSendColorOptions()
     val options = presets +
-        (if (vipColorAvailable) listOf(DanmakuSendOption(DANMAKU_SEND_VIP_GRADUAL_COLOR, "会员渐变色")) else emptyList()) +
+        (if (vipColorAvailable) listOf(DanmakuSendOption(DANMAKU_SEND_VIP_GRADUAL_COLOR, stringResource(R.string.w9v_danmaku_vip_gradual_color))) else emptyList()) +
         (if (selectedColor >= 0 && presets.none { it.value == selectedColor }) {
-            listOf(DanmakuSendOption(selectedColor, "当前自定义颜色"))
+            listOf(DanmakuSendOption(selectedColor, stringResource(R.string.w9v_danmaku_custom_color_current)))
         } else emptyList())
     FlowRow(
         modifier = modifier,
@@ -68,7 +70,7 @@ internal fun DanmakuCompactColorGrid(
                 .selectable(false, role = Role.Button, onClick = onCustomColor),
             contentAlignment = Alignment.Center,
         ) {
-            AppIcon(Icons.Outlined.Edit, contentDescription = "自定义颜色",
+            AppIcon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.w9v_danmaku_custom_color),
                 tint = MaterialTheme.colorScheme.onSecondaryContainer)
         }
     }
@@ -99,7 +101,7 @@ internal fun DanmakuColorOptions(
         AppFilterChip(
             selected = selectedColor >= 0 && options.none { it.value == selectedColor },
             onClick = onCustomColor,
-            label = { AppText("自定义") },
+            label = { AppText(stringResource(R.string.w9v_custom)) },
         )
     }
 }

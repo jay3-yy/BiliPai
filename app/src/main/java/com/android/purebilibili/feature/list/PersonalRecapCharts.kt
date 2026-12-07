@@ -25,6 +25,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 internal fun personalRecapActivityBuckets(
     timestamps: List<Long>,
@@ -69,11 +72,11 @@ internal fun PersonalRecapActivityChart(
     val watchColor = MaterialTheme.colorScheme.tertiary
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AppText("阅读与观看趋势", style = MaterialTheme.typography.labelMedium)
+        AppText(stringResource(R.string.w13_recap_trend_title), style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            AppText("● 阅读 ${rssStats.readCount} 篇", color = readColor, style = MaterialTheme.typography.labelSmall)
+            AppText(stringResource(R.string.w13_recap_trend_read_fmt, rssStats.readCount), color = readColor, style = MaterialTheme.typography.labelSmall)
             AppText(
-                if (videoStats != null) "● 视频 ${videoStats.videoCount} 个" else "观看记录暂不可用",
+                if (videoStats != null) stringResource(R.string.w13_recap_trend_watch_fmt, videoStats.videoCount) else stringResource(R.string.w13_recap_watch_unavail),
                 color = watchColor,
                 style = MaterialTheme.typography.labelSmall,
             )
@@ -83,9 +86,12 @@ internal fun PersonalRecapActivityChart(
                 .fillMaxWidth()
                 .height(76.dp)
                 .semantics {
-                    contentDescription = "${window.label}活动趋势，阅读 ${rssStats.readCount} 篇，" +
-                        if (videoStats != null) "观看 ${videoStats.videoCount} 个视频，最高每时段 $maxCount 条"
-                        else "观看记录暂不可用"
+                    val winLabel = window.localizedLabel()
+                    contentDescription = if (videoStats != null) {
+                        localizedString(R.string.w13_recap_trend_cd_with_watch_fmt, "${winLabel}活动趋势，阅读 ${rssStats.readCount} 篇，观看 ${videoStats.videoCount} 个视频，最高每时段 $maxCount 条", winLabel, rssStats.readCount, videoStats.videoCount, maxCount)
+                    } else {
+                        localizedString(R.string.w13_recap_trend_cd_no_watch_fmt, "${winLabel}活动趋势，阅读 ${rssStats.readCount} 篇，观看记录暂不可用", winLabel, rssStats.readCount)
+                    }
                 },
         ) {
             val plotHeight = size.height - 2.dp.toPx()
@@ -112,12 +118,12 @@ internal fun PersonalRecapActivityChart(
         val dateFormat = remember { DateTimeFormatter.ofPattern("M/d HH:mm").withZone(ZoneId.systemDefault()) }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             AppText(
-                if (window == PersonalRecapWindow.TODAY) "0 时" else dateFormat.format(Instant.ofEpochMilli(startMs)),
+                if (window == PersonalRecapWindow.TODAY) stringResource(R.string.w13_hour_0) else dateFormat.format(Instant.ofEpochMilli(startMs)),
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText(),
             )
             AppText(
-                if (window == PersonalRecapWindow.TODAY) "24 时" else dateFormat.format(Instant.ofEpochMilli(nowMs)),
+                if (window == PersonalRecapWindow.TODAY) stringResource(R.string.w13_hour_24) else dateFormat.format(Instant.ofEpochMilli(nowMs)),
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText(),
             )

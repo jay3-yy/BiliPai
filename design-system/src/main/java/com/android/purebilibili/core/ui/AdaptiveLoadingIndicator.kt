@@ -66,8 +66,9 @@ fun AdaptiveLoadingIndicator(
                 AdaptiveLoadingVisual.MIUIX_CIRCULAR ->
                     MiuixProgressIndicatorDefaults.DefaultCircularProgressIndicatorSize
             }
+            val loadingDescription = androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_loading)
             androidx.compose.foundation.Canvas(indicatorModifier.size(indicatorSize)
-                .semantics { contentDescription = "加载中" }) {
+                .semantics { contentDescription = loadingDescription }) {
                 val stroke = strokeWidth.toPx()
                 drawArc(
                     color = resolvedColor,

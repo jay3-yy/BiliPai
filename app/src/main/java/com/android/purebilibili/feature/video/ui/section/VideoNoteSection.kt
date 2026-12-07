@@ -92,6 +92,8 @@ import com.mohamedrejeb.richeditor.ui.BasicRichText
 import com.mohamedrejeb.richeditor.ui.BasicRichTextEditor
 import com.mohamedrejeb.richeditor.ui.material3.RichTextEditor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 fun VideoNoteCard(
@@ -140,7 +142,7 @@ fun VideoNoteCard(
             IconBox()
             Column(modifier = Modifier.weight(1f)) {
                 AppText(
-                    text = "视频笔记",
+                    text = stringResource(R.string.w10v_video_notes),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 )
                 Spacer(modifier = Modifier.height(2.dp))
@@ -163,7 +165,7 @@ fun VideoNoteCard(
             }
             if (defaultCollapsed) {
                 AppTextButton(onClick = { userExpanded = !userExpanded }) {
-                    AppText(if (showBody) "收起" else "展开")
+                    AppText(stringResource(if (showBody) R.string.w10v_collapse else R.string.w10v_expand))
                 }
             }
         }
@@ -203,7 +205,7 @@ fun VideoNoteCard(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            AppText("分享")
+                            AppText(stringResource(R.string.w10v_share))
                         }
                         VideoDetailSecondaryButton(
                             onClick = onDeleteClick,
@@ -215,12 +217,12 @@ fun VideoNoteCard(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            AppText("删除")
+                            AppText(stringResource(R.string.w10v_delete))
                         }
                     }
                     if (noteState.status == VideoNoteLoadStatus.ERROR) {
                         AppTextButton(onClick = onRetryClick) {
-                            AppText("重试")
+                            AppText(stringResource(R.string.w10v_retry))
                         }
                     }
                 }
@@ -229,7 +231,7 @@ fun VideoNoteCard(
             if (noteState.publicNotes.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 AppText(
-                    text = "公开笔记 ${noteState.publicNoteCount} 篇",
+                    text = stringResource(R.string.w10v_public_notes_count_fmt, noteState.publicNoteCount),
                     style = MaterialTheme.typography.labelMedium,
                     color = AppContentColors.secondaryText(),
                 )
@@ -287,7 +289,7 @@ private fun VideoNotePrimaryActionButton(
             null // AppButton selects the native Miuix primary colors.
         },
     ) {
-        if (label != "新建") {
+        if (label != stringResource(R.string.w10v_new_folder) && label != "新建") {
             AppIcon(
                 imageVector = Icons.Outlined.Edit,
                 contentDescription = null,
@@ -347,15 +349,15 @@ fun VideoNoteEditorSheet(
                 .padding(horizontal = 16.dp)
         ) {
             AppText(
-                text = if (noteState.editorFromAiSummary) "AI 笔记草稿" else "视频笔记",
+                text = stringResource(if (noteState.editorFromAiSummary) R.string.w10v_ai_note_draft else R.string.w10v_video_notes),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
             )
             Spacer(modifier = Modifier.height(12.dp))
             AppOutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { AppText("标题") },
-                labelText = "标题",
+                label = { AppText(stringResource(R.string.w10v_title)) },
+                labelText = stringResource(R.string.w10v_title),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -450,7 +452,7 @@ fun VideoNoteEditorSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AppText(
-                    text = "$charCount 字",
+                    text = stringResource(R.string.w10v_char_count_fmt, charCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = AppContentColors.secondaryText(),
                     modifier = Modifier.weight(1f)
@@ -470,11 +472,11 @@ fun VideoNoteEditorSheet(
                 ) {
                     AppIcon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    AppText("分享")
+                    AppText(stringResource(R.string.w10v_share))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 AppTextButton(onClick = onDismiss) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w10v_cancel))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 AppButton(
@@ -494,7 +496,7 @@ fun VideoNoteEditorSheet(
                         AdaptiveLoadingIndicator(size = 16.dp, strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    AppText("保存")
+                    AppText(stringResource(R.string.w10v_save))
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))
@@ -573,13 +575,13 @@ internal fun VideoNoteSidePanel(
         Column(modifier = Modifier.padding(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VideoNotePanelTab(
-                    label = "时间戳",
+                    label = stringResource(R.string.w10v_timestamp),
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     modifier = Modifier.weight(1f),
                 )
                 VideoNotePanelTab(
-                    label = "实时预览",
+                    label = stringResource(R.string.w10v_live_preview),
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     modifier = Modifier.weight(1f),
@@ -600,7 +602,7 @@ internal fun VideoNoteSidePanel(
             }
             Spacer(modifier = Modifier.height(10.dp))
             AppText(
-                text = "$charCount 字 · 支持 B 站官方笔记样式",
+                text = stringResource(R.string.w10v_note_char_hint_fmt, charCount),
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText(),
             )
@@ -649,14 +651,14 @@ private fun VideoNoteTimestampList(
             .verticalScroll(rememberScrollState())
     ) {
         AppText(
-            text = "点击跳转到对应进度",
+            text = stringResource(R.string.w10v_tap_jump_timestamp),
             style = MaterialTheme.typography.labelSmall,
             color = AppContentColors.secondaryText(),
         )
         Spacer(modifier = Modifier.height(8.dp))
         if (timestamps.isEmpty()) {
             AppText(
-                text = "播放中点工具栏的时钟按钮，可在光标处插入当前时间点。",
+                text = stringResource(R.string.w10v_note_clock_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
             )
@@ -702,7 +704,7 @@ internal fun VideoNotePreviewPane(
                 .padding(12.dp)
         ) {
             AppText(
-                text = "实时预览",
+                text = stringResource(R.string.w10v_live_preview),
                 style = MaterialTheme.typography.labelMedium,
                 color = AppContentColors.secondaryText(),
             )
@@ -792,7 +794,7 @@ internal fun VideoNoteEditorToolbar(
             content = {
                 AppIcon(
                     Icons.Outlined.FormatColorFill,
-                    contentDescription = "高亮",
+                    contentDescription = stringResource(R.string.w10v_highlight),
                     tint = if (isHighlighted) AppContentColors.onAccent()
                     else AppContentColors.secondaryText(),
                 )
@@ -804,7 +806,7 @@ internal fun VideoNoteEditorToolbar(
             content = {
                 AppIcon(
                     Icons.Outlined.FormatListBulleted,
-                    contentDescription = "无序列表",
+                    contentDescription = stringResource(R.string.w10v_bullet_list),
                     tint = if (isBulletList) AppContentColors.onAccent()
                     else AppContentColors.secondaryText(),
                 )
@@ -815,7 +817,7 @@ internal fun VideoNoteEditorToolbar(
                 onClick = onTimestampClick,
                 active = false,
                 content = {
-                    AppIcon(Icons.Outlined.AccessTime, contentDescription = "插入时间点")
+                    AppIcon(Icons.Outlined.AccessTime, contentDescription = stringResource(R.string.w10v_insert_timestamp_short))
                 }
             )
         }
@@ -825,7 +827,7 @@ internal fun VideoNoteEditorToolbar(
             content = {
                 AppIcon(
                     if (previewMode) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                    contentDescription = if (previewMode) "返回编辑" else "实时预览"
+                    contentDescription = stringResource(if (previewMode) R.string.w10v_back_to_edit else R.string.w10v_live_preview)
                 )
             }
         )
@@ -833,14 +835,14 @@ internal fun VideoNoteEditorToolbar(
             onClick = onUndoClick,
             active = false,
             content = {
-                AppIcon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "撤销")
+                AppIcon(Icons.AutoMirrored.Outlined.Undo, contentDescription = stringResource(R.string.w10v_undo))
             }
         )
         VideoNoteToolbarToggle(
             onClick = onRedoClick,
             active = false,
             content = {
-                AppIcon(Icons.AutoMirrored.Outlined.Redo, contentDescription = "重做")
+                AppIcon(Icons.AutoMirrored.Outlined.Redo, contentDescription = stringResource(R.string.w10v_redo))
             }
         )
     }
@@ -878,16 +880,16 @@ fun VideoNoteDeleteConfirmDialog(
     if (!visible) return
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("删除视频笔记") },
-        text = { AppText("删除后无法在 BiliPai 内恢复。确认要删除这条笔记吗？") },
+        title = { AppText(stringResource(R.string.w10v_delete_note_title)) },
+        text = { AppText(stringResource(R.string.w10v_delete_note_confirm)) },
         confirmButton = {
             AppTextButton(onClick = onConfirm, enabled = !deleting) {
-                AppText(if (deleting) "删除中" else "删除")
+                AppText(stringResource(if (deleting) R.string.w10v_deleting else R.string.w10v_delete))
             }
         },
         dismissButton = {
             AppTextButton(onClick = onDismiss, enabled = !deleting) {
-                AppText("取消")
+                AppText(stringResource(R.string.w10v_cancel))
             }
         }
     )
@@ -936,7 +938,7 @@ private fun PublicNoteListRow(
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppText(
-                    text = note.authorName.ifBlank { "B站用户" },
+                    text = note.authorName.ifBlank { stringResource(R.string.w10v_bili_user_fallback) },
                     style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                     color = AppContentColors.secondaryText(),
                     modifier = Modifier.clickable(onClick = onAuthorClick),
@@ -971,7 +973,7 @@ private fun PublicNoteListRow(
             }
             Spacer(modifier = Modifier.height(2.dp))
             AppText(
-                text = "查看全部",
+                text = stringResource(R.string.w10v_view_all),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.accent(),
             )
@@ -1009,17 +1011,17 @@ private fun VideoNoteEditorToolbar(
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         AppIconButton(onClick = onBoldClick) { AppText("B", fontWeight = FontWeight.Bold) }
         AppIconButton(onClick = onHighlightClick) {
-            AppIcon(Icons.Outlined.FormatColorFill, contentDescription = "高亮")
+            AppIcon(Icons.Outlined.FormatColorFill, contentDescription = stringResource(R.string.w10v_highlight))
         }
         AppIconButton(onClick = onBulletClick) { AppText("-") }
         AppIconButton(onClick = onTimestampClick) {
-            AppIcon(Icons.Outlined.AccessTime, contentDescription = "插入时间点")
+            AppIcon(Icons.Outlined.AccessTime, contentDescription = stringResource(R.string.w10v_insert_timestamp_short))
         }
         AppIconButton(onClick = onUndoClick) {
-            AppIcon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "撤销")
+            AppIcon(Icons.AutoMirrored.Outlined.Undo, contentDescription = stringResource(R.string.w10v_undo))
         }
         AppIconButton(onClick = onRedoClick) {
-            AppIcon(Icons.AutoMirrored.Outlined.Redo, contentDescription = "重做")
+            AppIcon(Icons.AutoMirrored.Outlined.Redo, contentDescription = stringResource(R.string.w10v_redo))
         }
     }
 }
@@ -1063,12 +1065,13 @@ private fun VideoNoteTimestampChips(
     }
 }
 
+@Composable
 private fun resolveNoteSubtitle(noteState: VideoNoteUiState, isLoggedIn: Boolean): String {
     return when {
         noteState.privateNoteDocument != null -> noteState.privateNoteSummary.ifBlank {
-            "这条视频已有私有笔记。"
+            stringResource(R.string.w10v_has_private_note)
         }
-        hasUnsavedVideoNoteDraft(noteState) -> "草稿还在，点继续编辑可以把这一段认真留下来。"
+        hasUnsavedVideoNoteDraft(noteState) -> stringResource(R.string.w10v_note_draft_unsaved)
         else -> resolveVideoNoteEmptyMessage(isLoggedIn, noteState.forbidNoteEntrance)
     }
 }

@@ -5,6 +5,8 @@ import androidx.room.PrimaryKey
 import com.android.purebilibili.data.model.CommentFraudStatus
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 评论反诈全生命周期记录实体
@@ -67,10 +69,10 @@ data class CommentFraudRecord(
     /** 业务类型文本描述 */
     val typeName: String
         get() = when (type) {
-            1 -> "视频 (type=1)"
-            12 -> "专栏 (type=12)"
-            11, 17 -> "动态 (type=$type)"
-            else -> "业务 (type=$type)"
+            1 -> localizedString(R.string.w17_cmt_type_video, "视频 (type=1)")
+            12 -> localizedString(R.string.w17_cmt_type_article, "专栏 (type=12)")
+            11, 17 -> localizedString(R.string.w17_cmt_type_dyn_fmt, "动态 (type=$type)", type)
+            else -> localizedString(R.string.w17_cmt_type_other_fmt, "业务 (type=$type)", type)
         }
 
     /** 
@@ -86,28 +88,28 @@ data class CommentFraudRecord(
 
             return when {
                 // 0. 初检进行中
-                curr == CommentFraudStatus.UNKNOWN -> "⚪ 尚未检查或状态暂未确认"
+                curr == CommentFraudStatus.UNKNOWN -> localizedString(R.string.w17_cmt_fraud_unchecked, "⚪ 尚未检查或状态暂未确认")
 
                 // 1. 状态健康公开
-                curr == CommentFraudStatus.NORMAL -> "🟢 评论正常显示 (路人视角可见)"
+                curr == CommentFraudStatus.NORMAL -> localizedString(R.string.w17_cmt_fraud_normal, "🟢 评论正常显示 (路人视角可见)")
 
                 // 2. 状态演化 (初检正常，后续复查异常)
                 init == CommentFraudStatus.NORMAL && curr == CommentFraudStatus.SHADOW_BANNED -> {
-                    if (days > 0) "⚠️ 秋后算账 (发评 $days 天后转为 shadowBan)"
-                    else "⚠️ 延迟拦截 (初检正常，后转为 shadowBan)"
+                    if (days > 0) localizedString(R.string.w17_cmt_fraud_ret_sb_fmt, "⚠️ 秋后算账 (发评 $days 天后转为 shadowBan)", days)
+                    else localizedString(R.string.w17_cmt_fraud_delayed_sb, "⚠️ 延迟拦截 (初检正常，后转为 shadowBan)")
                 }
                 init == CommentFraudStatus.NORMAL && curr == CommentFraudStatus.DELETED -> {
-                    if (days > 0) "⚠️ 评论已失效 (发评 $days 天后已被删除或清理)"
-                    else "⚠️ 延迟失效 (初检正常，后已被删除或清理)"
+                    if (days > 0) localizedString(R.string.w17_cmt_fraud_deleted_days_fmt, "⚠️ 评论已失效 (发评 $days 天后已被删除或清理)", days)
+                    else localizedString(R.string.w17_cmt_fraud_delayed_del, "⚠️ 延迟失效 (初检正常，后已被删除或清理)")
                 }
 
                 // 3. 即时状态 / 固有状态
-                curr == CommentFraudStatus.SHADOW_BANNED -> "🔴 评论被 shadowBan (仅自己可见)"
-                curr == CommentFraudStatus.DELETED -> "⚫ 评论已失效 (已被删除或不存在)"
-                curr == CommentFraudStatus.UNDER_REVIEW -> "🟡 评论疑似审核中 (处于先审后发队列)"
-                curr == CommentFraudStatus.INVISIBLE -> "🟠 评论被软屏蔽 (Invisible: 前端强制隐藏)"
+                curr == CommentFraudStatus.SHADOW_BANNED -> localizedString(R.string.w17_cmt_fraud_shadowban, "🔴 评论被 shadowBan (仅自己可见)")
+                curr == CommentFraudStatus.DELETED -> localizedString(R.string.w17_cmt_fraud_deleted, "⚫ 评论已失效 (已被删除或不存在)")
+                curr == CommentFraudStatus.UNDER_REVIEW -> localizedString(R.string.w17_cmt_fraud_reviewing, "🟡 评论疑似审核中 (处于先审后发队列)")
+                curr == CommentFraudStatus.INVISIBLE -> localizedString(R.string.w17_cmt_fraud_softblock, "🟠 评论被软屏蔽 (Invisible: 前端强制隐藏)")
 
-                else -> "⚪ 状态待确定"
+                else -> localizedString(R.string.w17_cmt_fraud_pending, "⚪ 状态待确定")
             }
         }
 

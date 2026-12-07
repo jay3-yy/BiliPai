@@ -1,14 +1,18 @@
 package com.android.purebilibili.feature.settings
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
-internal enum class SpacePrivacyGroup(val title: String) {
-    CONTENT("内容与列表"),
-    PROFILE("资料与勋章"),
-    SUBMISSIONS("投稿列表展示"),
+internal enum class SpacePrivacyGroup(private val defaultTitle: String, val titleRes: Int) {
+    CONTENT("内容与列表", R.string.w16a_priv_grp_content),
+    PROFILE("资料与勋章", R.string.w16a_priv_grp_profile),
+    SUBMISSIONS("投稿列表展示", R.string.w16a_priv_grp_submit);
+
+    val title: String get() = localizedString(titleRes, defaultTitle)
 }
 
 internal enum class SpacePrivacyOption(
     val field: String,
-    val title: String,
+    private val defaultTitle: String,
     val group: SpacePrivacyGroup,
     val reversed: Boolean = false,
 ) {
@@ -35,6 +39,26 @@ internal enum class SpacePrivacyOption(
     }
 
     fun raw(checked: Boolean): Int = if (checked != reversed) 1 else 0
+    val titleRes: Int
+        get() = when (this) {
+            FAVORITES -> R.string.w16a_priv_show_fav
+            BANGUMI -> R.string.w16a_priv_show_bangumi
+            COMICS -> R.string.w16a_priv_show_comic
+            COINS -> R.string.w16a_priv_show_coins
+            LIKES -> R.string.w16a_priv_show_likes
+            GAMES -> R.string.w16a_priv_show_games
+            DRESS -> R.string.w16a_priv_show_dress
+            FOLLOWING -> R.string.w16a_priv_show_following
+            FANS -> R.string.w16a_priv_show_fans
+            MEDAL -> R.string.w16a_priv_show_medal
+            MEDAL_WALL -> R.string.w12_live_medal_show_wall_public
+            SCHOOL -> R.string.w16a_priv_show_school
+            LIVE_REPLAY -> R.string.w16a_priv_show_live_rep
+            CHARGE -> R.string.w16a_priv_show_elec
+            LESSON -> R.string.w16a_priv_show_ugc_cls
+        }
+
+    val title: String get() = localizedString(titleRes, defaultTitle)
 }
 
 /** 只提交服务端提供、且本次实际修改的已知开关。 */

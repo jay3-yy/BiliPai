@@ -15,14 +15,16 @@ import java.nio.charset.Charset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val BILIBILI_SKIN_SOURCE_NAME = "Rovniced/bilibili-skin"
 private const val BILIBILI_SKIN_SOURCE_URL = "https://github.com/Rovniced/bilibili-skin"
 private const val BILIBILI_SUIT_COLLECTION_SOURCE_URL =
     "https://github.com/sjh8130/BilibiliSuitCollection"
-private const val BILIBILI_SKIN_LICENSE_NOTE =
-    "由用户本地 Rovniced/bilibili-skin 主题或官方装扮存档转换，输出包包含原存档装扮素材；" +
-        "仅供本地私用或在已获得授权时分享，不要将官方付费主题原图、角色立绘、图标原件或动效资源作为社区包分发。"
+private val BILIBILI_SKIN_LICENSE_NOTE: String
+    get() = localizedString(R.string.w17_skin_conv_note_1, "由用户本地 Rovniced/bilibili-skin 主题或官方装扮存档转换，输出包包含原存档装扮素材；") +
+        localizedString(R.string.w17_skin_conv_note_2, "仅供本地私用或在已获得授权时分享，不要将官方付费主题原图、角色立绘、图标原件或动效资源作为社区包分发。")
 private const val MAX_THEME_ENTRY_COUNT = 256
 private const val MAX_THEME_TOTAL_BYTES = 128 * 1024 * 1024
 
@@ -114,8 +116,8 @@ object UiSkinImportPackageResolver {
                 profileAssets.spaceBackgrounds.isNotEmpty() ||
                 profileAssets.spaceVideoVertical != null ||
                 profileAssets.spaceVideoHorizontal != null
-        ) { "皮肤包不包含个人或空间背景图" }
-        val entries = scanZip(packageBytes, "皮肤包包含非法路径")
+        ) { localizedString(R.string.w17_skin_no_bg, "皮肤包不包含个人或空间背景图") }
+        val entries = scanZip(packageBytes, localizedString(R.string.w17_skin_bad_path, "皮肤包包含非法路径"))
             .filterKeys { it != "skin-manifest.json" }
             .filterKeys { it in profileAssets.declaredPaths() }
         buildBpskinPackage(
@@ -136,12 +138,12 @@ object UiSkinImportPackageResolver {
             val theme = parseThemeJson(themeJsonBytes)
             val packageEntries = scanZip(
                 inputBytes = packageBytes,
-                illegalPathMessage = "装扮资源包包含非法路径"
+                illegalPathMessage = localizedString(R.string.w17_theme_pack_bad_path, "装扮资源包包含非法路径")
             )
             val remoteSuitAssets = fetchRemoteSuitSupplementalAssets(themeJsonBytes, remotePackageFetcher)
             val assetBytesByPath = buildAssetBytes(packageEntries + remoteSuitAssets)
             if (assetBytesByPath.isEmpty()) {
-                throw IllegalArgumentException("装扮资源包缺少可转换资源")
+                throw IllegalArgumentException(localizedString(R.string.w17_theme_no_assets, "装扮资源包缺少可转换资源"))
             }
             val manifest = buildManifest(
                 theme = theme,
@@ -160,7 +162,7 @@ object UiSkinImportPackageResolver {
     ): Result<ByteArray> = runCatching {
         if (supplementalAssets.isEmpty()) return@runCatching packageBytes
         val preview = UiSkinPackageReader.preview(packageBytes).getOrThrow()
-        val packageEntries = scanZip(packageBytes, "皮肤包包含非法路径")
+        val packageEntries = scanZip(packageBytes, localizedString(R.string.w17_skin_bad_path, "皮肤包包含非法路径"))
             .filterKeys { it != "skin-manifest.json" }
             .toMutableMap()
         packageEntries.putAll(supplementalAssets)
@@ -222,7 +224,7 @@ object UiSkinImportPackageResolver {
         }
         val rawOuterEntries = scanZip(
             inputBytes = inputBytes,
-            illegalPathMessage = "装扮存档包含非法路径"
+            illegalPathMessage = localizedString(R.string.w17_theme_arch_bad_path, "装扮存档包含非法路径")
         )
         val outerEntries = stripSingleRootFolderIfPresent(rawOuterEntries)
         val allThemeJsons = selectOrderedThemeJsons(outerEntries)
@@ -241,7 +243,7 @@ object UiSkinImportPackageResolver {
         } else {
             scanZip(
                 inputBytes = packageZip,
-                illegalPathMessage = "装扮资源包包含非法路径"
+                illegalPathMessage = localizedString(R.string.w17_theme_pack_bad_path, "装扮资源包包含非法路径")
             )
         }
         val supplementalOuter = outerSuitAssets(
@@ -251,7 +253,7 @@ object UiSkinImportPackageResolver {
         )
         val assetBytesByPath = buildAssetBytes(packageEntries + supplementalOuter)
         if (assetBytesByPath.isEmpty()) {
-            throw IllegalArgumentException("装扮资源包缺少可转换资源")
+            throw IllegalArgumentException(localizedString(R.string.w17_theme_no_assets, "装扮资源包缺少可转换资源"))
         }
         val manifest = buildManifest(
             theme = theme,
@@ -270,7 +272,7 @@ object UiSkinImportPackageResolver {
             val packageZip = fetchRemotePackage(packageUrl, remotePackageFetcher)
             scanZip(
                 inputBytes = packageZip,
-                illegalPathMessage = "装扮资源包包含非法路径"
+                illegalPathMessage = localizedString(R.string.w17_theme_pack_bad_path, "装扮资源包包含非法路径")
             )
         } else {
             emptyMap()
@@ -280,9 +282,9 @@ object UiSkinImportPackageResolver {
         val assetBytesByPath = buildAssetBytes(packageEntries + remoteSuitAssets)
         if (assetBytesByPath.isEmpty()) {
             if (packageUrl == null) {
-                throw IllegalArgumentException("皮肤 JSON 缺少 package_url，无法导入资源包")
+                throw IllegalArgumentException(localizedString(R.string.w17_skin_no_pkg_url, "皮肤 JSON 缺少 package_url，无法导入资源包"))
             }
-            throw IllegalArgumentException("装扮资源包缺少可转换资源")
+            throw IllegalArgumentException(localizedString(R.string.w17_theme_no_assets, "装扮资源包缺少可转换资源"))
         }
         val manifest = buildManifest(
             theme = theme,
@@ -371,7 +373,7 @@ object UiSkinImportPackageResolver {
             val cardObj = elem as? JsonObject ?: return@forEach
             val cardName = cardObj.stringOrNull("name").orEmpty()
             val imgUrl = cardObj.objectOrNull("properties")?.stringOrNull("image") ?: return@forEach
-            if (cardName.endsWith("粉丝")) {
+            if (cardName.endsWith(localizedString(R.string.w10v_followers, "粉丝"))) {
                 downloadSafe(imgUrl, "fan_share_card.${extOf(imgUrl)}")
             } else {
                 downloadSafe(imgUrl, "fan_card.${extOf(imgUrl)}")
@@ -483,7 +485,7 @@ object UiSkinImportPackageResolver {
             }
         }
         if (assets.declaredPaths().isEmpty()) {
-            throw IllegalArgumentException("该装扮效果没有当前版本可渲染的资源")
+            throw IllegalArgumentException(localizedString(R.string.w17_theme_no_renderable, "该装扮效果没有当前版本可渲染的资源"))
         }
         val surface = when (partId) {
             3 -> UiSkinSurface.LIKE_EFFECT
@@ -514,7 +516,7 @@ object UiSkinImportPackageResolver {
     ): ByteArray {
         val normalizedUrl = normalizeSkinPackageUrl(packageUrl)
         return remotePackageFetcher?.invoke(normalizedUrl)
-            ?: throw IllegalArgumentException("皮肤 JSON 需要下载 package_url，请检查网络后重试")
+            ?: throw IllegalArgumentException(localizedString(R.string.w17_skin_dl_pkg_url_err, "皮肤 JSON 需要下载 package_url，请检查网络后重试"))
     }
 
     private fun selectOrderedThemeJsons(entries: Map<String, ByteArray>): List<ByteArray> {
@@ -560,7 +562,7 @@ object UiSkinImportPackageResolver {
             runCatching { parseThemeJson(bytes) }.getOrNull()
         } ?: BilibiliSkinTheme(
             id = "local_package",
-            name = "本地装扮资源包",
+            name = localizedString(R.string.w17_local_theme_pack, "本地装扮资源包"),
             version = "1.0.0",
         )
         if (suitDataJson == null) return primary
@@ -1202,16 +1204,16 @@ object UiSkinImportPackageResolver {
                 if (!entry.isDirectory) {
                     entryCount += 1
                     if (entryCount > MAX_THEME_ENTRY_COUNT) {
-                        throw IllegalArgumentException("装扮存档文件数量超过 $MAX_THEME_ENTRY_COUNT")
+                        throw IllegalArgumentException(localizedString(R.string.w17_theme_too_many_fmt, "装扮存档文件数量超过 $MAX_THEME_ENTRY_COUNT", MAX_THEME_ENTRY_COUNT))
                     }
                     val normalizedName = normalizeEntryName(entry.name, illegalPathMessage)
                     val bytes = zip.readBytes()
                     totalBytes += bytes.size
                     if (totalBytes > MAX_THEME_TOTAL_BYTES) {
-                        throw IllegalArgumentException("装扮存档解压后内容超过 $MAX_THEME_TOTAL_BYTES 字节")
+                        throw IllegalArgumentException(localizedString(R.string.w17_theme_total_big_fmt, "装扮存档解压后内容超过 $MAX_THEME_TOTAL_BYTES 字节", MAX_THEME_TOTAL_BYTES.toString()))
                     }
                     if (entries.put(normalizedName, bytes) != null) {
-                        throw IllegalArgumentException("装扮存档包含重复路径: ${entry.name}")
+                        throw IllegalArgumentException(localizedString(R.string.w17_theme_dup_path_fmt, "装扮存档包含重复路径: ${entry.name}", entry.name))
                     }
                 }
                 zip.closeEntry()

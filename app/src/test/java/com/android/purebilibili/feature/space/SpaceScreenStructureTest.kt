@@ -148,10 +148,9 @@ class SpaceScreenStructureTest {
         val source = loadSource("app/src/main/java/com/android/purebilibili/feature/space/SpaceScreen.kt")
 
         assertTrue(source.contains("AppWindowActionMenu("))
-        assertTrue(source.contains("label = \"播放全部\""))
-        assertTrue(source.contains("\"切换为双列\""))
-        assertTrue(source.contains("\"切换为单列\""))
-        assertTrue(source.contains("\"排序：${'$'}{resolveSpaceVideoSortCompactLabel"))
+                assertTrue(source.contains("R.string.pm_spc_switch_grid"))
+        assertTrue(source.contains("R.string.pm_spc_switch_list"))
+        assertTrue(source.contains("R.string.pm_spc_sort_prefix"))
         assertTrue(source.contains("children = VideoSortOrder.entries.map"))
         assertTrue(source.contains("selected = currentSuccessState?.sortOrder == order"))
         assertFalse(source.contains("showVideoSortMenu"))
@@ -194,13 +193,13 @@ class SpaceScreenStructureTest {
     fun `space profile exposes copy actions for its identifying text`() {
         val source = loadSource("app/src/main/java/com/android/purebilibili/feature/space/SpaceScreen.kt")
 
-        assertTrue(source.contains("copyOnLongPress(userInfo.name, \"UP主名称\")"))
-        assertTrue(source.contains("copyOnLongPress(userInfo.sign, \"UP主简介\")"))
+        assertTrue(source.contains("copyOnLongPress(userInfo.name, stringResource(R.string.pm_spc_up_name))"))
+        assertTrue(source.contains("copyOnLongPress(userInfo.sign, stringResource(R.string.pm_spc_up_bio))"))
         assertTrue(source.contains("copyOnLongPress(userInfo.mid.toString(), \"UID\")"))
-        assertTrue(source.contains("label = \"复制空间链接\""))
-        assertTrue(source.contains("label = \"复制 UID\""))
-        assertTrue(source.contains("label = \"分享\""))
-        assertTrue(source.contains("label = \"举报\""))
+        assertTrue(source.contains("R.string.pm_spc_copy_url"))
+        assertTrue(source.contains("R.string.pm_spc_copy_uid"))
+        assertTrue(source.contains("R.string.common_share"))
+        assertTrue(source.contains("R.string.pm_msg_report"))
         assertTrue(source.contains("https://space.bilibili.com/${'$'}mid"))
     }
 
@@ -225,7 +224,7 @@ class SpaceScreenStructureTest {
         val source = loadSource("app/src/main/java/com/android/purebilibili/feature/space/SpaceScreen.kt")
 
         assertTrue(source.contains("SpaceHeaderRelationActions("))
-        assertTrue(source.contains("contentDescription = \"私信\""))
+        assertTrue(source.contains("R.string.pm_spc_dm_desc"))
         assertTrue(source.contains("onMessageClick = onMessageClick"))
         assertTrue(source.contains("if (!isOwner)"))
         assertTrue(
@@ -297,8 +296,8 @@ class SpaceScreenStructureTest {
         val likeSection = source.substringAfter("state.homeLikeVideos.isNotEmpty()")
             .substringBefore("itemsIndexed(")
 
-        assertTrue(likeSection.contains("title = \"最近点赞的视频\""))
-        assertTrue(likeSection.contains("actionLabel = \"查看全部\""))
+        assertTrue(likeSection.contains("R.string.pm_spc_recent_likes"))
+        assertTrue(likeSection.contains("R.string.pm_spc_view_all"))
         assertTrue(likeSection.contains("onLikedVideosClick(state.userInfo.mid, state.userInfo.name)"))
         assertTrue(likeSection.contains("onViewAllClick("))
         assertTrue(source.contains("onLikedVideosClick: ((Long, String) -> Unit)? = null"))

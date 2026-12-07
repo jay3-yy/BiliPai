@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.dynamic
 
 import com.android.purebilibili.data.model.response.DynamicItem
+import com.android.purebilibili.R
 
 data class DynamicDeleteAction(
     val dynamicId: String,
@@ -28,11 +29,11 @@ internal fun resolveDynamicDeleteAction(item: DynamicItem): DynamicDeleteAction?
         dynamicId = dynamicId,
         dynType = params?.dyn_type?.takeIf { it > 0 },
         rid = params?.rid_str?.takeIf { it.isNotBlank() },
-        label = deleteItem.label.takeIf { it.isNotBlank() } ?: "删除",
-        title = deleteItem.modal?.title?.takeIf { it.isNotBlank() } ?: "要删除动态吗？",
+        label = deleteItem.label.takeIf { it.isNotBlank() } ?: w11DynStr(R.string.w11_delete, "删除"),
+        title = deleteItem.modal?.title?.takeIf { it.isNotBlank() } ?: w11DynStr(R.string.w11_delete_dynamic_q, "要删除动态吗？"),
         content = deleteItem.modal?.content?.takeIf { it.isNotBlank() }
-            ?: "动态删除后将无法恢复，请谨慎操作",
-        confirmText = deleteItem.modal?.confirm?.takeIf { it.isNotBlank() } ?: "删除",
-        cancelText = deleteItem.modal?.cancel?.takeIf { it.isNotBlank() } ?: "取消"
+            ?: w11DynStr(R.string.w11_delete_dynamic_warn, "动态删除后将无法恢复，请谨慎操作"),
+        confirmText = deleteItem.modal?.confirm?.takeIf { it.isNotBlank() } ?: w11DynStr(R.string.w11_delete, "删除"),
+        cancelText = deleteItem.modal?.cancel?.takeIf { it.isNotBlank() } ?: w11DynStr(R.string.w11_cancel, "取消")
     )
 }

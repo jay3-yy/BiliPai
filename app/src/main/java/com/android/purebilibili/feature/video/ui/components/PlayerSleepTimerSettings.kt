@@ -22,6 +22,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.feature.audio.player.isCurrentlyLateNightForSleepSuggestion
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun PlayerSleepTimerSettings(
@@ -46,7 +48,7 @@ internal fun PlayerSleepTimerSettings(
     val isLateNight = remember { isCurrentlyLateNightForSleepSuggestion() }
     var custom by remember { mutableStateOf(false) }
     val presets = remember(minutes) { resolvePlayerSleepTimerPresets(minutes) }
-    Text("定时关闭", Modifier.fillMaxWidth().padding(16.dp), style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.w10v_sleep_timer), Modifier.fillMaxWidth().padding(16.dp), style = MaterialTheme.typography.titleSmall)
     if (isLateNight && onWaitForCurrentVideoEndChange != null && !waitForCurrentVideoEnd) {
         LateNightSleepSuggestionCard(
             onEnableAfterCurrent = {
@@ -58,18 +60,18 @@ internal fun PlayerSleepTimerSettings(
     }
     presets.forEach { value ->
         AppListItem(
-            headlineContent = { Text(if (value == 0) "禁用" else "$value 分钟", style = MaterialTheme.typography.bodyMedium) },
+            headlineContent = { Text(if (value == 0) stringResource(R.string.w10v_disable) else stringResource(R.string.w10v_minutes_spaced_fmt, value), style = MaterialTheme.typography.bodyMedium) },
             trailingContent = { if ((minutes ?: 0) == value) Icon(Icons.Outlined.Done, null, tint = MaterialTheme.colorScheme.primary) },
             modifier = Modifier.fillMaxWidth().clickable {
                 onMinutesChange(value.takeIf { it > 0 }); onPresetSelected()
             },
         )
     }
-    PlayerSettingsRow("自定义") { custom = true }
+    PlayerSettingsRow(stringResource(R.string.w10v_custom)) { custom = true }
     onWaitForCurrentVideoEndChange?.let { change ->
         AppListItem(
-            headlineContent = { Text("播放完当前视频", style = MaterialTheme.typography.bodyMedium) },
-            supportingContent = { Text("开启后无需倒计时；播完当前视频再执行下方操作", style = MaterialTheme.typography.bodySmall) },
+            headlineContent = { Text(stringResource(R.string.w10v_play_until_video_end), style = MaterialTheme.typography.bodyMedium) },
+            supportingContent = { Text(stringResource(R.string.w10v_play_until_video_end_sub), style = MaterialTheme.typography.bodySmall) },
             trailingContent = { Switch(waitForCurrentVideoEnd, change) },
         )
     }
@@ -89,8 +91,8 @@ internal fun PlayerSleepTimerSettings(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            FilterChip(!exitApp, { change(false) }, label = { Text("暂停视频") })
-            FilterChip(exitApp, { change(true) }, label = { Text("退出APP") })
+            FilterChip(!exitApp, { change(false) }, label = { Text(stringResource(R.string.w10v_pause_video)) })
+            FilterChip(exitApp, { change(true) }, label = { Text(stringResource(R.string.w10v_exit_app)) })
         }
     }
     if (custom) {
@@ -99,7 +101,7 @@ internal fun PlayerSleepTimerSettings(
         AlertDialog(
             onDismissRequest = { custom = false },
             modifier = Modifier.width(320.dp),
-            title = { Text("自定义定时") },
+            title = { Text(stringResource(R.string.w10v_custom_timer)) },
             text = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -110,23 +112,23 @@ internal fun PlayerSleepTimerSettings(
                         onValueChange = { hours = it },
                         modifier = Modifier.weight(1f),
                         range = 0..24,
-                        label = "小时",
+                        label = stringResource(R.string.w10v_hour_label),
                     )
                     AppNumberPicker(
                         value = remainder,
                         onValueChange = { remainder = it },
                         modifier = Modifier.weight(1f),
                         range = 0..59,
-                        label = "分钟",
+                        label = stringResource(R.string.w10v_minute_label),
                     )
                 }
             },
-            dismissButton = { TextButton({ custom = false }) { Text("取消") } },
+            dismissButton = { TextButton({ custom = false }) { Text(stringResource(R.string.w10v_cancel)) } },
             confirmButton = {
                 TextButton({
                     custom = false
                     onMinutesChange((hours * 60 + remainder).takeIf { it > 0 })
-                }) { Text("确认") }
+                }) { Text(stringResource(R.string.w10v_confirm_btn)) }
             },
         )
     }

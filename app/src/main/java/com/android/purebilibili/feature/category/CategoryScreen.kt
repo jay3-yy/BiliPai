@@ -54,6 +54,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 @androidx.compose.runtime.Immutable
 data class CategoryUiState(
@@ -150,7 +153,7 @@ class CategoryViewModel : ViewModel() {
                 onFailure = { error ->
                     if (error is kotlinx.coroutines.CancellationException) throw error
                     _uiState.update {
-                        it.copy(isLoading = false, isRefreshing = false, error = error.message ?: "加载失败")
+                        it.copy(isLoading = false, isRefreshing = false, error = error.message ?: localizedString(R.string.w15_load_failed, "加载失败"))
                     }
                 }
             )
@@ -270,7 +273,7 @@ fun CategoryScreen(
                 title = name,
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w15_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -295,7 +298,7 @@ fun CategoryScreen(
             } else if (videos.isEmpty() && error != null) {
                 // 错误状态
                 AppText(
-                    text = error ?: "加载失败",
+                    text = error ?: stringResource(R.string.w15_load_failed),
                     modifier = Modifier.align(Alignment.Center),
                     color = AppContentColors.error()
                 )

@@ -14,10 +14,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 
-internal enum class DynamicVisibilityStatus(val message: String) {
-    VISIBLE("未登录时也能看到这条动态。"),
-    UNAVAILABLE("未登录时暂时看不到这条动态，可能还在审核，也可能有可见范围限制。可以稍后再检查。"),
-    UNKNOWN("这次没能完成检查，请稍后再试。检查失败不代表动态不可见。"),
+internal enum class DynamicVisibilityStatus(
+    val message: String,
+    @androidx.annotation.StringRes val messageRes: Int,
+) {
+    VISIBLE("未登录时也能看到这条动态。", com.android.purebilibili.R.string.w11_vis_visible),
+    UNAVAILABLE("未登录时暂时看不到这条动态，可能还在审核，也可能有可见范围限制。可以稍后再检查。", com.android.purebilibili.R.string.w11_vis_unavailable),
+    UNKNOWN("这次没能完成检查，请稍后再试。检查失败不代表动态不可见。", com.android.purebilibili.R.string.w11_vis_unknown);
+
+    @androidx.compose.runtime.Composable
+    fun localizedMessage(): String = androidx.compose.ui.res.stringResource(messageRes)
 }
 
 internal fun resolveDynamicVisibilityStatus(code: Int, hasItem: Boolean): DynamicVisibilityStatus = when {

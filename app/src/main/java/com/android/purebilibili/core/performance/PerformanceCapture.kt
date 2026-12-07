@@ -24,6 +24,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val PERFORMANCE_CAPTURE_SETTING_ID = "diagnostics.performance_capture"
 internal const val PERFORMANCE_CAPTURE_TITLE = "性能专项测试"
@@ -365,7 +367,7 @@ internal object PerformanceCapture {
             }
             session = current
             publishInteractionTimelines(current)
-            mutableStatus.value = PerformanceCaptureStatus(true, "正在采集；请正常使用并复现问题，最长 15 分钟")
+            mutableStatus.value = PerformanceCaptureStatus(true, localizedString(R.string.w17_perf_capturing_hint, "正在采集；请正常使用并复现问题，最长 15 分钟"))
         }
         checkpoint(context)
     }
@@ -386,9 +388,9 @@ internal object PerformanceCapture {
                 .put("windowId", registeredWindows[owner]?.id ?: JSONObject.NULL)
                 .put("page", registeredWindows[owner]?.page ?: JSONObject.NULL))
             val markerCount = current.markers.length()
-            mutableStatus.update { it.copy(message = "已标记问题时间点（$markerCount）；采集继续") }
+            mutableStatus.update { it.copy(message = localizedString(R.string.w17_perf_marked_fmt, "已标记问题时间点（$markerCount）；采集继续", markerCount)) }
         } else {
-            mutableStatus.update { it.copy(message = "已保留 100 个问题标记；采集继续") }
+            mutableStatus.update { it.copy(message = localizedString(R.string.w17_perf_max_markers, "已保留 100 个问题标记；采集继续")) }
         }
     }
 
@@ -407,7 +409,7 @@ internal object PerformanceCapture {
         current.stoppedNanoTime = System.nanoTime()
         mutableInteractionTimelines.value = emptyMap()
         mutableStatus.value = PerformanceCaptureStatus(false,
-            "采集已结束：${current.windows.size} 个窗口，${current.windows.values.sumOf { it.navigation.observedMotions }} 次转场，${current.total.frames} 帧；可分享报告")
+            localizedString(R.string.w17_perf_capture_done_fmt, "采集已结束：${current.windows.size} 个窗口，${current.windows.values.sumOf { it.navigation.observedMotions }} 次转场，${current.total.frames} 帧；可分享报告", current.windows.size, current.windows.values.sumOf { it.navigation.observedMotions }, current.total.frames))
     }
 
     @Synchronized
@@ -538,7 +540,7 @@ internal object PerformanceCapture {
         try {
             checkpoint(context)
         } catch (error: java.io.IOException) {
-            fail("报告保存失败：${error.localizedMessage}")
+            fail(localizedString(R.string.w17_perf_save_fail_fmt, "报告保存失败：${error.localizedMessage}", error.localizedMessage.orEmpty()))
             com.android.purebilibili.core.util.Logger.e("PerformanceCapture", "性能报告写入失败", error)
         }
     }
@@ -747,7 +749,7 @@ internal object PerformanceCapture {
         fileMutex.lock()
         try {
             val source = reportFile(context)
-            check(source.exists()) { "暂无性能报告，请先完成一次采集" }
+            check(source.exists()) { localizedString(R.string.w17_perf_no_report_finish, "暂无性能报告，请先完成一次采集") }
             val report = JSONObject(android.util.AtomicFile(source).readFully().toString(Charsets.UTF_8))
             val environment = report.getJSONObject("environment")
             PerformanceReportPreview(
@@ -768,7 +770,7 @@ internal object PerformanceCapture {
         fileMutex.lock()
         try {
             val source = reportFile(context)
-            check(source.exists()) { "暂无性能报告，请先开始采集" }
+            check(source.exists()) { localizedString(R.string.w17_perf_no_report_start, "暂无性能报告，请先开始采集") }
             val directory = File(context.cacheDir, "logs").apply { mkdirs() }
             val destination = File(directory, "bilipai-performance.json")
             val report = JSONObject(android.util.AtomicFile(source).readFully().toString(Charsets.UTF_8))

@@ -30,7 +30,7 @@ class BangumiLiquidGlassStructureTest {
         assertTrue(contentSource.contains("slideInHorizontally("))
         assertTrue(contentSource.contains("slideOutHorizontally("))
         assertTrue(contentSource.contains("BANGUMI_POSTER_ASPECT_RATIO = 0.75f"))
-        assertTrue(contentSource.contains("追番时间表"))
+        assertTrue(contentSource.contains("w12_pgm_timeline_title"))
         assertTrue(contentSource.contains("minTabWidth = timelineDayMinWidth"))
         assertTrue(contentSource.contains("112.dp"))
         assertTrue(contentSource.contains("modifier = Modifier.fillMaxWidth()"))

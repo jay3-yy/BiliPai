@@ -6,22 +6,24 @@ import com.android.purebilibili.core.store.HomeTopLayoutOrder
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.SkeletonSettingsStore
 import com.android.purebilibili.core.store.applyOnboardingRecommendedUiStyle
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 enum class OnboardingSettingsProfile(
     val title: String,
     val subtitle: String
 ) {
     RECOMMENDED(
-        title = "推荐默认",
-        subtitle = "MD3 跟随系统、原生底栏、五个纯文字顶部标签，默认轻量动效"
+        title = localizedString(R.string.w15_ob_preset_rec, "推荐默认"),
+        subtitle = localizedString(R.string.w15_ob_preset_rec_sub, "MD3 跟随系统、原生底栏、五个纯文字顶部标签，默认轻量动效")
     ),
     PERFORMANCE(
-        title = "流畅优先",
-        subtitle = "原生材质与底栏，关闭卡片展开与加载占位动效"
+        title = localizedString(R.string.w15_ob_preset_smooth, "流畅优先"),
+        subtitle = localizedString(R.string.w15_ob_preset_smooth_sub, "原生材质与底栏，关闭卡片展开与加载占位动效")
     ),
     DATA_SAVER(
-        title = "省流量",
-        subtitle = "移动网络自动省流量，首页封面更克制"
+        title = localizedString(R.string.w15_ob_preset_saver, "省流量"),
+        subtitle = localizedString(R.string.w15_ob_preset_saver_sub, "移动网络自动省流量，首页封面更克制")
     )
 }
 
@@ -53,10 +55,10 @@ fun resolveOnboardingSettingsGuidePreset(
     profile: OnboardingSettingsProfile
 ): OnboardingSettingsGuidePreset {
     val sharedSummary = listOf(
-        "默认使用 MD3 / Material 3",
-        "使用原生材质和底栏，液态玻璃按需开启",
-        "首页顶部标签纯文字显示 5 个",
-        "关闭卡片展开、直播实时画面过渡和加载占位动效"
+        localizedString(R.string.w15_ob_s_md3, "默认使用 MD3 / Material 3"),
+        localizedString(R.string.w15_ob_s_native, "使用原生材质和底栏，液态玻璃按需开启"),
+        localizedString(R.string.w15_ob_s_tabs, "首页顶部标签纯文字显示 5 个"),
+        localizedString(R.string.w15_ob_s_nomotion, "关闭卡片展开、直播实时画面过渡和加载占位动效")
     )
     return when (profile) {
         OnboardingSettingsProfile.RECOMMENDED -> OnboardingSettingsGuidePreset(
@@ -104,7 +106,7 @@ fun resolveOnboardingSettingsGuidePreset(
             dataSaverMode = SettingsManager.DataSaverMode.MOBILE_ONLY,
             lowQualityHomeCoverInDataSaver = true,
             cardTransitionEnabled = false,
-            summaryLines = sharedSummary + "省流量时首页封面使用低清晰度"
+            summaryLines = sharedSummary + localizedString(R.string.w15_ob_s_lowres, "省流量时首页封面使用低清晰度")
         )
     }
 }

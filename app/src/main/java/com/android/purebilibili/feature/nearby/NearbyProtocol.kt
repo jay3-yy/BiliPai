@@ -11,6 +11,8 @@ import java.net.InetAddress
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val NEARBY_TITLE = "设备接力"
 internal const val NEARBY_SERVICE = "_bilipai._tcp."
@@ -27,10 +29,11 @@ internal const val NEARBY_DEVICE_TV = "tv"
 
 internal val nearbyJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-internal enum class NearbyDeviceFormFactor(val wireValue: String, val label: String) {
-    PHONE(NEARBY_DEVICE_PHONE, "手机"),
-    TABLET(NEARBY_DEVICE_TABLET, "平板"),
-    TV(NEARBY_DEVICE_TV, "电视");
+internal enum class NearbyDeviceFormFactor(val wireValue: String, private val defaultLabel: String, val labelRes: Int) {
+    PHONE(NEARBY_DEVICE_PHONE, "手机", R.string.w15_nb_form_phone),
+    TABLET(NEARBY_DEVICE_TABLET, "平板", R.string.w15_nb_form_tablet),
+    TV(NEARBY_DEVICE_TV, "电视", R.string.w15_nb_form_tv);
+    val label: String get() = localizedString(labelRes, defaultLabel)
 
     companion object {
         fun fromWire(value: String?): NearbyDeviceFormFactor = when (value?.lowercase()) {
@@ -161,9 +164,9 @@ internal data class NearbyVideo(
 
     val mediaTypeLabel: String
         get() = when (mediaType) {
-            NEARBY_MEDIA_BANGUMI -> "番剧"
-            NEARBY_MEDIA_LIVE -> "直播"
-            else -> if (audioOnly) "听视频" else "视频"
+            NEARBY_MEDIA_BANGUMI -> localizedString(R.string.w15_bangumi, "番剧")
+            NEARBY_MEDIA_LIVE -> localizedString(R.string.w15_live, "直播")
+            else -> if (audioOnly) localizedString(R.string.w15_listen_video, "听视频") else localizedString(R.string.w15_video, "视频")
         }
 
     fun sameContentAs(other: NearbyVideo): Boolean = contentKey == other.contentKey
@@ -194,7 +197,7 @@ internal data class NearbyVideo(
                 require(positionMs in 0..604_800_000L)
                 require(speed.isFinite() && speed in 0.25f..4f)
             }
-            else -> throw IllegalArgumentException("不支持的接力内容类型")
+            else -> throw IllegalArgumentException(localizedString(R.string.w15_nb_unsupported_type, "不支持的接力内容类型"))
         }
         queue?.validate()
     }
@@ -211,26 +214,26 @@ internal fun resolveNearbyQualityLabel(
     if (qualityId <= 0) return ""
     return if (isLive) {
         when (qualityId) {
-            30000 -> "杜比"
+            30000 -> localizedString(R.string.w15_q_dolby, "杜比")
             25000 -> "4K"
             20000 -> "4K"
-            10000 -> "原画"
-            400 -> "蓝光"
-            250 -> "超清"
-            150 -> "高清"
-            80 -> "流畅"
+            10000 -> localizedString(R.string.w15_q_raw, "原画")
+            400 -> localizedString(R.string.w15_q_bluray, "蓝光")
+            250 -> localizedString(R.string.w15_q_uhd, "超清")
+            150 -> localizedString(R.string.w15_q_hd, "高清")
+            80 -> localizedString(R.string.w15_q_smooth, "流畅")
             else -> ""
         }
     } else {
         when (qualityId) {
             129 -> "HDR Vivid"
             127 -> "8K"
-            126 -> "杜比视界"
+            126 -> localizedString(R.string.w15_q_dv, "杜比视界")
             125 -> "HDR"
             120 -> "4K"
             116 -> "1080P60"
             112 -> "1080P+"
-            100 -> "智能修复"
+            100 -> localizedString(R.string.w15_q_ai, "智能修复")
             80 -> "1080P"
             74 -> "720P60"
             64 -> "720P"
@@ -249,7 +252,7 @@ internal fun resolveNearbyAudioQualityLabel(
     val cleaned = rawLabel.trim().take(24)
     if (cleaned.isNotBlank() && cleaned != "自动") return cleaned
     return when (audioQualityId) {
-        30250 -> "杜比全景声"
+        30250 -> localizedString(R.string.w15_q_dolby_atmos, "杜比全景声")
         30251 -> "Hi-Res"
         30280 -> "192K"
         30232 -> "132K"
@@ -287,7 +290,7 @@ internal fun formatNearbyPreferenceSummary(
             add(formatNearbySpeed(media.speed))
         }
         media.danmakuEnabled?.let { enabled ->
-            add(if (enabled) "弹幕开" else "弹幕关")
+            add(if (enabled) localizedString(R.string.w15_nb_dm_on, "弹幕开") else localizedString(R.string.w15_nb_dm_off, "弹幕关"))
         }
     }
     return parts.joinToString(" · ")
@@ -318,13 +321,13 @@ internal data class NearbyPairCode(val peer: NearbyPeer, val token: String) {
 
     companion object {
         fun decode(text: String): NearbyPairCode {
-            require(text.length in 1..2048) { "配对码格式不正确" }
+            require(text.length in 1..2048) { localizedString(R.string.w15_nb_bad_code_fmt, "配对码格式不正确") }
             val uri = Uri.parse(text.trim())
-            require(uri.scheme == "bilipai-pair" && uri.host == "v1") { "不是 BiliPai 配对码" }
+            require(uri.scheme == "bilipai-pair" && uri.host == "v1") { localizedString(R.string.w15_nb_not_pair_code, "不是 BiliPai 配对码") }
             val host = uri.getQueryParameter("host").orEmpty()
             requireLocalAddress(host)
             val port = uri.getQueryParameter("port")?.toIntOrNull() ?: 0
-            require(port in 1024..65535) { "连接端口不正确" }
+            require(port in 1024..65535) { localizedString(R.string.w15_nb_bad_port, "连接端口不正确") }
             val pin = uri.getQueryParameter("pin").orEmpty()
             val token = uri.getQueryParameter("token").orEmpty()
             val id = uri.getQueryParameter("id").orEmpty()
@@ -374,11 +377,11 @@ internal fun normalizeNearbyCover(cover: String): String = runCatching {
 
 internal fun DataInputStream.readNearby(): NearbyMessage {
     val size = readInt()
-    require(size in 1..NEARBY_MAX_FRAME_BYTES) { "接力消息过大" }
+    require(size in 1..NEARBY_MAX_FRAME_BYTES) { localizedString(R.string.w15_nb_msg_too_big, "接力消息过大") }
     val bytes = ByteArray(size).also(::readFully)
     return nearbyJson.decodeFromString<NearbyMessage>(bytes.toString(Charsets.UTF_8)).also {
         if (it.version != NEARBY_PROTOCOL_VERSION) {
-            throw NearbyConnectionFailure("两端设备接力协议不兼容，请使用相同版本")
+            throw NearbyConnectionFailure(localizedString(R.string.w15_nb_proto_mismatch, "两端设备接力协议不兼容，请使用相同版本"))
         }
         require(it.requestId.length <= 32 && it.replyTo.length <= 32 &&
             it.transferId.length <= 32 && it.id.length in 1..64 && it.name.length <= 40 &&

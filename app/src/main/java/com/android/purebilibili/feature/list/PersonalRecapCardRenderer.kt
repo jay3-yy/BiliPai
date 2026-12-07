@@ -27,6 +27,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val RECAP_CARD_TAG = "PersonalRecapCard"
 private const val RECAP_CARD_WIDTH_PX = 1080
@@ -34,9 +36,10 @@ private const val RECAP_RELATIVE_PATH = "Pictures/BiliPai/Recap"
 private val RECAP_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd")
 private val RECAP_FILE_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 
-enum class PersonalRecapCardTheme(val label: String) {
-    NIGHT_GLOW("暗夜流光"),
-    WARM_PAPER("晨光相纸"),
+enum class PersonalRecapCardTheme(val label: String, val labelRes: Int) {
+    NIGHT_GLOW("暗夜流光", R.string.w13_recap_theme_night),
+    WARM_PAPER("晨光相纸", R.string.w13_recap_theme_warm);
+    fun localizedLabel(): String = localizedString(labelRes, label)
 }
 
 data class PersonalRecapCardPayload(
@@ -58,7 +61,7 @@ internal fun buildPersonalRecapCardPayload(
     nowMs: Long = System.currentTimeMillis(),
 ): PersonalRecapCardPayload {
     val videos = videoStats?.videoCount ?: 0
-    val durationText = videoStats?.totalDurationSec?.takeIf { it > 0L }?.let(::formatRecapDuration) ?: "0 分钟"
+    val durationText = videoStats?.totalDurationSec?.takeIf { it > 0L }?.let(::formatRecapDuration) ?: localizedString(R.string.w13_zero_minutes, "0 分钟")
     val completionPct = if (videoStats != null && videoStats.videoCount > 0) {
         ((videoStats.finishedCount * 100f) / videoStats.videoCount.toFloat()).roundToInt().coerceIn(0, 100)
     } else {
@@ -167,12 +170,12 @@ internal suspend fun renderPersonalRecapCardBitmap(
     canvas.drawRect(0f, 0f, width.toFloat(), totalH, bgPaint)
 
     var cursorY = 82f
-    canvas.drawText("BiliPai · ${payload.windowLabel}时光档案", pad, cursorY, titlePaint)
+    canvas.drawText(localizedString(R.string.w13_recap_card_title_fmt, "BiliPai · ${payload.windowLabel}时光档案", payload.windowLabel), pad, cursorY, titlePaint)
     cursorY += 46f
     val dateStr = RECAP_DATE_FORMAT.format(
         Instant.ofEpochMilli(payload.generatedAtMillis).atZone(ZoneId.systemDefault())
     )
-    canvas.drawText("记录于 $dateStr · 仅本地生成", pad, cursorY, subtitlePaint)
+    canvas.drawText(localizedString(R.string.w13_recap_card_recorded_fmt, "记录于 $dateStr · 仅本地生成", dateStr), pad, cursorY, subtitlePaint)
     cursorY += 48f
 
     // 核心数据双卡
@@ -181,19 +184,19 @@ internal suspend fun renderPersonalRecapCardBitmap(
     val tileH = 196f
     drawRecapGlassCard(canvas, RectF(pad, cursorY, pad + tileW, cursorY + tileH), surfaceColor, borderColor)
     canvas.drawText("${payload.videoCount}", pad + 30f, cursorY + 86f, metricValuePaint)
-    canvas.drawText("观看视频 · ${payload.totalDurationText}", pad + 30f, cursorY + 144f, metricLabelPaint)
+    canvas.drawText(localizedString(R.string.w13_recap_card_watched_fmt, "观看视频 · ${payload.totalDurationText}", payload.totalDurationText), pad + 30f, cursorY + 144f, metricLabelPaint)
 
     val rightX = pad + tileW + tileGap
     drawRecapGlassCard(canvas, RectF(rightX, cursorY, rightX + tileW, cursorY + tileH), surfaceColor, borderColor)
     canvas.drawText("${payload.rssReadCount}", rightX + 30f, cursorY + 86f, metricValuePaint)
-    canvas.drawText("已读文章 / 订阅", rightX + 30f, cursorY + 144f, metricLabelPaint)
+    canvas.drawText(localizedString(R.string.w13_recap_card_articles, "已读文章 / 订阅"), rightX + 30f, cursorY + 144f, metricLabelPaint)
     cursorY += tileH + 28f
 
     // 完播率进度卡
     payload.completionPercent?.let { pct ->
         val barCardH = 104f
         drawRecapGlassCard(canvas, RectF(pad, cursorY, pad + cardW, cursorY + barCardH), surfaceColor, borderColor)
-        canvas.drawText("视频完播比例", pad + 28f, cursorY + 46f, sectionLabelPaint)
+        canvas.drawText(localizedString(R.string.w13_recap_card_completion, "视频完播比例"), pad + 28f, cursorY + 46f, sectionLabelPaint)
         val pctLabel = "$pct%"
         val pctWidth = metricLabelPaint.measureText(pctLabel)
         canvas.drawText(pctLabel, pad + cardW - 28f - pctWidth, cursorY + 46f, metricLabelPaint)
@@ -213,7 +216,7 @@ internal suspend fun renderPersonalRecapCardBitmap(
     topUpsLayout?.let { layout ->
         val boxH = 82f + layout.height
         drawRecapGlassCard(canvas, RectF(pad, cursorY, pad + cardW, cursorY + boxH), surfaceColor, borderColor)
-        canvas.drawText("最常陪伴的 UP 主", pad + 28f, cursorY + 44f, sectionLabelPaint)
+        canvas.drawText(localizedString(R.string.w13_recap_card_top_ups, "最常陪伴的 UP 主"), pad + 28f, cursorY + 44f, sectionLabelPaint)
         canvas.save()
         canvas.translate(pad + 28f, cursorY + 60f)
         layout.draw(canvas)
@@ -225,7 +228,7 @@ internal suspend fun renderPersonalRecapCardBitmap(
     quoteLayout?.let { layout ->
         val boxH = 82f + layout.height
         drawRecapGlassCard(canvas, RectF(pad, cursorY, pad + cardW, cursorY + boxH), surfaceColor, borderColor)
-        canvas.drawText("完结纪念摘录", pad + 28f, cursorY + 44f, sectionLabelPaint)
+        canvas.drawText(localizedString(R.string.w13_recap_card_keepsake, "完结纪念摘录"), pad + 28f, cursorY + 44f, sectionLabelPaint)
         canvas.save()
         canvas.translate(pad + 28f, cursorY + 60f)
         layout.draw(canvas)
@@ -234,7 +237,7 @@ internal suspend fun renderPersonalRecapCardBitmap(
     }
 
     // 页脚
-    canvas.drawText("BiliPai · 纯净观影与阅读时光", pad, totalH - 42f, footerPaint)
+    canvas.drawText(localizedString(R.string.w13_recap_card_footer, "BiliPai · 纯净观影与阅读时光"), pad, totalH - 42f, footerPaint)
     output
 }
 

@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
+import com.android.purebilibili.R
 
 private const val APP_SCREENSHOT_TAG = "AppScreenshot"
 private const val APP_SCREENSHOT_RELATIVE_PATH = "Pictures/BiliPai/Screenshots"
@@ -210,7 +211,7 @@ fun shareAppScreenshot(context: Context, uri: Uri): Boolean {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
-        val chooser = Intent.createChooser(shareIntent, "分享截图").apply {
+        val chooser = Intent.createChooser(shareIntent, context.getString(R.string.w15_scr_share_chooser)).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             if (context !is Activity) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

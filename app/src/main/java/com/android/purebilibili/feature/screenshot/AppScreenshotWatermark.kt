@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
+import com.android.purebilibili.core.util.localizedString
 
 private const val WATERMARK_TAG = "ScreenshotWatermark"
 internal const val GLOBAL_SCREENSHOT_PROMPT_COOLDOWN_MS = 1_800L
@@ -108,7 +109,7 @@ suspend fun composeAppScreenshotWithTopWatermark(
     val horizontalMargin = (width * 0.05f).coerceAtLeast(24f)
 
     val brandName = context.getString(R.string.app_name)
-    val tagline = "· 哔哩哔哩第三方客户端"
+    val tagline = localizedString(R.string.w15_scr_watermark_tag, "· 哔哩哔哩第三方客户端")
 
     val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = titleColor

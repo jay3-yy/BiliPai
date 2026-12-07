@@ -54,6 +54,8 @@ import com.android.purebilibili.feature.audio.player.SLEEP_TIMER_QUICK_EXTEND_MI
 import com.android.purebilibili.feature.audio.player.SleepTimerFinishedEvent
 import com.android.purebilibili.feature.audio.player.parseSleepTimerFadeDurationInput
 import kotlinx.coroutines.delay
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 深夜时段在定时关闭面板顶部展示的轻量一键建议。
@@ -86,13 +88,13 @@ internal fun LateNightSleepSuggestionCard(
             )
             Column(modifier = Modifier.weight(1f)) {
                 AppText(
-                    text = "夜深了，播完这集就休息？",
+                    text = stringResource(R.string.w10v_wind_down_title),
                     style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 AppText(
-                    text = "点此一键设为播完当前内容后停播",
+                    text = stringResource(R.string.w10v_wind_down_sub),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
                 )
@@ -127,12 +129,12 @@ internal fun SleepTimerFadePreferenceRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 AppText(
-                    text = "结束前渐弱淡出",
+                    text = stringResource(R.string.w10v_sleep_fade_out_title),
                     style = MaterialTheme.typography.bodyMedium,
                     color = AppContentColors.primaryText(),
                 )
                 AppText(
-                    text = "最后 $fadeDurationSec 秒平滑降低音量，避免突然中断",
+                    text = stringResource(R.string.w10v_sleep_fade_out_sub_fmt, fadeDurationSec),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                 )
@@ -149,12 +151,12 @@ internal fun SleepTimerFadePreferenceRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 AppText(
-                    text = "渐弱淡出时长",
+                    text = stringResource(R.string.w10v_sleep_fade_dur_title),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                 )
                 AppTextButton(onClick = { showDurationDialog = true }) {
-                    AppText("$fadeDurationSec 秒 · 调整")
+                    AppText(stringResource(R.string.w10v_sec_adjust_fmt, fadeDurationSec))
                 }
             }
         }
@@ -167,7 +169,7 @@ internal fun SleepTimerFadePreferenceRow(
 
         AppAlertDialog(
             onDismissRequest = { showDurationDialog = false },
-            title = { AppText("渐弱淡出时长") },
+            title = { AppText(stringResource(R.string.w10v_sleep_fade_dur_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
@@ -180,7 +182,7 @@ internal fun SleepTimerFadePreferenceRow(
                             AppFilterChip(
                                 selected = parsedSec == preset,
                                 onClick = { inputText = preset.toString() },
-                                label = { AppText("$preset 秒") },
+                                label = { AppText(stringResource(R.string.w10v_sec_fmt, preset)) },
                             )
                         }
                     }
@@ -188,15 +190,15 @@ internal fun SleepTimerFadePreferenceRow(
                         value = inputText,
                         onValueChange = { value -> inputText = value.filter(Char::isDigit).take(3) },
                         singleLine = true,
-                        label = { AppText("自定义秒数") },
+                        label = { AppText(stringResource(R.string.w10v_custom_sec_label)) },
                         placeholder = { AppText("$SLEEP_TIMER_FADE_DURATION_MIN_SEC–$SLEEP_TIMER_FADE_DURATION_MAX_SEC") },
                         isError = showError,
                         supportingText = {
                             AppText(
                                 if (showError) {
-                                    "请输入 $SLEEP_TIMER_FADE_DURATION_MIN_SEC 到 $SLEEP_TIMER_FADE_DURATION_MAX_SEC 之间的整数秒"
+                                    stringResource(R.string.w10v_sec_range_hint_fmt, SLEEP_TIMER_FADE_DURATION_MIN_SEC, SLEEP_TIMER_FADE_DURATION_MAX_SEC)
                                 } else {
-                                    "定时结束前 ${parsedSec ?: fadeDurationSec} 秒开始平滑降音"
+                                    stringResource(R.string.w10v_fade_preview_fmt, parsedSec ?: fadeDurationSec)
                                 }
                             )
                         },
@@ -215,10 +217,10 @@ internal fun SleepTimerFadePreferenceRow(
                         parsedSec?.let(onFadeDurationSecChange)
                         showDurationDialog = false
                     },
-                ) { AppText("保存") }
+                ) { AppText(stringResource(R.string.w10v_save)) }
             },
             dismissButton = {
-                AppTextButton(onClick = { showDurationDialog = false }) { AppText("取消") }
+                AppTextButton(onClick = { showDurationDialog = false }) { AppText(stringResource(R.string.w10v_cancel)) }
             },
         )
     }
@@ -233,7 +235,7 @@ internal fun SleepTimerGoodnightOverlay(
     onExtend15Minutes: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    extendLabel: String = "再听 $SLEEP_TIMER_QUICK_EXTEND_MINUTES 分钟",
+    extendLabel: String = stringResource(R.string.w10v_extend_min_fmt, SLEEP_TIMER_QUICK_EXTEND_MINUTES),
 ) {
     val reduceMotion = rememberSystemReduceMotion()
     val haptics = rememberAppHapticFeedback(AppHapticScene.CONTROLS)
@@ -292,7 +294,7 @@ internal fun SleepTimerGoodnightOverlay(
                 ) {
                     AppIcon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "关闭晚安提示",
+                        contentDescription = stringResource(R.string.w10v_dismiss_wind_down),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(16.dp),
                     )

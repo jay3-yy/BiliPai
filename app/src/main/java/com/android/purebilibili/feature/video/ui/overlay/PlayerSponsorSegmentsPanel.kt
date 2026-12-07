@@ -38,6 +38,8 @@ import com.android.purebilibili.data.model.response.SponsorProgressMarker
 import com.android.purebilibili.feature.plugin.SponsorBlockSegmentBehavior
 import com.android.purebilibili.feature.plugin.defaultSponsorBlockCategoryColor
 import com.android.purebilibili.feature.plugin.sponsorBlockAllowedActionTypes
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal data class SponsorSegmentInfoRow(
     val title: String,
@@ -50,19 +52,24 @@ internal data class SponsorSegmentInfoRow(
 internal fun resolveSponsorSegmentInfoRow(
     marker: SponsorProgressMarker,
     behavior: SponsorBlockSegmentBehavior,
+    context: android.content.Context? = null,
 ): SponsorSegmentInfoRow = SponsorSegmentInfoRow(
     title = SponsorCategory.getSponsorVideoLabelTitle(marker.category),
     timeRange = when (marker.actionType) {
-        SponsorActionType.FULL -> "整个视频"
+        SponsorActionType.FULL -> context?.getString(R.string.w9v_sponsor_entire_video) ?: "整个视频"
         SponsorActionType.POI -> formatSponsorSegmentInfoTime(marker.startTimeMs)
-        else -> "${formatSponsorSegmentInfoTime(marker.startTimeMs)} 至 ${formatSponsorSegmentInfoTime(marker.endTimeMs)}"
+        else -> {
+            val startStr = formatSponsorSegmentInfoTime(marker.startTimeMs)
+            val endStr = formatSponsorSegmentInfoTime(marker.endTimeMs)
+            context?.getString(R.string.w9v_sponsor_time_range_fmt, startStr, endStr) ?: "$startStr 至 $endStr"
+        }
     },
     behaviorLabel = when {
-        marker.actionType == SponsorActionType.FULL -> "整段标记"
-        marker.actionType == SponsorActionType.POI -> "仅定位"
-        behavior == SponsorBlockSegmentBehavior.DISABLED -> "禁用"
-        marker.actionType == SponsorActionType.MUTE && behavior == SponsorBlockSegmentBehavior.AUTOMATIC -> "总是静音"
-        marker.actionType == SponsorActionType.MUTE && behavior == SponsorBlockSegmentBehavior.SKIP_ONCE -> "静音一次"
+        marker.actionType == SponsorActionType.FULL -> context?.getString(R.string.w9v_sponsor_action_full) ?: "整段标记"
+        marker.actionType == SponsorActionType.POI -> context?.getString(R.string.w9v_sponsor_poi_only) ?: "仅定位"
+        behavior == SponsorBlockSegmentBehavior.DISABLED -> context?.getString(R.string.w9v_sponsor_disabled) ?: "禁用"
+        marker.actionType == SponsorActionType.MUTE && behavior == SponsorBlockSegmentBehavior.AUTOMATIC -> context?.getString(R.string.w9v_sponsor_always_mute) ?: "总是静音"
+        marker.actionType == SponsorActionType.MUTE && behavior == SponsorBlockSegmentBehavior.SKIP_ONCE -> context?.getString(R.string.w9v_sponsor_mute_once) ?: "静音一次"
         else -> behavior.label
     },
     seekTargetMs = when {
@@ -73,7 +80,7 @@ internal fun resolveSponsorSegmentInfoRow(
     },
     seekDescription = if (marker.actionType == SponsorActionType.POI || marker.actionType == SponsorActionType.MUTE ||
         behavior == SponsorBlockSegmentBehavior.MARKER_ONLY
-    ) "跳至此片段" else "跳过此片段",
+    ) (context?.getString(R.string.w9v_sponsor_jump_here) ?: "跳至此片段") else (context?.getString(R.string.w9v_sponsor_skip_this) ?: "跳过此片段"),
 )
 
 internal fun formatSponsorSegmentInfoTime(milliseconds: Long): String {
@@ -113,17 +120,18 @@ fun PlayerSponsorSegmentsPanel(
             else -> onDismiss()
         }
     }
-    SponsorInfoDialog(onDismiss = back, paneTitle = when {
-        choosingCategory -> "更改类别"
-        selected != null -> "片段投票"
-        else -> "片段信息"
-    }) {
+    val lfmtSponsorCtx = androidx.compose.ui.platform.LocalContext.current
+    SponsorInfoDialog(onDismiss = back, paneTitle = stringResource(when {
+        choosingCategory -> R.string.w9v_sponsor_change_category
+        selected != null -> R.string.w9v_sponsor_vote_title
+        else -> R.string.w9v_entry_sponsor_segments
+    })) {
         when {
             selected == null -> markers.forEach { marker ->
                 val behavior = if (marker.endTimeMs - marker.startTimeMs < minimumSegmentDurationSeconds * 1_000f) {
                     SponsorBlockSegmentBehavior.MARKER_ONLY
                 } else behaviorForCategory(marker.category)
-                val row = resolveSponsorSegmentInfoRow(marker, behavior)
+                val row = resolveSponsorSegmentInfoRow(marker, behavior, lfmtSponsorCtx)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 64.dp)
                         .then(if (allowVoting) Modifier.clickable(role = Role.Button) { selectedSegment = marker } else Modifier)
@@ -153,7 +161,8 @@ fun PlayerSponsorSegmentsPanel(
                             Modifier.size(48.dp).semantics { contentDescription = row.seekDescription }
                                 .clickable(role = Role.Button) {
                                     onDismiss()
-                                    if (row.seekDescription == "跳过此片段" && onSkip != null) {
+                                    val isSkipAction = !(marker.actionType == SponsorActionType.POI || marker.actionType == SponsorActionType.MUTE || behavior == SponsorBlockSegmentBehavior.MARKER_ONLY)
+                                    if (isSkipAction && onSkip != null) {
                                         onSkip(marker.segmentId)
                                     } else onSeek(row.seekTargetMs)
                                 },
@@ -187,15 +196,15 @@ fun PlayerSponsorSegmentsPanel(
                 }
             }
             else -> {
-                SponsorVoteOption(if (selected.isLocal) "确认有效（加入本地库）" else "赞成票") {
+                SponsorVoteOption(stringResource(if (selected.isLocal) R.string.w9v_sponsor_confirm_local else R.string.w9v_sponsor_upvote)) {
                     onVote(selected.segmentId, 1)
                     onDismiss()
                 }
-                SponsorVoteOption(if (selected.isLocal) "误报 / 删除此片段" else "反对票") {
+                SponsorVoteOption(stringResource(if (selected.isLocal) R.string.w9v_sponsor_false_positive_local else R.string.w9v_sponsor_downvote)) {
                     onVote(selected.segmentId, 0)
                     onDismiss()
                 }
-                SponsorVoteOption("更改类别") { choosingCategory = true }
+                SponsorVoteOption(stringResource(R.string.w9v_sponsor_change_category)) { choosingCategory = true }
             }
         }
     }
@@ -216,7 +225,7 @@ private fun SponsorInfoDialog(onDismiss: () -> Unit, paneTitle: String, content:
             )
         },
         confirmButton = {
-            AppDialogAction(onClick = onDismiss) { AppText("关闭") }
+            AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w9v_close)) }
         },
     )
 }

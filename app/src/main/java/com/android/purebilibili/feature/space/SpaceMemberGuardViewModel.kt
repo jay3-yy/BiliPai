@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** UP主大航海（舰队）列表页（对齐 PiliPlus member_guard）。 */
 class SpaceMemberGuardViewModel(
@@ -81,7 +83,7 @@ class SpaceMemberGuardViewModel(
                 )
                 val data = response.data
                 if (response.code != 0 || data == null) {
-                    val fallbackErr = response.message.ifBlank { "获取舰队信息失败" }
+                    val fallbackErr = response.message.ifBlank { localizedString(R.string.w14_spc_guard_err, "获取舰队信息失败") }
                     _uiState.update { current ->
                         current.copy(
                             isLoading = false,
@@ -110,7 +112,7 @@ class SpaceMemberGuardViewModel(
                 throw e
             } catch (e: Exception) {
                 android.util.Log.e("SpaceMemberGuard", "load failed: ${e.message}")
-                val fallbackErr = e.message ?: "网络请求失败"
+                val fallbackErr = e.message ?: localizedString(R.string.w14_net_req_failed, "网络请求失败")
                 _uiState.update { current ->
                     current.copy(
                         isLoading = false,

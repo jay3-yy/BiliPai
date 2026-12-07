@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 object CommentFraudRepository {
     private val recordMutex = Mutex()
@@ -158,7 +160,7 @@ object CommentFraudRepository {
 
     suspend fun importFromJson(jsonContent: String, context: Context = PureApplication.instance): Result<Int> = withContext(Dispatchers.IO) {
         try {
-            require(jsonContent.toByteArray(Charsets.UTF_8).size <= 8 * 1024 * 1024) { "备份文件不能超过 8 MB" }
+            require(jsonContent.toByteArray(Charsets.UTF_8).size <= 8 * 1024 * 1024) { localizedString(R.string.w8s_cf_backup_too_large, "备份文件不能超过 8 MB") }
             val importedList = decodeCommentBackup(jsonContent)
             // 已有记录保留本地最新的检查状态与元数据，重复导入不会覆盖。
             val inserted = getDao(context).importMissing(importedList.distinctBy { it.rpid })

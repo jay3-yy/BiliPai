@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.ViewPoint
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 fun ChapterListPanel(
@@ -42,13 +44,13 @@ fun ChapterListPanel(
     }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = currentIndex.coerceAtLeast(0))
     PlayerDetailPanel(
-        "分段信息", isFullscreen, playerBounds, onDismiss,
+        stringResource(R.string.w9v_chapters_title), isFullscreen, playerBounds, onDismiss,
         draggable = true, useGlassSurface = useGlassSurface,
     ) { requestDismiss ->
         Row(modifier.fillMaxWidth().height(45.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("分段信息", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.w9v_chapters_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             if (onShowViewPointsChange != null) Switch(checked = showViewPoints, onCheckedChange = onShowViewPointsChange)
-            PanelAction(Icons.Default.Close, "关闭", requestDismiss)
+            PanelAction(Icons.Default.Close, stringResource(R.string.w9v_close), requestDismiss)
         }
         StatusBarScrollableContent(state, overlay = true)
         LazyColumn(

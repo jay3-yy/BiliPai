@@ -257,15 +257,15 @@ internal object LiveUpdateNotificationFactory {
         contentIntent: PendingIntent?,
         dismissIntent: PendingIntent? = null,
     ): Notification {
-        val cleanTitle = state.title.trim().ifEmpty { "你预约的直播" }
+        val cleanTitle = state.title.trim().ifEmpty { context.getString(com.android.purebilibili.R.string.w8s_live_reserve_fallback_title) }
         val promote = resolveLiveUpdateShouldPromote(
             sdkInt = Build.VERSION.SDK_INT,
             canPostPromoted = canPromoteLiveUpdates(context),
         )
         val builder = NotificationCompat.Builder(context, LIVE_RESERVE_NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.drawable.ms_live_tv_24)
-            .setContentTitle("直播预约即将开播")
-            .setContentText("$cleanTitle · 计划 $formattedTime 开播")
+            .setContentTitle(context.getString(com.android.purebilibili.R.string.w8s_live_reserve_notif_title))
+            .setContentText(context.getString(com.android.purebilibili.R.string.w8s_live_reserve_notif_text, cleanTitle, formattedTime))
             .setContentIntent(contentIntent)
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setOngoing(promote)
@@ -280,7 +280,7 @@ internal object LiveUpdateNotificationFactory {
         if (!promote) {
             builder.setStyle(
                 NotificationCompat.BigTextStyle().bigText(
-                    "$cleanTitle 将在 $formattedTime 开播，点击查看动态。",
+                    context.getString(com.android.purebilibili.R.string.w8s_live_reserve_notif_big, cleanTitle, formattedTime),
                 )
             )
         } else if (dismissIntent != null) {

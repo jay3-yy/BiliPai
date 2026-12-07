@@ -64,6 +64,8 @@ import com.android.purebilibili.danmaku.engine.DanmakuRenderConfig
 import com.android.purebilibili.danmaku.engine.DanmakuWindow
 import com.android.purebilibili.feature.video.danmaku.resolveDanmakuStrokeWidthPx
 import com.android.purebilibili.feature.video.danmaku.resolveDanmakuTextSizePx
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -232,10 +234,10 @@ fun ExternalMediaPlayerScreen(
     AppScaffold(
         topBar = {
             AppTopBar(
-                title = request?.title ?: "外部媒体",
+                title = request?.title ?: stringResource(R.string.w15_ext_media_title),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w15_back))
                     }
                 }
             )
@@ -249,7 +251,7 @@ fun ExternalMediaPlayerScreen(
                 contentAlignment = Alignment.Center
             ) {
                 AppText(
-                    text = "播放请求已失效，请从插件内容重新打开",
+                    text = stringResource(R.string.w15_ext_req_expired),
                     color = AppContentColors.secondaryText()
                 )
             }
@@ -322,14 +324,14 @@ fun ExternalMediaPlayerScreen(
                     AppFilterChip(
                         selected = danmakuEnabled,
                         onClick = { danmakuEnabled = !danmakuEnabled },
-                        label = { AppText("弹幕") }
+                        label = { AppText(stringResource(R.string.w15_danmaku)) }
                     )
                 }
                 request.streams.forEachIndexed { index, mediaStream ->
                     AppFilterChip(
                         selected = index == selectedIndex,
                         onClick = { selectedIndex = index },
-                        label = { AppText(mediaStream.title.ifBlank { "线路 ${index + 1}" }) }
+                        label = { AppText(mediaStream.title.ifBlank { stringResource(R.string.w15_line_n_fmt, index + 1) }) }
                     )
                 }
             }

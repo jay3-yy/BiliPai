@@ -46,6 +46,8 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Composable
 internal fun ThemeCustomColorPickerDialog(
@@ -147,9 +149,9 @@ internal fun ThemeCustomColorPickerDialog(
         contentLayout = remember { resolveAppContentDialogLayoutPolicy(maxWidthDp = 520) },
         title = {
             Column {
-                AppText(exactRoleTitle ?: roleTargetLabel ?: "自定义主题颜色")
+                AppText(exactRoleTitle ?: roleTargetLabel ?: localizedString(R.string.appearance_custom_theme_color_title, "自定义主题颜色"))
                 AppText(
-                    "先预览，再保存",
+                    localizedString(R.string.w16b_clr_prev_save_hint, "先预览，再保存"),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                     modifier = Modifier.padding(top = 4.dp),
@@ -171,17 +173,17 @@ internal fun ThemeCustomColorPickerDialog(
                                 .border(1.dp, AppSurfaceTokens.divider(), CircleShape))
                             Column(Modifier.weight(1f)) {
                                 AppText(colorHex, style = MaterialTheme.typography.titleMedium)
-                                AppText(if (exactRoleTitle != null) "角色颜色（精确值）" else if (controlColorPreview) "输入颜色（精确值）" else roleTargetLabel.orEmpty(), style = MaterialTheme.typography.bodySmall,
+                                AppText(if (exactRoleTitle != null) localizedString(R.string.w16b_clr_role_exact, "角色颜色（精确值）") else if (controlColorPreview) localizedString(R.string.w16b_clr_input_exact, "输入颜色（精确值）") else roleTargetLabel.orEmpty(), style = MaterialTheme.typography.bodySmall,
                                     color = AppContentColors.secondaryText())
                             }
                         }
                         if (exactRoleTitle != null) {
                             AppSurface(color = color, contentColor = foreground,
                                 shape = AppShapes.container(ContainerLevel.Field)) {
-                                AppText("Aa 示例文字", color = foreground,
+                                AppText(localizedString(R.string.w16b_clr_sample_aa, "Aa 示例文字"), color = foreground,
                                     modifier = Modifier.fillMaxWidth().padding(12.dp))
                             }
-                            AppText("按所选色值应用，配套文字自动匹配明暗。",
+                            AppText(localizedString(R.string.w16b_clr_role_hint, "按所选色值应用，配套文字自动匹配明暗。"),
                                 style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
                         } else if (controlColorPreview) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -190,16 +192,16 @@ internal fun ThemeCustomColorPickerDialog(
                                 Column(Modifier.weight(1f)) {
                                     AppText(formatMd3CustomColorHex(previewTrackColor), style = MaterialTheme.typography.titleSmall)
                                     AppText(
-                                        if (previewUsesLiquidControls) "液态控件 · 跟随主题色时的轨道颜色"
-                                        else if (previewDark) "深色主题 · 实际轨道颜色" else "浅色主题 · 实际轨道颜色",
+                                        if (previewUsesLiquidControls) localizedString(R.string.w16b_clr_liq_track_lbl, "液态控件 · 跟随主题色时的轨道颜色")
+                                        else if (previewDark) localizedString(R.string.w16b_clr_dark_track_lbl, "深色主题 · 实际轨道颜色") else localizedString(R.string.w16b_clr_light_track_lbl, "浅色主题 · 实际轨道颜色"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = AppContentColors.secondaryText(),
                                     )
                                 }
                             }
                             AppText(
-                                if (previewUsesLiquidControls) "液态控件跟随主题色时使用输入颜色。"
-                                else "主色使用输入色值；容器保留主题层级，配套文字自动匹配明暗。",
+                                if (previewUsesLiquidControls) localizedString(R.string.w16b_clr_liq_accent_desc, "液态控件跟随主题色时使用输入颜色。")
+                                else localizedString(R.string.w16b_clr_primary_desc, "主色使用输入色值；容器保留主题层级，配套文字自动匹配明暗。"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
                             )
@@ -211,9 +213,9 @@ internal fun ThemeCustomColorPickerDialog(
                                     MaterialTheme(colorScheme = previewScheme) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                             AppSwitch(checked = previewChecked, onCheckedChange = { previewChecked = it },
-                                                modifier = Modifier.semantics { contentDescription = "预览开关" })
+                                                modifier = Modifier.semantics { contentDescription = localizedString(R.string.w16b_clr_prev_switch, "预览开关") })
                                             AppSlider(value = previewValue, onValueChange = { previewValue = it },
-                                                modifier = Modifier.weight(1f).semantics { contentDescription = "预览滑块" })
+                                                modifier = Modifier.weight(1f).semantics { contentDescription = localizedString(R.string.w16b_clr_prev_slider, "预览滑块") })
                                         }
                                     }
                                 }
@@ -223,7 +225,7 @@ internal fun ThemeCustomColorPickerDialog(
                                 color = previewScheme.surface,
                                 shape = AppShapes.container(ContainerLevel.Field),
                             ) {
-                                androidx.compose.material3.Text("Aa 示例文字", color = if (
+                                androidx.compose.material3.Text(localizedString(R.string.w16b_clr_sample_aa, "Aa 示例文字"), color = if (
                                     roleTarget == ThemeRoleColorTarget.LIGHT_SECONDARY_TEXT ||
                                     roleTarget == ThemeRoleColorTarget.DARK_SECONDARY_TEXT
                                 ) previewScheme.onSurfaceVariant else previewScheme.onSurface,
@@ -234,14 +236,14 @@ internal fun ThemeCustomColorPickerDialog(
                     }
                 }
                 if (exactRoleTitle == null) {
-                    AppText("预览已应用当前高级覆盖色、表面与文字可读性修正。",
+                    AppText(localizedString(R.string.w16b_clr_adv_prev_hint, "预览已应用当前高级覆盖色、表面与文字可读性修正。"),
                         style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
                     // 调色时警告数量与换行会变化；固定信息区域避免拖动中的选色板移位。
                     Box(Modifier.fillMaxWidth().height(72.dp).verticalScroll(rememberScrollState())) {
                         AppText(
-                            if (previewIssues.isEmpty()) "当前配色的对比度达到目标。" else
-                                "最终配色有 ${previewIssues.size} 组配对低于目标：" +
-                                    previewIssues.take(3).joinToString("；") { "${it.label} %.2f:1（目标 %.1f:1）".format(it.ratio, it.required) },
+                            if (previewIssues.isEmpty()) localizedString(R.string.w16b_clr_contrast_ok, "当前配色的对比度达到目标。") else
+                                localizedString(R.string.w16b_clr_contrast_warn_fmt, "最终配色有 ${previewIssues.size} 组配对低于目标：", previewIssues.size) +
+                                    previewIssues.take(3).joinToString("；") { localizedString(R.string.w16b_clr_ratio_target_fmt, "${it.label} %.2f:1（目标 %.1f:1）".format(it.ratio, it.required), it.label, "%.2f".format(it.ratio), "%.1f".format(it.required)) },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (previewIssues.isEmpty()) AppContentColors.secondaryText() else AppContentColors.error(),
                         )
@@ -254,7 +256,7 @@ internal fun ThemeCustomColorPickerDialog(
                 if (onReset != null) {
                     AppHorizontalDivider()
                     AppTextButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
-                        AppText("恢复此项壁纸配色")
+                        AppText(localizedString(R.string.w16b_clr_reset_role_wp, "恢复此项壁纸配色"))
                     }
                 }
             }
@@ -265,11 +267,11 @@ internal fun ThemeCustomColorPickerDialog(
                 enabled = validHex,
                 colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = foreground),
             ) {
-                AppText("保存并应用")
+                AppText(localizedString(R.string.w16b_save_and_apply, "保存并应用"))
             }
         },
         dismissButton = {
-            AppDialogAction(onClick = onDismiss) { AppText("取消") }
+            AppDialogAction(onClick = onDismiss) { AppText(localizedString(R.string.w11_cancel, "取消")) }
         },
     )
 }
@@ -293,13 +295,13 @@ private fun ThemeSaturationValuePanel(hue: Float, saturation: Float, brightness:
                 detectDragGestures(onDragStart = ::select, onDrag = { change, _ -> change.consume(); select(change.position) })
             }
             .semantics {
-                contentDescription = "饱和度与亮度选色板"
-                stateDescription = "饱和度 ${(saturation * 100).roundToInt()}%，亮度 ${(brightness * 100).roundToInt()}%"
+                contentDescription = localizedString(R.string.w16b_clr_sv_board, "饱和度与亮度选色板")
+                stateDescription = localizedString(R.string.w16b_clr_sv_desc_fmt, "饱和度 ${(saturation * 100).roundToInt()}%，亮度 ${(brightness * 100).roundToInt()}%", (saturation * 100).roundToInt(), (brightness * 100).roundToInt())
                 customActions = listOf(
-                    CustomAccessibilityAction("增加饱和度") { latestChange((saturation + 0.05f).coerceAtMost(1f), brightness); true },
-                    CustomAccessibilityAction("降低饱和度") { latestChange((saturation - 0.05f).coerceAtLeast(0f), brightness); true },
-                    CustomAccessibilityAction("增加亮度") { latestChange(saturation, (brightness + 0.05f).coerceAtMost(1f)); true },
-                    CustomAccessibilityAction("降低亮度") { latestChange(saturation, (brightness - 0.05f).coerceAtLeast(0f)); true },
+                    CustomAccessibilityAction(localizedString(R.string.w16b_clr_inc_sat, "增加饱和度")) { latestChange((saturation + 0.05f).coerceAtMost(1f), brightness); true },
+                    CustomAccessibilityAction(localizedString(R.string.w16b_clr_dec_sat, "降低饱和度")) { latestChange((saturation - 0.05f).coerceAtLeast(0f), brightness); true },
+                    CustomAccessibilityAction(localizedString(R.string.w16b_clr_inc_bri, "增加亮度")) { latestChange(saturation, (brightness + 0.05f).coerceAtMost(1f)); true },
+                    CustomAccessibilityAction(localizedString(R.string.w16b_clr_dec_bri, "降低亮度")) { latestChange(saturation, (brightness - 0.05f).coerceAtLeast(0f)); true },
                 )
             }
             .onKeyEvent { event ->
@@ -342,7 +344,7 @@ private fun ThemeHueStrip(hue: Float, onChange: (Float) -> Unit) {
                 detectDragGestures(onDragStart = ::select, onDrag = { change, _ -> change.consume(); select(change.position) })
             }
             .semantics {
-                contentDescription = "色相"
+                contentDescription = localizedString(R.string.w16b_clr_hue, "色相")
                 progressBarRangeInfo = ProgressBarRangeInfo(hue, 0f..360f)
                 setProgress { latestChange(it.coerceIn(0f, 360f)); true }
             }
@@ -386,29 +388,29 @@ internal fun ThemeColorSelectionControls(
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.ADJUSTMENT)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            AppText("拖动选色", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
-            AppText("饱和 ${(saturation * 100).roundToInt()}% · 明亮 ${(brightness * 100).roundToInt()}%",
+            AppText(stringResource(R.string.w16b_clr_drag_pick), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+            AppText(stringResource(R.string.w16b_clr_sv_chip_fmt, (saturation * 100).roundToInt(), (brightness * 100).roundToInt()),
                 style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
         }
         ThemeSaturationValuePanel(hue, saturation, brightness) { s, v -> onHsvChange(hue, s, v) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            AppText("色相", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+            AppText(stringResource(R.string.w16b_clr_hue), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             AppText("${hue.roundToInt()}°", style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText())
         }
         ThemeHueStrip(hue) { onHsvChange(it, saturation, brightness) }
         AppTextField(
             value = pendingHex, onValueChange = onHexChange,
-            modifier = Modifier.fillMaxWidth(), label = "HEX 颜色值",
+            modifier = Modifier.fillMaxWidth(), label = stringResource(R.string.w16b_clr_hex_lbl),
             singleLine = true, isError = !validHex,
-            supportingText = { AppText(if (validHex) "6 位颜色值，可省略 #" else "请输入 6 位颜色值，例如 #007AFF",
+            supportingText = { AppText(if (validHex) stringResource(R.string.w16b_clr_hex_hint) else stringResource(R.string.w16b_clr_hex_err),
                 style = MaterialTheme.typography.bodySmall) },
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
-            AppText("常用颜色", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+            AppText(stringResource(R.string.w16b_clr_presets), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             AppTextButton(onClick = { showAllColors = !showAllColors }) {
-                AppText(if (showAllColors) "收起" else "全部 ${ThemeColors.size}", style = MaterialTheme.typography.labelMedium)
+                AppText(if (showAllColors) stringResource(R.string.appearance_collapse) else stringResource(R.string.w16b_clr_all_cnt_fmt, ThemeColors.size), style = MaterialTheme.typography.labelMedium)
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -425,7 +427,7 @@ internal fun ThemeColorSelectionControls(
                         .padding(4.dp).background(preset, CircleShape)
                         .border(if (selected) 2.dp else 1.dp,
                             if (selected) AppContentColors.primaryText() else AppSurfaceTokens.divider(), CircleShape)
-                        .semantics { contentDescription = "${ThemeColorNames.getOrElse(index) { "颜色" }} $hex" },
+                        .semantics { contentDescription = "${LocalizedThemeColorNames.getOrElse(index) { localizedString(R.string.w18_color_fallback, "颜色") }} $hex" },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (selected) AppText("✓", color = resolveReadableForeground(preset),

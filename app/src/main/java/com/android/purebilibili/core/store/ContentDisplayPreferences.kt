@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class ContentImageSettings(
     val listQuality: Int = 0,
@@ -15,8 +17,14 @@ internal data class ContentImageSettings(
     val darkDimPercent: Int = 0,
 )
 
-internal enum class ScrollFeedbackPreset(val value: Int, val label: String) {
+internal enum class ScrollFeedbackPreset(val value: Int, private val defaultLabel: String) {
     STANDARD(0, "标准"), GENTLE(1, "稳重"), LIVELY(2, "灵动");
+    val label: String
+        get() = when (this) {
+            STANDARD -> R.string.w15_tw_curve_std
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+
     companion object {
         fun fromValue(value: Int) = entries.firstOrNull { it.value == value } ?: STANDARD
     }

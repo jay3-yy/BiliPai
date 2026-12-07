@@ -1,6 +1,8 @@
 package com.android.purebilibili.data.repository
 
 import com.android.purebilibili.data.model.response.EmoticonPkg
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class LivePagedResult<T>(
     val items: List<T>,
@@ -99,12 +101,12 @@ data class LiveEmoticonItem(
     val width: Int = 80,
     val height: Int = 80,
 ) {
-    val displayText: String get() = emoji.ifBlank { description.ifBlank { "表情" } }
+    val displayText: String get() = emoji.ifBlank { description.ifBlank { localizedString(R.string.w12_emote, "表情") } }
 }
 
 fun EmoticonPkg.toLiveEmoticonPackage(): LiveEmoticonPackage = LiveEmoticonPackage(
     id = pkg_id,
-    name = pkg_name.ifBlank { "表情" },
+    name = pkg_name.ifBlank { localizedString(R.string.w12_emote, "表情") },
     pkgType = pkg_type,
     items = emoticons.orEmpty().mapNotNull { emotion ->
         if (emotion.emoji.isBlank() && emotion.url.isBlank()) return@mapNotNull null
@@ -128,7 +130,7 @@ fun buildLiveEmoticonSendRequest(
 ): Result<LiveDanmakuSendRequest> {
     if (item.dmType == 0) {
         if (item.emoji.isBlank()) {
-            return Result.failure(IllegalArgumentException("表情文字为空，无法发送"))
+            return Result.failure(IllegalArgumentException(localizedString(R.string.w17_live_emo_empty, "表情文字为空，无法发送")))
         }
         return Result.success(
             LiveDanmakuSendRequest(
@@ -140,7 +142,7 @@ fun buildLiveEmoticonSendRequest(
         )
     }
     if (item.emoticonUnique.isBlank()) {
-        return Result.failure(IllegalArgumentException("该独立表情缺少发送标识，无法发送"))
+        return Result.failure(IllegalArgumentException(localizedString(R.string.w17_live_emo_no_id, "该独立表情缺少发送标识，无法发送")))
     }
     return Result.success(
         LiveDanmakuSendRequest(
@@ -158,11 +160,11 @@ fun appendLiveTextEmoticon(
     maxLength: Int
 ): Result<String> {
     if (item.dmType != 0 || item.emoji.isBlank()) {
-        return Result.failure(IllegalArgumentException("该表情不能作为文字插入"))
+        return Result.failure(IllegalArgumentException(localizedString(R.string.w17_live_emo_no_insert, "该表情不能作为文字插入")))
     }
     val limit = maxLength.takeIf { it > 0 } ?: 40
     if (draft.length + item.emoji.length > limit) {
-        return Result.failure(IllegalArgumentException("插入表情后超过弹幕字数限制"))
+        return Result.failure(IllegalArgumentException(localizedString(R.string.w17_live_emo_limit, "插入表情后超过弹幕字数限制")))
     }
     return Result.success(draft + item.emoji)
 }
@@ -187,12 +189,13 @@ data class LiveVoteSnapshot(
     val history: List<LiveVoteInfo> = emptyList()
 )
 
-val DefaultLiveReportReasons = listOf(
-    LiveReportReason(id = 1, label = "违法违规", apiReason = "违法违规"),
-    LiveReportReason(id = 2, label = "低俗色情", apiReason = "低俗色情"),
-    LiveReportReason(id = 3, label = "垃圾广告", apiReason = "垃圾广告"),
-    LiveReportReason(id = 4, label = "辱骂引战", apiReason = "辱骂引战"),
-    LiveReportReason(id = 5, label = "政治敏感", apiReason = "政治敏感"),
-    LiveReportReason(id = 6, label = "青少年不良信息", apiReason = "青少年不良信息"),
-    LiveReportReason(id = 0, label = "其他", apiReason = "其他")
+val DefaultLiveReportReasons: List<LiveReportReason>
+    get() = listOf(
+    LiveReportReason(id = 1, label = localizedString(R.string.w17_rpt_illegal, "违法违规"), apiReason = localizedString(R.string.w17_rpt_illegal, "违法违规")),
+    LiveReportReason(id = 2, label = localizedString(R.string.w17_rpt_nsfw, "低俗色情"), apiReason = localizedString(R.string.w17_rpt_nsfw, "低俗色情")),
+    LiveReportReason(id = 3, label = localizedString(R.string.w11_report_spam, "垃圾广告"), apiReason = localizedString(R.string.w11_report_spam, "垃圾广告")),
+    LiveReportReason(id = 4, label = localizedString(R.string.w17_rpt_abuse, "辱骂引战"), apiReason = localizedString(R.string.w17_rpt_abuse, "辱骂引战")),
+    LiveReportReason(id = 5, label = localizedString(R.string.w14_msg_reason_politics, "政治敏感"), apiReason = localizedString(R.string.w14_msg_reason_politics, "政治敏感")),
+    LiveReportReason(id = 6, label = localizedString(R.string.w9v_report_reason_minor, "青少年不良信息"), apiReason = localizedString(R.string.w9v_report_reason_minor, "青少年不良信息")),
+    LiveReportReason(id = 0, label = localizedString(R.string.vp_dm_other, "其他"), apiReason = localizedString(R.string.vp_dm_other, "其他"))
 )

@@ -2,6 +2,8 @@ package com.android.purebilibili.core.plugin.js
 
 import com.android.purebilibili.plugin.sdk.PluginCapability
 import kotlinx.serialization.Serializable
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Serializable
 data class BiliPaiJsPluginManifest(
@@ -128,7 +130,7 @@ data class BiliPaiJsMediaItem(
 @Serializable
 data class BiliPaiJsMediaStream(
     val id: String = "primary",
-    val title: String = "默认线路",
+    val title: String = localizedString(R.string.w17_js_default_route, "默认线路"),
     val url: String,
     val contentType: String? = null,
     val headers: Map<String, String> = emptyMap()
@@ -171,7 +173,7 @@ fun resolveBiliPaiJsMediaStreams(item: BiliPaiJsMediaItem): List<BiliPaiJsMediaS
             add(
                 BiliPaiJsMediaStream(
                     id = "primary",
-                    title = "默认线路",
+                    title = localizedString(R.string.w17_js_default_route, "默认线路"),
                     url = url
                 )
             )
@@ -191,56 +193,56 @@ fun resolveBiliPaiJsMediaStreams(item: BiliPaiJsMediaItem): List<BiliPaiJsMediaS
 
 fun validateBiliPaiJsPluginManifest(manifest: BiliPaiJsPluginManifest): String? {
     if (!pluginIdRegex.matches(manifest.id)) {
-        return "JS 插件 ID 格式无效，仅支持字母数字/._-"
+        return localizedString(R.string.w17_js_bad_id, "JS 插件 ID 格式无效，仅支持字母数字/._-")
     }
     if (manifest.title.isBlank()) {
-        return "JS 插件标题不能为空"
+        return localizedString(R.string.w17_js_empty_title, "JS 插件标题不能为空")
     }
     if (manifest.modules.isEmpty()) {
-        return "JS 插件至少需要声明一个模块"
+        return localizedString(R.string.w17_js_no_modules, "JS 插件至少需要声明一个模块")
     }
     manifest.modules.forEach { module ->
         if (!functionNameRegex.matches(module.functionName)) {
-            return "JS 插件模块函数名格式无效: ${module.functionName}"
+            return localizedString(R.string.w17_js_bad_fn_fmt, "JS 插件模块函数名格式无效: ${module.functionName}", module.functionName)
         }
         if (module.title.isBlank()) {
-            return "JS 插件模块标题不能为空"
+            return localizedString(R.string.w17_js_mod_empty_title, "JS 插件模块标题不能为空")
         }
         if (module.cacheDuration < 0L) {
-            return "JS 插件模块 cacheDuration 不能为负数: ${module.title}"
+            return localizedString(R.string.w17_js_neg_mod_cache_fmt, "JS 插件模块 cacheDuration 不能为负数: ${module.title}", module.title)
         }
         module.params.forEach { param ->
             if (param.type !in BiliPaiJsParamTypes.ALL) {
-                return "JS 插件参数类型无效: ${param.type}（${param.name}）"
+                return localizedString(R.string.w17_js_bad_param_fmt, "JS 插件参数类型无效: ${param.type}（${param.name}）", param.type, param.name)
             }
         }
         if (module.layout !in BiliPaiJsLayouts.ALL) {
-            return "JS 插件模块布局无效: ${module.layout}（${module.title}），仅支持 list 或 grid"
+            return localizedString(R.string.w17_js_bad_layout_fmt, "JS 插件模块布局无效: ${module.layout}（${module.title}），仅支持 list 或 grid", module.layout, module.title)
         }
     }
     val knownPermissions = PluginCapability.entries.toSet()
     val unknownPermission = manifest.permissions.firstOrNull { it !in knownPermissions }
     if (unknownPermission != null) {
-        return "JS 插件声明了未知权限: $unknownPermission"
+        return localizedString(R.string.w17_js_bad_perm_fmt, "JS 插件声明了未知权限: $unknownPermission", unknownPermission)
     }
     if (manifest.detailFunctionName.isNotBlank() &&
         !functionNameRegex.matches(manifest.detailFunctionName)
     ) {
-        return "JS 插件详情函数名格式无效: ${manifest.detailFunctionName}"
+        return localizedString(R.string.w17_js_bad_detail_fn_fmt, "JS 插件详情函数名格式无效: ${manifest.detailFunctionName}", manifest.detailFunctionName.orEmpty())
     }
     if (manifest.detailCacheDuration < 0L) {
-        return "JS 插件 detailCacheDuration 不能为负数"
+        return localizedString(R.string.w17_js_neg_detail_cache, "JS 插件 detailCacheDuration 不能为负数")
     }
     if (manifest.danmakuFunctionName.isNotBlank() &&
         !functionNameRegex.matches(manifest.danmakuFunctionName)
     ) {
-        return "JS 插件弹幕函数名格式无效: ${manifest.danmakuFunctionName}"
+        return localizedString(R.string.w17_js_bad_dm_fn_fmt, "JS 插件弹幕函数名格式无效: ${manifest.danmakuFunctionName}", manifest.danmakuFunctionName.orEmpty())
     }
     if (manifest.danmakuCacheDuration < 0L) {
-        return "JS 插件 danmakuCacheDuration 不能为负数"
+        return localizedString(R.string.w17_js_neg_dm_cache, "JS 插件 danmakuCacheDuration 不能为负数")
     }
     if (manifest.requiredApi !in 1..BiliPaiJsApiLevel.CURRENT) {
-        return "JS 插件要求宿主 API 版本 ${manifest.requiredApi}，当前宿主最高支持 ${BiliPaiJsApiLevel.CURRENT}，请升级 BiliPai"
+        return localizedString(R.string.w17_js_api_upgrade_fmt, "JS 插件要求宿主 API 版本 ${manifest.requiredApi}，当前宿主最高支持 ${BiliPaiJsApiLevel.CURRENT}，请升级 BiliPai", manifest.requiredApi, BiliPaiJsApiLevel.CURRENT)
     }
     return null
 }

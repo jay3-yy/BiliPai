@@ -2,6 +2,8 @@ package com.android.purebilibili.core.theme
 
 import java.io.File
 import java.io.RandomAccessFile
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class AppFontWeightAxis(val min: Float, val default: Float, val max: Float)
 
@@ -28,7 +30,7 @@ internal fun readAppFontWeightAxis(file: File): AppFontWeightAxis? =
             val axisSize = input.readUnsignedShort()
             if (axisCount == 0) return@use null
             require(axisSize >= 20 && axesOffset + axisCount.toLong() * axisSize <= tableLength) {
-                "字体变化轴数据不完整"
+                localizedString(R.string.w17_font_axis_incomplete, "字体变化轴数据不完整")
             }
             for (axis in 0 until axisCount) {
                 input.seek(tableOffset + axesOffset + axis.toLong() * axisSize)
@@ -37,7 +39,7 @@ internal fun readAppFontWeightAxis(file: File): AppFontWeightAxis? =
                 val default = input.readInt() / 65536f
                 val max = input.readInt() / 65536f
                 require(min in 1f..1000f && default in min..max && max <= 1000f) {
-                    "字体字重范围无效"
+                    localizedString(R.string.w17_font_wght_invalid, "字体字重范围无效")
                 }
                 return@use AppFontWeightAxis(min, default, max)
             }

@@ -645,21 +645,23 @@ internal fun HomeScreen(
     //  [新增] JSON 插件过滤提示
     val snackbarHostState = remember { SnackbarHostState() }
     val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
-    LaunchedEffect(viewModel, bulletinController) {
+    LaunchedEffect(viewModel, bulletinController, context) {
         viewModel.watchLaterAddedEvents.collect {
+            val addedMessage = context.getString(com.android.purebilibili.R.string.watch_later_added_toast)
+            val viewAction = context.getString(com.android.purebilibili.R.string.watch_later_view_action)
             if (bulletinController != null) {
                 bulletinController.show(
-                    message = "已添加到稍后再看",
+                    message = addedMessage,
                     tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
                     leadingIcon = Icons.Outlined.PlaylistPlay,
-                    actionLabel = "去查看",
+                    actionLabel = viewAction,
                     onAction = onWatchLaterClick,
                 )
             } else {
                 snackbarHostState.currentSnackbarData?.dismiss()
                 val result = snackbarHostState.showSnackbar(
-                    message = "已添加到稍后再看",
-                    actionLabel = "去查看",
+                    message = addedMessage,
+                    actionLabel = viewAction,
                     duration = SnackbarDuration.Short,
                 )
                 if (result == SnackbarResult.ActionPerformed) {

@@ -1,4 +1,6 @@
 package com.android.purebilibili.feature.privacy
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class PrivacyNavigationTarget(
     val routeBase: String,
@@ -10,8 +12,8 @@ enum class PrivacyAuthenticationReason(
     val subtitle: String
 ) {
     OPEN_PRIVACY_CONTENT(
-        title = "解锁隐私内容",
-        subtitle = "使用指纹、人脸或锁屏密码继续"
+        title = localizedString(R.string.w15_priv_title, "解锁隐私内容"),
+        subtitle = localizedString(R.string.w15_priv_sub, "使用指纹、人脸或锁屏密码继续")
     )
 }
 

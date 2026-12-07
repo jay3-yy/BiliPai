@@ -27,6 +27,8 @@ import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val APP_BACKUP_SCHEMA_VERSION = 2
 internal const val APP_BACKUP_MANIFEST_ENTRY = "manifest.json"
@@ -62,24 +64,35 @@ private val backupManifestJson = Json {
 
 enum class AppBackupScope(
     val id: String,
-    val label: String,
-    val description: String,
+    private val defaultLabel: String,
+    private val defaultDescription: String,
+    val labelRes: Int,
+    val descriptionRes: Int,
 ) {
     SETTINGS(
         id = "settings",
-        label = "应用设置与预设",
-        description = "外观、播放、手势、弹幕、导航与已保存配置预设",
+        defaultLabel = "应用设置与预设",
+        defaultDescription = "外观、播放、手势、弹幕、导航与已保存配置预设",
+        labelRes = R.string.w16a_bak_scope_settings,
+        descriptionRes = R.string.w16a_bak_scope_settings_desc,
     ),
     PLUGINS(
         id = "plugins",
-        label = "插件与扩展",
-        description = "插件开关、JSON、BPX 和原生 JS 插件与布局预设",
+        defaultLabel = "插件与扩展",
+        defaultDescription = "插件开关、JSON、BPX 和原生 JS 插件与布局预设",
+        labelRes = R.string.settings_group_plugins_extensions,
+        descriptionRes = R.string.w16a_bak_scope_plugins_desc,
     ),
     PERSONAL(
         id = "personal",
-        label = "纪念与本地偏好",
-        description = "完结纪念短评、今日推荐偏好与本地播单状态",
+        defaultLabel = "纪念与本地偏好",
+        defaultDescription = "完结纪念短评、今日推荐偏好与本地播单状态",
+        labelRes = R.string.w16a_bak_scope_personal,
+        descriptionRes = R.string.w16a_bak_scope_personal_desc,
     );
+
+    val label: String get() = localizedString(labelRes, defaultLabel)
+    val description: String get() = localizedString(descriptionRes, defaultDescription)
 
     companion object {
         fun fromId(id: String): AppBackupScope? = entries.firstOrNull { it.id == id }
@@ -156,7 +169,7 @@ internal fun formatBackupTimestamp(
     epochMs: Long,
     zoneId: ZoneId = ZoneId.systemDefault(),
 ): String {
-    if (epochMs <= 0L) return "未知时间"
+    if (epochMs <= 0L) return localizedString(R.string.w16a_unknown_time, "未知时间")
     return BACKUP_TIME_FORMATTER.format(Instant.ofEpochMilli(epochMs).atZone(zoneId))
 }
 
@@ -289,7 +302,7 @@ internal class AppBackupArchiveEngine(
                             val scope = classifyBackupEntryScope(name)
                             val target = if (scope != null && scope in activeScopes) resolveTargetFile(name) else null
                             if (scope != null && target != null) {
-                                check(name !in staged) { "备份中存在重复文件：$name" }
+                                check(name !in staged) { localizedString(R.string.w16a_bak_dup_file_fmt, "备份中存在重复文件：$name", name) }
                                 val bytes = readBoundedBytes(zip)
                                 requiredPluginFile(name, bytes)?.let(requiredPluginFiles::add)
                                 val pending = File(stagingDir, "${staged.size}.new")
@@ -311,8 +324,8 @@ internal class AppBackupArchiveEngine(
             val expectedEntries = manifest?.entries.orEmpty().filter {
                 classifyBackupEntryScope(it)?.let(activeScopes::contains) == true
             }
-            check(staged.keys.containsAll(expectedEntries)) { "备份缺少清单中选定的文件" }
-            check(staged.keys.containsAll(requiredPluginFiles)) { "备份中的插件缺少安装文件" }
+            check(staged.keys.containsAll(expectedEntries)) { localizedString(R.string.w16a_bak_missing_manifest, "备份缺少清单中选定的文件") }
+            check(staged.keys.containsAll(requiredPluginFiles)) { localizedString(R.string.w16a_bak_missing_plg_file, "备份中的插件缺少安装文件") }
             val settingsFile = if (restoreSettings != null) staged[ENTRY_DATASTORE_SETTINGS] else null
             val settings = settingsFile?.pending?.inputStream()?.use { PreferencesFileSerializer.readFrom(it) }
             // 整包校验完以后再保存旧文件并提交，以便任一替换失败时回滚。
@@ -360,14 +373,14 @@ internal class AppBackupArchiveEngine(
             val id = name.removePrefix(DIR_BPX_EXTENSIONS).removeSuffix(".meta.json")
             check(record.manifest.id.replace(Regex("[^A-Za-z0-9_.-]"), "_") == id &&
                 record.format in setOf("json", "js") && record.sourceFileName == "$id.bpx.${record.format}"
-            ) { "BPX 插件安装记录无效：$id" }
+            ) { localizedString(R.string.w16a_bak_invalid_bpx_fmt, "BPX 插件安装记录无效：$id", id) }
             DIR_BPX_EXTENSIONS + record.sourceFileName
         }
         name.startsWith(DIR_JS_PLUGIN_RECORDS) -> {
             val record = backupManifestJson.decodeFromString(InstalledBiliPaiJsPlugin.serializer(), bytes.toString(Charsets.UTF_8))
             val id = name.removePrefix(DIR_JS_PLUGIN_RECORDS).substringBeforeLast('.')
             check(record.manifest.id == id && validateBiliPaiJsPluginManifest(record.manifest) == null) {
-                "JS 插件安装记录无效：$id"
+                localizedString(R.string.w16a_bak_invalid_js_fmt, "JS 插件安装记录无效：$id", id)
             }
             "$DIR_JS_PLUGIN_PACKAGES$id/plugin.js"
         }
@@ -470,7 +483,7 @@ internal class AppBackupArchiveEngine(
             if (read <= 0) break
             total += read
             if (total > MAX_RESTORE_ENTRY_BYTES) {
-                throw IllegalStateException("备份内单文件体积超出安全限制")
+                throw IllegalStateException(localizedString(R.string.w16a_bak_file_too_large, "备份内单文件体积超出安全限制"))
             }
             out.write(buffer, 0, read)
         }

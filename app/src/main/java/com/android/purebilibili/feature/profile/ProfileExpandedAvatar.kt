@@ -36,6 +36,8 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.appScrollBoundaryHaptics
 import kotlin.math.min
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun ProfileExpandedAvatar(
@@ -114,7 +116,7 @@ internal fun ProfileExpandedAvatar(
             ) {
                 AsyncImage(
                     model = request,
-                    contentDescription = "${user.name}的头像大图，点按收起",
+                    contentDescription = stringResource(R.string.w14_prof_avatar_collapse_cd_fmt, user.name),
                     contentScale = ContentScale.Crop,
                     onLoading = { state.reportPhotoLoad(user.face, ProfileAvatarPhotoLoadStatus.Loading) },
                     onSuccess = { state.reportPhotoLoad(user.face, ProfileAvatarPhotoLoadStatus.Ready) },

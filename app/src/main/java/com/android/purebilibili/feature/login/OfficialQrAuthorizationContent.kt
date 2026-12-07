@@ -31,6 +31,8 @@ import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppOutlinedButton
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun OfficialQrAuthorizationContent(
@@ -79,40 +81,40 @@ internal fun OfficialQrAuthorizationPanel(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     AppText(
-                        "扫描网页或 TV 登录二维码",
+                        stringResource(R.string.w14_qr_auth_title_hint),
                         style = MaterialTheme.typography.bodyLarge,
                         color = AppContentColors.primaryText(),
                     )
                     AppText(
-                        "使用当前账号，授权其他设备登录",
+                        stringResource(R.string.w14_qr_auth_sub_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                     )
                 }
                 scanner()
                 AppText(
-                    "将二维码对准取景框，保持完整、清晰",
+                    stringResource(R.string.w14_qr_auth_align_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                     textAlign = TextAlign.Center,
                 )
             }
-            QrAuthorizationState.LoginRequired -> AppText("请先在 BiliPai 登录账号，再使用扫码授权。")
+            QrAuthorizationState.LoginRequired -> AppText(stringResource(R.string.w14_qr_auth_login_required))
             QrAuthorizationState.Checking, QrAuthorizationState.Authorizing -> {
                 AdaptiveLoadingIndicator()
-                AppText(if (state == QrAuthorizationState.Checking) "正在校验登录请求…" else "正在授权…")
+                AppText(stringResource(if (state == QrAuthorizationState.Checking) R.string.w14_qr_auth_checking else R.string.w14_qr_auth_authorizing))
             }
             is QrAuthorizationState.Ready -> {
-                AppText("确认${state.type.label}端登录", style = MaterialTheme.typography.titleMedium)
-                AppText("使用账号：${state.accountName.ifBlank { "UID ${state.mid}" }}（UID ${state.mid}）",
+                AppText(stringResource(R.string.w14_qr_auth_confirm_device_fmt, state.type.localizedLabel()), style = MaterialTheme.typography.titleMedium)
+                AppText(stringResource(R.string.w14_qr_auth_account_fmt, state.accountName.ifBlank { "UID ${state.mid}" }, state.mid),
                     textAlign = TextAlign.Center)
-                state.location?.let { AppText("登录地点：$it", textAlign = TextAlign.Center) }
+                state.location?.let { AppText(stringResource(R.string.w14_qr_auth_location_fmt, it), textAlign = TextAlign.Center) }
                 if (state.locationDiffers) {
-                    AppText("该登录请求来自不同地点，请核对是否为你正在使用的设备。",
+                    AppText(stringResource(R.string.w14_qr_auth_diff_loc_warn),
                         color = AppContentColors.error(), textAlign = TextAlign.Center)
                 }
                 AppButton(onClick = onConfirm, modifier = Modifier.fillMaxWidth().testTag("qr_authorization_confirm")) {
-                    AppText("确认登录对方设备")
+                    AppText(stringResource(R.string.w14_qr_auth_confirm_btn))
                 }
                 var showAgreement by remember { mutableStateOf(false) }
                 com.android.purebilibili.core.ui.components.AppTextButton(
@@ -120,7 +122,7 @@ internal fun OfficialQrAuthorizationPanel(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     AppText(
-                        "确认即代表你已阅读并同意用户协议与隐私政策，点击查看全文。",
+                        stringResource(R.string.w14_qr_auth_terms_notice),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                         textAlign = TextAlign.Center,
@@ -131,16 +133,16 @@ internal fun OfficialQrAuthorizationPanel(
                         onDismiss = { showAgreement = false }
                     )
                 }
-                AppOutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { AppText("取消并重新扫描") }
+                AppOutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { AppText(stringResource(R.string.w14_qr_auth_cancel_rescan)) }
             }
             is QrAuthorizationState.Authorized -> {
-                AppText("已授权${state.type.label}端登录", style = MaterialTheme.typography.titleMedium)
-                AppText("请查看对方设备的登录结果。", textAlign = TextAlign.Center)
-                AppButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { AppText("继续扫描") }
+                AppText(stringResource(R.string.w14_qr_auth_authorized_fmt, state.type.localizedLabel()), style = MaterialTheme.typography.titleMedium)
+                AppText(stringResource(R.string.w14_qr_auth_check_other_dev), textAlign = TextAlign.Center)
+                AppButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { AppText(stringResource(R.string.w14_qr_auth_continue_scan)) }
             }
             is QrAuthorizationState.Failed -> {
                 AppText(state.message, color = AppContentColors.error(), textAlign = TextAlign.Center)
-                AppOutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { AppText("重新扫描") }
+                AppOutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { AppText(stringResource(R.string.w14_qr_auth_rescan)) }
             }
         }
     }
@@ -150,10 +152,10 @@ internal fun OfficialQrAuthorizationPanel(
 internal fun OfficialQrAuthorizationDialog(onDismiss: () -> Unit) {
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("扫码授权登录", style = MaterialTheme.typography.titleLarge) },
+        title = { AppText(stringResource(R.string.w14_qr_auth_sheet_title), style = MaterialTheme.typography.titleLarge) },
         text = {
             OfficialQrAuthorizationContent(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()))
         },
-        confirmButton = { AppTextButton(onClick = onDismiss) { AppText("关闭") } },
+        confirmButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w14_close)) } },
     )
 }

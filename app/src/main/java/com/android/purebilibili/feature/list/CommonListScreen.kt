@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.list
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.navigation.tabIndicatorPosition
 import com.android.purebilibili.feature.home.effectiveGridColumnCountForWindow
 import com.android.purebilibili.feature.home.effectiveGridColumnCountCompact
@@ -493,7 +495,7 @@ fun CommonListScreen(
             commonListBatchDownloadGroupTitle = groupTitleOverride
             commonListBatchDownloadRequest = videos
         } else {
-            android.widget.Toast.makeText(context, "当前列表暂无可缓存的视频", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, context.getString(R.string.pm_lst_no_cacheable_videos), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
     LaunchedEffect(state.items, isFavoriteDetailBatchMode, canCopyFavoriteDetailResources, canManageFavoriteDetailResources) {
@@ -1590,7 +1592,7 @@ fun CommonListScreen(
                                     modifier = Modifier.fillMaxSize().padding(top = headerHeightDp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    AppText("正在加载历史记录…", color = AppContentColors.secondaryText())
+                                    AppText(stringResource(R.string.pm_lst_loading_history), color = AppContentColors.secondaryText())
                                 }
                                 return@HorizontalPager
                             }
@@ -1883,7 +1885,7 @@ fun CommonListScreen(
                     val allSelected = selectable.isNotEmpty() && selectedLikedKeys.containsAll(selectable)
                     AppTextButton(enabled = !isManagingLikes, onClick = {
                         selectedLikedKeys = if (allSelected) emptySet() else selectable
-                    }) { AppText(if (allSelected) "取消全选" else "全选") }
+                    }) { AppText(stringResource(if (allSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all)) }
                     AppTextButton(enabled = selectedLikedKeys.isNotEmpty() && !isManagingLikes, onClick = {
                         if (likedBatchRemove) {
                             pendingLikedRemove = true
@@ -1893,7 +1895,7 @@ fun CommonListScreen(
                             likedVideosViewModel.loadLikedFavoriteFolders()
                         }
                     }) {
-                        if (likedBatchRemove) AppText("取消点赞", color = AppContentColors.error()) else AppText("收藏")
+                        if (likedBatchRemove) AppText(stringResource(R.string.pm_aud_unlike), color = AppContentColors.error()) else AppText(stringResource(R.string.pm_lst_collect))
                     }
                 }
                 if (isFavoriteFolderSelectionMode) {
@@ -1908,9 +1910,9 @@ fun CommonListScreen(
                         onShare = {
                             com.android.purebilibili.core.util.ShareUtils.shareText(
                                 context = context,
-                                subject = "分享收藏夹",
+                                subject = context.getString(R.string.pm_lst_share_folder),
                                 text = favoriteFolderShareText(selectedFavoriteFolders),
-                                chooserTitle = "分享收藏夹",
+                                chooserTitle = context.getString(R.string.pm_lst_share_folder),
                             )
                             exitFavoriteFolderSelection()
                         },
@@ -1929,27 +1931,27 @@ fun CommonListScreen(
                             selectedFavoriteResourceIds = if (allSelected) emptySet() else selectableIds
                         }
                     ) {
-                        AppText(if (allSelected) "取消全选" else "全选")
+                        AppText(stringResource(if (allSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all))
                     }
                     // PiliPlus 批量操作以文字按钮平铺，删除类动作红色
                     AppTextButton(
                         enabled = selectedFavoriteResourceIds.isNotEmpty() && !isFavoriteManaging,
                         onClick = { pendingFavoriteTransferCopy = true },
                     ) {
-                        AppText("复制")
+                        AppText(stringResource(R.string.pm_lst_copy_btn))
                     }
                     AppTextButton(
                         enabled = selectedFavoriteResourceIds.isNotEmpty() && !isFavoriteManaging,
                         onClick = { pendingFavoriteTransferCopy = false },
                     ) {
-                        AppText("移动")
+                        AppText(stringResource(R.string.pm_lst_move_btn))
                     }
                     AppTextButton(
                         enabled = selectedFavoriteResourceIds.isNotEmpty() && !isFavoriteManaging,
                         onClick = { showFavoriteBatchDeleteConfirm = true },
                     ) {
                         AppText(
-                            "删除",
+                            stringResource(R.string.common_delete),
                             color = AppContentColors.error(),
                         )
                     }
@@ -1969,7 +1971,7 @@ fun CommonListScreen(
                             }
                         }
                     ) {
-                        AppText(if (allSelected) "取消全选" else "全选")
+                        AppText(stringResource(if (allSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all))
                     }
                     // PiliPlus：批量删除直接以红色文字按钮呈现
                     AppTextButton(
@@ -1977,7 +1979,7 @@ fun CommonListScreen(
                         onClick = { showHistoryBatchDeleteConfirm = true }
                     ) {
                         AppText(
-                            "移除",
+                            stringResource(R.string.pm_lst_remove_btn),
                             color = AppContentColors.error(),
                         )
                     }
@@ -1996,7 +1998,7 @@ fun CommonListScreen(
                                 if (detailAllSelected) emptySet() else detailKeys
                         }
                     ) {
-                        AppText(if (detailAllSelected) "取消全选" else "全选")
+                        AppText(stringResource(if (detailAllSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all))
                     }
                     AppTextButton(
                         enabled = selectedFavoriteDetailKeys.isNotEmpty() && !isFavoriteDetailManaging,
@@ -2006,7 +2008,7 @@ fun CommonListScreen(
                             detailVm.loadTransferFolders()
                         },
                     ) {
-                        AppText("复制")
+                        AppText(stringResource(R.string.pm_lst_copy_btn))
                     }
                     if (canManageFavoriteDetailResources) {
                         AppTextButton(
@@ -2017,14 +2019,14 @@ fun CommonListScreen(
                                 detailVm.loadTransferFolders()
                             },
                         ) {
-                            AppText("移动")
+                            AppText(stringResource(R.string.pm_lst_move_btn))
                         }
                         AppTextButton(
                             enabled = selectedFavoriteDetailKeys.isNotEmpty() && !isFavoriteDetailManaging,
                             onClick = { showFavoriteDetailRemoveConfirm = true },
                         ) {
                             AppText(
-                                "移除",
+                                stringResource(R.string.pm_lst_remove_btn),
                                 color = AppContentColors.error(),
                             )
                         }
@@ -2077,13 +2079,13 @@ fun CommonListScreen(
                     content = {
                     AppTopBar(
                         title = when {
-                            isFavoriteCategorySelectionMode -> "已选：${favoriteCategoryState?.selectedIds?.size ?: 0}"
-                            isFavoriteFolderSelectionMode -> "已选收藏夹: ${selectedFavoriteFolderIds.size}"
-                            isFavoriteBatchMode -> "已选: ${selectedFavoriteResourceIds.size}"
-                            isHistoryBatchMode -> "已选: ${selectedHistoryKeys.size}"
-                            isFavoriteDetailBatchMode -> "已选: ${selectedFavoriteDetailKeys.size}"
-                            isLikedBatchMode -> "已选: ${selectedLikedKeys.size}"
-                            isSearchDestination && isSubscribedBrowse -> "搜索订阅"
+                            isFavoriteCategorySelectionMode -> stringResource(R.string.pm_lst_selected_colon, favoriteCategoryState?.selectedIds?.size ?: 0)
+                            isFavoriteFolderSelectionMode -> stringResource(R.string.pm_lst_selected_folders, selectedFavoriteFolderIds.size)
+                            isFavoriteBatchMode -> stringResource(R.string.pm_lst_selected_space, selectedFavoriteResourceIds.size)
+                            isHistoryBatchMode -> stringResource(R.string.pm_lst_selected_space, selectedHistoryKeys.size)
+                            isFavoriteDetailBatchMode -> stringResource(R.string.pm_lst_selected_space, selectedFavoriteDetailKeys.size)
+                            isLikedBatchMode -> stringResource(R.string.pm_lst_selected_space, selectedLikedKeys.size)
+                            isSearchDestination && isSubscribedBrowse -> stringResource(R.string.pm_lst_search_subscribed)
                             else -> state.title
                         },
                         modifier = Modifier.favoriteCollectionSharedBounds(
@@ -2113,7 +2115,7 @@ fun CommonListScreen(
                             ) {
                                 AppIcon(
                                     if (isBatchActionMode) Icons.Rounded.Close else rememberAppBackIcon(),
-                                    contentDescription = if (isBatchActionMode) "退出多选" else "Back",
+                                    contentDescription = stringResource(if (isBatchActionMode) R.string.pm_lst_exit_multi_select else R.string.common_back),
                                 )
                             }
                         },
@@ -2145,7 +2147,7 @@ fun CommonListScreen(
                                             modifier = searchControl.modifier,
                                             onClick = searchControl.onClick,
                                         ) {
-                                            AppIcon(Icons.Rounded.Search, contentDescription = "搜索")
+                                            AppIcon(Icons.Rounded.Search, contentDescription = stringResource(R.string.common_search))
                                         }
                                     }
                                 }
@@ -2157,7 +2159,7 @@ fun CommonListScreen(
                                     ) {
                                         AppIcon(
                                             imageVector = Icons.Outlined.CardGiftcard,
-                                            contentDescription = "下饭盲盒",
+                                            contentDescription = stringResource(R.string.pm_lst_blind_box),
                                         )
                                     }
 
@@ -2180,7 +2182,7 @@ fun CommonListScreen(
                                     ) {
                                         AppIcon(
                                             imageVector = rememberAppHeadphonesIcon(),
-                                            contentDescription = "全部听"
+                                            contentDescription = stringResource(R.string.pm_lst_listen_all)
                                         )
                                     }
 
@@ -2198,7 +2200,7 @@ fun CommonListScreen(
                                                             type = com.android.purebilibili.feature.space.SpaceCollectionDetailType.FAVORITE_RANDOM_ALL.raw,
                                                             id = 1L,
                                                             mid = currentAccountMid,
-                                                            title = "随机漫游",
+                                                            title = context.getString(R.string.pm_lst_random_walk),
                                                         )
                                                     )
                                                 }
@@ -2216,7 +2218,7 @@ fun CommonListScreen(
                                         ) {
                                             AppIcon(
                                                 imageVector = Icons.Filled.MoreVert,
-                                                contentDescription = "更多管理"
+                                                contentDescription = stringResource(R.string.sm_dl_more_manage)
                                             )
                                         }
                                     }
@@ -2237,7 +2239,7 @@ fun CommonListScreen(
                                     ) {
                                         AppIcon(
                                             imageVector = rememberAppRefreshIcon(),
-                                            contentDescription = "换一批随机漫游",
+                                            contentDescription = stringResource(R.string.pm_lst_another_random_pick),
                                         )
                                     }
                                 }
@@ -2262,7 +2264,7 @@ fun CommonListScreen(
                                     ) {
                                         AppIcon(
                                             imageVector = Icons.Outlined.Download,
-                                            contentDescription = "批量缓存",
+                                            contentDescription = stringResource(R.string.pm_lst_batch_cache),
                                         )
                                     }
                                 }
@@ -2287,11 +2289,11 @@ fun CommonListScreen(
                                             ))
                                             add(listOf(
                                                 AppWindowAction(
-                                                    label = "排序方式：${favoriteDetailSortOrder.label}",
+                                                    label = stringResource(R.string.pm_lst_sort_by, localizedFavDetailSortLabel(favoriteDetailSortOrder)),
                                                     enabled = !isFavoriteDetailBusy,
                                                     children = FavoriteDetailSortOrder.entries.map { order ->
                                                         AppWindowAction(
-                                                            label = order.label,
+                                                            label = localizedFavDetailSortLabel(order),
                                                             enabled = !isFavoriteDetailBusy,
                                                             selected = order == favoriteDetailSortOrder,
                                                             onClick = {
@@ -2310,7 +2312,7 @@ fun CommonListScreen(
                                             ))
                                             if (canManageFavoriteDetailResources) {
                                                 add(listOf(AppWindowAction(
-                                                    label = "拖动排序",
+                                                    label = stringResource(R.string.pm_lst_drag_reorder),
                                                     enabled = !isFavoriteDetailBusy && state.items.isNotEmpty(),
                                                     onClick = { showFavoriteResourceOrder = true },
                                                 )))
@@ -2318,7 +2320,7 @@ fun CommonListScreen(
                                             if (canEditFavoriteDetail) {
                                                 add(listOf(
                                                     AppWindowAction(
-                                                        label = "编辑信息",
+                                                        label = stringResource(R.string.pm_lst_edit_info),
                                                         enabled = !isFavoriteDetailBusy,
                                                         onClick = {
                                                             seasonSeriesDetailViewModel.loadFavoriteFolderForEditing {
@@ -2332,7 +2334,7 @@ fun CommonListScreen(
                                     ) {
                                         AppIcon(
                                             imageVector = Icons.Filled.MoreVert,
-                                            contentDescription = "收藏夹管理",
+                                            contentDescription = stringResource(R.string.pm_lst_folder_manage),
                                         )
                                     }
                                 }
@@ -2342,27 +2344,27 @@ fun CommonListScreen(
                                         groups = listOf(
                                             listOf(
                                                 AppWindowAction(
-                                                    label = "收藏",
+                                                    label = stringResource(R.string.pm_lst_collect),
                                                     enabled = state.items.isNotEmpty() && !isManagingLikes,
                                                     onClick = { selectedLikedKeys = emptySet(); likedBatchRemove = false; isLikedBatchMode = true },
                                                 ),
                                                 AppWindowAction(
-                                                    label = "取消点赞",
+                                                    label = stringResource(R.string.pm_aud_unlike),
                                                     enabled = state.items.isNotEmpty() && !isManagingLikes,
                                                     onClick = { selectedLikedKeys = emptySet(); likedBatchRemove = true; isLikedBatchMode = true },
                                                 ),
                                                 AppWindowAction(
-                                                    label = "批量缓存",
+                                                    label = stringResource(R.string.pm_lst_batch_cache),
                                                     enabled = !state.isLoading && !isManagingLikes && state.items.any { it.supportsBatchVideoDownload() },
                                                     onClick = {
                                                         launchCommonListBatchDownload(
                                                             items = state.items,
-                                                            dialogTitle = "赞过的视频",
+                                                            dialogTitle = context.getString(R.string.pm_lst_liked_videos),
                                                         )
                                                     },
                                                 ),
                                                 AppWindowAction(
-                                                    label = "刷新",
+                                                    label = stringResource(R.string.common_refresh),
                                                     enabled = !state.isLoading,
                                                     onClick = { likedVideosViewModel.loadData() },
                                                 ),
@@ -2371,7 +2373,7 @@ fun CommonListScreen(
                                     ) {
                                         AppIcon(
                                             imageVector = Icons.Filled.MoreVert,
-                                            contentDescription = "更多操作",
+                                            contentDescription = stringResource(R.string.pm_aud_more_actions),
                                         )
                                     }
                                 }
@@ -2384,14 +2386,14 @@ fun CommonListScreen(
                                         ) {
                                             AppIcon(
                                                 imageVector = Icons.Outlined.CardGiftcard,
-                                                contentDescription = "下饭盲盒",
+                                                contentDescription = stringResource(R.string.pm_lst_blind_box),
                                             )
                                         }
                                         if (onOpenPersonalRecap != null) {
                                             AppIconButton(onClick = onOpenPersonalRecap) {
                                                 AppIcon(
                                                     imageVector = Icons.Outlined.BarChart,
-                                                    contentDescription = "观看与阅读统计",
+                                                    contentDescription = stringResource(R.string.pm_lst_view_stats),
                                                 )
                                             }
                                         }
@@ -2405,22 +2407,22 @@ fun CommonListScreen(
                                                         onClick = { historyViewModel.toggleHistoryPause() },
                                                     ),
                                                     AppWindowAction(
-                                                        label = "批量缓存最近视频",
+                                                        label = stringResource(R.string.pm_lst_batch_cache_recent),
                                                         enabled = !isHistoryManagementBusy && visibleHistoryItems.any { it.supportsBatchVideoDownload() },
                                                         onClick = {
                                                             launchCommonListBatchDownload(
                                                                 items = visibleHistoryItems,
-                                                                dialogTitle = "历史记录",
+                                                                dialogTitle = context.getString(R.string.pm_lst_history_title),
                                                             )
                                                         },
                                                     ),
                                                     AppWindowAction(
-                                                        label = "删除已看记录",
+                                                        label = stringResource(R.string.pm_lst_delete_watched),
                                                         enabled = state.items.isNotEmpty() && !isHistoryManagementBusy,
                                                         onClick = { historyViewModel.deleteViewedHistory() },
                                                     ),
                                                     AppWindowAction(
-                                                        label = "清空观看记录",
+                                                        label = stringResource(R.string.pm_lst_clear_history),
                                                         enabled = state.items.isNotEmpty() && !isHistoryManagementBusy,
                                                         onClick = { showHistoryClearConfirm = true },
                                                     ),
@@ -2429,7 +2431,7 @@ fun CommonListScreen(
                                         ) {
                                             AppIcon(
                                                 imageVector = Icons.Filled.MoreVert,
-                                                contentDescription = "更多管理"
+                                                contentDescription = stringResource(R.string.sm_dl_more_manage)
                                             )
                                         }
                                     }
@@ -2457,11 +2459,11 @@ fun CommonListScreen(
                             )
                     ) {
                         val searchPlaceholder = when {
-                            isSubscribedBrowse -> "搜索追更"
-                            historyViewModel != null -> "搜索观看记录"
+                            isSubscribedBrowse -> stringResource(R.string.pm_lst_search_follows)
+                            historyViewModel != null -> stringResource(R.string.pm_lst_search_history)
                             favoriteViewModel != null && favoriteSection != FavoriteSection.VIDEO ->
-                                "搜索${favoriteSection.label}收藏"
-                            else -> "搜索视频"
+                                stringResource(R.string.pm_lst_search_fav_section, localizedFavoriteSectionLabel(favoriteSection))
+                            else -> stringResource(R.string.pm_lst_search_videos)
                         }
                         AppLiquidAwareSearchField(
                             query = searchQuery,
@@ -2481,10 +2483,8 @@ fun CommonListScreen(
                     }
 
                     if (favoriteViewModel != null && !(isSearchDestination && isSubscribedBrowse)) {
-                        val favoriteSectionOptions = remember {
-                            FavoriteSection.entries.map { section ->
-                                AppSegmentOption(value = section, label = section.label)
-                            }
+                        val favoriteSectionOptions = FavoriteSection.entries.map { section ->
+                            AppSegmentOption(value = section, label = localizedFavoriteSectionLabel(section))
                         }
                         val glassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
                         val useNativeMd3Tabs = !glassEnabled && LocalAppUiStyle.current == AppUiStyle.MATERIAL3
@@ -2568,7 +2568,7 @@ fun CommonListScreen(
                                 AppFilterChip(
                                     selected = favoriteSearchScope == scopeOption,
                                     onClick = { favoriteSearchScope = scopeOption },
-                                    label = { AppText(scopeOption.label) },
+                                    label = { AppText(stringResource(if (scopeOption == FavoriteSearchScope.CURRENT_FOLDER) R.string.w13_scope_current_folder else R.string.w13_scope_all_folders)) },
                                 )
                             }
                         }
@@ -2587,7 +2587,7 @@ fun CommonListScreen(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                             ) {
                                 AppText(
-                                    text = "历史记录功能已关闭 · 点击开启",
+                                    text = stringResource(R.string.pm_lst_history_paused_banner),
                                     modifier = Modifier.padding(AppSpacingTokens.Medium),
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -2595,10 +2595,8 @@ fun CommonListScreen(
                             }
                             Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
                         }
-                        val historyFilterOptions = remember {
-                            HistoryContentFilter.entries.map { filter ->
-                                AppSegmentOption(value = filter, label = filter.label)
-                            }
+                        val historyFilterOptions = HistoryContentFilter.entries.map { filter ->
+                            AppSegmentOption(value = filter, label = stringResource(filter.labelRes))
                         }
                         val onHistoryFilterSelected: (HistoryContentFilter) -> Unit = { filter ->
                             if (filter != historyContentFilter) {
@@ -2736,9 +2734,9 @@ fun CommonListScreen(
 
     if (showHistoryBatchDeleteConfirm && historyViewModel != null) {
         CommonListConfirmationDialog(
-            title = "批量删除历史",
-            message = "确认删除已选择的 ${selectedHistoryKeys.size} 条历史记录吗？",
-            confirmLabel = "删除",
+            title = stringResource(R.string.pm_lst_batch_del_history_title),
+            message = stringResource(R.string.pm_lst_batch_del_history_msg, selectedHistoryKeys.size),
+            confirmLabel = stringResource(R.string.common_delete),
             onDismiss = { showHistoryBatchDeleteConfirm = false },
             onConfirm = {
                 val targetKeys = selectedHistoryKeys
@@ -2773,12 +2771,12 @@ fun CommonListScreen(
     if (showLikedFolders && likedVideosViewModel != null) {
         AppAlertDialog(
             onDismissRequest = { showLikedFolders = false },
-            title = { AppText("收藏到收藏夹") },
+            title = { AppText(stringResource(R.string.pm_lst_collect_to_folder)) },
             text = {
                 if (isLoadingLikedFolders) {
-                    AppText("正在加载收藏夹…")
+                    AppText(stringResource(R.string.pm_lst_loading_folders))
                 } else if (likedFavoriteFolders.isEmpty()) {
-                    AppText("没有可用的收藏夹")
+                    AppText(stringResource(R.string.pm_lst_no_folders))
                 } else {
                     LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                         items(likedFavoriteFolders, key = { it.id }) { folder ->
@@ -2800,18 +2798,18 @@ fun CommonListScreen(
                         isLikedBatchMode = false
                         selectedLikedKeys = emptySet()
                     }
-                }) { AppText("确认") }
+                }) { AppText(stringResource(R.string.common_confirm)) }
             },
-            dismissButton = { AppTextButton(onClick = { showLikedFolders = false }) { AppText("取消") } },
+            dismissButton = { AppTextButton(onClick = { showLikedFolders = false }) { AppText(stringResource(R.string.common_cancel)) } },
         )
     }
 
     if (pendingLikedRemove && likedVideosViewModel != null) {
         CommonListConfirmationDialog(
-            title = "取消点赞",
-            message = "确认取消选中的 ${selectedLikedKeys.size} 个视频的点赞吗？",
-            confirmLabel = "取消点赞",
-            dismissLabel = "返回",
+            title = stringResource(R.string.pm_lst_unlike_title),
+            message = stringResource(R.string.pm_lst_unlike_msg, selectedLikedKeys.size),
+            confirmLabel = stringResource(R.string.pm_aud_unlike),
+            dismissLabel = stringResource(R.string.common_back),
             confirmEnabled = !isManagingLikes,
             onDismiss = { pendingLikedRemove = false },
             onConfirm = {
@@ -2827,9 +2825,9 @@ fun CommonListScreen(
 
     if (showFavoriteCleanInvalidConfirm && favoriteViewModel != null && isFavoriteFolderSelectionMode) {
         CommonListConfirmationDialog(
-            title = "清理失效内容",
-            message = "确认清理已选择的 ${selectedFavoriteFolderIds.size} 个收藏夹里的失效内容吗？本操作会修改远端收藏夹。",
-            confirmLabel = "清理",
+            title = stringResource(R.string.pm_lst_clean_invalid_title),
+            message = stringResource(R.string.pm_lst_clean_invalid_msg, selectedFavoriteFolderIds.size),
+            confirmLabel = stringResource(R.string.pm_lst_clean_confirm),
             confirmEnabled = favoriteFolderPermissions.canClean && !isFavoriteManaging,
             onDismiss = { showFavoriteCleanInvalidConfirm = false },
             onConfirm = {
@@ -2851,7 +2849,7 @@ fun CommonListScreen(
         if (gachaCandidates.isNotEmpty()) {
             MealtimeGachaSheet(
                 candidates = gachaCandidates,
-                sourceLabel = if (historyViewModel != null) "观看历史" else "当前收藏夹",
+                sourceLabel = stringResource(if (historyViewModel != null) R.string.pm_lst_watch_history_label else R.string.pm_lst_cur_folder_label),
                 onPlay = { picked ->
                     onVideoClick(picked.bvid, picked.cid, picked.coverUrl, picked.isVertical)
                 },
@@ -2863,20 +2861,20 @@ fun CommonListScreen(
     if (showCreateFavoriteFolder) {
         AppAlertDialog(
             onDismissRequest = { showCreateFavoriteFolder = false },
-            title = { AppText("新建收藏夹") },
+            title = { AppText(stringResource(R.string.pm_lst_new_folder_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium)) {
                     AppTextField(
                         value = favoriteFolderEditorTitle,
                         onValueChange = { favoriteFolderEditorTitle = it },
-                        label = "名称",
-                        placeholder = "收藏夹名称",
+                        label = stringResource(R.string.pm_lst_folder_name_label),
+                        placeholder = stringResource(R.string.pm_lst_folder_name_hint),
                     )
                     AppTextField(
                         value = favoriteFolderEditorIntro,
                         onValueChange = { favoriteFolderEditorIntro = it },
-                        label = "简介",
-                        placeholder = "可选",
+                        label = stringResource(R.string.pm_lst_folder_intro_label),
+                        placeholder = stringResource(R.string.pm_lst_optional_hint),
                         singleLine = false,
                         minLines = 2,
                         maxLines = 4,
@@ -2886,7 +2884,7 @@ fun CommonListScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        AppText("设为私密")
+                        AppText(stringResource(R.string.pm_lst_set_private))
                         AppSwitch(
                             checked = favoriteFolderEditorPrivate,
                             onCheckedChange = { favoriteFolderEditorPrivate = it },
@@ -2907,12 +2905,12 @@ fun CommonListScreen(
         showMealtimeGacha = false
                     },
                 ) {
-                    AppText("创建")
+                    AppText(stringResource(R.string.pm_lst_create_btn))
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { showCreateFavoriteFolder = false }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -2954,9 +2952,9 @@ fun CommonListScreen(
 
     if (showFavoriteFolderDeleteConfirm && favoriteViewModel != null && isFavoriteFolderSelectionMode) {
         CommonListConfirmationDialog(
-            title = "删除收藏夹",
-            message = "确认删除已选择的 ${selectedFavoriteFolderIds.size} 个收藏夹吗？收藏内容不会从站点删除。",
-            confirmLabel = "删除",
+            title = stringResource(R.string.pm_lst_del_folder_title),
+            message = stringResource(R.string.pm_lst_del_folder_msg, selectedFavoriteFolderIds.size),
+            confirmLabel = stringResource(R.string.common_delete),
             confirmEnabled = favoriteFolderPermissions.canDelete && !isFavoriteManaging,
             onDismiss = { showFavoriteFolderDeleteConfirm = false },
             onConfirm = {
@@ -2968,9 +2966,9 @@ fun CommonListScreen(
 
     if (showFavoriteDynamicShareConfirm && seasonSeriesDetailViewModel != null && seasonSeriesDetailViewModel.canShareFavoriteFolder) {
         CommonListConfirmationDialog(
-            title = "分享至动态",
-            message = "将“${state.title}”作为收藏夹卡片发布到动态？",
-            confirmLabel = "发布",
+            title = stringResource(R.string.pm_lst_share_to_dyn_title),
+            message = stringResource(R.string.pm_lst_share_to_dyn_msg, state.title),
+            confirmLabel = stringResource(R.string.pm_lst_publish_btn),
             confirmEnabled = !isFavoriteDetailBusy && seasonSeriesDetailViewModel.canShareFavoriteFolder,
             onDismiss = { showFavoriteDynamicShareConfirm = false },
             onConfirm = {
@@ -2982,9 +2980,9 @@ fun CommonListScreen(
 
     if (showFavoriteBatchDeleteConfirm && favoriteViewModel != null) {
         CommonListConfirmationDialog(
-            title = "批量删除收藏内容",
-            message = "确认移除已选择的 ${selectedFavoriteResourceIds.size} 个内容吗？",
-            confirmLabel = "删除",
+            title = stringResource(R.string.pm_lst_batch_del_fav_title),
+            message = stringResource(R.string.pm_lst_batch_del_fav_msg, selectedFavoriteResourceIds.size),
+            confirmLabel = stringResource(R.string.common_delete),
             confirmEnabled = selectedFavoriteResourceIds.isNotEmpty(),
             onDismiss = { showFavoriteBatchDeleteConfirm = false },
             onConfirm = {
@@ -2999,7 +2997,7 @@ fun CommonListScreen(
     pendingFavoriteTransferCopy?.let { copy ->
         AppAlertDialog(
             onDismissRequest = { pendingFavoriteTransferCopy = null },
-            title = { AppText(if (copy) "复制到收藏夹" else "移动到收藏夹") },
+            title = { AppText(stringResource(if (copy) R.string.pm_lst_copy_to_folder else R.string.pm_lst_move_to_folder)) },
             text = {
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 360.dp),
@@ -3034,7 +3032,7 @@ fun CommonListScreen(
             },
             dismissButton = {
                 AppTextButton(onClick = { pendingFavoriteTransferCopy = null }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -3042,9 +3040,9 @@ fun CommonListScreen(
 
     if (showHistoryClearConfirm && historyViewModel != null) {
         CommonListConfirmationDialog(
-            title = "清空历史",
+            title = stringResource(R.string.pm_lst_clear_history_title),
             message = resolveHistoryClearConfirmText(state.items.size),
-            confirmLabel = "清空",
+            confirmLabel = stringResource(R.string.pm_aud_clear_queue),
             onDismiss = { showHistoryClearConfirm = false },
             onConfirm = {
                 historyViewModel.clearAllHistory()
@@ -3057,9 +3055,9 @@ fun CommonListScreen(
 
     if (pendingHistorySingleDeleteKey != null && historyViewModel != null) {
         CommonListConfirmationDialog(
-            title = "删除历史记录",
-            message = "确认删除这条历史记录吗？",
-            confirmLabel = "删除",
+            title = stringResource(R.string.pm_lst_del_single_history_title),
+            message = stringResource(R.string.pm_lst_del_single_history_msg),
+            confirmLabel = stringResource(R.string.common_delete),
             onDismiss = { pendingHistorySingleDeleteKey = null },
             onConfirm = {
                 pendingHistorySingleDeleteKey?.let { historyViewModel.startVideoDissolve(it) }
@@ -3070,9 +3068,9 @@ fun CommonListScreen(
 
     if (showFavoriteDetailRemoveConfirm && canManageFavoriteDetailResources && seasonSeriesDetailViewModel != null) {
         CommonListConfirmationDialog(
-            title = "取消收藏",
-            message = "确认取消收藏所选的 ${selectedFavoriteDetailKeys.size} 个内容吗？",
-            confirmLabel = "移除",
+            title = stringResource(R.string.pm_lst_unfav_title),
+            message = stringResource(R.string.pm_lst_unfav_multi_msg, selectedFavoriteDetailKeys.size),
+            confirmLabel = stringResource(R.string.pm_lst_remove_btn),
             onDismiss = { showFavoriteDetailRemoveConfirm = false },
             onConfirm = {
                 seasonSeriesDetailViewModel.removeFavoriteResources(
@@ -3087,9 +3085,9 @@ fun CommonListScreen(
 
     pendingFavoriteDetailRemoveKeys?.takeIf { canManageFavoriteDetailResources }?.let { removeKeys ->
         CommonListConfirmationDialog(
-            title = "取消收藏",
-            message = "要取消收藏吗?",
-            confirmLabel = "确认取消",
+            title = stringResource(R.string.pm_lst_unfav_title),
+            message = stringResource(R.string.pm_lst_unfav_single_msg),
+            confirmLabel = stringResource(R.string.pm_lst_unfav_confirm),
             onDismiss = { pendingFavoriteDetailRemoveKeys = null },
             onConfirm = {
                 seasonSeriesDetailViewModel?.removeFavoriteResources(
@@ -3105,11 +3103,11 @@ fun CommonListScreen(
         if (detailTransferVm != null && canCopyFavoriteDetailResources && (copy || canManageFavoriteDetailResources)) {
             AppAlertDialog(
                 onDismissRequest = { pendingFavoriteDetailTransferCopy = null },
-                title = { AppText(if (copy) "复制到收藏夹" else "移动到收藏夹") },
+                title = { AppText(stringResource(if (copy) R.string.pm_lst_copy_to_folder else R.string.pm_lst_move_to_folder)) },
                 text = {
                     val transferFolders by detailTransferVm.transferFolders.collectAsStateWithLifecycle()
                     if (transferFolders.isEmpty()) {
-                        AppText("正在加载收藏夹…")
+                        AppText(stringResource(R.string.pm_lst_loading_folders))
                     } else {
                         LazyColumn(
                             modifier = Modifier.heightIn(max = 360.dp),
@@ -3159,12 +3157,12 @@ fun CommonListScreen(
                             pendingFavoriteDetailTransferCopy = null
                         },
                     ) {
-                        AppText("确认")
+                        AppText(stringResource(R.string.common_confirm))
                     }
                 },
                 dismissButton = {
                     AppTextButton(onClick = { pendingFavoriteDetailTransferCopy = null }) {
-                        AppText("取消")
+                        AppText(stringResource(R.string.common_cancel))
                     }
                 },
             )
@@ -3204,7 +3202,7 @@ private fun CommonListConfirmationDialog(
     confirmLabel: String,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
-    dismissLabel: String = "取消",
+    dismissLabel: String? = null,
     confirmEnabled: Boolean = true,
 ) {
     AppAlertDialog(
@@ -3218,7 +3216,7 @@ private fun CommonListConfirmationDialog(
         },
         dismissButton = {
             AppTextButton(onClick = onDismiss) {
-                AppText(dismissLabel)
+                AppText(dismissLabel ?: stringResource(R.string.common_cancel))
             }
         },
     )
@@ -3337,14 +3335,14 @@ internal fun CommonListContent(
             if (onRetry != null) {
                 Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
                 AppButton(onClick = onRetry) {
-                    AppText("重试")
+                    AppText(stringResource(R.string.common_retry))
                 }
             }
         }
     } else if (items.isEmpty() && loadMoreError != null && onRetryLoadMore != null && !showInitialSkeleton) {
         Box(modifier = emptyViewportModifier, contentAlignment = Alignment.Center) {
             ListLoadError(
-                message = "加载更多失败：$loadMoreError",
+                message = stringResource(R.string.pm_lst_load_more_err, loadMoreError),
                 onRetry = onRetryLoadMore,
                 modifier = Modifier.fillMaxWidth().padding(AppSpacingTokens.Medium),
             )
@@ -3359,11 +3357,11 @@ internal fun CommonListContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 headerContent()
-                com.android.purebilibili.core.ui.EmptyState(message = "暂无数据")
+                com.android.purebilibili.core.ui.EmptyState(message = stringResource(R.string.pm_lst_no_data))
             }
         } else {
             Box(modifier = emptyViewportModifier, contentAlignment = Alignment.Center) {
-                com.android.purebilibili.core.ui.EmptyState(message = "暂无数据")
+                com.android.purebilibili.core.ui.EmptyState(message = stringResource(R.string.pm_lst_no_data))
             }
         }
     } else {
@@ -3424,7 +3422,7 @@ internal fun CommonListContent(
              Box(emptyViewportModifier, contentAlignment = Alignment.Center) {
                 when {
                     loadMoreError != null && onRetryLoadMore != null -> ListLoadError(
-                        message = "加载更多失败：$loadMoreError",
+                        message = stringResource(R.string.pm_lst_load_more_err, loadMoreError),
                         onRetry = onRetryLoadMore,
                         modifier = Modifier.fillMaxWidth().padding(AppSpacingTokens.Medium),
                     )
@@ -3434,7 +3432,7 @@ internal fun CommonListContent(
                         modifier = Modifier.fillMaxWidth().padding(AppSpacingTokens.Medium),
                     )
                     else -> com.android.purebilibili.core.ui.EmptyState(
-                        message = "没有找到相关视频",
+                        message = stringResource(R.string.pm_lst_no_matching_videos),
                     )
                 }
              }
@@ -3562,7 +3560,7 @@ internal fun CommonListContent(
                 if (isHistoryPersonalList && error != null && onRetry != null && !isLoading) {
                     item(key = "refresh_error", span = StaggeredGridItemSpan.FullLine) {
                         ListLoadError(
-                            message = "刷新失败，已保留现有内容：$error",
+                            message = stringResource(R.string.pm_lst_refresh_keep_old_err, error),
                             onRetry = onRetry,
                             modifier = Modifier.fillMaxWidth().padding(AppSpacingTokens.Medium),
                         )
@@ -3724,7 +3722,8 @@ internal fun CommonListContent(
                                             ?.let { mid -> { onUpClick?.invoke(mid) } },
                                         onAddToWatchLater = null,
                                         onDelete = { onUnfavorite?.invoke(video) },
-                                        deleteActionLabel = "移出收藏夹",
+                                        deleteActionLabel = stringResource(R.string.w13_remove_from_fav_folder),
+                                        deleteActionLabelRes = R.string.w9u_remove_from_favorite,
                                     )
                                 } else {
                                     val showUpBadgeOverride = historyCardPresentation?.showUpBadge
@@ -3787,7 +3786,7 @@ internal fun CommonListContent(
                                     )
                                     AppIcon(
                                         imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                        contentDescription = if (isSelected) "已选择" else "未选择",
+                                        contentDescription = stringResource(if (isSelected) R.string.pm_lst_selected_desc else R.string.pm_lst_unselected_desc),
                                         tint = if (isSelected) {
                                             AppContentColors.accent()
                                         } else {
@@ -3861,7 +3860,7 @@ internal fun CommonListContent(
                 if (loadMoreError != null && onRetryLoadMore != null) {
                     item(key = "load_more_error", span = StaggeredGridItemSpan.FullLine) {
                         ListLoadError(
-                            message = "加载更多失败：$loadMoreError",
+                            message = stringResource(R.string.pm_lst_load_more_err, loadMoreError),
                             onRetry = onRetryLoadMore,
                             modifier = Modifier.fillMaxWidth().padding(AppSpacingTokens.Medium),
                         )
@@ -3971,7 +3970,7 @@ private fun HistoryArticleCard(
                     color = AppContentColors.accent().copy(alpha = 0.12f)
                 ) {
                     AppText(
-                        text = "专栏",
+                        text = stringResource(R.string.pm_lst_article),
                         color = AppContentColors.accent(),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = AppSpacingTokens.Small + AppSpacingTokens.Micro, vertical = AppSpacingTokens.ExtraSmall)
@@ -3985,7 +3984,7 @@ private fun HistoryArticleCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 AppText(
-                    text = article.owner.name.ifBlank { "未知作者" },
+                    text = article.owner.name.ifBlank { stringResource(R.string.pm_lst_unknown_author) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = AppContentColors.secondaryText(),
                     maxLines = 1,
@@ -4053,12 +4052,12 @@ private fun FavoriteSubscribedFolderList(
                 ) {
                     com.android.purebilibili.core.ui.AdaptiveLoadingIndicator()
                     AppText(
-                        if (searchQuery.isNotBlank()) "正在搜索全部订阅…" else "正在加载订阅…",
+                        stringResource(if (searchQuery.isNotBlank()) R.string.pm_lst_searching_all_subs else R.string.pm_lst_loading_subs),
                         color = AppContentColors.secondaryText(),
                     )
                 }
                 else -> com.android.purebilibili.core.ui.EmptyState(
-                    message = if (searchQuery.isNotBlank()) "没有找到相关追更" else "暂无追更合集",
+                    message = stringResource(if (searchQuery.isNotBlank()) R.string.pm_lst_no_matching_subs else R.string.pm_lst_no_subs),
                 )
             }
         }
@@ -4090,7 +4089,7 @@ private fun FavoriteSubscribedFolderList(
         if (error != null) {
             item(key = "subscribed_load_error", contentType = "subscribed_load_error") {
                 ListLoadError(
-                    message = "加载订阅失败：$error",
+                    message = stringResource(R.string.pm_lst_load_subs_err, error),
                     onRetry = onRetry,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -4107,7 +4106,7 @@ private fun FavoriteSubscribedFolderList(
                     )
                     if (searchQuery.isNotBlank()) {
                         Spacer(Modifier.width(AppSpacingTokens.Small))
-                        AppText("正在搜索其余订阅…", color = AppContentColors.secondaryText())
+                        AppText(stringResource(R.string.pm_lst_searching_rest_subs), color = AppContentColors.secondaryText())
                     }
                 }
             }
@@ -4171,7 +4170,7 @@ private fun FavoriteSubscribedFolderRow(
                     )
                     Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
                     AppText(
-                        text = "${folder.media_count} 个内容",
+                        text = stringResource(R.string.pm_lst_items_count, folder.media_count),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText()
                     )
@@ -4180,7 +4179,7 @@ private fun FavoriteSubscribedFolderRow(
                 AppAssistChip(
                     onClick = onToggleSubscription,
                     enabled = !action.isLoading,
-                    label = { AppText(if (action.isSubscribed) "取消订阅" else "重新订阅") },
+                    label = { AppText(stringResource(if (action.isSubscribed) R.string.pm_lst_unsub else R.string.pm_lst_resub)) },
                 )
             }
             action.error?.let { message ->
@@ -4217,7 +4216,7 @@ private fun FavoriteSubscribedFolderPreview(
             PageAwareAsyncImage(
                 dimInDarkTheme = true,
                 model = FormatUtils.fixImageUrl(coverUrl),
-                contentDescription = "$title 最新视频封面",
+                contentDescription = stringResource(R.string.pm_lst_latest_cover_desc, title),
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
@@ -4272,10 +4271,11 @@ private fun FavoriteCollectionRow(
     item: com.android.purebilibili.data.model.response.VideoItem,
     onClick: () -> Unit
 ) {
-    val subtitleParts = remember(item.owner.name, item.collectionMediaCount, item.collectionSubtitle) {
+    val videoCountText = if (item.collectionMediaCount > 0) stringResource(R.string.pm_lst_video_count, item.collectionMediaCount) else null
+    val subtitleParts = remember(item.owner.name, videoCountText, item.collectionSubtitle) {
         buildList {
             item.owner.name.takeIf { it.isNotBlank() }?.let(::add)
-            item.collectionMediaCount.takeIf { it > 0 }?.let { add("${it} 个视频") }
+            videoCountText?.let(::add)
             item.collectionSubtitle.takeIf { it.isNotBlank() }?.let(::add)
         }
     }
@@ -4325,8 +4325,29 @@ private fun FavoriteCollectionRow(
             Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
             AppAssistChip(
                 onClick = onClick,
-                label = { AppText("合集") }
+                label = { AppText(stringResource(R.string.pm_lst_collection)) }
             )
         }
     }
+}
+
+
+@Composable
+private fun localizedFavDetailSortLabel(order: FavoriteDetailSortOrder): String = when (order) {
+    FavoriteDetailSortOrder.NEWEST_FIRST -> stringResource(R.string.pm_lst_fav_sort_newest)
+    FavoriteDetailSortOrder.OLDEST_FIRST -> stringResource(R.string.pm_lst_fav_sort_oldest)
+    FavoriteDetailSortOrder.MOST_PLAYED -> stringResource(R.string.pm_lst_fav_sort_most_played)
+    FavoriteDetailSortOrder.LATEST_PUBLISHED -> stringResource(R.string.pm_lst_fav_sort_latest_pub)
+    FavoriteDetailSortOrder.RANDOM -> stringResource(R.string.pm_lst_random_walk)
+}
+
+@Composable
+internal fun localizedFavoriteSectionLabel(section: FavoriteSection): String = when (section) {
+    FavoriteSection.VIDEO -> stringResource(R.string.pm_lst_sec_video)
+    FavoriteSection.BANGUMI -> stringResource(R.string.pm_lst_sec_bangumi)
+    FavoriteSection.CINEMA -> stringResource(R.string.pm_lst_sec_cinema)
+    FavoriteSection.ARTICLE -> stringResource(R.string.pm_lst_sec_article)
+    FavoriteSection.NOTE -> stringResource(R.string.pm_lst_sec_note)
+    FavoriteSection.TOPIC -> stringResource(R.string.pm_lst_sec_topic)
+    FavoriteSection.COURSE -> stringResource(R.string.pm_lst_sec_course)
 }

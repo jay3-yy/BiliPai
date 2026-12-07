@@ -11,6 +11,8 @@ import com.android.purebilibili.feature.video.ui.components.PlayerListPopupPlace
 import com.android.purebilibili.feature.video.ui.components.PlayerSelectionPopup
 import com.android.purebilibili.feature.video.ui.components.PlayerSelectionItem
 import com.android.purebilibili.feature.video.ui.components.playerPopupSelectedOption
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun PlaybackOrderSelectionSheet(
@@ -22,7 +24,7 @@ internal fun PlaybackOrderSelectionSheet(
     anchorBounds: IntRect? = null,
 ) {
     val selectionHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.MENUS)
-    PlayerSelectionPopup(title = "选择播放顺序", showTitle = false,
+    PlayerSelectionPopup(title = stringResource(R.string.w9v_order_select_title), showTitle = false,
         onDismissRequest = onDismiss, placement = placement, anchorBounds = anchorBounds) {
         playerPlaybackOrderOptions.forEachIndexed { index, behavior ->
             val selected = currentBehavior == behavior

@@ -6,6 +6,8 @@ import kotlinx.serialization.json.Json
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.zip.ZipInputStream
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 class UiSkinInstallStore(
     private val rootDir: File,
@@ -27,7 +29,7 @@ class UiSkinInstallStore(
         return runCatching {
             val verifiedPreview = previewPackage(packageBytes).getOrThrow()
             if (verifiedPreview.packageSha256 != preview.packageSha256) {
-                throw IllegalArgumentException("皮肤包内容与预览 SHA-256 不一致")
+                throw IllegalArgumentException(localizedString(R.string.w17_skin_sha_mismatch, "皮肤包内容与预览 SHA-256 不一致"))
             }
             val packageFile = packageFile(preview.manifest.skinId, preview.packageSha256)
             packageFile.parentFile?.mkdirs()
@@ -84,7 +86,7 @@ class UiSkinInstallStore(
             }
             val installed = json.decodeFromString(InstalledUiSkinPackage.serializer(), recordFile.readText())
             if (!recordFile.delete()) {
-                throw IllegalArgumentException("皮肤安装记录删除失败")
+                throw IllegalArgumentException(localizedString(R.string.w17_skin_del_record_fail, "皮肤安装记录删除失败"))
             }
             File(installed.packagePath).delete()
             assetDir(installed.skinId, installed.packageSha256).deleteRecursively()
@@ -101,7 +103,7 @@ class UiSkinInstallStore(
         return runCatching {
             val verifiedPreview = previewPackage(packageBytes).getOrThrow()
             if (verifiedPreview.packageSha256 != preview.packageSha256) {
-                throw IllegalArgumentException("皮肤包内容与预览 SHA-256 不一致")
+                throw IllegalArgumentException(localizedString(R.string.w17_skin_sha_mismatch, "皮肤包内容与预览 SHA-256 不一致"))
             }
             val assetFiles = extractDeclaredAssets(
                 preview = preview,
@@ -183,7 +185,7 @@ class UiSkinInstallStore(
             }
         }
         if (assetFiles.keys != declaredPaths) {
-            throw IllegalArgumentException("皮肤包资源解压不完整")
+            throw IllegalArgumentException(localizedString(R.string.w17_skin_extract_incomplete, "皮肤包资源解压不完整"))
         }
         return assetFiles
     }
@@ -202,7 +204,7 @@ class UiSkinInstallStore(
         val rootPath = root.canonicalFile.toPath()
         val targetPath = target.canonicalFile.toPath()
         if (!targetPath.startsWith(rootPath)) {
-            throw IllegalArgumentException("皮肤资源路径越界")
+            throw IllegalArgumentException(localizedString(R.string.w17_skin_path_escape, "皮肤资源路径越界"))
         }
     }
 

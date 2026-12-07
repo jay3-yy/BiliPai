@@ -8,6 +8,8 @@ import java.security.KeyFactory
 import java.security.spec.X509EncodedKeySpec
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Serializable
 data class BiliPaiTransferRequest(
@@ -84,14 +86,14 @@ object BiliPaiTransferCodec {
         "bilipai://transfer/request?payload=${encode(json.encodeToString(BiliPaiTransferRequest.serializer(), request))}"
 
     fun decodeRequest(raw: String, now: Long = System.currentTimeMillis()): BiliPaiTransferRequest {
-        require(raw.length <= MAX_QR_CHARS) { "二维码内容过大" }
-        require(raw.startsWith("bilipai://transfer/request?payload=")) { "不是 BiliPai 传输二维码" }
+        require(raw.length <= MAX_QR_CHARS) { localizedString(R.string.w14_tr_qr_too_large, "二维码内容过大") }
+        require(raw.startsWith("bilipai://transfer/request?payload=")) { localizedString(R.string.w14_tr_not_req_qr, "不是 BiliPai 传输二维码") }
         val request = json.decodeFromString(
             BiliPaiTransferRequest.serializer(), decode(raw.substringAfter("payload=")))
-        require(request.version == 1 && request.transferId.isNotBlank()) { "传输请求版本无效" }
-        require(request.expiresAt > now) { "传输请求已过期" }
+        require(request.version == 1 && request.transferId.isNotBlank()) { localizedString(R.string.w14_tr_req_bad_ver, "传输请求版本无效") }
+        require(request.expiresAt > now) { localizedString(R.string.w14_tr_req_expired, "传输请求已过期") }
         require(publicKey(request.receiverPublicKey).fingerprint() == request.receiverDeviceId) {
-            "接收设备标识校验失败"
+            localizedString(R.string.w14_tr_receiver_bad, "接收设备标识校验失败")
         }
         return request
     }
@@ -107,8 +109,8 @@ object BiliPaiTransferCodec {
     }
 
     fun decodeEnvelope(raw: String): BiliPaiTransferEnvelope {
-        require(raw.length <= CHUNKED_ENVELOPE_MAX_CHARS) { "传输内容过大" }
-        require(raw.startsWith("bilipai://transfer/envelope?payload=")) { "不是 BiliPai 加密传输二维码" }
+        require(raw.length <= CHUNKED_ENVELOPE_MAX_CHARS) { localizedString(R.string.w14_tr_too_large_reduce, "传输内容过大") }
+        require(raw.startsWith("bilipai://transfer/envelope?payload=")) { localizedString(R.string.w14_tr_not_env_qr, "不是 BiliPai 加密传输二维码") }
         return json.decodeFromString(
             BiliPaiTransferEnvelope.serializer(), decode(raw.substringAfter("payload=")))
     }

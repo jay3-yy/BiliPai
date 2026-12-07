@@ -64,7 +64,7 @@ fun SearchTopBar(
     onSearch: (String) -> Unit,
     onClearQuery: () -> Unit,
     onFocusChanged: (Boolean) -> Unit = {},
-    placeholder: String = resolveSearchDefaultPlaceholder(),
+    placeholder: String = androidx.compose.ui.res.stringResource(com.android.purebilibili.R.string.w8h_search_placeholder_default),
     suggestedKeyword: String = "",
     focusRequester: androidx.compose.ui.focus.FocusRequester = remember { androidx.compose.ui.focus.FocusRequester() },
     autoFocusEnabled: Boolean = true,

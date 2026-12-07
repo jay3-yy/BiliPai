@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
 
 internal class PlayerBackgroundPlaybackSession {
     private val mutableSelection = MutableStateFlow<Boolean?>(null)
@@ -45,7 +46,7 @@ internal class PlayerBackgroundPlaybackSession {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            Toast.makeText(context, "后台播放已临时调整，默认值保存失败，请稍后重试", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.w10b_bg_playback_save_err), Toast.LENGTH_SHORT).show()
         }
     }
 }

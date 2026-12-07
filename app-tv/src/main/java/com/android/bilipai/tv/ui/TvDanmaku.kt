@@ -1,5 +1,7 @@
 package com.android.bilipai.tv.ui
 
+import androidx.compose.ui.res.stringResource
+import com.android.bilipai.tv.R
 import android.view.ViewGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,29 +55,41 @@ data class TvDanmakuSettings(
     }
 }
 
-internal fun tvDanmakuSizeLabel(textSizeDp: Float): String = when (textSizeDp) {
-    in 0f..17f -> "小"
-    in 17f..23f -> "标准"
-    else -> "大"
-}
+@Composable
+internal fun tvDanmakuSizeLabel(textSizeDp: Float): String = stringResource(
+    when (textSizeDp) {
+        in 0f..17f -> R.string.tv_danmaku_size_small
+        in 17f..23f -> R.string.tv_danmaku_size_standard
+        else -> R.string.tv_danmaku_size_large
+    }
+)
 
-internal fun tvDanmakuAreaLabel(displayArea: Float): String = when {
-    displayArea <= 0.25f -> "紧凑（1/4 屏）"
-    displayArea <= 0.5f -> "标准（半屏）"
-    else -> "宽松（3/4 屏）"
-}
+@Composable
+internal fun tvDanmakuAreaLabel(displayArea: Float): String = stringResource(
+    when {
+        displayArea <= 0.25f -> R.string.tv_danmaku_area_compact
+        displayArea <= 0.5f -> R.string.tv_danmaku_area_standard
+        else -> R.string.tv_danmaku_area_loose
+    }
+)
 
-internal fun tvDanmakuOpacityLabel(opacity: Float): String = when {
-    opacity <= 0.7f -> "较淡"
-    opacity <= 0.9f -> "标准"
-    else -> "不透明"
-}
+@Composable
+internal fun tvDanmakuOpacityLabel(opacity: Float): String = stringResource(
+    when {
+        opacity <= 0.7f -> R.string.tv_danmaku_opacity_light
+        opacity <= 0.9f -> R.string.tv_danmaku_opacity_standard
+        else -> R.string.tv_danmaku_opacity_opaque
+    }
+)
 
-internal fun tvDanmakuSpeedLabel(speedScale: Float): String = when {
-    speedScale <= 0.9f -> "慢 0.8x"
-    speedScale <= 1.05f -> "标准 1.0x"
-    else -> "快 1.25x"
-}
+@Composable
+internal fun tvDanmakuSpeedLabel(speedScale: Float): String = stringResource(
+    when {
+        speedScale <= 0.9f -> R.string.tv_danmaku_speed_slow
+        speedScale <= 1.05f -> R.string.tv_danmaku_speed_standard
+        else -> R.string.tv_danmaku_speed_fast
+    }
+)
 
 internal fun resolveTvDanmakuTextSizePx(density: Float, textSizeDp: Float = TV_DANMAKU_BASE_TEXT_SIZE_DP): Float =
     textSizeDp * density

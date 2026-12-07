@@ -48,7 +48,7 @@ private data class TipEntry(
     val iconTint: Color,
     @androidx.annotation.StringRes val titleResId: Int,
     @androidx.annotation.StringRes val contentResId: Int,
-    val actionLabel: String? = null,
+    @androidx.annotation.StringRes val actionLabelResId: Int? = null,
     val onAction: (() -> Unit)? = null,
 )
 
@@ -79,7 +79,7 @@ internal fun TipsSettingsScreen(
                 iconTint = rememberedSecondaryTextColor,
                 titleResId = R.string.tips_01_title,
                 contentResId = R.string.tips_01_content,
-                actionLabel = "前往全屏与手势",
+                actionLabelResId = R.string.tips_action_fullscreen_gestures,
                 onAction = {
                     SettingsSearchFocusController.submit(
                         SettingsSearchTarget.PLAYBACK,
@@ -105,7 +105,7 @@ internal fun TipsSettingsScreen(
                 iconTint = rememberedSecondaryTextColor,
                 titleResId = R.string.tips_04_title,
                 contentResId = R.string.tips_04_content,
-                actionLabel = "去搜索试试",
+                actionLabelResId = R.string.tips_action_try_search,
                 onAction = { onNavigate(BiliPaiNavKey.Search()) },
             )
         )
@@ -118,7 +118,7 @@ internal fun TipsSettingsScreen(
                 iconTint = rememberedSecondaryTextColor,
                 titleResId = R.string.tips_05_title,
                 contentResId = R.string.tips_05_content,
-                actionLabel = "前往播放设置",
+                actionLabelResId = R.string.tips_action_playback_settings,
                 onAction = {
                     SettingsSearchFocusController.submit(
                         SettingsSearchTarget.PLAYBACK,
@@ -132,7 +132,7 @@ internal fun TipsSettingsScreen(
                 iconTint = rememberedSecondaryTextColor,
                 titleResId = R.string.tips_06_title,
                 contentResId = R.string.tips_06_content,
-                actionLabel = "前往全屏与手势",
+                actionLabelResId = R.string.tips_action_fullscreen_gestures,
                 onAction = {
                     SettingsSearchFocusController.submit(
                         SettingsSearchTarget.PLAYBACK,
@@ -146,7 +146,7 @@ internal fun TipsSettingsScreen(
                 iconTint = rememberedSecondaryTextColor,
                 titleResId = R.string.tips_07_title,
                 contentResId = R.string.tips_07_content,
-                actionLabel = "前往小窗与后台",
+                actionLabelResId = R.string.tips_action_mini_background,
                 onAction = {
                     SettingsSearchFocusController.submit(
                         SettingsSearchTarget.PLAYBACK,
@@ -161,7 +161,7 @@ internal fun TipsSettingsScreen(
                 iconTint = rememberedSecondaryTextColor,
                 titleResId = R.string.tips_08_title,
                 contentResId = R.string.tips_08_content,
-                actionLabel = "前往手势开关",
+                actionLabelResId = R.string.tips_action_gesture_toggles,
                 onAction = {
                     SettingsSearchFocusController.submit(
                         SettingsSearchTarget.PLAYBACK,
@@ -192,7 +192,7 @@ internal fun TipsSettingsScreen(
                 iconTint = rememberedSecondaryTextColor,
                 titleResId = R.string.tips_09_title,
                 contentResId = R.string.tips_09_content,
-                actionLabel = "前往空降助手",
+                actionLabelResId = R.string.tips_action_sponsor_block,
                 onAction = {
                     onNavigate(BiliPaiNavKey.BuiltinPluginSettings(BuiltinPluginIds.SPONSOR_BLOCK))
                 },
@@ -214,7 +214,7 @@ internal fun TipsSettingsScreen(
                 iconTint = rememberedSecondaryTextColor,
                 titleResId = R.string.tips_12_title,
                 contentResId = R.string.tips_12_content,
-                actionLabel = "前往权限与链接",
+                actionLabelResId = R.string.tips_action_permissions_links,
                 onAction = { onNavigate(BiliPaiNavKey.PermissionSettings) },
             )
         )
@@ -229,12 +229,12 @@ internal fun TipsSettingsScreen(
             lazyListContent = {
             item(key = "recipe_guides_toggle") {
                 Column(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("设置引导")
+                    AppPreferenceSectionTitle(stringResource(R.string.tips_section_guides))
                     AppPreferenceGroup {
                         AppSwitchPreference(
                             icon = Icons.Outlined.Lightbulb,
-                            title = "显示配方与玩法引导",
-                            subtitle = "在外观设置、播放设置与设置搜索中展示快捷配方与隐藏手感推荐",
+                            title = stringResource(R.string.tips_recipe_guides_title),
+                            subtitle = stringResource(R.string.tips_recipe_guides_summary),
                             checked = recipeGuidesEnabled,
                             onCheckedChange = { enabled ->
                                 scope.launch {
@@ -298,7 +298,7 @@ private fun TipSection(items: List<TipEntry>) {
                 iconTint = tip.iconTint,
                 titleResId = tip.titleResId,
                 contentResId = tip.contentResId,
-                actionLabel = tip.actionLabel,
+                actionLabelResId = tip.actionLabelResId,
                 onAction = tip.onAction,
             )
             if (index != items.lastIndex) {
@@ -314,11 +314,12 @@ private fun TipItem(
     iconTint: Color,
     @androidx.annotation.StringRes titleResId: Int,
     @androidx.annotation.StringRes contentResId: Int,
-    actionLabel: String? = null,
+    @androidx.annotation.StringRes actionLabelResId: Int? = null,
     onAction: (() -> Unit)? = null,
 ) {
     val title = stringResource(titleResId)
     val content = stringResource(contentResId)
+    val actionLabel = actionLabelResId?.let { stringResource(it) }
     val icon = rememberSettingsVector(iconResId)
     val effectiveIconTint = rememberAdaptivePreferenceIconContainerColor(iconTint)
     val iconContentColor = rememberAdaptivePreferenceIconContentColor(effectiveIconTint)

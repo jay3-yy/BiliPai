@@ -24,6 +24,9 @@ import com.android.purebilibili.feature.plugin.CdnTransferRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.android.purebilibili.feature.video.viewmodel.PlaybackRecoveryUpdate
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
+import androidx.compose.ui.platform.LocalContext
 
 internal val LocalPlaybackRecoveryUpdate = compositionLocalOf<PlaybackRecoveryUpdate?> { null }
 internal val LocalCopyPlaybackRecoveryReport = compositionLocalOf<(() -> Unit)?> { null }
@@ -43,6 +46,7 @@ internal fun PlaybackCdnDiagnostics(
     val copyRecoveryReport = LocalCopyPlaybackRecoveryReport.current
     val plugin = PluginManager.getEnabledPlugin(CdnTransferControls::class)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = modifier,
@@ -51,7 +55,7 @@ internal fun PlaybackCdnDiagnostics(
         playbackRecovery?.let { AppText(it.message) }
         if (copyRecoveryReport != null) {
             AppTextButton(onClick = copyRecoveryReport) {
-                AppText(if (playbackRecovery != null) "复制恢复时间线" else "复制播放诊断")
+                AppText(stringResource(if (playbackRecovery != null) R.string.w9v_copy_recovery_timeline else R.string.w9v_copy_playback_diag))
             }
         }
         AppButton(
@@ -64,12 +68,12 @@ internal fun PlaybackCdnDiagnostics(
                         ?: ((diagnostic.speedKbps ?: 0) * 125L)
                 }
                 best?.let { onSwitchTo(it.index) }
-                message = "已恢复自动选线，后续请求按节点表现调度"
+                message = context.getString(R.string.w9v_cdn_auto_restored)
             }
         ) {
-            AppText(if (state.preferredHost == null) "自动选线" else "恢复自动选线")
+            AppText(stringResource(if (state.preferredHost == null) R.string.w9v_cdn_auto_select else R.string.w9v_cdn_restore_auto))
         }
-        if (plugin == null) AppText("启用 CDN 智能选线插件后，可查看实时传输状态并使用并发下载；手动切线仍可使用。")
+        if (plugin == null) AppText(stringResource(R.string.w9v_cdn_plugin_tip))
         message?.let { AppText(it) }
         CdnTransferPanel(
             state = state,
@@ -84,14 +88,14 @@ internal fun PlaybackCdnDiagnostics(
                         plugin?.setParallelDownloadEnabled(enabled)
                         val cellular = plugin?.currentParallelConfig()?.allowCellular == true
                         message = if (enabled) {
-                            if (cellular) "并发下载已开启，已在 Wi-Fi 与移动网络生效" else "并发下载已开启，仅在 Wi-Fi 下生效"
+                            context.getString(if (cellular) R.string.w9v_cdn_parallel_wifi_mobile_on else R.string.w9v_cdn_parallel_wifi_only_on)
                         } else {
-                            "并发下载已关闭"
+                            context.getString(R.string.w9v_cdn_parallel_off)
                         }
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
-                        message = "保存失败，请重试"
+                        message = context.getString(R.string.w9v_save_failed_retry)
                     }
                 }
             },
@@ -99,11 +103,11 @@ internal fun PlaybackCdnDiagnostics(
                 scope.launch {
                     try {
                         plugin.setParallelMirrorMode(mode)
-                        message = "多节点模式已切换为${mode.label}"
+                        message = context.getString(R.string.w9v_cdn_multinode_switched_fmt, mode.label)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
-                        message = "保存失败，请重试"
+                        message = context.getString(R.string.w9v_save_failed_retry)
                     }
                 }
             } else null,
@@ -112,14 +116,14 @@ internal fun PlaybackCdnDiagnostics(
                     try {
                         plugin.setParallelConcurrencyPreset(preset)
                         message = if (preset.isAuto) {
-                            "并发线程已切换为自动（最高 ${preset.maxConnections} 线程）"
+                            context.getString(R.string.w9v_cdn_threads_auto_fmt, preset.maxConnections)
                         } else {
-                            "并发上限已设为 ${preset.maxConnections} 线程"
+                            context.getString(R.string.w9v_cdn_threads_fixed_fmt, preset.maxConnections)
                         }
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
-                        message = "保存失败，请重试"
+                        message = context.getString(R.string.w9v_save_failed_retry)
                     }
                 }
             } else null,
@@ -127,18 +131,18 @@ internal fun PlaybackCdnDiagnostics(
                 scope.launch {
                     try {
                         plugin.setParallelAllowCellular(allow)
-                        message = if (allow) "已允许在移动网络使用并发下载" else "已恢复仅在 Wi-Fi 下使用并发下载"
+                        message = context.getString(if (allow) R.string.w9v_cdn_parallel_mobile_allowed else R.string.w9v_cdn_parallel_wifi_only_restored)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
-                        message = "保存失败，请重试"
+                        message = context.getString(R.string.w9v_save_failed_retry)
                     }
                 }
             } else null,
             onCheck = onCheck,
             onAvoid = CdnTransferRuntime::avoid,
             onRestore = CdnTransferRuntime::restoreRoutes,
-            parallelUnavailableReason = if (plugin == null) "启用 CDN 智能选线插件后可使用并发下载" else null,
+            parallelUnavailableReason = if (plugin == null) stringResource(R.string.w9v_cdn_parallel_requires_plugin) else null,
             modifier = Modifier.fillMaxWidth()
         )
     }

@@ -117,19 +117,19 @@ internal fun resolveTopTabIcon(
 internal fun resolveAllBottomBarTabs(
     iconFamily: AppSemanticIconFamily = AppSemanticIconFamily.MATERIAL,
 ): List<BottomBarTabConfig> = listOf(
-    BottomBarTabConfig("HOME", "推荐", resolveBottomBarTabIcon("HOME", iconFamily), isDefault = true),
-    BottomBarTabConfig("DYNAMIC", "动态", resolveBottomBarTabIcon("DYNAMIC", iconFamily), isDefault = true),
-    BottomBarTabConfig("STORY", "刷视频", resolveBottomBarTabIcon("STORY", iconFamily), isDefault = false),
-    BottomBarTabConfig("HISTORY", "历史", resolveBottomBarTabIcon("HISTORY", iconFamily), isDefault = true),
-    BottomBarTabConfig("LISTEN_VIDEO", "听视频", resolveBottomBarTabIcon("LISTEN_VIDEO", iconFamily), isDefault = true),
-    BottomBarTabConfig("PROFILE", "我的", resolveBottomBarTabIcon("PROFILE", iconFamily), isDefault = true),
-    BottomBarTabConfig("FAVORITE", "收藏", resolveBottomBarTabIcon("FAVORITE", iconFamily), isDefault = false),
-    BottomBarTabConfig("FAVORITE_SUBSCRIBED", "合集订阅", resolveBottomBarTabIcon("FAVORITE_SUBSCRIBED", iconFamily), isDefault = false),
-    BottomBarTabConfig("SUBSCRIPTIONS", "订阅", resolveBottomBarTabIcon("SUBSCRIPTIONS", iconFamily), isDefault = false),
-    BottomBarTabConfig("LIVE", "直播", resolveBottomBarTabIcon("LIVE", iconFamily), isDefault = false),
-    BottomBarTabConfig("WATCHLATER", "稍后看", resolveBottomBarTabIcon("WATCHLATER", iconFamily), isDefault = false),
-    BottomBarTabConfig("SETTINGS", "设置", resolveBottomBarTabIcon("SETTINGS", iconFamily), isDefault = false),
-    BottomBarTabConfig("PLUGINS", "插件中心", resolveBottomBarTabIcon("PLUGINS", iconFamily), isDefault = false)
+    BottomBarTabConfig("HOME", stringResource(R.string.bottom_nav_home), resolveBottomBarTabIcon("HOME", iconFamily), isDefault = true),
+    BottomBarTabConfig("DYNAMIC", stringResource(R.string.bottom_nav_dynamic), resolveBottomBarTabIcon("DYNAMIC", iconFamily), isDefault = true),
+    BottomBarTabConfig("STORY", stringResource(R.string.bottom_nav_story), resolveBottomBarTabIcon("STORY", iconFamily), isDefault = false),
+    BottomBarTabConfig("HISTORY", stringResource(R.string.bottom_nav_history), resolveBottomBarTabIcon("HISTORY", iconFamily), isDefault = true),
+    BottomBarTabConfig("LISTEN_VIDEO", stringResource(R.string.bottom_nav_listen_video), resolveBottomBarTabIcon("LISTEN_VIDEO", iconFamily), isDefault = true),
+    BottomBarTabConfig("PROFILE", stringResource(R.string.bottom_nav_profile), resolveBottomBarTabIcon("PROFILE", iconFamily), isDefault = true),
+    BottomBarTabConfig("FAVORITE", stringResource(R.string.bottom_nav_favorite), resolveBottomBarTabIcon("FAVORITE", iconFamily), isDefault = false),
+    BottomBarTabConfig("FAVORITE_SUBSCRIBED", stringResource(R.string.bottom_nav_favorite_subscribed), resolveBottomBarTabIcon("FAVORITE_SUBSCRIBED", iconFamily), isDefault = false),
+    BottomBarTabConfig("SUBSCRIPTIONS", stringResource(R.string.bottom_nav_subscriptions), resolveBottomBarTabIcon("SUBSCRIPTIONS", iconFamily), isDefault = false),
+    BottomBarTabConfig("LIVE", stringResource(R.string.bottom_nav_live), resolveBottomBarTabIcon("LIVE", iconFamily), isDefault = false),
+    BottomBarTabConfig("WATCHLATER", stringResource(R.string.bottom_nav_watch_later), resolveBottomBarTabIcon("WATCHLATER", iconFamily), isDefault = false),
+    BottomBarTabConfig("SETTINGS", stringResource(R.string.bottom_nav_settings), resolveBottomBarTabIcon("SETTINGS", iconFamily), isDefault = false),
+    BottomBarTabConfig("PLUGINS", stringResource(R.string.plugins_center_title), resolveBottomBarTabIcon("PLUGINS", iconFamily), isDefault = false)
 )
 
 private val defaultTopTabIds = listOf("RECOMMEND", "FOLLOW", "POPULAR", "LIVE", "GAME")
@@ -138,16 +138,16 @@ private val defaultTopTabIds = listOf("RECOMMEND", "FOLLOW", "POPULAR", "LIVE", 
 internal fun resolveAllTopTabs(
     iconFamily: AppSemanticIconFamily = AppSemanticIconFamily.MATERIAL,
 ): List<TopTabConfig> = listOf(
-    TopTabConfig("RECOMMEND", "推荐", resolveTopTabIcon("RECOMMEND", iconFamily)),
-    TopTabConfig("FOLLOW", "关注", resolveTopTabIcon("FOLLOW", iconFamily)),
-    TopTabConfig("POPULAR", "热门", resolveTopTabIcon("POPULAR", iconFamily)),
-    TopTabConfig("LIVE", "直播", resolveTopTabIcon("LIVE", iconFamily)),
-    TopTabConfig("ANIME", "追番", resolveTopTabIcon("ANIME", iconFamily)),
-    TopTabConfig("GAME", "游戏", resolveTopTabIcon("GAME", iconFamily)),
-    TopTabConfig("PARTITION", "分区", resolveTopTabIcon("PARTITION", iconFamily)),
-    TopTabConfig("KNOWLEDGE", "知识", resolveTopTabIcon("KNOWLEDGE", iconFamily)),
-    TopTabConfig("TECH", "科技", resolveTopTabIcon("TECH", iconFamily)),
-    TopTabConfig("SUBSCRIPTIONS", "订阅", resolveTopTabIcon("SUBSCRIPTIONS", iconFamily))
+    TopTabConfig("RECOMMEND", stringResource(R.string.home_category_recommend), resolveTopTabIcon("RECOMMEND", iconFamily)),
+    TopTabConfig("FOLLOW", stringResource(R.string.home_category_follow), resolveTopTabIcon("FOLLOW", iconFamily)),
+    TopTabConfig("POPULAR", stringResource(R.string.home_category_popular), resolveTopTabIcon("POPULAR", iconFamily)),
+    TopTabConfig("LIVE", stringResource(R.string.home_category_live), resolveTopTabIcon("LIVE", iconFamily)),
+    TopTabConfig("ANIME", stringResource(R.string.home_category_anime), resolveTopTabIcon("ANIME", iconFamily)),
+    TopTabConfig("GAME", stringResource(R.string.home_category_game), resolveTopTabIcon("GAME", iconFamily)),
+    TopTabConfig("PARTITION", stringResource(R.string.home_category_partition), resolveTopTabIcon("PARTITION", iconFamily)),
+    TopTabConfig("KNOWLEDGE", stringResource(R.string.home_category_knowledge), resolveTopTabIcon("KNOWLEDGE", iconFamily)),
+    TopTabConfig("TECH", stringResource(R.string.home_category_tech), resolveTopTabIcon("TECH", iconFamily)),
+    TopTabConfig("SUBSCRIPTIONS", stringResource(R.string.home_category_subscriptions), resolveTopTabIcon("SUBSCRIPTIONS", iconFamily))
 )
 
 /**
@@ -366,7 +366,7 @@ fun BottomBarSettingsContent(
             item(key = "navigation_intro") {
                 Box(modifier = Modifier.entrance().padding(horizontal = standaloneHorizontalPadding)) {
                     AppText(
-                        text = "集中管理底部导航、首页顶部标签、搜索分类栏和平板侧边栏。底栏项目最少 2 个，最多 5 个。",
+                        text = stringResource(R.string.bottom_bar_settings_intro),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText()
                     )
@@ -375,7 +375,7 @@ fun BottomBarSettingsContent(
 
             item(key = "navigation_behavior_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("导航行为")
+                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_behavior))
                 }
             }
             item(key = "navigation_behavior") {
@@ -400,7 +400,7 @@ fun BottomBarSettingsContent(
                         run {
                             val visibleStartupIds = navigationConfiguration.orderedVisibleTabIds
                             val startupOptions = buildList {
-                                add(AppSegmentOption("", "跟随底栏首位"))
+                                add(AppSegmentOption("", stringResource(R.string.nav_startup_tab_follow_first)))
                                 visibleStartupIds.forEach { tabId ->
                                     val tab = allBottomBarTabs.firstOrNull { it.id == tabId }
                                     if (tab != null) {
@@ -415,8 +415,8 @@ fun BottomBarSettingsContent(
                             SettingsItemAnchor("navigation.startup_bottom_tab_id") {
                                 SettingsSingleChoicePreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_FEED),
-                                    title = "冷启动默认页",
-                                    subtitle = "冷启动后显示的底栏页面；打乱底栏排序后仍优先打开所选页面",
+                                    title = stringResource(R.string.nav_startup_tab_title),
+                                    subtitle = stringResource(R.string.nav_startup_tab_summary),
                                     options = startupOptions,
                                     selectedValue = selectedStartupId,
                                     onSelectionChange = { tabId ->
@@ -431,11 +431,13 @@ fun BottomBarSettingsContent(
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.FLOATING_BOTTOM_BAR),
                                 title = settingItemTitle("navigation.is_bottom_bar_floating"),
-                                subtitle = if (isVerticalDock) {
-                                    "已启用竖直 Dock，当前自动保持悬浮样式"
-                                } else {
-                                    "横向底栏开启后与屏幕边缘留出间距，关闭后贴近底部"
-                                },
+                                subtitle = stringResource(
+                                    if (isVerticalDock) {
+                                        R.string.nav_floating_bar_vertical_summary
+                                    } else {
+                                        R.string.nav_floating_bar_horizontal_summary
+                                    }
+                                ),
                                 checked = isBottomBarFloating || isVerticalDock,
                                 enabled = !isVerticalDock,
                                 onCheckedChange = { enabled ->
@@ -449,7 +451,7 @@ fun BottomBarSettingsContent(
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SCROLL_COMPACT),
                                 title = settingItemTitle("navigation.bottom_bar_scroll_compact_enabled"),
-                                subtitle = "浏览时收起底栏，上滑或点击展开；有播放条时保持联动",
+                                subtitle = stringResource(R.string.nav_scroll_compact_summary),
                                 checked = bottomBarScrollCompactEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch { SettingsManager.setBottomBarScrollCompactEnabled(context, enabled) }
@@ -462,7 +464,7 @@ fun BottomBarSettingsContent(
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.NAV_ICON_CROSS_SCALE),
                                 title = settingItemTitle("navigation.navigation_icon_cross_scale_enabled"),
-                                subtitle = "切换底栏时，图标短暂放大再恢复",
+                                subtitle = stringResource(R.string.nav_icon_cross_scale_summary),
                                 checked = navigationIconCrossScaleEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch {
@@ -477,7 +479,7 @@ fun BottomBarSettingsContent(
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SEARCH),
                                 title = settingItemTitle("navigation.bottom_bar_search_enabled"),
-                                subtitle = "显示搜索按钮，并随浏览收起或展开",
+                                subtitle = stringResource(R.string.nav_bottom_search_summary),
                                 checked = bottomBarSearchEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch { SettingsManager.setBottomBarSearchEnabled(context, enabled) }
@@ -490,7 +492,7 @@ fun BottomBarSettingsContent(
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.LINKED_DOCK_MERGE),
                                 title = settingItemTitle("navigation.linked_dock_merge_on_scroll_enabled"),
-                                subtitle = "向下浏览时合并首页搜索按钮；详情底栏始终显示时收成评论入口，向上返回时展开",
+                                subtitle = stringResource(R.string.nav_linked_dock_merge_summary),
                                 checked = linkedDockMergeOnScrollEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch {
@@ -506,7 +508,7 @@ fun BottomBarSettingsContent(
                                 AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SEARCH_INSIDE_DOCK),
                                     title = settingItemTitle("navigation.bottom_bar_search_inside_dock"),
-                                    subtitle = "将搜索作为固定底栏标签显示，点击或滑动切换至搜索页并保留底栏",
+                                    subtitle = stringResource(R.string.nav_search_inside_dock_summary),
                                     checked = bottomBarSearchInsideDock,
                                     onCheckedChange = { enabled ->
                                         scope.launch { SettingsManager.setBottomBarSearchInsideDock(context, enabled) }
@@ -519,7 +521,7 @@ fun BottomBarSettingsContent(
                                 AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SEARCH),
                                     title = settingItemTitle("navigation.bottom_bar_search_open_panel_enabled"),
-                                    subtitle = "开启后，点击底栏搜索并输入内容后会弹出搜索联想框",
+                                    subtitle = stringResource(R.string.nav_search_panel_summary),
                                     checked = bottomBarSearchPanelEnabled,
                                     onCheckedChange = { enabled ->
                                         scope.launch {
@@ -534,7 +536,7 @@ fun BottomBarSettingsContent(
                                 AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.KEEP_TOP_SEARCH),
                                     title = settingItemTitle("navigation.keep_home_top_search"),
-                                    subtitle = "开启时顶部与底栏搜索同时显示；关闭时隐藏首页顶部搜索条",
+                                    subtitle = stringResource(R.string.nav_keep_top_search_summary),
                                     checked = keepHomeTopSearch,
                                     onCheckedChange = { enabled ->
                                         scope.launch { SettingsManager.setKeepHomeTopSearchWithBottomSearch(context, enabled) }
@@ -547,7 +549,7 @@ fun BottomBarSettingsContent(
                                 AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.LIST_SCOPED_SEARCH),
                                     title = settingItemTitle("navigation.list_scoped_search_enabled"),
-                                    subtitle = "浏览底栏中的收藏、历史或稍后再看时，底栏提交的关键词用于筛选当前列表",
+                                    subtitle = stringResource(R.string.nav_list_scoped_search_summary),
                                     checked = listScopedSearchEnabled,
                                     onCheckedChange = { enabled ->
                                         scope.launch {
@@ -565,7 +567,7 @@ fun BottomBarSettingsContent(
             // 底部导航
             item(key = "navigation_display_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("底部导航")
+                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_bottom))
                 }
             }
 
@@ -591,11 +593,11 @@ fun BottomBarSettingsContent(
                         SettingsSingleChoicePreference(
                             icon = rememberSettingsVector(R.drawable.ph_tag_simple_24, R.drawable.ms_label_24),
                             iconTint = AppContentColors.secondaryText(),
-                            title = "标签样式",
+                            title = stringResource(R.string.nav_label_style_title),
                             options = listOf(
-                                AppSegmentOption(0, "图标 + 文字"),
-                                AppSegmentOption(1, "仅图标"),
-                                AppSegmentOption(2, "仅文字"),
+                                AppSegmentOption(0, stringResource(R.string.nav_label_icon_and_text)),
+                                AppSegmentOption(1, stringResource(R.string.nav_label_icon_only)),
+                                AppSegmentOption(2, stringResource(R.string.nav_label_text_only)),
                             ),
                             selectedValue = bottomBarLabelMode,
                             optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.Labels(value)) },
@@ -610,7 +612,7 @@ fun BottomBarSettingsContent(
             // 顶部标签
             item(key = "navigation_top_tabs_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("顶部标签")
+                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_top_tabs))
                 }
             }
 
@@ -622,7 +624,7 @@ fun BottomBarSettingsContent(
                                 icon = rememberSettingsVector(R.drawable.ph_eye_slash_24, R.drawable.ms_visibility_off_24),
                                 iconTint = AppContentColors.secondaryText(),
                                 title = settingItemTitle("navigation.hide_top_tabs"),
-                                subtitle = "首页不显示推荐、热门等分类标签",
+                                subtitle = stringResource(R.string.nav_hide_top_tabs_summary),
                                 checked = hideTopTabs,
                                 onCheckedChange = { hide ->
                                     scope.launch { SettingsManager.setHideTopTabs(context, hide) }
@@ -634,11 +636,11 @@ fun BottomBarSettingsContent(
                             SettingsSingleChoicePreference(
                                 icon = rememberSettingsVector(R.drawable.ph_list_bullets_24, R.drawable.ms_list_alt_24),
                                 iconTint = AppContentColors.secondaryText(),
-                                title = "顶部标签样式",
+                                title = stringResource(R.string.nav_top_tab_style_title),
                                 options = listOf(
-                                    AppSegmentOption(SettingsManager.TopTabLabelMode.ICON_AND_TEXT, "图标 + 文字"),
-                                    AppSegmentOption(SettingsManager.TopTabLabelMode.ICON_ONLY, "仅图标"),
-                                    AppSegmentOption(SettingsManager.TopTabLabelMode.TEXT_ONLY, "仅文字"),
+                                    AppSegmentOption(SettingsManager.TopTabLabelMode.ICON_AND_TEXT, stringResource(R.string.nav_label_icon_and_text)),
+                                    AppSegmentOption(SettingsManager.TopTabLabelMode.ICON_ONLY, stringResource(R.string.nav_label_icon_only)),
+                                    AppSegmentOption(SettingsManager.TopTabLabelMode.TEXT_ONLY, stringResource(R.string.nav_label_text_only)),
                                 ),
                                 selectedValue = topTabLabelMode,
                                 optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.Labels(value, atTop = true)) },
@@ -655,7 +657,7 @@ fun BottomBarSettingsContent(
                                 rememberSettingsVector(R.drawable.ph_gear_24, R.drawable.ms_settings_24)
                             },
                             iconTint = AppContentColors.secondaryText(),
-                            title = "首页右上角入口",
+                            title = stringResource(R.string.nav_top_right_entry_title),
                             options = HomeTopRightAction.entries.map { action ->
                                 AppSegmentOption(action, action.label)
                             },
@@ -670,7 +672,7 @@ fun BottomBarSettingsContent(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_AVATAR_DRAWER),
                                 iconTint = AppContentColors.secondaryText(),
                                 title = settingItemTitle("navigation.home_avatar_drawer"),
-                                subtitle = "在底栏导航下，开启后点击首页头像打开侧边抽屉，关闭后进入个人主页",
+                                subtitle = stringResource(R.string.nav_home_avatar_drawer_summary),
                                 checked = homeConfiguration.homeAvatarDrawerEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch { SettingsManager.setHomeAvatarDrawerEnabled(context, enabled) }
@@ -683,7 +685,7 @@ fun BottomBarSettingsContent(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_TOP_TAB_SWIPE_DRAWER),
                                 iconTint = AppContentColors.secondaryText(),
                                 title = settingItemTitle("navigation.home_top_tab_swipe_drawer"),
-                                subtitle = "在首页第一个顶部标签页向右滑动时自然展开个人侧边栏",
+                                subtitle = stringResource(R.string.nav_top_tab_swipe_drawer_summary),
                                 checked = homeConfiguration.homeTopTabSwipeDrawerEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch { SettingsManager.setHomeTopTabSwipeDrawerEnabled(context, enabled) }
@@ -695,7 +697,7 @@ fun BottomBarSettingsContent(
                             SettingsSingleChoicePreference(
                                 icon = rememberSettingsVector(R.drawable.ph_list_24, R.drawable.ms_reorder_24),
                                 iconTint = AppContentColors.secondaryText(),
-                                title = "首页顶部布局",
+                                title = stringResource(R.string.nav_home_top_layout_title),
                                 options = HomeTopLayoutOrder.entries.map { order ->
                                     AppSegmentOption(order, order.label)
                                 },
@@ -719,11 +721,11 @@ fun BottomBarSettingsContent(
                                     searchVisible = !value.collapseSearch, tabsVisible = !value.collapseTabs,
                                 )) },
                                 options = buildList {
-                                    add(AppSegmentOption(HomeHeaderCollapseMode.OFF, "始终显示"))
-                                    add(AppSegmentOption(HomeHeaderCollapseMode.SEARCH_ONLY, "仅收起搜索"))
-                                    add(AppSegmentOption(HomeHeaderCollapseMode.TABS_ONLY, "仅收起标签"))
-                                    add(AppSegmentOption(HomeHeaderCollapseMode.BOTH, "全部收起"))
-                                    add(AppSegmentOption(HomeHeaderCollapseMode.SHOW_AT_TOP_ONLY, "仅回顶显示"))
+                                    add(AppSegmentOption(HomeHeaderCollapseMode.OFF, stringResource(R.string.nav_header_collapse_off)))
+                                    add(AppSegmentOption(HomeHeaderCollapseMode.SEARCH_ONLY, stringResource(R.string.nav_header_collapse_search_only)))
+                                    add(AppSegmentOption(HomeHeaderCollapseMode.TABS_ONLY, stringResource(R.string.nav_header_collapse_tabs_only)))
+                                    add(AppSegmentOption(HomeHeaderCollapseMode.BOTH, stringResource(R.string.nav_header_collapse_both)))
+                                    add(AppSegmentOption(HomeHeaderCollapseMode.SHOW_AT_TOP_ONLY, stringResource(R.string.nav_header_collapse_top_only)))
                                 },
                                 selectedValue = homeHeaderCollapseMode,
                                 onSelectionChange = { mode ->
@@ -786,7 +788,7 @@ fun BottomBarSettingsContent(
                                     }
                                     if (tab.fixedVisible) {
                                         AppText(
-                                            text = "固定",
+                                            text = stringResource(R.string.nav_tab_fixed),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = AppContentColors.secondaryText()
                                         )
@@ -797,7 +799,7 @@ fun BottomBarSettingsContent(
                                     ) {
                                         AppIcon(
                                             rememberSettingsVector(R.drawable.ph_caret_up_24, R.drawable.ms_keyboard_arrow_up_24),
-                                            contentDescription = "上移",
+                                            contentDescription = stringResource(R.string.common_move_up),
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -807,7 +809,7 @@ fun BottomBarSettingsContent(
                                     ) {
                                         AppIcon(
                                             rememberSettingsVector(R.drawable.ph_caret_down_24, R.drawable.ms_keyboard_arrow_down_24),
-                                            contentDescription = "下移",
+                                            contentDescription = stringResource(R.string.common_move_down),
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -816,7 +818,7 @@ fun BottomBarSettingsContent(
 
                             Spacer(modifier = Modifier.height(4.dp))
                             AppText(
-                                text = "可用标签",
+                                text = stringResource(R.string.nav_available_tabs),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AppContentColors.secondaryText()
                             )
@@ -868,7 +870,7 @@ fun BottomBarSettingsContent(
             // 首页分区
             item(key = "navigation_partition_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("首页分区")
+                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_partition))
                 }
             }
             item(key = "navigation_partition") {
@@ -879,10 +881,10 @@ fun BottomBarSettingsContent(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PARTITION_RAIL_POSITION),
                                 iconTint = AppContentColors.secondaryText(),
                                 title = settingItemTitle("navigation.partition_side_rail_position"),
-                                subtitle = "选择分区分类侧栏位于列表的左侧或右侧",
+                                subtitle = stringResource(R.string.nav_partition_rail_summary),
                                 options = listOf(
-                                    AppSegmentOption(false, "左侧"),
-                                    AppSegmentOption(true, "右侧"),
+                                    AppSegmentOption(false, stringResource(R.string.common_left)),
+                                    AppSegmentOption(true, stringResource(R.string.common_right)),
                                 ),
                                 selectedValue = homeConfiguration.partitionSideRailOnRight,
                                 onSelectionChange = { onRight ->
@@ -897,7 +899,7 @@ fun BottomBarSettingsContent(
             // 搜索分类栏
             item(key = "navigation_search_tabs_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("搜索分类栏")
+                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_search_tabs))
                 }
             }
 
@@ -909,12 +911,12 @@ fun BottomBarSettingsContent(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             AppText(
-                                text = "调整搜索结果页顶部分类标签的顺序，常用分类可以提前显示。",
+                                text = stringResource(R.string.nav_search_tabs_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText()
                             )
                             AppText(
-                                text = "分类顺序",
+                                text = stringResource(R.string.nav_search_tabs_order_label),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AppContentColors.secondaryText()
                             )
@@ -939,7 +941,7 @@ fun BottomBarSettingsContent(
                                     ) {
                                         AppIcon(
                                             rememberSettingsVector(R.drawable.ph_caret_up_24, R.drawable.ms_keyboard_arrow_up_24),
-                                            contentDescription = "上移",
+                                            contentDescription = stringResource(R.string.common_move_up),
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -949,7 +951,7 @@ fun BottomBarSettingsContent(
                                     ) {
                                         AppIcon(
                                             rememberSettingsVector(R.drawable.ph_caret_down_24, R.drawable.ms_keyboard_arrow_down_24),
-                                            contentDescription = "下移",
+                                            contentDescription = stringResource(R.string.common_move_down),
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -963,7 +965,7 @@ fun BottomBarSettingsContent(
             // 搜索页展示
             item(key = "navigation_search_display_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("搜索页展示")
+                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_search_display))
                 }
             }
 
@@ -976,7 +978,7 @@ fun BottomBarSettingsContent(
             // 平板导航
             item(key = "navigation_tablet_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("平板导航")
+                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_tablet))
                 }
             }
 
@@ -1004,9 +1006,9 @@ fun BottomBarSettingsContent(
                                 subtitle = if (isVerticalDock) {
                                     stringResource(R.string.navigation_dock_placement_overrides_sidebar)
                                 } else if (isLargeScreenCapable) {
-                                    "平板、大屏或展开后的折叠屏建议开启；仅在当前窗口足够宽时显示侧栏"
+                                    stringResource(R.string.nav_tablet_sidebar_large_summary)
                                 } else {
-                                    "在平板横屏或大屏布局中使用侧边栏代替底部导航"
+                                    stringResource(R.string.nav_tablet_sidebar_default_summary)
                                 },
                                 checked = tabletUseSidebar && !isVerticalDock,
                                 enabled = !isVerticalDock,
@@ -1024,7 +1026,7 @@ fun BottomBarSettingsContent(
                                 SettingsSingleChoicePreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.NAVIGATION_DOCK_PLACEMENT),
                                     title = settingItemTitle("navigation.tablet_sidebar_placement"),
-                                    subtitle = "选择大屏侧边导航栏位于屏幕左侧或右侧",
+                                    subtitle = stringResource(R.string.nav_tablet_sidebar_placement_summary),
                                     options = remember {
                                         SidebarPlacement.entries.map { AppSegmentOption(it, it.label) }
                                     },
@@ -1042,7 +1044,7 @@ fun BottomBarSettingsContent(
                             AppSwitchPreference(
                                 icon = rememberSettingsVector(R.drawable.ph_arrows_left_right_24, R.drawable.ms_swap_horiz_24),
                                 title = settingItemTitle("navigation.sidebar_account_switcher_enabled"),
-                                subtitle = "在平板首页侧边栏底部显示切换账号按钮",
+                                subtitle = stringResource(R.string.nav_sidebar_account_switcher_summary),
                                 checked = sidebarAccountSwitcherEnabled,
                                 onCheckedChange = { checked ->
                                     scope.launch {
@@ -1059,7 +1061,7 @@ fun BottomBarSettingsContent(
             // 当前底栏预览
             item(key = "navigation_current_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("当前底栏")
+                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_current_bottom_bar))
                 }
             }
 
@@ -1081,7 +1083,7 @@ fun BottomBarSettingsContent(
             // 可用项目列表
             item(key = "navigation_available_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("可用项目")
+                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_available_items))
                 }
             }
 
@@ -1135,7 +1137,7 @@ fun BottomBarSettingsContent(
                     Column {
                         Spacer(modifier = Modifier.height(8.dp))
                         AppText(
-                            text = " 长按图标并拖拽可调整显示顺序",
+                            text = stringResource(R.string.nav_drag_reorder_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText()
                         )
@@ -1174,7 +1176,7 @@ fun BottomBarSettingsContent(
                         ) {
                             AppIcon(rememberSettingsVector(R.drawable.ph_arrows_clockwise_24, R.drawable.ms_refresh_24), contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            AppText("重置为默认")
+                            AppText(stringResource(R.string.nav_reset_to_default))
                         }
                     }
                 }
@@ -1331,6 +1333,7 @@ private fun BottomBarPreview(
             if (showInlineSearch) {
                 val showIcon = labelMode != 2
                 val showText = labelMode != 1
+                val searchText = stringResource(R.string.common_search)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
@@ -1340,7 +1343,7 @@ private fun BottomBarPreview(
                     if (showIcon) {
                         AppIcon(
                             imageVector = searchPreviewIcon,
-                            contentDescription = if (showText) null else "搜索",
+                            contentDescription = if (showText) null else searchText,
                             tint = AppContentColors.secondaryText(),
                             modifier = Modifier.size(24.dp)
                         )
@@ -1348,7 +1351,7 @@ private fun BottomBarPreview(
                     if (showIcon && showText) Spacer(modifier = Modifier.height(2.dp))
                     if (showText) {
                         AppText(
-                            text = "搜索",
+                            text = searchText,
                             style = MaterialTheme.typography.labelSmall,
                             color = AppContentColors.secondaryText()
                         )
@@ -1368,7 +1371,7 @@ private fun BottomBarPreview(
             Box(contentAlignment = Alignment.Center) {
                 AppIcon(
                     imageVector = searchPreviewIcon,
-                    contentDescription = "搜索",
+                    contentDescription = stringResource(R.string.common_search),
                     tint = AppContentColors.secondaryText(),
                     modifier = Modifier.size(22.dp),
                 )
@@ -1428,9 +1431,9 @@ private fun BottomBarTabItem(
             )
             AppText(
                 text = if (customLabel.isBlank()) {
-                    "点击名称自定义文字"
+                    stringResource(R.string.nav_bottom_tab_custom_hint)
                 } else {
-                    "默认：${tab.label}；点击名称修改"
+                    stringResource(R.string.nav_bottom_tab_default_hint, tab.label)
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText()
@@ -1448,16 +1451,16 @@ private fun BottomBarTabItem(
     if (showLabelEditor) {
         com.android.purebilibili.core.ui.AppAlertDialog(
             onDismissRequest = { showLabelEditor = false },
-            title = { AppText("自定义${tab.label}文字") },
+            title = { AppText(stringResource(R.string.nav_bottom_tab_edit_title, tab.label)) },
             text = {
                 AppTextField(
                     value = labelDraft,
                     onValueChange = { labelDraft = it.take(12) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = "底栏文字",
+                    label = stringResource(R.string.nav_bottom_tab_field_label),
                     placeholder = tab.label,
                     supportingText = {
-                        AppText("最多 12 个字符；留空使用默认文字")
+                        AppText(stringResource(R.string.nav_bottom_tab_supporting_text))
                     },
                 )
             },
@@ -1468,7 +1471,7 @@ private fun BottomBarTabItem(
                         showLabelEditor = false
                     }
                 ) {
-                    AppText("保存")
+                    AppText(stringResource(R.string.common_save))
                 }
             },
             dismissButton = {
@@ -1478,7 +1481,7 @@ private fun BottomBarTabItem(
                         showLabelEditor = false
                     }
                 ) {
-                    AppText("恢复默认")
+                    AppText(stringResource(R.string.common_reset_default))
                 }
             },
         )

@@ -18,6 +18,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * Compact cover-pane lyric preview (Halcyon `PlayerMiniLyrics` surface used by BiliPai).
@@ -117,7 +119,7 @@ internal fun PlayerMiniLyrics(
         }
         if (onOpenLyrics != null) {
             BasicText(
-                text = "轻点查看完整歌词",
+                text = stringResource(R.string.w13_aud_tap_full_lyrics),
                 style = TextStyle(
                     color = contentColor.copy(alpha = 0.70f),
                     fontSize = androidx.compose.material3.MaterialTheme.typography.labelSmall.fontSize,

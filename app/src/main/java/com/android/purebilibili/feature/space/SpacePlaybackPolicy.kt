@@ -7,6 +7,8 @@ import com.android.purebilibili.data.model.response.SpaceVideoItem
 import com.android.purebilibili.feature.list.VideoProgressDisplayState
 import com.android.purebilibili.feature.list.resolveVideoDisplayProgressState
 import com.android.purebilibili.feature.video.player.PlaylistItem
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class SpaceExternalPlaylist(
     val playlistItems: List<PlaylistItem>,
@@ -130,9 +132,9 @@ internal fun resolveSpaceWatchLocateEntry(
 ): SpaceWatchLocateEntry? {
     val playedBvid = playedVideoBvid?.trim()?.takeIf { it.isNotEmpty() }
     if (playedBvid != null) {
-        return SpaceWatchLocateEntry(playedBvid, "刚刚看过", progressByBvid[playedBvid])
+        return SpaceWatchLocateEntry(playedBvid, localizedString(R.string.w14_spc_just_watched, "刚刚看过"), progressByBvid[playedBvid])
     }
-    return lastWatchedVideo?.let { SpaceWatchLocateEntry(it.bvid, "上次观看", it) }
+    return lastWatchedVideo?.let { SpaceWatchLocateEntry(it.bvid, localizedString(R.string.w14_spc_last_watched, "上次观看"), it) }
 }
 
 internal fun resolveSpaceWatchLocateProgressText(
@@ -140,16 +142,16 @@ internal fun resolveSpaceWatchLocateProgressText(
     localPositionMs: Long = 0L,
 ): String? {
     if (history == null) {
-        return if (localPositionMs >= 1_000L) "看到 ${FormatUtils.formatDuration(localPositionMs)}" else null
+        return if (localPositionMs >= 1_000L) localizedString(R.string.w14_spc_watched_at_fmt, "看到 ${FormatUtils.formatDuration(localPositionMs)}", FormatUtils.formatDuration(localPositionMs)) else null
     }
     val progress = resolveVideoDisplayProgressState(
         serverProgressSec = history.progressSec,
         durationSec = history.durationSec,
         viewAt = history.viewAt,
     )
-    if (progress.progressSec == -1) return "已看完"
+    if (progress.progressSec == -1) return localizedString(R.string.w14_spc_watched_full, "已看完")
     if (progress.progressSec <= 0) return null
-    return "看到 ${FormatUtils.formatDuration(progress.progressSec)}"
+    return localizedString(R.string.w14_spc_watched_at_fmt, "看到 ${FormatUtils.formatDuration(progress.progressSec)}", FormatUtils.formatDuration(progress.progressSec))
 }
 
 internal fun resolveSpaceWatchProgressByBvid(

@@ -42,6 +42,8 @@ import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppListItem
 import com.android.purebilibili.core.ui.components.AppText
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal data class VideoShareAppTarget(
     val packageName: String,
@@ -121,12 +123,12 @@ internal fun VideoShareMoreTargetsSheet(
         ) {
             if (isLandscape) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppText("更多分享方式", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    AppTextButton(onClick = onDismiss, enabled = !openingTarget) { AppText("关闭") }
+                    AppText(stringResource(R.string.w10b_more_share_targets), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    AppTextButton(onClick = onDismiss, enabled = !openingTarget) { AppText(stringResource(R.string.w10b_close)) }
                 }
             } else {
-                AppText("更多分享方式", style = MaterialTheme.typography.headlineSmall)
-                AppText("选择应用继续分享", style = MaterialTheme.typography.bodySmall)
+                AppText(stringResource(R.string.w10b_more_share_targets), style = MaterialTheme.typography.headlineSmall)
+                AppText(stringResource(R.string.w10b_choose_app_share), style = MaterialTheme.typography.bodySmall)
             }
             LazyColumn(modifier = Modifier.fillMaxWidth().then(
                 if (isLandscape) Modifier.weight(1f) else Modifier.heightIn(max = maxListHeight),
@@ -152,7 +154,7 @@ internal fun VideoShareMoreTargetsSheet(
                         },
                     )
                 }
-                if (targets.isEmpty()) item { AppText("没有找到可接收此内容的应用") }
+                if (targets.isEmpty()) item { AppText(stringResource(R.string.w10b_no_share_targets)) }
             }
             AppButton(
                 onClick = {
@@ -164,15 +166,15 @@ internal fun VideoShareMoreTargetsSheet(
                 },
                 enabled = !openingTarget,
                 modifier = Modifier.fillMaxWidth(),
-            ) { AppText("系统分享面板") }
+            ) { AppText(stringResource(R.string.w10b_system_share_sheet)) }
             if (!isLandscape) {
                 AppText(
-                    "系统面板的屏幕方向由设备决定",
+                    stringResource(R.string.w10b_system_share_orientation_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                 )
                 AppButton(onClick = onDismiss, enabled = !openingTarget, modifier = Modifier.fillMaxWidth()) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w10b_cancel))
                 }
             }
         }

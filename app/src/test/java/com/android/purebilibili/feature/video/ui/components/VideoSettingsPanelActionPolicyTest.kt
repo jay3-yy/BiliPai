@@ -96,8 +96,8 @@ class VideoSettingsPanelActionPolicyTest {
         val source = File("src/main/java/com/android/purebilibili/feature/video/ui/components/VideoSettingsPanel.kt")
             .readText()
 
-        assertTrue(source.contains("长按倍速锁定"))
-        assertTrue(source.contains("长按后拖至上下区域保持倍速"))
+        assertTrue(source.contains("R.string.w9v_long_press_speed_lock_title"))
+        assertTrue(source.contains("R.string.w9v_long_press_speed_lock_sub"))
         assertTrue(source.contains("setLongPressSpeedLockEnabled"))
     }
 

@@ -82,6 +82,8 @@ import androidx.compose.material.icons.outlined.Comment
 import kotlinx.coroutines.delay
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal fun shouldShowDislikeInTopControlBar(widthDp: Int): Boolean = widthDp >= 980
 internal fun shouldShowInteractiveActionsInTopControlBar(
@@ -407,7 +409,7 @@ fun TopControlBar(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Outlined.Home,
-                                contentDescription = "返回首页",
+                                contentDescription = stringResource(R.string.w9v_home),
                                 tint = Color.White,
                                 modifier = Modifier.size(layoutPolicy.iconSizeDp.dp),
                             )
@@ -499,7 +501,7 @@ fun TopControlBar(
                                 ActionIcon(
                                     glassEnabled = isFullscreen || glassControls,
                                     icon = if (likeStatusKnown && isLiked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
-                                    contentDescription = if (likeStatusKnown) "点赞" else "点赞状态尚未确认",
+                                    contentDescription = stringResource(if (likeStatusKnown) R.string.w9v_like else R.string.w9v_like_status_pending),
                                     count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.LIKE, likeCount),
                                     isActive = likeStatusKnown && isLiked,
                                     onClick = { haptic(HapticType.LIGHT); onLikeClick() },
@@ -516,7 +518,7 @@ fun TopControlBar(
                             ActionIcon(
                                 glassEnabled = isFullscreen || glassControls,
                                 icon = Icons.Outlined.ThumbDown,
-                                contentDescription = "不喜欢",
+                                contentDescription = stringResource(R.string.w9v_dislike_plain),
                                 isActive = false,
                                 onClick = onDislikeClick,
                                 buttonSizeDp = layoutPolicy.buttonSizeDp,
@@ -529,7 +531,7 @@ fun TopControlBar(
                             ActionIcon(
                                 glassEnabled = isFullscreen || glassControls,
                                 icon = AppIcons.BiliCoin,
-                                contentDescription = "投币",
+                                contentDescription = stringResource(R.string.w9v_coin),
                                 count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.COIN, coinCount),
                                 isActive = isCoined,
                                 onClick = { haptic(HapticType.LIGHT); onCoinClick() },
@@ -545,7 +547,7 @@ fun TopControlBar(
                             ActionIcon(
                                 glassEnabled = isFullscreen || glassControls,
                                 icon = favoriteIcon,
-                                contentDescription = if (isFavorited) "已收藏，管理收藏夹" else "收藏",
+                                contentDescription = stringResource(if (isFavorited) R.string.w9v_favorited_manage else R.string.w9v_favorite),
                                 modifier = Modifier.favoriteFolderMenuSource(),
                                 count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.FAVORITE, favoriteCount),
                                 isActive = isFavorited,
@@ -562,7 +564,7 @@ fun TopControlBar(
                             ActionIcon(
                                 glassEnabled = isFullscreen || glassControls,
                                 icon = Icons.Outlined.ThumbDown,
-                                contentDescription = "不喜欢",
+                                contentDescription = stringResource(R.string.w9v_dislike_plain),
                                 isActive = false,
                                 onClick = onDislikeClick,
                                 buttonSizeDp = layoutPolicy.buttonSizeDp,
@@ -575,7 +577,7 @@ fun TopControlBar(
                             ActionIcon(
                                 glassEnabled = isFullscreen || glassControls,
                                 icon = Icons.Outlined.Share,
-                                contentDescription = "分享",
+                                contentDescription = stringResource(R.string.w9v_share),
                                 modifier = shareMenuSource?.let { Modifier.appGlassMenuSource(it, onOpen = onShareClick) } ?: Modifier,
                                 count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.SHARE, shareCount),
                                 isActive = false,
@@ -592,7 +594,7 @@ fun TopControlBar(
                         ActionIcon(
                             glassEnabled = isFullscreen || glassControls,
                             icon = Icons.Outlined.Headphones,
-                            contentDescription = "听视频",
+                            contentDescription = stringResource(R.string.w9v_entry_listen_video),
                             isActive = false,
                             onClick = onAudioClick,
                             buttonSizeDp = layoutPolicy.buttonSizeDp,
@@ -604,7 +606,7 @@ fun TopControlBar(
                         ActionIcon(
                             glassEnabled = isFullscreen || glassControls,
                             icon = Icons.Outlined.Cast,
-                            contentDescription = "投屏",
+                            contentDescription = stringResource(R.string.w9v_entry_cast),
                             isActive = false,
                             onClick = onCastClick,
                             buttonSizeDp = layoutPolicy.buttonSizeDp,
@@ -638,7 +640,7 @@ fun TopControlBar(
                         ActionIcon(
                             glassEnabled = isFullscreen || glassControls,
                             icon = Icons.Outlined.Comment,
-                            contentDescription = "评论区",
+                            contentDescription = stringResource(R.string.w9v_comment_section),
                             count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.COMMENT, commentCount),
                             isActive = false,
                             onClick = onCommentClick,
@@ -658,7 +660,7 @@ fun TopControlBar(
                             ) {
                                 com.android.purebilibili.core.ui.ClientAiSummaryIcon(
                                     modifier = Modifier.size(layoutPolicy.iconSizeDp.dp),
-                                    description = "AI 总结",
+                                    description = stringResource(R.string.w9v_entry_ai_summary),
                                 )
                             }
                         }
@@ -673,7 +675,7 @@ fun TopControlBar(
                             ) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.MoreVert,
-                                    contentDescription = "更多",
+                                    contentDescription = stringResource(R.string.w9v_more),
                                     tint = Color.White,
                                     modifier = Modifier.size(layoutPolicy.iconSizeDp.dp)
                                 )
@@ -705,7 +707,7 @@ fun TopControlBar(
                     ) {
                         AppIcon(
                             imageVector = Icons.Outlined.MoreVert,
-                            contentDescription = "更多",
+                            contentDescription = stringResource(R.string.w9v_more),
                             tint = Color.White,
                             modifier = Modifier.size(layoutPolicy.iconSizeDp.dp),
                         )
@@ -893,7 +895,7 @@ private fun AdaptivePlayerTitleInfoDock(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.MoreHoriz,
-                        contentDescription = "视频标题",
+                        contentDescription = stringResource(R.string.w9v_video_title_cd),
                         tint = Color.White.copy(alpha = 0.82f),
                         modifier = Modifier.size(24.dp),
                     )

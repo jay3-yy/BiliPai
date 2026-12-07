@@ -10,6 +10,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun SettingsTextCopyPreference() {
@@ -21,7 +23,7 @@ internal fun SettingsTextCopyPreference() {
         AppSwitchPreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.COPY_TEXT),
             title = settingItemTitle("animation.global_text_tap_copy_enabled"),
-            subtitle = "点按正文文字即可复制",
+            subtitle = stringResource(R.string.animation_tap_copy_summary),
             checked = enabled,
             onCheckedChange = { scope.launch { SettingsManager.setGlobalTextTapCopyEnabled(context, it) } },
             iconTint = AppContentColors.secondaryText(),

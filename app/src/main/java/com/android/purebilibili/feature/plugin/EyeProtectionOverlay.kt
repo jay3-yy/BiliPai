@@ -48,6 +48,8 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.motion.continuityTween
 import com.android.purebilibili.core.ui.AppSpacingTokens
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 fun EyeProtectionOverlay(
@@ -181,7 +183,7 @@ private fun RestReminderDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 AppText(
-                    text = "已使用 BiliPai 约 ${reminder.usageMinutes} 分钟",
+                    text = stringResource(R.string.w15_eye_used_fmt, reminder.usageMinutes),
                     style = MaterialTheme.typography.bodyMedium,
                     color = AppSurfaceTokens.onSurfaceVariantSummary(),
                     textAlign = TextAlign.Center
@@ -209,7 +211,7 @@ private fun RestReminderDialog(
                 shape = AppShapes.container(ContainerLevel.Card),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                AppText("我已休息", fontWeight = FontWeight.Medium)
+                AppText(stringResource(R.string.w15_eye_rested), fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = {
@@ -222,7 +224,7 @@ private fun RestReminderDialog(
                         onClick = onSnooze,
                         modifier = Modifier.weight(1f)
                     ) {
-                        AppText("${snoozeMinutes} 分钟后再说")
+                        AppText(stringResource(R.string.w15_eye_snooze_fmt, snoozeMinutes))
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                     AppTextButton(
@@ -230,7 +232,7 @@ private fun RestReminderDialog(
                         modifier = Modifier.weight(1f)
                     ) {
                         AppText(
-                            "先继续看",
+                            stringResource(R.string.w15_eye_keep_watching),
                             color = AppSurfaceTokens.onSurfaceVariantActions()
                         )
                     }
@@ -241,14 +243,14 @@ private fun RestReminderDialog(
                         onClick = onSnooze,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        AppText("${snoozeMinutes} 分钟后再说")
+                        AppText(stringResource(R.string.w15_eye_snooze_fmt, snoozeMinutes))
                     }
                     AppTextButton(
                         onClick = onDismiss,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         AppText(
-                            "先继续看",
+                            stringResource(R.string.w15_eye_keep_watching),
                             color = AppSurfaceTokens.onSurfaceVariantActions()
                         )
                     }

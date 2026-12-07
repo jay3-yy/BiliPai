@@ -44,6 +44,8 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import kotlinx.coroutines.launch
 import java.util.Locale
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal data class LowerQualityTarget(
     val index: Int,
@@ -58,7 +60,7 @@ internal data class SoftwareDecodeOverloadBannerState(
 )
 
 internal fun isSoftwareVideoDecodeActive(debugInfo: PlaybackDebugInfo): Boolean {
-    if (debugInfo.videoDecoderType == "软件解码") return true
+    if (isSoftwareVideoDecoderType(debugInfo.videoDecoderType)) return true
     if (debugInfo.videoDecoderType.isNotBlank()) return false
     val decoder = debugInfo.videoDecoder.lowercase(Locale.ROOT)
     return decoder.contains("software") ||
@@ -165,11 +167,11 @@ internal fun SoftwareDecodeOverloadOverlayHost(
         val activeState = bannerState ?: return@AnimatedVisibility
         PlayerDegradePromptBanner(
             message = activeState.message,
-            dismissContentDescription = "关闭软解掉帧提示",
+            dismissContentDescription = stringResource(R.string.w9v_sw_decode_banner_dismiss),
             primaryActionLabel = if (activeState.showEnableHardwareAction) {
-                "开启硬件解码"
+                stringResource(R.string.w9v_sw_decode_enable_hw)
             } else {
-                activeState.lowerQualityTarget?.let { "降至 ${it.label}" }
+                activeState.lowerQualityTarget?.let { stringResource(R.string.w9v_lower_quality_to_fmt, it.label) }
             },
             onPrimaryAction = if (activeState.showEnableHardwareAction) {
                 {
@@ -180,26 +182,26 @@ internal fun SoftwareDecodeOverloadOverlayHost(
                     scope.launch {
                         SettingsManager.setHwDecode(appContext, true)
                     }
-                    Toast.makeText(context, "已开启硬件解码，正在重新选流", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.w9v_sw_decode_hw_enabled_toast), Toast.LENGTH_SHORT).show()
                     onReloadVideo()
                 }
             } else {
                 activeState.lowerQualityTarget?.let { target ->
                     {
                         dismissed = true
-                        Toast.makeText(context, "已切换至 ${target.label}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.w9v_switched_quality_toast_fmt, target.label), Toast.LENGTH_SHORT).show()
                         onQualitySelected(target.index)
                     }
                 }
             },
             secondaryActionLabel = if (activeState.showEnableHardwareAction) {
-                activeState.lowerQualityTarget?.let { "降至 ${it.label}" }
+                activeState.lowerQualityTarget?.let { stringResource(R.string.w9v_lower_quality_to_fmt, it.label) }
             } else null,
             onSecondaryAction = if (activeState.showEnableHardwareAction) {
                 activeState.lowerQualityTarget?.let { target ->
                     {
                         dismissed = true
-                        Toast.makeText(context, "已切换至 ${target.label}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.w9v_switched_quality_toast_fmt, target.label), Toast.LENGTH_SHORT).show()
                         onQualitySelected(target.index)
                     }
                 }

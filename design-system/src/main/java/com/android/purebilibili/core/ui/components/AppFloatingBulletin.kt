@@ -1,5 +1,7 @@
 package com.android.purebilibili.core.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.designsystem.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -430,7 +432,7 @@ private fun AppFloatingBulletinCard(
             ) {
                 AppIcon(
                     imageVector = Icons.Outlined.Close,
-                    contentDescription = "关闭提示",
+                    contentDescription = stringResource(R.string.ds_dismiss_bulletin),
                     tint = AppContentColors.secondaryText(),
                     modifier = Modifier.size(16.dp),
                 )

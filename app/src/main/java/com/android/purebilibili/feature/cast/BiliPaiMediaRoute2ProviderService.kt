@@ -24,6 +24,8 @@ import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 供活跃播放器页面挂载定向 DLNA 投屏执行器的桥接层，避免后台丢事件或误报会话已建立。 */
 internal object OutputSwitcherRouteBridge {
@@ -39,7 +41,7 @@ internal object OutputSwitcherRouteBridge {
 
     suspend fun executeDlnaHandoff(target: OutputSwitcherRouteTarget.Dlna): Result<Unit> {
         val handler = dlnaHandoffHandler.get()
-            ?: return Result.failure(IllegalStateException("当前没有正在播放的视频可供 DLNA 投屏"))
+            ?: return Result.failure(IllegalStateException(localizedString(R.string.w15_cast_no_video_dlna, "当前没有正在播放的视频可供 DLNA 投屏")))
         return handler(target)
     }
 }
@@ -233,12 +235,12 @@ class BiliPaiMediaRoute2ProviderService : MediaRoute2ProviderService() {
         val runtime = NearbyHandoffRuntime.getInstance(appContext)
         val snapshot = runtime.session.state.value
         val peer = snapshot.peers.firstOrNull { it.pin == target.pin && it.pin in snapshot.connectedPins }
-            ?: return Result.failure(NoSuchElementException("目标接力设备已离线：${target.deviceName}"))
+            ?: return Result.failure(NoSuchElementException(localizedString(R.string.w15_cast_peer_offline_fmt, "目标接力设备已离线：${target.deviceName}", target.deviceName)))
         val miniPlayer = MiniPlayerManager.getInstance(appContext)
         val initialMedia = withContext(Dispatchers.Main.immediate) {
             NearbyPlaybackBridge.readCurrentMedia(miniPlayer)
                 ?.let(NearbyPlaybackBridge::attachQueueContext)
-        } ?: return Result.failure(IllegalStateException("当前没有正在播放的视频可接力"))
+        } ?: return Result.failure(IllegalStateException(localizedString(R.string.w15_cast_no_video_handoff, "当前没有正在播放的视频可接力")))
 
         val handedOff = runtime.session.send(
             peer = peer,
@@ -252,7 +254,7 @@ class BiliPaiMediaRoute2ProviderService : MediaRoute2ProviderService() {
             },
         )
         if (!handedOff) {
-            return Result.failure(IllegalStateException("对端取消或未接受接力请求"))
+            return Result.failure(IllegalStateException(localizedString(R.string.w15_cast_peer_rejected, "对端取消或未接受接力请求")))
         }
         withContext(Dispatchers.Main.immediate) {
             NearbyPlaybackBridge.resolvePlayerForMedia(miniPlayer, initialMedia)?.pause()
@@ -291,7 +293,7 @@ class BiliPaiMediaRoute2ProviderService : MediaRoute2ProviderService() {
                         val friendlyName = device.server
                             .substringBefore('/')
                             .trim()
-                            .ifBlank { "DLNA 投屏设备" }
+                            .ifBlank { localizedString(R.string.w15_cast_dlna_fallback, "DLNA 投屏设备") }
                         serviceScope.launch {
                             dlnaTargets[device.usn] = OutputSwitcherRouteTarget.Dlna(
                                 usn = device.usn,
@@ -329,7 +331,7 @@ class BiliPaiMediaRoute2ProviderService : MediaRoute2ProviderService() {
                     MediaRoute2Info.Builder(buildNearbyRouteId(target.pin), target.deviceName)
                         .addFeature(FEATURE_BILIPAI_NEARBY_HANDOFF)
                         .addFeature(MediaRoute2Info.FEATURE_REMOTE_PLAYBACK)
-                        .setDescription("BiliPai 设备接力")
+                        .setDescription(getString(R.string.w15_cast_desc_handoff))
                         .setType(resolveNearbyRouteDeviceType(formFactor))
                         .setConnectionState(MediaRoute2Info.CONNECTION_STATE_CONNECTED)
                         .build()
@@ -340,7 +342,7 @@ class BiliPaiMediaRoute2ProviderService : MediaRoute2ProviderService() {
                     MediaRoute2Info.Builder(buildDlnaRouteId(target.usn), target.friendlyName)
                         .addFeature(FEATURE_BILIPAI_DLNA_CAST)
                         .addFeature(MediaRoute2Info.FEATURE_REMOTE_VIDEO_PLAYBACK)
-                        .setDescription("BiliPai DLNA 投屏")
+                        .setDescription(getString(R.string.w15_cast_desc_dlna))
                         .setType(MediaRoute2Info.TYPE_REMOTE_TV)
                         .setConnectionState(MediaRoute2Info.CONNECTION_STATE_DISCONNECTED)
                         .build()

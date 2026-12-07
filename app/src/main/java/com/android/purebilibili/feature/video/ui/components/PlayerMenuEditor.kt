@@ -34,6 +34,8 @@ import com.android.purebilibili.core.ui.components.LocalAppGlassMenuSource
 import com.android.purebilibili.core.ui.components.LocalAppGlassPanelDismissAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal const val PLAYER_MENU_EDITOR_TITLE = "自定义菜单"
 
@@ -47,18 +49,19 @@ internal data class PlayerBottomControlOption(val title: String, val showInMenuB
 private const val ONLY_ON_BOTTOM_BAR = "仅底栏"
 private const val ONLY_IN_MORE_MENU = "仅「更多」"
 
+@Composable
 private fun bottomControlPlacementLabel(
     placement: PlayerBottomControlPlacement?,
     option: PlayerBottomControlOption,
     hiddenInMore: Boolean,
 ): String =
     when (placement) {
-        PlayerBottomControlPlacement.BOTTOM_BAR -> ONLY_ON_BOTTOM_BAR
-        PlayerBottomControlPlacement.MORE_MENU -> ONLY_IN_MORE_MENU
+        PlayerBottomControlPlacement.BOTTOM_BAR -> stringResource(R.string.w9v_menu_only_bottom_bar)
+        PlayerBottomControlPlacement.MORE_MENU -> stringResource(R.string.w9v_menu_only_more)
         null -> when {
-            !option.showInMenuByDefault -> ONLY_ON_BOTTOM_BAR
-            hiddenInMore -> "默认（底栏显示，更多已隐藏）"
-            else -> "默认（底栏和更多均显示）"
+            !option.showInMenuByDefault -> stringResource(R.string.w9v_menu_only_bottom_bar)
+            hiddenInMore -> stringResource(R.string.w9v_menu_default_hidden_more)
+            else -> stringResource(R.string.w9v_menu_default_both)
         }
     }
 
@@ -132,8 +135,8 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
 ) {
     if (configuration == null) {
         Column(modifier) {
-            PlayerSettingsRow("返回", onClick = onBack)
-            AppText("正在读取菜单配置…", Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            PlayerSettingsRow(stringResource(R.string.w9v_back), onClick = onBack)
+            AppText(stringResource(R.string.w9v_menu_loading_config), Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
         }
         return
     }
@@ -161,12 +164,12 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
     if (exitGuard.pendingExit != null) {
         AppAlertDialog(
             onDismissRequest = { exitGuard.resolve(discard = false) },
-            title = { AppText("放弃未保存的修改？") },
+            title = { AppText(stringResource(R.string.w9v_menu_discard_title)) },
             confirmButton = {
-                AppTextButton(onClick = { exitGuard.resolve(discard = true) }) { AppText("放弃修改") }
+                AppTextButton(onClick = { exitGuard.resolve(discard = true) }) { AppText(stringResource(R.string.w9v_menu_discard)) }
             },
             dismissButton = {
-                AppTextButton(onClick = { exitGuard.resolve(discard = false) }) { AppText("继续编辑") }
+                AppTextButton(onClick = { exitGuard.resolve(discard = false) }) { AppText(stringResource(R.string.w9v_menu_continue_editing)) }
             },
         )
     }
@@ -176,7 +179,7 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
     }
 
     Column(modifier) {
-        PlayerSettingsRow("返回", onClick = if (canEdit) ({ exitGuard.request(onBack) }) else null)
+        PlayerSettingsRow(stringResource(R.string.w9v_back), onClick = if (canEdit) ({ exitGuard.request(onBack) }) else null)
         AppLazyColumn(
             modifier = Modifier.weight(1f, fill = false),
             state = listState,
@@ -184,29 +187,29 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
         ) {
             item {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    AppText(PLAYER_MENU_EDITOR_TITLE)
-                    AppText("关闭开关可隐藏条目，长按右侧手柄可排序。修改仅保存在草稿中，点击底部「保存」后生效。")
-                    AppText("预览播放设置等被固定位置的条目不适用显示开关，请用上方的位置选项调整。")
+                    AppText(stringResource(R.string.w9v_menu_editor_title))
+                    AppText(stringResource(R.string.w9v_menu_editor_tip_order))
+                    AppText(stringResource(R.string.w9v_menu_editor_tip_fixed))
                     if (playbackSettingsEntries.isNotEmpty()) {
-                        AppText("「${PLAYER_PLAYBACK_SETTINGS_TITLE}」入口随组内第一个可见条目排序。")
+                        AppText(stringResource(R.string.w9v_menu_editor_tip_group_fmt, stringResource(R.string.w9v_entry_playback_settings)))
                     }
                 }
                 if (topShortcutEntries.isNotEmpty()) {
-                    val noShortcut = "仅在「更多」中显示"
+                    val noShortcut = stringResource(R.string.w9v_menu_show_in_more_only)
                     PlayerSettingsPopupRow(
-                        title = PLAYER_TOP_SHORTCUT_TITLE,
-                        current = topShortcut?.title ?: noShortcut,
-                        options = listOf(noShortcut) + topShortcutEntries.map { it.title },
+                        title = stringResource(R.string.w9v_top_shortcut_title),
+                        current = topShortcut?.localizedTitle() ?: noShortcut,
+                        options = listOf(noShortcut) + topShortcutEntries.map { it.localizedTitle() },
                         enabled = canEdit,
                     ) { index ->
                         topShortcut = topShortcutEntries.getOrNull(index - 1)?.also { entry ->
                             hidden = hidden - entry.id
                         }
                     }
-                    AppText("顶栏空间不足时，所选操作仍会显示在「更多」中。", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    AppText(stringResource(R.string.w9v_menu_tip_topbar_overflow), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
                 if (bottomControlOptions.isNotEmpty()) {
-                    AppText("底栏放不下时，画质和倍速会移到「更多」。", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    AppText(stringResource(R.string.w9v_menu_tip_bottombar_overflow), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
                 bottomControlOptions.forEach { (entry, option) ->
                     val placements = if (option.showInMenuByDefault) {
@@ -215,7 +218,11 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
                         listOf(null, PlayerBottomControlPlacement.MORE_MENU)
                     }
                     PlayerSettingsPopupRow(
-                        title = option.title,
+                        title = when (option.title) {
+                        PLAYER_QUALITY_PLACEMENT_TITLE -> stringResource(R.string.w9v_entry_quality_placement)
+                        PLAYER_SPEED_PLACEMENT_TITLE -> stringResource(R.string.w9v_entry_speed_placement)
+                        else -> option.title
+                    },
                         current = bottomControlPlacementLabel(bottomPlacements[entry.id], option, entry.id in hidden),
                         options = placements.map { bottomControlPlacementLabel(it, option, entry.id in hidden) },
                         enabled = canEdit,
@@ -228,12 +235,12 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
             }
             itemsIndexed(order, key = { _, entry -> entry.id }, contentType = { _, _ -> "player_menu_entry" }) { index, entry ->
                 val dragging = draggedEntry == entry
-                val title = entry.title
+                val title = entry.localizedTitle()
                 val placement = bottomPlacements[entry.id]
                     ?: PlayerBottomControlPlacement.BOTTOM_BAR.takeIf { bottomControlOptions[entry]?.showInMenuByDefault == false }
                 val placementLabel = when (placement) {
-                    PlayerBottomControlPlacement.BOTTOM_BAR -> ONLY_ON_BOTTOM_BAR
-                    PlayerBottomControlPlacement.MORE_MENU -> ONLY_IN_MORE_MENU
+                    PlayerBottomControlPlacement.BOTTOM_BAR -> stringResource(R.string.w9v_menu_only_bottom_bar)
+                    PlayerBottomControlPlacement.MORE_MENU -> stringResource(R.string.w9v_menu_only_more)
                     null -> null
                 }
                 Row(
@@ -252,42 +259,46 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
                     Column(Modifier.weight(1f).padding(end = 8.dp, top = 8.dp, bottom = 8.dp)) {
                         AppText(title)
                         if (entry == topShortcut) {
-                            AppText(PLAYER_TOP_SHORTCUT_TITLE, color = AppContentColors.secondaryText())
+                            AppText(stringResource(R.string.w9v_top_shortcut_title), color = AppContentColors.secondaryText())
                         }
                         placementLabel?.let { AppText(it, color = AppContentColors.secondaryText()) }
                         if (entry in playbackSettingsEntries) {
-                            AppText(PLAYER_PLAYBACK_SETTINGS_TITLE, color = AppContentColors.secondaryText())
+                            AppText(stringResource(R.string.w9v_entry_playback_settings), color = AppContentColors.secondaryText())
                         }
                         if (entry !in availableEntries) {
-                            AppText("当前不可用", color = AppContentColors.secondaryText())
+                            AppText(stringResource(R.string.w9v_menu_unavailable), color = AppContentColors.secondaryText())
                         }
                     }
                     if (placement != null || entry == topShortcut) {
                         // 固定位置的条目永远无法用「显示 / 隐藏」开关改变，
                         // 渲染成永远不可点的开关会让用户误以为开关失灵。
                         AppText(
-                            text = if (entry == topShortcut) "置顶操作始终显示" else "由位置选项控制",
+                            text = stringResource(if (entry == topShortcut) R.string.w9v_menu_top_shortcut_always else R.string.w9v_menu_controlled_by_placement),
                             color = AppContentColors.secondaryText(),
                             modifier = Modifier.padding(end = 8.dp),
                         )
                     } else {
+                        val switchCd = stringResource(R.string.w9v_menu_show_in_more_cd_fmt, title)
                         AppSwitch(
                             checked = entry.id !in hidden,
                             onCheckedChange = { checked ->
                                 hidden = if (checked) hidden - entry.id else hidden + entry.id
                             },
                             enabled = canEdit,
-                            modifier = Modifier.semantics { contentDescription = "在更多中显示$title" },
+                            modifier = Modifier.semantics { contentDescription = switchCd },
                         )
                     }
+                    val dragCd = stringResource(R.string.w9v_menu_drag_reorder_cd_fmt, title)
+                    val moveUpLabel = stringResource(R.string.w9v_move_up)
+                    val moveDownLabel = stringResource(R.string.w9v_move_down)
                     Box(
                         modifier = Modifier
                             .size(48.dp)
                             .semantics {
-                                contentDescription = "长按拖动$title"
+                                contentDescription = dragCd
                                 customActions = if (!canEdit) emptyList() else buildList {
-                                    if (index > 0) add(CustomAccessibilityAction("上移") { move(index, index - 1); true })
-                                    if (index < order.lastIndex) add(CustomAccessibilityAction("下移") { move(index, index + 1); true })
+                                    if (index > 0) add(CustomAccessibilityAction(moveUpLabel) { move(index, index - 1); true })
+                                    if (index < order.lastIndex) add(CustomAccessibilityAction(moveDownLabel) { move(index, index + 1); true })
                                 }
                             }
                             .focusable(canEdit)
@@ -343,10 +354,10 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
         if (saveFailed) {
             AppAlertDialog(
                 onDismissRequest = { saveFailed = false },
-                title = { AppText("保存失败") },
-                text = { AppText("菜单配置未能保存，当前草稿仍在。请重试；持续失败时检查应用存储权限。") },
+                title = { AppText(stringResource(R.string.w9v_save_failed)) },
+                text = { AppText(stringResource(R.string.w9v_menu_save_failed_body)) },
                 confirmButton = {
-                    AppTextButton(onClick = { saveFailed = false }) { AppText("知道了") }
+                    AppTextButton(onClick = { saveFailed = false }) { AppText(stringResource(R.string.w9v_got_it)) }
                 },
             )
         }
@@ -362,7 +373,7 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
                     bottomPlacements = emptyMap()
                 },
                 enabled = canEdit,
-            ) { AppText("恢复默认") }
+            ) { AppText(stringResource(R.string.w9v_reset_default)) }
             AppTextButton(
                 onClick = {
                     val draft = PlayerMenuConfiguration(
@@ -393,7 +404,7 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
                     }
                 },
                 enabled = canEdit,
-            ) { AppText(if (saving) "保存中…" else "保存") }
+            ) { AppText(stringResource(if (saving) R.string.w9v_saving else R.string.w9v_save)) }
         }
     }
 }

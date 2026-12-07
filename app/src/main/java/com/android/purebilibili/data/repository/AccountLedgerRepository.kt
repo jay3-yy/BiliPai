@@ -8,6 +8,8 @@ import com.android.purebilibili.data.model.response.AccountLedgerEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal object AccountLedgerRepository {
     private fun cookie(identity: AccountSessionIdentity): String = synchronized(TokenManager) {
@@ -24,8 +26,8 @@ internal object AccountLedgerRepository {
                 AccountLedgerKind.COINS -> NetworkModule.api.getAccountCoinLedger(cookie)
                 AccountLedgerKind.EXPERIENCE -> NetworkModule.api.getAccountExperienceLedger(cookie)
             }
-            check(response.code == 0) { response.message.ifBlank { "加载明细失败（${response.code}）" } }
-            Result.success(requireNotNull(response.data?.list) { "明细数据不完整，请重试" })
+            check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w17_acct_ledger_fail_fmt, "加载明细失败（${response.code}）", response.code) } }
+            Result.success(requireNotNull(response.data?.list) { localizedString(R.string.w17_acct_ledger_incomplete, "明细数据不完整，请重试") })
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {

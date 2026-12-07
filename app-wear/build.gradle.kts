@@ -5,6 +5,9 @@ plugins {
 
 android {
     namespace = "com.android.bilipai.wear"
+    androidResources {
+        generateLocaleConfig = true
+    }
     compileSdk { version = release(37) { minorApiLevel = 0 } }
 
     defaultConfig {

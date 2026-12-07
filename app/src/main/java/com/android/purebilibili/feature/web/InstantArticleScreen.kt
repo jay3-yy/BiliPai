@@ -44,6 +44,8 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.feature.dynamic.components.ImagePreviewDialog
 import com.android.purebilibili.feature.home.subscription.FeedReadingBlock
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun InstantArticleScreen(
@@ -72,7 +74,7 @@ internal fun InstantArticleScreen(
         onOpenOriginal = {
             val original = (state as? InstantArticleUiState.Content)?.url ?: url
             runCatching { uriHandler.openUri(original) }.onFailure {
-                Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.w15_web_no_app), Toast.LENGTH_SHORT).show()
             }
         },
     )
@@ -109,14 +111,14 @@ internal fun InstantArticleContent(
         modifier = modifier,
         topBar = {
             AppTopBar(
-                title = "即时阅读",
+                title = stringResource(R.string.w15_web_instant_read),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w15_back))
                     }
                 },
                 actions = {
-                    AppTextButton(onClick = onOpenOriginal) { AppText("打开原文") }
+                    AppTextButton(onClick = onOpenOriginal) { AppText(stringResource(R.string.w15_web_open_orig)) }
                 },
             )
         },
@@ -133,11 +135,11 @@ internal fun InstantArticleContent(
             ) {
                 AppText(state.message)
                 AppText(
-                    "可以重试，或打开原文继续查看。",
+                    stringResource(R.string.w15_web_retry_or_orig),
                     color = AppContentColors.secondaryText(),
                 )
-                AppTextButton(onClick = onRetry) { AppText("重新读取") }
-                AppTextButton(onClick = onOpenOriginal) { AppText("打开原文") }
+                AppTextButton(onClick = onRetry) { AppText(stringResource(R.string.w15_retry_load)) }
+                AppTextButton(onClick = onOpenOriginal) { AppText(stringResource(R.string.w15_web_open_orig)) }
             }
             is InstantArticleUiState.Content -> LazyColumn(
                 state = listState,
@@ -152,7 +154,7 @@ internal fun InstantArticleContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AppText(
-                            state.title.ifBlank { initialTitle }.ifBlank { "网页正文" },
+                            state.title.ifBlank { initialTitle }.ifBlank { stringResource(R.string.w15_web_body_fallback) },
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                         )

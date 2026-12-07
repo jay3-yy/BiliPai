@@ -95,6 +95,8 @@ import com.android.purebilibili.feature.settings.rememberSettingsHomeConfigurati
 import top.yukonga.miuix.kmp.blur.Backdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal const val BOTTOM_INPUT_BAR_PLACEHOLDER_MIN_CONTRAST = 4.5f
 
@@ -277,7 +279,7 @@ internal fun BottomInputBar(
                         AppFloatingActionButton(onClick = onCommentClick) {
                             AppIcon(
                                 imageVector = Icons.AutoMirrored.Filled.Reply,
-                                contentDescription = "发评论",
+                                contentDescription = stringResource(R.string.w10v_send_comment),
                             )
                         }
                     }
@@ -353,7 +355,7 @@ internal fun CommentEntryBarContent(
             modifier = Modifier.size(iconSize),
         )
         AppText(
-            text = "发评论",
+            text = stringResource(R.string.w10v_send_comment),
             modifier = if (trailingContent != null) Modifier.weight(1f, fill = false) else Modifier,
             color = textColor,
             style = textStyle,
@@ -541,7 +543,7 @@ private fun BottomInputBarActionButtons(
         IconActionButton(
             modifier = Modifier.commentDockActionFade(mergeProgress, index = 0),
             icon = if (likeStatusKnown && isLiked) likeFilledIcon else likeIcon,
-            label = if (likeStatusKnown) "点赞" else "点赞状态待确认",
+            label = stringResource(if (likeStatusKnown) R.string.w10v_like else R.string.w10v_like_status_pending),
             tint = if (likeStatusKnown && isLiked) AppContentColors.accent() else AppContentColors.primaryText(),
             onClick = onLikeClick,
             itemSize = itemSize,
@@ -553,7 +555,7 @@ private fun BottomInputBarActionButtons(
         IconActionButton(
             modifier = Modifier.commentDockActionFade(mergeProgress, index = 1),
             icon = coinIcon,
-            label = "投币",
+            label = stringResource(R.string.w10v_coin),
             tint = if (isCoined) AppContentColors.accent() else AppContentColors.primaryText(),
             onClick = onCoinClick,
             itemSize = itemSize,
@@ -565,7 +567,7 @@ private fun BottomInputBarActionButtons(
         IconActionButton(
             modifier = Modifier.commentDockActionFade(mergeProgress, index = 2),
             icon = favoriteIcon,
-            label = "收藏",
+            label = stringResource(R.string.w10v_favorite),
             tint = if (isFavorited) AppContentColors.accent() else AppContentColors.primaryText(),
             onClick = onFavoriteClick,
             onLongClick = onFavoriteLongClick,
@@ -582,7 +584,7 @@ private fun BottomInputBarActionButtons(
             IconActionButton(
                 modifier = Modifier.commentDockActionFade(mergeProgress, index = 3),
                 icon = shareIcon,
-                label = "分享",
+                label = stringResource(R.string.w10v_share),
                 tint = AppContentColors.primaryText(),
                 onClick = anchoredShare,
                 itemSize = itemSize,

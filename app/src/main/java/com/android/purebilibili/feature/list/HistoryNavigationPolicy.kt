@@ -6,6 +6,8 @@ import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.search.ArticleNavigationTarget
 import com.android.purebilibili.feature.search.resolveArticleNavigationTarget
 import com.android.purebilibili.navigation3.BiliPaiNavKey
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class HistoryCardPresentation(
     val videoItem: VideoItem,
@@ -41,7 +43,7 @@ internal fun resolveHistoryCardPresentation(
             val video = historyItem.videoItem
             HistoryCardPresentation(
                 videoItem = if (video.owner.name.isBlank()) {
-                    video.copy(owner = video.owner.copy(name = "番剧"))
+                    video.copy(owner = video.owner.copy(name = localizedString(R.string.w13_bangumi, "番剧")))
                 } else {
                     video
                 },

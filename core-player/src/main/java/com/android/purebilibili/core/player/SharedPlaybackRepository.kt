@@ -87,7 +87,8 @@ object SharedPlaybackRepository {
             buildPlayUrlWbiBaseParams(bvid, cid, quality) + (audioLanguage?.let { mapOf("cur_language" to it, "lang" to it) } ?: emptyMap()), keys.first, keys.second,
         ))
         if (response.code != 0) throw ContentRequestException(response.code, response.message)
-        return response.data?.takeIf { it.hasPlayableStream() } ?: error("没有可播放的视频流，内容可能受访问限制")
+        return response.data?.takeIf { it.hasPlayableStream() }
+            ?: error(NetworkModule.appContext?.getString(com.android.purebilibili.player.core.R.string.core_player_no_playable_stream) ?: "No playable video stream")
     }
 
     private fun PlayUrlData.hasPlayableStream() =

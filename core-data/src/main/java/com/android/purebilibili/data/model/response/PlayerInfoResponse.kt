@@ -2,6 +2,8 @@ package com.android.purebilibili.data.model.response
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /**
  * 播放器信息 API 响应
@@ -144,7 +146,7 @@ data class BgmDetailData(
 )
 
 @Serializable
-data class BgmArtist(val mid: Long = 0, val name: String = "", val face: String = "", val identity: String = "演唱者")
+data class BgmArtist(val mid: Long = 0, val name: String = "", val face: String = "", val identity: String = coreDataLocalizedString(R.string.cd_singer, "演唱者"))
 
 @Serializable
 data class BgmHotSongHeat(

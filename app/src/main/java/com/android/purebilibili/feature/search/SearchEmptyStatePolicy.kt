@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.search
 
 import com.android.purebilibili.data.model.response.SearchType
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 enum class SearchEmptyStateReason {
     NONE,
@@ -30,23 +32,23 @@ internal fun resolveSearchEmptyStateCopy(
 ): SearchEmptyStateCopy {
     if (reason == SearchEmptyStateReason.FILTERED_OUT) {
         return SearchEmptyStateCopy(
-            title = "结果已被过滤",
-            subtitle = "当前结果被屏蔽规则隐藏，请调整过滤设置后重试"
+            title = localizedString(R.string.w14_srch_filtered_title, "结果已被过滤"),
+            subtitle = localizedString(R.string.w14_srch_filtered_sub, "当前结果被屏蔽规则隐藏，请调整过滤设置后重试")
         )
     }
 
     val title = when (searchType) {
-        SearchType.ALL -> "未找到相关内容"
-        SearchType.VIDEO -> "未找到相关视频"
-        SearchType.UP -> "未找到相关UP主"
-        SearchType.BANGUMI -> "未找到相关番剧"
-        SearchType.MEDIA_FT -> "未找到相关影视"
-        SearchType.LIVE -> "未找到相关直播间"
-        SearchType.ARTICLE -> "未找到相关专栏"
-        else -> "未找到相关内容"
+        SearchType.ALL -> localizedString(R.string.w14_srch_empty_all, "未找到相关内容")
+        SearchType.VIDEO -> localizedString(R.string.w14_srch_empty_video, "未找到相关视频")
+        SearchType.UP -> localizedString(R.string.w14_srch_empty_up, "未找到相关UP主")
+        SearchType.BANGUMI -> localizedString(R.string.w14_srch_empty_bangumi, "未找到相关番剧")
+        SearchType.MEDIA_FT -> localizedString(R.string.w14_srch_empty_cinema, "未找到相关影视")
+        SearchType.LIVE -> localizedString(R.string.w14_srch_empty_live, "未找到相关直播间")
+        SearchType.ARTICLE -> localizedString(R.string.w14_srch_empty_article, "未找到相关专栏")
+        else -> localizedString(R.string.w14_srch_empty_all, "未找到相关内容")
     }
     return SearchEmptyStateCopy(
         title = title,
-        subtitle = "试试其他关键词或调整筛选条件"
+        subtitle = localizedString(R.string.w14_srch_empty_sub, "试试其他关键词或调整筛选条件")
     )
 }

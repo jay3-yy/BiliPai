@@ -57,6 +57,8 @@ import com.android.purebilibili.feature.video.ui.components.commentDockActionShe
 import com.android.purebilibili.feature.video.ui.components.rememberCommentDockCapsuleModifiers
 import com.android.purebilibili.feature.video.ui.components.resolveBottomInputBarPlaceholderTextColor
 import top.yukonga.miuix.kmp.blur.Backdrop
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 private data class CommentEntryBarDimensions(
     val height: Dp,
@@ -199,14 +201,14 @@ internal fun DynamicDetailCommentBar(
 ) {
     val actions = listOfNotNull(
         AppWindowAction(
-            label = if (isLiked) "取消点赞" else "点赞",
+            label = stringResource(if (isLiked) R.string.w11_unlike else R.string.w11_like),
             icon = if (isLiked) rememberAppLikeFilledIcon() else rememberAppLikeIcon(),
             iconTint = if (isLiked) AppContentColors.accent() else null,
             onClick = onLike,
         ),
         isFavorite?.let { selected ->
             AppWindowAction(
-                label = if (selected) "取消收藏" else "收藏",
+                label = stringResource(if (selected) R.string.w11_unfavorite else R.string.w11_favorite),
                 icon = if (selected) Icons.Filled.Star else Icons.Outlined.StarBorder,
                 iconTint = if (selected) AppContentColors.accent() else null,
                 enabled = !favoriteInProgress,
@@ -215,12 +217,12 @@ internal fun DynamicDetailCommentBar(
             )
         },
         AppWindowAction(
-            label = "转发",
+            label = stringResource(R.string.w11_forward),
             icon = Icons.Outlined.IosShare,
             enabled = repostEnabled,
             onClick = onRepost,
         ),
-        AppWindowAction(label = "分享", icon = rememberAppShareIcon(), onClick = onShare),
+        AppWindowAction(label = stringResource(R.string.w11_share), icon = rememberAppShareIcon(), onClick = onShare),
     )
     val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val dimensions = if (liquidGlassEnabled) DynamicCommentBarSpec.Glass else DynamicCommentBarSpec.Native
@@ -236,7 +238,7 @@ internal fun DynamicDetailCommentBar(
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val commentLabelWidth = with(density) {
-        textMeasurer.measure("发评论", style = commentStyle).size.width.toDp()
+        textMeasurer.measure(stringResource(R.string.w11_write_comment_short), style = commentStyle).size.width.toDp()
     }
     val minimumCommentWidth = commentLabelWidth + dimensions.commentChromeWidth
     val actionSlotsWidth = actionHeight * actions.size
@@ -286,12 +288,12 @@ internal fun DynamicDetailCommentBar(
                         val icon = rememberAppMoreIcon()
                         val iconModifier = Modifier.size(DynamicCommentBarSpec.OverflowIconSize)
                         if (mergeProgress == null) {
-                            AppIcon(icon, contentDescription = "动态操作", modifier = iconModifier)
+                            AppIcon(icon, contentDescription = stringResource(R.string.w11_dynamic_actions_cd), modifier = iconModifier)
                         } else {
                             CompositionLocalProvider(LocalAppButtonSlotColorCorrectionEnabled provides false) {
                                 AppIcon(
                                     icon,
-                                    contentDescription = "动态操作",
+                                    contentDescription = stringResource(R.string.w11_dynamic_actions_cd),
                                     tint = AppContentColors.primaryText(),
                                     modifier = iconModifier,
                                 )

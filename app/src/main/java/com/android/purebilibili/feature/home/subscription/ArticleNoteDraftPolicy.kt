@@ -37,7 +37,7 @@ internal fun buildArticleSummaryDraft(
     return VideoNoteEditorDocument(
         title = articleTitle,
         blocks = listOf(
-            VideoNoteBlock.Text("摘要\n", bold = true),
+            VideoNoteBlock.Text(com.android.purebilibili.feature.home.w11HomeStr(com.android.purebilibili.R.string.w11_summary_heading, "摘要\n"), bold = true),
             VideoNoteBlock.Text(sentences.joinToString(separator = "") { it + "\n" }),
         )
     )

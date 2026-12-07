@@ -67,6 +67,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 sealed class ProfileUiState {
     object Loading : ProfileUiState()
@@ -177,7 +179,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 updateProfileSuccess(generation, mid) {
                     it.copy(
                         space = it.space.copy(
-                            contentErrors = (it.space.contentErrors + (tab to (e.message ?: "加载失败"))).toImmutableMap()
+                            contentErrors = (it.space.contentErrors + (tab to (e.message ?: localizedString(R.string.w14_load_failed, "加载失败")))).toImmutableMap()
                         )
                     )
                 }
@@ -267,7 +269,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     refreshSavedAccounts()
                     onSuccess()
                 } else {
-                    onFailure("播放账号不可用，请重新登录后再试")
+                    onFailure(localizedString(R.string.w14_prof_play_acc_unavail, "播放账号不可用，请重新登录后再试"))
                 }
             }
         }
@@ -284,7 +286,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     refreshSavedAccounts()
                     com.android.purebilibili.data.repository.VideoRepository.clearVideoDetailCaches()
                     onSuccess()
-                } else onFailure("账号不可用，请重新登录后再试")
+                } else onFailure(localizedString(R.string.w14_prof_acc_unavail, "账号不可用，请重新登录后再试"))
             }
         }
     }
@@ -659,8 +661,8 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
 
     private suspend fun loadProfileDynamics(generation: Long, mid: Long) {
         val response = NetworkModule.spaceApi.getSpaceDynamic(mid)
-        check(response.code == 0) { response.message.ifBlank { "动态加载失败" } }
-        val data = checkNotNull(response.data) { "动态响应不完整" }
+        check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w14_prof_dyn_load_err, "动态加载失败") } }
+        val data = checkNotNull(response.data) { localizedString(R.string.w14_prof_dyn_incomplete, "动态响应不完整") }
         val items = com.android.purebilibili.data.repository.filterGoodsSpaceDynamics(data.items)
         updateProfileSuccess(generation, mid) { current ->
             current.copy(space = mergeProfileDynamicState(current.space, items))
@@ -747,13 +749,13 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 ProfileUiState.LoggedOut(topPhoto = loggedOutPhoto)
             } else {
                 ProfileUiState.Error(
-                    if (isNetwork) "网络不可用，请检查网络连接" else "加载失败，点击重试"
+                    if (isNetwork) localizedString(R.string.w14_net_unavail_check, "网络不可用，请检查网络连接") else localizedString(R.string.w14_load_failed_tap_retry, "加载失败，点击重试")
                 )
             }
         }
         if (refreshedCachedProfile) {
             _events.trySend(
-                if (isNetwork) "网络不可用，请检查网络连接" else "刷新失败，请稍后重试"
+                if (isNetwork) localizedString(R.string.w14_net_unavail_check, "网络不可用，请检查网络连接") else localizedString(R.string.w14_refresh_failed, "刷新失败，请稍后重试")
             )
         }
     }
@@ -817,12 +819,12 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         accountRequests.launch {
             try {
                 if (action.dynamicId.isBlank()) {
-                    onResult(false, "无法删除该动态")
+                    onResult(false, localizedString(R.string.w14_prof_dyn_cant_del, "无法删除该动态"))
                     return@launch
                 }
                 val csrf = TokenManager.csrfCache
                 if (csrf.isNullOrBlank()) {
-                    onResult(false, "请先登录")
+                    onResult(false, localizedString(R.string.w14_please_login, "请先登录"))
                     return@launch
                 }
 
@@ -838,15 +840,15 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 if (!accountRequests.isCurrent(identity)) return@launch
                 if (response.code == 0) {
                     removeProfileDynamic(action.dynamicId)
-                    onResult(true, "已删除动态")
+                    onResult(true, localizedString(R.string.w14_prof_dyn_deleted, "已删除动态"))
                 } else {
-                    onResult(false, response.message.ifBlank { "删除失败" })
+                    onResult(false, response.message.ifBlank { localizedString(R.string.w13_wl_delete_failed_retry, "删除失败") })
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (!accountRequests.isCurrent(identity)) return@launch
-                onResult(false, e.message ?: "网络错误")
+                onResult(false, e.message ?: localizedString(R.string.w14_network_error, "网络错误"))
             }
         }
     }
@@ -874,7 +876,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
-        performAccountEdit("签名已提交，等待审核后生效") { identity ->
+        performAccountEdit(localizedString(R.string.w14_prof_sign_pending, "签名已提交，等待审核后生效")) { identity ->
             ProfileAccountRepository.updateSign(identity, sign.trim())
         }
     }
@@ -883,17 +885,17 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         val normalized = value.trim()
         if (field == ProfileAccountField.NAME && (normalized.isEmpty() || normalized.length > 16)) {
             if (_uiState.value is ProfileUiState.Success) {
-                _events.trySend("昵称须为 1 至 16 个字符")
+                _events.trySend(localizedString(R.string.w14_prof_nick_range, "昵称须为 1 至 16 个字符"))
             }
             return
         }
-        performAccountEdit("资料修改成功") { identity ->
+        performAccountEdit(localizedString(R.string.w14_prof_updated, "资料修改成功")) { identity ->
             ProfileAccountRepository.update(identity, field, normalized)
         }
     }
 
     fun updateAccountAvatar(uri: Uri) {
-        performAccountEdit("头像已提交，资料刷新可能需要一些时间") { identity ->
+        performAccountEdit(localizedString(R.string.w14_prof_avatar_pending, "头像已提交，资料刷新可能需要一些时间")) { identity ->
             ProfileAccountRepository.uploadAvatar(getApplication(), identity, uri)
         }
     }
@@ -926,7 +928,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     val latest = state as? ProfileUiState.Success ?: return@update state
                     latest.copy(space = latest.space.copy(isSavingSign = false))
                 }
-                _events.trySend(error.message ?: "资料修改失败")
+                _events.trySend(error.message ?: localizedString(R.string.w14_prof_update_failed, "资料修改失败"))
             }
         }
     }
@@ -951,7 +953,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _events.trySend(error.message ?: "壁纸导入失败")
+                _events.trySend(error.message ?: localizedString(R.string.w14_wp_import_failed, "壁纸导入失败"))
             }
         }
     }
@@ -1024,7 +1026,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
 
             val switched = AccountSessionStore.activateAccount(getApplication(), mid)
             if (!switched) {
-                onFailure("切换账号失败")
+                onFailure(localizedString(R.string.w14_prof_switch_err, "切换账号失败"))
                 return@launch
             }
 
@@ -1039,7 +1041,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         onFailure: (String) -> Unit = {}
     ) {
         if (TokenManager.midCache == mid) {
-            onFailure("请先切换到其他账号后再移除当前账号")
+            onFailure(localizedString(R.string.w14_prof_switch_before_remove, "请先切换到其他账号后再移除当前账号"))
             return
         }
 
@@ -1048,7 +1050,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             refreshSavedAccounts()
             onSuccess()
         } else {
-            onFailure("移除账号失败")
+            onFailure(localizedString(R.string.w14_prof_remove_err, "移除账号失败"))
         }
     }
     
@@ -1073,9 +1075,9 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                         _officialWallpapers.value = catalog.items
                     }
                     _officialWallpapersError.value = catalog.failedSources.takeIf { it.isNotEmpty() }
-                        ?.joinToString("、")?.let { "${it}未加载成功，当前列表不完整，请刷新重试" }
+                        ?.joinToString("、")?.let { localizedString(R.string.w14_wp_partial_err_fmt, "${it}未加载成功，当前列表不完整，请刷新重试", it) }
                 } else {
-                    _officialWallpapersError.value = result.exceptionOrNull()?.message ?: "加载失败，点击重试"
+                    _officialWallpapersError.value = result.exceptionOrNull()?.message ?: localizedString(R.string.w14_load_failed_tap_retry, "加载失败，点击重试")
                 }
             } finally {
                 _officialWallpapersLoading.value = false
@@ -1217,13 +1219,13 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                         onComplete()
                     }
                 } else {
-                    _wallpaperSaveState.value = WallpaperSaveState.Error("下载失败: ${response.code}")
+                    _wallpaperSaveState.value = WallpaperSaveState.Error(localizedString(R.string.w14_download_code_fmt, "下载失败: ${response.code}", response.code))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
                 e.printStackTrace()
-                _wallpaperSaveState.value = WallpaperSaveState.Error(e.message ?: "保存出错")
+                _wallpaperSaveState.value = WallpaperSaveState.Error(e.message ?: localizedString(R.string.w14_save_err_generic, "保存出错"))
             } finally {
                 // Delay reset to allow UI to show success checkmark if needed, but for now we rely on onDismiss
                 if (_wallpaperSaveState.value is WallpaperSaveState.Success) {
@@ -1304,13 +1306,13 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                         onComplete()
                     }
                 } else {
-                    _splashSaveState.value = WallpaperSaveState.Error("下载失败: ${response.code}")
+                    _splashSaveState.value = WallpaperSaveState.Error(localizedString(R.string.w14_download_code_fmt, "下载失败: ${response.code}", response.code))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
                 e.printStackTrace()
-                _splashSaveState.value = WallpaperSaveState.Error(e.message ?: "保存出错")
+                _splashSaveState.value = WallpaperSaveState.Error(e.message ?: localizedString(R.string.w14_save_err_generic, "保存出错"))
             } finally {
                 // Delay reset slightly to let UI react if needed, or just reset logic
                  if (_splashSaveState.value is WallpaperSaveState.Success) {
@@ -1349,7 +1351,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 throw cancelled
             } catch (e: Exception) {
                 e.printStackTrace()
-                _splashSaveState.value = WallpaperSaveState.Error(e.message ?: "保存出错")
+                _splashSaveState.value = WallpaperSaveState.Error(e.message ?: localizedString(R.string.w14_save_err_generic, "保存出错"))
             } finally {
                 if (_splashSaveState.value is WallpaperSaveState.Success) {
                     _splashSaveState.value = WallpaperSaveState.Idle
@@ -1375,17 +1377,17 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                 val finalUrl = normalizeSplashWallpaperUrl(url)
                 val request = okhttp3.Request.Builder().url(finalUrl).build()
                 val bytes = NetworkModule.okHttpClient.newCall(request).execute().use { response ->
-                    check(response.isSuccessful) { "下载失败: ${response.code}" }
+                    check(response.isSuccessful) { localizedString(R.string.w14_download_code_fmt, "下载失败: ${response.code}", response.code) }
                     response.body.bytes()
                 }
                 val directory = File(context.filesDir, "home_wallpaper")
-                check(directory.isDirectory || directory.mkdirs()) { "无法创建壁纸目录" }
+                check(directory.isDirectory || directory.mkdirs()) { localizedString(R.string.w14_wp_mkdir_err, "无法创建壁纸目录") }
                 val file = File.createTempFile("home_bg_", ".jpg", directory)
                 pendingFile = file
                 file.outputStream().use { it.write(bytes) }
                 val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)
-                check(options.outWidth > 0 && options.outHeight > 0) { "壁纸图片无效" }
+                check(options.outWidth > 0 && options.outHeight > 0) { localizedString(R.string.w14_wp_invalid_img, "壁纸图片无效") }
                 if (saveToGallery) saveImageToGallery(context, bytes, "bili_home_${System.currentTimeMillis()}.jpg")
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 withContext(kotlinx.coroutines.NonCancellable) {
@@ -1403,7 +1405,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _splashSaveState.value = WallpaperSaveState.Error(error.message ?: "保存出错")
+                _splashSaveState.value = WallpaperSaveState.Error(error.message ?: localizedString(R.string.w14_save_err_generic, "保存出错"))
             } finally {
                 if (!committed) pendingFile?.delete()
                 if (_splashSaveState.value is WallpaperSaveState.Success) _splashSaveState.value = WallpaperSaveState.Idle
@@ -1451,7 +1453,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _splashSaveState.value = WallpaperSaveState.Error(error.message ?: "保存出错")
+                _splashSaveState.value = WallpaperSaveState.Error(error.message ?: localizedString(R.string.w14_save_err_generic, "保存出错"))
             } finally {
                 if (!committed) pendingFile?.delete()
                 if (_splashSaveState.value is WallpaperSaveState.Success) _splashSaveState.value = WallpaperSaveState.Idle
@@ -1481,7 +1483,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
                     val temporaryFile = File.createTempFile("article_wallpaper_", ".img", context.cacheDir)
                     downloadedFile = temporaryFile
                     NetworkModule.okHttpClient.newCall(request).execute().use { response ->
-                        check(response.isSuccessful) { "下载失败: ${response.code}" }
+                        check(response.isSuccessful) { localizedString(R.string.w14_download_code_fmt, "下载失败: ${response.code}", response.code) }
                         response.body.byteStream().use { input ->
                             temporaryFile.outputStream().use { output -> input.copyTo(output) }
                         }
@@ -1503,7 +1505,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _splashSaveState.value = WallpaperSaveState.Error(error.message ?: "正文壁纸保存失败")
+                _splashSaveState.value = WallpaperSaveState.Error(error.message ?: localizedString(R.string.w14_wp_article_save_err, "正文壁纸保存失败"))
             } finally {
                 downloadedFile?.delete()
                 if (!saved) wallpaper?.delete()

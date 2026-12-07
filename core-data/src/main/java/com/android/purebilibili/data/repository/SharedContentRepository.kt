@@ -14,16 +14,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
-class ContentRedirectException(val url: String) : Exception("该内容应在番剧详情页打开")
+class ContentRedirectException(val url: String) : Exception(coreDataLocalizedString(R.string.cd_open_in_bangumi, "该内容应在番剧详情页打开"))
 
 class ContentRequestException(val code: Int, message: String) : Exception(
     when (code) {
-        -101 -> "登录已失效，请重新扫码登录"
-        -403 -> message.ifBlank { "当前账号没有访问权限" }
-        -404 -> "内容不存在或已被删除"
-        -412 -> "请求暂时受限，请稍后重试"
-        else -> message.ifBlank { "请求失败（$code）" }
+        -101 -> coreDataLocalizedString(R.string.cd_sess_expired, "登录已失效，请重新扫码登录")
+        -403 -> message.ifBlank { coreDataLocalizedString(R.string.cd_no_access, "当前账号没有访问权限") }
+        -404 -> coreDataLocalizedString(R.string.cd_content_deleted, "内容不存在或已被删除")
+        -412 -> coreDataLocalizedString(R.string.cd_req_throttled, "请求暂时受限，请稍后重试")
+        else -> message.ifBlank { coreDataLocalizedString(R.string.cd_req_fail_code_fmt, "请求失败（$code）", code) }
     },
 ) {
     val apiMessage: String = message
@@ -68,7 +70,7 @@ object SharedContentRepository {
     }
 
     suspend fun detail(bvid: String, aid: Long = 0, requestedCid: Long = 0): Result<ViewInfo> = dataRequest {
-        val lookup = resolveVideoInfoLookupInput(bvid, aid) ?: error("无效的视频标识")
+        val lookup = resolveVideoInfoLookupInput(bvid, aid) ?: error(coreDataLocalizedString(R.string.cd_bad_bvid, "无效的视频标识"))
         TokenManager.awaitRestore()
         val accountScope = videoMetadataAccountScope()
         val key = DetailKey(accountScope, lookup.bvid, lookup.aid)
@@ -77,14 +79,14 @@ object SharedContentRepository {
                 val response = if (lookup.bvid.isNotEmpty()) NetworkModule.api.getVideoInfo(lookup.bvid)
                 else NetworkModule.api.getVideoInfoByAid(lookup.aid)
                 if (response.code != 0) throw ContentRequestException(response.code, response.message)
-                check(accountScope == videoMetadataAccountScope()) { "账号已切换，请重新加载" }
-                response.data ?: error("视频详情为空")
+                check(accountScope == videoMetadataAccountScope()) { coreDataLocalizedString(R.string.cd_acct_sw_reload, "账号已切换，请重新加载") }
+                response.data ?: error(coreDataLocalizedString(R.string.cd_video_det_empty, "视频详情为空"))
             }
         }.getOrThrow()
-        check(accountScope == videoMetadataAccountScope()) { "账号已切换，请重新加载" }
+        check(accountScope == videoMetadataAccountScope()) { coreDataLocalizedString(R.string.cd_acct_sw_reload, "账号已切换，请重新加载") }
         info.redirectUrl?.takeIf { it.isNotBlank() }?.let { throw ContentRedirectException(it) }
         val cid = resolveRequestedVideoCid(requestedCid, info.cid, info.pages)
-        check(cid > 0) { "未找到可播放的分 P" }
+        check(cid > 0) { coreDataLocalizedString(R.string.cd_no_playable_part, "未找到可播放的分 P") }
         info.copy(cid = cid)
     }
 

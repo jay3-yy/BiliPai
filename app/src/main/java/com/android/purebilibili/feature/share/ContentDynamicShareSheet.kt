@@ -28,6 +28,8 @@ import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.data.repository.VideoDynamicShareRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 internal fun buildShareRichContents(text: String, mentions: Map<String, Long>): List<DynamicRepostContentItem> {
     if (text.isEmpty()) return emptyList()
@@ -83,7 +85,7 @@ internal fun ContentDynamicShareSheet(payload: ContentSharePayload, onDismiss: (
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
-                    text = "分享到动态",
+                    text = stringResource(R.string.w15_shr_to_dynamic),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
@@ -129,7 +131,7 @@ internal fun ContentDynamicShareSheet(payload: ContentSharePayload, onDismiss: (
                         modifier = Modifier.weight(1f),
                     )
                 }
-                AppTextField(value = text, onValueChange = { if (!posting && !published) text = it.take(2000) }, placeholder = "说点什么吧…（可选）", singleLine = false, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
+                AppTextField(value = text, onValueChange = { if (!posting && !published) text = it.take(2000) }, placeholder = stringResource(R.string.w15_shr_say_something), singleLine = false, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
                 if (!published) ShareRichTextTools(
                     contentKey = payload.key, enabled = !posting,
                     onAppend = { text = (text + it).take(2000) },
@@ -145,7 +147,7 @@ internal fun ContentDynamicShareSheet(payload: ContentSharePayload, onDismiss: (
                 )
                 if (payload.replyOid > 0 || payload.bvid.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                     AppCheckbox(checked = alsoComment, onCheckedChange = { if (!posting && !published) alsoComment = it })
-                    AppText("同时评论原内容", style = MaterialTheme.typography.bodyMedium)
+                    AppText(stringResource(R.string.w15_shr_also_comment), style = MaterialTheme.typography.bodyMedium)
                 }
                 error?.let {
                     AppText(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -161,7 +163,7 @@ internal fun ContentDynamicShareSheet(payload: ContentSharePayload, onDismiss: (
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppTextButton(onClick = onDismiss, enabled = !posting, modifier = Modifier.weight(1f)) { AppText(if (published) "完成" else "取消") }
+                AppTextButton(onClick = onDismiss, enabled = !posting, modifier = Modifier.weight(1f)) { AppText(stringResource(if (published) R.string.w15_done else R.string.w15_cancel)) }
                 AppButton(enabled = !posting, modifier = Modifier.weight(1f), onClick = {
                     if (posting) return@AppButton
                     posting = true
@@ -169,30 +171,30 @@ internal fun ContentDynamicShareSheet(payload: ContentSharePayload, onDismiss: (
                     scope.launch {
                         try {
                             val csrf = TokenManager.csrfCache.orEmpty()
-                            check(csrf.isNotBlank()) { "请先登录后分享到动态" }
+                            check(csrf.isNotBlank()) { context.getString(R.string.w15_shr_login_required) }
                             val resource = payload.resourceId.takeIf { it > 0 } ?: if (payload.bvid.isNotBlank()) {
                                 val response = NetworkModule.api.getVideoInfo(payload.bvid)
                                 check(response.code == 0) { response.message }
-                                response.data?.aid ?: kotlin.error("视频编号不可用")
-                            } else kotlin.error("内容编号不可用")
+                                response.data?.aid ?: kotlin.error(context.getString(R.string.w15_shr_vid_id_unavail))
+                            } else kotlin.error(context.getString(R.string.w15_shr_res_id_unavail))
                             if (!published) {
-                                VideoDynamicShareRepository.shareResource(resource, payload.dynamicType ?: kotlin.error("当前内容不支持分享到动态"), text, buildShareRichContents(text, mentions), selectedTopic?.takeIf { "#${it.name}#" in text }).getOrThrow()
+                                VideoDynamicShareRepository.shareResource(resource, payload.dynamicType ?: kotlin.error(context.getString(R.string.w15_shr_unsupported_dyn)), text, buildShareRichContents(text, mentions), selectedTopic?.takeIf { "#${it.name}#" in text }).getOrThrow()
                                 published = true
                                 onSuccess()
                             }
                             if (alsoComment && text.isNotBlank()) {
                                 val response = NetworkModule.api.addReply(oid = payload.replyOid.takeIf { it > 0 } ?: resource, type = payload.replyType, message = text, csrf = csrf)
-                                check(response.code == 0) { "动态已发布，评论失败：${response.message}；可单独重试评论" }
+                                check(response.code == 0) { context.getString(R.string.w15_shr_dyn_ok_cmt_err_fmt, response.message) }
                             }
                             bulletinController.showOrToast(
                                 context = context,
-                                message = if (alsoComment && text.isNotBlank()) "已分享到动态并同步评论" else "已分享到动态",
+                                message = context.getString(if (alsoComment && text.isNotBlank()) R.string.w15_shr_shared_and_cmted else R.string.w15_shr_shared_ok),
                                 tone = AppBulletinTone.Success,
                             )
                             onDismiss()
-                        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message ?: "分享失败，请重试" } finally { posting = false }
+                        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message ?: context.getString(R.string.w15_shr_retry_err) } finally { posting = false }
                     }
-                }) { AppText(if (posting) "发布中…" else if (published) "重试评论" else "发布") }
+                }) { AppText(stringResource(if (posting) R.string.w15_publishing else if (published) R.string.w15_retry_comment else R.string.w15_publish)) }
             }
         }
     }

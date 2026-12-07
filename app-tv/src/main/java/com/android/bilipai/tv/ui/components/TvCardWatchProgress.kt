@@ -1,5 +1,7 @@
 package com.android.bilipai.tv.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.bilipai.tv.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -30,10 +32,10 @@ internal fun TvCardWatchProgress(
     modifier: Modifier = Modifier,
 ) {
     val label = when {
-        state.progressSec == -1 -> resolveHistoryProgressLabel(-1, durationSec)
+        state.progressSec == -1 -> stringResource(R.string.tv_watch_later_watched)
         state.progressSec > 0 && durationSec > 0 -> resolveHistoryProgressLabel(state.progressSec, durationSec)
-        state.progressSec > 0 -> "看到 ${FormatUtils.formatDuration(state.progressSec)} · 时长未知"
-        else -> "观看进度未知"
+        state.progressSec > 0 -> stringResource(R.string.tv_progress_watched_unknown_duration_format, FormatUtils.formatDuration(state.progressSec))
+        else -> stringResource(R.string.tv_progress_unknown)
     }
     val colors = MaterialTheme.colorScheme
     Column(

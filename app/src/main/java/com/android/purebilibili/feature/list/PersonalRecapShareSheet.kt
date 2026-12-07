@@ -51,6 +51,8 @@ import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import com.android.purebilibili.core.util.rememberStoragePermissionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,9 +86,9 @@ internal fun PersonalRecapShareSheet(
             val saved = savePersonalRecapCardToGallery(context, current)
             if (saved != null) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                Toast.makeText(context, "时光卡片已保存到相册", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.w13_recap_card_saved), Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(context, "保存失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.w13_recap_card_save_failed), Toast.LENGTH_SHORT).show()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -114,7 +116,7 @@ internal fun PersonalRecapShareSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AppText(
-                text = "时光纪念卡片",
+                text = stringResource(R.string.w13_recap_card_label),
                 style = MaterialTheme.typography.titleMedium,
                 color = AppContentColors.primaryText(),
             )
@@ -124,8 +126,8 @@ internal fun PersonalRecapShareSheet(
                     .heightIn(min = 200.dp, max = 380.dp)
                     .externalImageDragSource(
                         uri = preparedShareUri,
-                        label = "时光纪念卡片",
-                        previewTitle = "时光纪念卡片",
+                        label = stringResource(R.string.w13_recap_card_label),
+                        previewTitle = stringResource(R.string.w13_recap_card_label),
                         enabled = !busy,
                     )
                     .clip(AppShapes.container(ContainerLevel.Card)),
@@ -135,7 +137,7 @@ internal fun PersonalRecapShareSheet(
                 if (bitmap != null && !bitmap.isRecycled) {
                     Image(
                         bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "时光纪念卡片预览",
+                        contentDescription = stringResource(R.string.w13_recap_card_preview_cd),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -152,7 +154,7 @@ internal fun PersonalRecapShareSheet(
                     AppFilterChip(
                         selected = selectedTheme == theme,
                         onClick = { selectedTheme = theme },
-                        label = { AppText(theme.label) },
+                        label = { AppText(stringResource(theme.labelRes)) },
                     )
                 }
             }
@@ -174,24 +176,24 @@ internal fun PersonalRecapShareSheet(
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "image/png"
                                         putExtra(Intent.EXTRA_STREAM, uri)
-                                        clipData = ClipData.newRawUri("时光纪念卡片", uri)
+                                        clipData = ClipData.newRawUri(context.getString(R.string.w13_recap_card_label), uri)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
-                                    context.startActivity(Intent.createChooser(intent, "分享时光纪念卡片"))
+                                    context.startActivity(Intent.createChooser(intent, context.getString(R.string.w13_recap_share_chooser)))
                                 } else {
-                                    Toast.makeText(context, "生成分享图片失败", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.w13_recap_share_gen_failed), Toast.LENGTH_SHORT).show()
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
-                                Toast.makeText(context, "无法打开分享，请稍后重试", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.w13_recap_share_open_failed), Toast.LENGTH_SHORT).show()
                             } finally {
                                 busy = false
                             }
                         }
                     },
                     modifier = Modifier.weight(1f),
-                ) { AppText("分享") }
+                ) { AppText(stringResource(R.string.w13_share)) }
                 AppButton(
                     enabled = !busy && previewBitmap != null,
                     onClick = {
@@ -199,7 +201,7 @@ internal fun PersonalRecapShareSheet(
                         else storagePermission.request()
                     },
                     modifier = Modifier.weight(1f),
-                ) { AppText(if (busy) "处理中…" else "保存相册") }
+                ) { AppText(stringResource(if (busy) R.string.w13_processing_ellipsis else R.string.w13_save_to_gallery)) }
             }
         }
     }

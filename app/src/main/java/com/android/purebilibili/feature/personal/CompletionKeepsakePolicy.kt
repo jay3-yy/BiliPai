@@ -5,12 +5,21 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Serializable
-enum class CompletionKeepsakeKind(val badgeLabel: String) {
-    BANGUMI("追番完结"),
-    COLLECTION("合集完结"),
-    MULTI_PART("全集看完"),
+enum class CompletionKeepsakeKind {
+    BANGUMI,
+    COLLECTION,
+    MULTI_PART;
+
+    val badgeLabel: String
+        get() = when (this) {
+            BANGUMI -> localizedString(R.string.w14_ks_kind_bangumi, "追番完结")
+            COLLECTION -> localizedString(R.string.w14_ks_kind_collection, "合集完结")
+            MULTI_PART -> localizedString(R.string.w14_ks_kind_multipart, "全集看完")
+        }
 }
 
 data class CompletionKeepsakePrompt(
@@ -53,7 +62,7 @@ internal fun resolveBangumiCompletionKeepsake(
     return CompletionKeepsakePrompt(
         id = "bangumi:$seasonId",
         kind = CompletionKeepsakeKind.BANGUMI,
-        title = title.ifBlank { "番剧" },
+        title = title.ifBlank { localizedString(R.string.w14_msg_type_bangumi, "番剧") },
         episodeCount = episodeCount,
         coverUrl = normalizeKeepsakeCover(coverUrl),
         seasonId = seasonId,
@@ -79,7 +88,7 @@ internal fun resolveVideoSeriesCompletionKeepsake(
             return CompletionKeepsakePrompt(
                 id = "collection:$seasonId",
                 kind = CompletionKeepsakeKind.COLLECTION,
-                title = seasonTitle?.takeIf { it.isNotBlank() } ?: title.ifBlank { "视频合集" },
+                title = seasonTitle?.takeIf { it.isNotBlank() } ?: title.ifBlank { localizedString(R.string.w14_ks_col_default, "视频合集") },
                 episodeCount = seasonEpisodeBvids.size,
                 coverUrl = normalizeKeepsakeCover(coverUrl),
                 bvid = bvid,
@@ -93,7 +102,7 @@ internal fun resolveVideoSeriesCompletionKeepsake(
         return CompletionKeepsakePrompt(
             id = "multipart:$bvid",
             kind = CompletionKeepsakeKind.MULTI_PART,
-            title = title.ifBlank { "多P视频" },
+            title = title.ifBlank { localizedString(R.string.w14_ks_multipart_default, "多P视频") },
             episodeCount = pageCids.size,
             coverUrl = normalizeKeepsakeCover(coverUrl),
             bvid = bvid,

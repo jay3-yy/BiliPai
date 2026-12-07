@@ -55,6 +55,8 @@ import com.android.purebilibili.data.model.response.UgcEpisode
 import com.android.purebilibili.data.model.response.UgcSeason
 import com.android.purebilibili.feature.home.components.cards.VideoCardCoverDurationText
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** Keep current-video parts separate from a surrounding watch-later/favorite/UP queue. */
 @Composable
@@ -68,7 +70,7 @@ fun PlayerEpisodeSourceMenu(
     source: com.android.purebilibili.core.ui.components.AppGlassMenuSource? = null,
 ) {
     PlayerSelectionPopup(
-        title = "选集",
+        title = stringResource(R.string.w9v_episodes),
         showTitle = false,
         placement = if (anchorBounds != null) PlayerListPopupPlacement.ANCHOR_END
             else if (isFullscreen) PlayerListPopupPlacement.END_BOTTOM else PlayerListPopupPlacement.CENTER,
@@ -77,7 +79,7 @@ fun PlayerEpisodeSourceMenu(
         onDismissRequest = onDismiss,
     ) {
         PlayerSelectionItem(
-            index = 0, optionCount = 2, text = "分P选集", selected = false,
+            index = 0, optionCount = 2, text = stringResource(R.string.w9v_part_list), selected = false,
             onClick = { onDismiss(); onPartsClick() },
         )
         PlayerSelectionItem(
@@ -99,9 +101,10 @@ fun PlayerEpisodeMenu(
     onCoverLongPress: ((String) -> Unit)? = null,
     inlinePanel: Boolean = false,
 ) {
+    val lfmtEpisodeCtx = androidx.compose.ui.platform.LocalContext.current
     val selectionHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.MENUS)
-    val content = remember(pages, currentPageIndex, ugcSeason, currentBvid, currentCid) {
-        resolvePlayerEpisodeMenuContent(pages, currentPageIndex, ugcSeason, currentBvid, currentCid)
+    val content = remember(pages, currentPageIndex, ugcSeason, currentBvid, currentCid, lfmtEpisodeCtx) {
+        resolvePlayerEpisodeMenuContent(pages, currentPageIndex, ugcSeason, currentBvid, currentCid, lfmtEpisodeCtx)
     }
     if (content.sections.isEmpty()) return
     var sectionIndex by remember(content) { mutableIntStateOf(content.currentSectionIndex.coerceAtLeast(0)) }
@@ -150,19 +153,19 @@ fun PlayerEpisodeMenu(
         direction = resolveEpisodeSortTransitionDirection(descending = reversed),
         enabled = sortMotionEnabled,
     )
-    PlayerEpisodeSelectionHost(title = if (pages.size > 1) "分P" else "合集", isFullscreen = isFullscreen,
+    PlayerEpisodeSelectionHost(title = stringResource(if (pages.size > 1) R.string.w9v_part_short else R.string.w9v_collection_short), isFullscreen = isFullscreen,
         playerBounds = playerBounds, onDismiss = onDismiss, inlinePanel = inlinePanel) { requestPanelDismiss ->
         StatusBarScrollToTopHandler(overlay = true, onScrollToTop = scrollToTop)
         Row(Modifier.fillMaxWidth().height(45.dp).horizontalScroll(rememberScrollState())
             .padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (pages.size > 1) "分P" else "合集", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(if (pages.size > 1) R.string.w9v_part_short else R.string.w9v_collection_short), style = MaterialTheme.typography.titleMedium)
             if (ugcSeason != null && isSubscribed != null && onSubscriptionChange != null) {
                 PanelAction(if (isSubscribed) Icons.Default.NotificationsOff else Icons.Default.NotificationsActive,
-                    if (isSubscribed) "取消订阅" else "订阅") { onSubscriptionChange(!isSubscribed) }
+                    stringResource(if (isSubscribed) R.string.w9v_unsubscribe else R.string.w9v_subscribe)) { onSubscriptionChange(!isSubscribed) }
             }
-            PanelAction(Icons.Default.VerticalAlignTop, "跳至顶部", onClick = scrollToTop)
-            PanelAction(Icons.Default.VerticalAlignBottom, "跳至底部") { scope.launch { if (entries.isNotEmpty()) listState.animateScrollToItem(entries.lastIndex) } }
-            PanelAction(Icons.Default.MyLocation, "跳至当前") {
+            PanelAction(Icons.Default.VerticalAlignTop, stringResource(R.string.w9v_scroll_top), onClick = scrollToTop)
+            PanelAction(Icons.Default.VerticalAlignBottom, stringResource(R.string.w9v_scroll_bottom)) { scope.launch { if (entries.isNotEmpty()) listState.animateScrollToItem(entries.lastIndex) } }
+            PanelAction(Icons.Default.MyLocation, stringResource(R.string.w9v_scroll_current)) {
                 if (content.currentSectionIndex >= 0) {
                     if (sectionIndex != content.currentSectionIndex) sectionIndex = content.currentSectionIndex
                     else scope.launch { val index = currentIndex(); if (index in entries.indices) listState.animateScrollToItem(index) }
@@ -171,7 +174,7 @@ fun PlayerEpisodeMenu(
             if (onReverse != null && sectionIndex == content.currentSectionIndex) {
                 PanelAction(
                     icon = Icons.Default.ArrowUpward,
-                    label = if (isReversed) "正序播放" else "倒序播放",
+                    label = stringResource(if (isReversed) R.string.w9v_order_asc else R.string.w9v_order_desc),
                     onClick = {
                         selectionHaptic(HapticType.LIGHT)
                         onReverse()
@@ -186,7 +189,7 @@ fun PlayerEpisodeMenu(
             Spacer(Modifier.weight(1f))
             PanelAction(
                 icon = Icons.Default.Sort,
-                label = if (reversed) "顺序" else "倒序",
+                label = stringResource(if (reversed) R.string.w9v_order_asc_short else R.string.w9v_order_desc_short),
                 onClick = {
                     selectionHaptic(HapticType.LIGHT)
                     reverseSections[sectionIndex] = !reversed
@@ -197,7 +200,7 @@ fun PlayerEpisodeMenu(
                     Modifier.graphicsLayer { scaleY = if (reversed) -1f else 1f }
                 },
             )
-            PanelAction(Icons.Default.Close, "关闭", requestPanelDismiss)
+            PanelAction(Icons.Default.Close, stringResource(R.string.w9v_close), requestPanelDismiss)
         }
         com.android.purebilibili.core.ui.components.AppHorizontalDivider(
             color = MaterialTheme.colorScheme.outlineVariant,
@@ -467,6 +470,7 @@ internal fun PlayerPanelMediaRow(title: String, cover: String, durationSeconds: 
     episodeViewCount: Long? = null,
     episodeDanmakuCount: Long? = null,
     onClick: () -> Unit) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     val durationText = if (durationSeconds > 0) {
         FormatUtils.formatDuration(durationSeconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
@@ -505,7 +509,7 @@ internal fun PlayerPanelMediaRow(title: String, cover: String, durationSeconds: 
             )
         }
         if (cover.isBlank() && selected && episodePresentation) {
-            Icon(Icons.Default.Equalizer, contentDescription = "正在播放", tint = color, modifier = Modifier.size(16.dp))
+            Icon(Icons.Default.Equalizer, contentDescription = stringResource(R.string.w9v_playing_now), tint = color, modifier = Modifier.size(16.dp))
         }
         Column(
             modifier = Modifier.weight(1f).then(if (episodePresentation) Modifier.height(100.dp) else Modifier),
@@ -523,8 +527,8 @@ internal fun PlayerPanelMediaRow(title: String, cover: String, durationSeconds: 
             }
             if (episodePresentation && episodeViewCount != null && episodeViewCount >= 0L) {
                 com.android.purebilibili.feature.home.components.cards.HorizontalVideoStatRow(
-                    playText = FormatUtils.formatStat(episodeViewCount),
-                    danmakuText = episodeDanmakuCount?.takeIf { it >= 0L }?.let { FormatUtils.formatStat(it) }.orEmpty(),
+                    playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, episodeViewCount),
+                    danmakuText = episodeDanmakuCount?.takeIf { it >= 0L }?.let { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it) }.orEmpty(),
                 )
             }
             if (cover.isBlank()) {
@@ -535,7 +539,7 @@ internal fun PlayerPanelMediaRow(title: String, cover: String, durationSeconds: 
             if (!metadataText.isNullOrBlank()) Text(metadataText, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!durationBesideIndex && cover.isBlank() && durationText.isNotBlank()) Text(durationText, style = MaterialTheme.typography.bodySmall)
-            if (selected && !episodePresentation) Text("正在播放", style = MaterialTheme.typography.labelMedium, color = color)
+            if (selected && !episodePresentation) Text(stringResource(R.string.w9v_playing_now), style = MaterialTheme.typography.labelMedium, color = color)
         }
     }
 }

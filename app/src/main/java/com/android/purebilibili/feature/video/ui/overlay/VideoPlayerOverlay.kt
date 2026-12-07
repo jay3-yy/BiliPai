@@ -1,6 +1,8 @@
 // 文件路径: feature/video/VideoPlayerOverlay.kt
 package com.android.purebilibili.feature.video.ui.overlay
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.components.rememberFollowActionWithConfirmation
 import com.android.purebilibili.core.ui.MediaContrastPalette
 
@@ -88,6 +90,7 @@ import com.android.purebilibili.feature.video.ui.components.PLAYER_MENU_EDITOR_T
 import com.android.purebilibili.feature.video.ui.components.PlayerMenuAction
 import com.android.purebilibili.feature.video.ui.components.PlayerMenuEditorPanel
 import com.android.purebilibili.feature.video.ui.components.PortraitMoreMenuEntry
+import com.android.purebilibili.feature.video.ui.components.localizedTitle as localizedMenuEntryTitle
 import com.android.purebilibili.feature.video.ui.components.playerMenuToggleValue
 import com.android.purebilibili.feature.video.ui.components.rememberPlayerMenuConfiguration
 import com.android.purebilibili.feature.video.ui.components.visibleEntries
@@ -193,6 +196,7 @@ import com.android.purebilibili.core.store.ChapterDisplayMode
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.feature.video.ui.components.localizedDisplayName
 
 internal fun shouldShowEpisodeEntryFromVideoData(
     relatedVideosCount: Int,
@@ -415,7 +419,9 @@ internal fun FullscreenLockButton(
             FullscreenLockButtonIcon.LOCKED -> Icons.Outlined.Lock
             FullscreenLockButtonIcon.UNLOCKED -> Icons.Outlined.LockOpen
         },
-        contentDescription = visualState.contentDescription,
+        contentDescription = stringResource(
+            if (visualState.icon == FullscreenLockButtonIcon.LOCKED) R.string.vp_ov_locked else R.string.vp_ov_unlocked
+        ),
         onClick = onClick,
         modifier = modifier,
         cornerRadiusDp = cornerRadiusDp,
@@ -948,13 +954,13 @@ private fun VideoPlayerOverlayContent(
         )
     }
     val panelFrameRateLabel = rememberPanelFrameRateLabel(active = sampleInsightDetails)
-    val debugRows = remember(sampleInsightDetails, effectiveDebugInfo, panelFrameRateLabel) {
-        if (!sampleInsightDetails) emptyList() else resolvePlaybackDebugRows(effectiveDebugInfo)
+    val debugRows = remember(context, sampleInsightDetails, effectiveDebugInfo, panelFrameRateLabel) {
+        if (!sampleInsightDetails) emptyList() else resolvePlaybackDebugRows(effectiveDebugInfo, context)
             .plus(DebugStatRow("Panel rate", panelFrameRateLabel))
             .filter { it.value.isNotBlank() }
     }
-    val insightPresentation = remember(sampleInsightDetails, effectiveDebugInfo) {
-        if (sampleInsightDetails) resolvePlaybackInsightPresentation(effectiveDebugInfo)
+    val insightPresentation = remember(context, sampleInsightDetails, effectiveDebugInfo) {
+        if (sampleInsightDetails) resolvePlaybackInsightPresentation(effectiveDebugInfo, context)
         else PlaybackInsightPresentation(
             summary = "", level = PlaybackInsightLevel.UNAVAILABLE, statusText = "", sections = emptyMap(),
         )
@@ -1263,7 +1269,7 @@ private fun VideoPlayerOverlayContent(
                     currentEpId = latestCastEpId,
                     currentAudioUrl = latestCastAudioUrl,
                 ) ?: return@registerDlnaHandoffHandler Result.failure(
-                    IllegalStateException("投屏地址解析失败")
+                    IllegalStateException(context.getString(R.string.vp_ov_cast_url_failed))
                 )
                 val startPositionMs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
                     latestCastPlayer.currentPosition.coerceAtLeast(0L)
@@ -1530,7 +1536,7 @@ private fun VideoPlayerOverlayContent(
             autoContinue = playbackCompletionBehavior == PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC,
         )
         if (target == null) {
-            android.widget.Toast.makeText(context, if (forward) "已经是最后一集了" else "已经是第一集了",
+            android.widget.Toast.makeText(context, context.getString(if (forward) R.string.vp_ov_last_episode else R.string.vp_ov_first_episode),
                 android.widget.Toast.LENGTH_SHORT).show()
         } else {
             onDismissEndDrawer()
@@ -1772,7 +1778,7 @@ private fun VideoPlayerOverlayContent(
                     },
                     showSponsorSubmitButton = sponsorContributionAvailable ||
                         (isFullscreen && bvid.isNotBlank() && sponsorPluginInfo?.enabled == false),
-                    sponsorSubmitDescription = if (sponsorPluginInfo?.enabled == false) "开启空降助手" else "提交片段",
+                    sponsorSubmitDescription = stringResource(if (sponsorPluginInfo?.enabled == false) R.string.vp_ov_enable_sponsor else R.string.vp_ov_submit_segment),
                     onSponsorSubmitClick = {
                         if (sponsorPluginInfo?.enabled == false) showEnableSponsorPlugin = true
                         else onOpenSponsorContributionEditor()
@@ -1860,11 +1866,11 @@ private fun VideoPlayerOverlayContent(
                                 isFollowing = state.isFollowed,
                                 followStatusKnown = state.followStatusKnown,
                                 onFollowClick = actions.onToggleFollow,
-                                episodeLabel = if (pages.size > 1) "分 P ${currentPageIndex + 1}/${pages.size}" else null,
+                                episodeLabel = if (pages.size > 1) stringResource(R.string.vp_ov_part_progress, currentPageIndex + 1, pages.size) else null,
                                 onEpisodeClick = openEpisodeSelection,
                                 collectionLabel = ugcSeason
                                     ?.takeIf { season -> season.sections.any { it.episodes.isNotEmpty() } }
-                                    ?.let { season -> if (season.title.isBlank()) "合集" else "合集：${season.title}" },
+                                    ?.let { season -> if (season.title.isBlank()) stringResource(R.string.vp_ov_collection) else stringResource(R.string.vp_ov_collection_title, season.title) },
                                 onCollectionClick = {
                                     onDismissEndDrawer()
                                     if (landscapeCommentPanelVisible) onLandscapeCommentClick?.invoke()
@@ -2028,7 +2034,7 @@ private fun VideoPlayerOverlayContent(
                 ) {
                     PlayerSideButton(
                         icon = Icons.Outlined.Camera,
-                        contentDescription = "截图",
+                        contentDescription = stringResource(R.string.vp_ov_screenshot),
                         onClick = onCaptureScreenshot,
                     )
                 }
@@ -2153,7 +2159,8 @@ private fun VideoPlayerOverlayContent(
                     resolvePlaybackInsightPresentation(
                         effectiveDebugInfo.copy(
                             forwardBuffer = "${(localProgress.buffered - localProgress.current).coerceAtLeast(0L)} ms",
-                        )
+                        ),
+                        context,
                     )
                 },
                 diagnosticEvents = diagnosticEvents,
@@ -2169,7 +2176,7 @@ private fun VideoPlayerOverlayContent(
                         )
                         android.widget.Toast.makeText(
                             context,
-                            "播放器诊断已复制",
+                            context.getString(R.string.vp_ov_diag_copied),
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -2218,7 +2225,7 @@ private fun VideoPlayerOverlayContent(
                                 playbackIssueSignal = null
                             }
                         ) {
-                            AppText("查看")
+                            AppText(stringResource(R.string.vp_ov_view))
                         }
                         AppTextButton(
                             onClick = {
@@ -2228,7 +2235,7 @@ private fun VideoPlayerOverlayContent(
                                 )
                                 android.widget.Toast.makeText(
                                     context,
-                                    if (savedPath != null) "已导出到: $savedPath" else "导出失败，请稍后重试",
+                                    if (savedPath != null) context.getString(R.string.vp_ov_exported_to, savedPath) else context.getString(R.string.vp_ov_export_failed),
                                     if (savedPath != null) {
                                         android.widget.Toast.LENGTH_LONG
                                     } else {
@@ -2239,7 +2246,7 @@ private fun VideoPlayerOverlayContent(
                                 playbackIssueSignal = null
                             }
                         ) {
-                            AppText("导出")
+                            AppText(stringResource(R.string.vp_ov_export))
                         }
                         AppIconButton(
                             onClick = {
@@ -2249,7 +2256,7 @@ private fun VideoPlayerOverlayContent(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Outlined.Close,
-                                contentDescription = "关闭卡顿提示"
+                                contentDescription = stringResource(R.string.vp_ov_dismiss_stutter)
                             )
                         }
                     }
@@ -2466,7 +2473,7 @@ private fun VideoPlayerOverlayContent(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        AppText("CDN 测速与线路", style = MaterialTheme.typography.titleLarge)
+                        AppText(stringResource(R.string.vp_ov_cdn_speed_title), style = MaterialTheme.typography.titleLarge)
                         PlaybackCdnDiagnostics(
                             diagnostics = cdnLineDiagnostics,
                             checking = isCdnProbing,
@@ -2475,7 +2482,7 @@ private fun VideoPlayerOverlayContent(
                             onSwitchTo = onSwitchCdnTo,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        AppTextButton(onClick = { showCdnDiagnostics = false }) { AppText("关闭") }
+                        AppTextButton(onClick = { showCdnDiagnostics = false }) { AppText(stringResource(R.string.common_close)) }
                     }
                 }
             }
@@ -2483,8 +2490,10 @@ private fun VideoPlayerOverlayContent(
 
         if (showPortraitMore || showPortraitMoreEditor) {
             val menuConfiguration = rememberPlayerMenuConfiguration(PlayerMenuStore.PORTRAIT)
+            val lfmtPortraitMenuCtx = androidx.compose.ui.platform.LocalContext.current
+            val localizedPortraitTitles = PortraitMoreMenuEntry.entries.associateWith { it.localizedMenuEntryTitle() }
             val actionsByEntry = buildMap<PortraitMoreMenuEntry, PlayerMenuAction> {
-                fun add(entry: PortraitMoreMenuEntry, title: String = entry.title, currentValue: String? = null, action: () -> Unit) {
+                fun add(entry: PortraitMoreMenuEntry, title: String = localizedPortraitTitles.getValue(entry), currentValue: String? = null, action: () -> Unit) {
                     put(entry, PlayerMenuAction(title, action, currentValue))
                 }
 
@@ -2493,16 +2502,16 @@ private fun VideoPlayerOverlayContent(
                     actions.onOpenVideoDetails?.let { add(PortraitMoreMenuEntry.DETAILS, action = it) }
                 }
                 add(PortraitMoreMenuEntry.PLAYER_SETTINGS, action = ::openPlayerSettings)
-                add(PortraitMoreMenuEntry.DANMAKU_TOGGLE, currentValue = danmakuEnabled.playerMenuToggleValue(), action = onDanmakuToggle)
+                add(PortraitMoreMenuEntry.DANMAKU_TOGGLE, currentValue = danmakuEnabled.playerMenuToggleValue(lfmtPortraitMenuCtx), action = onDanmakuToggle)
                 add(PortraitMoreMenuEntry.SEND_DANMAKU, action = onDanmakuInputClick)
                 add(PortraitMoreMenuEntry.DANMAKU_SETTINGS) { showDanmakuSettings = true }
                 if (bvid.isNotBlank()) {
                     if (showDislikeAction) {
-                        add(PortraitMoreMenuEntry.DISLIKE, currentValue = "已点踩".takeIf { state.isDisliked }, action = onDislike)
+                        add(PortraitMoreMenuEntry.DISLIKE, currentValue = stringResource(R.string.vp_ov_disliked).takeIf { state.isDisliked }, action = onDislike)
                     }
                     if (!isFullscreen) {
-                        add(PortraitMoreMenuEntry.COIN, currentValue = "已投币".takeIf { isCoined }, action = onCoin)
-                        val likeValue = if (likeStatusKnown) (if (isLiked) "已点赞" else "未点赞") else null
+                        add(PortraitMoreMenuEntry.COIN, currentValue = stringResource(R.string.vp_ov_coined).takeIf { isCoined }, action = onCoin)
+                        val likeValue = if (likeStatusKnown) stringResource(if (isLiked) R.string.vp_ov_liked else R.string.vp_ov_not_liked) else null
                         add(PortraitMoreMenuEntry.LIKE, currentValue = likeValue, action = onToggleLike)
                         add(PortraitMoreMenuEntry.FAVORITE, action = onToggleFavorite)
                         add(PortraitMoreMenuEntry.SHARE) { onShare?.invoke() ?: openVideoShareSheet() }
@@ -2523,22 +2532,22 @@ private fun VideoPlayerOverlayContent(
                     add(PortraitMoreMenuEntry.NEXT_EPISODE) { navigateEpisode(forward = true) }
                 }
                 if (subtitleControlState.trackAvailable) {
-                    add(PortraitMoreMenuEntry.SUBTITLES, currentValue = subtitleControlState.enabled.playerMenuToggleValue()) {
+                    add(PortraitMoreMenuEntry.SUBTITLES, currentValue = subtitleControlState.enabled.playerMenuToggleValue(lfmtPortraitMenuCtx)) {
                         portraitControlMenuRequest = PlayerControlAnchor.SUBTITLE
                     }
                 }
                 val translations = aiAudioInfo?.items.orEmpty()
                 if (translations.isNotEmpty()) {
-                    val translationValue = if (currentAudioLang.isNullOrBlank()) "关闭"
+                    val translationValue = if (currentAudioLang.isNullOrBlank()) stringResource(R.string.vp_dm_off)
                     else translations.firstOrNull { it.langCode == currentAudioLang }?.langDoc
                     add(PortraitMoreMenuEntry.TRANSLATION, currentValue = translationValue) {
                         portraitControlMenuRequest = PlayerControlAnchor.TRANSLATION
                     }
                 }
-                add(PortraitMoreMenuEntry.ASPECT_RATIO, currentValue = currentAspectRatio.displayName) { showRatioMenu = true }
+                add(PortraitMoreMenuEntry.ASPECT_RATIO, currentValue = currentAspectRatio.localizedDisplayName()) { showRatioMenu = true }
                 if (viewPoints.isNotEmpty()) add(PortraitMoreMenuEntry.CHAPTERS) { showChapterList = true }
                 if (pbpRidgeSamples.isNotEmpty()) {
-                    add(PortraitMoreMenuEntry.HEATMAP, currentValue = showHeatmap.playerMenuToggleValue()) {
+                    add(PortraitMoreMenuEntry.HEATMAP, currentValue = showHeatmap.playerMenuToggleValue(lfmtPortraitMenuCtx)) {
                         showHeatmap = !showHeatmap
                     }
                 }
@@ -2581,7 +2590,7 @@ private fun VideoPlayerOverlayContent(
                 val entries = displayConfiguration.visibleEntries(PortraitMoreMenuEntry.entries, actionsByEntry.keys)
                 val optionCount = entries.size + 1
                 com.android.purebilibili.feature.video.ui.components.PlayerSelectionPopup(
-                    title = "更多",
+                    title = stringResource(R.string.common_more),
                     showTitle = false,
                     source = activeMoreSource,
                     placement = PlayerListPopupPlacement.ANCHOR_END,
@@ -2836,7 +2845,7 @@ private fun VideoPlayerOverlayContent(
                     onEditPlayUrl = menuSession.onEditPlayUrl,
                     onReport = menuSession.onReport,
                     onSubtitleSettings = subtitleTools.onSubtitleSettings,
-                    subtitleValue = subtitleControlState.enabled.playerMenuToggleValue().takeIf { subtitleControlState.trackAvailable },
+                    subtitleValue = subtitleControlState.enabled.playerMenuToggleValue(androidx.compose.ui.platform.LocalContext.current).takeIf { subtitleControlState.trackAvailable },
                     onLoadSubtitle = subtitleTools.onLoadSubtitle,
                     onSaveSubtitle = subtitleTools.onSaveSubtitle.takeIf { subtitleControlState.trackAvailable },
                     onShowPlaybackInfo = onShowPlaybackInfo,
@@ -2966,8 +2975,8 @@ private fun VideoPlayerOverlayContent(
         if (showEnableSponsorPlugin) {
             com.android.purebilibili.core.ui.AppAlertDialog(
                 onDismissRequest = { if (!enablingSponsorPlugin) showEnableSponsorPlugin = false },
-                title = { AppText("开启空降助手？") },
-                text = { AppText("开启后可根据社区标记自动跳过广告、赞助等片段。社区片段投稿仍按原有设置启用。") },
+                title = { AppText(stringResource(R.string.vp_ov_enable_sponsor_title)) },
+                text = { AppText(stringResource(R.string.vp_ov_enable_sponsor_msg)) },
                 confirmButton = {
                     AppTextButton(
                         enabled = !enablingSponsorPlugin,
@@ -2981,20 +2990,20 @@ private fun VideoPlayerOverlayContent(
                                         .any { it.plugin.id == pluginId && it.enabled }
                                     if (enabled) {
                                         showEnableSponsorPlugin = false
-                                        android.widget.Toast.makeText(context, "已开启空降助手", android.widget.Toast.LENGTH_SHORT).show()
+                                        android.widget.Toast.makeText(context, context.getString(R.string.vp_ov_sponsor_enabled_toast), android.widget.Toast.LENGTH_SHORT).show()
                                     } else {
-                                        android.widget.Toast.makeText(context, "开启失败，请重试或前往插件设置检查", android.widget.Toast.LENGTH_LONG).show()
+                                        android.widget.Toast.makeText(context, context.getString(R.string.vp_ov_sponsor_enable_failed), android.widget.Toast.LENGTH_LONG).show()
                                     }
                                 } finally {
                                     enablingSponsorPlugin = false
                                 }
                             }
                         },
-                    ) { AppText(if (enablingSponsorPlugin) "正在开启…" else "开启") }
+                    ) { AppText(stringResource(if (enablingSponsorPlugin) R.string.vp_ov_enabling else R.string.vp_ov_enable)) }
                 },
                 dismissButton = {
                     AppTextButton(enabled = !enablingSponsorPlugin, onClick = { showEnableSponsorPlugin = false }) {
-                        AppText("暂不开启")
+                        AppText(stringResource(R.string.pb_pip_perm_later))
                     }
                 },
             )
@@ -3071,7 +3080,7 @@ private fun VideoPlayerOverlayContent(
                             .navigationBarsPadding(),
                     ) {
                         AppText(
-                            text = "AI 总结",
+                            text = stringResource(R.string.vp_ov_ai_summary),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = AppContentColors.primaryText(),
@@ -3113,7 +3122,7 @@ private fun VideoPlayerOverlayContent(
                         )
                         if (resolution == null) {
                             showCastDialog = false
-                            android.widget.Toast.makeText(context, "投屏地址解析失败", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(context, context.getString(R.string.vp_ov_cast_url_failed), android.widget.Toast.LENGTH_SHORT).show()
                             return@launch
                         }
                         val pluginCastUrl = resolution.url
@@ -3142,9 +3151,9 @@ private fun VideoPlayerOverlayContent(
                             }
                         }
                         val message = if (result.isSuccess) {
-                            "已发送投屏指令"
+                            context.getString(R.string.vp_ov_cast_sent)
                         } else {
-                            "投屏失败：${result.exceptionOrNull()?.message ?: "未知错误"}"
+                            context.getString(R.string.vp_ov_cast_failed, result.exceptionOrNull()?.message ?: context.getString(R.string.plug_unknown_error))
                         }
                         android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
                     }
@@ -3177,7 +3186,7 @@ private fun VideoPlayerOverlayContent(
                 currentAudioUrl = currentAudioUrl,
             )
             if (resolution == null) {
-                android.widget.Toast.makeText(context, "投屏地址解析失败", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(context, context.getString(R.string.vp_ov_cast_url_failed), android.widget.Toast.LENGTH_SHORT).show()
                 return@LaunchedEffect
             }
 
@@ -3202,7 +3211,7 @@ private fun VideoPlayerOverlayContent(
             } else {
                 android.widget.Toast.makeText(
                     context,
-                    "投屏画质切换失败：${result.exceptionOrNull()?.message ?: "未知错误"}",
+                    context.getString(R.string.vp_ov_cast_quality_failed, result.exceptionOrNull()?.message ?: context.getString(R.string.plug_unknown_error)),
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
@@ -3367,7 +3376,7 @@ private fun PlaybackInsightPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    AppText("播放器洞察", style = MaterialTheme.typography.titleMedium)
+                    AppText(stringResource(R.string.vp_ov_insight_title), style = MaterialTheme.typography.titleMedium)
                     AppText(
                         displayedPresentation.statusText,
                         style = MaterialTheme.typography.labelSmall,
@@ -3376,13 +3385,13 @@ private fun PlaybackInsightPanel(
                 }
                 if (onCopyReport != null) {
                     AppTextButton(onClick = onCopyReport) {
-                        AppText("复制")
+                        AppText(stringResource(R.string.vp_ov_copy))
                     }
                 }
                 AppIconButton(onClick = onDismiss) {
                     AppIcon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "关闭"
+                        contentDescription = stringResource(R.string.common_close)
                     )
                 }
             }
@@ -3430,7 +3439,7 @@ private fun PlaybackInsightPanel(
                     item(key = "diagnostic-events") {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             AppText(
-                                "诊断事件",
+                                stringResource(R.string.vp_ov_diag_events),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AppContentColors.accent()
                             )
@@ -3624,7 +3633,7 @@ fun LandscapeEndDrawer(
                                 shape = com.android.purebilibili.feature.video.ui.VideoDetailShapes.action()
                             ) {
                                 AppText(
-                                    if (!followStatusKnown) "待确认" else if (isFollowed) "已关注" else "+ 关注",
+                                    stringResource(if (!followStatusKnown) R.string.vp_ov_follow_unknown else if (isFollowed) R.string.vp_ov_followed else R.string.vp_ov_follow_plus),
                                     fontSize = layoutPolicy.followButtonFontSp.sp,
                                     maxLines = 1,
                                     softWrap = false,
@@ -3650,9 +3659,9 @@ fun LandscapeEndDrawer(
                     }
 
                     val tabOptions = buildList {
-                        add(AppSegmentOption(0, "推荐视频"))
-                        if (hasSeason) add(AppSegmentOption(1, "合集列表"))
-                        if (showAiSummaryTab) add(AppSegmentOption(2, "AI 总结"))
+                        add(AppSegmentOption(0, stringResource(R.string.vp_ov_related_videos)))
+                        if (hasSeason) add(AppSegmentOption(1, stringResource(R.string.vp_ov_collection_list)))
+                        if (showAiSummaryTab) add(AppSegmentOption(2, stringResource(R.string.vp_ov_ai_summary)))
                     }
                     if (tabOptions.size > 1) {
                         AppThemeAdaptiveTabRow(
@@ -3672,7 +3681,7 @@ fun LandscapeEndDrawer(
                     } else {
                         // 只有推荐，显示标题
                         AppText(
-                            text = "推荐视频",
+                            text = stringResource(R.string.vp_ov_related_videos),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.landscapeControlCenterGroup(index = 1)
@@ -3873,7 +3882,7 @@ private fun TripleLikeInteractionButton(
         // 点赞
         LandscapeProgressIcon(
             icon = if (isLiked) likeFilledIcon else likeIcon,
-            label = "点赞",
+            label = stringResource(R.string.vp_ov_like),
             progress = longPressProgress,
             progressColor = AppContentColors.accent(),
             isActive = isLiked,
@@ -3892,7 +3901,7 @@ private fun TripleLikeInteractionButton(
         // 投币 (显示时带进度)
         LandscapeProgressIcon(
             icon = coinIcon,
-            label = "投币",
+            label = stringResource(R.string.vp_ov_coin),
             progress = longPressProgress,
             progressColor = AppContentColors.accent(),
             isActive = isCoined,
@@ -3904,7 +3913,7 @@ private fun TripleLikeInteractionButton(
         // 收藏 (显示时带进度)
         LandscapeProgressIcon(
             icon = favoriteIcon,
-            label = "收藏",
+            label = stringResource(R.string.vp_ov_favorite),
             progress = longPressProgress,
             progressColor = AppContentColors.accent(),
             isActive = isFavorited,
@@ -4080,6 +4089,7 @@ private fun LandscapeEpisodeItem(
     isCurrent: Boolean,
     onClick: () -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -4174,7 +4184,7 @@ private fun LandscapeEpisodeItem(
                     )
                     Spacer(modifier = Modifier.width(2.dp))
                     AppText(
-                        text = FormatUtils.formatStat(episodeStat.view.toLong()),
+                        text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, episodeStat.view.toLong()),
                         color = AppContentColors.secondaryText(),
                         fontSize = layoutPolicy.itemMetaFontSp.sp
                     )
@@ -4190,7 +4200,7 @@ private fun LandscapeEpisodeItem(
                     )
                     Spacer(modifier = Modifier.width(2.dp))
                     AppText(
-                        text = FormatUtils.formatStat(episodeStat.danmaku.toLong()),
+                        text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, episodeStat.danmaku.toLong()),
                         color = AppContentColors.secondaryText(),
                         fontSize = layoutPolicy.itemMetaFontSp.sp
                     )

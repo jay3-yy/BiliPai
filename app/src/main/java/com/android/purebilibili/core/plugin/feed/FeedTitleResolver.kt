@@ -11,6 +11,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import org.jsoup.Jsoup
 import java.net.URI
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class ResolvedSubscription(
     val url: String,
@@ -62,7 +64,7 @@ suspend fun resolveSubscriptionCandidate(
 ): Result<ResolvedSubscription> {
     val address = url.trim()
     if (!isHttpFeedUrl(address)) {
-        return Result.failure(IllegalArgumentException("只接受 http 或 https 订阅地址"))
+        return Result.failure(IllegalArgumentException(localizedString(R.string.w17_feed_http_only, "只接受 http 或 https 订阅地址")))
     }
     return fetchFeedXml(address).fold(
         onSuccess = { body ->
@@ -93,7 +95,7 @@ suspend fun resolveSubscriptionCandidate(
                 }.getOrNull()
                 if (candidateFeed != null) return Result.success(candidateFeed)
             }
-            Result.failure(IllegalArgumentException("这不是可识别的 RSS 或 Atom 地址"))
+            Result.failure(IllegalArgumentException(localizedString(R.string.w17_feed_bad_rss, "这不是可识别的 RSS 或 Atom 地址")))
         },
         onFailure = {
             Result.success(

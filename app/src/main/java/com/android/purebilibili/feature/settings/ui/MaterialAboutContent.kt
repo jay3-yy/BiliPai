@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.sp
 import com.android.purebilibili.BuildConfig
 import com.android.purebilibili.core.ui.common.rememberClipboardCopyHandler
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** MD3 首屏使用主题色角色和字阶；原生与玻璃共用几何，不使用 Miuix 渐变参数。 */
 @Composable
@@ -68,7 +70,7 @@ internal fun MaterialAboutOverview(
                         // 应用图标可能包含自适应图标的前景与背景层，使用 Drawable 资源加载。
                         AsyncImage(
                             model = appIconRes,
-                            contentDescription = "BiliPai 图标",
+                            contentDescription = localizedString(R.string.w16b_a11y_bilipai_icon, "BiliPai 图标"),
                             modifier = Modifier
                                 .padding(12.dp)
                                 .size(iconSize)
@@ -84,7 +86,7 @@ internal fun MaterialAboutOverview(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     AppText(
-                        text = "简单一点，专注内容",
+                        text = localizedString(R.string.w16b_about_tagline, "简单一点，专注内容"),
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.onPrimaryContainer,
                     )
@@ -94,10 +96,10 @@ internal fun MaterialAboutOverview(
                             .appCombinedClickable(
                                 longPressScene = com.android.purebilibili.core.ui.AppHapticScene.TEXT,
                                 role = Role.Button,
-                                onClickLabel = "查看版本",
-                                onLongClickLabel = "复制版本号",
+                                onClickLabel = localizedString(R.string.w16b_view_version, "查看版本"),
+                                onLongClickLabel = localizedString(R.string.w16b_copy_version, "复制版本号"),
                                 onClick = onVersionClick,
-                                onLongClick = { copyVersion("v$versionName", "版本") },
+                                onLongClick = { copyVersion("v$versionName", localizedString(R.string.w16b_version_lbl, "版本")) },
                             ),
                         shape = CircleShape,
                         color = colors.primary,

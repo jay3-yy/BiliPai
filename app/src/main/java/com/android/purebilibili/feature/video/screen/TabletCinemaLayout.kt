@@ -176,6 +176,8 @@ import kotlinx.coroutines.launch
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun TabletCinemaLayout(
@@ -751,7 +753,7 @@ private fun CinemaMetaPanel(
                 document = document,
                 isDraft = isDraft
             ),
-            chooserTitle = "分享视频笔记"
+            chooserTitle = context.getString(R.string.w10v_share_video_note)
         )
     }
 
@@ -1218,7 +1220,7 @@ private fun CinemaSideCurtain(
                         } else {
                             Icons.Outlined.KeyboardDoubleArrowLeft
                         },
-                        contentDescription = "切换侧栏",
+                        contentDescription = stringResource(R.string.w10v_toggle_sidebar),
                         tint = AppContentColors.secondaryText()
                     )
                 }
@@ -1267,7 +1269,7 @@ private fun CinemaSideCurtain(
                             ) {
                                 if (includeRelatedTab) {
                                     TabletSecondaryLiquidTabRow(
-                                        labels = listOf("评论", "相关推荐"),
+                                        labels = listOf(stringResource(R.string.w10v_comments), stringResource(R.string.w10v_related_videos)),
                                         selectedIndex = pagerState.tabSelectedPage,
                                         onSelected = onTabSelected,
                                         indicatorPositionProvider = {
@@ -1277,7 +1279,7 @@ private fun CinemaSideCurtain(
                                     )
                                 } else {
                                     AppText(
-                                        text = "评论",
+                                        text = stringResource(R.string.w10v_comments),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1646,7 +1648,7 @@ private fun CinemaCommentsPane(
                         contentAlignment = Alignment.Center
                     ) {
                         AppText(
-                            text = commentState.pageControl?.emptyMessage()?.takeIf { it.isNotBlank() } ?: "还没有评论，先看看相关推荐",
+                            text = commentState.pageControl?.emptyMessage()?.takeIf { it.isNotBlank() } ?: stringResource(R.string.w10v_no_comments_check_related),
                             style = MaterialTheme.typography.bodyMedium,
                             color = commentAppearance.secondaryTextColor
                         )
@@ -1782,7 +1784,7 @@ private fun CinemaRelatedPane(
                         contentAlignment = Alignment.Center
                     ) {
                         AppText(
-                            text = "暂时没有推荐视频",
+                            text = stringResource(R.string.w10v_no_related_videos_temp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = AppContentColors.secondaryText()
                         )

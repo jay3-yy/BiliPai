@@ -63,6 +63,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import com.android.purebilibili.core.coroutines.AccountScopedRequests
 import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 @Immutable
 data class LikeMeUiState(
@@ -135,7 +138,7 @@ class LikeMeViewModel : ViewModel() {
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (version != requestVersion) return@fold
-                    _uiState.update { it.copy(isLoading = false, error = error.message ?: "加载失败") }
+                    _uiState.update { it.copy(isLoading = false, error = error.message ?: localizedString(R.string.w14_load_failed, "加载失败")) }
                 }
             )
         }
@@ -166,7 +169,7 @@ class LikeMeViewModel : ViewModel() {
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (version != requestVersion) return@fold
-                    _uiState.update { it.copy(isRefreshing = false, error = error.message ?: "刷新失败") }
+                    _uiState.update { it.copy(isRefreshing = false, error = error.message ?: localizedString(R.string.w14_refresh_failed, "刷新失败")) }
                 }
             )
         }
@@ -197,7 +200,7 @@ class LikeMeViewModel : ViewModel() {
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (version != requestVersion) return@fold
-                    _uiState.update { it.copy(isLoadingMore = false, loadMoreError = error.message ?: "加载更多失败") }
+                    _uiState.update { it.copy(isLoadingMore = false, loadMoreError = error.message ?: localizedString(R.string.w14_load_more_failed, "加载更多失败")) }
                 }
             )
         }
@@ -224,7 +227,7 @@ class LikeMeViewModel : ViewModel() {
                     }
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
-                    _events.trySend(error.message ?: "操作失败")
+                    _events.trySend(error.message ?: localizedString(R.string.w14_operation_failed, "操作失败"))
                 }
             } finally {
                 _uiState.update { it.copy(operationBusy = false) }
@@ -264,7 +267,7 @@ class LikeMeViewModel : ViewModel() {
                     }
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
-                    _events.trySend(error.message ?: "操作失败")
+                    _events.trySend(error.message ?: localizedString(R.string.w14_operation_failed, "操作失败"))
                 }
             } finally {
                 _uiState.update { it.copy(operationBusy = false) }
@@ -306,10 +309,10 @@ fun LikeMeScreen(
         blurContentReady = !uiState.isLoading,
         topBar = {
             AppTopBar(
-                title = "收到的赞",
+                title = stringResource(R.string.w14_msg_like_me),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w14_back))
                     }
                 }
             )
@@ -353,7 +356,7 @@ fun LikeMeScreen(
                         uiState.error != null -> {
                             item(key = "like_me_error") {
                                 MessageFeedError(
-                                    text = uiState.error ?: "加载失败",
+                                    text = uiState.error ?: stringResource(R.string.w14_load_failed),
                                     onRetry = viewModel::loadInitial,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -365,7 +368,7 @@ fun LikeMeScreen(
                         uiState.latestItems.isEmpty() && uiState.totalItems.isEmpty() -> {
                             item(key = "like_me_empty") {
                                 MessageFeedEmpty(
-                                    text = "暂无点赞消息",
+                                    text = stringResource(R.string.w14_msg_no_like_msgs),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .fillParentMaxHeight(0.6f)
@@ -375,7 +378,7 @@ fun LikeMeScreen(
 
                         else -> {
                             if (uiState.latestItems.isNotEmpty()) {
-                                item(key = "like_me_latest_header") { MessageFeedSectionHeader("最新") }
+                                item(key = "like_me_latest_header") { MessageFeedSectionHeader(stringResource(R.string.w14_latest)) }
                                 items(
                                     items = uiState.latestItems,
                                     key = { "latest_${it.id}" },
@@ -411,7 +414,7 @@ fun LikeMeScreen(
                             }
 
                             if (uiState.totalItems.isNotEmpty()) {
-                                item(key = "like_me_total_header") { MessageFeedSectionHeader("累计") }
+                                item(key = "like_me_total_header") { MessageFeedSectionHeader(stringResource(R.string.w14_msg_cumulative)) }
                                 items(
                                     items = uiState.totalItems,
                                     key = { "total_${it.id}" },
@@ -481,13 +484,13 @@ private fun LikeMeCard(
     var confirmation by remember(item.id) { mutableStateOf<String?>(null) }
     if (showMenu) MessageActionDialog(
         actions = listOf(
-            MessageAction("删除") { confirmation = "delete" },
-            MessageAction(if (item.noticeState == 1) "接收通知" else "不再通知") { if (item.noticeState == 1) onToggleNotice() else confirmation = "notice" },
+            MessageAction(stringResource(R.string.w14_delete)) { confirmation = "delete" },
+            MessageAction(stringResource(if (item.noticeState == 1) R.string.w14_msg_enable_notify else R.string.w14_msg_mute_notify)) { if (item.noticeState == 1) onToggleNotice() else confirmation = "notice" },
         ), onDismiss = { showMenu = false },
     )
     confirmation?.let { action -> MessageConfirmDialog(
-        if (action == "delete") "删除" else "不再通知",
-        if (action == "delete") "该条通知删除后，当有新点赞时会重新出现在列表，是否继续？" else "这条内容的点赞将不再通知，但仍可在列表内查看，是否继续？",
+        stringResource(if (action == "delete") R.string.w14_delete else R.string.w14_msg_mute_notify),
+        stringResource(if (action == "delete") R.string.w14_msg_delete_like_confirm else R.string.w14_msg_mute_like_confirm),
         onDismiss = { confirmation = null },
     ) { confirmation = null; if (action == "delete") onRemove() else onToggleNotice() } }
     MessageFeedCard(
@@ -506,10 +509,10 @@ private fun LikeMeCard(
             Column(modifier = Modifier.weight(1f)) {
                 AppText(
                     text = buildString {
-                        append(firstUser?.nickname.orEmpty().ifBlank { "用户" })
-                        if (item.counts > 1) append(" 等${item.counts}人")
-                        append(" 赞了我的")
-                        append(item.item?.business.orEmpty().ifBlank { "内容" })
+                        append(firstUser?.nickname.orEmpty().ifBlank { localizedString(R.string.w14_user, "用户") })
+                        if (item.counts > 1) append(localizedString(R.string.w14_msg_and_n_others_fmt, " 等${item.counts}人", item.counts))
+                        append(localizedString(R.string.w14_msg_liked_my, " 赞了我的"))
+                        append(item.item?.business.orEmpty().ifBlank { localizedString(R.string.w14_content, "内容") })
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium
@@ -521,7 +524,7 @@ private fun LikeMeCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppText(
-                        text = formatMessageFeedTime(item.likeTime),
+                        text = formatMessageFeedTime(item.likeTime, androidx.compose.ui.platform.LocalContext.current),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText()
                     )

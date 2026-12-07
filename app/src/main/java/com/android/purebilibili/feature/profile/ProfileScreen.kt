@@ -569,7 +569,13 @@ private fun ProfileScreenContent(
             SettingsManager.setPrivacyModeEnabled(context, targetPrivacyModeEnabled)
             Toast.makeText(
                 context,
-                if (targetPrivacyModeEnabled) "已开启无痕模式" else "已关闭无痕模式",
+                context.getString(
+                    if (targetPrivacyModeEnabled) {
+                        R.string.profile_incognito_enabled_toast
+                    } else {
+                        R.string.profile_incognito_disabled_toast
+                    }
+                ),
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -682,7 +688,11 @@ private fun ProfileScreenContent(
                 viewModel.setPurposeAccount(purpose, mid,
                     onSuccess = {
                         onAccountSwitchSuccess()
-                        Toast.makeText(context, "账号用途已更新，下次请求生效", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.profile_account_purpose_updated_toast),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     },
                     onFailure = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
                 )
@@ -698,7 +708,11 @@ private fun ProfileScreenContent(
                     mid = mid,
                     onSuccess = {
                         onAccountSwitchSuccess()
-                        Toast.makeText(context, "已切换账号", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.profile_account_switched_toast),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     },
                     onFailure = { message ->
                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -709,7 +723,17 @@ private fun ProfileScreenContent(
                 viewModel.setPlaybackAccount(
                     mid = mid,
                     onSuccess = {
-                        Toast.makeText(context, if (mid == null) "播放授权已跟随当前账号" else "已设置播放授权账号", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(
+                                if (mid == null) {
+                                    R.string.profile_playback_follow_current_toast
+                                } else {
+                                    R.string.profile_playback_account_set_toast
+                                }
+                            ),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     },
                     onFailure = { message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
                 )
@@ -718,7 +742,11 @@ private fun ProfileScreenContent(
                 viewModel.removeStoredAccount(
                     mid = mid,
                     onSuccess = {
-                        Toast.makeText(context, "已移除账号", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.profile_account_removed_toast),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     },
                     onFailure = { message ->
                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -741,7 +769,7 @@ private fun ProfileScreenContent(
                 // [Modified] 游客模式：复用统一 UI，但使用虚拟游客数据
                 val guestUser = UserState(
                     isLogin = false,
-                    name = "点击登录/注册",
+                    name = stringResource(R.string.profile_guest_tap_login),
                     face = "", // 空头像，UserInfoSection 会处理为默认或占位符
                     mid = 0,
                     level = 0,
@@ -817,7 +845,7 @@ private fun ProfileScreenContent(
                             )
                             }
                             AppTopBar(
-                                title = "我的",
+                                title = stringResource(R.string.bottom_nav_profile),
                                 style = AppTopBarStyle.CENTERED,
                                 navigationIcon = {
                                     AppIconButton(onClick = onBack) {
@@ -877,7 +905,7 @@ private fun ProfileScreenContent(
                         ) {
                             AppIcon(rememberAppRefreshIcon(), contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            AppText("重试")
+                            AppText(stringResource(R.string.common_retry))
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -886,7 +914,7 @@ private fun ProfileScreenContent(
                         AppOutlinedButton(onClick = onDownloadClick) {
                             AppIcon(rememberAppDownloadIcon(), contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            AppText("查看离线缓存")
+                            AppText(stringResource(R.string.profile_view_offline_cache))
                         }
                     }
                 }
@@ -1006,7 +1034,7 @@ private fun ProfileScreenContent(
                                 )
                                 }
                                 AppTopBar(
-                                    title = "我的",
+                                    title = stringResource(R.string.bottom_nav_profile),
                                     style = AppTopBarStyle.SMALL,
                                     smallTitleColor = topContentColor,
                                     navigationIcon = {
@@ -1501,7 +1529,11 @@ private fun ProfileSpaceContent(
         accountAvatarPickerMid = null
         if (uri != null && mid == user.mid) {
             if (context.contentResolver.getType(uri)?.equals("image/gif", ignoreCase = true) == true) {
-                Toast.makeText(context, "不能选择 GIF 头像", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.profile_gif_avatar_unsupported),
+                    Toast.LENGTH_SHORT,
+                ).show()
             } else {
                 accountAvatarCrop = uri.toString()
             }
@@ -1580,10 +1612,14 @@ private fun ProfileSpaceContent(
     if (showAccountSexDialog) {
         AppAlertDialog(
             onDismissRequest = { showAccountSexDialog = false },
-            title = { AppText("修改账号性别") },
+            title = { AppText(stringResource(R.string.profile_edit_sex_title)) },
             text = {
                 Column {
-                    listOf("男" to "1", "女" to "2", "保密" to "0").forEach { (label, value) ->
+                    listOf(
+                        stringResource(R.string.profile_sex_male) to "1",
+                        stringResource(R.string.profile_sex_female) to "2",
+                        stringResource(R.string.profile_sex_secret) to "0",
+                    ).forEach { (label, value) ->
                         AppTextButton(onClick = {
                             showAccountSexDialog = false
                             viewModel.updateAccountField(ProfileAccountField.SEX, value)
@@ -1591,7 +1627,11 @@ private fun ProfileSpaceContent(
                     }
                 }
             },
-            confirmButton = { AppTextButton(onClick = { showAccountSexDialog = false }) { AppText("取消") } }
+            confirmButton = {
+                AppTextButton(onClick = { showAccountSexDialog = false }) {
+                    AppText(stringResource(R.string.common_cancel))
+                }
+            }
         )
     }
     accountAvatarConfirmation?.let { image ->
@@ -1652,8 +1692,8 @@ private fun ProfileSpaceContent(
     if (showPhotoPickerDialog) {
         AppAlertDialog(
             onDismissRequest = { showPhotoPickerDialog = false },
-            title = { AppText("选择照片", fontWeight = FontWeight.Bold) },
-            text = { AppText("将打开系统相册选择一张照片作为背景。\n\n仅获取选中照片的访问权限，不会访问其他照片。") },
+            title = { AppText(stringResource(R.string.profile_pick_photo_title), fontWeight = FontWeight.Bold) },
+            text = { AppText(stringResource(R.string.profile_pick_photo_message)) },
             confirmButton = {
                 AppButton(
                     onClick = {
@@ -1663,12 +1703,12 @@ private fun ProfileSpaceContent(
                         )
                     }
                 ) {
-                    AppText("选择照片")
+                    AppText(stringResource(R.string.profile_pick_photo_title))
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { showPhotoPickerDialog = false }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -2317,31 +2357,37 @@ private fun ProfilePinnedSpaceTopBar(
             onActionSource = LocalProfileAccountPopupSource.current,
             groups = listOf(
                 listOf(
-                    AppWindowAction(label = "搜索", onClick = onSearchClick),
-                    AppWindowAction(label = "消息", onClick = onInboxClick),
-                    AppWindowAction(label = "编辑资料", onClick = onEditClick),
+                    AppWindowAction(label = stringResource(R.string.common_search), onClick = onSearchClick),
+                    AppWindowAction(label = stringResource(R.string.home_top_action_inbox), onClick = onInboxClick),
+                    AppWindowAction(label = stringResource(R.string.profile_edit_profile), onClick = onEditClick),
                     AppWindowAction(
-                        label = "账号与记录",
+                        label = stringResource(R.string.profile_menu_account_records),
                         children = listOf(
-                            AppWindowAction(label = "切换账号", onClick = onAccountManageClick),
-                            AppWindowAction(label = "扫码授权登录", onClick = { showQrAuthorization = true }),
+                            AppWindowAction(label = stringResource(R.string.home_switch_account), onClick = onAccountManageClick),
+                            AppWindowAction(label = stringResource(R.string.profile_menu_qr_authorize), onClick = { showQrAuthorization = true }),
                         ) + ledgerMenuActions(openLedger, openComments),
                     ),
                 ),
                 listOf(
-                    AppWindowAction(label = if (privacyModeEnabled) "关闭无痕模式" else "开启无痕模式", onClick = onPrivacyClick),
                     AppWindowAction(
-                        label = "主题与背景",
+                        label = stringResource(
+                            if (privacyModeEnabled) R.string.profile_menu_disable_incognito
+                            else R.string.profile_menu_enable_incognito
+                        ),
+                        onClick = onPrivacyClick,
+                    ),
+                    AppWindowAction(
+                        label = stringResource(R.string.profile_menu_theme_wallpaper),
                         children = listOf(
-                            AppWindowAction(label = "切换主题", onClick = onThemeClick),
-                            AppWindowAction(label = "更换背景", onClick = onWallpaperClick),
+                            AppWindowAction(label = stringResource(R.string.profile_menu_switch_theme), onClick = onThemeClick),
+                            AppWindowAction(label = stringResource(R.string.profile_menu_change_wallpaper), onClick = onWallpaperClick),
                         ),
                     ),
-                    AppWindowAction(label = "设置", onClick = onSettingsClick),
+                    AppWindowAction(label = stringResource(R.string.bottom_nav_settings), onClick = onSettingsClick),
                 ),
             ),
         ) {
-            ProfilePhotoToolbarIcon(Icons.Rounded.MoreVert, "更多", topBarIconColor, photoFractionProvider)
+            ProfilePhotoToolbarIcon(Icons.Rounded.MoreVert, stringResource(R.string.common_more), topBarIconColor, photoFractionProvider)
         }
         }
         }
@@ -2490,30 +2536,33 @@ private fun ProfileTopActions(
         OfficialQrAuthorizationDialog(onDismiss = { showQrAuthorization = false })
     }
     AppIconButton(onClick = { showQrAuthorization = true }) {
-        AppIcon(Icons.Rounded.QrCodeScanner, contentDescription = "扫码授权登录", tint = tint)
+        AppIcon(Icons.Rounded.QrCodeScanner, contentDescription = stringResource(R.string.profile_menu_qr_authorize), tint = tint)
     }
     ProfileNavigationIconButton(BiliPaiNavKey.Search(), onSearchClick) {
-        AppIcon(Icons.Rounded.Search, contentDescription = "搜索", tint = tint)
+        AppIcon(Icons.Rounded.Search, contentDescription = stringResource(R.string.common_search), tint = tint)
     }
     ProfileNavigationIconButton(BiliPaiNavKey.Inbox, onInboxClick) {
-        AppIcon(rememberAppInboxIcon(), contentDescription = "消息", tint = tint)
+        AppIcon(rememberAppInboxIcon(), contentDescription = stringResource(R.string.home_top_action_inbox), tint = tint)
     }
     if (!compact) {
         AppIconButton(onClick = onPrivacyClick) {
             AppIcon(
                 rememberAppLockIcon(),
-                contentDescription = if (privacyModeEnabled) "关闭无痕" else "开启无痕",
+                contentDescription = stringResource(
+                    if (privacyModeEnabled) R.string.profile_menu_disable_incognito_short
+                    else R.string.profile_menu_enable_incognito_short
+                ),
                 tint = tint,
             )
         }
         AppIconButton(onClick = accountAction.onClick, modifier = accountAction.modifier) {
-            AppIcon(rememberAppProfileAddIcon(), contentDescription = "切换账号", tint = tint)
+            AppIcon(rememberAppProfileAddIcon(), contentDescription = stringResource(R.string.home_switch_account), tint = tint)
         }
         AppIconButton(onClick = onThemeClick) {
-            AppIcon(Icons.Rounded.DarkMode, contentDescription = "切换主题", tint = tint)
+            AppIcon(Icons.Rounded.DarkMode, contentDescription = stringResource(R.string.profile_menu_switch_theme), tint = tint)
         }
         ProfileNavigationIconButton(BiliPaiNavKey.Settings, onSettingsClick) {
-            AppIcon(rememberAppSettingsIcon(), contentDescription = "设置", tint = tint)
+            AppIcon(rememberAppSettingsIcon(), contentDescription = stringResource(R.string.bottom_nav_settings), tint = tint)
         }
     } else {
         AppWindowActionMenu(
@@ -2522,26 +2571,29 @@ private fun ProfileTopActions(
                 buildList {
                     add(
                         AppWindowAction(
-                            label = if (privacyModeEnabled) "关闭无痕模式" else "开启无痕模式",
+                            label = stringResource(
+                                if (privacyModeEnabled) R.string.profile_menu_disable_incognito
+                                else R.string.profile_menu_enable_incognito
+                            ),
                             onClick = onPrivacyClick,
                         )
                     )
-                    add(AppWindowAction(label = "切换账号", onClick = onAccountClick))
+                    add(AppWindowAction(label = stringResource(R.string.home_switch_account), onClick = onAccountClick))
                     addAll(ledgerMenuActions(openLedger, openComments))
-                    add(AppWindowAction(label = "切换主题", onClick = onThemeClick))
+                    add(AppWindowAction(label = stringResource(R.string.profile_menu_switch_theme), onClick = onThemeClick))
                     onWallpaperClick?.let { action ->
-                        add(AppWindowAction(label = "更换背景", onClick = action))
+                        add(AppWindowAction(label = stringResource(R.string.profile_menu_change_wallpaper), onClick = action))
                     }
-                    add(AppWindowAction(label = "设置", onClick = onSettingsClick))
+                    add(AppWindowAction(label = stringResource(R.string.bottom_nav_settings), onClick = onSettingsClick))
                 }
             ),
         ) {
-                AppIcon(Icons.Rounded.MoreVert, contentDescription = "更多", tint = tint)
+                AppIcon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.common_more), tint = tint)
         }
     }
     if (!compact && (openLedger != null || openComments != null)) {
         AppWindowActionMenu(groups = listOf(ledgerMenuActions(openLedger, openComments))) {
-            AppIcon(Icons.Rounded.MoreVert, contentDescription = "评论与账号明细", tint = tint)
+            AppIcon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.profile_menu_comment_account_ledger), tint = tint)
         }
     }
 
@@ -2577,10 +2629,10 @@ private fun ProfileQuickAccessDashboard(
     contentColor: Color,
 ) = NavigationControlMotionGroup {
     val shortcuts = listOf(
-        ProfileQuickAccess("离线缓存", rememberAppDownloadIcon(), BiliPaiNavKey.DownloadList, onDownloadClick),
-        ProfileQuickAccess("历史", rememberAppHistoryIcon(), BiliPaiNavKey.History, onHistoryClick),
-        ProfileQuickAccess("订阅", rememberAppBookmarkIcon(), BiliPaiNavKey.FavoriteSubscribed, onSubscriptionClick),
-        ProfileQuickAccess("稍后再看", rememberAppWatchLaterIcon(), BiliPaiNavKey.WatchLater, onWatchLaterClick),
+        ProfileQuickAccess(stringResource(R.string.drawer_offline_cache), rememberAppDownloadIcon(), BiliPaiNavKey.DownloadList, onDownloadClick),
+        ProfileQuickAccess(stringResource(R.string.bottom_nav_history), rememberAppHistoryIcon(), BiliPaiNavKey.History, onHistoryClick),
+        ProfileQuickAccess(stringResource(R.string.bottom_nav_subscriptions), rememberAppBookmarkIcon(), BiliPaiNavKey.FavoriteSubscribed, onSubscriptionClick),
+        ProfileQuickAccess(stringResource(R.string.bottom_nav_watch_later_desc), rememberAppWatchLaterIcon(), BiliPaiNavKey.WatchLater, onWatchLaterClick),
     )
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -2667,13 +2719,13 @@ private fun ProfileQuickAccessDashboard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         AppText(
-                            text = "观看与阅读统计",
+                            text = stringResource(R.string.history_activity_stats),
                             style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             fontWeight = FontWeight.SemiBold,
                             color = contentColor,
                         )
                         AppText(
-                            text = "时长趋势、常看 UP 主、往日拾遗与完结纪念",
+                            text = stringResource(R.string.profile_stats_recap_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = contentColor.copy(alpha = 0.72f),
                             maxLines = 1,
@@ -2689,13 +2741,13 @@ private fun ProfileQuickAccessDashboard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
-                    "收藏夹",
+                    stringResource(R.string.bottom_nav_favorite_desc),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = contentColor,
                 )
-                AppTextButton(onClick = onFavoriteClick) { AppText("全部") }
+                AppTextButton(onClick = onFavoriteClick) { AppText(stringResource(R.string.search_zone_all)) }
             }
             ProfileFavoriteFolderShortcutGrid(
                 shortcuts = favoriteFolderShortcuts,
@@ -2899,7 +2951,7 @@ private fun ProfileSpaceHeader(
                 ) {
                     AsyncImage(
                         model = user.face,
-                        contentDescription = "${user.name}的头像，查看大图",
+                        contentDescription = stringResource(R.string.profile_avatar_preview_desc, user.name),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(PROFILE_EXPANDED_AVATAR_SIZE_DP.dp)
@@ -2970,7 +3022,7 @@ private fun ProfileSpaceHeader(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ProfileSpaceStat(
-                        label = "动态",
+                        label = stringResource(R.string.profile_stat_dynamic),
                         value = user.dynamic,
                         color = surfaceTextColor,
                         onClick = onDynamicsClick,
@@ -2986,7 +3038,7 @@ private fun ProfileSpaceHeader(
                     val following = rememberSystemWindowNavigationControl(BiliPaiNavKey.Following(user.mid), statShape, onFollowingClick)
                     val fans = rememberSystemWindowNavigationControl(BiliPaiNavKey.Following(user.mid, fans = true), statShape, onFansClick)
                     ProfileSpaceStat(
-                        label = "关注",
+                        label = stringResource(R.string.profile_stat_following),
                         value = user.following,
                         color = surfaceTextColor,
                         onClick = following.onClick,
@@ -2999,7 +3051,7 @@ private fun ProfileSpaceHeader(
                             .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                     )
                     ProfileSpaceStat(
-                        label = "粉丝",
+                        label = stringResource(R.string.profile_stat_followers),
                         value = user.follower,
                         color = surfaceTextColor,
                         onClick = fans.onClick,
@@ -3020,7 +3072,10 @@ private fun ProfileSpaceHeader(
                     ) {
                         AppIcon(
                             imageVector = rememberAppChevronDownIcon(),
-                            contentDescription = if (identityExpanded) "收起个人资料" else "展开个人资料",
+                            contentDescription = stringResource(
+                                if (identityExpanded) R.string.profile_collapse_identity
+                                else R.string.profile_expand_identity
+                            ),
                             tint = secondaryColor,
                             modifier = Modifier
                                 .size(18.dp)
@@ -3061,14 +3116,24 @@ private fun ProfileSpaceHeader(
                                 onClick = { openLedger?.invoke(AccountLedgerKind.EXPERIENCE) },
                             )
                             AppText(
-                                text = "硬币 ${FormatUtils.formatStat(user.coin.toLong())}",
+                                text = stringResource(
+                                    R.string.profile_coin_count,
+                                    com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(
+                                        androidx.compose.ui.platform.LocalContext.current,
+                                        user.coin.toLong(),
+                                    ),
+                                ),
                                 modifier = if (openLedger != null) coinsControl.modifier.clickable(onClick = coinsControl.onClick) else Modifier,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = surfaceTextColor.copy(alpha = 0.86f),
                             )
                             AppText(
-                                text = "经验 ${levelProgress.currentExp}/${levelProgress.nextExp}",
+                                text = stringResource(
+                                    R.string.profile_exp_progress,
+                                    levelProgress.currentExp,
+                                    levelProgress.nextExp,
+                                ),
                                 modifier = if (openLedger != null) expControl.modifier.clickable(onClick = expControl.onClick) else Modifier,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = secondaryColor,
@@ -3092,7 +3157,7 @@ private fun ProfileSpaceHeader(
                             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
                         ) {
                             AppText(
-                                text = "编辑资料",
+                                text = stringResource(R.string.profile_edit_profile),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -3218,6 +3283,7 @@ private fun ProfileSpaceStat(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val width = if (LocalConfiguration.current.screenWidthDp < 360) 60.dp else 72.dp
     Column(
         modifier = modifier
@@ -3232,7 +3298,7 @@ private fun ProfileSpaceStat(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         AppText(
-            text = FormatUtils.formatStat(value.toLong()),
+            text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, value.toLong()),
             style = MaterialTheme.typography.titleMedium,
             color = color,
             fontWeight = FontWeight.Bold
@@ -3324,7 +3390,7 @@ private fun ProfileSpaceTabBody(
             0 -> {
                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     AppText(contentError.orEmpty())
-                    AppTextButton(onClick = onContentRetry) { AppText("重试") }
+                    AppTextButton(onClick = onContentRetry) { AppText(stringResource(R.string.w14_retry)) }
                 }
             }
             1 -> {
@@ -3429,21 +3495,21 @@ private fun ProfileSpaceHome(
                     contentChrome = contentChrome
                 )
                 ProfileSpaceHomeSection.COIN_VIDEOS -> ProfileAggregateVideoStrip(
-                    title = "最近投币的视频",
+                    title = stringResource(R.string.profile_recent_coined_videos),
                     count = space.coinVideoCount,
                     videos = space.coinVideos,
                     onVideoClick = onVideoClick,
                     contentChrome = contentChrome
                 )
                 ProfileSpaceHomeSection.LIKE_VIDEOS -> ProfileAggregateVideoStrip(
-                    title = "最近点赞的视频",
+                    title = stringResource(R.string.profile_recent_liked_videos),
                     count = space.likeVideoCount,
                     videos = space.likeVideos,
                     onVideoClick = onVideoClick,
                     contentChrome = contentChrome
                 )
                 ProfileSpaceHomeSection.CONTRIBUTIONS -> ProfileVideoStrip(
-                    title = "投稿预览",
+                    title = stringResource(R.string.profile_contribution_preview),
                     count = space.contributionVideoCount,
                     videos = space.contributionVideos,
                     onVideoClick = onVideoClick,
@@ -3487,7 +3553,7 @@ private fun ProfileSpaceServices(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AppText(
-            text = "我的服务",
+            text = stringResource(R.string.profile_my_services),
             style = MaterialTheme.typography.titleMedium,
             color = contentChrome.onSurfaceColor,
             fontWeight = FontWeight.Bold,
@@ -3524,7 +3590,7 @@ private fun ProfileFavoriteFolderStrip(
     contentChrome: ProfileContentChrome
 ) {
     ProfileSpaceSection(
-        title = "收藏",
+        title = stringResource(R.string.bottom_nav_favorite),
         count = count,
         onMoreClick = onMoreClick,
         textColor = contentChrome.onSurfaceColor
@@ -3532,7 +3598,7 @@ private fun ProfileFavoriteFolderStrip(
         folders.take(6).forEach { folder ->
             ProfileSpacePosterCard(
                 title = folder.title,
-                subtitle = "${folder.media_count} 个内容",
+                subtitle = stringResource(R.string.profile_folder_item_count, folder.media_count),
                 imageUrl = folder.cover,
                 contentChrome = contentChrome,
                 onClick = { onFolderClick(folder.id, ownerMid, folder.title) }
@@ -3555,7 +3621,7 @@ private fun ProfileBangumiStrip(
         onClick = onMoreClick,
     )
     ProfileSpaceSection(
-        title = "追番",
+        title = stringResource(R.string.home_category_anime),
         count = count,
         onMoreClick = moreControl.onClick,
         textColor = contentChrome.onSurfaceColor,
@@ -3650,6 +3716,7 @@ private fun ProfileSpaceSection(
     moreModifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier
@@ -3658,7 +3725,7 @@ private fun ProfileSpaceSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppText(
-                text = if (count > 0) "$title  ${FormatUtils.formatStat(count.toLong())}" else title,
+                text = if (count > 0) "$title  ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, count.toLong())}" else title,
                 style = MaterialTheme.typography.titleMedium,
                 color = textColor,
                 fontWeight = FontWeight.Bold,
@@ -3670,7 +3737,7 @@ private fun ProfileSpaceSection(
                 contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
             ) {
                 AppText(
-                    text = "查看更多",
+                    text = stringResource(R.string.profile_view_more),
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -3772,7 +3839,7 @@ private fun ProfileSpacePosterCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 AppText(
-                    text = subtitle.ifBlank { "公开" },
+                    text = subtitle.ifBlank { stringResource(R.string.profile_visibility_public) },
                     style = MaterialTheme.typography.labelSmall,
                     color = contentChrome.onSurfaceVariantColor,
                     maxLines = 1,
@@ -3787,7 +3854,7 @@ private fun ProfileSpacePosterCard(
 @Composable
 private fun ProfileFavoriteFolderList(ownerMid: Long, folders: List<FavFolder>, onFolderClick: (Long, Long, String) -> Unit) {
     if (folders.isEmpty()) {
-        ProfileSpaceEmpty("暂无公开收藏夹")
+        ProfileSpaceEmpty(stringResource(R.string.profile_empty_public_favorites))
         return
     }
     BoxWithConstraints(
@@ -3801,7 +3868,7 @@ private fun ProfileFavoriteFolderList(ownerMid: Long, folders: List<FavFolder>, 
                 folders.forEach { folder ->
                     ProfileSpaceListRow(
                         title = folder.title,
-                        subtitle = "${folder.media_count} 个内容",
+                        subtitle = stringResource(R.string.profile_folder_item_count, folder.media_count),
                         imageUrl = folder.cover,
                         onClick = { onFolderClick(folder.id, ownerMid, folder.title) }
                     )
@@ -3818,7 +3885,7 @@ private fun ProfileFavoriteFolderList(ownerMid: Long, folders: List<FavFolder>, 
                     Box(modifier = Modifier.width(cellWidth)) {
                         ProfileSpaceListRow(
                             title = folder.title,
-                            subtitle = "${folder.media_count} 个内容",
+                            subtitle = stringResource(R.string.profile_folder_item_count, folder.media_count),
                             imageUrl = folder.cover,
                             onClick = { onFolderClick(folder.id, ownerMid, folder.title) }
                         )
@@ -3837,7 +3904,7 @@ private fun ProfileBangumiList(
     contentChrome: ProfileContentChrome,
 ) {
     if (items.isEmpty()) {
-        ProfileSpaceEmpty("暂无追番")
+        ProfileSpaceEmpty(stringResource(R.string.profile_empty_bangumi))
         return
     }
     FlowRow(
@@ -3864,6 +3931,7 @@ private fun ProfileVideoList(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     when (resolveProfileContributionContentState(loadState, videos.isNotEmpty())) {
         ProfileContributionContentState.LOADING -> {
             Box(modifier = modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -3872,7 +3940,7 @@ private fun ProfileVideoList(
             return
         }
         ProfileContributionContentState.EMPTY -> {
-            ProfileSpaceEmpty("暂无投稿")
+            ProfileSpaceEmpty(stringResource(R.string.profile_empty_contributions))
             return
         }
         ProfileContributionContentState.ERROR -> {
@@ -3881,8 +3949,8 @@ private fun ProfileVideoList(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                AppText("投稿加载失败", color = AppContentColors.secondaryText())
-                AppOutlinedButton(onClick = onRetry) { AppText("重试") }
+                AppText(stringResource(R.string.profile_contributions_load_failed), color = AppContentColors.secondaryText())
+                AppOutlinedButton(onClick = onRetry) { AppText(stringResource(R.string.common_retry)) }
             }
             return
         }
@@ -3932,7 +4000,7 @@ private fun ProfileVideoList(
                                         },
                                         supportingContent = {
                                             com.android.purebilibili.feature.home.components.cards.HorizontalVideoStatRow(
-                                                playText = FormatUtils.formatStat(video.play.toLong()),
+                                                playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.play.toLong()),
                                                 danmakuText = "",
                                             )
                                         },
@@ -3963,8 +4031,14 @@ private fun ProfileVideoList(
                                             AppText(video.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         },
                                         supportingContent = {
-                                            AppText("${FormatUtils.formatStat(video.play.toLong())} 播放 · ${video.length}",
-                                                style = MaterialTheme.typography.bodySmall)
+                                            AppText(
+                                                stringResource(
+                                                    R.string.profile_video_views_duration,
+                                                    com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.play.toLong()),
+                                                    video.length,
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
                                         },
                                         coverContent = {
                                             AsyncImage(model = video.pic, contentDescription = null,
@@ -3990,7 +4064,7 @@ private fun ProfileDynamicList(
     onDeleteClick: (DynamicDeleteAction) -> Unit
 ) {
     if (items.isEmpty()) {
-        ProfileSpaceEmpty("暂无动态")
+        ProfileSpaceEmpty(stringResource(R.string.profile_empty_dynamics))
         return
     }
     Box(
@@ -4102,7 +4176,7 @@ private fun ProfileDynamicCard(
                 AppIconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(40.dp)) {
                     AppIcon(
                         imageVector = moreIcon,
-                        contentDescription = "更多",
+                        contentDescription = stringResource(R.string.common_more),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(22.dp)
                     )
@@ -4114,7 +4188,7 @@ private fun ProfileDynamicCard(
                 else Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     AppDropdownMenuItem(
-                        text = { AppText("复制链接") },
+                        text = { AppText(stringResource(R.string.profile_copy_link)) },
                         leadingIcon = {
                             AppIcon(
                                 linkIcon,
@@ -4128,9 +4202,16 @@ private fun ProfileDynamicCard(
                             val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                                 as android.content.ClipboardManager
                             clipboard.setPrimaryClip(
-                                android.content.ClipData.newPlainText("动态链接", dynamicUrl)
+                                android.content.ClipData.newPlainText(
+                                    context.getString(R.string.profile_dynamic_link_label),
+                                    dynamicUrl,
+                                )
                             )
-                            Toast.makeText(context, "已复制链接", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.profile_link_copied),
+                                Toast.LENGTH_SHORT,
+                            ).show()
                         }
                     )
                     if (deleteAction != null) {
@@ -4320,15 +4401,15 @@ private fun ProfileDynamicActionRow(item: SpaceDynamicItem) {
     ) {
         ProfileDynamicAction(
             icon = shareIcon,
-            text = resolveProfileDynamicActionText("转发", stat?.forward?.count ?: 0)
+            text = resolveProfileDynamicActionText(stringResource(R.string.profile_action_forward), stat?.forward?.count ?: 0)
         )
         ProfileDynamicAction(
             icon = commentIcon,
-            text = resolveProfileDynamicActionText("评论", stat?.comment?.count ?: 0)
+            text = resolveProfileDynamicActionText(stringResource(R.string.profile_action_comment), stat?.comment?.count ?: 0)
         )
         ProfileDynamicAction(
             icon = likeIcon,
-            text = resolveProfileDynamicActionText("点赞", stat?.like?.count ?: 0)
+            text = resolveProfileDynamicActionText(stringResource(R.string.profile_action_like), stat?.like?.count ?: 0)
         )
     }
 }
@@ -4405,7 +4486,7 @@ private fun ProfileSpaceListRow(title: String, subtitle: String, imageUrl: Strin
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 AppText(
-                    text = subtitle.ifBlank { "公开" },
+                    text = subtitle.ifBlank { stringResource(R.string.profile_visibility_public) },
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                     maxLines = 1,
@@ -4443,39 +4524,39 @@ private fun ProfileEditAccountDialog(
     val context = LocalContext.current
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("编辑资料") },
+        title = { AppText(stringResource(R.string.profile_edit_profile)) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                AppText("B 站账号资料", color = AppContentColors.secondaryText(), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
-                ProfileAccountEditRow("头像", "", avatar = accountFace, enabled = !isSaving, onClick = onEditAvatar)
-                ProfileAccountEditRow("昵称", state.name.ifBlank { "未展示" }, enabled = !isSaving) {
+                AppText(stringResource(R.string.profile_account_info_section), color = AppContentColors.secondaryText(), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
+                ProfileAccountEditRow(stringResource(R.string.profile_field_avatar), "", avatar = accountFace, enabled = !isSaving, onClick = onEditAvatar)
+                ProfileAccountEditRow(stringResource(R.string.profile_field_nickname), state.name.ifBlank { stringResource(R.string.profile_value_not_shown) }, enabled = !isSaving) {
                     onEditField(ProfileAccountField.NAME)
                 }
-                ProfileAccountEditRow("性别", state.sex.ifBlank { "未展示" }, enabled = !isSaving, onClick = onEditSex)
-                ProfileAccountEditRow("生日", state.birthday.ifBlank { "未展示" }, enabled = !isSaving) {
+                ProfileAccountEditRow(stringResource(R.string.profile_field_sex), state.sex.ifBlank { stringResource(R.string.profile_value_not_shown) }, enabled = !isSaving, onClick = onEditSex)
+                ProfileAccountEditRow(stringResource(R.string.profile_field_birthday), state.birthday.ifBlank { stringResource(R.string.profile_value_not_shown) }, enabled = !isSaving) {
                     onEditField(ProfileAccountField.BIRTHDAY)
                 }
-                ProfileAccountEditRow("签名", state.sign.ifBlank { "未设置" }, enabled = !isSaving, onClick = onEditSign)
+                ProfileAccountEditRow(stringResource(R.string.profile_field_sign), state.sign.ifBlank { stringResource(R.string.profile_value_unset) }, enabled = !isSaving, onClick = onEditSign)
                 ProfileAccountEditRow("UID", mid.toString(), onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("UID", mid.toString()))
-                    Toast.makeText(context, "UID 已复制", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.profile_uid_copied), Toast.LENGTH_SHORT).show()
                 })
                 listOf(
-                    "头像挂件" to "https://www.bilibili.com/h5/mall/pendant/home",
-                    "哔哩哔哩认证" to "https://account.bilibili.com/official/mobile/home"
+                    stringResource(R.string.profile_avatar_pendant) to "https://www.bilibili.com/h5/mall/pendant/home",
+                    stringResource(R.string.profile_bili_verification) to "https://account.bilibili.com/official/mobile/home"
                 ).forEach { (label, url) ->
                     ProfileAccountEditRow(label, "", onClick = {
                         try {
                             context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
                         } catch (_: android.content.ActivityNotFoundException) {
-                            Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.profile_open_link_failed), Toast.LENGTH_SHORT).show()
                         }
                     })
                 }
             }
         },
-        confirmButton = { AppTextButton(onClick = onDismiss) { AppText("关闭") } },
+        confirmButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.common_close)) } },
     )
 }
 
@@ -4511,7 +4592,7 @@ private fun ProfileAccountEditRow(
             if (!avatar.isNullOrBlank()) {
                 AsyncImage(
                     model = avatar,
-                    contentDescription = "B 站账号头像",
+                    contentDescription = stringResource(R.string.profile_account_avatar_desc),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(36.dp).clip(CircleShape),
                 )
@@ -4546,7 +4627,7 @@ private fun ProfileAvatarConfirmDialog(
 ) {
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("预览头像") },
+        title = { AppText(stringResource(R.string.profile_preview_avatar_title)) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -4555,19 +4636,19 @@ private fun ProfileAvatarConfirmDialog(
             ) {
                 AsyncImage(
                     model = image,
-                    contentDescription = "裁剪后的头像预览",
+                    contentDescription = stringResource(R.string.profile_cropped_avatar_desc),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(144.dp).clip(CircleShape),
                 )
                 AppText(
-                    "确认后将提交到 B 站账号。",
+                    stringResource(R.string.profile_avatar_submit_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                 )
             }
         },
-        confirmButton = { AppButton(onClick = onConfirm) { AppText("提交头像") } },
-        dismissButton = { AppTextButton(onClick = onDismiss) { AppText("取消") } },
+        confirmButton = { AppButton(onClick = onConfirm) { AppText(stringResource(R.string.profile_submit_avatar)) } },
+        dismissButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -4581,12 +4662,12 @@ private fun ProfileAccountSignDialog(
     val error = validateProfileSign(sign)
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("修改账号签名") },
+        title = { AppText(stringResource(R.string.profile_edit_sign_title)) },
         text = {
             AppOutlinedTextField(
                 value = sign,
                 onValueChange = { sign = it.take(70) },
-                label = { AppText("签名") },
+                label = { AppText(stringResource(R.string.profile_field_sign_label)) },
                 minLines = 3,
                 maxLines = 4,
                 isError = error != null,
@@ -4594,8 +4675,8 @@ private fun ProfileAccountSignDialog(
                 modifier = Modifier.fillMaxWidth(),
             )
         },
-        confirmButton = { AppButton(onClick = { onSave(sign) }, enabled = error == null && sign != initialValue) { AppText("提交") } },
-        dismissButton = { AppTextButton(onClick = onDismiss) { AppText("取消") } },
+        confirmButton = { AppButton(onClick = { onSave(sign) }, enabled = error == null && sign != initialValue) { AppText(stringResource(R.string.common_submit)) } },
+        dismissButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -4617,25 +4698,38 @@ private fun ProfileAccountFieldDialog(
     }
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText(if (isName) "修改账号昵称" else "修改账号生日") },
+        title = {
+            AppText(
+                stringResource(
+                    if (isName) R.string.profile_edit_name_title else R.string.profile_edit_birthday_title
+                )
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AppOutlinedTextField(
                     value = value,
                     onValueChange = { value = it.take(if (isName) 16 else 10) },
-                    label = { AppText(if (isName) "昵称" else "生日（YYYY-MM-DD）") },
+                    label = {
+                        AppText(
+                            stringResource(
+                                if (isName) R.string.profile_field_nickname else R.string.profile_birthday_field_label
+                            )
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 AppText(
-                    if (isName) "改名可能需要消耗 6 枚硬币，实际费用和限制以 B 站返回为准。确认后将提交账号修改。"
-                    else "请输入有效日期，提交后会修改 B 站账号生日。",
+                    stringResource(
+                        if (isName) R.string.profile_edit_name_hint else R.string.profile_edit_birthday_hint
+                    ),
                     style = MaterialTheme.typography.bodySmall
                 )
             }
         },
-        confirmButton = { AppButton(onClick = { onSubmit(trimmed) }, enabled = valid) { AppText("确认修改") } },
-        dismissButton = { AppTextButton(onClick = onDismiss) { AppText("取消") } }
+        confirmButton = { AppButton(onClick = { onSubmit(trimmed) }, enabled = valid) { AppText(stringResource(R.string.profile_confirm_edit)) } },
+        dismissButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.common_cancel)) } }
     )
 }
 
@@ -4749,7 +4843,7 @@ fun TabletProfileContent(
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     AppText(
-                        text = "我的服务",
+                        text = stringResource(R.string.profile_my_services),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = contentColor,
@@ -4780,7 +4874,7 @@ fun TabletProfileContent(
                             onClick = accountAction.onClick,
                             modifier = Modifier.weight(1f).then(accountAction.modifier)
                         ) {
-                            AppText("切换账号")
+                            AppText(stringResource(R.string.home_switch_account))
                         }
 
                         Spacer(modifier = Modifier.width(20.dp))
@@ -4793,7 +4887,7 @@ fun TabletProfileContent(
                             ),
                             modifier = Modifier.weight(1f)
                         ) {
-                            AppText("退出登录")
+                            AppText(stringResource(R.string.drawer_logout))
                         }
                     }
                 }
@@ -4907,13 +5001,11 @@ private fun MobileProfileContent(
                 )
             },
             title = {
-                AppText("选择照片", fontWeight = FontWeight.Bold)
+                AppText(stringResource(R.string.profile_pick_photo_title), fontWeight = FontWeight.Bold)
             },
             text = {
                 AppText(
-                    "将打开系统相册选择一张照片作为背景。\n\n" +
-                        "📸 仅获取您选中照片的访问权限\n" +
-                        "🔒 不会访问您的其他照片",
+                    stringResource(R.string.profile_pick_photo_message),
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -4926,12 +5018,12 @@ private fun MobileProfileContent(
                         )
                     }
                 ) {
-                    AppText("选择照片")
+                    AppText(stringResource(R.string.profile_pick_photo_title))
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { showPhotoPickerDialog = false }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -5085,7 +5177,7 @@ private fun MobileProfileContent(
             modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
         ) {
         AppTopBar(
-            title = if (showGuestPinnedTitle) "我的" else "",
+            title = if (showGuestPinnedTitle) stringResource(R.string.bottom_nav_profile) else "",
             style = AppTopBarStyle.CENTERED,
             navigationIcon = {
                 AppIconButton(onClick = onBack) {
@@ -5094,7 +5186,7 @@ private fun MobileProfileContent(
             },
             actions = {
                 AppIconButton(onClick = { showWallpaperActionSheet = true }) {
-                    AppIcon(rememberAppPhotoIcon(), contentDescription = "背景装扮", tint = contentColor)
+                    AppIcon(rememberAppPhotoIcon(), contentDescription = stringResource(R.string.profile_wallpaper_decorate), tint = contentColor)
                 }
                 ProfileNavigationIconButton(BiliPaiNavKey.Settings, onSettingsClick) {
                     AppIcon(rememberAppSettingsIcon(), contentDescription = "Settings", tint = contentColor)
@@ -5183,14 +5275,14 @@ fun GuestProfileContent(
             Spacer(modifier = Modifier.height(AppSpacingTokens.DoubleExtraLarge))
 
             AppText(
-                text = "欢迎使用 BiliPai",
+                text = stringResource(R.string.onboarding_welcome_title),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
 
             AppText(
-                text = "登录后享受完整的 B站 体验",
+                text = stringResource(R.string.profile_guest_welcome_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.6f),
                 modifier = Modifier.padding(top = AppSpacingTokens.Small)
@@ -5200,7 +5292,7 @@ fun GuestProfileContent(
 
             //  登录按钮 - 使用现代化渐变按钮
             AppPrimaryButton(
-                text = "安全登录",
+                text = stringResource(R.string.profile_guest_safe_login),
                 onClick = onGoToLogin,
                 leadingIcon = loginIcon,
                 modifier = Modifier
@@ -5223,7 +5315,7 @@ fun GuestProfileContent(
                 )
                 Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
                 AppText(
-                    text = "支持扫码登录和网页登录",
+                    text = stringResource(R.string.profile_guest_login_methods_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White
                 )
@@ -5317,7 +5409,7 @@ private fun ProfileWallpaperMenuButton(
         Box(contentAlignment = Alignment.Center) {
             AppIcon(
                 imageVector = rememberAppPhotoIcon(),
-                contentDescription = "背景装扮",
+                contentDescription = stringResource(R.string.profile_wallpaper_decorate),
                 tint = contentColor,
                 modifier = Modifier.size(21.dp)
             )
@@ -5351,19 +5443,19 @@ private fun ProfileWallpaperActionSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             AppText(
-                text = "背景装扮",
+                text = stringResource(R.string.profile_wallpaper_decorate),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = AppContentColors.primaryText(),
                 modifier = Modifier.padding(bottom = 2.dp)
             )
             ProfileWallpaperSheetActionRow(
-                title = "官方壁纸",
+                title = stringResource(R.string.profile_wallpaper_official),
                 icon = rememberAppPhotoIcon(),
                 onClick = onOfficialWallpaperClick
             )
             ProfileWallpaperSheetActionRow(
-                title = "本地相册",
+                title = stringResource(R.string.profile_wallpaper_local_album),
                 icon = rememberAppFolderIcon(),
                 onClick = onLocalAlbumClick
             )
@@ -5385,7 +5477,7 @@ private fun ProfileWallpaperActionSheet(
                 )
             }
             ProfileWallpaperSheetActionRow(
-                title = "恢复默认",
+                title = stringResource(R.string.common_reset_default),
                 icon = rememberAppRestoreIcon(),
                 enabled = isResetEnabled,
                 onClick = onResetWallpaperClick
@@ -5498,17 +5590,17 @@ private fun ProfileWallpaperActionCard(
     val showSectionLabel = !isImmersive
     val actionRows = listOf(
         ProfileWallpaperActionItem(
-            title = "官方壁纸",
+            title = stringResource(R.string.profile_wallpaper_official),
             icon = rememberAppPhotoIcon(),
             onClick = onOfficialWallpaperClick
         ),
         ProfileWallpaperActionItem(
-            title = "本地相册",
+            title = stringResource(R.string.profile_wallpaper_local_album),
             icon = rememberAppFolderIcon(),
             onClick = onLocalAlbumClick
         ),
         ProfileWallpaperActionItem(
-            title = "恢复默认",
+            title = stringResource(R.string.common_reset_default),
             icon = rememberAppRestoreIcon(),
             enabled = isResetEnabled,
             onClick = onResetWallpaperClick
@@ -5527,7 +5619,7 @@ private fun ProfileWallpaperActionCard(
     ) {
         if (showSectionLabel) {
             AppText(
-                text = "背景装扮",
+                text = stringResource(R.string.profile_wallpaper_decorate),
                 style = MaterialTheme.typography.labelMedium,
                 color = sectionLabelColor,
                 modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
@@ -5695,7 +5787,7 @@ fun UserInfoText(user: UserState, centered: Boolean = false, forceWhite: Boolean
             )
         } else {
             AppSurface(color = MaterialTheme.colorScheme.surfaceVariant, shape = AppShapes.container(ContainerLevel.Tag)) {
-                AppText("正式会员", style = MaterialTheme.typography.labelSmall, color = AppContentColors.secondaryText(), modifier = Modifier.padding(horizontal = AppSpacingTokens.ExtraSmall, vertical = AppSpacingTokens.Micro))
+                AppText(stringResource(R.string.profile_official_member), style = MaterialTheme.typography.labelSmall, color = AppContentColors.secondaryText(), modifier = Modifier.padding(horizontal = AppSpacingTokens.ExtraSmall, vertical = AppSpacingTokens.Micro))
             }
         }
     }
@@ -5715,6 +5807,7 @@ fun LevelTag(level: Int, isSeniorMember: Boolean = false) {
 
 @Composable
 fun UserStatsSection(user: UserState, onFollowingClick: () -> Unit = {}, transparent: Boolean = false) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     // 如果背景透明，文字强制为白色
     val textColor = if (transparent) Color.White else AppContentColors.primaryText()
     val labelColor = if (transparent) Color.White.copy(alpha = 0.8f) else AppContentColors.secondaryText()
@@ -5727,10 +5820,10 @@ fun UserStatsSection(user: UserState, onFollowingClick: () -> Unit = {}, transpa
             .padding(bottom = 8.dp), // [Modified] 减少底部间距，使下方服务紧贴 (16.dp -> 8.dp)
         horizontalArrangement = Arrangement.SpaceAround
     ) {
-        StatItem(count = FormatUtils.formatStat(user.dynamic.toLong()), label = "动态", textColor = textColor, labelColor = labelColor)
-        StatItem(count = FormatUtils.formatStat(user.following.toLong()), label = "关注", onClick = onFollowingClick, textColor = textColor, labelColor = labelColor)
-        StatItem(count = FormatUtils.formatStat(user.follower.toLong()), label = "粉丝", textColor = textColor, labelColor = labelColor)
-        StatItem(count = FormatUtils.formatStat(user.coin.toLong()), label = "硬币", textColor = textColor, labelColor = labelColor)
+        StatItem(count = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, user.dynamic.toLong()), label = stringResource(R.string.profile_stat_dynamic), textColor = textColor, labelColor = labelColor)
+        StatItem(count = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, user.following.toLong()), label = stringResource(R.string.profile_stat_following), onClick = onFollowingClick, textColor = textColor, labelColor = labelColor)
+        StatItem(count = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, user.follower.toLong()), label = stringResource(R.string.profile_stat_followers), textColor = textColor, labelColor = labelColor)
+        StatItem(count = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, user.coin.toLong()), label = stringResource(R.string.profile_stat_coins), textColor = textColor, labelColor = labelColor)
     }
 }
 
@@ -5791,19 +5884,27 @@ fun VipBannerSection(user: UserState) {
         ) {
             Column {
                 AppText(
-                    text = if (user.isVip) "尊贵的大会员" else "成为大会员",
+                    text = stringResource(
+                        if (user.isVip) R.string.profile_vip_member else R.string.profile_become_vip
+                    ),
                     color = colorScheme.onTertiaryContainer,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleSmall
                 )
                 AppText(
-                    text = "硬币: ${user.coin}   B币: ${user.bcoin}",
+                    text = stringResource(
+                        R.string.profile_vip_coins_bcoins,
+                        user.coin.toString(),
+                        user.bcoin.toString(),
+                    ),
                     color = colorScheme.onTertiaryContainer,
                     style = MaterialTheme.typography.labelSmall
                 )
             }
             AppText(
-                text = if (user.isVip) "续费 >" else "开通 >",
+                text = stringResource(
+                    if (user.isVip) R.string.profile_vip_renew else R.string.profile_vip_activate
+                ),
                 color = colorScheme.onTertiaryContainer,
                 style = MaterialTheme.typography.labelMedium
             )
@@ -5866,14 +5967,15 @@ fun ServicesSection(
             tabletServiceShape,
             onClick = { queryAicu?.invoke(null) },
         )
+        val accountSwitchTitle = stringResource(R.string.home_switch_account)
         val items = buildList {
-            add(Triple("离线缓存", downloadIcon, downloadControl))
-            if (showHistoryService) add(Triple("历史记录", historyIcon, historyControl))
-            if (showFavoriteService) add(Triple("我的收藏", bookmarkIcon, favoriteControl))
-            add(Triple("稍后再看", watchLaterIcon, watchLaterControl))
-            add(Triple("消息中心", inboxIcon, inboxControl))
-            if (queryAicu != null) add(Triple("评论与弹幕查询", historyIcon, aicuControl))
-            add(Triple("账号切换", accountIcon, null))
+            add(Triple(stringResource(R.string.drawer_offline_cache), downloadIcon, downloadControl))
+            if (showHistoryService) add(Triple(stringResource(R.string.bottom_nav_history_desc), historyIcon, historyControl))
+            if (showFavoriteService) add(Triple(stringResource(R.string.drawer_my_favorites), bookmarkIcon, favoriteControl))
+            add(Triple(stringResource(R.string.bottom_nav_watch_later_desc), watchLaterIcon, watchLaterControl))
+            add(Triple(stringResource(R.string.drawer_message_center), inboxIcon, inboxControl))
+            if (queryAicu != null) add(Triple(stringResource(R.string.profile_service_aicu_query), historyIcon, aicuControl))
+            add(Triple(accountSwitchTitle, accountIcon, null))
         }
 
         Column(modifier = modifier) {
@@ -5891,12 +5993,12 @@ fun ServicesSection(
                             AppPreferenceGridItem(
                                 icon = icon,
                                 title = title,
-                                onClick = if (title == "账号切换") accountAction.onClick else (control?.onClick ?: {}),
+                                onClick = if (title == accountSwitchTitle) accountAction.onClick else (control?.onClick ?: {}),
                                 iconTint = contentColor,
                                 containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.3f),
                                 contentColor = contentColor,
                                 modifier = Modifier.weight(1f).then(
-                                    if (title == "账号切换") accountAction.modifier else (control?.modifier ?: Modifier)
+                                    if (title == accountSwitchTitle) accountAction.modifier else (control?.modifier ?: Modifier)
                                 )
                             )
                         }
@@ -5940,7 +6042,7 @@ fun ServicesSection(
                     if (queryAicu != null) {
                         ProfileServiceRow(
                             icon = historyIcon,
-                            title = "评论与弹幕查询",
+                            title = stringResource(R.string.profile_service_aicu_query),
                             onClick = aicuControl.onClick,
                             modifier = aicuControl.modifier,
                             iconTint = secondaryAccent,
@@ -5950,7 +6052,7 @@ fun ServicesSection(
                     }
                     ProfileServiceRow(
                         icon = downloadIcon,
-                        title = "离线缓存",
+                        title = stringResource(R.string.drawer_offline_cache),
                         onClick = downloadControl.onClick,
                         modifier = downloadControl.modifier,
                         iconTint = AppContentColors.accent(),
@@ -5960,7 +6062,7 @@ fun ServicesSection(
                     if (showHistoryService) {
                         ProfileServiceRow(
                             icon = historyIcon,
-                            title = "历史记录",
+                            title = stringResource(R.string.bottom_nav_history_desc),
                             onClick = historyControl.onClick,
                             modifier = historyControl.modifier,
                             iconTint = primaryAccent,
@@ -5971,7 +6073,7 @@ fun ServicesSection(
                     if (showFavoriteService) {
                         ProfileServiceRow(
                             icon = bookmarkIcon,
-                            title = "我的收藏",
+                            title = stringResource(R.string.drawer_my_favorites),
                             onClick = favoriteControl.onClick,
                             modifier = favoriteControl.modifier,
                             iconTint = tertiaryAccent,
@@ -5991,7 +6093,7 @@ fun ServicesSection(
                     }
                     ProfileServiceRow(
                         icon = watchLaterIcon,
-                        title = "稍后再看",
+                        title = stringResource(R.string.bottom_nav_watch_later_desc),
                         onClick = watchLaterControl.onClick,
                         modifier = watchLaterControl.modifier,
                         iconTint = tertiaryAccent,
@@ -6000,7 +6102,7 @@ fun ServicesSection(
                     ProfileServiceDivider(contentColor)
                     ProfileServiceRow(
                         icon = inboxIcon,
-                        title = "消息中心",
+                        title = stringResource(R.string.drawer_message_center),
                         onClick = inboxControl.onClick,
                         modifier = inboxControl.modifier,
                         iconTint = secondaryAccent,
@@ -6039,12 +6141,12 @@ fun ServicesSection(
             ) {
                 Column {
                     if (queryAicu != null) {
-                        AppPreference(icon = historyIcon, title = "评论与弹幕查询",
+                        AppPreference(icon = historyIcon, title = stringResource(R.string.profile_service_aicu_query),
                             onClick = { queryAicu(null) }, iconTint = secondaryAccent, textColor = contentColor)
                     }
                     AppPreference(
                         icon = downloadIcon,
-                        title = "离线缓存",
+                        title = stringResource(R.string.drawer_offline_cache),
                         onClick = downloadControl.onClick,
                         contentModifier = downloadControl.modifier,
                         iconTint = AppContentColors.accent(),
@@ -6053,7 +6155,7 @@ fun ServicesSection(
                     if (showHistoryService) {
                         AppPreference(
                             icon = historyIcon,
-                            title = "历史记录",
+                            title = stringResource(R.string.bottom_nav_history_desc),
                             onClick = historyControl.onClick,
                             contentModifier = historyControl.modifier,
                             iconTint = primaryAccent,
@@ -6063,7 +6165,7 @@ fun ServicesSection(
                     if (showFavoriteService) {
                         AppPreference(
                             icon = bookmarkIcon,
-                            title = "我的收藏",
+                            title = stringResource(R.string.drawer_my_favorites),
                             onClick = favoriteControl.onClick,
                             contentModifier = favoriteControl.modifier,
                             iconTint = tertiaryAccent,
@@ -6080,7 +6182,7 @@ fun ServicesSection(
                     }
                     AppPreference(
                         icon = watchLaterIcon,
-                        title = "稍后再看",
+                        title = stringResource(R.string.bottom_nav_watch_later_desc),
                         onClick = watchLaterControl.onClick,
                         contentModifier = watchLaterControl.modifier,
                         iconTint = tertiaryAccent,
@@ -6088,7 +6190,7 @@ fun ServicesSection(
                     )
                     AppPreference(
                         icon = inboxIcon,
-                        title = "消息中心",
+                        title = stringResource(R.string.drawer_message_center),
                         onClick = inboxControl.onClick,
                         contentModifier = inboxControl.modifier,
                         iconTint = secondaryAccent,
@@ -6097,7 +6199,7 @@ fun ServicesSection(
                     Box(accountAction.modifier) {
                         AppPreference(
                             icon = accountIcon,
-                            title = "账号切换",
+                            title = stringResource(R.string.home_switch_account),
                             onClick = accountAction.onClick,
                             iconTint = secondaryAccent,
                             textColor = contentColor
@@ -6105,7 +6207,7 @@ fun ServicesSection(
                     }
                     AppPreference(
                         icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.ACCOUNT_LOGIN),
-                        title = if (isLogin) "退出登录" else "立即登录",
+                        title = stringResource(if (isLogin) R.string.drawer_logout else R.string.profile_login_now),
                         onClick = onLogout,
                         textColor = if (isLogin) AppContentColors.error() else AppContentColors.accent(),
                         centered = true,
@@ -6212,7 +6314,7 @@ private fun ProfileAccountActionArea(
         if (embeddedInPanel) {
             ProfileServiceRow(
                 icon = accountIcon,
-                title = "账号切换",
+                title = stringResource(R.string.home_switch_account),
                 onClick = accountAction.onClick,
                 modifier = accountAction.modifier,
                 iconTint = MaterialTheme.colorScheme.secondary,
@@ -6226,7 +6328,7 @@ private fun ProfileAccountActionArea(
             ) {
                 ProfileServiceRow(
                     icon = accountIcon,
-                    title = "账号切换",
+                    title = stringResource(R.string.home_switch_account),
                     onClick = accountAction.onClick,
                     modifier = accountAction.modifier,
                     iconTint = MaterialTheme.colorScheme.secondary,
@@ -6261,7 +6363,7 @@ private fun ProfileAccountActionArea(
                 contentAlignment = Alignment.Center
             ) {
                 AppText(
-                    text = if (isLogin) "退出登录" else "立即登录",
+                    text = stringResource(if (isLogin) R.string.drawer_logout else R.string.profile_login_now),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isLogin) AppContentColors.error() else AppContentColors.accent(),
@@ -6394,7 +6496,7 @@ private fun ProfileFavoriteFolderShortcutChip(
                 fontWeight = FontWeight.SemiBold
             )
             AppText(
-                text = "${shortcut.mediaCount} 个内容",
+                text = stringResource(R.string.profile_folder_item_count, shortcut.mediaCount),
                 color = contentColor.copy(alpha = 0.62f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -6426,7 +6528,7 @@ private fun ProfileFavoriteFolderMoreChip(
         contentAlignment = Alignment.Center
     ) {
         AppText(
-            text = "更多收藏夹",
+            text = stringResource(R.string.profile_more_favorite_folders),
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -6476,22 +6578,35 @@ internal fun AccountSwitchDialog(
         ),
     )
 
-    val purposeRows = remember {
+    val recommendTitle = stringResource(R.string.profile_purpose_recommend_title)
+    val recommendSubtitle = stringResource(R.string.profile_purpose_recommend_subtitle)
+    val historyTitle = stringResource(R.string.profile_purpose_history_title)
+    val historySubtitle = stringResource(R.string.profile_purpose_history_subtitle)
+    val playbackTitle = stringResource(R.string.profile_purpose_playback_title)
+    val playbackSubtitle = stringResource(R.string.profile_purpose_playback_subtitle)
+    val purposeRows = remember(
+        recommendTitle,
+        recommendSubtitle,
+        historyTitle,
+        historySubtitle,
+        playbackTitle,
+        playbackSubtitle,
+    ) {
         listOf(
             Triple(
                 com.android.purebilibili.core.store.AccountPurpose.RECOMMENDATION,
-                "推荐与搜索",
-                "推荐流、热门、相关视频与搜索",
+                recommendTitle,
+                recommendSubtitle,
             ),
             Triple(
                 com.android.purebilibili.core.store.AccountPurpose.WATCH_HISTORY,
-                "记录观看",
-                "仅改变视频与专栏播放进度上报",
+                historyTitle,
+                historySubtitle,
             ),
             Triple(
                 com.android.purebilibili.core.store.AccountPurpose.PLAYBACK,
-                "视频取流",
-                "画质与大会员流媒体获取",
+                playbackTitle,
+                playbackSubtitle,
             ),
         )
     }
@@ -6504,7 +6619,7 @@ internal fun AccountSwitchDialog(
     AccountPurposeDialogSurface(
         source = source,
         onDismissRequest = onDismiss,
-        title = "账号与用途",
+        title = stringResource(R.string.profile_account_purpose_dialog_title),
         contentLayout = resolveAppContentDialogLayoutPolicy(maxWidthDp = 440, minWidthDp = 320),
         text = {
             Column(
@@ -6516,7 +6631,7 @@ internal fun AccountSwitchDialog(
             ) {
                 if (onSetPurpose != null && purposeAccountMids == null) {
                     AppText(
-                        text = "正在读取账号用途…",
+                        text = stringResource(R.string.profile_account_purpose_loading),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                     )
@@ -6529,7 +6644,7 @@ internal fun AccountSwitchDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             AppText(
-                                text = "用途分配",
+                                text = stringResource(R.string.profile_account_purpose_section),
                                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                                 fontWeight = FontWeight.SemiBold,
                                 color = AppContentColors.secondaryText(),
@@ -6542,7 +6657,7 @@ internal fun AccountSwitchDialog(
                                     },
                                 ) {
                                     AppText(
-                                        text = "全部跟随主账号",
+                                        text = stringResource(R.string.profile_account_purpose_all_follow_main),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppContentColors.accent(),
                                     )
@@ -6558,6 +6673,9 @@ internal fun AccountSwitchDialog(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
+                                val followMainLabel = stringResource(R.string.profile_account_follow_main)
+                                val unavailableLabel = stringResource(R.string.profile_account_unavailable)
+                                val vipSuffix = stringResource(R.string.profile_account_vip_suffix)
                                 purposeRows.forEachIndexed { index, (purpose, title, subtitle) ->
                                     val selectedMid = if (purpose == com.android.purebilibili.core.store.AccountPurpose.PLAYBACK) {
                                         playbackAccountMid
@@ -6568,13 +6686,13 @@ internal fun AccountSwitchDialog(
                                     val isCustom = selectedMid != null && selected != null
                                     val isUnavailable = selectedMid != null && selected == null
                                     val label = when {
-                                        selectedMid == null -> "跟随主账号"
+                                        selectedMid == null -> followMainLabel
                                         selected != null -> selected.name.ifBlank { "UID $selectedMid" }
-                                        else -> "账号不可用"
+                                        else -> unavailableLabel
                                     }
                                     val actions = listOf(
                                         AppWindowAction(
-                                            label = "跟随主账号",
+                                            label = followMainLabel,
                                             selected = selectedMid == null,
                                             onClick = {
                                                 if (hapticEnabled) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
@@ -6585,7 +6703,7 @@ internal fun AccountSwitchDialog(
                                         val displayName = buildString {
                                             append(account.name.ifBlank { "UID ${account.mid}" })
                                             if (account.isVip && purpose == com.android.purebilibili.core.store.AccountPurpose.PLAYBACK) {
-                                                append("（大会员）")
+                                                append(vipSuffix)
                                             }
                                         }
                                         AppWindowAction(
@@ -6696,8 +6814,11 @@ internal fun AccountSwitchDialog(
                             )
                             AppText(
                                 text = guideAccount?.let {
-                                    "可将「${it.name.ifBlank { "UID ${it.mid}" }}」设为视频取流，享大会员画质"
-                                } ?: "可将大会员账号设为视频取流账号",
+                                    stringResource(
+                                        R.string.profile_playback_guide_named,
+                                        it.name.ifBlank { "UID ${it.mid}" },
+                                    )
+                                } ?: stringResource(R.string.profile_playback_guide_generic),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = playbackGuideColors.contentColor,
                                 modifier = Modifier.weight(1f),
@@ -6714,7 +6835,7 @@ internal fun AccountSwitchDialog(
                                     }
                                 ) {
                                     AppText(
-                                        text = "一键启用",
+                                        text = stringResource(R.string.profile_enable_one_tap),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = playbackGuideColors.contentColor,
@@ -6732,13 +6853,17 @@ internal fun AccountSwitchDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         AppText(
-                            text = if (accounts.isNotEmpty()) "已保存账号（${accounts.size}）" else "已保存账号",
+                            text = if (accounts.isNotEmpty()) {
+                                stringResource(R.string.profile_saved_accounts_count, accounts.size)
+                            } else {
+                                stringResource(R.string.profile_saved_accounts)
+                            },
                             style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             fontWeight = FontWeight.SemiBold,
                             color = AppContentColors.secondaryText(),
                         )
                         AppText(
-                            text = "点账号可切换主账号",
+                            text = stringResource(R.string.profile_tap_account_switch_hint),
                             style = MaterialTheme.typography.labelSmall,
                             color = AppContentColors.secondaryText().copy(alpha = 0.72f),
                         )
@@ -6746,20 +6871,23 @@ internal fun AccountSwitchDialog(
 
                     if (accounts.isEmpty()) {
                         AppText(
-                            text = "暂无已保存账号，点击下方「添加账号」即可快速切换与分配用途。",
+                            text = stringResource(R.string.profile_saved_accounts_empty),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
                     } else {
+                        val roleRecommend = stringResource(R.string.profile_role_recommend)
+                        val roleHistory = stringResource(R.string.profile_role_history)
+                        val rolePlayback = stringResource(R.string.profile_role_playback)
                         accounts.forEach { account ->
                             val isActive = account.mid == activeAccountMid
                             val isPlayback = account.mid == playbackAccountMid
                             val isRecommend = purposeAccountMids?.get(com.android.purebilibili.core.store.AccountPurpose.RECOMMENDATION) == account.mid
                             val isHistory = purposeAccountMids?.get(com.android.purebilibili.core.store.AccountPurpose.WATCH_HISTORY) == account.mid
                             val assignedRoleLabels = buildList {
-                                if (isRecommend) add("推荐")
-                                if (isHistory) add("记录")
-                                if (isPlayback) add("取流")
+                                if (isRecommend) add(roleRecommend)
+                                if (isHistory) add(roleHistory)
+                                if (isPlayback) add(rolePlayback)
                             }
                             val hasActionRow = !isActive || onSetPurpose == null
                             val cardShape = AppShapes.container(ContainerLevel.Card)
@@ -6830,7 +6958,7 @@ internal fun AccountSwitchDialog(
                                                         color = AppContentColors.accent().copy(alpha = 0.16f),
                                                     ) {
                                                         AppText(
-                                                            text = "主账号",
+                                                            text = stringResource(R.string.profile_role_primary),
                                                             color = AppContentColors.accent(),
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.SemiBold,
@@ -6844,7 +6972,7 @@ internal fun AccountSwitchDialog(
                                                         color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
                                                     ) {
                                                         AppText(
-                                                            text = account.vipLabel.ifBlank { "大会员" },
+                                                            text = account.vipLabel.ifBlank { stringResource(R.string.profile_vip_tag) },
                                                             color = MaterialTheme.colorScheme.tertiary,
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.Medium,
@@ -6894,7 +7022,7 @@ internal fun AccountSwitchDialog(
                                                 if (isPlayback) {
                                                     AppTextButton(onClick = { onSetPlayback(null) }) {
                                                         AppText(
-                                                            text = "取消播放账号",
+                                                            text = stringResource(R.string.profile_unset_playback_account),
                                                             style = MaterialTheme.typography.labelMedium,
                                                             color = AppContentColors.secondaryText(),
                                                         )
@@ -6902,7 +7030,10 @@ internal fun AccountSwitchDialog(
                                                 } else {
                                                     AppTextButton(onClick = { onSetPlayback(account.mid) }) {
                                                         AppText(
-                                                            text = if (account.isVip) "设为播放(大会员)" else "设为播放",
+                                                            text = stringResource(
+                                                                if (account.isVip) R.string.profile_set_playback_vip
+                                                                else R.string.profile_set_playback
+                                                            ),
                                                             style = MaterialTheme.typography.labelMedium,
                                                             color = if (account.isVip) AppContentColors.accent() else AppContentColors.secondaryText(),
                                                         )
@@ -6917,7 +7048,7 @@ internal fun AccountSwitchDialog(
                                                     }
                                                 ) {
                                                     AppText(
-                                                        text = "设为主账号",
+                                                        text = stringResource(R.string.profile_set_as_primary),
                                                         style = MaterialTheme.typography.labelMedium,
                                                     )
                                                 }
@@ -6934,7 +7065,10 @@ internal fun AccountSwitchDialog(
                                                     }
                                                 ) {
                                                     AppText(
-                                                        text = if (confirmingRemove) "确认移除" else "移除",
+                                                        text = stringResource(
+                                                            if (confirmingRemove) R.string.profile_confirm_remove
+                                                            else R.string.profile_remove
+                                                        ),
                                                         style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = if (confirmingRemove) FontWeight.SemiBold else FontWeight.Normal,
                                                         color = AppContentColors.error(),
@@ -6952,12 +7086,12 @@ internal fun AccountSwitchDialog(
         },
         confirmButton = {
             AppTextButton(onClick = onAddAccount) {
-                AppText("添加账号")
+                AppText(stringResource(R.string.profile_add_account))
             }
         },
         dismissButton = {
             AppTextButton(onClick = onDismiss) {
-                AppText("关闭")
+                AppText(stringResource(R.string.common_close))
             }
         }
     )
@@ -7014,14 +7148,14 @@ fun ProfileTripleActionEntry(
     if (showDialog) {
         AppAlertDialog(
             onDismissRequest = { showDialog = false },
-            title = { AppText("三连成功！") },
-            text = { AppText("请选择你想解锁的功能：") },
+            title = { AppText(stringResource(R.string.profile_triple_success_title)) },
+            text = { AppText(stringResource(R.string.profile_triple_success_message)) },
             confirmButton = {
                 AppTextButton(onClick = {
                     showDialog = false
                     onVipClick()
                 }) {
-                    AppText("解锁大会员")
+                    AppText(stringResource(R.string.profile_triple_unlock_vip))
                 }
             },
             dismissButton = {
@@ -7029,7 +7163,7 @@ fun ProfileTripleActionEntry(
                     showDialog = false
                     on4KClick()
                 }) {
-                    AppText("4K 画质")
+                    AppText(stringResource(R.string.profile_triple_unlock_4k))
                 }
             }
         )

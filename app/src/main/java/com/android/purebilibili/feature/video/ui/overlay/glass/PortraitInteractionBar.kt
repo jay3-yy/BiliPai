@@ -54,6 +54,8 @@ import com.android.purebilibili.core.ui.components.appActionWithFeedback
 import com.android.purebilibili.feature.video.ui.feedback.VideoActionCountRequests
 import com.android.purebilibili.feature.video.ui.feedback.VideoActionCountText
 import com.android.purebilibili.feature.video.ui.feedback.rememberVideoTriplePressState
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal fun shouldStartPortraitTriplePress(longPressConfirmed: Boolean): Boolean {
     return longPressConfirmed
@@ -91,6 +93,7 @@ fun PortraitInteractionBar(
     onShareClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val configuration = LocalConfiguration.current
     val layoutPolicy = remember(configuration.screenWidthDp) {
         resolvePortraitInteractionBarLayoutPolicy(
@@ -123,9 +126,9 @@ fun PortraitInteractionBar(
         // 点赞
         InteractionButton(
             icon = if (likeStatusKnown && isLiked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
-            countText = if (!likeStatusKnown) "待确认" else if (likeCount > 0) FormatUtils.formatStat(likeCount.toLong()) else "点赞",
+            countText = if (!likeStatusKnown) stringResource(R.string.w9v_follow_pending) else if (likeCount > 0) com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, likeCount.toLong()) else stringResource(R.string.w9v_like),
             isActive = likeStatusKnown && isLiked,
-            contentDescription = if (likeStatusKnown) "点赞" else "重新确认状态并点赞",
+            contentDescription = stringResource(if (likeStatusKnown) R.string.w9v_like else R.string.w9v_recheck_like),
             activeColor = AppContentColors.accent(),
             layoutPolicy = layoutPolicy,
             progress = tripleProgress,
@@ -151,10 +154,10 @@ fun PortraitInteractionBar(
         InteractionButton(
             icon = coinIcon,
             countText = when {
-                isCoined && coinCount > 0 -> FormatUtils.formatStat(coinCount.toLong())
-                isCoined -> "已投"
-                coinCount > 0 -> FormatUtils.formatStat(coinCount.toLong())
-                else -> "投币"
+                isCoined && coinCount > 0 -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, coinCount.toLong())
+                isCoined -> stringResource(R.string.w9v_coined_short)
+                coinCount > 0 -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, coinCount.toLong())
+                else -> stringResource(R.string.w9v_coin)
             },
             isActive = isCoined,
             activeColor = AppContentColors.accent(),
@@ -171,7 +174,7 @@ fun PortraitInteractionBar(
         if (onCommentClick != null) {
             InteractionButton(
                 icon = Icons.AutoMirrored.Rounded.Comment,
-                countText = if (commentCount > 0) FormatUtils.formatStat(commentCount.toLong()) else "评论",
+                countText = if (commentCount > 0) com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, commentCount.toLong()) else stringResource(R.string.w9v_comment),
                 isActive = false,
                 layoutPolicy = layoutPolicy,
                 onClick = onCommentClick
@@ -181,7 +184,7 @@ fun PortraitInteractionBar(
         // 收藏
         InteractionButton(
             icon = if (isFavorited) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-            countText = if (favoriteCount > 0) FormatUtils.formatStat(favoriteCount.toLong()) else "收藏",
+            countText = if (favoriteCount > 0) com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, favoriteCount.toLong()) else stringResource(R.string.w9v_favorite),
             isActive = isFavorited,
             activeColor = AppContentColors.accent(),
             layoutPolicy = layoutPolicy,
@@ -201,7 +204,7 @@ fun PortraitInteractionBar(
         // 分享
         InteractionButton(
             icon = Icons.Rounded.Share,
-            countText = if (shareCount > 0) FormatUtils.formatStat(shareCount.toLong()) else "分享",
+            countText = if (shareCount > 0) com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, shareCount.toLong()) else stringResource(R.string.w9v_share),
             isActive = false,
             layoutPolicy = layoutPolicy,
             onClick = onShareClick

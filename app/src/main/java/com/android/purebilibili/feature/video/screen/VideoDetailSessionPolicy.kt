@@ -84,14 +84,15 @@ internal fun shouldShowExternalPlaylistQueueBarOnContentTab(
 }
 
 internal fun resolveExternalPlaylistQueueTitle(
-    externalPlaylistSource: ExternalPlaylistSource
+    externalPlaylistSource: ExternalPlaylistSource,
+    context: android.content.Context? = null,
 ): String {
     return when (externalPlaylistSource) {
-        ExternalPlaylistSource.WATCH_LATER -> "稍后再看"
-        ExternalPlaylistSource.FAVORITE -> "收藏夹"
-        ExternalPlaylistSource.SPACE -> "UP主视频"
+        ExternalPlaylistSource.WATCH_LATER -> context?.getString(com.android.purebilibili.R.string.w10v_ext_watch_later) ?: "稍后再看"
+        ExternalPlaylistSource.FAVORITE -> context?.getString(com.android.purebilibili.R.string.w10v_ext_favorite) ?: "收藏夹"
+        ExternalPlaylistSource.SPACE -> context?.getString(com.android.purebilibili.R.string.w10v_ext_space) ?: "UP主视频"
         ExternalPlaylistSource.NONE,
-        ExternalPlaylistSource.UNKNOWN -> "播放队列"
+        ExternalPlaylistSource.UNKNOWN -> context?.getString(com.android.purebilibili.R.string.w10v_ext_queue) ?: "播放队列"
     }
 }
 

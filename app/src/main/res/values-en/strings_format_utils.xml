@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fmt_stat_thousand">%1$.1fK</string>
+    <string name="fmt_stat_ten_thousand">%1$.1fK</string>
+    <string name="fmt_stat_million">%1$.1fM</string>
+    <string name="fmt_stat_hundred_million">%1$.1fB</string>
+    <string name="fmt_stat_billion">%1$.1fB</string>
+    <string name="fmt_progress_watched">Watched</string>
+    <string name="fmt_progress_unwatched">Unwatched</string>
+    <string name="fmt_progress_finished">Completed</string>
+    <string name="fmt_progress_percent">%1$d%% watched</string>
+    <string name="fmt_time_just_now">Just now</string>
+    <string name="fmt_time_minutes_ago">%1$dm ago</string>
+    <string name="fmt_time_hours_ago">%1$dh ago</string>
+    <string name="fmt_time_yesterday">Yesterday %1$s</string>
+    <string name="fmt_time_days_ago">%1$dd ago</string>
+    <string name="fmt_time_today">Today %1$s</string>
+    <string name="settings_search_topic_liquid_glass">Liquid Glass</string>
+    <string name="settings_search_topic_ambient_light">Ambient Light</string>
+    <string name="settings_search_topic_loudness">Loudness</string>
+    <string name="settings_search_topic_speed_lock">Speed Lock</string>
+    <string name="settings_search_topic_app_icon">App Icon</string>
+    <string name="settings_search_topic_mini_player">Mini Player</string>
+    <string name="settings_search_topic_background_play">Background Play</string>
+    <string name="settings_search_topic_sponsor_block">SponsorBlock</string>
+    <string name="settings_search_topic_quality">Quality</string>
+    <string name="settings_search_topic_danmaku">Danmaku</string>
+    <string name="settings_search_topic_bottom_bar">Bottom Bar</string>
+    <string name="settings_search_topic_theme_color">Theme Color</string>
+    <string name="settings_search_hidden_gems_title">Hidden Gems</string>
+    <string name="settings_search_hidden_gems_next">Next tip</string>
+    <string name="settings_search_hidden_gems_explore">Explore</string>
+</resources>

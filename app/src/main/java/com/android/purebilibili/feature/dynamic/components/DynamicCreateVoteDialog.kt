@@ -41,6 +41,8 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -73,7 +75,7 @@ fun DynamicCreateVoteDialog(
             scope.launch {
                 DynamicCreateRepository.uploadVoteImage(context, uri).fold(
                     onSuccess = { url -> imageUrls = imageUrls.toMutableList().also { it[index] = url } },
-                    onFailure = { errorMessage = it.message ?: "图片上传失败" },
+                    onFailure = { errorMessage = it.message ?: context.getString(R.string.w11_image_upload_failed) },
                 )
                 loading = false
             }
@@ -94,7 +96,7 @@ fun DynamicCreateVoteDialog(
                     choiceCount = info.choice_cnt.coerceIn(1, options.size)
                     if (info.end_time > 0) endMillis = info.end_time * 1000
                 },
-                onFailure = { loadFailed = true; errorMessage = it.message ?: "加载投票失败" },
+                onFailure = { loadFailed = true; errorMessage = it.message ?: context.getString(R.string.w11_load_vote_failed) },
             )
             loading = false
         }
@@ -102,25 +104,25 @@ fun DynamicCreateVoteDialog(
 
     AppAlertDialog(
         onDismissRequest = { if (!submitting) onDismiss() },
-        title = { AppText(if (voteId == null) "发起投票" else "编辑投票") },
+        title = { AppText(stringResource(if (voteId == null) R.string.w11_create_vote else R.string.w11_edit_vote)) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
             ) {
-                if (loading) AppText("加载中…")
+                if (loading) AppText(stringResource(R.string.w11_loading_dots))
                 if (!loading && !loadFailed) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
-                    AppFilterChip(selected = !imageVote, onClick = { imageVote = false }, enabled = !submitting, label = { AppText("文字投票") })
-                    AppFilterChip(selected = imageVote, onClick = { imageVote = true }, enabled = !submitting, label = { AppText("图片投票") })
+                    AppFilterChip(selected = !imageVote, onClick = { imageVote = false }, enabled = !submitting, label = { AppText(stringResource(R.string.w11_text_vote)) })
+                    AppFilterChip(selected = imageVote, onClick = { imageVote = true }, enabled = !submitting, label = { AppText(stringResource(R.string.w11_image_vote)) })
                 }
-                AppTextField(value = title, onValueChange = { if (!submitting && it.length <= 32) title = it }, placeholder = "投票标题（最多 32 字）")
-                AppTextField(value = description, onValueChange = { if (!submitting && it.length <= 100) description = it }, placeholder = "补充说明（最多 100 字）", singleLine = false, minLines = 2)
+                AppTextField(value = title, onValueChange = { if (!submitting && it.length <= 32) title = it }, placeholder = stringResource(R.string.w11_vote_title_hint))
+                AppTextField(value = description, onValueChange = { if (!submitting && it.length <= 100) description = it }, placeholder = stringResource(R.string.w11_vote_desc_hint), singleLine = false, minLines = 2)
                 options.forEachIndexed { index, option ->
                     Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall)) {
                         AppTextField(value = option, onValueChange = { value ->
                             if (!submitting && value.length <= 20) options = options.toMutableList().also { it[index] = value }
-                        }, modifier = Modifier.fillMaxWidth(), placeholder = "选项 ${index + 1}（最多 20 字）")
+                        }, modifier = Modifier.fillMaxWidth(), placeholder = stringResource(R.string.w11_vote_option_hint_fmt, index + 1))
                         if (imageVote || options.size > 2) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall)) {
                                 if (imageVote) {
@@ -128,10 +130,10 @@ fun DynamicCreateVoteDialog(
                                         uploadIndex = index
                                         imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                     }, enabled = !loading && !submitting) {
-                                        if (imageUrls.getOrNull(index).isNullOrBlank()) AppText("添加图片")
+                                        if (imageUrls.getOrNull(index).isNullOrBlank()) AppText(stringResource(R.string.w11_add_image))
                                         else {
                                             AsyncImage(model = imageUrls[index], contentDescription = null, modifier = Modifier.size(48.dp))
-                                            AppText("更换图片")
+                                            AppText(stringResource(R.string.w11_change_image))
                                         }
                                     }
                                 }
@@ -139,24 +141,24 @@ fun DynamicCreateVoteDialog(
                                     options = options.toMutableList().also { it.removeAt(index) }
                                     imageUrls = imageUrls.toMutableList().also { it.removeAt(index) }
                                     choiceCount = choiceCount.coerceAtMost(options.size)
-                                }) { AppText("删除选项 ${index + 1}") }
+                                }) { AppText(stringResource(R.string.w11_delete_option_fmt, index + 1)) }
                             }
                         }
                     }
                 }
-                if (options.size < 20) AppTextButton(enabled = !loading && !submitting, onClick = { options = options + ""; imageUrls = imageUrls + "" }) { AppText("添加选项") }
-                AppText("最多可选 $choiceCount 项")
+                if (options.size < 20) AppTextButton(enabled = !loading && !submitting, onClick = { options = options + ""; imageUrls = imageUrls + "" }) { AppText(stringResource(R.string.w11_add_option)) }
+                AppText(stringResource(R.string.w11_max_choices_fmt, choiceCount))
                 Row {
                     AppTextButton(enabled = !submitting && choiceCount > 1, onClick = { choiceCount = (choiceCount - 1).coerceAtLeast(1) }) { AppText("−") }
                     AppTextButton(enabled = !submitting && choiceCount < options.size, onClick = { choiceCount = (choiceCount + 1).coerceAtMost(options.size) }) { AppText("＋") }
                 }
                 AppTextButton(enabled = !submitting, onClick = { showDateTimePicker = true }) {
-                    AppText("截止时间：" + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(endMillis)))
+                    AppText(stringResource(R.string.w11_deadline_prefix_fmt, SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(endMillis))))
                 }
                 }
                 errorMessage?.let { AppText(it, color = AppContentColors.error()) }
                 if (loadFailed) {
-                    AppTextButton(onClick = { loadAttempt++ }) { AppText("重新加载") }
+                    AppTextButton(onClick = { loadAttempt++ }) { AppText(stringResource(R.string.w11_reload)) }
                 }
             }
         },
@@ -165,26 +167,26 @@ fun DynamicCreateVoteDialog(
                 if (submitting || loading || loadFailed) return@AppDialogAction
                 val duration = (endMillis - System.currentTimeMillis()) / 1000L
                 when {
-                    title.isBlank() || options.any { it.isBlank() } -> errorMessage = "请填写标题和全部选项"
-                    imageVote && imageUrls.any { it.isBlank() } -> errorMessage = "请为每个选项添加图片"
-                    duration < 60 || duration > 90L * 24 * 60 * 60 -> errorMessage = "截止时间需在 1 分钟后至 90 天内"
+                    title.isBlank() || options.any { it.isBlank() } -> errorMessage = context.getString(R.string.w11_vote_fill_all_err)
+                    imageVote && imageUrls.any { it.isBlank() } -> errorMessage = context.getString(R.string.w11_vote_add_all_images_err)
+                    duration < 60 || duration > 90L * 24 * 60 * 60 -> errorMessage = context.getString(R.string.w11_vote_duration_err)
                     else -> {
                         submitting = true
                         errorMessage = null
                         scope.launch {
                             DynamicCreateRepository.createVote(title, options, description, choiceCount, duration.toInt(), voteId, if (imageVote) imageUrls else emptyList()).fold(
                                 onSuccess = { submitting = false; onCreated(it) },
-                                onFailure = { submitting = false; errorMessage = it.message ?: "创建失败" },
+                                onFailure = { submitting = false; errorMessage = it.message ?: context.getString(R.string.w11_create_failed) },
                             )
                         }
                     }
                 }
-            }) { AppText(when { loading -> "加载中…"; submitting -> "保存中…"; voteId != null -> "保存"; else -> "创建" }) }
+            }) { AppText(stringResource(when { loading -> R.string.w11_loading_dots; submitting -> R.string.w11_saving_dots; voteId != null -> R.string.w11_save; else -> R.string.w11_create })) }
         },
-        dismissButton = { AppDialogAction(onClick = { if (!submitting) onDismiss() }) { AppText("取消") } },
+        dismissButton = { AppDialogAction(onClick = { if (!submitting) onDismiss() }) { AppText(stringResource(R.string.w11_cancel)) } },
     )
     if (showDateTimePicker) {
-        DynamicDateTimeDialog("投票截止时间", endMillis, onDismiss = { showDateTimePicker = false }, onConfirm = {
+        DynamicDateTimeDialog(stringResource(R.string.w11_vote_end_time), endMillis, onDismiss = { showDateTimePicker = false }, onConfirm = {
             endMillis = it
             showDateTimePicker = false
         })

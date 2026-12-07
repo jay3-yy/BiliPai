@@ -15,6 +15,8 @@ import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.data.model.response.DynamicCreateTopic
 import com.android.purebilibili.feature.share.ShareRichTextTools
 import com.android.purebilibili.feature.share.buildShareRichContents
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,8 +33,8 @@ fun RepostDialog(
     var posting by remember(contentKey) { mutableStateOf(false) }
     AppModalBottomSheet(modifier = modifier, onDismissRequest = { if (!posting) onDismiss() }) {
         Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.85f).dp).verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppText("转发动态")
-            AppTextField(value = text, onValueChange = { if (!posting) text = it.take(2000) }, placeholder = "说点什么吧…（可选）", singleLine = false, minLines = 3, maxLines = 5, modifier = Modifier.fillMaxWidth())
+            AppText(stringResource(R.string.w11_repost_dynamic))
+            AppTextField(value = text, onValueChange = { if (!posting) text = it.take(2000) }, placeholder = stringResource(R.string.w11_repost_hint), singleLine = false, minLines = 3, maxLines = 5, modifier = Modifier.fillMaxWidth())
             ShareRichTextTools(
                 contentKey = contentKey, enabled = !posting,
                 onAppend = { text = (text + it).take(2000) },
@@ -48,16 +50,16 @@ fun RepostDialog(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppCheckbox(checked = alsoComment, onCheckedChange = { if (!posting) alsoComment = it })
-                AppText("同时转发到评论区")
+                AppText(stringResource(R.string.w11_also_comment))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppTextButton(onClick = onDismiss, enabled = !posting, modifier = Modifier.weight(1f)) { AppText("取消") }
+                AppTextButton(onClick = onDismiss, enabled = !posting, modifier = Modifier.weight(1f)) { AppText(stringResource(R.string.w11_cancel)) }
                 AppButton(onClick = {
                     if (!posting) {
                         posting = true
                         onRepost(text, alsoComment, buildShareRichContents(text, mentions), topic?.takeIf { "#${it.name}#" in text }) { success -> if (!success) posting = false }
                     }
-                }, enabled = !posting, modifier = Modifier.weight(1f)) { AppText(if (posting) "转发中…" else "转发") }
+                }, enabled = !posting, modifier = Modifier.weight(1f)) { AppText(stringResource(if (posting) R.string.w11_reposting_dots else R.string.w11_forward)) }
             }
         }
     }

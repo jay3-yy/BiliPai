@@ -285,7 +285,7 @@ internal fun AppMiuixMessageSnackbar(
             if (withDismissAction && onDismiss != null) {
                 MiuixIcon(
                     imageVector = MiuixIcons.Basic.Close,
-                    contentDescription = "关闭",
+                    contentDescription = androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_action_close),
                     tint = dismissActionContentColor,
                     modifier = Modifier
                         .padding(start = AppSpacingTokens.Small)

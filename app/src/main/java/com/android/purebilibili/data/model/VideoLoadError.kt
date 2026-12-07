@@ -1,5 +1,7 @@
 // 文件路径: data/model/VideoLoadError.kt
 package com.android.purebilibili.data.model
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 视频加载错误类型定义
@@ -57,19 +59,19 @@ sealed class VideoLoadError {
      * 获取用户友好的错误信息
      */
     fun toUserMessage(): String = when (this) {
-        is NetworkError -> "网络连接失败，请检查网络后重试"
-        is Timeout -> "加载超时，请重试"
-        is WbiSignatureError -> "验证失败，正在重试..."
-        is VideoNotFound -> "视频不存在或已被删除"
-        is RegionRestricted -> "该视频在当前地区不可用"
-        is BangumiRedirect -> "正在打开番剧详情"
-        is VipRequired -> "该视频需要大会员才能观看"
-        is CidNotFound -> "视频信息加载失败，请重试"
-        is ApiError -> "加载失败: $message (错误码: $code)"
-        is UnknownError -> "加载失败: ${throwable.message ?: "未知错误"}"
+        is NetworkError -> localizedString(R.string.w17_err_net_retry, "网络连接失败，请检查网络后重试")
+        is Timeout -> localizedString(R.string.w17_err_timeout_retry, "加载超时，请重试")
+        is WbiSignatureError -> localizedString(R.string.w17_err_wbi_retrying, "验证失败，正在重试...")
+        is VideoNotFound -> localizedString(R.string.w17_err_vid_deleted, "视频不存在或已被删除")
+        is RegionRestricted -> localizedString(R.string.w17_err_region_restricted, "该视频在当前地区不可用")
+        is BangumiRedirect -> localizedString(R.string.w17_err_bangumi_redir, "正在打开番剧详情")
+        is VipRequired -> localizedString(R.string.w17_err_vip_req, "该视频需要大会员才能观看")
+        is CidNotFound -> localizedString(R.string.w17_err_cid_fail, "视频信息加载失败，请重试")
+        is ApiError -> localizedString(R.string.w17_err_api_code_fmt, "加载失败: $message (错误码: $code)", message, code)
+        is UnknownError -> localizedString(R.string.w17_err_msg_fmt, "加载失败: ${throwable.message ?: "未知错误"}", throwable.message ?: localizedString(R.string.w10v_unknown_error, "未知错误"))
         //  风控冷却相关
         is RateLimited -> if (remainingMinutes > 0) {
-            "该视频暂时无法播放\n请 ${remainingMinutes} 分钟后重试"
+            localizedString(R.string.w17_err_rate_min_fmt, "该视频暂时无法播放\n请 ${remainingMinutes} 分钟后重试", remainingMinutes)
         } else {
             "该视频暂时无法播放\n请稍后重试"
         }
@@ -106,7 +108,7 @@ sealed class VideoLoadError {
             -404 -> VideoNotFound
             -403, -10403 -> {
                 // 需要判断是地区限制还是大会员限制
-                if (message.contains("大会员") || message.contains("VIP")) {
+                if (message.contains(localizedString(R.string.w12_vip, "大会员")) || message.contains("VIP")) {
                     VipRequired
                 } else {
                     RegionRestricted

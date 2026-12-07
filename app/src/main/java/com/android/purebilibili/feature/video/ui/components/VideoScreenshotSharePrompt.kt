@@ -21,6 +21,8 @@ import com.android.purebilibili.feature.video.util.buildScreenshotFileName
 import com.android.purebilibili.feature.video.util.saveScreenshotToGalleryUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** Captures a frame, saves it first, then offers to share that exact saved image or invoke [onScreenshotSaved]. */
 @Composable
@@ -36,26 +38,26 @@ internal fun rememberVideoScreenshotAction(
     pendingShareUri?.let { uri ->
         AppAlertDialog(
             onDismissRequest = { pendingShareUri = null },
-            title = { AppText("截图已保存") },
-            text = { AppText("已保存到相册（PNG），是否分享这张截图？") },
+            title = { AppText(stringResource(R.string.w10v_screenshot_saved_title)) },
+            text = { AppText(stringResource(R.string.w10v_screenshot_saved_body)) },
             confirmButton = {
                 AppTextButton(onClick = {
                     try {
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "image/png"
                             putExtra(Intent.EXTRA_STREAM, uri)
-                            clipData = ClipData.newRawUri("视频截图", uri)
+                            clipData = ClipData.newRawUri(context.getString(R.string.w10v_video_screenshot), uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        context.startActivity(Intent.createChooser(intent, "分享视频截图"))
+                        context.startActivity(Intent.createChooser(intent, context.getString(R.string.w10v_share_video_screenshot)))
                         pendingShareUri = null
                     } catch (_: Exception) {
-                        Toast.makeText(context, "无法打开分享，请稍后重试", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.w10v_share_open_failed), Toast.LENGTH_SHORT).show()
                     }
-                }) { AppText("分享") }
+                }) { AppText(stringResource(R.string.w10v_share_action)) }
             },
             dismissButton = {
-                AppTextButton(onClick = { pendingShareUri = null }) { AppText("暂不分享") }
+                AppTextButton(onClick = { pendingShareUri = null }) { AppText(stringResource(R.string.w10v_dont_share_now)) }
             },
         )
     }
@@ -86,7 +88,7 @@ internal fun rememberVideoScreenshotAction(
                         }
                     }
                     if (uri == null) {
-                        Toast.makeText(context, "截图失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.w10v_screenshot_failed), Toast.LENGTH_SHORT).show()
                     } else if (onScreenshotSaved != null) {
                         onScreenshotSaved(uri)
                     } else {
@@ -95,7 +97,7 @@ internal fun rememberVideoScreenshotAction(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    Toast.makeText(context, "截图失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.w10v_screenshot_failed), Toast.LENGTH_SHORT).show()
                 } finally {
                     capturing = false
                 }

@@ -1,5 +1,7 @@
 package com.android.bilipai.tv.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.bilipai.tv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -64,6 +66,11 @@ internal fun TvPlaybackProgress(
     val panelShape = TvUiTokens.shape(com.android.purebilibili.core.ui.ContainerLevel.Card)
     val actualTime = FormatUtils.formatDuration(positionMsProvider())
     val targetTime = previewPositionMs?.let { FormatUtils.formatDuration(it.coerceIn(0, durationMs.coerceAtLeast(0))) }
+    val seekStateDescription = when {
+        targetTime != null -> stringResource(R.string.tv_seek_semantics_preview_format, targetTime)
+        interactive -> stringResource(R.string.tv_seek_semantics_position_format, actualTime)
+        else -> stringResource(R.string.tv_seek_semantics_disabled)
+    }
     Column(
         modifier = modifier
             .clip(panelShape)
@@ -83,16 +90,14 @@ internal fun TvPlaybackProgress(
                 if (durationMs > 0) progressBarRangeInfo = ProgressBarRangeInfo(
                     resolveProgressFraction(positionMsProvider(), durationMs), 0f..1f,
                 )
-                stateDescription = if (targetTime != null) "准备跳转至 $targetTime，尚未确认"
-                    else if (interactive) "播放位置 $actualTime"
-                    else "当前无法调整进度"
+                stateDescription = seekStateDescription
             }
             .testTag("tv-seek"),
         verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
     ) {
         Text(
-            if (durationMs > 0) "播放位置 $actualTime / ${FormatUtils.formatDuration(durationMs)}"
-            else "播放位置 $actualTime · 时长未知",
+            if (durationMs > 0) stringResource(R.string.tv_seek_position_with_duration_format, actualTime, FormatUtils.formatDuration(durationMs))
+            else stringResource(R.string.tv_seek_position_unknown_duration_format, actualTime),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurface,
         )
@@ -121,10 +126,10 @@ internal fun TvPlaybackProgress(
         }
         Text(
             when {
-                targetTime != null -> "跳转到 $targetTime · 确认跳转 · 返回取消"
-                interactive -> "左右调整 · 确认开始预览"
-                durationMs <= 0 -> "时长尚未确定，暂不能跳转"
-                else -> "当前内容暂不支持跳转"
+                targetTime != null -> stringResource(R.string.tv_seek_hint_preview_format, targetTime)
+                interactive -> stringResource(R.string.tv_seek_hint_adjust)
+                durationMs <= 0 -> stringResource(R.string.tv_seek_hint_unknown_duration)
+                else -> stringResource(R.string.tv_seek_hint_unsupported)
             },
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurface.copy(alpha = 0.72f),

@@ -2,6 +2,8 @@ package com.android.purebilibili.feature.plugin
 
 import com.android.purebilibili.core.plugin.formatClockHour
 import kotlin.math.min
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val EYE_WARM_FILTER_COLOR = 0xFFFFC07A
 private const val MINUTES_PER_DAY = 24 * 60
@@ -264,40 +266,40 @@ internal fun resolveEyeProtectionStatusCopy(
 ): EyeProtectionStatusCopy {
     if (!pluginEnabled) {
         return EyeProtectionStatusCopy(
-            title = "护眼未开启",
-            subtitle = "打开插件后会按定时或手动规则自动生效",
+            title = localizedString(R.string.w15_eye_off_title, "护眼未开启"),
+            subtitle = localizedString(R.string.w15_eye_off_sub, "打开插件后会按定时或手动规则自动生效"),
             isActive = false
         )
     }
-    val tone = "亮度 ${brightnessPercent}% · 暖色 ${warmPercent}%"
+    val tone = localizedString(R.string.w15_eye_tone_fmt, "亮度 ${brightnessPercent}% · 暖色 ${warmPercent}%", brightnessPercent, warmPercent)
     if (isActive) {
         val source = when {
-            forceEnabled -> "手动开启"
-            nightModeEnabled -> "定时至 ${formatClockHour(endHour)}"
-            else -> "当前生效"
+            forceEnabled -> localizedString(R.string.w15_eye_manual_on, "手动开启")
+            nightModeEnabled -> localizedString(R.string.w15_eye_sched_until_fmt, "定时至 ${formatClockHour(endHour)}", formatClockHour(endHour))
+            else -> localizedString(R.string.w15_eye_active_now, "当前生效")
         }
-        val usage = if (usageMinutes > 0) " · 已使用 ${usageMinutes} 分钟" else ""
+        val usage = if (usageMinutes > 0) localizedString(R.string.w15_eye_used_dot_fmt, " · 已使用 ${usageMinutes} 分钟", usageMinutes) else ""
         val rest = if (reminderEnabled && nextReminderInMinutes != null) {
-            " · ${nextReminderInMinutes} 分钟后提醒休息"
+            localizedString(R.string.w15_eye_next_rem_dot_fmt, localizedString(R.string.w15_eye_next_rem_dot_fmt, localizedString(R.string.w15_eye_next_rem_dot_fmt, localizedString(R.string.w15_eye_next_rem_dot_fmt, " · ${nextReminderInMinutes} 分钟后提醒休息", nextReminderInMinutes), nextReminderInMinutes), nextReminderInMinutes), nextReminderInMinutes)
         } else {
             ""
         }
         return EyeProtectionStatusCopy(
-            title = "护眼已开启",
+            title = localizedString(R.string.w15_eye_on_title, "护眼已开启"),
             subtitle = "$source · $tone$usage$rest",
             isActive = true
         )
     }
     if (nightModeEnabled) {
         return EyeProtectionStatusCopy(
-            title = "定时护眼待机",
-            subtitle = "将于 ${formatClockHour(startHour)} 自动开启 · $tone",
+            title = localizedString(R.string.w15_eye_sched_standby_title, "定时护眼待机"),
+            subtitle = localizedString(R.string.w15_eye_sched_standby_sub_fmt, "将于 ${formatClockHour(startHour)} 自动开启 · $tone", formatClockHour(startHour), tone),
             isActive = false
         )
     }
     return EyeProtectionStatusCopy(
-        title = "护眼待机",
-        subtitle = "打开「立即开启护眼」或设定时段后生效",
+        title = localizedString(R.string.w15_eye_standby_title, "护眼待机"),
+        subtitle = localizedString(R.string.w15_eye_standby_sub, "打开「立即开启护眼」或设定时段后生效"),
         isActive = false
     )
 }
@@ -329,18 +331,18 @@ internal fun tuningForPreset(preset: EyeCarePreset): EyeCareTuning {
 
 internal fun presetDescription(preset: EyeCarePreset): String {
     return when (preset) {
-        EyeCarePreset.GENTLE -> "轻度降亮与暖色，适合傍晚和短时观看"
-        EyeCarePreset.BALANCED -> "日常夜间观看的默认强度，兼顾色彩和舒适"
-        EyeCarePreset.FOCUS -> "更深的暖色和更勤的休息提醒，适合长时间刷剧"
-        EyeCarePreset.CUSTOM -> "按当前滑杆保存"
+        EyeCarePreset.GENTLE -> localizedString(R.string.w15_eye_preset_gentle_desc, "轻度降亮与暖色，适合傍晚和短时观看")
+        EyeCarePreset.BALANCED -> localizedString(R.string.w15_eye_preset_balanced_desc, "日常夜间观看的默认强度，兼顾色彩和舒适")
+        EyeCarePreset.FOCUS -> localizedString(R.string.w15_eye_preset_focus_desc, "更深的暖色和更勤的休息提醒，适合长时间刷剧")
+        EyeCarePreset.CUSTOM -> localizedString(R.string.w15_eye_preset_custom_desc, "按当前滑杆保存")
     }
 }
 
 internal fun buildCareReminderMessage(usageMinutes: Int): String {
     val messages = listOf(
-        "试着看向 6 米外 20 秒，让眼睛休息一下。",
-        "眼睛已经很努力了，建议起身活动下肩颈，放松 1 分钟。",
-        "喝一口温水，眨眨眼，再继续看会更舒服。"
+        localizedString(R.string.w15_eye_tip_1, "试着看向 6 米外 20 秒，让眼睛休息一下。"),
+        localizedString(R.string.w15_eye_tip_2, "眼睛已经很努力了，建议起身活动下肩颈，放松 1 分钟。"),
+        localizedString(R.string.w15_eye_tip_3, localizedString(R.string.w15_eye_tip_3, localizedString(R.string.w15_eye_tip_3, localizedString(R.string.w15_eye_tip_3, "喝一口温水，眨眨眼，再继续看会更舒服。"))))
     )
     return messages[usageMinutes % messages.size]
 }

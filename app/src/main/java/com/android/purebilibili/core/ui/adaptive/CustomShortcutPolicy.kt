@@ -2,6 +2,8 @@ package com.android.purebilibili.core.ui.adaptive
 
 import android.view.KeyEvent
 import androidx.compose.runtime.compositionLocalOf
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 enum class ShortcutScope {
     App,
@@ -88,25 +90,25 @@ fun validateCustomKeyBinding(
     binding: CustomKeyBinding,
 ): CustomKeyValidationResult {
     if (binding.keyCode in MODIFIER_ONLY_KEY_CODES) {
-        return CustomKeyValidationResult.Invalid("请按下具体按键，不能仅按修饰键")
+        return CustomKeyValidationResult.Invalid(localizedString(R.string.w17_kbd_need_non_mod, "请按下具体按键，不能仅按修饰键"))
     }
     if (binding.keyCode in RESERVED_SYSTEM_KEY_CODES) {
-        return CustomKeyValidationResult.Invalid("该按键为系统保留键，无法绑定")
+        return CustomKeyValidationResult.Invalid(localizedString(R.string.w17_kbd_sys_reserved, "该按键为系统保留键，无法绑定"))
     }
     val modifiers = normalizeShortcutModifiers(binding.modifiers)
     return when (slot.scope) {
         ShortcutScope.App -> {
             if (modifiers != KeyEvent.META_CTRL_ON) {
-                CustomKeyValidationResult.Invalid("应用级快捷键需使用 Ctrl 组合键")
+                CustomKeyValidationResult.Invalid(localizedString(R.string.w17_kbd_need_ctrl, "应用级快捷键需使用 Ctrl 组合键"))
             } else if (binding.keyCode in TEXT_EDITING_CTRL_KEYS) {
-                CustomKeyValidationResult.Invalid("该组合键为文本编辑默认快捷键，无法占用")
+                CustomKeyValidationResult.Invalid(localizedString(R.string.w17_kbd_reserved_edit, "该组合键为文本编辑默认快捷键，无法占用"))
             } else {
                 CustomKeyValidationResult.Valid
             }
         }
         ShortcutScope.Player -> {
             if (modifiers != 0 && modifiers != KeyEvent.META_SHIFT_ON) {
-                CustomKeyValidationResult.Invalid("播放器快捷键仅支持单键或 Shift 组合")
+                CustomKeyValidationResult.Invalid(localizedString(R.string.w17_kbd_player_key_only, "播放器快捷键仅支持单键或 Shift 组合"))
             } else {
                 CustomKeyValidationResult.Valid
             }

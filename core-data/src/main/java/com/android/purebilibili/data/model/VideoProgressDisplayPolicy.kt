@@ -1,6 +1,8 @@
 package com.android.purebilibili.data.model
 
 import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 private const val COMPLETED_PROGRESS_THRESHOLD = 0.95f
 
@@ -89,8 +91,8 @@ private fun isCompletedProgress(
 }
 
 fun resolveHistoryProgressLabel(progress: Int, duration: Int): String = when {
-    progress == -1 -> "已看完"
-    duration <= 0 -> "已看"
+    progress == -1 -> coreDataLocalizedString(R.string.cd_fmt_finished, "已看完")
+    duration <= 0 -> coreDataLocalizedString(R.string.cd_fmt_watched, "已看")
     progress <= 0 -> FormatUtils.formatDuration(duration)
     else -> "${FormatUtils.formatDuration(progress)}/${FormatUtils.formatDuration(duration)}"
 }

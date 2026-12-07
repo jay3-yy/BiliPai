@@ -12,7 +12,7 @@ fun buildVideoNoteDraftFromAiSummary(
 ): VideoNoteEditorDocument {
     val modelResult = aiSummary.modelResult
     val generatedBlocks = buildList {
-        add(VideoNoteBlock.Text("AI 总结\n", bold = true))
+        add(VideoNoteBlock.Text(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_ai_summary_heading) ?: "AI 总结\n", bold = true))
         val summary = modelResult?.summary.orEmpty().trim()
         if (summary.isNotBlank()) {
             add(VideoNoteBlock.Text("$summary\n\n"))
@@ -41,7 +41,7 @@ fun buildVideoNoteDraftFromAiSummary(
             add(VideoNoteBlock.Text("\n"))
         }
         if (size == 1) {
-            add(VideoNoteBlock.Text("这条视频暂时没有可写入的 AI 总结内容。\n"))
+            add(VideoNoteBlock.Text(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_ai_summary_empty_note) ?: "这条视频暂时没有可写入的 AI 总结内容。\n"))
         }
     }
 
@@ -49,12 +49,12 @@ fun buildVideoNoteDraftFromAiSummary(
     return if (existing != null && existing.blocks.isNotEmpty()) {
         existing.copy(
             blocks = existing.blocks +
-                VideoNoteBlock.Text("\n\n来自 AI 总结的草稿，尚未保存：\n", bold = true, highlight = true) +
+                VideoNoteBlock.Text(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_ai_draft_banner) ?: "\n\n来自 AI 总结的草稿，尚未保存：\n", bold = true, highlight = true) +
                 generatedBlocks
         )
     } else {
         VideoNoteEditorDocument(
-            title = title.ifBlank { "视频笔记" },
+            title = title.ifBlank { com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_video_note_title) ?: "视频笔记" },
             blocks = generatedBlocks
         )
     }

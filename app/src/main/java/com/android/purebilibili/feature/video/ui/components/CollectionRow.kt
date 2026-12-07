@@ -20,6 +20,8 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.data.model.response.UgcSeason
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  *  视频合集展示行
@@ -77,7 +79,7 @@ fun CollectionRow(
             //  合集信息（PiliPlus 式单行：合集：标题 …… 播放指示 n/total >）
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 AppText(
-                    text = "合集：",
+                    text = stringResource(R.string.w10v_collection_prefix),
                     style = MaterialTheme.typography.labelMedium,
                     color = titleColor,
                     fontWeight = FontWeight.Medium
@@ -111,7 +113,7 @@ fun CollectionRow(
             //  右侧箭头
             AppIcon(
                 Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                contentDescription = "查看合集",
+                contentDescription = stringResource(R.string.w10v_view_collection),
                 tint = secondaryColor.copy(alpha = if (immersive) 0.8f else 0.5f),
                 modifier = Modifier.size(14.dp)
             )
@@ -129,7 +131,7 @@ private fun CollectionPlaybackIndicator(
     com.android.purebilibili.core.ui.components.PlaybackBarsIndicator(
         isPlaying = isPlaying,
         color = color,
-        contentDescription = if (isPlaying) "合集视频正在播放" else "合集视频已暂停",
+        contentDescription = stringResource(if (isPlaying) R.string.w10v_collection_playing else R.string.w10v_collection_paused),
         modifier = modifier,
     )
 }

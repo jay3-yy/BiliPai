@@ -1,5 +1,7 @@
 package com.android.bilipai.tv.ui
 
+import androidx.compose.ui.res.stringResource
+import com.android.bilipai.tv.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -124,7 +126,7 @@ internal fun TvHeroCarousel(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
                     Text(
-                        text = "为你推荐 · ${index + 1}/${heroItems.size}",
+                        text = stringResource(R.string.tv_hero_badge_format, index + 1, heroItems.size),
                         style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -135,11 +137,14 @@ internal fun TvHeroCarousel(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth(0.8f),
                     )
+                    val viewsText = if (current.stat.view > 0) {
+                        stringResource(R.string.tv_hero_views_format, tvFormatStat(androidx.compose.ui.platform.LocalContext.current, current.stat.view.toLong()))
+                    } else null
                     Text(
                         text = buildList {
                             current.owner.name.takeIf { it.isNotBlank() }?.let(::add)
                             if (current.duration > 0) add(FormatUtils.formatDuration(current.duration))
-                            if (current.stat.view > 0) add("${FormatUtils.formatStat(current.stat.view.toLong())}播放")
+                            viewsText?.let(::add)
                         }.joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
                         color = MaterialTheme.colorScheme.secondary,
@@ -157,17 +162,17 @@ internal fun TvHeroCarousel(
                     modifier = Modifier
                         .focusProperties { left = navigationFocus }
                         .testTag("tv-hero-play"),
-                ) { Text("播放") }
-                TvAppButton(onClick = { onOpen(current) }, modifier = Modifier.testTag("tv-hero-details")) { Text("查看详情") }
+                ) { Text(stringResource(R.string.tv_action_play)) }
+                TvAppButton(onClick = { onOpen(current) }, modifier = Modifier.testTag("tv-hero-details")) { Text(stringResource(R.string.tv_action_view_details)) }
                 if (heroItems.size > 1) {
                     TvAppButton(
                         onClick = { index = (index + heroItems.size - 1) % heroItems.size },
                         modifier = Modifier.testTag("tv-hero-previous"),
-                    ) { Text("上一条") }
+                    ) { Text(stringResource(R.string.tv_action_previous_item)) }
                     TvAppButton(
                         onClick = { index = (index + 1) % heroItems.size },
                         modifier = Modifier.testTag("tv-hero-next"),
-                    ) { Text("下一条") }
+                    ) { Text(stringResource(R.string.tv_action_next_item)) }
                 }
             }
         }

@@ -41,6 +41,8 @@ import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.globalWallpaperAwareBackground
 import com.android.purebilibili.core.util.LocalWindowSizeClass
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 
 @Composable
@@ -53,13 +55,14 @@ internal fun ProfileLoadingSkeleton(
         respectComponentMotion = false,
     )
     val blockColor = rememberProfileSkeletonBlockColor(animated && animationGate.active)
+    val loadingCd = stringResource(R.string.w14_prof_loading_cd)
     Box(
         modifier = modifier
             .then(animationGate.modifier)
             .fillMaxSize()
             .globalWallpaperAwareBackground()
             .clearAndSetSemantics {
-                contentDescription = "个人页正在加载"
+                contentDescription = loadingCd
             },
     ) {
         if (windowSizeClass.shouldUseSplitLayout) {

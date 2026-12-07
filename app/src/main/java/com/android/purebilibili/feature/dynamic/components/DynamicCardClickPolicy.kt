@@ -422,7 +422,7 @@ internal fun resolveDynamicCardPrimaryAction(item: DynamicItem): DynamicCardPrim
     live?.id?.trim()?.toLongOrNull()?.takeIf { it > 0L }?.let { roomId ->
         return DynamicCardPrimaryAction.OpenLive(
             roomId = roomId,
-            title = live.title.ifBlank { "直播间" },
+            title = live.title.ifBlank { com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_live_room, "直播间") },
             uname = target.modules.module_author?.name.orEmpty()
         )
     }
@@ -541,7 +541,7 @@ private fun resolveLivePrimaryAction(
     val uname = fallbackName.ifBlank { liveInfo.uid.takeIf { it > 0 }?.toString().orEmpty() }
     return DynamicCardPrimaryAction.OpenLive(
         roomId = roomId,
-        title = title.ifBlank { "直播间" },
+        title = title.ifBlank { com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_live_room, "直播间") },
         uname = uname
     )
 }

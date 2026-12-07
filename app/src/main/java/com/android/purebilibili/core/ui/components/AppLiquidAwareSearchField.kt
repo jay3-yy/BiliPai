@@ -1,5 +1,7 @@
 package com.android.purebilibili.core.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,7 +45,7 @@ fun AppLiquidAwareSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "搜索",
+    placeholder: String = stringResource(R.string.w8s_search),
     onSearch: () -> Unit = {},
     onClear: () -> Unit = { onQueryChange("") },
     autoFocusEnabled: Boolean = false,
@@ -128,7 +130,7 @@ fun AppLiquidAwareSearchField(
                 },
                 trailingIcon = if (presentation != AppSearchFieldPresentation.TOP_BAR && query.isNotEmpty()) {
                     { AppIconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
-                        AppIcon(Icons.Default.Clear, contentDescription = "清除搜索内容")
+                        AppIcon(Icons.Default.Clear, contentDescription = stringResource(R.string.w8s_clear_search))
                     } }
                 } else null,
             )
@@ -254,7 +256,7 @@ private fun CompactLiquidSearchInput(
         }
         if (showClearAction && query.isNotEmpty()) {
             AppIconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
-                AppIcon(Icons.Default.Clear, contentDescription = "清除搜索内容", tint = hintColor)
+                AppIcon(Icons.Default.Clear, contentDescription = stringResource(R.string.w8s_clear_search), tint = hintColor)
             }
         }
     }

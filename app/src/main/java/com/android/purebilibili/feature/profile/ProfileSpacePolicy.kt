@@ -23,13 +23,18 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
-enum class ProfileSpaceMainTab(val title: String) {
-    HOME("主页"),
-    DYNAMIC("动态"),
-    CONTRIBUTION("投稿"),
-    FAVORITE("收藏"),
-    BANGUMI("番剧")
+enum class ProfileSpaceMainTab(private val defaultTitle: String, val titleRes: Int) {
+    HOME("主页", R.string.w14_tab_home),
+    DYNAMIC("动态", R.string.w14_msg_type_dynamic),
+    CONTRIBUTION("投稿", R.string.w14_tab_contribution),
+    FAVORITE("收藏", R.string.w14_tab_favorites),
+    BANGUMI("番剧", R.string.w14_tab_follow_anime);
+
+    val title: String
+        get() = localizedString(titleRes, defaultTitle)
 }
 
 data class ProfileSpaceTabItem(
@@ -278,7 +283,7 @@ fun resolveProfileContributionContentState(
 }
 
 fun validateProfileSign(sign: String): String? {
-    return if (sign.length > 70) "签名最多支持 70 个字符" else null
+    return if (sign.length > 70) localizedString(R.string.w14_prof_sign_too_long, "签名最多支持 70 个字符") else null
 }
 
 fun resolveProfileSpaceIdentityMeta(
@@ -292,9 +297,9 @@ fun resolveProfileSpaceIdentityMeta(
         .replace("IP 属地：", "")
         .trim()
     return ProfileSpaceIdentityMeta(
-        signText = normalizedSign.ifBlank { "这个人很神秘，什么都没有写" },
+        signText = normalizedSign.ifBlank { localizedString(R.string.w14_prof_sign_empty, "这个人很神秘，什么都没有写") },
         signPlaceholder = normalizedSign.isBlank(),
-        ipText = if (normalizedIp.isBlank()) "IP 属地 · 保密" else "IP 属地 · $normalizedIp",
+        ipText = if (normalizedIp.isBlank()) localizedString(R.string.w14_prof_ip_secret, "IP 属地 · 保密") else localizedString(R.string.w14_prof_ip_dot_fmt, "IP 属地 · $normalizedIp", normalizedIp),
         sexText = sex.trim().takeIf { it.isNotBlank() && it != "保密" }
     )
 }
@@ -563,7 +568,7 @@ fun resolveProfileDynamicText(item: SpaceDynamicItem): String {
 }
 
 fun resolveProfileDynamicAuthorName(item: SpaceDynamicItem): String {
-    return item.modules.module_author?.name?.takeIf { it.isNotBlank() } ?: "动态"
+    return item.modules.module_author?.name?.takeIf { it.isNotBlank() } ?: localizedString(R.string.w14_msg_type_dynamic, "动态")
 }
 
 fun resolveProfileDynamicPublishText(item: SpaceDynamicItem): String {
@@ -589,12 +594,12 @@ fun resolveProfileDynamicDeleteAction(item: SpaceDynamicItem): DynamicDeleteActi
         dynamicId = dynamicId,
         dynType = params?.dyn_type?.takeIf { it > 0 },
         rid = params?.rid_str?.takeIf { it.isNotBlank() },
-        label = deleteItem.label.takeIf { it.isNotBlank() } ?: "删除",
-        title = deleteItem.modal?.title?.takeIf { it.isNotBlank() } ?: "要删除动态吗？",
+        label = deleteItem.label.takeIf { it.isNotBlank() } ?: localizedString(R.string.w14_delete, "删除"),
+        title = deleteItem.modal?.title?.takeIf { it.isNotBlank() } ?: localizedString(R.string.w14_prof_del_dyn_title, "要删除动态吗？"),
         content = deleteItem.modal?.content?.takeIf { it.isNotBlank() }
-            ?: "动态删除后将无法恢复，请谨慎操作",
-        confirmText = deleteItem.modal?.confirm?.takeIf { it.isNotBlank() } ?: "删除",
-        cancelText = deleteItem.modal?.cancel?.takeIf { it.isNotBlank() } ?: "取消"
+            ?: localizedString(R.string.w14_prof_del_dyn_desc, "动态删除后将无法恢复，请谨慎操作"),
+        confirmText = deleteItem.modal?.confirm?.takeIf { it.isNotBlank() } ?: localizedString(R.string.w14_delete, "删除"),
+        cancelText = deleteItem.modal?.cancel?.takeIf { it.isNotBlank() } ?: localizedString(R.string.w14_cancel, "取消")
     )
 }
 

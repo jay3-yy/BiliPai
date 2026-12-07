@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @androidx.compose.runtime.Immutable
 data class TopicDetailUiState(
@@ -45,7 +47,7 @@ class TopicDetailViewModel : ViewModel() {
 
     fun load(topicId: Long) {
         if (topicId <= 0L) {
-            _uiState.update { it.copy(error = "话题不存在", isLoading = false) }
+            _uiState.update { it.copy(error = localizedString(R.string.w14_topic_not_found, "话题不存在"), isLoading = false) }
             return
         }
         if (loadedTopicId == topicId && (_uiState.value.details != null || _uiState.value.isLoading)) return
@@ -114,7 +116,7 @@ class TopicDetailViewModel : ViewModel() {
                             current
                         } else current.copy(
                             isLoadingMore = false,
-                            error = error.message ?: "加载更多失败"
+                            error = error.message ?: localizedString(R.string.w14_load_more_failed, "加载更多失败")
                         )
                     }
                 }
@@ -164,7 +166,7 @@ class TopicDetailViewModel : ViewModel() {
                             selectedSortBy = previousSortBy,
                             offset = previousOffset,
                             hasMore = previousHasMore,
-                            error = error.message ?: "话题动态加载失败",
+                            error = error.message ?: localizedString(R.string.w14_topic_load_err, "话题动态加载失败"),
                         )
                     }
                 }
@@ -184,7 +186,7 @@ class TopicDetailViewModel : ViewModel() {
                 .onSuccess { createdId ->
                     if (!publishingRequests.isCurrent(identity)) return@onSuccess
                     _uiState.update { it.copy(isPublishing = false, publishError = null) }
-                    onResult(true, if (draft.publishAtSeconds != null) "定时发布已创建" else "发布成功")
+                    onResult(true, if (draft.publishAtSeconds != null) localizedString(R.string.w14_scheduled_created, "定时发布已创建") else localizedString(R.string.w14_publish_success, "发布成功"))
                     if (draft.publishAtSeconds == null) refreshSelectedFeed()
                     com.android.purebilibili.feature.dynamic.visibility.DynamicVisibilityCheck.afterPublication(
                         context.applicationContext, createdId, identity,
@@ -196,7 +198,7 @@ class TopicDetailViewModel : ViewModel() {
                 .onFailure { error ->
                     if (error is kotlinx.coroutines.CancellationException) throw error
                     if (!publishingRequests.isCurrent(identity)) return@onFailure
-                    val message = error.message ?: "发布失败"
+                    val message = error.message ?: localizedString(R.string.w14_publish_failed, "发布失败")
                     _uiState.update { it.copy(isPublishing = false, publishError = message) }
                     onResult(false, message)
                 }

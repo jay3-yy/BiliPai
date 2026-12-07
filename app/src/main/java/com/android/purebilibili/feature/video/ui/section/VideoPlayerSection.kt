@@ -313,7 +313,7 @@ private fun PlaybackSourceError(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppText(
-                text = "播放线路暂不可用",
+                text = stringResource(R.string.w10v_cdn_line_unavail),
                 style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
             )
@@ -330,11 +330,11 @@ private fun PlaybackSourceError(
             ) {
                 if (onRetry != null) {
                     AppButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
-                        AppText("重试")
+                        AppText(stringResource(R.string.w10v_retry))
                     }
                 }
                 AppTextButton(onClick = onCopyReport, modifier = Modifier.heightIn(min = 48.dp)) {
-                    AppText("复制诊断")
+                    AppText(stringResource(R.string.w10v_copy_diag))
                 }
             }
         }
@@ -860,8 +860,8 @@ internal fun VideoPlayerSection(
             audioUrl = media?.audioUrl,
             refreshError = error?.error,
         )
-        com.android.purebilibili.core.ui.common.copyPlainTextToClipboard(context, report, "播放诊断")
-        Toast.makeText(context, "播放诊断已复制", Toast.LENGTH_SHORT).show()
+        com.android.purebilibili.core.ui.common.copyPlainTextToClipboard(context, report, context.getString(R.string.w10v_playback_diag))
+        Toast.makeText(context, context.getString(R.string.w10v_playback_diag_copied), Toast.LENGTH_SHORT).show()
     }
     CompositionLocalProvider(
         LocalAmbientPresentation provides ambient,
@@ -2178,7 +2178,7 @@ private fun VideoPlayerSectionContent(
             )
         ) {
             hasShownHiResCompatHintLocally = true
-            showPlayerFeedback("当前音源已降低长按倍速，以降低失真")
+            showPlayerFeedback(context.getString(R.string.w10v_audio_speed_reduced))
             settingsScope.launch {
                 com.android.purebilibili.core.store.SettingsManager
                     .setHiResLongPressCompatHintShown(context, true)
@@ -2220,7 +2220,7 @@ private fun VideoPlayerSectionContent(
         longPressSpeedStartY = -1f
         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
         if (currentLongPressSpeedLockFeedbackEnabled) {
-            showPlayerFeedback("已解除倍速锁定")
+            showPlayerFeedback(context.getString(R.string.w10v_speed_unlocked))
         }
         com.android.purebilibili.core.util.Logger.d("VideoPlayerSection") {
             "🔓 LongPress unlocked: speed ${originalPlaybackParameters.speed}x"
@@ -2330,7 +2330,7 @@ private fun VideoPlayerSectionContent(
         onToggleScreenLock = {
             isScreenLocked = !isScreenLocked
             showControls = true
-            showPlayerFeedback(if (isScreenLocked) "屏幕已锁定" else "屏幕已解锁")
+            showPlayerFeedback(context.getString(if (isScreenLocked) R.string.w10v_screen_locked else R.string.w10v_screen_unlocked))
         },
         onToggleFullscreen = onToggleFullscreen,
         onToggleLike = onToggleLike,
@@ -2380,7 +2380,7 @@ private fun VideoPlayerSectionContent(
                     onToggleScreenLock = {
                         isScreenLocked = !isScreenLocked
                         showControls = true
-                        showPlayerFeedback(if (isScreenLocked) "屏幕已锁定" else "屏幕已解锁")
+                        showPlayerFeedback(context.getString(if (isScreenLocked) R.string.w10v_screen_locked else R.string.w10v_screen_unlocked))
                     },
                     onPageSelect = onPageSelect,
                     onApplyPlaybackSpeed = ::applyExplicitPlaybackSpeedChange,
@@ -2577,7 +2577,7 @@ private fun VideoPlayerSectionContent(
                             haptic.performHapticFeedback(
                                 androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
                             )
-                            zoomSnapHintText = "已缩放至铺满画面"
+                            zoomSnapHintText = context.getString(R.string.w10v_zoom_fill_toast)
                             zoomSnapHintGeneration += 1L
                         },
                         onCancelZoomSettle = { cancelZoomSettle() },
@@ -2840,7 +2840,7 @@ private fun VideoPlayerSectionContent(
                                     }
                                     playerRichHaptic(com.android.purebilibili.core.ui.AppRichHapticPattern.SPEED_LOCK)
                                     if (currentLongPressSpeedLockFeedbackEnabled) {
-                                        showPlayerFeedback("已锁定 ${formatLongPressSpeedLabel(effectiveLongPressSpeed)}")
+                                        showPlayerFeedback(context.getString(R.string.w10v_locked_speed_fmt, formatLongPressSpeedLabel(effectiveLongPressSpeed)))
                                     }
                                 }
                                 change.consume()
@@ -3162,7 +3162,7 @@ private fun VideoPlayerSectionContent(
                             }
                             playerRichHaptic(com.android.purebilibili.core.ui.AppRichHapticPattern.SPEED_LOCK)
                             if (currentLongPressSpeedLockFeedbackEnabled) {
-                                showPlayerFeedback("已锁定 ${formatLongPressSpeedLabel(effectiveLongPressSpeed)}")
+                                showPlayerFeedback(context.getString(R.string.w10v_locked_speed_fmt, formatLongPressSpeedLabel(effectiveLongPressSpeed)))
                             }
                         }
                         change.consume()
@@ -4815,7 +4815,7 @@ private fun VideoPlayerSectionContent(
                     ) {
                         AppIcon(
                             painter = manualStartPlayIcon,
-                            contentDescription = "播放视频",
+                            contentDescription = stringResource(R.string.w10v_play_video),
                             tint = AppContentColors.accent(),
                             modifier = Modifier.size(60.dp),
                         )
@@ -5081,7 +5081,7 @@ private fun VideoPlayerSectionContent(
             }
         }
         val subtitleOverlayEnabled = subtitleFeatureEnabled && subtitleDisplayMode != SubtitleDisplayMode.OFF
-        val subtitlePrimaryLabel = remember(uiState) {
+        val subtitlePrimaryLabel = remember(uiState, context) {
             val success = uiState as? VideoPlaybackUiState.Success
             val selectedTrack = success?.subtitleTracks?.firstOrNull {
                 it.trackKey == success.subtitlePrimaryTrackKey
@@ -5093,10 +5093,10 @@ private fun VideoPlayerSectionContent(
                 languageCode = success?.takeIf {
                     it.subtitleOwnerBvid == it.info.bvid && it.subtitleOwnerCid == it.info.cid
                 }?.subtitlePrimaryLanguage,
-                fallbackLabel = "中文"
+                fallbackLabel = context.getString(R.string.w10v_lang_zh)
             )
         }
-        val subtitleSecondaryLabel = remember(uiState) {
+        val subtitleSecondaryLabel = remember(uiState, context) {
             val success = uiState as? VideoPlaybackUiState.Success
             val selectedTrack = success?.subtitleTracks?.firstOrNull {
                 it.trackKey == success.subtitleSecondaryTrackKey
@@ -5108,7 +5108,7 @@ private fun VideoPlayerSectionContent(
                 languageCode = success?.takeIf {
                     it.subtitleOwnerBvid == it.info.bvid && it.subtitleOwnerCid == it.info.cid
                 }?.subtitleSecondaryLanguage,
-                fallbackLabel = "英文"
+                fallbackLabel = context.getString(R.string.w10v_lang_en)
             )
         }
         val subtitleTrackOptions = remember(uiState) {
@@ -5277,7 +5277,7 @@ private fun VideoPlayerSectionContent(
                 modifier = Modifier.clickable { showFirstFullscreenGestureHint = false },
             ) {
                 AppText(
-                    text = "左右滑进度 · 左亮度右音量 · 长按倍速 · 底边上滑看推荐",
+                    text = stringResource(R.string.w10v_gesture_bar_hint),
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -5534,7 +5534,7 @@ private fun VideoPlayerSectionContent(
                         !isPortraitFullscreen &&
                         gestureMode == VideoGestureMode.None,
                     isFullscreen = isFullscreen,
-                    currentQualityLabel = uiState.qualityLabels.getOrNull(uiState.qualityIds.indexOf(displayedQualityId)) ?: "自动",
+                    currentQualityLabel = uiState.qualityLabels.getOrNull(uiState.qualityIds.indexOf(displayedQualityId)) ?: stringResource(R.string.w10v_aspect_auto),
                     qualityLabels = uiState.qualityLabels,
                     qualityIds = uiState.qualityIds,
                     switchableQualityIds = uiState.switchableQualityIds,
@@ -5739,7 +5739,7 @@ private fun VideoPlayerSectionContent(
                     onExportDanmaku = { format ->
                         val (exportCid, items) = danmakuManager.snapshotExportableDanmaku()
                         if (items.isEmpty()) {
-                            showPlayerFeedback("当前暂无可导出的弹幕")
+                            showPlayerFeedback(context.getString(R.string.w10v_no_exportable_danmaku))
                         } else {
                             val title = uiState.info.title.ifBlank { bvid }
                             scope.launch {
@@ -5758,9 +5758,9 @@ private fun VideoPlayerSectionContent(
                                     content = content,
                                 )
                                 result.onSuccess { path ->
-                                    showPlayerFeedback("已导出 ${items.size} 条弹幕至 $path")
+                                    showPlayerFeedback(context.getString(R.string.w10v_exported_danmaku_fmt, items.size, path))
                                 }.onFailure { error ->
-                                    showPlayerFeedback("导出弹幕失败：${error.toUserFriendlyMessage("未知错误")}")
+                                    showPlayerFeedback(context.getString(R.string.w10v_export_danmaku_fail_fmt, error.toUserFriendlyMessage(context.getString(R.string.w10v_unknown_error))))
                                 }
                             }
                         }
@@ -5782,12 +5782,12 @@ private fun VideoPlayerSectionContent(
                     onReloadVideo = onReloadVideo,
                     onFlipHorizontal = {
                         if (navigationHdrSurfaceRequired) {
-                            showPlayerFeedback("HDR 原色输出不支持画面翻转，请先切换至普通画质")
+                            showPlayerFeedback(context.getString(R.string.w10v_hdr_flip_unsupported))
                         } else isFlippedHorizontal = !isFlippedHorizontal
                     },
                     onFlipVertical = {
                         if (navigationHdrSurfaceRequired) {
-                            showPlayerFeedback("HDR 原色输出不支持画面翻转，请先切换至普通画质")
+                            showPlayerFeedback(context.getString(R.string.w10v_hdr_flip_unsupported))
                         } else isFlippedVertical = !isFlippedVertical
                     },
                     onVideoScaleChange = { nextScale ->
@@ -5883,7 +5883,7 @@ private fun VideoPlayerSectionContent(
                     onCaptureScreenshot = {
                         val playerView = playerViewRef
                         if (playerView == null) {
-                            showPlayerFeedback("截图失败：播放器未就绪")
+                            showPlayerFeedback(context.getString(R.string.w10v_screenshot_player_not_ready))
                         } else {
                             captureScreenshot(
                                 playerView,
@@ -6009,7 +6009,7 @@ private fun VideoPlayerSectionContent(
     ) {
         if (isScreenLocked) {
             showControls = true
-            showPlayerFeedback("请先解锁屏幕")
+            showPlayerFeedback(context.getString(R.string.w10v_unlock_screen_first))
         } else {
             onBack()
         }
@@ -6052,7 +6052,7 @@ private fun BoxScope.VideoPlayerStartupStatus(
         )
     } else if (showStartupLoadingIndicator) {
         com.android.purebilibili.feature.video.ui.overlay.PlayerLoadingIndicator(
-            label = if (isBuffering) "正在缓冲" else "正在加载",
+            label = stringResource(if (isBuffering) R.string.w10v_buffering_dots else R.string.w10v_loading_simple),
             tint = Color.White,
             modifier = Modifier.align(Alignment.Center)
                 .zIndex(if (manualStartPending) coverLayerZIndex + 1f else 0f),
@@ -6279,12 +6279,12 @@ internal fun BoxScope.VideoPlayerFrameCaptureHost(
                 val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                     type = "image/png"
                     putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                    clipData = android.content.ClipData.newRawUri("视频截图", uri)
+                    clipData = android.content.ClipData.newRawUri(context.getString(R.string.w10v_video_screenshot), uri)
                     addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                context.startActivity(android.content.Intent.createChooser(intent, "分享视频截图"))
+                context.startActivity(android.content.Intent.createChooser(intent, context.getString(R.string.w10v_share_video_screenshot)))
             } catch (_: Exception) {
-                showPlayerFeedback("无法打开分享，请稍后重试")
+                showPlayerFeedback(context.getString(R.string.w10v_share_open_failed))
             }
         },
         onDismiss = onClearPendingHint,

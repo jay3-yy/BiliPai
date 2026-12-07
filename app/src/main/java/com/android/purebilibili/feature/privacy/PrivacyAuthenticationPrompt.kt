@@ -4,6 +4,8 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal fun FragmentActivity.authenticatePrivacyAccess(
     request: PrivacyAuthenticationRequest,
@@ -37,8 +39,8 @@ internal fun FragmentActivity.authenticatePrivacyAccess(
                 val message = when (errorCode) {
                     BiometricPrompt.ERROR_CANCELED,
                     BiometricPrompt.ERROR_NEGATIVE_BUTTON,
-                    BiometricPrompt.ERROR_USER_CANCELED -> "已取消解锁"
-                    else -> errString.toString().ifBlank { "解锁失败，请稍后重试" }
+                    BiometricPrompt.ERROR_USER_CANCELED -> localizedString(R.string.w15_priv_cancelled, "已取消解锁")
+                    else -> errString.toString().ifBlank { localizedString(R.string.w15_priv_err_retry, "解锁失败，请稍后重试") }
                 }
                 deliver(PrivacyAuthenticationResult.Failure(message))
             }
@@ -56,6 +58,6 @@ private fun resolvePrivacyAuthenticationUnavailableMessage(
     request: PrivacyAuthenticationRequest
 ): String {
     return when (request.reason) {
-        PrivacyAuthenticationReason.OPEN_PRIVACY_CONTENT -> "请先设置系统锁屏后再解锁隐私内容"
+        PrivacyAuthenticationReason.OPEN_PRIVACY_CONTENT -> localizedString(R.string.w15_priv_no_lock, "请先设置系统锁屏后再解锁隐私内容")
     }
 }

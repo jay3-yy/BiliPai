@@ -17,6 +17,8 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** Encrypts an arbitrary serializable payload for the receiver key carried by a request QR. */
 object BiliPaiTransferCrypto {
@@ -59,10 +61,10 @@ object BiliPaiTransferCrypto {
         value: T,
         now: Long,
     ): BiliPaiTransferEnvelope {
-        require(request.expiresAt > now) { "传输请求已过期" }
+        require(request.expiresAt > now) { localizedString(R.string.w14_tr_req_expired, "传输请求已过期") }
         val rawPlaintext = json.encodeToString(serializer, value).toByteArray(StandardCharsets.UTF_8)
         val plaintext = compressIfSmaller(rawPlaintext)
-        require(plaintext.size <= MAX_PAYLOAD_BYTES) { "传输内容过大，请减少所选内容后重试" }
+        require(plaintext.size <= MAX_PAYLOAD_BYTES) { localizedString(R.string.w14_tr_payload_too_large, "传输内容过大，请减少所选内容后重试") }
         val aes = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance(AES).apply {
@@ -90,15 +92,15 @@ object BiliPaiTransferCrypto {
         serializer: KSerializer<T>,
         now: Long,
     ): T {
-        require(envelope.version == 1 && envelope.transferId == request.transferId) { "传输会话不匹配" }
-        require(envelope.expiresAt > now) { "传输数据已过期" }
-        require(envelope.ciphertext.length <= MAX_CIPHERTEXT_FIELD_LENGTH) { "加密数据过大" }
+        require(envelope.version == 1 && envelope.transferId == request.transferId) { localizedString(R.string.w14_tr_session_mismatch, "传输会话不匹配") }
+        require(envelope.expiresAt > now) { localizedString(R.string.w14_tr_data_expired, "传输数据已过期") }
+        require(envelope.ciphertext.length <= MAX_CIPHERTEXT_FIELD_LENGTH) { localizedString(R.string.w14_tr_cipher_too_large, "加密数据过大") }
         val sender = publicKey(envelope.senderPublicKey)
         val canonical = canonical(envelope.transferId, envelope.senderDeviceId, envelope.senderPublicKey,
             envelope.wrappedKey, envelope.iv, envelope.ciphertext, envelope.expiresAt)
         require(Signature.getInstance(SIGNATURE).run {
             initVerify(sender); update(canonical.toByteArray(StandardCharsets.UTF_8)); verify(unb64(envelope.signature))
-        }) { "传输签名校验失败" }
+        }) { localizedString(R.string.w14_tr_sig_failed, "传输签名校验失败") }
         val aes = Cipher.getInstance(RSA).run {
             init(Cipher.DECRYPT_MODE, receiverPrivate); doFinal(unb64(envelope.wrappedKey))
         }
@@ -129,7 +131,7 @@ object BiliPaiTransferCrypto {
                 val read = gzip.read(buffer)
                 if (read <= 0) break
                 total += read
-                require(total <= MAX_UNCOMPRESSED_BYTES) { "解压后的传输内容过大" }
+                require(total <= MAX_UNCOMPRESSED_BYTES) { localizedString(R.string.w14_tr_uncompressed_too_large, "解压后的传输内容过大") }
                 out.write(buffer, 0, read)
             }
         }

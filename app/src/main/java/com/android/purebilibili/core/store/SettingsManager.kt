@@ -103,6 +103,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import kotlin.math.abs
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 // 声明 DataStore 扩展属性
 internal val Context.settingsDataStore by preferencesDataStore(name = "settings_prefs")
@@ -134,10 +136,17 @@ enum class LiquidGlassStyle(val value: Int) {
     }
 }
 
-enum class LiquidGlassMode(val value: Int, val label: String) {
+enum class LiquidGlassMode(val value: Int, private val defaultLabel: String) {
     CLEAR(0, "通透玻璃"),
     BALANCED(1, "平衡"),
     FROSTED(2, "柔和磨砂");
+    val label: String
+        get() = when (this) {
+            CLEAR -> R.string.w17_sm_lg_clear
+            BALANCED -> R.string.w15_eye_preset_balanced
+            FROSTED -> R.string.w17_sm_lg_frost
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): LiquidGlassMode = entries.find { it.value == value } ?: BALANCED
@@ -153,12 +162,21 @@ internal const val READABLE_GLASS_PRESET_PROGRESS = 0.17561252f
 // （blur 4dp、底色 alpha 0.4、vibrancy 1.5、lens 24/24、色散 0.56、形变 1x）。
 internal const val BALANCED_GLASS_PRESET_PROGRESS = 0.5f
 
-enum class LiquidGlassAdvancedPreset(val value: Int, val label: String) {
+enum class LiquidGlassAdvancedPreset(val value: Int, private val defaultLabel: String) {
     READABLE(0, "清晰"),
     BALANCED(1, "均衡"),
     PRISM(2, "棱镜"),
     CUSTOM(3, "自定"),
     CLASSIC_FROSTED(4, "经典磨砂");
+    val label: String
+        get() = when (this) {
+            READABLE -> R.string.w17_clear
+            BALANCED -> R.string.home_settings_card_width_balanced
+            PRISM -> R.string.w17_lg_prism
+            CUSTOM -> R.string.animation_speed_custom
+            CLASSIC_FROSTED -> R.string.w17_lg_classic_frost
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): LiquidGlassAdvancedPreset =
@@ -375,10 +393,17 @@ internal fun resolveLegacyLiquidGlassStyleFromProgress(progress: Float): LiquidG
     }
 }
 
-enum class HomeHeaderBlurMode(val value: Int, val label: String) {
+enum class HomeHeaderBlurMode(val value: Int, private val defaultLabel: String) {
     FOLLOW_PRESET(0, "跟随预设"),
     ALWAYS_ON(1, "始终开启"),
     ALWAYS_OFF(2, "始终关闭");
+    val label: String
+        get() = when (this) {
+            FOLLOW_PRESET -> R.string.appearance_option_follow_preset
+            ALWAYS_ON -> R.string.pb_data_saver_always
+            ALWAYS_OFF -> R.string.w17_always_off
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): HomeHeaderBlurMode {
@@ -410,12 +435,21 @@ internal fun resolveHomeHeaderBlurModePreference(
     }
 }
 
-enum class PlaybackCompletionBehavior(val value: Int, val label: String) {
+enum class PlaybackCompletionBehavior(val value: Int, private val defaultLabel: String) {
     CONTINUE_CURRENT_LOGIC(0, "自动连播"),
     STOP_AFTER_CURRENT(1, "播完暂停"),
     PLAY_IN_ORDER(2, "顺序播放"),
     REPEAT_ONE(3, "单个循环"),
     LOOP_PLAYLIST(4, "列表循环");
+    val label: String
+        get() = when (this) {
+            CONTINUE_CURRENT_LOGIC -> R.string.w9v_auto_play_next
+            STOP_AFTER_CURRENT -> R.string.w17_pb_comp_pause
+            PLAY_IN_ORDER -> R.string.w10v_play_mode_seq
+            REPEAT_ONE -> R.string.pb_comp_repeat_one
+            LOOP_PLAYLIST -> R.string.pb_comp_loop_list
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): PlaybackCompletionBehavior {
@@ -424,12 +458,30 @@ enum class PlaybackCompletionBehavior(val value: Int, val label: String) {
     }
 }
 
-enum class PortraitPlayerCollapseMode(val value: Int, val label: String, val description: String) {
+enum class PortraitPlayerCollapseMode(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
     OFF(0, "关闭", "浏览简介或评论时保持播放器大小"),
     INTRO_ONLY(1, "竖屏", "竖屏视频评论区或简介上滑时缩小播放器"),
     COMMENT_ONLY(2, "横屏", "仅横屏视频详情页滚动时缩小播放器"),
     BOTH(3, "全部", "横屏和竖屏视频均可随浏览缩小"),
     PAUSED_ONLY(4, "暂停时", "视频暂停后，上滑评论隐藏视频，上滑简介缩小播放器");
+    val label: String
+        get() = when (this) {
+            OFF -> R.string.w15_off
+            INTRO_ONLY -> R.string.w10v_portrait
+            COMMENT_ONLY -> R.string.w10v_landscape
+            BOTH -> R.string.w12_all
+            PAUSED_ONLY -> R.string.pb_opt_collapse_paused
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            OFF -> R.string.pb_collapse_preview_off
+            INTRO_ONLY -> R.string.pb_enum_collapse_desc_intro
+            COMMENT_ONLY -> R.string.pb_enum_collapse_desc_comment
+            BOTH -> R.string.pb_enum_collapse_desc_both
+            PAUSED_ONLY -> R.string.pb_enum_collapse_desc_paused
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     val enablesPortraitVideo: Boolean
         get() = this == INTRO_ONLY || this == BOTH || this == PAUSED_ONLY
@@ -458,11 +510,27 @@ enum class PortraitPlayerCollapseMode(val value: Int, val label: String, val des
     }
 }
 
-enum class FullscreenMode(val value: Int, val label: String, val description: String) {
+enum class FullscreenMode(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
     AUTO(0, "自动", "按视频方向自动切换全屏方向"),
     NONE(1, "不改方向", "保持当前方向，进入全屏"),
     VERTICAL(2, "竖屏", "进入全屏时保持竖屏"),
     HORIZONTAL(3, "横屏", "进入全屏时切换到横屏");
+    val label: String
+        get() = when (this) {
+            AUTO -> R.string.w12_auto
+            NONE -> R.string.w17_keep_orientation
+            VERTICAL -> R.string.w10v_portrait
+            HORIZONTAL -> R.string.w10v_landscape
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            AUTO -> R.string.pb_opt_fs_desc_auto
+            NONE -> R.string.pb_opt_fs_desc_none
+            VERTICAL -> R.string.pb_opt_fs_desc_vertical
+            HORIZONTAL -> R.string.pb_opt_fs_desc_horizontal
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     companion object {
         fun fromValue(value: Int): FullscreenMode {
@@ -475,7 +543,7 @@ enum class FullscreenMode(val value: Int, val label: String, val description: St
     }
 }
 
-enum class FullscreenAspectRatio(val value: Int, val label: String, val description: String) {
+enum class FullscreenAspectRatio(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
     FIT(0, "自动", "完整显示画面，尽量不裁切"),
     FILL(1, "裁剪", "填满屏幕，可能裁切边缘"),
     RATIO_16_9(2, "16:9", "优先按 16:9 展示画面"),
@@ -485,6 +553,30 @@ enum class FullscreenAspectRatio(val value: Int, val label: String, val descript
     FIT_HEIGHT(6, "等高", "保持源比例与播放器等高"),
     ORIGINAL(7, "原始", "按视频原始像素尺寸居中展示"),
     SCALE_DOWN(8, "限制", "仅缩小超过播放器的画面，不放大小画面");
+    val label: String
+        get() = when (this) {
+            FIT -> R.string.w12_auto
+            FILL -> R.string.w10v_aspect_fill
+            STRETCH -> R.string.w10v_aspect_stretch
+            FIT_WIDTH -> R.string.w10v_aspect_fit_width
+            FIT_HEIGHT -> R.string.w10v_aspect_fit_height
+            ORIGINAL -> R.string.w15_cdn_src_origin
+            SCALE_DOWN -> R.string.w10v_aspect_scale_down
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            FIT -> R.string.pb_opt_ratio_desc_fit
+            FILL -> R.string.pb_opt_ratio_desc_fill
+            RATIO_16_9 -> R.string.pb_opt_ratio_desc_16_9
+            RATIO_4_3 -> R.string.pb_opt_ratio_desc_4_3
+            STRETCH -> R.string.pb_opt_ratio_desc_stretch
+            FIT_WIDTH -> R.string.w17_ar_fit_width_d
+            FIT_HEIGHT -> R.string.w17_ar_fit_height_d
+            ORIGINAL -> R.string.w17_ar_orig_d
+            SCALE_DOWN -> R.string.w17_ar_inside_d
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     companion object {
         fun fromValue(value: Int): FullscreenAspectRatio {
@@ -494,10 +586,24 @@ enum class FullscreenAspectRatio(val value: Int, val label: String, val descript
 }
 
 /** 章节可视层的展示方式；隐藏时仍保留章节列表入口。 */
-enum class ChapterDisplayMode(val value: Int, val label: String, val description: String) {
+enum class ChapterDisplayMode(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
     HIDDEN(0, "彻底隐藏", "隐藏章节分段条和当前章节标题，仍可打开章节列表"),
     WITH_CONTROLS(1, "随控制栏显示", "仅在控制栏展开时显示章节，收起后不遮挡画面字幕"),
     PERSISTENT(2, "底部常驻", "横屏全屏收起控制栏后仍显示章节条，可能遮挡视频自带字幕");
+    val label: String
+        get() = when (this) {
+            HIDDEN -> R.string.pb_enum_chapter_hidden_label
+            WITH_CONTROLS -> R.string.pb_enum_chapter_controls_label
+            PERSISTENT -> R.string.pb_enum_chapter_persistent_label
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            HIDDEN -> R.string.pb_enum_chapter_hidden_desc
+            WITH_CONTROLS -> R.string.pb_enum_chapter_controls_desc
+            PERSISTENT -> R.string.pb_enum_chapter_persistent_desc
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     companion object {
         fun fromValue(value: Int): ChapterDisplayMode =
@@ -507,13 +613,29 @@ enum class ChapterDisplayMode(val value: Int, val label: String, val description
 
 enum class BottomProgressBehavior(
     val value: Int,
-    val label: String,
-    val description: String
+    private val defaultLabel: String,
+    private val defaultDescription: String
 ) {
     ALWAYS_SHOW(0, "始终展示", "控件隐藏时始终显示底部细进度条"),
     ALWAYS_HIDE(1, "始终隐藏", "不显示底部细进度条"),
     ONLY_SHOW_FULLSCREEN(2, "仅全屏时展示", "仅横屏全屏且控件隐藏时显示"),
     ONLY_HIDE_FULLSCREEN(3, "仅全屏时隐藏", "非全屏且控件隐藏时显示");
+    val label: String
+        get() = when (this) {
+            ALWAYS_SHOW -> R.string.pb_bottom_prog_always_show
+            ALWAYS_HIDE -> R.string.pb_bottom_prog_always_hide
+            ONLY_SHOW_FULLSCREEN -> R.string.w17_show_fs_only
+            ONLY_HIDE_FULLSCREEN -> R.string.w17_hide_fs_only
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            ALWAYS_SHOW -> R.string.pb_enum_bottom_prog_show_desc
+            ALWAYS_HIDE -> R.string.pb_enum_bottom_prog_hide_desc
+            ONLY_SHOW_FULLSCREEN -> R.string.pb_enum_bottom_prog_fs_show_desc
+            ONLY_HIDE_FULLSCREEN -> R.string.pb_enum_bottom_prog_fs_hide_desc
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     companion object {
         fun fromValue(value: Int): BottomProgressBehavior {
@@ -525,10 +647,16 @@ enum class BottomProgressBehavior(
 
 enum class PlayerProgressPlacement(
     val value: Int,
-    val label: String
+    private val defaultLabel: String
 ) {
     ABOVE_CONTROLS(0, "控制栏上方"),
     BOTTOM_EDGE(1, "视频最底部");
+    val label: String
+        get() = when (this) {
+            ABOVE_CONTROLS -> R.string.w17_prog_above_ctrl
+            BOTTOM_EDGE -> R.string.w17_prog_bottom_edge
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): PlayerProgressPlacement {
@@ -561,7 +689,7 @@ internal fun normalizeHomeRefreshCount(count: Int): Int {
 
 enum class HomeFeedCardWidthPreset(
     val value: Int,
-    val label: String,
+    private val defaultLabel: String,
     val minCardWidthDp: Int?
 ) {
     AUTO(0, "自动", null),
@@ -569,6 +697,15 @@ enum class HomeFeedCardWidthPreset(
     BALANCED(2, "均衡", 200),
     WIDE(3, "宽卡片", 260),
     ULTRA_WIDE(4, "超宽", 320);
+    val label: String
+        get() = when (this) {
+            AUTO -> R.string.w12_auto
+            COMPACT -> R.string.pb_opt_tag_compact
+            BALANCED -> R.string.home_settings_card_width_balanced
+            WIDE -> R.string.w17_wide_card
+            ULTRA_WIDE -> R.string.pb_opt_width_ultra_wide
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): HomeFeedCardWidthPreset =
@@ -582,10 +719,18 @@ enum class HomeFeedCardWidthPreset(
  * - [OFFICIAL] 4:3：较高的框，等比铺满
  * - [BILIPAI] 16:10：介于两者之间，居中铺满
  */
-enum class HomeFeedCardStyle(val value: Int, val label: String, val subtitle: String) {
+enum class HomeFeedCardStyle(val value: Int, private val defaultLabel: String, private val defaultSubtitle: String) {
     CURRENT(0, "16:9", "等比完整显示，比例不同时留边"),
     OFFICIAL(1, "4:3", "等比铺满封面框，比例不同时居中裁切"),
     BILIPAI(2, "16:10", "封面比例介于 16:9 与 4:3 之间，居中铺满");
+    val label: String get() = defaultLabel
+    val subtitle: String
+        get() = when (this) {
+            CURRENT -> R.string.home_settings_card_ratio_current
+            OFFICIAL -> R.string.home_settings_card_ratio_official
+            BILIPAI -> R.string.w17_card_style_cover_d
+            else -> null
+        }?.let { localizedString(it, defaultSubtitle) } ?: defaultSubtitle
 
     companion object {
         fun fromValue(value: Int): HomeFeedCardStyle =
@@ -593,10 +738,17 @@ enum class HomeFeedCardStyle(val value: Int, val label: String, val subtitle: St
     }
 }
 
-enum class HomeDurationStyle(val value: Int, val label: String) {
+enum class HomeDurationStyle(val value: Int, private val defaultLabel: String) {
     OUTSIDE_COVER(0, "封面外"),
     OVERLAY_TEXT_ONLY(1, "封面内无底色"),
     HIDDEN(2, "隐藏");
+    val label: String
+        get() = when (this) {
+            OUTSIDE_COVER -> R.string.appearance_home_duration_outside
+            OVERLAY_TEXT_ONLY -> R.string.appearance_home_duration_overlay
+            HIDDEN -> R.string.w11_hide
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): HomeDurationStyle =
@@ -610,12 +762,26 @@ enum class HomeDurationStyle(val value: Int, val label: String) {
  */
 enum class HomeCardBadgeEffectMode(
     val value: Int,
-    val label: String,
-    val subtitle: String
+    private val defaultLabel: String,
+    private val defaultSubtitle: String
 ) {
     OFF(0, "关闭", "纯文字标签，性能最好"),
     SOFT_GLASS(1, "软玻璃", "半透明描边拟态，无实时采样"),
     LIGHT_BLUR(2, "实时模糊", "开发中，请勿使用：Haze 采样壁纸/背景");
+    val label: String
+        get() = when (this) {
+            OFF -> R.string.w15_off
+            SOFT_GLASS -> R.string.w17_soft_glass
+            LIGHT_BLUR -> R.string.w17_realtime_blur
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val subtitle: String
+        get() = when (this) {
+            OFF -> R.string.w17_badge_plain_d
+            SOFT_GLASS -> R.string.w17_soft_glass_d
+            LIGHT_BLUR -> R.string.w17_dev_haze_bg_d
+            else -> null
+        }?.let { localizedString(it, defaultSubtitle) } ?: defaultSubtitle
 
     companion object {
         fun fromValue(value: Int): HomeCardBadgeEffectMode =
@@ -629,13 +795,29 @@ enum class HomeCardBadgeEffectMode(
  */
 enum class HomeCardInfoGlassMode(
     val value: Int,
-    val label: String,
-    val subtitle: String
+    private val defaultLabel: String,
+    private val defaultSubtitle: String
 ) {
     OFF(0, "关闭", "实色/轻 tint，性能最好（推荐）"),
     REALTIME_BLUR(1, "实时模糊", "开发中，请勿使用：Haze 采样壁纸磨砂"),
     REALTIME_LIQUID_GLASS(2, "实时液态玻璃", "开发中，请勿使用：折射液态玻璃"),
     BLUR_AND_LIQUID(3, "模糊+液态", "开发中，请勿使用：Haze + 液态叠加");
+    val label: String
+        get() = when (this) {
+            OFF -> R.string.w15_off
+            REALTIME_BLUR -> R.string.w17_realtime_blur
+            REALTIME_LIQUID_GLASS -> R.string.w17_realtime_lg
+            BLUR_AND_LIQUID -> R.string.w17_blur_plus_lg
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val subtitle: String
+        get() = when (this) {
+            OFF -> R.string.w17_solid_tint_d
+            REALTIME_BLUR -> R.string.w17_dev_haze_frost_d
+            REALTIME_LIQUID_GLASS -> R.string.w17_dev_lg_d
+            BLUR_AND_LIQUID -> R.string.w17_dev_blur_lg_d
+            else -> null
+        }?.let { localizedString(it, defaultSubtitle) } ?: defaultSubtitle
 
     val usesRealtimeBlur: Boolean
         get() = this == REALTIME_BLUR || this == BLUR_AND_LIQUID
@@ -651,8 +833,8 @@ enum class HomeCardInfoGlassMode(
 
 enum class BottomBarLiquidGlassPreset(
     val value: Int,
-    val label: String,
-    val description: String
+    private val defaultLabel: String,
+    private val defaultDescription: String
 ) {
     BILIPAI_TUNED(
         0,
@@ -664,6 +846,18 @@ enum class BottomBarLiquidGlassPreset(
         "iOS 26 玻璃",
         "厚边折射 + 顶光高亮环，无色散，沿用 BiliPai 指示器滑动与配色"
     );
+    val label: String
+        get() = when (this) {
+            BILIPAI_TUNED -> R.string.w17_lg_pres_bilipai
+            IOS26_REFINED -> R.string.w17_lg_pres_ios26
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            BILIPAI_TUNED -> R.string.w17_lg_pres_bilipai_d
+            IOS26_REFINED -> R.string.w17_lg_pres_ios26_d
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     companion object {
         fun fromValue(value: Int): BottomBarLiquidGlassPreset =
@@ -892,10 +1086,17 @@ data class ThemeRoleOverrides(
     )
 )
 
-enum class BottomBarSearchAutoExpandMode(val value: Int, val label: String) {
+enum class BottomBarSearchAutoExpandMode(val value: Int, private val defaultLabel: String) {
     EXPAND_WHEN_SCROLLING_DOWN(0, "下滑展开"),
     EXPAND_AT_HOME_TOP(1, "顶部展开"),
     DISABLED(2, "不自动展开");
+    val label: String
+        get() = when (this) {
+            EXPAND_WHEN_SCROLLING_DOWN -> R.string.w17_srch_expand_pull
+            EXPAND_AT_HOME_TOP -> R.string.w17_srch_expand_top
+            DISABLED -> R.string.w17_srch_no_auto
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): BottomBarSearchAutoExpandMode =
@@ -903,9 +1104,15 @@ enum class BottomBarSearchAutoExpandMode(val value: Int, val label: String) {
     }
 }
 
-enum class BottomBarSearchLayoutMode(val value: Int, val label: String) {
+enum class BottomBarSearchLayoutMode(val value: Int, private val defaultLabel: String) {
     FULL_DOCK(0, "完整底栏"),
     HOME_AND_SEARCH(1, "首页与搜索");
+    val label: String
+        get() = when (this) {
+            FULL_DOCK -> R.string.w17_bar_layout_full
+            HOME_AND_SEARCH -> R.string.w17_bar_layout_min
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): BottomBarSearchLayoutMode =
@@ -913,11 +1120,19 @@ enum class BottomBarSearchLayoutMode(val value: Int, val label: String) {
     }
 }
 
-enum class HomeWallpaperEffectMode(val value: Int, val label: String) {
+enum class HomeWallpaperEffectMode(val value: Int, private val defaultLabel: String) {
     OFF(0, "关闭"),
     SOFT_BLUR(1, "轻微模糊"),
     ORIGINAL(2, "原图"),
     STRONG_BLUR(3, "强模糊");
+    val label: String
+        get() = when (this) {
+            OFF -> R.string.w15_off
+            SOFT_BLUR -> R.string.w17_blur_subtle
+            ORIGINAL -> R.string.appearance_wallpaper_effect_original
+            STRONG_BLUR -> R.string.appearance_wallpaper_effect_strong
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): HomeWallpaperEffectMode =
@@ -925,9 +1140,15 @@ enum class HomeWallpaperEffectMode(val value: Int, val label: String) {
     }
 }
 
-enum class HomeWallpaperEffectScope(val value: Int, val label: String) {
+enum class HomeWallpaperEffectScope(val value: Int, private val defaultLabel: String) {
     HOME_ONLY(0, "仅首页"),
     GLOBAL(1, "全局页面");
+    val label: String
+        get() = when (this) {
+            HOME_ONLY -> R.string.appearance_wallpaper_scope_home
+            GLOBAL -> R.string.appearance_wallpaper_scope_global
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         val DEFAULT = GLOBAL
@@ -937,9 +1158,15 @@ enum class HomeWallpaperEffectScope(val value: Int, val label: String) {
     }
 }
 
-enum class HomeTopRightAction(val value: Int, val label: String) {
+enum class HomeTopRightAction(val value: Int, private val defaultLabel: String) {
     SETTINGS(0, "设置"),
     INBOX(1, "消息");
+    val label: String
+        get() = when (this) {
+            SETTINGS -> R.string.settings_title
+            INBOX -> R.string.w14_msg_title
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): HomeTopRightAction =
@@ -947,9 +1174,15 @@ enum class HomeTopRightAction(val value: Int, val label: String) {
     }
 }
 
-enum class HomeTopLayoutOrder(val value: Int, val label: String) {
+enum class HomeTopLayoutOrder(val value: Int, private val defaultLabel: String) {
     SEARCH_THEN_TABS(0, "搜索在上"),
     TABS_THEN_SEARCH(1, "标签在上");
+    val label: String
+        get() = when (this) {
+            SEARCH_THEN_TABS -> R.string.w17_hdr_order_search_top
+            TABS_THEN_SEARCH -> R.string.w17_hdr_order_tabs_top
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): HomeTopLayoutOrder =
@@ -959,8 +1192,8 @@ enum class HomeTopLayoutOrder(val value: Int, val label: String) {
 
 enum class HomeHeaderCollapseMode(
     val value: Int,
-    val label: String,
-    val description: String,
+    private val defaultLabel: String,
+    private val defaultDescription: String,
     val collapseSearch: Boolean,
     val collapseTabs: Boolean
 ) {
@@ -969,6 +1202,24 @@ enum class HomeHeaderCollapseMode(
     BOTH(2, "都收起", "浏览下方内容时，搜索框和分类栏都收起", true, true),
     OFF(3, "始终显示", "搜索框和分类栏始终显示", false, false),
     SHOW_AT_TOP_ONLY(4, "仅回顶显示", "浏览下方内容时收起搜索框和分类栏，仅回到列表顶部时恢复", true, true);
+    val label: String
+        get() = when (this) {
+            SEARCH_ONLY -> R.string.w17_hdr_col_search
+            TABS_ONLY -> R.string.w17_hdr_col_tabs
+            BOTH -> R.string.w17_hdr_col_both
+            OFF -> R.string.pb_insight_always
+            SHOW_AT_TOP_ONLY -> R.string.appearance_header_top_only
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            SEARCH_ONLY -> R.string.w17_hdr_col_search_d
+            TABS_ONLY -> R.string.w17_hdr_col_tabs_d
+            BOTH -> R.string.w17_hdr_col_both_d
+            OFF -> R.string.w17_hdr_col_none_d
+            SHOW_AT_TOP_ONLY -> R.string.w17_hdr_col_both_top_d
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     val hasAnyCollapse: Boolean
         get() = collapseSearch || collapseTabs
@@ -987,11 +1238,23 @@ enum class HomeHeaderCollapseMode(
 
 enum class HomeBarHideType(
     val value: Int,
-    val label: String,
-    val description: String
+    private val defaultLabel: String,
+    private val defaultDescription: String
 ) {
     SYNC(0, "同步", "顶栏高度跟随手指滑动，向上滑动收起、反向下拉展开"),
     INSTANT(1, "即时", "识别滑动方向后，顶栏整段收起或展开");
+    val label: String
+        get() = when (this) {
+            SYNC -> R.string.w17_hdr_anim_sync
+            INSTANT -> R.string.w17_hdr_anim_snap
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            SYNC -> R.string.w17_hdr_anim_sync_d
+            INSTANT -> R.string.w17_hdr_anim_snap_d
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     companion object {
         fun fromValue(value: Int): HomeBarHideType =
@@ -1001,12 +1264,26 @@ enum class HomeBarHideType(
 
 enum class CommonListHeaderCollapseMode(
     val value: Int,
-    val label: String,
-    val description: String
+    private val defaultLabel: String,
+    private val defaultDescription: String
 ) {
     ALWAYS_VISIBLE(0, "始终显示", "历史记录和收藏夹等通用列表的顶部栏保持展开"),
     SHOW_ON_REVERSE_SCROLL(1, "上滑时显示", "向下浏览时折叠，反向上滑时恢复"),
     SHOW_AT_TOP_ONLY(2, "仅回顶显示", "向下浏览时折叠，仅回到列表顶部时恢复");
+    val label: String
+        get() = when (this) {
+            ALWAYS_VISIBLE -> R.string.pb_insight_always
+            SHOW_ON_REVERSE_SCROLL -> R.string.appearance_header_reverse_scroll
+            SHOW_AT_TOP_ONLY -> R.string.appearance_header_top_only
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            ALWAYS_VISIBLE -> R.string.w17_sm_common_hdr_exp
+            SHOW_ON_REVERSE_SCROLL -> R.string.w17_sm_hdr_scroll_up
+            SHOW_AT_TOP_ONLY -> R.string.w17_sm_hdr_scroll_top
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     companion object {
         fun fromValue(value: Int): CommonListHeaderCollapseMode =
@@ -1044,10 +1321,17 @@ internal fun resolveAndroidNativeVariantPreferenceValue(rawValue: Int?): Android
     return AndroidNativeVariant.fromValue(rawValue ?: AndroidNativeVariant.MATERIAL3.value)
 }
 
-enum class DanmakuPanelWidthMode(val value: Int, val label: String, val widthFraction: Float) {
+enum class DanmakuPanelWidthMode(val value: Int, private val defaultLabel: String, val widthFraction: Float) {
     FULL(0, "全宽", 1f),
     HALF(1, "半屏", 0.5f),
     THIRD(2, "1/3 屏", 1f / 3f);
+    val label: String
+        get() = when (this) {
+            FULL -> R.string.w17_sm_full_width
+            HALF -> R.string.vp_dm_area_half
+            THIRD -> R.string.w17_sm_one_third
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): DanmakuPanelWidthMode =
@@ -1057,12 +1341,26 @@ enum class DanmakuPanelWidthMode(val value: Int, val label: String, val widthFra
 
 enum class PortraitDanmakuDisplayAreaMode(
     val value: Int,
-    val label: String,
-    val description: String,
+    private val defaultLabel: String,
+    private val defaultDescription: String,
 ) {
     VIDEO_VIEWPORT(0, "视频画面", "仅在视频画面内显示，按显示区域比例排布"),
     SCREEN_TOP(1, "视频上方", "横屏视频优先铺满上方留白区，不受显示区域比例压缩"),
     FULL_SCREEN(2, "全屏", "覆盖整个竖屏区域，按显示区域比例排布");
+    val label: String
+        get() = when (this) {
+            VIDEO_VIEWPORT -> R.string.w17_sm_dm_area_vid
+            SCREEN_TOP -> R.string.w17_sm_dm_area_top
+            FULL_SCREEN -> R.string.w9v_fs_enter
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            VIDEO_VIEWPORT -> R.string.w17_sm_dm_area_vid_d
+            SCREEN_TOP -> R.string.w17_sm_dm_area_top_d
+            FULL_SCREEN -> R.string.w17_sm_dm_area_full_d
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     companion object {
         fun fromValue(value: Int): PortraitDanmakuDisplayAreaMode =
@@ -1072,12 +1370,20 @@ enum class PortraitDanmakuDisplayAreaMode(
 
 enum class TabletCommentPanelWidthPreset(
     val value: Int,
-    val label: String
+    private val defaultLabel: String
 ) {
     COMPACT(0, "窄"),
     STANDARD(1, "标准"),
     WIDE(2, "宽"),
     ULTRA_WIDE(3, "超宽");
+    val label: String
+        get() = when (this) {
+            COMPACT -> R.string.pb_opt_width_compact
+            STANDARD -> R.string.w15_tw_curve_std
+            WIDE -> R.string.pb_opt_width_wide
+            ULTRA_WIDE -> R.string.pb_opt_width_ultra_wide
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): TabletCommentPanelWidthPreset =
@@ -1085,9 +1391,15 @@ enum class TabletCommentPanelWidthPreset(
     }
 }
 
-enum class TabletSecondaryDefaultTab(val value: Int, val label: String) {
+enum class TabletSecondaryDefaultTab(val value: Int, private val defaultLabel: String) {
     COMMENTS(0, "评论"),
     RELATED(1, "推荐");
+    val label: String
+        get() = when (this) {
+            COMMENTS -> R.string.w9v_comment
+            RELATED -> R.string.bottom_nav_home
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): TabletSecondaryDefaultTab =
@@ -1102,18 +1414,24 @@ internal fun normalizeDanmakuFullscreenPanelWidthMode(
 enum class DanmakuSettingsScope(
     val keyPrefix: String,
     val badgeLabel: String,
-    val subtitle: String
+    private val defaultSubtitle: String
 ) {
     PORTRAIT(
         keyPrefix = "portrait",
         badgeLabel = "非全屏专用",
-        subtitle = "弹幕开关、智能遮罩、行距和区域与全屏同步，字号及其余样式独立"
+        defaultSubtitle = "弹幕开关、智能遮罩、行距和区域与全屏同步，字号及其余样式独立"
     ),
     LANDSCAPE(
         keyPrefix = "landscape",
         badgeLabel = "全屏专用",
-        subtitle = "弹幕开关、智能遮罩、行距和区域与非全屏同步，字号及其余样式独立"
-    )
+        defaultSubtitle = "弹幕开关、智能遮罩、行距和区域与非全屏同步，字号及其余样式独立"
+    );
+    val subtitle: String
+        get() = when (this) {
+            PORTRAIT -> R.string.w17_sm_dm_scope_nonfs_d
+            LANDSCAPE -> R.string.w17_sm_dm_scope_fs_d
+            else -> null
+        }?.let { localizedString(it, defaultSubtitle) } ?: defaultSubtitle
 }
 
 internal fun resolveDanmakuSettingsScope(isLandscape: Boolean): DanmakuSettingsScope {
@@ -1223,10 +1541,24 @@ data class HomeTopTabSettings(
  * - [CURRENT_PART]：当前分P/单视频结束就退（旧「开」语义中的激进行为）
  * - [ALL_PARTS]：还有下一段可连播时保持全屏，全部播完再退（默认）
  */
-enum class AutoExitFullscreenMode(val value: Int, val label: String, val subtitle: String) {
+enum class AutoExitFullscreenMode(val value: Int, private val defaultLabel: String, private val defaultSubtitle: String) {
     OFF(0, "关闭", "播放结束不自动退出全屏"),
     CURRENT_PART(1, "当前分P结束", "每个分P/视频播完就退出全屏"),
     ALL_PARTS(2, "全部连播结束", "合集/分P/列表全部播完再退出全屏");
+    val label: String
+        get() = when (this) {
+            OFF -> R.string.w15_off
+            CURRENT_PART -> R.string.pb_enum_auto_exit_cur_label
+            ALL_PARTS -> R.string.pb_enum_auto_exit_all_label
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val subtitle: String
+        get() = when (this) {
+            OFF -> R.string.pb_enum_auto_exit_off_sub
+            CURRENT_PART -> R.string.pb_enum_auto_exit_cur_sub
+            ALL_PARTS -> R.string.pb_enum_auto_exit_all_sub
+            else -> null
+        }?.let { localizedString(it, defaultSubtitle) } ?: defaultSubtitle
 
     companion object {
         fun fromValue(value: Int): AutoExitFullscreenMode =
@@ -1248,11 +1580,18 @@ internal fun resolveAutoExitFullscreenMode(
 
 enum class LongPressSpeedSlideMode(
     val storageValue: String,
-    val label: String,
+    private val defaultLabel: String,
 ) {
     OFF("off", "关闭"),
     PRESETS("presets", "档位换挡"),
     CONTINUOUS("continuous", "无极调速");
+    val label: String
+        get() = when (this) {
+            OFF -> R.string.w15_off
+            PRESETS -> R.string.w10v_slide_stepped
+            CONTINUOUS -> R.string.pb_enum_slide_mode_continuous
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromStorageValue(
@@ -1580,11 +1919,18 @@ internal fun encodeCollectionSortPreferences(
 
 object SettingsManager {
     const val DEFAULT_AUTO_CACHE_CLEAR_THRESHOLD_GB = 5
-    enum class AutoCacheClearInterval(val days: Int, val label: String) {
+    enum class AutoCacheClearInterval(val days: Int, private val defaultLabel: String) {
         NEVER(0, "从不"),
         WEEKLY(7, "每周"),
-        MONTHLY(30, "每月")
-    }
+        MONTHLY(30, "每月");
+    val label: String
+        get() = when (this) {
+            NEVER -> R.string.w17_never
+            WEEKLY -> R.string.w17_weekly
+            MONTHLY -> R.string.w17_monthly
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+}
     // 键定义
     private val KEY_SHOW_DETAIL_RELATED_VIDEOS = booleanPreferencesKey("show_detail_related_videos")
     private val KEY_NEXT_WATCH_HINT_ENABLED = booleanPreferencesKey("next_watch_hint_enabled")
@@ -5210,11 +5556,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - 0: 展开大图（默认，按正文段落整宽展开）
      * - 1: 缩略图（九宫格，便于更快看到评论）
      */
-    enum class DynamicDetailImageLayout(val value: Int, val label: String) {
+    enum class DynamicDetailImageLayout(val value: Int, private val defaultLabel: String) {
         EXPANDED(0, "展开大图"),
         THUMBNAIL(1, "缩略图");
+    val label: String
+        get() = when (this) {
+            EXPANDED -> R.string.w17_dyn_img_full
+            THUMBNAIL -> R.string.w17_dyn_img_thumb
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
-        companion object {
+    companion object {
             fun fromValue(value: Int): DynamicDetailImageLayout =
                 entries.find { it.value == value } ?: EXPANDED
         }
@@ -7131,12 +7483,26 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     /**
      *  推荐流 API 类型（旧版三选一兼容层）
      */
-    enum class FeedApiType(val value: Int, val label: String, val description: String) {
+    enum class FeedApiType(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
         WEB(0, "网页端", "使用 B 站网页端的推荐内容"),
         MOBILE(1, "手机端", "使用手机端推荐，缺少移动端凭证时请求匿名推荐，不可用时提示并使用网页端"),
         MERGED(2, "合并推荐", "合并网页端与当前登录授权支持的移动端推荐；缺少移动端凭证时仅使用网页端");
-        
-        companion object {
+    val label: String
+        get() = when (this) {
+            WEB -> R.string.settings_feed_api_web
+            MOBILE -> R.string.w14_phone_short
+            MERGED -> R.string.settings_feed_api_merged
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            WEB -> R.string.w17_feed_web_d
+            MOBILE -> R.string.w17_feed_mob_d
+            MERGED -> R.string.w17_feed_mix_d
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
+
+    companion object {
             fun fromValue(value: Int): FeedApiType = entries.find { it.value == value } ?: WEB
         }
     }
@@ -7146,14 +7512,28 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      */
     enum class FeedSource(
         val storageKey: String,
-        val label: String,
-        val description: String,
+        private val defaultLabel: String,
+        private val defaultDescription: String,
     ) {
         WEB("web", "网页端", "使用网页端首页推荐接口"),
         MOBILE("mobile", "手机端", "使用手机端推荐接口，缺少移动端登录凭证时允许匿名推荐"),
         DESKTOP("desktop", "PC 端", "使用官方 Windows 客户端推荐参数，每次请求约 30 条");
+    val label: String
+        get() = when (this) {
+            WEB -> R.string.settings_feed_api_web
+            MOBILE -> R.string.w14_phone_short
+            DESKTOP -> R.string.settings_feed_api_desktop
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            WEB -> R.string.w17_feed_src_web_d
+            MOBILE -> R.string.w17_feed_src_mob_d
+            DESKTOP -> R.string.w17_feed_src_pc_d
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
-        companion object {
+    companion object {
             fun fromStorageKey(value: String?): FeedSource? =
                 entries.firstOrNull { it.storageKey.equals(value?.trim(), ignoreCase = true) }
         }
@@ -8265,11 +8645,23 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - STABLE: 正式版渠道，仅检测稳定版本
      * - BETA: 测试版渠道，同时检测预发布（Beta / RC）版本
      */
-    enum class AppUpdateChannel(val value: Int, val label: String, val description: String) {
+    enum class AppUpdateChannel(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
         STABLE(0, "正式版", "仅检测稳定版本"),
         BETA(1, "测试版", "同时检测测试版与预发布版本");
+    val label: String
+        get() = when (this) {
+            STABLE -> R.string.w16a_rel_stable
+            BETA -> R.string.w16a_rel_beta
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            STABLE -> R.string.w17_upd_stable_d
+            BETA -> R.string.w17_upd_beta_d
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
-        companion object {
+    companion object {
             fun fromValue(value: Int): AppUpdateChannel = entries.find { it.value == value } ?: STABLE
         }
     }
@@ -8397,13 +8789,29 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - SYSTEM_PIP: 系统画中画（切到桌面时自动进入画中画模式）
      * - IN_APP_AND_SYSTEM_PIP: 应用内小窗 + 系统画中画
      */
-    enum class MiniPlayerMode(val value: Int, val label: String, val description: String) {
+    enum class MiniPlayerMode(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
         OFF(0, "默认", "切到桌面后台播放，返回主页停止"),
         IN_APP_ONLY(1, "应用内小窗", "返回应用内其他页面时显示小窗"),
         SYSTEM_PIP(2, "桌面画中画", "播放时回到桌面会显示画中画"),
         IN_APP_AND_SYSTEM_PIP(3, "小窗和画中画", "返回应用内其他页面时显示小窗，回到桌面时显示画中画");
+    val label: String
+        get() = when (this) {
+            OFF -> R.string.w12_default
+            IN_APP_ONLY -> R.string.pb_enum_mini_in_app_label
+            SYSTEM_PIP -> R.string.pb_enum_mini_pip_label
+            IN_APP_AND_SYSTEM_PIP -> R.string.pb_enum_mini_both_label
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            OFF -> R.string.pb_enum_mini_off_desc
+            IN_APP_ONLY -> R.string.pb_enum_mini_in_app_desc
+            SYSTEM_PIP -> R.string.pb_enum_mini_pip_desc
+            IN_APP_AND_SYSTEM_PIP -> R.string.pb_enum_mini_both_desc
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
-        val supportsInAppMiniPlayer: Boolean
+    val supportsInAppMiniPlayer: Boolean
             get() = this == IN_APP_ONLY || this == IN_APP_AND_SYSTEM_PIP
 
         val supportsSystemPip: Boolean
@@ -8751,11 +9159,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - ALBUM: 专辑封面沉浸界面（封面/唱片 + 歌词双页）
      * - PODCAST: 播客随听界面（封面卡片 + 作者关注 + 互动统计 + 15秒快进退）
      */
-    enum class MusicPlayerUiStyle(val value: Int, val label: String) {
+    enum class MusicPlayerUiStyle(val value: Int, private val defaultLabel: String) {
         ALBUM(0, "专辑封面"),
         PODCAST(1, "播客随听");
+    val label: String
+        get() = when (this) {
+            ALBUM -> R.string.pm_aud_album_art
+            PODCAST -> R.string.pb_enum_music_ui_podcast
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
-        fun next(): MusicPlayerUiStyle = when (this) {
+    fun next(): MusicPlayerUiStyle = when (this) {
             ALBUM -> PODCAST
             PODCAST -> ALBUM
         }
@@ -8787,12 +9201,19 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - IMMERSIVE: 沉浸式大字歌词
      * - ARC: 3D 弧面旋转歌词
      */
-    enum class MusicLyricsUiStyle(val value: Int, val label: String) {
+    enum class MusicLyricsUiStyle(val value: Int, private val defaultLabel: String) {
         CLASSIC(0, "经典"),
         IMMERSIVE(1, "沉浸"),
         ARC(2, "弧面");
+    val label: String
+        get() = when (this) {
+            CLASSIC -> R.string.pb_enum_lyrics_classic
+            IMMERSIVE -> R.string.pb_enum_lyrics_immersive
+            ARC -> R.string.pb_enum_lyrics_arc
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
-        fun next(): MusicLyricsUiStyle = when (this) {
+    fun next(): MusicLyricsUiStyle = when (this) {
             CLASSIC -> IMMERSIVE
             IMMERSIVE -> ARC
             ARC -> CLASSIC
@@ -8929,12 +9350,26 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - ALWAYS_VISIBLE: 始终显示（默认）
      * - ALWAYS_HIDDEN: 永久隐藏
      */
-    enum class BottomBarVisibilityMode(val value: Int, val label: String, val description: String) {
+    enum class BottomBarVisibilityMode(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
         SCROLL_HIDE(0, "向下浏览时隐藏", "浏览更下方内容时隐藏，向上返回时显示"),
         ALWAYS_VISIBLE(1, "始终显示", "底栏始终可见"),
         ALWAYS_HIDDEN(2, "永久隐藏", "完全隐藏底栏");
-        
-        companion object {
+    val label: String
+        get() = when (this) {
+            SCROLL_HIDE -> R.string.w17_bar_hide_scroll
+            ALWAYS_VISIBLE -> R.string.pb_insight_always
+            ALWAYS_HIDDEN -> R.string.w17_bar_always_hide
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            SCROLL_HIDE -> R.string.w17_bar_hide_scroll_d
+            ALWAYS_VISIBLE -> R.string.w17_bar_always_show_d
+            ALWAYS_HIDDEN -> R.string.w17_bar_always_hide_d
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
+
+    companion object {
             fun fromValue(value: Int): BottomBarVisibilityMode = entries.find { it.value == value } ?: ALWAYS_VISIBLE
         }
     }
@@ -9152,12 +9587,26 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - MOBILE_ONLY: 仅移动数据时启用（默认）
      * - ALWAYS: 始终启用
      */
-    enum class DataSaverMode(val value: Int, val label: String, val description: String) {
+    enum class DataSaverMode(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
         OFF(0, "关闭", "不限制流量使用"),
         MOBILE_ONLY(1, "仅移动数据", "使用移动数据时自动省流量"),
         ALWAYS(2, "始终开启", "始终使用省流量模式");
-        
-        companion object {
+    val label: String
+        get() = when (this) {
+            OFF -> R.string.w15_off
+            MOBILE_ONLY -> R.string.pb_data_saver_mobile_only
+            ALWAYS -> R.string.pb_data_saver_always
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            OFF -> R.string.pb_enum_data_saver_off_desc
+            MOBILE_ONLY -> R.string.pb_enum_data_saver_mobile_desc
+            ALWAYS -> R.string.pb_enum_data_saver_always_desc
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
+
+    companion object {
             fun fromValue(value: Int): DataSaverMode = entries.find { it.value == value } ?: MOBILE_ONLY
         }
     }
@@ -10376,11 +10825,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - 0: 左侧（默认，适合左撇子）
      * - 1: 右侧（适合右撇子）
      */
-    enum class DynamicLayoutDirection(val value: Int, val label: String) {
+    enum class DynamicLayoutDirection(val value: Int, private val defaultLabel: String) {
         LEFT(0, "左侧"),
         RIGHT(1, "右侧");
-        
-        companion object {
+    val label: String
+        get() = when (this) {
+            LEFT -> R.string.common_left
+            RIGHT -> R.string.common_right
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+
+    companion object {
             fun fromValue(value: Int): DynamicLayoutDirection = entries.find { it.value == value } ?: LEFT
         }
     }
@@ -10405,11 +10860,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - 0: 瀑布流（默认，多列自适应）
      * - 1: 列表（单列居中）
      */
-    enum class DynamicFeedLayoutMode(val value: Int, val label: String) {
+    enum class DynamicFeedLayoutMode(val value: Int, private val defaultLabel: String) {
         WATERFALL(0, "瀑布流"),
         LIST(1, "列表");
+    val label: String
+        get() = when (this) {
+            WATERFALL -> R.string.w17_sm_waterfall
+            LIST -> R.string.pm_aud_list_label
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
-        companion object {
+    companion object {
             fun fromValue(value: Int): DynamicFeedLayoutMode = entries.find { it.value == value } ?: WATERFALL
         }
     }

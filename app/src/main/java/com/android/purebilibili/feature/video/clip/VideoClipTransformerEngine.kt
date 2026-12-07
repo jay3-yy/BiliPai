@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import com.android.purebilibili.R
 
 /**
  * 基于 AndroidX Media3 Transformer 1.11.1 的硬件切片与纯音频提取引擎：
@@ -85,7 +86,7 @@ internal object VideoClipTransformerEngine {
             val notification = LiveUpdateNotificationFactory.buildDownloadNotification(
                 context = appContext,
                 state = LiveUpdateDownloadState(
-                    title = "正在导出：${videoTitle.ifBlank { displayName }}",
+                    title = appContext.getString(R.string.w10b_clip_exporting_notif_fmt, videoTitle.ifBlank { displayName }),
                     progressPercent = percent,
                     remainingCount = 1,
                     paused = false,
@@ -225,7 +226,7 @@ internal object VideoClipTransformerEngine {
         val sequences = mutableListOf<EditedMediaItemSequence>()
         when (mode) {
             VideoClipExportMode.MP4_VIDEO -> {
-                require(videoUrl.isNotBlank()) { "当前视频流地址不可用" }
+                require(videoUrl.isNotBlank()) { com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10b_clip_video_url_missing) ?: "当前视频流地址不可用" }
                 val hasSeparateAudio = audioUrl.isNotBlank() && audioUrl != videoUrl
                 val videoItem = MediaItem.Builder()
                     .setUri(videoUrl)
@@ -249,7 +250,7 @@ internal object VideoClipTransformerEngine {
             }
             VideoClipExportMode.M4A_AUDIO -> {
                 val targetUrl = audioUrl.ifBlank { videoUrl }
-                require(targetUrl.isNotBlank()) { "当前音频流地址不可用" }
+                require(targetUrl.isNotBlank()) { com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10b_clip_audio_url_missing) ?: "当前音频流地址不可用" }
                 val audioItem = MediaItem.Builder()
                     .setUri(targetUrl)
                     .setClippingConfiguration(clipping)
@@ -284,13 +285,13 @@ internal object VideoClipTransformerEngine {
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val insertedUri = resolver.insert(collectionUri, values)
-                ?: error("无法创建系统媒体库记录")
+                ?: error(context.getString(R.string.w10b_media_store_create_err))
             try {
                 resolver.openOutputStream(insertedUri)?.use { output ->
                     sourceFile.inputStream().use { input ->
                         input.copyTo(output)
                     }
-                } ?: error("无法写入系统媒体库")
+                } ?: error(context.getString(R.string.w10b_media_store_write_err))
                 val doneValues = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }

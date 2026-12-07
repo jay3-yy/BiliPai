@@ -134,7 +134,7 @@ internal object DynamicEmoteCatalog {
     private suspend fun fetchPackages(business: String): List<EmotePackage> {
         val response = NetworkModule.api.getEmotes(mapOf("business" to business))
         if (response.code != 0) {
-            error(response.message?.takeIf(String::isNotBlank) ?: "表情目录加载失败")
+            error(response.message?.takeIf(String::isNotBlank) ?: com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_emote_catalog_failed, "表情目录加载失败"))
         }
         return response.data?.packages ?: response.data?.all_packages.orEmpty()
     }

@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal sealed interface QrAuthorizationState {
     data object Idle : QrAuthorizationState
@@ -39,7 +41,7 @@ internal class OfficialQrAuthorizationViewModel : ViewModel() {
         if (_state.value != QrAuthorizationState.Idle) return
         val qr = parseBilibiliLoginQr(raw)
         if (qr == null) {
-            _state.value = QrAuthorizationState.Failed("请扫描 B 站网页或 TV 登录二维码")
+            _state.value = QrAuthorizationState.Failed(localizedString(R.string.w14_qr_auth_scan_web_tv, "请扫描 B 站网页或 TV 登录二维码"))
             return
         }
         // Change state before launching, so repeated camera frames cannot enqueue requests.
@@ -54,13 +56,13 @@ internal class OfficialQrAuthorizationViewModel : ViewModel() {
                 throw cancelled
             } catch (error: IllegalArgumentException) {
                 ensureActive()
-                _state.value = QrAuthorizationState.Failed(error.message ?: "请先登录本应用")
+                _state.value = QrAuthorizationState.Failed(error.message ?: localizedString(R.string.w14_qr_auth_login_first, "请先登录本应用"))
             } catch (error: QrAuthorizationException) {
                 ensureActive()
                 _state.value = QrAuthorizationState.Failed(error.message.orEmpty())
             } catch (_: Exception) {
                 ensureActive()
-                _state.value = QrAuthorizationState.Failed("登录请求校验失败，请检查网络后重新扫描")
+                _state.value = QrAuthorizationState.Failed(localizedString(R.string.w14_qr_auth_check_net, "登录请求校验失败，请检查网络后重新扫描"))
             }
         }
     }
@@ -84,7 +86,7 @@ internal class OfficialQrAuthorizationViewModel : ViewModel() {
             } catch (_: Exception) {
                 ensureActive()
                 _state.value = QrAuthorizationState.Failed(
-                    "未能确认授权结果，请先查看对方设备是否已登录；未登录时刷新二维码后重新扫描"
+                    localizedString(R.string.w14_qr_auth_unconfirmed, "未能确认授权结果，请先查看对方设备是否已登录；未登录时刷新二维码后重新扫描")
                 )
             }
         }

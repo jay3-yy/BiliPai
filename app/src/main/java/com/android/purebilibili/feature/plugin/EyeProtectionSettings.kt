@@ -58,6 +58,8 @@ import com.android.purebilibili.core.ui.components.AppSlider
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -130,8 +132,8 @@ internal fun EyeProtectionSettings(
         Spacer(modifier = Modifier.height(8.dp))
         AppSwitchPreference(
             icon = Icons.Outlined.Lightbulb,
-            title = "立即开启护眼",
-            subtitle = "手动开启，不受时间段限制",
+            title = stringResource(R.string.w15_eye_enable_now),
+            subtitle = stringResource(R.string.w15_eye_enable_now_sub),
             checked = uiConfig.forceEnabled,
             onCheckedChange = { enabled ->
                 updateConfig(uiConfig.copy(forceEnabled = enabled))
@@ -144,8 +146,8 @@ internal fun EyeProtectionSettings(
         )
         AppSwitchPreference(
             icon = Icons.Outlined.DarkMode,
-            title = "定时护眼",
-            subtitle = "${formatClockHour(uiConfig.nightModeStartHour)} - ${formatClockHour(uiConfig.nightModeEndHour)} 自动开启",
+            title = stringResource(R.string.w15_eye_sched_title),
+            subtitle = stringResource(R.string.w15_eye_sched_sub_fmt, formatClockHour(uiConfig.nightModeStartHour), formatClockHour(uiConfig.nightModeEndHour)),
             checked = uiConfig.nightModeEnabled,
             onCheckedChange = { enabled ->
                 updateConfig(uiConfig.copy(nightModeEnabled = enabled))
@@ -166,7 +168,7 @@ internal fun EyeProtectionSettings(
                     onHourSelected = { hour ->
                         updateConfig(uiConfig.copy(nightModeStartHour = hour))
                     },
-                    label = "开始"
+                    label = stringResource(R.string.w15_eye_start)
                 )
                 TimePickerDropdown(
                     modifier = Modifier.weight(1f),
@@ -174,17 +176,17 @@ internal fun EyeProtectionSettings(
                     onHourSelected = { hour ->
                         updateConfig(uiConfig.copy(nightModeEndHour = hour))
                     },
-                    label = "结束"
+                    label = stringResource(R.string.w15_eye_end)
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
             AppText(
-                text = "进入时段渐变",
+                text = stringResource(R.string.w15_eye_fade_title),
                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 modifier = Modifier.padding(start = 56.dp)
             )
             AppText(
-                text = "到点后慢慢变暖，结束前再慢慢退出，避免突然变色",
+                text = stringResource(R.string.w15_eye_fade_sub),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppSurfaceTokens.onSurfaceVariantSummary(),
                 modifier = Modifier.padding(start = 56.dp, top = 4.dp, bottom = 8.dp)
@@ -196,7 +198,7 @@ internal fun EyeProtectionSettings(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf(0 to "关闭", 15 to "15 分钟", 20 to "20 分钟", 30 to "30 分钟").forEach { (minutes, label) ->
+                listOf(0 to stringResource(R.string.w15_off), 15 to stringResource(R.string.w15_min_15), 20 to stringResource(R.string.w15_min_20), 30 to stringResource(R.string.w15_min_30)).forEach { (minutes, label) ->
                     AppFilterChip(
                         selected = uiConfig.scheduleRampMinutes == minutes,
                         onClick = { updateConfig(uiConfig.copy(scheduleRampMinutes = minutes)) },
@@ -219,8 +221,8 @@ internal fun EyeProtectionSettings(
         )
         AppSwitchPreference(
             icon = Icons.Outlined.Movie,
-            title = "播放时减弱滤镜",
-            subtitle = "看视频时降低暖色和降亮，减少画面偏色",
+            title = stringResource(R.string.w15_eye_weaken_player),
+            subtitle = stringResource(R.string.w15_eye_weaken_player_sub),
             checked = uiConfig.weakenDuringPlayback,
             onCheckedChange = { enabled ->
                 updateConfig(uiConfig.copy(weakenDuringPlayback = enabled))
@@ -228,8 +230,8 @@ internal fun EyeProtectionSettings(
         )
         AppSwitchPreference(
             icon = Icons.Outlined.Visibility,
-            title = "生效时轻提示",
-            subtitle = "滤镜真正开始工作时，顶部短暂提示一次",
+            title = stringResource(R.string.w15_eye_toast_toggle),
+            subtitle = stringResource(R.string.w15_eye_toast_toggle_sub),
             checked = uiConfig.showEffectHint,
             onCheckedChange = { enabled ->
                 updateConfig(uiConfig.copy(showEffectHint = enabled), refreshVisual = false)
@@ -242,8 +244,8 @@ internal fun EyeProtectionSettings(
         )
         AppSwitchPreference(
             icon = Icons.Outlined.Schedule,
-            title = "关怀提醒",
-            subtitle = "按应用前台使用时长提醒休息；离开应用时暂停计时",
+            title = stringResource(R.string.w15_eye_care_reminders),
+            subtitle = stringResource(R.string.w15_eye_care_reminders_sub),
             checked = uiConfig.usageReminderEnabled,
             onCheckedChange = { enabled ->
                 updateConfig(uiConfig.copy(usageReminderEnabled = enabled), refreshVisual = false)
@@ -253,8 +255,8 @@ internal fun EyeProtectionSettings(
         if (uiConfig.usageReminderEnabled) {
             AppSwitchPreference(
                 icon = Icons.Outlined.NotificationsNone,
-                title = "仅夜间提醒",
-                subtitle = "白天减少打扰，护眼开启时再提醒",
+                title = stringResource(R.string.w15_eye_night_only),
+                subtitle = stringResource(R.string.w15_eye_night_only_sub),
                 checked = uiConfig.remindOnlyDuringNight,
                 onCheckedChange = { enabled ->
                     updateConfig(uiConfig.copy(remindOnlyDuringNight = enabled), refreshVisual = false)
@@ -262,7 +264,7 @@ internal fun EyeProtectionSettings(
             )
             Spacer(modifier = Modifier.height(8.dp))
             ChipChoiceRow(
-                title = "提醒频率",
+                title = stringResource(R.string.w15_eye_rem_freq),
                 options = listOf(20, 30, 45, 60),
                 selected = uiConfig.usageDurationMinutes,
                 onSelect = { minutes ->
@@ -274,7 +276,7 @@ internal fun EyeProtectionSettings(
             )
             Spacer(modifier = Modifier.height(8.dp))
             ChipChoiceRow(
-                title = "稍后提醒",
+                title = stringResource(R.string.w15_eye_snooze_title),
                 options = listOf(5, 10, 15, 20),
                 selected = uiConfig.reminderSnoozeMinutes,
                 onSelect = { minutes ->
@@ -288,7 +290,7 @@ internal fun EyeProtectionSettings(
 
         Spacer(modifier = Modifier.height(16.dp))
         AppText(
-            text = "关怀强度",
+            text = stringResource(R.string.w15_eye_care_intensity),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = AppContentColors.accent()
@@ -300,7 +302,7 @@ internal fun EyeProtectionSettings(
             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
         )
         AppText(
-            text = "切换预设会同时调整亮度、暖色、提醒频率和稍后提醒时间。",
+            text = stringResource(R.string.w15_eye_preset_note),
             style = MaterialTheme.typography.bodySmall,
             color = AppSurfaceTokens.onSurfaceVariantSummary(),
             modifier = Modifier.padding(bottom = 8.dp)
@@ -311,9 +313,9 @@ internal fun EyeProtectionSettings(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf(
-                EyeCarePreset.GENTLE to "轻柔",
-                EyeCarePreset.BALANCED to "平衡",
-                EyeCarePreset.FOCUS to "专注"
+                EyeCarePreset.GENTLE to stringResource(R.string.w15_eye_preset_gentle),
+                EyeCarePreset.BALANCED to stringResource(R.string.w15_eye_preset_balanced),
+                EyeCarePreset.FOCUS to stringResource(R.string.w15_eye_preset_focus)
             ).forEach { (preset, label) ->
                 AppFilterChip(
                     selected = uiConfig.carePreset == preset,
@@ -327,14 +329,14 @@ internal fun EyeProtectionSettings(
 
         Spacer(modifier = Modifier.height(16.dp))
         AppText(
-            text = "显示调节",
+            text = stringResource(R.string.w15_eye_display_adj),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = AppContentColors.accent(),
             modifier = Modifier.padding(bottom = 4.dp)
         )
         AppText(
-            text = "当前页是实时预览。离开后按立即开启或定时规则生效。",
+            text = stringResource(R.string.w15_eye_preview_note),
             style = MaterialTheme.typography.bodySmall,
             color = AppSurfaceTokens.onSurfaceVariantSummary(),
             modifier = Modifier.padding(bottom = 12.dp)
@@ -342,7 +344,7 @@ internal fun EyeProtectionSettings(
 
         SliderRow(
             icon = Icons.Filled.LightMode,
-            title = "亮度",
+            title = stringResource(R.string.w15_eye_brightness),
             valueLabel = "${(uiConfig.brightnessLevel * 100).toInt()}%",
             value = uiConfig.brightnessLevel,
             valueRange = 0.3f..1.0f,
@@ -356,7 +358,7 @@ internal fun EyeProtectionSettings(
         )
         SliderRow(
             icon = Icons.Outlined.LightMode,
-            title = "暖色",
+            title = stringResource(R.string.w15_eye_warmth),
             valueLabel = "${(uiConfig.warmFilterStrength * 100).toInt()}%",
             value = uiConfig.warmFilterStrength,
             valueRange = 0f..0.5f,
@@ -370,7 +372,7 @@ internal fun EyeProtectionSettings(
         )
 
         AppText(
-            text = "滤镜通过画面叠层调暗并增加暖色，不影响触摸；可搭配系统深色模式使用。",
+            text = stringResource(R.string.w15_eye_overlay_note),
             style = MaterialTheme.typography.bodySmall,
             color = AppSurfaceTokens.onSurfaceVariantSummary(),
             modifier = Modifier.padding(top = 8.dp)
@@ -387,7 +389,7 @@ internal fun EyeProtectionSettings(
                 modifier = Modifier.size(16.dp)
             )
             AppText(
-                text = "照顾好自己，视频永远看得完。",
+                text = stringResource(R.string.w15_eye_motto),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppSurfaceTokens.onSurfaceVariantSummary()
             )
@@ -463,7 +465,7 @@ private fun ChipChoiceRow(
                 modifier = Modifier.defaultMinSize(minWidth = 84.dp),
                 label = {
                     AppText(
-                        text = "${minutes}分钟",
+                        text = stringResource(R.string.w15_minutes_compact_fmt, minutes),
                         softWrap = false,
                         maxLines = 1,
                         overflow = TextOverflow.Clip
@@ -538,17 +540,17 @@ private fun TimePickerDropdown(
                 text = {
                     Column {
                         androidx.compose.material3.TimeInput(state = timeState)
-                        AppText("当前定时按整点保存，分钟请保持 00。")
+                        AppText(stringResource(R.string.w15_eye_hourly_note))
                     }
                 },
                 confirmButton = {
                     com.android.purebilibili.core.ui.components.AppTextButton(
                         enabled = timeState.minute == 0,
                         onClick = { onHourSelected(timeState.hour); expanded = false },
-                    ) { AppText("确定") }
+                    ) { AppText(stringResource(R.string.w15_confirm)) }
                 },
                 dismissButton = {
-                    com.android.purebilibili.core.ui.components.AppTextButton(onClick = { expanded = false }) { AppText("取消") }
+                    com.android.purebilibili.core.ui.components.AppTextButton(onClick = { expanded = false }) { AppText(stringResource(R.string.w15_cancel)) }
                 },
             )
         }
@@ -596,7 +598,7 @@ private fun TimePickerDropdown(
                     trailingIcon = {
                         if (hour == selectedHour) {
                             AppText(
-                                text = "当前",
+                                text = stringResource(R.string.w15_current),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AppContentColors.accent()
                             )

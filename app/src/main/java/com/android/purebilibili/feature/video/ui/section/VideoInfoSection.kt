@@ -1,6 +1,8 @@
 // File: feature/video/ui/section/VideoInfoSection.kt
 package com.android.purebilibili.feature.video.ui.section
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.components.rememberFollowActionWithConfirmation
 import com.android.purebilibili.core.ui.AppContentColors
@@ -312,13 +314,16 @@ fun VideoTitleSection(
     animateLayout: Boolean = true,
     onUpClick: (Long) -> Unit = {}
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     var expanded by remember { mutableStateOf(false) }
-    val publishTimeRowText = remember(info.pubdate, info.tname, info.title) {
+    val lfmtSecCtx1 = androidx.compose.ui.platform.LocalContext.current
+    val publishTimeRowText = remember(lfmtSecCtx1, info.pubdate, info.tname, info.title) {
         resolvePublishTimeRowText(
             pubdate = info.pubdate,
             partitionName = info.tname,
-            title = info.title
-        )
+            title = info.title,
+            context = lfmtSecCtx1,
+        ) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtSecCtx1, ts, now) }
     }
     val emphasizePublishTime = remember(info.tname, info.title) {
         shouldEmphasizePrecisePublishTime(
@@ -361,7 +366,7 @@ fun VideoTitleSection(
             ) {
                 AppIcon(
                     imageVector = if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                    contentDescription = if (expanded) "收起标题" else "展开标题",
+                    contentDescription = stringResource(if (expanded) R.string.vp_info_collapse_title else R.string.vp_info_expand_title),
                     tint = AppContentColors.secondaryText(),
                     modifier = Modifier.size(18.dp),
                 )
@@ -372,7 +377,7 @@ fun VideoTitleSection(
 
         // Stats row (views, danmaku)
         AppText(
-            text = "${FormatUtils.formatStat(info.stat.view.toLong())}  \u2022  ${FormatUtils.formatStat(info.stat.danmaku.toLong())}\u5f39\u5e55",
+            text = "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.view.toLong())}  \u2022  ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.danmaku.toLong())}\u5f39\u5e55",
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
             maxLines = 1
@@ -533,6 +538,7 @@ fun VideoTitleWithDesc(
     // 信息行末尾的紧凑入口插槽（AI 总结 / 视频笔记图标）
     trailingStatsContent: (@Composable () -> Unit)? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     val isMaterial3 = LocalAppUiStyle.current == AppUiStyle.MATERIAL3
     val horizontalPadding = if (isMaterial3) 16.dp else 12.dp
@@ -561,12 +567,14 @@ fun VideoTitleWithDesc(
         if (expandedOverride == null) localExpansion.value = next
         onExpandedChange?.invoke(next)
     }
-    val publishTimeRowText = remember(info.pubdate, info.tname, info.title) {
+    val lfmtSecCtx2 = androidx.compose.ui.platform.LocalContext.current
+    val publishTimeRowText = remember(lfmtSecCtx2, info.pubdate, info.tname, info.title) {
         resolvePublishTimeRowText(
             pubdate = info.pubdate,
             partitionName = info.tname,
-            title = info.title
-        )
+            title = info.title,
+            context = lfmtSecCtx2,
+        ) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtSecCtx2, ts, now) }
     }
     val emphasizePublishTime = remember(info.tname, info.title) {
         shouldEmphasizePrecisePublishTime(
@@ -584,8 +592,8 @@ fun VideoTitleWithDesc(
             onlineCount = onlineCount
         )
     }
-    val videoBadges = remember(info.isUpowerExclusive, info.isUpowerPreview, info.isCooperation) {
-        resolveVideoDetailBadges(info)
+    val videoBadges = remember(lfmtSecCtx2, info.isUpowerExclusive, info.isUpowerPreview, info.isCooperation) {
+        resolveVideoDetailBadges(info, context = lfmtSecCtx2)
     }
 
     //  尝试获取共享元素作用域
@@ -635,7 +643,7 @@ fun VideoTitleWithDesc(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(
-                    onClickLabel = if (expanded) "收起简介" else "展开简介",
+                    onClickLabel = stringResource(if (expanded) R.string.vp_info_collapse_desc else R.string.vp_info_expand_desc),
                     onClick = toggleExpanded,
                 )
                 .padding(bottom = if (isMaterial3) 4.dp else 3.dp),
@@ -696,7 +704,8 @@ fun VideoTitleWithDesc(
                 type = honor.type,
                 honorName = honor.honorName,
                 descContent = honor.desc?.content,
-                weeklyRecommendNum = honor.weeklyRecommendNum
+                weeklyRecommendNum = honor.weeklyRecommendNum,
+                context = lfmtSecCtx2,
             )?.let { text ->
                 val jumpUrl = resolveVideoHonorJumpUrl(
                     type = honor.type,
@@ -730,7 +739,7 @@ fun VideoTitleWithDesc(
                 modifier = Modifier
                     .weight(1f)
                     .clickable(
-                        onClickLabel = if (expanded) "收起简介" else "展开简介",
+                        onClickLabel = stringResource(if (expanded) R.string.vp_info_collapse_desc else R.string.vp_info_expand_desc),
                         onClick = toggleExpanded,
                     ),
             ) {
@@ -776,7 +785,7 @@ fun VideoTitleWithDesc(
                             )
                             Spacer(Modifier.width(2.dp))
                             AppText(
-                                text = FormatUtils.formatStat(info.stat.view.toLong()),
+                                text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.view.toLong()),
                                 style = statsTextStyle,
                                 color = AppContentColors.secondaryText()
                             )
@@ -815,7 +824,7 @@ fun VideoTitleWithDesc(
                             )
                             Spacer(Modifier.width(2.dp))
                             AppText(
-                                text = FormatUtils.formatStat(info.stat.danmaku.toLong()),
+                                text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.danmaku.toLong()),
                                 style = statsTextStyle,
                                 color = AppContentColors.secondaryText()
                             )
@@ -877,7 +886,7 @@ fun VideoTitleWithDesc(
                     Spacer(Modifier.height(3.dp))
                     if (argueMsg.isNotBlank()) VideoArgueMsgRow(argueMsg = argueMsg)
                     if (argueMsg.isNotBlank() && noReprint) Spacer(Modifier.height(2.dp))
-                    if (noReprint) VideoArgueMsgRow(argueMsg = "未经作者授权，请勿转载")
+                    if (noReprint) VideoArgueMsgRow(argueMsg = stringResource(R.string.vp_info_no_reprint))
                 }
             }
             if (trailingStatsContent != null) {
@@ -914,7 +923,7 @@ fun VideoTitleWithDesc(
                     VideoArgueMsgRow(argueMsg = argueMsg)
                 }
                 if (noReprint) {
-                    VideoArgueMsgRow(argueMsg = "未经作者授权，请勿转载")
+                    VideoArgueMsgRow(argueMsg = stringResource(R.string.vp_info_no_reprint))
                 }
             }
         }
@@ -993,7 +1002,7 @@ fun VideoDescriptionAndTags(
                 color = AppContentColors.secondaryText(),
                 modifier = Modifier
                     .padding(top = 4.dp)
-                    .copyOnClick(info.bvid, "BV号")
+                    .copyOnClick(info.bvid, stringResource(R.string.vp_info_bvid_label))
             )
         }
 
@@ -1105,9 +1114,9 @@ fun VideoDescriptionAndTags(
                                 },
                             )
                             com.android.purebilibili.core.ui.components.AppTagChip(
-                                label = if (tag.tag_type == "bgm") tag.tag_name.replaceFirst("发现", "♫ BGM：") else tag.tag_name,
+                                label = if (tag.tag_type == "bgm") tag.tag_name.replaceFirst("发现", stringResource(R.string.vp_info_bgm_tag_prefix)) else tag.tag_name,
                                 onClick = tagControl.onClick,
-                                modifier = tagControl.modifier.copyOnLongPress(tag.tag_name, "标签"),
+                                modifier = tagControl.modifier.copyOnLongPress(tag.tag_name, stringResource(R.string.vp_info_tag_label)),
                                 size = videoTagSize,
                             )
                         }
@@ -1305,9 +1314,10 @@ fun UpInfoSection(
     }
     // 统计是所有材质共有的详情信息，不调整 MD3、Miuix 或玻璃的原生控件参数。
     val cachedOwner = VideoRepository.getCachedCreatorCardStats(info.owner.mid)
+    val lfmtUpStatsCtx = androidx.compose.ui.platform.LocalContext.current
     val upStatsLabels = listOf(
-        resolveVideoDetailOwnerStatsLabels(followerCount ?: cachedOwner?.followerCount, null).firstOrNull() ?: "—粉丝",
-        resolveVideoDetailOwnerStatsLabels(null, videoCount ?: cachedOwner?.videoCount).firstOrNull() ?: "—视频",
+        resolveVideoDetailOwnerStatsLabels(followerCount ?: cachedOwner?.followerCount, null, context = lfmtUpStatsCtx) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpStatsCtx, it) }.firstOrNull() ?: stringResource(R.string.vp_info_fans_placeholder),
+        resolveVideoDetailOwnerStatsLabels(null, videoCount ?: cachedOwner?.videoCount, context = lfmtUpStatsCtx) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpStatsCtx, it) }.firstOrNull() ?: stringResource(R.string.vp_info_videos_placeholder),
     )
     val showInlineOwnerIdentity = shouldShowInlineOwnerIdentity(showOwnerAvatar = showOwnerAvatar)
 
@@ -1356,7 +1366,7 @@ fun UpInfoSection(
                         fallbackOfficialType = ownerStaff?.official?.type,
                         fallbackVipStatus = ownerStaff?.vip?.status,
                         faceModifier = sharedFaceModifier,
-                        contentDescription = "UP主头像",
+                        contentDescription = stringResource(R.string.vp_info_up_avatar),
                     )
                 } else {
                     Box(
@@ -1369,7 +1379,7 @@ fun UpInfoSection(
                     ) {
                         AppIcon(
                             imageVector = Icons.Outlined.AccountCircle,
-                            contentDescription = "UP主标识",
+                            contentDescription = stringResource(R.string.vp_info_up_badge),
                             tint = AppContentColors.accent(),
                             modifier = Modifier.size(20.dp)
                         )
@@ -1408,7 +1418,7 @@ fun UpInfoSection(
                     }
                 }
 
-                upNameModifier = upNameModifier.copyOnLongPress(info.owner.name, "UP主名称")
+                upNameModifier = upNameModifier.copyOnLongPress(info.owner.name, stringResource(R.string.vp_info_up_name))
 
                 if (showInlineOwnerIdentity) {
                     if (info.owner.face.isNotBlank()) {
@@ -1421,7 +1431,7 @@ fun UpInfoSection(
                         }
                         AsyncImage(
                             model = ownerFaceRequest,
-                            contentDescription = "UP主头像",
+                            contentDescription = stringResource(R.string.vp_info_up_avatar),
                             modifier = Modifier
                                 .padding(horizontal = 2.dp)
                                 .size(18.dp)
@@ -1660,14 +1670,14 @@ private fun CreatorTeamSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppText(
-                text = "创作团队",
+                text = stringResource(R.string.vp_info_staff_team),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = AppContentColors.primaryText()
             )
             Spacer(modifier = Modifier.weight(1f))
             AppText(
-                text = "共 ${staff.size} 位",
+                text = stringResource(R.string.vp_info_staff_total, staff.size),
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText()
             )
@@ -1749,7 +1759,7 @@ private fun CreatorTeamMemberChip(
             Box(modifier = Modifier.size(36.dp)) {
                 AsyncImage(
                     model = staffFaceRequest,
-                    contentDescription = "${member.name} 头像",
+                    contentDescription = stringResource(R.string.vp_info_member_avatar, member.name),
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
@@ -1824,7 +1834,7 @@ private fun CreatorTeamMemberChip(
                         modifier = Modifier.padding(horizontal = 12.dp)
                     ) {
                         AppText(
-                            text = if (isFollowing) "已关注" else "关注",
+                            text = stringResource(if (isFollowing) R.string.vp_ov_followed else R.string.vp_info_follow),
                             maxLines = 1,
                             softWrap = false,
                             style = MaterialTheme.typography.labelMedium,
@@ -1919,27 +1929,16 @@ private fun InlineBgmSection(
 
     var showPickerSheet by remember(bgmList.map(BgmInfo::musicId)) { mutableStateOf(false) }
     val leadSong = bgmList.first()
-    val headerText = remember(bgmList, leadSong) {
-        buildString {
-            append("发现音乐")
-            val title = leadSong.musicTitle
-                .removePrefix("发现")
-                .trim()
-                .ifBlank { "未知音乐" }
-            append("《")
-            append(title)
-            append("》")
-            if (bgmList.size > 1) {
-                append("等")
-                append(bgmList.size)
-                append("首音乐")
-            }
-            val actor = leadSong.actor.takeIf { it.isNotBlank() && bgmList.size == 1 }
-            if (actor != null) {
-                append(" · ")
-                append(actor)
-            }
-        }
+    val unknownMusicLabel = stringResource(R.string.vp_info_bgm_unknown)
+    val musicTitle = leadSong.musicTitle.removePrefix("发现").trim().ifBlank { unknownMusicLabel }
+    val baseMusicText = if (bgmList.size > 1) {
+        stringResource(R.string.vp_info_bgm_multi, musicTitle, bgmList.size)
+    } else {
+        stringResource(R.string.vp_info_bgm_single, musicTitle)
+    }
+    val headerText = remember(bgmList, leadSong, baseMusicText) {
+        val actor = leadSong.actor.takeIf { it.isNotBlank() && bgmList.size == 1 }
+        if (actor != null) "$baseMusicText · $actor" else baseMusicText
     }
 
     BgmInfoRow(
@@ -2092,7 +2091,7 @@ private fun BgmListPickerSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppText(
-                text = "发现音乐（${bgmList.size}）",
+                text = stringResource(R.string.vp_info_bgm_sheet_title, bgmList.size),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = AppContentColors.primaryText(),
@@ -2107,7 +2106,7 @@ private fun BgmListPickerSheet(
                     items = bgmList,
                     key = { index, bgm -> "${index}:${bgm.musicId.ifBlank { bgm.musicTitle }}" },
                 ) { _, bgm ->
-                    val displayTitle = bgm.musicTitle.removePrefix("发现").trim().ifBlank { "未知音乐" }
+                    val displayTitle = bgm.musicTitle.removePrefix("发现").trim().ifBlank { stringResource(R.string.vp_info_bgm_unknown) }
                     val itemCoverUrl = bgm.resolvedCoverUrl.ifBlank { resolvedCovers[bgm.musicId].orEmpty() }
                     BgmInfoRow(
                         title = displayTitle,

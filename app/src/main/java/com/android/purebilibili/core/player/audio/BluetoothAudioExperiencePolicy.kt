@@ -1,8 +1,10 @@
 package com.android.purebilibili.core.player.audio
 
 import java.util.Locale
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
-internal enum class AudioOutputRouteKind(val label: String) {
+internal enum class AudioOutputRouteKind(private val defaultLabel: String) {
     BLUETOOTH_A2DP("蓝牙 A2DP"),
     BLUETOOTH_LE_AUDIO("蓝牙 LE Audio"),
     BLUETOOTH_SCO("蓝牙通话"),
@@ -11,7 +13,20 @@ internal enum class AudioOutputRouteKind(val label: String) {
     USB_AUDIO("USB 音频"),
     SPEAKER("扬声器"),
     OTHER("其他音频设备"),
-    UNKNOWN("输出设备待确认"),
+    UNKNOWN("输出设备待确认"),;
+    val label: String
+        get() = when (this) {
+            BLUETOOTH_A2DP -> R.string.w17_aud_route_a2dp
+            BLUETOOTH_LE_AUDIO -> R.string.w17_aud_route_le
+            BLUETOOTH_SCO -> R.string.w17_aud_route_hfp
+            BLUETOOTH_SPEAKER -> R.string.w17_aud_route_bt_spk
+            WIRED_HEADSET -> R.string.w17_aud_route_wired
+            USB_AUDIO -> R.string.w17_aud_route_usb
+            SPEAKER -> R.string.w17_aud_route_speaker
+            OTHER -> R.string.w17_aud_route_other
+            UNKNOWN -> R.string.w17_aud_route_unknown
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 }
 
 internal data class AudioOutputDeviceInfo(
@@ -78,24 +93,38 @@ internal data class AudioOutputDeviceInfo(
 /** 蓝牙/线控耳机下一曲、上一曲按键在播放器中的语义策略。 */
 enum class BluetoothMediaButtonBehavior(
     val storageKey: String,
-    val label: String,
-    val description: String,
+    private val defaultLabel: String,
+    private val defaultDescription: String,
 ) {
     QUEUE_TRACK(
         storageKey = "queue",
-        label = "切集 / 切曲（默认）",
-        description = "双击下一集、三击上一集，保持系统默认习惯",
+        defaultLabel = "切集 / 切曲（默认）",
+        defaultDescription = "双击下一集、三击上一集，保持系统默认习惯",
     ),
     SMART_VIDEO_SEEK(
         storageKey = "smart_seek",
-        label = "智能适配（长视频快进退 15 秒）",
-        description = "多 P / 播单内切曲，单视频播放时改为快进 / 后退 15 秒",
+        defaultLabel = "智能适配（长视频快进退 15 秒）",
+        defaultDescription = "多 P / 播单内切曲，单视频播放时改为快进 / 后退 15 秒",
     ),
     SEEK_15S(
         storageKey = "seek_15s",
-        label = "始终快进 / 后退 15 秒",
-        description = "耳机上下曲按键统一改为 15 秒步进，避免听播客误切视频",
+        defaultLabel = "始终快进 / 后退 15 秒",
+        defaultDescription = "耳机上下曲按键统一改为 15 秒步进，避免听播客误切视频",
     );
+    val label: String
+        get() = when (this) {
+            QUEUE_TRACK -> R.string.w17_bt_btn_track
+            SMART_VIDEO_SEEK -> R.string.w17_bt_btn_smart
+            SEEK_15S -> R.string.w17_bt_btn_seek15
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            QUEUE_TRACK -> R.string.pb_enum_media_btn_queue_desc
+            SMART_VIDEO_SEEK -> R.string.pb_enum_media_btn_smart_desc
+            SEEK_15S -> R.string.pb_enum_media_btn_seek_desc
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     companion object {
         fun fromStorageKey(raw: String?): BluetoothMediaButtonBehavior =
@@ -156,9 +185,9 @@ internal fun resolveRouteAwareAudioQualityPreference(
 internal fun formatBluetoothAvSyncOffsetLabel(offsetMs: Int): String {
     val clamped = clampBluetoothAvSyncOffsetMs(offsetMs)
     return when {
-        clamped == 0 -> "默认同步（0ms）"
-        clamped < 0 -> "声音偏慢 · 画面延后 ${-clamped}ms"
-        else -> "声音偏快 · 画面提前 ${clamped}ms"
+        clamped == 0 -> localizedString(R.string.w17_aud_sync_default, "默认同步（0ms）")
+        clamped < 0 -> localizedString(R.string.w17_aud_sync_delay_fmt, "声音偏慢 · 画面延后 ${-clamped}ms", -clamped)
+        else -> localizedString(R.string.w17_aud_sync_adv_fmt, "声音偏快 · 画面提前 ${clamped}ms", clamped)
     }
 }
 
@@ -166,8 +195,8 @@ internal fun formatBluetoothAvSyncBadge(offsetMs: Int): String? {
     val clamped = clampBluetoothAvSyncOffsetMs(offsetMs)
     return when {
         clamped == 0 -> null
-        clamped < 0 -> "同步 ${clamped}ms"
-        else -> "同步 +${clamped}ms"
+        clamped < 0 -> localizedString(R.string.w17_aud_sync_neg_fmt, "同步 ${clamped}ms", clamped)
+        else -> localizedString(R.string.w17_aud_sync_pos_fmt, "同步 +${clamped}ms", clamped)
     }
 }
 

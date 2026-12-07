@@ -58,11 +58,14 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.feature.home.subscription.computeSubscriptionGroupSummaries
 import com.android.purebilibili.plugin.sdk.PluginCapability
 import com.android.purebilibili.plugin.sdk.PluginCapabilityManifest
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 class SubscriptionFeedPlugin : BuiltinPlugin {
     override val id: String = BuiltinPluginIds.SUBSCRIPTION_FEED
-    override val name: String = "订阅"
-    override val description: String = "关注喜欢的网站，在首页集中阅读更新；支持 RSS、Atom 和 OPML 导入。"
+    override val name: String get() = localizedString(R.string.w15_sub_name, "订阅")
+    override val description: String get() = localizedString(R.string.w15_sub_desc, "关注喜欢的网站，在首页集中阅读更新；支持 RSS、Atom 和 OPML 导入。")
     override val version: String = "1.0.0"
     override val author: String = "BiliPai"
     override val capabilityManifest: PluginCapabilityManifest = PluginCapabilityManifest(
@@ -157,7 +160,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                 }
             } catch (failure: Exception) {
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
-                error = "导入失败，请检查文件内容"
+                error = context.getString(R.string.w15_sub_import_err)
             } finally {
                 importing = false
             }
@@ -173,12 +176,12 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                     val opml = buildSubscriptionOpml(SubscriptionFeedStore.listBlocking(context))
                     context.contentResolver.openOutputStream(uri)?.use { output ->
                         output.write(opml.toByteArray(Charsets.UTF_8))
-                    } ?: error("无法写入所选位置")
+                    } ?: error(context.getString(R.string.w15_sub_write_err))
                 }
                 error = null
             } catch (failure: Exception) {
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
-                error = "导出失败，请重试"
+                error = context.getString(R.string.w15_sub_export_err)
             }
         }
     }
@@ -187,14 +190,14 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AppText(
-            text = "添加网站主页、RSS 或 Atom 地址，在首页集中阅读更新。可批量导入 OPML、地址列表或 RSS 表格。",
+            text = stringResource(R.string.w15_sub_intro),
             color = AppContentColors.secondaryText(),
             style = MaterialTheme.typography.bodyMedium,
         )
         AppOutlinedTextField(
             value = url,
             onValueChange = { url = it },
-            labelText = "网址或订阅地址",
+            labelText = stringResource(R.string.w15_sub_url_label),
             placeholderText = "https://example.com 或 https://example.com/feed.xml",
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
@@ -202,7 +205,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
         AppOutlinedTextField(
             value = title,
             onValueChange = { title = it },
-            labelText = "名称（可选，留空自动获取）",
+            labelText = stringResource(R.string.w15_sub_name_opt_label),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
@@ -221,14 +224,14 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                             title = ""
                             url = ""
                             error = if (candidate.discoveredFromPage) {
-                                "已从网页自动发现并添加「${candidate.title}」"
+                                context.getString(R.string.w15_sub_added_discovered_fmt, candidate.title)
                             } else {
                                 null
                             }
                         }.onFailure { error = it.message }
                     } catch (failure: Exception) {
                         if (failure is kotlinx.coroutines.CancellationException) throw failure
-                        error = "添加失败，请稍后重试"
+                        error = context.getString(R.string.w15_sub_add_err)
                     } finally {
                         adding = false
                     }
@@ -237,13 +240,13 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
             enabled = !adding,
             modifier = Modifier.align(Alignment.End),
         ) {
-            AppText(if (adding) "正在识别" else "添加")
+            AppText(stringResource(if (adding) R.string.w15_sub_detecting else R.string.w15_add))
         }
         AppOutlinedTextField(
             value = importText,
             onValueChange = { importText = it },
-            labelText = "批量导入",
-            placeholderText = "粘贴 OPML、地址列表或 RSS 表格，每行一个地址",
+            labelText = stringResource(R.string.w15_sub_batch_import),
+            placeholderText = stringResource(R.string.w15_sub_batch_hint),
             modifier = Modifier.fillMaxWidth(),
             minLines = 4,
         )
@@ -255,13 +258,13 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                 onClick = { exportLauncher.launch("bilipai-subscriptions.opml") },
                 enabled = feeds.isNotEmpty() && !importing,
             ) {
-                AppText("导出 OPML")
+                AppText(stringResource(R.string.w15_sub_export_opml))
             }
             AppTextButton(
                 onClick = { importLauncher.launch(arrayOf("*/*")) },
                 enabled = !importing,
             ) {
-                AppText("从文件导入")
+                AppText(stringResource(R.string.w15_sub_import_file))
             }
             AppButton(
                 onClick = {
@@ -279,7 +282,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                             }
                         } catch (failure: Exception) {
                             if (failure is kotlinx.coroutines.CancellationException) throw failure
-                            error = "导入失败，请检查文件或地址"
+                            error = context.getString(R.string.w15_sub_import_file_err)
                         } finally {
                             importing = false
                         }
@@ -287,7 +290,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                 },
                 enabled = !importing,
             ) {
-                AppText(if (importing) "导入中" else "一键导入")
+                AppText(stringResource(if (importing) R.string.w15_sub_importing else R.string.w15_sub_one_click_import))
             }
         }
         error?.let { AppText(it) }
@@ -310,12 +313,12 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             AppText(
-                                text = "OPML 分组批量开关",
+                                text = stringResource(R.string.w15_sub_opml_groups),
                                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             )
                             if (selectedManageGroup != null) {
                                 AppTextButton(onClick = { selectedManageGroup = null }) {
-                                    AppText("查看全部分组")
+                                    AppText(stringResource(R.string.w15_sub_view_all_groups))
                                 }
                             }
                         }
@@ -339,14 +342,14 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                                     },
                                     label = {
                                         AppText(
-                                            text = summary.group.ifEmpty { "未分组" },
+                                            text = summary.group.ifEmpty { stringResource(R.string.w15_sub_ungrouped) },
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                 )
                                 AppText(
-                                    text = "${summary.enabledCount}/${summary.totalCount} 已启用",
+                                    text = stringResource(R.string.w15_sub_enabled_count_fmt, summary.enabledCount, summary.totalCount),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AppContentColors.secondaryText(),
                                     modifier = Modifier.weight(1f),
@@ -368,14 +371,14 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                 AppOutlinedTextField(
                     value = feedFilterQuery,
                     onValueChange = { feedFilterQuery = it },
-                    labelText = "筛选已添加订阅",
-                    placeholderText = "输入名称、地址或分组",
+                    labelText = stringResource(R.string.w15_sub_filter_label),
+                    placeholderText = stringResource(R.string.w15_sub_filter_hint),
                     singleLine = true,
                     leadingIcon = { AppIcon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = if (feedFilterQuery.isNotEmpty()) {
                         {
                             AppIconButton(onClick = { feedFilterQuery = "" }) {
-                                AppIcon(Icons.Outlined.Close, contentDescription = "清空筛选")
+                                AppIcon(Icons.Outlined.Close, contentDescription = stringResource(R.string.w15_clear_filter))
                             }
                         }
                     } else null,
@@ -388,15 +391,15 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 AppText(
-                    if (selecting) "已选 ${selectedIds.size} / ${feeds.size} 个"
-                    else if (feedFilterQuery.isNotBlank() || selectedManageGroup != null) "显示 ${displayedFeeds.size} / ${feeds.size} 个"
-                    else "已添加 ${feeds.size} 个",
+                    if (selecting) stringResource(R.string.w15_sub_sel_count_fmt, selectedIds.size, feeds.size)
+                    else if (feedFilterQuery.isNotBlank() || selectedManageGroup != null) stringResource(R.string.w15_sub_shown_count_fmt, displayedFeeds.size, feeds.size)
+                    else stringResource(R.string.w15_sub_added_count_fmt, feeds.size),
                     color = AppContentColors.secondaryText(),
                 )
                 AppTextButton(onClick = {
                     selecting = !selecting
                     selectedIds = emptySet()
-                }) { AppText(if (selecting) "取消" else "批量管理") }
+                }) { AppText(stringResource(if (selecting) R.string.w15_cancel else R.string.w15_batch_manage)) }
             }
             if (selecting) {
                 Row(
@@ -416,7 +419,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                     }) {
                         val visibleIds = displayedFeeds.map { it.id }
                         val allVisibleSelected = visibleIds.isNotEmpty() && visibleIds.all { it in selectedIds }
-                        AppText(if (allVisibleSelected) "取消全选" else "全选")
+                        AppText(stringResource(if (allVisibleSelected) R.string.w15_deselect_all else R.string.w15_select_all))
                     }
                     AppTextButton(
                         onClick = {
@@ -424,22 +427,22 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                             scope.launch { SubscriptionFeedStore.setEnabledForIds(context, ids, true) }
                         },
                         enabled = selectedIds.isNotEmpty(),
-                    ) { AppText("启用") }
+                    ) { AppText(stringResource(R.string.w15_enable)) }
                     AppTextButton(
                         onClick = {
                             val ids = selectedIds.toSet()
                             scope.launch { SubscriptionFeedStore.setEnabledForIds(context, ids, false) }
                         },
                         enabled = selectedIds.isNotEmpty(),
-                    ) { AppText("停用") }
+                    ) { AppText(stringResource(R.string.w15_disable)) }
                     AppTextButton(
                         onClick = { batchGroupDialogVisible = true },
                         enabled = selectedIds.isNotEmpty(),
-                    ) { AppText("改分组") }
+                    ) { AppText(stringResource(R.string.w15_sub_change_group)) }
                     AppButton(
                         onClick = { confirmBatchDelete = true },
                         enabled = selectedIds.isNotEmpty(),
-                    ) { AppText("删除（${selectedIds.size}）") }
+                    ) { AppText(stringResource(R.string.w15_delete_count_fmt, selectedIds.size)) }
                 }
             }
         }
@@ -487,7 +490,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                         modifier = Modifier.widthIn(max = 104.dp),
                     ) {
                         AppText(
-                            text = if (feed.group.isBlank()) "编辑" else feed.group,
+                            text = if (feed.group.isBlank()) stringResource(R.string.w15_edit) else feed.group,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -511,7 +514,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                             }
                         }
                     }) {
-                        AppText("删除")
+                        AppText(stringResource(R.string.w15_delete))
                     }
                 }
             }
@@ -524,28 +527,28 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
         var editError by remember(feed.id) { mutableStateOf<String?>(null) }
         AppAlertDialog(
             onDismissRequest = { editingFeed = null },
-            title = { AppText("编辑订阅") },
+            title = { AppText(stringResource(R.string.w15_sub_edit_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppOutlinedTextField(
                         value = titleInput,
                         onValueChange = { titleInput = it },
-                        labelText = "名称",
+                        labelText = stringResource(R.string.w15_name),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     AppOutlinedTextField(
                         value = urlInput,
                         onValueChange = { urlInput = it },
-                        labelText = "订阅地址",
+                        labelText = stringResource(R.string.w15_sub_feed_url),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     AppOutlinedTextField(
                         value = groupInput,
                         onValueChange = { groupInput = it },
-                        labelText = "分组名称（留空表示未分组）",
-                        placeholderText = "技术博客",
+                        labelText = stringResource(R.string.w15_sub_group_hint_label),
+                        placeholderText = stringResource(R.string.w15_sub_group_example),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -575,13 +578,13 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                             }
                             editingFeed = null
                         }.onFailure { failure ->
-                            editError = failure.message ?: "保存失败"
+                            editError = failure.message ?: context.getString(R.string.w15_save_failed)
                         }
                     }
-                }) { AppText("保存") }
+                }) { AppText(stringResource(R.string.w15_save)) }
             },
             dismissButton = {
-                AppDialogAction(onClick = { editingFeed = null }) { AppText("取消") }
+                AppDialogAction(onClick = { editingFeed = null }) { AppText(stringResource(R.string.w15_cancel)) }
             },
         )
     }
@@ -589,13 +592,13 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
         var batchGroupInput by remember { mutableStateOf("") }
         AppAlertDialog(
             onDismissRequest = { batchGroupDialogVisible = false },
-            title = { AppText("批量设置分组") },
+            title = { AppText(stringResource(R.string.w15_sub_batch_group_title)) },
             text = {
                 AppOutlinedTextField(
                     value = batchGroupInput,
                     onValueChange = { batchGroupInput = it },
-                    labelText = "分组名称（留空表示移出分组）",
-                    placeholderText = "技术博客",
+                    labelText = stringResource(R.string.w15_sub_batch_group_label),
+                    placeholderText = stringResource(R.string.w15_sub_group_example),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -608,18 +611,18 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                     scope.launch {
                         SubscriptionFeedStore.setGroupForIds(context, ids, targetGroup)
                     }
-                }) { AppText("保存") }
+                }) { AppText(stringResource(R.string.w15_save)) }
             },
             dismissButton = {
-                AppDialogAction(onClick = { batchGroupDialogVisible = false }) { AppText("取消") }
+                AppDialogAction(onClick = { batchGroupDialogVisible = false }) { AppText(stringResource(R.string.w15_cancel)) }
             },
         )
     }
     if (confirmBatchDelete) {
         AppAlertDialog(
             onDismissRequest = { confirmBatchDelete = false },
-            title = { AppText("删除所选订阅？") },
-            text = { AppText("将删除 ${selectedIds.size} 个订阅来源。") },
+            title = { AppText(stringResource(R.string.w15_sub_del_selected_title)) },
+            text = { AppText(stringResource(R.string.w15_sub_del_selected_desc_fmt, selectedIds.size)) },
             confirmButton = {
                 AppDialogAction(onClick = {
                     // 固定本次删除目标，避免下面清空选择后协程读取到空集合。
@@ -636,10 +639,10 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                     selectedIds = emptySet()
                     selecting = false
                     confirmBatchDelete = false
-                }) { AppText("删除") }
+                }) { AppText(stringResource(R.string.w15_delete)) }
             },
             dismissButton = {
-                AppDialogAction(onClick = { confirmBatchDelete = false }) { AppText("取消") }
+                AppDialogAction(onClick = { confirmBatchDelete = false }) { AppText(stringResource(R.string.w15_cancel)) }
             },
         )
     }
@@ -682,21 +685,21 @@ private suspend fun applySubscriptionImport(
         com.android.purebilibili.core.plugin.feed.parseSubscriptionImport(text)
     }
     if (imported.isEmpty()) {
-        onResult("没有解析到订阅地址", false)
+        onResult(localizedString(R.string.w15_sub_no_urls_parsed, "没有解析到订阅地址"), false)
         return
     }
     // 导入本身零网络请求：条目即时入库，缺标题的用地址占位，后台再逐个补全。
     val added = withContext(Dispatchers.IO) { SubscriptionFeedStore.addAll(context, imported) }
     if (added == 0) {
-        onResult("这 ${imported.size} 个地址都已经在列表里", false)
+        onResult(localizedString(R.string.w15_sub_all_exist_fmt, "这 ${imported.size} 个地址都已经在列表里", imported.size), false)
         return
     }
     val skipped = imported.size - added
     onResult(
 
         when {
-            skipped > 0 -> "已导入 $added 个订阅，跳过 $skipped 个无效或重复地址；标题将自动补全"
-            else -> "已导入 $added 个订阅；标题将自动补全"
+            skipped > 0 -> localizedString(R.string.w15_sub_imported_skip_fmt, "已导入 $added 个订阅，跳过 $skipped 个无效或重复地址；标题将自动补全", added, skipped)
+            else -> localizedString(R.string.w15_sub_imported_ok_fmt, "已导入 $added 个订阅；标题将自动补全", added)
         },
         true,
     )

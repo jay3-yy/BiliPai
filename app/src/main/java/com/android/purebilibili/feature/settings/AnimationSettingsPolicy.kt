@@ -4,6 +4,8 @@ import com.android.purebilibili.core.store.LiquidGlassMode
 import com.android.purebilibili.core.store.normalizeLiquidGlassProgress
 import com.android.purebilibili.core.store.normalizeLiquidGlassStrength
 import com.android.purebilibili.core.store.resolveLegacyLiquidGlassProgress
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class LiquidGlassPreviewUiState(
     val modeLabel: String,
@@ -17,9 +19,9 @@ internal fun resolveLiquidGlassPreviewUiState(
 ): LiquidGlassPreviewUiState {
     val normalizedProgress = normalizeLiquidGlassProgress(progress)
     val (modeLabel, subtitle) = when {
-        normalizedProgress < 0.34f -> "通透" to "更清晰、更通透，折射更明显"
-        normalizedProgress < 0.68f -> "柔化" to "开始柔化背景，但仍保留液态折射"
-        else -> "磨砂" to "更柔和、更雾化，适合弱化背景干扰"
+        normalizedProgress < 0.34f -> localizedString(R.string.w16a_glass_clear, "通透") to localizedString(R.string.w16a_glass_clear_desc, "更清晰、更通透，折射更明显")
+        normalizedProgress < 0.68f -> localizedString(R.string.w16a_glass_soft, "柔化") to localizedString(R.string.w16a_glass_soft_desc, "开始柔化背景，但仍保留液态折射")
+        else -> localizedString(R.string.w16a_glass_frosted, "磨砂") to localizedString(R.string.w16a_glass_frosted_desc, "更柔和、更雾化，适合弱化背景干扰")
     }
     return LiquidGlassPreviewUiState(
         modeLabel = modeLabel,

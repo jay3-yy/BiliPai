@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.audio.player
 import androidx.compose.runtime.Immutable
 import com.android.purebilibili.feature.audio.lyrics.LyricDocument
 import com.android.purebilibili.feature.video.player.PlayMode
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal sealed interface MusicPlaybackSource {
     val stableId: String
@@ -76,7 +78,7 @@ internal data class MusicLyricCandidateUi(
 
 @androidx.compose.runtime.Stable
 internal data class MusicPlayerUiState(
-    val title: String = "未知歌曲",
+    val title: String = localizedString(R.string.w13_unknown_song, "未知歌曲"),
     val artist: String = "",
     val description: String = "",
     val authorAvatarUrl: String = "",

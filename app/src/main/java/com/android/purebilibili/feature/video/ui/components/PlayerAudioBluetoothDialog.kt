@@ -39,6 +39,8 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppSwitch
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 播放器与「听视频」独立音乐页共用的音量、硬件音效与蓝牙耳机体验弹窗。
@@ -98,7 +100,7 @@ internal fun PlayerAudioBluetoothDialog(
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("播放器音量与音效") },
+        title = { AppText(stringResource(R.string.w10v_audio_vol_title)) },
         text = {
             Column(
                 modifier = Modifier
@@ -114,7 +116,7 @@ internal fun PlayerAudioBluetoothDialog(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 AppText(
-                                    text = "当前输出 · $audioOutputBadge",
+                                    text = stringResource(R.string.w10v_current_output_fmt, audioOutputBadge),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -140,12 +142,12 @@ internal fun PlayerAudioBluetoothDialog(
                     AppText(audioEffectUnavailableReason, style = MaterialTheme.typography.bodySmall)
                 }
                 if (onPlayerVolumeChange != null) {
-                    AppText("音量增益 ${(draftVolume * 100).toInt()}%")
+                    AppText(stringResource(R.string.w10v_volume_gain_fmt, (draftVolume * 100).toInt()))
                     AppSlider(draftVolume, { draftVolume = it }, valueRange = 1f..3f, steps = 39)
                 }
                 if (onAudioEffectPresetChange != null) {
                     AppText(
-                        text = "硬件音效（按当前设备自动记忆）",
+                        text = stringResource(R.string.w10v_hw_eq_desc),
                         style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     )
                     PlayerAudioEffectPreset.entries.forEach { preset ->
@@ -191,7 +193,7 @@ internal fun PlayerAudioBluetoothDialog(
                 ) {
                     AppHorizontalDivider()
                     AppText(
-                        text = "蓝牙与耳机体验",
+                        text = stringResource(R.string.w10v_bt_headphone_exp),
                         style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     )
                     if (onAudioSyncOffsetMsChange != null) {
@@ -201,7 +203,7 @@ internal fun PlayerAudioBluetoothDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                AppText("音画同步补偿（按当前设备记忆）", style = MaterialTheme.typography.bodyMedium)
+                                AppText(stringResource(R.string.w10v_av_sync_per_device), style = MaterialTheme.typography.bodyMedium)
                                 AppText(
                                     text = formatBluetoothAvSyncOffsetLabel(draftSyncOffsetMs),
                                     style = MaterialTheme.typography.bodySmall,
@@ -210,11 +212,11 @@ internal fun PlayerAudioBluetoothDialog(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 AppTextButton(onClick = { showAvSyncCalibrator = true }) {
-                                    AppText("节拍校准")
+                                    AppText(stringResource(R.string.w10v_beat_calibrate))
                                 }
                                 if (draftSyncOffsetMs != 0) {
                                     AppTextButton(onClick = { draftSyncOffsetMs = 0 }) {
-                                        AppText("重置")
+                                        AppText(stringResource(R.string.w10v_reset))
                                     }
                                 }
                             }
@@ -233,39 +235,39 @@ internal fun PlayerAudioBluetoothDialog(
                     }
                     if (onMonoAudioEnabledChange != null) {
                         AudioDialogToggleRow(
-                            title = "单耳模式（立体声合单声道）",
-                            subtitle = "只戴一只耳机时合并左右声道，避免双人连麦或分轨人声缺失",
+                            title = stringResource(R.string.w10v_mono_audio_title),
+                            subtitle = stringResource(R.string.w10v_mono_audio_sub),
                             checked = draftMonoAudio,
                             onCheckedChange = { draftMonoAudio = it },
                         )
                     }
                     if (onBluetoothSafeGainEnabledChange != null) {
                         AudioDialogToggleRow(
-                            title = "切耳机防震耳保护",
-                            subtitle = "连接蓝牙或有线耳机时自动将高软件增益重置回 100%",
+                            title = stringResource(R.string.w10v_safe_gain_title),
+                            subtitle = stringResource(R.string.w10v_safe_gain_sub),
                             checked = draftSafeGain,
                             onCheckedChange = { draftSafeGain = it },
                         )
                     }
                     if (onBluetoothDisconnectRewindEnabledChange != null) {
                         AudioDialogToggleRow(
-                            title = "断连回退与淡入续播",
-                            subtitle = "蓝牙断开后 10 分钟内续播自动回退 2.5 秒并柔和淡入",
+                            title = stringResource(R.string.w10v_bt_rewind_title),
+                            subtitle = stringResource(R.string.w10v_bt_rewind_sub),
                             checked = draftDisconnectRewind,
                             onCheckedChange = { draftDisconnectRewind = it },
                         )
                     }
                     if (onBluetoothHeadphoneHiResPolicyEnabledChange != null) {
                         AudioDialogToggleRow(
-                            title = "耳机优先高音质（外放省流）",
-                            subtitle = "普通视频和后台收听会随输出切换音质。耳机优先尝试 Hi-Res，外放优先常规音轨",
+                            title = stringResource(R.string.w10v_hires_headphone_title),
+                            subtitle = stringResource(R.string.w10v_hires_headphone_sub),
                             checked = draftHeadphoneHiResPolicy,
                             onCheckedChange = { draftHeadphoneHiResPolicy = it },
                         )
                     }
                     if (onBluetoothMediaButtonBehaviorChange != null) {
                         AppText(
-                            text = "耳机上下曲按键",
+                            text = stringResource(R.string.w10v_headset_media_buttons),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -306,7 +308,7 @@ internal fun PlayerAudioBluetoothDialog(
                 }
             }
         },
-        dismissButton = { AppTextButton(onClick = onDismiss) { AppText("取消") } },
+        dismissButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w10v_cancel)) } },
         confirmButton = {
             AppTextButton(
                 onClick = {
@@ -328,7 +330,7 @@ internal fun PlayerAudioBluetoothDialog(
                     if (draftSyncOffsetMs != initialSyncOffsetMs) onAudioSyncOffsetMsChange?.invoke(draftSyncOffsetMs)
                     onDismiss()
                 }
-            ) { AppText("确认") }
+            ) { AppText(stringResource(R.string.w10v_confirm_btn)) }
         },
     )
 }

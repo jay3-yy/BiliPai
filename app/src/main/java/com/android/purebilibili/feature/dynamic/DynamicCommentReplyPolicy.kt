@@ -4,6 +4,7 @@ import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.ReplyItem
 import com.android.purebilibili.feature.video.viewmodel.resolveSentSubReply
 import com.android.purebilibili.feature.video.viewmodel.SubReplyUiState
+import com.android.purebilibili.R
 
 internal fun canOpenDynamicSubReplies(reply: ReplyItem): Boolean {
     return resolveDynamicSubReplyCount(reply) > 0
@@ -39,10 +40,10 @@ internal fun resolveDynamicSubReplyCount(reply: ReplyItem): Int {
 }
 
 internal fun resolveDynamicCommentCountLabel(count: Int): String {
-    return "${formatDynamicCommentCount(count.coerceAtLeast(0))}条回复"
+    return w11DynStr(R.string.w11_replies_count_fmt, "${formatDynamicCommentCount(count.coerceAtLeast(0))}条回复", formatDynamicCommentCount(count.coerceAtLeast(0)))
 }
 
-internal fun resolveDynamicCommentEmptyLabel(): String = "还没有评论"
+internal fun resolveDynamicCommentEmptyLabel(): String = w11DynStr(R.string.w11_no_comments_yet, "还没有评论")
 
 internal const val DYNAMIC_COMMENT_ROOT_INPUT_HINT = "发一条友善的评论"
 

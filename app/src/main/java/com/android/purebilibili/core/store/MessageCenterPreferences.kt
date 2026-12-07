@@ -6,12 +6,21 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 未读标记的展示形态；数值即存储值，新增选项只能追加不能重排。 */
-enum class UnreadBadgeMode(val label: String) {
+enum class UnreadBadgeMode(private val defaultLabel: String) {
     HIDDEN("隐藏"),
     DOT("红点"),
     NUMBER("数字");
+    val label: String
+        get() = when (this) {
+            HIDDEN -> R.string.w11_hide
+            DOT -> R.string.w17_badge_dot
+            NUMBER -> R.string.w17_badge_number
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromStored(value: Int): UnreadBadgeMode = entries.firstOrNull { it.ordinal == value } ?: NUMBER

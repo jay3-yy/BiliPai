@@ -83,6 +83,8 @@ import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun PortraitSubtitlePanel(
@@ -124,7 +126,7 @@ internal fun PortraitSubtitlePanel(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 AppText(
-                    text = "字幕显示",
+                    text = stringResource(R.string.w9v_subtitle_display),
                     color = Color.White.copy(alpha = 0.88f),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
@@ -162,7 +164,7 @@ internal fun PortraitSubtitlePanel(
                 if (trackOptions.isNotEmpty()) {
                     AppHorizontalDivider(color = Color.White.copy(alpha = 0.10f))
                     AppText(
-                        text = "字幕轨道",
+                        text = stringResource(R.string.w9v_subtitle_tracks),
                         color = Color.White.copy(alpha = 0.72f),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
@@ -198,7 +200,7 @@ internal fun PortraitSubtitlePanel(
                         .padding(horizontal = 4.dp)
                 ) {
                     AppText(
-                        text = "大字号",
+                        text = stringResource(R.string.w9v_subtitle_large_text),
                         color = Color.White.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium
@@ -209,7 +211,7 @@ internal fun PortraitSubtitlePanel(
                     )
                 }
                 AppText(
-                    text = if (positionLocked) "字幕位置已固定" else "上下拖动字幕可调整位置",
+                    text = stringResource(if (positionLocked) R.string.w9v_subtitle_position_locked_msg else R.string.w9v_subtitle_drag_to_adjust_msg),
                     color = Color.White.copy(alpha = 0.55f),
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(start = 4.dp, top = 2.dp)
@@ -222,7 +224,7 @@ internal fun PortraitSubtitlePanel(
                         .padding(horizontal = 4.dp)
                 ) {
                     AppText(
-                        text = "锁定位置",
+                        text = stringResource(R.string.w9v_subtitle_lock_position),
                         color = Color.White.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium
@@ -240,7 +242,7 @@ internal fun PortraitSubtitlePanel(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         AppText(
-                            text = "重置位置",
+                            text = stringResource(R.string.w9v_subtitle_reset_position),
                             color = Color.White.copy(alpha = 0.9f),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
@@ -274,7 +276,7 @@ internal fun PortraitSubtitleGlassMenu(
     onPositionLockedChange: (Boolean) -> Unit,
 ) {
     PlayerSelectionPopup(
-        title = "字幕",
+        title = stringResource(R.string.w9v_entry_subtitles),
         onDismissRequest = onDismiss,
         minWidth = 148.dp,
     ) {
@@ -305,13 +307,13 @@ internal fun PortraitSubtitleGlassMenu(
         }
         // 开关行点按整行切换且不关闭菜单，可在菜单内连续调整后点空白退出。
         AppDropdownMenuItem(
-            text = { AppText("大字号", color = AppContentColors.primaryText()) },
+            text = { AppText(stringResource(R.string.w9v_subtitle_large_text), color = AppContentColors.primaryText()) },
             trailingIcon = { AppSwitch(checked = largeTextEnabled, onCheckedChange = null) },
             onClick = { onLargeTextChange(!largeTextEnabled) },
             dismissOnClick = false,
         )
         AppDropdownMenuItem(
-            text = { AppText("锁定位置", color = AppContentColors.primaryText()) },
+            text = { AppText(stringResource(R.string.w9v_subtitle_lock_position), color = AppContentColors.primaryText()) },
             trailingIcon = { AppSwitch(checked = positionLocked, onCheckedChange = null) },
             onClick = { onPositionLockedChange(!positionLocked) },
             dismissOnClick = false,

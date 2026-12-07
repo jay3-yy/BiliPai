@@ -1,6 +1,8 @@
 package com.android.purebilibili.core.plugin.skin
 
 import kotlinx.serialization.Serializable
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 enum class UiSkinSurface {
     HOME_BOTTOM_BAR,
@@ -184,10 +186,17 @@ data class InstalledUiSkinPackage(
     }
 }
 
-enum class UiSkinTonePolicy(val label: String) {
+enum class UiSkinTonePolicy(private val defaultLabel: String) {
     AUTO("自动采样"),
     FORCE_LIGHT_BG("浅底深字"),
-    FORCE_DARK_BG("深底浅字"),
+    FORCE_DARK_BG("深底浅字"),;
+    val label: String
+        get() = when (this) {
+            AUTO -> R.string.plug_tone_auto
+            FORCE_LIGHT_BG -> R.string.plug_tone_light
+            FORCE_DARK_BG -> R.string.plug_tone_dark
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 }
 
 data class UiSkinSelection(

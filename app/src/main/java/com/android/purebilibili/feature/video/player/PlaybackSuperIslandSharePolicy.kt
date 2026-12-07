@@ -48,9 +48,9 @@ internal fun resolvePlaybackSuperIslandShareData(
 
     if (isLiveMode) {
         if (roomId <= 0L) return null
-        val displayTitle = cleanTitle.ifBlank { "直播间 $roomId" }.take(MAX_ISLAND_TITLE_LENGTH)
+        val displayTitle = cleanTitle.ifBlank { com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_live_room_id_fmt, roomId) ?: "直播间 $roomId" }.take(MAX_ISLAND_TITLE_LENGTH)
         val displayContent = cleanOwner
-            .ifBlank { "哔哩哔哩直播" }
+            .ifBlank { com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_bili_live_fallback) ?: "哔哩哔哩直播" }
             .take(MAX_ISLAND_CONTENT_LENGTH)
         return PlaybackSuperIslandShareData(
             title = displayTitle,
@@ -69,9 +69,9 @@ internal fun resolvePlaybackSuperIslandShareData(
     )
     val displayTitle = payload.title.take(MAX_ISLAND_TITLE_LENGTH)
     val displayContent = if (cleanOwner.isNotBlank()) {
-        "UP主：$cleanOwner"
+        com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_up_prefix_fmt, cleanOwner) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_up_prefix_fmt, cleanOwner) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_up_prefix_fmt, cleanOwner) ?: "UP主：$cleanOwner"
     } else {
-        "哔哩哔哩视频"
+        com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_bili_video_fallback) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_bili_video_fallback) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_bili_video_fallback) ?: "哔哩哔哩视频"
     }.take(MAX_ISLAND_CONTENT_LENGTH)
 
     return PlaybackSuperIslandShareData(

@@ -1,8 +1,8 @@
 package com.android.purebilibili.feature.list
 
-internal enum class PersonalRecapUpSortOrder(val label: String, val shareLabel: String) {
-    VIDEO_COUNT("按视频数", "视频数占比"),
-    ESTIMATED_DURATION("按估算观看时长", "估算时长占比"),
+internal enum class PersonalRecapUpSortOrder(val label: String, val shareLabel: String, val labelRes: Int, val shareLabelRes: Int) {
+    VIDEO_COUNT("按视频数", "视频数占比", com.android.purebilibili.R.string.w13_recap_sort_count, com.android.purebilibili.R.string.w13_recap_sort_count_share),
+    ESTIMATED_DURATION("按估算观看时长", "估算时长占比", com.android.purebilibili.R.string.w13_recap_sort_duration, com.android.purebilibili.R.string.w13_recap_sort_duration_share);
 }
 
 internal fun sortPersonalRecapUps(

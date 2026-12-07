@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.live
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.app.StatusBarScrollToTopHandler
 
 import com.android.purebilibili.navigation3.NavigationControlMotionGroup
@@ -435,7 +437,7 @@ class LiveListViewModel(application: Application) : AndroidViewModel(application
                     initialLoadComplete = true,
                     contentLoadComplete = true,
                     isLoadingMore = false,
-                    error = if (mergedRooms.isEmpty() && !append) "暂无直播" else null,
+                    error = if (mergedRooms.isEmpty() && !append) getApplication<Application>().getString(R.string.sm_live_none) else null,
                 )
             }
         }
@@ -458,8 +460,8 @@ class LiveListViewModel(application: Application) : AndroidViewModel(application
                     current.copy(
                         isLoading = !append,
                         isLoadingMore = false,
-                        error = if (!append) error.message ?: "加载失败" else current.error,
-                        loadMoreError = if (append) error.message ?: "加载更多失败" else null,
+                        error = if (!append) error.message ?: getApplication<Application>().getString(R.string.sm_live_load_failed) else current.error,
+                        loadMoreError = if (append) error.message ?: getApplication<Application>().getString(R.string.sm_live_load_more_failed) else null,
                     )
                 }
             }
@@ -500,8 +502,8 @@ class LiveListViewModel(application: Application) : AndroidViewModel(application
                     current.copy(
                         isLoading = !append,
                         isLoadingMore = false,
-                        error = if (!append) error.message ?: "加载关注直播失败" else current.error,
-                        loadMoreError = if (append) error.message ?: "加载更多失败" else null,
+                        error = if (!append) error.message ?: getApplication<Application>().getString(R.string.sm_live_follow_load_failed) else current.error,
+                        loadMoreError = if (append) error.message ?: getApplication<Application>().getString(R.string.sm_live_load_more_failed) else null,
                     )
                 }
             }
@@ -523,7 +525,7 @@ class LiveListViewModel(application: Application) : AndroidViewModel(application
                 current.copy(
                     isLoading = !append,
                     isLoadingMore = false,
-                    error = "无效的直播分区"
+                    error = getApplication<Application>().getString(R.string.sm_live_invalid_area)
                 )
             }
             return
@@ -550,7 +552,7 @@ class LiveListViewModel(application: Application) : AndroidViewModel(application
                         hasMore = snapshot.hasMore,
                         isLoading = !append,
                         isLoadingMore = false,
-                        error = if (merged.isEmpty() && !append) "暂无直播内容" else null,
+                        error = if (merged.isEmpty() && !append) getApplication<Application>().getString(R.string.sm_live_no_content) else null,
                     )
                 }
             },
@@ -561,8 +563,8 @@ class LiveListViewModel(application: Application) : AndroidViewModel(application
                     current.copy(
                         isLoading = !append,
                         isLoadingMore = false,
-                        error = if (!append) error.message ?: "加载失败" else current.error,
-                        loadMoreError = if (append) error.message ?: "加载更多失败" else null,
+                        error = if (!append) error.message ?: getApplication<Application>().getString(R.string.sm_live_load_failed) else current.error,
+                        loadMoreError = if (append) error.message ?: getApplication<Application>().getString(R.string.sm_live_load_more_failed) else null,
                     )
                 }
             }
@@ -947,7 +949,7 @@ internal fun LiveHomeContent(
             if (showFollowSection && followError != null) item(key = "live_follow_error", span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     AppText(followError, modifier = Modifier.weight(1f), color = rememberLiveChromePalette().secondaryText)
-                    AppTextButton(onClick = onRetry) { AppText("重试") }
+                    AppTextButton(onClick = onRetry) { AppText(stringResource(R.string.common_retry)) }
                 }
             }
             item(key = LIVE_HOME_CATEGORY_KEY, span = { GridItemSpan(maxLineSpan) }) {
@@ -992,9 +994,9 @@ internal fun LiveHomeContent(
                 ) {
                     EmptyState(
                         message = if (isLiveHomeFollowedTab(selectedAreaIndex)) {
-                            "关注的主播暂时都未开播"
+                            stringResource(R.string.sm_live_follow_offline)
                         } else {
-                            "暂无直播内容"
+                            stringResource(R.string.sm_live_no_content)
                         },
                         visualSpec = visualSpec
                     )
@@ -1079,7 +1081,7 @@ private fun LiveListHeader(
                     Box(contentAlignment = Alignment.Center) {
                         AppIcon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.common_back),
                             tint = palette.primaryText
                         )
                     }
@@ -1133,7 +1135,7 @@ private fun LiveListHeader(
                             )
                             Spacer(Modifier.width(AppSpacingTokens.Medium))
                             AppText(
-                                text = "搜索直播间 / 主播",
+                                text = stringResource(R.string.sm_live_search_hint),
                                 color = palette.secondaryText,
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1,
@@ -1146,6 +1148,7 @@ private fun LiveListHeader(
             }
             // 关注直播入口收敛到页内「已关注」分类与关注主播行，头部不再重复；
             // 分区入口使用诚实的分区图标，不再用关注主播头像伪装。
+            val allAreasDesc = stringResource(R.string.sm_live_all_areas)
             AppSurface(
                 onClick = areas.onClick,
                 color = Color.Transparent,
@@ -1153,12 +1156,12 @@ private fun LiveListHeader(
                 modifier = Modifier
                     .size(AppSpacingTokens.TripleExtraLarge)
                     .then(areas.modifier)
-                    .semantics { contentDescription = "全部直播分区" }
+                    .semantics { contentDescription = allAreasDesc }
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     AppIcon(
                         imageVector = Icons.Outlined.Apps,
-                        contentDescription = "全部直播分区",
+                        contentDescription = allAreasDesc,
                         tint = palette.primaryText
                     )
                 }
@@ -1177,18 +1180,20 @@ private fun LiveFollowHeader(
     val following = rememberSystemWindowNavigationControl(
         BiliPaiNavKey.LiveFollowing, AppShapes.container(ContainerLevel.Card), onActionClick,
     )
+    val myFollowLabel = stringResource(R.string.sm_live_my_follow)
+    val streamingSuffixLabel = stringResource(R.string.sm_live_streaming_count_suffix)
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
         AppText(
             text = androidx.compose.ui.text.buildAnnotatedString {
-                append("我的关注  ")
+                append(myFollowLabel)
                 pushStyle(androidx.compose.ui.text.SpanStyle(color = palette.accentStrong))
                 append(livingCount?.toString() ?: "—")
                 pop()
                 pushStyle(androidx.compose.ui.text.SpanStyle(color = palette.secondaryText))
-                append(" 人正在直播")
+                append(streamingSuffixLabel)
                 pop()
             },
             modifier = Modifier.weight(1f).then(rememberSystemWindowControlNeighborModifier()),
@@ -1200,7 +1205,7 @@ private fun LiveFollowHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppText(
-                text = "查看更多",
+                text = stringResource(R.string.sm_live_see_more),
                 color = palette.secondaryText,
                 style = MaterialTheme.typography.labelLarge,
             )
@@ -1275,7 +1280,7 @@ private fun LiveFollowAvatarRow(
                             com.android.purebilibili.core.ui.components.PlaybackBarsIndicator(
                                 isPlaying = true,
                                 color = Color.White,
-                                contentDescription = "正在直播",
+                                contentDescription = stringResource(R.string.sm_live_is_live_desc),
                                 modifier = Modifier.size(12.dp),
                             )
                         }
@@ -1294,9 +1299,10 @@ private fun LiveFollowAvatarRow(
         }
         if (showMore) {
             item(key = "more_following") {
+                val moreFollowDesc = stringResource(R.string.sm_live_more_follow_desc)
                 val following = rememberSystemWindowNavigationControl(BiliPaiNavKey.LiveFollowing, CircleShape, onFollowingClick)
                 AppIconButton(onClick = following.onClick, modifier = Modifier.size(48.dp).then(following.modifier)) {
-                    AppText(">", modifier = Modifier.semantics { contentDescription = "更多关注直播" })
+                    AppText(">", modifier = Modifier.semantics { contentDescription = moreFollowDesc })
                 }
             }
         }
@@ -1314,9 +1320,10 @@ private fun LiveAreaHomeChipRow(
     onMatchClick: () -> Unit,
     matchTarget: BiliPaiNavKey.Web?,
 ) = NavigationControlMotionGroup {
-    val categoryOptions = remember(areaEntries) {
+    val recommendLabel = stringResource(R.string.sm_live_tab_recommend)
+    val categoryOptions = remember(areaEntries, recommendLabel) {
         buildList {
-            add(AppSegmentOption(LIVE_HOME_RECOMMEND_INDEX, "推荐"))
+            add(AppSegmentOption(LIVE_HOME_RECOMMEND_INDEX, recommendLabel))
             areaEntries.forEachIndexed { index, entry ->
                 add(
                     AppSegmentOption(
@@ -1381,7 +1388,7 @@ private fun LiveAreaHomeChipRow(
                 } else {
                     Icons.Filled.Image
                 },
-                contentDescription = if (showFirstFrame) "显示封面" else "显示首帧",
+                contentDescription = stringResource(if (showFirstFrame) R.string.sm_live_show_cover else R.string.sm_live_show_first_frame),
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -1393,7 +1400,7 @@ private fun LiveAreaHomeChipRow(
         ) {
             AppIcon(
                 imageVector = Icons.Filled.Gamepad,
-                contentDescription = "游戏赛事",
+                contentDescription = stringResource(R.string.sm_live_game_events),
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -1405,7 +1412,7 @@ private fun LiveAreaHomeChipRow(
         ) {
             AppIcon(
                 imageVector = Icons.Filled.Widgets,
-                contentDescription = "全部标签",
+                contentDescription = stringResource(R.string.sm_live_all_tags),
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -1482,12 +1489,12 @@ internal fun LiveHomeLoadMoreFooter(
     ) {
         if (error != null) {
             AppOutlinedButton(onClick = onLoadMore) {
-                AppText("$error · 重试")
+                AppText(stringResource(R.string.sm_live_error_retry, error))
             }
         } else {
             // 空闲时保留单行占位，加载状态切换不改变列表底部高度。
             AppText(
-                text = if (isLoadingMore) "加载更多…" else " ",
+                text = if (isLoadingMore) stringResource(R.string.sm_live_loading_more) else " ",
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
             )
@@ -1529,7 +1536,7 @@ private fun LiveListLoadingState() {
         contentAlignment = Alignment.Center
     ) {
         AppText(
-            text = "直播内容加载中…",
+            text = stringResource(R.string.sm_live_loading_content),
             color = palette.secondaryText,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -1554,7 +1561,7 @@ private fun LiveListErrorState(
         )
         Spacer(Modifier.height(AppSpacingTokens.Medium))
         AppOutlinedButton(onClick = onRetry) {
-            AppText("重试")
+            AppText(stringResource(R.string.common_retry))
         }
     }
 }

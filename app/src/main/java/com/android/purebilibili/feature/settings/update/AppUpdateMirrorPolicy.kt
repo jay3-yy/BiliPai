@@ -4,6 +4,8 @@ import com.android.purebilibili.core.network.policy.GithubMirrorSettings
 import com.android.purebilibili.core.network.policy.GithubMirrorSource
 import com.android.purebilibili.core.network.policy.normalizeGithubMirrorPrefix
 import com.android.purebilibili.core.network.policy.resolveGithubMirrorPrefix
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal typealias AppUpdateMirror = GithubMirrorSource
 internal typealias AppUpdateMirrorPreference = GithubMirrorSettings
@@ -33,9 +35,9 @@ internal fun resolvePrimaryAppUpdateMirrorUrl(
 }
 
 internal fun resolveGithubMirrorEnabledSubtitle(enabled: Boolean): String = if (enabled) {
-    "优先通过镜像加速更新、装扮与壁纸归档等 GitHub 资源，失败时自动回退直连"
+    localizedString(R.string.w16a_upd_mir_on_sub, "优先通过镜像加速更新、装扮与壁纸归档等 GitHub 资源，失败时自动回退直连")
 } else {
-    "关闭后直连 GitHub；开启后可加速更新、装扮与壁纸归档等资源"
+    localizedString(R.string.w16a_upd_mir_off_sub, "关闭后直连 GitHub；开启后可加速更新、装扮与壁纸归档等资源")
 }
 
 internal fun isAppUpdateSha256(value: String?): Boolean =

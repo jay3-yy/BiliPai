@@ -7,6 +7,8 @@ import com.android.purebilibili.data.model.response.PublicVideoNoteItem
 import com.android.purebilibili.data.model.response.VideoNoteInfoData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class VideoNotePublicNotePage(
     val notes: List<PublicVideoNoteItem>,
@@ -33,11 +35,11 @@ data class VideoNoteSavePayload(
 )
 
 sealed class VideoNoteRepositoryError(message: String) : Exception(message) {
-    data object NotLoggedIn : VideoNoteRepositoryError("请先登录")
-    data object MissingCsrf : VideoNoteRepositoryError("登录态缺少 CSRF，请重新登录后再试")
-    data object Forbidden : VideoNoteRepositoryError("该视频暂不支持笔记")
+    data object NotLoggedIn : VideoNoteRepositoryError(localizedString(R.string.w11_please_login, "请先登录"))
+    data object MissingCsrf : VideoNoteRepositoryError(localizedString(R.string.w17_csrf_relogin, "登录态缺少 CSRF，请重新登录后再试"))
+    data object Forbidden : VideoNoteRepositoryError(localizedString(R.string.w17_note_unsupported, "该视频暂不支持笔记"))
     data class ApiError(val code: Int, val apiMessage: String) :
-        VideoNoteRepositoryError(apiMessage.ifBlank { "笔记接口返回异常：$code" })
+        VideoNoteRepositoryError(apiMessage.ifBlank { localizedString(R.string.w17_note_api_err_fmt, "笔记接口返回异常：$code", code) })
 }
 
 object VideoNoteRepository {
@@ -94,7 +96,7 @@ object VideoNoteRepository {
                 throw classifyApiError(response.code, response.message)
             }
             response.data?.noteId?.takeIf { it > 0L }?.toString()
-                ?: payload.noteId.orEmpty().ifBlank { throw VideoNoteRepositoryError.ApiError(response.code, "保存成功但缺少笔记 ID") }
+                ?: payload.noteId.orEmpty().ifBlank { throw VideoNoteRepositoryError.ApiError(response.code, localizedString(R.string.w17_note_no_id, "保存成功但缺少笔记 ID")) }
         }
     }
 
@@ -125,7 +127,7 @@ object VideoNoteRepository {
         runCatching {
             val response = api.getPublicVideoNoteInfo(cvid)
             if (response.code != 0) throw classifyApiError(response.code, response.message)
-            response.data ?: throw VideoNoteRepositoryError.ApiError(response.code, "公开笔记详情为空")
+            response.data ?: throw VideoNoteRepositoryError.ApiError(response.code, localizedString(R.string.w17_note_det_empty, "公开笔记详情为空"))
         }
     }
 

@@ -147,14 +147,19 @@ import com.android.purebilibili.core.ui.transition.videoSharedElementBoundsTrans
 import com.android.purebilibili.feature.video.viewmodel.withEngagementUiState
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
-internal enum class TabletSecondaryTab(val label: String) {
-    COMMENTS("评论"),
-    INTRO("简介"),
-    RELATED("相关推荐"),
-    COLLECTION("合集"),
-    QUEUE("播放列表"),
-    OWNER_UPLOADS("UP 投稿")
+internal enum class TabletSecondaryTab(val label: String, @androidx.annotation.StringRes val labelRes: Int) {
+    COMMENTS("评论", com.android.purebilibili.R.string.w10v_comments),
+    INTRO("简介", com.android.purebilibili.R.string.w10v_intro),
+    RELATED("相关推荐", com.android.purebilibili.R.string.w10v_related_videos),
+    COLLECTION("合集", com.android.purebilibili.R.string.w10v_collection),
+    QUEUE("播放列表", com.android.purebilibili.R.string.w10v_playlist),
+    OWNER_UPLOADS("UP 投稿", com.android.purebilibili.R.string.w10v_up_uploads);
+
+    @Composable
+    fun localizedLabel(): String = stringResource(labelRes)
 }
 
 
@@ -166,8 +171,9 @@ internal fun TabletSecondaryDanmakuActions(
     modifier: Modifier = Modifier,
 ) {
     val configuration = LocalConfiguration.current
-    val layoutPolicy = remember(configuration.screenWidthDp) {
-        resolveVideoContentTabBarDanmakuActionLayoutPolicy(widthDp = configuration.screenWidthDp)
+    val danmakuCtx = LocalContext.current
+    val layoutPolicy = remember(configuration.screenWidthDp, danmakuCtx) {
+        resolveVideoContentTabBarDanmakuActionLayoutPolicy(widthDp = configuration.screenWidthDp, context = danmakuCtx)
     }
     Row(
         modifier = modifier,
@@ -313,7 +319,7 @@ internal fun TabletVideoLayout(
     videoNoteEnabled: Boolean = true,
     videoNoteDefaultCollapsed: Boolean = true,
     playerContent: (@Composable (Modifier) -> Unit)? = null,
-    externalQueueTitle: String = "播放列表",
+    externalQueueTitle: String = stringResource(R.string.w10v_playlist),
     externalQueueContent: (@Composable () -> Unit)? = null,
     transitionChromeAlphaProvider: () -> Float = { 1f },
     wallpaperCardBackingAlpha: (() -> Float)? = null,
@@ -658,7 +664,7 @@ internal fun TabletVideoLayout(
                             color = AppSurfaceTokens.surfaceContainer(),
                         ) {
                             AppText(
-                                text = if (theaterSideCurtainOpen) "收起评论侧栏" else "展开评论侧栏",
+                                text = stringResource(if (theaterSideCurtainOpen) R.string.w10v_collapse_comment_drawer else R.string.w10v_expand_comment_drawer),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AppContentColors.primaryText(),
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -670,7 +676,7 @@ internal fun TabletVideoLayout(
                             color = AppSurfaceTokens.surfaceContainer(),
                         ) {
                             AppText(
-                                text = "退出影院",
+                                text = stringResource(R.string.w10v_exit_theater),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AppContentColors.secondaryText(),
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -933,7 +939,7 @@ internal fun TabletVideoInfoPane(
                 document = document,
                 isDraft = isDraft
             ),
-            chooserTitle = "分享视频笔记"
+            chooserTitle = context.getString(R.string.w10v_share_video_note)
         )
     }
     val engagementSuccess = success.withEngagementUiState(engagementState)
@@ -1072,7 +1078,7 @@ internal fun TabletSecondaryContent(
     onOpenBilibiliLink: ((String) -> Unit)?,
     requestedTabName: String?,
     onRequestedTabConsumed: () -> Unit,
-    externalQueueTitle: String = "播放列表",
+    externalQueueTitle: String = stringResource(R.string.w10v_playlist),
     externalQueueContent: (@Composable () -> Unit)? = null,
     fixedTab: TabletSecondaryTab? = null,
     introContent: (@Composable () -> Unit)? = null,
@@ -1237,10 +1243,10 @@ internal fun TabletSecondaryContent(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             AppTextButton(onClick = { onPaneModeChange(TabletSecondaryPaneMode.COMPACT) }) {
-                AppText("半开")
+                AppText(stringResource(R.string.w10v_half_open))
             }
             AppTextButton(onClick = { onPaneModeChange(TabletSecondaryPaneMode.EXPANDED) }) {
-                AppText("展开")
+                AppText(stringResource(R.string.w10v_expand))
             }
             Spacer(modifier = Modifier.height(8.dp))
             tabs.forEachIndexed { index, tab ->
@@ -1248,7 +1254,7 @@ internal fun TabletSecondaryContent(
                     selectSecondaryTab(index)
                     onPaneModeChange(TabletSecondaryPaneMode.COMPACT)
                 }) {
-                    AppText(if (tab == TabletSecondaryTab.QUEUE) externalQueueTitle else tab.label)
+                    AppText(if (tab == TabletSecondaryTab.QUEUE) externalQueueTitle else tab.localizedLabel())
                 }
             }
         }
@@ -1278,7 +1284,7 @@ internal fun TabletSecondaryContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TabletSecondaryLiquidTabRow(
-                    labels = tabs.map { if (it == TabletSecondaryTab.QUEUE) externalQueueTitle else it.label },
+                    labels = tabs.map { if (it == TabletSecondaryTab.QUEUE) externalQueueTitle else it.localizedLabel() },
                     selectedIndex = pagerState.tabSelectedPage,
                     onSelected = ::selectSecondaryTab,
                     indicatorPositionProvider = {
@@ -1609,14 +1615,14 @@ internal fun TabletSecondaryContent(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 AppText(
-                                    text = commentState.pageControl?.emptyMessage()?.takeIf { it.isNotBlank() } ?: "暂无评论",
+                                    text = commentState.pageControl?.emptyMessage()?.takeIf { it.isNotBlank() } ?: stringResource(R.string.w10v_no_comments),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = commentAppearance.secondaryTextColor
                                 )
                                 if (includeRelatedTab) {
                                     Spacer(modifier = Modifier.height(8.dp))
                                     AppText(
-                                        text = "先看看相关推荐",
+                                        text = stringResource(R.string.w10v_check_related_first),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = commentAppearance.secondaryTextColor
                                     )
@@ -1626,7 +1632,7 @@ internal fun TabletSecondaryContent(
                                             animatePagerSelection(pagerState, relatedTabIndex)
                                         }
                                     }) {
-                                        AppText("切换到相关推荐")
+                                        AppText(stringResource(R.string.w10v_switch_to_related))
                                     }
                                 }
                             }
@@ -1720,7 +1726,7 @@ internal fun TabletSecondaryContent(
                             } else if (visibleRelatedVideos.isEmpty()) {
                                 item(key = "tablet_related_empty") {
                                     AppText(
-                                        if (success.relatedLoadState == VideoPlaybackUiState.RelatedLoadState.FAILED) "相关推荐加载失败" else "暂无相关推荐",
+                                        stringResource(if (success.relatedLoadState == VideoPlaybackUiState.RelatedLoadState.FAILED) R.string.w10v_related_load_failed else R.string.w10v_no_related),
                                         modifier = Modifier.padding(16.dp),
                                     )
                                 }
@@ -1827,7 +1833,7 @@ private fun TabletCollectionPane(
                         color = AppContentColors.primaryText(),
                     )
                     AppText(
-                        text = "共 ${episodes.size} 个视频",
+                        text = stringResource(R.string.w10v_videos_count_fmt, episodes.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                     )
@@ -1878,7 +1884,7 @@ private fun TabletCollectionPane(
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         color = AppContentColors.primaryText()
                     )
-                    if (isCurrent) AppText(text = "正在播放", style = MaterialTheme.typography.labelSmall)
+                    if (isCurrent) AppText(text = stringResource(R.string.w10v_playing_now), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -2094,9 +2100,9 @@ private fun ScrollableVideoInfoSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        AppText("视频简介", style = MaterialTheme.typography.titleSmall)
+                        AppText(stringResource(R.string.w10v_video_description), style = MaterialTheme.typography.titleSmall)
                         AppTextButton(onClick = { supportingInfoExpansion.value = !supportingInfoExpanded }) {
-                            AppText(if (supportingInfoExpanded) "收起" else "展开")
+                            AppText(stringResource(if (supportingInfoExpanded) R.string.w10v_collapse else R.string.w10v_expand))
                         }
                     }
                     com.android.purebilibili.feature.video.ui.section.VideoDescriptionAndTags(
@@ -2140,12 +2146,12 @@ private fun ScrollableVideoInfoSection(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 AppText(
-                                    text = "AI 视频总结",
+                                    text = stringResource(R.string.w10v_ai_video_summary),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = AppContentColors.primaryText(),
                                 )
                                 AppText(
-                                    text = "查看详情",
+                                    text = stringResource(R.string.w10v_view_details),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = AppContentColors.accent(),
                                 )
@@ -2214,7 +2220,7 @@ private fun ScrollableVideoInfoSection(
                 if (detailRelatedSectionVisible(relatedLoadState, relatedVideos)) {
                     item(key = "tablet_intro_related_preview") {
                         TabletIntroRelatedSection(
-                            title = "更多推荐",
+                            title = stringResource(R.string.w10v_more_recommendations),
                             relatedVideos = relatedVideos,
                             relatedLoadState = relatedLoadState,
                             onRelatedVideoClick = onRelatedVideoClick,
@@ -2233,7 +2239,7 @@ private fun ScrollableVideoInfoSection(
         } else if (showRelatedVideos && relatedVideos.isEmpty()) {
             item(key = "tablet_intro_related_empty") {
                 AppText(
-                    if (relatedLoadState == VideoPlaybackUiState.RelatedLoadState.FAILED) "相关推荐加载失败" else "暂无相关推荐",
+                    stringResource(if (relatedLoadState == VideoPlaybackUiState.RelatedLoadState.FAILED) R.string.w10v_related_load_failed else R.string.w10v_no_related),
                     modifier = Modifier.padding(16.dp),
                 )
             }
@@ -2243,7 +2249,7 @@ private fun ScrollableVideoInfoSection(
         if (showRelatedVideos && relatedVideos.isNotEmpty()) {
             item {
                 TabletIntroRelatedSection(
-                    title = "更多推荐",
+                    title = stringResource(R.string.w10v_more_recommendations),
                     relatedVideos = relatedVideos,
                     relatedLoadState = relatedLoadState,
                     onRelatedVideoClick = onRelatedVideoClick,
@@ -2346,7 +2352,7 @@ private fun TabletRelatedCarouselSkeleton(modifier: Modifier = Modifier) {
     Column(modifier = modifier.then(animationGate.modifier)) {
         Spacer(Modifier.height(24.dp))
         AppText(
-            text = "更多推荐",
+            text = stringResource(R.string.w10v_more_recommendations),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             color = AppContentColors.primaryText(),
@@ -2371,14 +2377,14 @@ private fun TabletRelatedCarouselSkeleton(modifier: Modifier = Modifier) {
                     )
                     Spacer(Modifier.height(6.dp))
                     com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
-                        text = "推荐视频标题占位\n第二行标题占位",
+                        text = stringResource(R.string.w10v_skeleton_title),
                         style = MaterialTheme.typography.bodySmall,
                         colorProvider = color,
                         maxLines = 2,
                     )
                     Spacer(Modifier.height(2.dp))
                     com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
-                        text = "UP 主名称",
+                        text = stringResource(R.string.w10v_skeleton_up),
                         style = MaterialTheme.typography.labelSmall,
                         colorProvider = color,
                     )
@@ -2416,7 +2422,7 @@ private fun TabletIntroRelatedSection(
             )
             if (onViewAllClick != null) {
                 AppTextButton(onClick = onViewAllClick) {
-                    AppText("查看全部 ›")
+                    AppText(stringResource(R.string.w10v_view_all_chevron))
                 }
             }
         }
@@ -2520,7 +2526,7 @@ private fun TabletIntroCollectionStrip(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             AppText(
-                text = "合集 · ${ugcSeason.title}",
+                text = stringResource(R.string.w10v_collection_title_fmt, ugcSeason.title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 color = AppContentColors.primaryText(),
@@ -2530,7 +2536,7 @@ private fun TabletIntroCollectionStrip(
             )
             if (onOpenCollectionTab != null) {
                 AppTextButton(onClick = onOpenCollectionTab) {
-                    AppText("共 ${episodes.size} 集 ›")
+                    AppText(stringResource(R.string.w10v_episodes_count_chevron_fmt, episodes.size))
                 }
             }
         }
@@ -2574,7 +2580,7 @@ private fun TabletIntroCollectionStrip(
                             )
                             if (isCurrent) {
                                 AppText(
-                                    text = "播放中",
+                                    text = stringResource(R.string.w10v_playing_short),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
                                     modifier = Modifier
@@ -2610,6 +2616,7 @@ private fun TabletIntroHotCommentsPreview(
     fallbackCommentCount: Int,
     onOpenCommentsTab: (() -> Unit)?,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val commentState by commentStateHandle
     val previewComments = remember(commentState.replies) {
         commentState.replies.filter { it.content.message.isNotBlank() }.take(3)
@@ -2627,7 +2634,7 @@ private fun TabletIntroHotCommentsPreview(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppText(
-                    text = "热门评论",
+                    text = stringResource(R.string.w10v_hot_comments),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = AppContentColors.primaryText(),
@@ -2635,7 +2642,7 @@ private fun TabletIntroHotCommentsPreview(
                 if (totalCount > 0) {
                     Spacer(modifier = Modifier.width(6.dp))
                     AppText(
-                        text = com.android.purebilibili.core.util.FormatUtils.formatStat(totalCount.toLong()),
+                        text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, totalCount.toLong()),
                         style = MaterialTheme.typography.labelMedium,
                         color = AppContentColors.secondaryText(),
                     )
@@ -2643,7 +2650,7 @@ private fun TabletIntroHotCommentsPreview(
             }
             if (onOpenCommentsTab != null) {
                 AppTextButton(onClick = onOpenCommentsTab) {
-                    AppText("查看全部 ›")
+                    AppText(stringResource(R.string.w10v_view_all_chevron))
                 }
             }
         }
@@ -2677,7 +2684,7 @@ private fun TabletIntroHotCommentsPreview(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 AppText(
-                                    text = reply.member.uname.ifBlank { "用户" },
+                                    text = reply.member.uname.ifBlank { stringResource(R.string.w10v_user_fallback) },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = AppContentColors.primaryText(),
                                     maxLines = 1,
@@ -2686,7 +2693,7 @@ private fun TabletIntroHotCommentsPreview(
                                 )
                                 if (reply.like > 0) {
                                     AppText(
-                                        text = "赞 ${com.android.purebilibili.core.util.FormatUtils.formatStat(reply.like.toLong())}",
+                                        text = stringResource(R.string.w10v_likes_count_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, reply.like.toLong())),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppContentColors.secondaryText(),
                                     )
@@ -2719,12 +2726,12 @@ private fun TabletIntroHotCommentsPreview(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppText(
-                        text = if (commentState.isRepliesLoading) "正在加载热门评论…" else "点击前往评论区查看或发表评论",
+                        text = stringResource(if (commentState.isRepliesLoading) R.string.w10v_loading_hot_comments else R.string.w10v_tap_open_comments),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                     )
                     AppText(
-                        text = "进入 ›",
+                        text = stringResource(R.string.w10v_enter_chevron),
                         style = MaterialTheme.typography.labelMedium,
                         color = AppContentColors.accent(),
                     )

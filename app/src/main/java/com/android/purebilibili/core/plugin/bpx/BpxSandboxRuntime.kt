@@ -36,6 +36,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * `.bpx` 隔离脚本运行时（Beta）：
@@ -108,7 +110,7 @@ object BpxSandboxRuntime : BackgroundManager.BackgroundStateListener {
         onEmit: (BpxSheetDocument) -> Unit,
     ): Result<BpxSheetDocument> = runCatching {
         val script = BpxInstaller.readScriptSource(context, record)
-            ?: throw IllegalStateException("找不到扩展源码文件")
+            ?: throw IllegalStateException(localizedString(R.string.w17_bpx_src_not_found, "找不到扩展源码文件"))
         val entryFn = mount.entry?.takeIf { it.isNotBlank() } ?: "onOpenSheet"
         val settingsJson = buildSettingsJson(record)
         val rawResult = executeInSandbox(
@@ -138,7 +140,7 @@ object BpxSandboxRuntime : BackgroundManager.BackgroundStateListener {
         commentsSnapshotJson: JsonObject,
     ): Result<BpxCommentCraftResult> = runCatching {
         val script = BpxInstaller.readScriptSource(context, record)
-            ?: throw IllegalStateException("找不到扩展源码文件")
+            ?: throw IllegalStateException(localizedString(R.string.w17_bpx_src_not_found, "找不到扩展源码文件"))
         val entryFn = mount.entry?.takeIf { it.isNotBlank() } ?: "enhanceComments"
         val settingsJson = buildSettingsJson(record)
         val rawResult = executeInSandbox(
@@ -200,7 +202,7 @@ object BpxSandboxRuntime : BackgroundManager.BackgroundStateListener {
         videos: List<com.android.purebilibili.data.model.response.VideoItem>,
     ): Result<List<BpxLensScoreItem>> = runCatching {
         val script = BpxInstaller.readScriptSource(context, record)
-            ?: throw IllegalStateException("找不到扩展源码文件")
+            ?: throw IllegalStateException(localizedString(R.string.w17_bpx_src_not_found, "找不到扩展源码文件"))
         val entryFn = mount.entry?.takeIf { it.isNotBlank() } ?: "rerankCandidates"
         val reqJson = buildJsonObject {
             put(
@@ -268,7 +270,7 @@ object BpxSandboxRuntime : BackgroundManager.BackgroundStateListener {
             val mount = rec.manifest.mounts.firstOrNull { it.slot == "player.track" } ?: continue
             runCatching {
                 val script = BpxInstaller.readScriptSource(context, rec)
-                    ?: throw IllegalStateException("找不到扩展源码文件")
+                    ?: throw IllegalStateException(localizedString(R.string.w17_bpx_src_not_found, "找不到扩展源码文件"))
                 val entryFn = mount.entry?.takeIf { it.isNotBlank() } ?: "loadTracks"
                 val settingsJson = buildSettingsJson(rec)
                 val raw = executeInSandbox(
@@ -438,17 +440,17 @@ object BpxSandboxRuntime : BackgroundManager.BackgroundStateListener {
         private fun requireDomainAllowed(run: ActiveRunContext, rawUrl: String): URI {
             val uri = URI(rawUrl.trim())
             val scheme = uri.scheme?.lowercase()
-            require(scheme == "https" || scheme == "http") { "仅支持 HTTP(S) 请求: $rawUrl" }
-            val host = uri.host?.lowercase()?.trim() ?: throw SecurityException("URL 缺少有效域名")
+            require(scheme == "https" || scheme == "http") { localizedString(R.string.w17_sbx_https_only_fmt, "仅支持 HTTP(S) 请求: $rawUrl", rawUrl) }
+            val host = uri.host?.lowercase()?.trim() ?: throw SecurityException(localizedString(R.string.w17_sbx_bad_host, "URL 缺少有效域名"))
             if (host !in run.allowedDomains) {
-                throw SecurityException("拦截未授权域名请求: $host（未在 permissions.networkDomains 中声明）")
+                throw SecurityException(localizedString(R.string.w17_sbx_unauth_domain_fmt, "拦截未授权域名请求: $host（未在 permissions.networkDomains 中声明）", host))
             }
             return uri
         }
 
         @JavascriptInterface
         fun httpGet(runId: String, url: String, headersJson: String): String {
-            val run = activeRuns[runId] ?: throw IllegalStateException("沙盒会话已结束")
+            val run = activeRuns[runId] ?: throw IllegalStateException(localizedString(R.string.w17_sbx_closed, "沙盒会话已结束"))
             requireDomainAllowed(run, url)
             val req = Request.Builder()
                 .url(url)
@@ -468,7 +470,7 @@ object BpxSandboxRuntime : BackgroundManager.BackgroundStateListener {
 
         @JavascriptInterface
         fun httpPost(runId: String, url: String, body: String, headersJson: String): String {
-            val run = activeRuns[runId] ?: throw IllegalStateException("沙盒会话已结束")
+            val run = activeRuns[runId] ?: throw IllegalStateException(localizedString(R.string.w17_sbx_closed, "沙盒会话已结束"))
             requireDomainAllowed(run, url)
             val headers = parseHeaders(headersJson)
             val contentType = headers["Content-Type"] ?: "application/json; charset=utf-8"
@@ -490,7 +492,7 @@ object BpxSandboxRuntime : BackgroundManager.BackgroundStateListener {
 
         @JavascriptInterface
         fun httpStreamSse(runId: String, cbId: String, url: String, initJson: String): String {
-            val run = activeRuns[runId] ?: return "沙盒会话已结束"
+            val run = activeRuns[runId] ?: return localizedString(R.string.w17_sbx_closed, "沙盒会话已结束")
             return try {
                 requireDomainAllowed(run, url)
                 val initObj = json.parseToJsonElement(initJson) as? JsonObject ?: JsonObject(emptyMap())
@@ -528,7 +530,7 @@ object BpxSandboxRuntime : BackgroundManager.BackgroundStateListener {
                 }
                 ""
             } catch (e: Exception) {
-                e.message ?: "SSE 请求失败"
+                e.message ?: localizedString(R.string.w17_sbx_sse_fail, "SSE 请求失败")
             }
         }
 
@@ -545,7 +547,7 @@ object BpxSandboxRuntime : BackgroundManager.BackgroundStateListener {
         @JavascriptInterface
         fun rejectRun(runId: String, message: String) {
             activeRuns[runId]?.deferred?.completeExceptionally(
-                IllegalStateException(message.ifBlank { "扩展脚本执行异常" })
+                IllegalStateException(message.ifBlank { localizedString(R.string.w17_sbx_exec_err, "扩展脚本执行异常") })
             )
         }
 

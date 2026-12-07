@@ -1,14 +1,16 @@
 package com.android.purebilibili.core.player.audio
 
 import kotlin.math.log10
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 原生硬件音频效果预设（API 28+ 由 DynamicsProcessing DSP 管线执行）。
  */
 enum class PlayerAudioEffectPreset(
     val storageKey: String,
-    val label: String,
-    val description: String,
+    private val defaultLabel: String,
+    private val defaultDescription: String,
     val bandGainsDb: FloatArray,
     val enableDynamicCompression: Boolean,
     val mbcThresholdDb: Float = -18f,
@@ -18,15 +20,15 @@ enum class PlayerAudioEffectPreset(
 ) {
     OFF(
         storageKey = "off",
-        label = "原声直出",
-        description = "不做动态处理，纯听 1x 倍速时可启用硬件省电卸载",
+        defaultLabel = "原声直出",
+        defaultDescription = "不做动态处理，纯听 1x 倍速时可启用硬件省电卸载",
         bandGainsDb = floatArrayOf(0f, 0f, 0f, 0f, 0f),
         enableDynamicCompression = false,
     ),
     LOUDNESS_NORMALIZE(
         storageKey = "loudness",
-        label = "响度均衡",
-        description = "平衡不同视频间的音量起伏，连播不突兀",
+        defaultLabel = "响度均衡",
+        defaultDescription = "平衡不同视频间的音量起伏，连播不突兀",
         bandGainsDb = floatArrayOf(0f, 0.5f, 1.0f, 0.5f, 0f),
         enableDynamicCompression = true,
         mbcThresholdDb = -20f,
@@ -36,8 +38,8 @@ enum class PlayerAudioEffectPreset(
     ),
     NIGHT_VOICE(
         storageKey = "night_voice",
-        label = "夜间人声",
-        description = "压制爆音与低频轰鸣，微提人声清晰度",
+        defaultLabel = "夜间人声",
+        defaultDescription = "压制爆音与低频轰鸣，微提人声清晰度",
         bandGainsDb = floatArrayOf(-3.5f, -1.0f, 2.5f, 3.0f, -1.5f),
         enableDynamicCompression = true,
         mbcThresholdDb = -24f,
@@ -47,8 +49,8 @@ enum class PlayerAudioEffectPreset(
     ),
     COMMUTE_VOICE(
         storageKey = "commute_voice",
-        label = "通勤人声",
-        description = "衰减地铁低频轰鸣，强化语音频段，低音量也能听清",
+        defaultLabel = "通勤人声",
+        defaultDescription = "衰减地铁低频轰鸣，强化语音频段，低音量也能听清",
         bandGainsDb = floatArrayOf(-5.5f, -1.0f, 3.5f, 2.0f, -1.0f),
         enableDynamicCompression = true,
         mbcThresholdDb = -22f,
@@ -58,12 +60,30 @@ enum class PlayerAudioEffectPreset(
     ),
     BASS_CLEAR(
         storageKey = "bass_clear",
-        label = "低频通透",
-        description = "适度增强低频下潜与高频空气感",
+        defaultLabel = "低频通透",
+        defaultDescription = "适度增强低频下潜与高频空气感",
         bandGainsDb = floatArrayOf(3.0f, 1.5f, 0f, 1.5f, 2.5f),
         enableDynamicCompression = false,
         limiterThresholdDb = -1.5f,
     );
+    val label: String
+        get() = when (this) {
+            OFF -> R.string.w17_dsp_passthrough
+            LOUDNESS_NORMALIZE -> R.string.settings_search_topic_loudness
+            NIGHT_VOICE -> R.string.w17_dsp_night_voice
+            COMMUTE_VOICE -> R.string.w17_dsp_commute
+            BASS_CLEAR -> R.string.w17_dsp_bass_air
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
+    val description: String
+        get() = when (this) {
+            OFF -> R.string.w17_dsp_passthrough_desc
+            LOUDNESS_NORMALIZE -> R.string.w17_dsp_loud_desc
+            NIGHT_VOICE -> R.string.w17_dsp_night_voice_desc
+            COMMUTE_VOICE -> R.string.w17_dsp_commute_desc
+            BASS_CLEAR -> R.string.w17_dsp_bass_air_desc
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 
     companion object {
         val EQ_CUTOFF_FREQUENCIES_HZ = floatArrayOf(120f, 460f, 1800f, 7000f, 20000f)
@@ -84,8 +104,8 @@ data class SpatialAudioHardwareStatus(
 
     fun formatBadge(): String? = when {
         !isActive -> null
-        headTrackerAvailable -> "空间音频 · 头部追踪"
-        else -> "空间音频已开启"
+        headTrackerAvailable -> localizedString(R.string.w17_dsp_spatial_ht, "空间音频 · 头部追踪")
+        else -> localizedString(R.string.w17_dsp_spatial_on, "空间音频已开启")
     }
 }
 

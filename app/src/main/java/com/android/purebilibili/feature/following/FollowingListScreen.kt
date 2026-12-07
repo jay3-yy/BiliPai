@@ -110,6 +110,9 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.collections.immutable.toPersistentSet
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 // UI 状态
 @Immutable
@@ -166,9 +169,9 @@ internal fun resolveFollowingSelectAll(
 
 internal fun buildBatchUnfollowResultMessage(successCount: Int, failedCount: Int): String {
     return when {
-        failedCount == 0 -> "已取消关注 $successCount 位 UP 主"
-        successCount == 0 -> "批量取关失败，请稍后重试"
-        else -> "已取消关注 $successCount 位，$failedCount 位失败"
+        failedCount == 0 -> localizedString(R.string.w14_unfollow_batch_ok_fmt, "已取消关注 $successCount 位 UP 主", successCount)
+        successCount == 0 -> localizedString(R.string.w14_unfollow_batch_fail, "批量取关失败，请稍后重试")
+        else -> localizedString(R.string.w14_unfollow_batch_partial_fmt, "已取消关注 $successCount 位，$failedCount 位失败", successCount, failedCount)
     }
 }
 
@@ -335,7 +338,7 @@ class FollowingListViewModel : ViewModel() {
                 if (!isCurrent(generation)) return@launch
                 val data = response.data
                 check(response.code == 0 && data != null) {
-                    response.message.ifEmpty { "加载关注失败（${response.code}）" }
+                    response.message.ifEmpty { localizedString(R.string.w14_load_follow_code_fmt, "加载关注失败（${response.code}）", response.code) }
                 }
                 val firstPage = mergeFollowingUsersDistinct(emptyList(), data.list.orEmpty(), removedUserMids)
                 val keepVerifiedPages = cached != null &&
@@ -356,7 +359,7 @@ class FollowingListViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 if (!isCurrent(generation)) return@launch
-                val message = e.message ?: "加载关注失败"
+                val message = e.message ?: localizedString(R.string.w14_load_follow_err, "加载关注失败")
                 _uiState.update { current ->
                     when (val failure = resolveFollowingRefreshFailureState(current, message)) {
                         is FollowingListUiState.Success -> failure.copy(isRefreshing = false, refreshError = message)
@@ -407,7 +410,7 @@ class FollowingListViewModel : ViewModel() {
             if (!isCurrent(generation)) return false
             val data = response.data
             check(response.code == 0 && data != null) {
-                response.message.ifEmpty { "加载更多失败（${response.code}）" }
+                response.message.ifEmpty { localizedString(R.string.w14_load_more_code_fmt, "加载更多失败（${response.code}）", response.code) }
             }
             val incoming = data.list.orEmpty()
             val latest = _uiState.value as? FollowingListUiState.Success ?: return false
@@ -429,7 +432,7 @@ class FollowingListViewModel : ViewModel() {
         } catch (e: Exception) {
             if (isCurrent(generation)) {
                 _uiState.update { state ->
-                    (state as? FollowingListUiState.Success)?.copy(loadError = e.message ?: "加载更多失败") ?: state
+                    (state as? FollowingListUiState.Success)?.copy(loadError = e.message ?: localizedString(R.string.w14_load_more_failed, "加载更多失败")) ?: state
                 }
             }
             return false
@@ -518,8 +521,8 @@ class FollowingListViewModel : ViewModel() {
                 applyRemovedUsers(successMids)
                 com.android.purebilibili.core.events.BrandSuccessEvents.followChanged(
                     following = false,
-                    detail = if (failedCount == 0) "已取关 ${successMids.size} 位 UP 主"
-                        else "已取关 ${successMids.size} 位，${failedCount} 位失败"
+                    detail = if (failedCount == 0) localizedString(R.string.w14_unfollowed_short_fmt, "已取关 ${successMids.size} 位 UP 主", successMids.size)
+                        else localizedString(R.string.w14_unfollowed_partial_fmt, "已取关 ${successMids.size} 位，${failedCount} 位失败", successMids.size, failedCount)
                 )
             }
             return BatchUnfollowResult(
@@ -637,7 +640,7 @@ class FollowingListViewModel : ViewModel() {
             identity.mid != currentMid || _groupState.value?.first != tagId
         ) return
         val incoming = result.getOrElse { error ->
-            val message = error.message ?: "加载分组成员失败"
+            val message = error.message ?: localizedString(R.string.w14_load_group_members_err, "加载分组成员失败")
             val failure = when {
                 previous == null -> FollowingListUiState.Error(message)
                 page == 1 -> previous.copy(isRefreshing = false, isLoadingMore = false, refreshError = message)
@@ -666,10 +669,10 @@ class FollowingListViewModel : ViewModel() {
                 .filter { it.tagid != DEFAULT_FOLLOW_TAG_ID }
             val groupSets = mids.mapIndexed { index, mid ->
                 if (index > 0) delay(FOLLOW_GROUP_META_FETCH_INTERVAL_MS)
-                check(identity == TokenManager.accountIdentity.value && targetMid == currentMid) { "交互账号已变更" }
+                check(identity == TokenManager.accountIdentity.value && targetMid == currentMid) { localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更") }
                 ActionRepository.getUserFollowGroupIds(mid).getOrThrow()
             }
-            check(identity == TokenManager.accountIdentity.value && targetMid == currentMid) { "交互账号已变更" }
+            check(identity == TokenManager.accountIdentity.value && targetMid == currentMid) { localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更") }
             Result.success(
                 BatchFollowGroupDialogData(
                     tags = tags.toImmutableList(),
@@ -688,7 +691,7 @@ class FollowingListViewModel : ViewModel() {
         val identity = currentIdentity
         val targetMid = currentMid
         if (identity != TokenManager.accountIdentity.value) {
-            return Result.failure(IllegalStateException("交互账号已变更"))
+            return Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
         }
         val result = ActionRepository.overwriteFollowGroupIds(targetMids.toSet(), selectedTagIds)
         if (result.getOrDefault(false) && identity == TokenManager.accountIdentity.value && targetMid == currentMid) {
@@ -756,6 +759,7 @@ fun FollowingListScreen(
         if (selectedTag == null) viewModel.loadMore() else viewModel.loadMoreGroup(selectedTag)
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var isEditMode by remember(mid, accountIdentity) { mutableStateOf(false) }
     var selectedMids by remember(mid, accountIdentity) { mutableStateOf(setOf<Long>()) }
@@ -809,25 +813,25 @@ fun FollowingListScreen(
         topBar = {
             Column {
             AppTopBar(
-                title = "我的关注",
+                title = stringResource(R.string.w14_my_following),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w14_back))
                     }
                 },
                 actions = {
                     if (!isEditMode) {
                         if (ownList) {
                             AppWindowActionMenu(groups = listOf(listOf(
-                                AppWindowAction(label = "粉丝列表", icon = Icons.Outlined.People, onClick = { onFansClick(mid) }),
+                                AppWindowAction(label = stringResource(R.string.w14_fans_list), icon = Icons.Outlined.People, onClick = { onFansClick(mid) }),
                                 AppWindowAction(
-                                    label = "关注分组排序", icon = Icons.Outlined.Sort,
+                                    label = stringResource(R.string.w14_follow_group_order_title), icon = Icons.Outlined.Sort,
                                     enabled = !isBatchUnfollowing,
                                     onClick = { showGroupOrder = true },
                                 ),
-                            ))) { AppIcon(Icons.Outlined.MoreVert, "关注管理") }
+                            ))) { AppIcon(Icons.Outlined.MoreVert, stringResource(R.string.w14_follow_manage_cd)) }
                         } else {
-                            AppTextButton(onClick = { onFansClick(mid) }) { AppText("粉丝") }
+                            AppTextButton(onClick = { onFansClick(mid) }) { AppText(stringResource(R.string.w14_fans_title)) }
                         }
                     }
                     if (allSuccess?.hasMore == true) {
@@ -835,7 +839,7 @@ fun FollowingListScreen(
                             onClick = viewModel::loadAllForSearch,
                             enabled = !allSuccess.isLoadingMore && !allSuccess.isRefreshing,
                         ) {
-                            AppText(if (allSuccess.isLoadingMore) "加载中" else "加载全部")
+                            AppText(stringResource(if (allSuccess.isLoadingMore) R.string.w14_loading else R.string.w14_load_all))
                         }
                     }
                     if (successState != null) {
@@ -848,7 +852,7 @@ fun FollowingListScreen(
                             },
                             enabled = !isBatchUnfollowing
                         ) {
-                            AppText(if (isEditMode) "完成" else "管理")
+                            AppText(stringResource(if (isEditMode) R.string.w14_done else R.string.w14_manage))
                         }
                     }
                 },
@@ -865,7 +869,7 @@ fun FollowingListScreen(
                 AppLiquidAwareSearchField(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
-                    placeholder = "搜索已加载 UP 主",
+                    placeholder = stringResource(R.string.w14_search_loaded_ups),
                     modifier = Modifier.fillMaxWidth(),
                     backdrop = LocalAppTopBarIconBackdrop.current,
                     isScrollInProgressProvider = { listState.isScrollInProgress },
@@ -903,7 +907,7 @@ fun FollowingListScreen(
                         ) {
                             val allVisibleSelected = visibleMids.isNotEmpty() &&
                                 visibleMids.all { selectedMids.contains(it) }
-                            AppText(if (allVisibleSelected) "取消全选" else "全选当前")
+                            AppText(stringResource(if (allVisibleSelected) R.string.w14_deselect_all else R.string.w14_select_current))
                         }
 
                         AppOutlinedButton(
@@ -919,7 +923,7 @@ fun FollowingListScreen(
                                     }.onFailure {
                                         showBatchGroupDialog = false
                                         showFollowingFeedback(
-                                            "加载分组失败: ${it.message}",
+                                            context.getString(R.string.w14_load_groups_err_fmt, it.message.orEmpty()),
                                             com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
                                         )
                                     }
@@ -928,7 +932,7 @@ fun FollowingListScreen(
                             },
                             enabled = hasSelection && !isBatchUnfollowing
                         ) {
-                            AppText("设置分组")
+                            AppText(stringResource(R.string.w14_set_group))
                         }
 
                         AppButton(
@@ -942,7 +946,7 @@ fun FollowingListScreen(
                                     color = AppContentColors.onAccent()
                                 )
                             } else {
-                                AppText("取消关注 ($selectedCount)")
+                                AppText(stringResource(R.string.w14_unfollow_count_fmt, selectedCount))
                             }
                         }
                     }
@@ -996,7 +1000,7 @@ fun FollowingListScreen(
                                                     selectedGroupFilter = null
                                                     viewModel.clearSelectedGroup()
                                                 },
-                                                label = { AppText("全部") },
+                                                label = { AppText(stringResource(R.string.w14_all)) },
                                             )
                                             followGroupTags.forEach { chip ->
                                                 AppFilterChip(
@@ -1046,7 +1050,7 @@ fun FollowingListScreen(
                                                     AppText(errorState.message, color = AppContentColors.secondaryText())
                                                     Spacer(Modifier.height(AppSpacingTokens.Large))
                                                     AppButton(onClick = ::refreshVisibleList) {
-                                                        AppText("重试")
+                                                        AppText(stringResource(R.string.w14_retry))
                                                     }
                                                 }
                                             }
@@ -1056,7 +1060,7 @@ fun FollowingListScreen(
                                     successState != null -> {
                                         successState.refreshError?.let { message ->
                                             item(key = "following_refresh_error") {
-                                                AppTextButton(onClick = ::refreshVisibleList) { AppText("$message · 重试") }
+                                                AppTextButton(onClick = ::refreshVisibleList) { AppText(stringResource(R.string.w14_msg_retry_fmt, message)) }
                                             }
                                         }
                                         if (filteredUsers.isEmpty() && searchQuery.isNotBlank()) {
@@ -1067,7 +1071,7 @@ fun FollowingListScreen(
                                                         .fillParentMaxHeight(0.6f),
                                                     contentAlignment = Alignment.Center
                                                 ) {
-                                                    AppText("没有找到相关 UP 主", color = AppContentColors.secondaryText())
+                                                    AppText(stringResource(R.string.w14_no_matching_ups), color = AppContentColors.secondaryText())
                                                 }
                                             }
                                         }
@@ -1076,13 +1080,13 @@ fun FollowingListScreen(
                                         item {
                                             AnimatedFollowingCountText(
                                                 targetText = when {
-                                                    isEditMode -> "已选 $selectedCount 人"
+                                                    isEditMode -> stringResource(R.string.w14_selected_people_fmt, selectedCount)
                                                     searchQuery.isBlank() && selectedTag == null ->
-                                                        "共 ${successState.total} 个关注"
+                                                        stringResource(R.string.w14_total_following_fmt, successState.total)
                                                     searchQuery.isBlank() && successState.hasMore ->
-                                                        "当前分组已加载 ${filteredUsers.size} 人"
-                                                    searchQuery.isBlank() -> "当前分组 ${filteredUsers.size} 人"
-                                                    else -> "找到 ${filteredUsers.size} 个结果"
+                                                        stringResource(R.string.w14_group_loaded_fmt, filteredUsers.size)
+                                                    searchQuery.isBlank() -> stringResource(R.string.w14_group_count_fmt, filteredUsers.size)
+                                                    else -> stringResource(R.string.w14_found_results_fmt, filteredUsers.size)
                                                 },
                                                 modifier = Modifier.padding(horizontal = AppSpacingTokens.Large, vertical = AppSpacingTokens.Medium)
                                             ) { text, animatedModifier ->
@@ -1098,7 +1102,7 @@ fun FollowingListScreen(
                                         if (selectedTag != null && followedUsers.isEmpty()) {
                                             item(key = "following_empty_group") {
                                                 AppText(
-                                                    "该分组暂无 UP 主",
+                                                    stringResource(R.string.w14_group_empty_ups),
                                                     color = AppContentColors.secondaryText(),
                                                     modifier = Modifier.padding(AppSpacingTokens.Large),
                                                 )
@@ -1139,7 +1143,7 @@ fun FollowingListScreen(
                                                             onClick = ::loadMoreVisible,
                                                             enabled = !isPullRefreshing,
                                                         ) {
-                                                            AppText(successState.loadError?.let { "$it · 重试" } ?: "加载更多")
+                                                            AppText(successState.loadError?.let { stringResource(R.string.w14_msg_retry_fmt, it) } ?: stringResource(R.string.w14_load_more))
                                                         }
                                                     }
                                                 }
@@ -1155,8 +1159,8 @@ fun FollowingListScreen(
                                 onDismissRequest = {
                                     if (!isBatchUnfollowing) showBatchUnfollowConfirm = false
                                 },
-                                title = { AppText("批量取消关注") },
-                                text = { AppText("确认取消关注已选择的 $selectedCount 位 UP 主吗？") },
+                                title = { AppText(stringResource(R.string.w14_batch_unfollow_title)) },
+                                text = { AppText(stringResource(R.string.w14_batch_unfollow_confirm_fmt, selectedCount)) },
                                 confirmButton = {
                                     AppButton(
                                         onClick = {
@@ -1178,7 +1182,7 @@ fun FollowingListScreen(
                                         },
                                         enabled = !isBatchUnfollowing
                                     ) {
-                                        AppText("确认")
+                                        AppText(stringResource(R.string.w14_confirm))
                                     }
                                 },
                                 dismissButton = {
@@ -1186,7 +1190,7 @@ fun FollowingListScreen(
                                         onClick = { showBatchUnfollowConfirm = false },
                                         enabled = !isBatchUnfollowing
                                     ) {
-                                        AppText("取消")
+                                        AppText(stringResource(R.string.w14_cancel))
                                     }
                                 }
                             )
@@ -1197,7 +1201,7 @@ fun FollowingListScreen(
                                 onDismissRequest = {
                                     if (!groupDialogSaving) showBatchGroupDialog = false
                                 },
-                                title = { AppText("批量设置分组") },
+                                title = { AppText(stringResource(R.string.w14_batch_set_group_title)) },
                                 text = {
                                     if (groupDialogLoading) {
                                         Box(
@@ -1217,7 +1221,7 @@ fun FollowingListScreen(
                                         ) {
                                             if (groupDialogMixed) {
                                                 AppText(
-                                                    text = "检测到已选 UP 主原分组不一致，已默认全部不选。",
+                                                    text = stringResource(R.string.w14_group_mismatch_note),
                                                     color = AppContentColors.secondaryText(),
                                                     fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                     modifier = Modifier.padding(bottom = AppSpacingTokens.Small)
@@ -1225,7 +1229,7 @@ fun FollowingListScreen(
                                             }
                                             if (groupDialogTags.isEmpty()) {
                                                 AppText(
-                                                    text = "暂无可用分组（不勾选即回到默认分组）",
+                                                    text = stringResource(R.string.w14_no_groups_default_note),
                                                     color = AppContentColors.secondaryText(),
                                                     fontSize = MaterialTheme.typography.labelMedium.fontSize
                                                 )
@@ -1263,7 +1267,7 @@ fun FollowingListScreen(
                                                 }
                                             }
                                             AppText(
-                                                text = "确定后会完全覆盖原分组设置。",
+                                                text = stringResource(R.string.w14_overwrite_group_warn),
                                                 color = AppContentColors.secondaryText(),
                                                 fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                 modifier = Modifier.padding(top = AppSpacingTokens.Small)
@@ -1283,12 +1287,12 @@ fun FollowingListScreen(
                                                 result.onSuccess {
                                                     showBatchGroupDialog = false
                                                     showFollowingFeedback(
-                                                        "分组设置已保存",
+                                                        context.getString(R.string.w14_groups_saved),
                                                         com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
                                                     )
                                                 }.onFailure {
                                                     showFollowingFeedback(
-                                                        "分组设置失败: ${it.message}",
+                                                        context.getString(R.string.w14_groups_save_err_fmt, it.message.orEmpty()),
                                                         com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
                                                     )
                                                 }
@@ -1304,7 +1308,7 @@ fun FollowingListScreen(
                                                 color = AppContentColors.onAccent()
                                             )
                                         } else {
-                                            AppText("确定")
+                                            AppText(stringResource(R.string.w14_ok))
                                         }
                                     }
                                 },
@@ -1313,7 +1317,7 @@ fun FollowingListScreen(
                                         onClick = { showBatchGroupDialog = false },
                                         enabled = !groupDialogSaving
                                     ) {
-                                        AppText("取消")
+                                        AppText(stringResource(R.string.w14_cancel))
                                     }
                                 }
                             )
@@ -1331,7 +1335,7 @@ fun FollowingListScreen(
                     if (ordered.none { it.tagid == selected }) selectedGroupFilter = null
                 }
                 showFollowingFeedback(
-                    "关注分组顺序已保存",
+                    context.getString(R.string.w14_group_order_saved),
                     com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
                 )
             },
@@ -1539,7 +1543,7 @@ private fun FollowingUserItem(
                 CircleShape,
                 onFansClick,
             )
-            AppTextButton(onClick = fans.onClick, modifier = fans.modifier) { AppText("粉丝") }
+            AppTextButton(onClick = fans.onClick, modifier = fans.modifier) { AppText(stringResource(R.string.w14_fans_title)) }
         }
     }
 }

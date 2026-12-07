@@ -53,6 +53,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 enum class SettingsDiagnosticsLoadState {
     NOT_LOADED,
@@ -102,7 +104,7 @@ data class SettingsUiState(
     val cardAnimationEnabled: Boolean = false,     //  卡片进场动画（默认关闭）
     val cardTransitionEnabled: Boolean = false,    //  卡片过渡动画（默认关闭）
     val smartVisualGuardEnabled: Boolean = false, // [Retired] 智能流畅优先已下线
-    val cacheSize: String = "计算中…",
+    val cacheSize: String = localizedString(R.string.w16a_calculating_dots, "计算中…"),
     val cacheBreakdown: CacheUtils.CacheBreakdown? = null,  //  详细缓存统计
     val installedApkSha256: String? = null,
     val currentReleaseEvidence: AppUpdateCheckResult? = null,
@@ -364,7 +366,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     )
 
     // 本地状态流：缓存大小
-    private val _cacheSize = MutableStateFlow("计算中…")
+    private val _cacheSize = MutableStateFlow(localizedString(R.string.w16a_calculating_dots, "计算中…"))
     private val _cacheBreakdown = MutableStateFlow<CacheUtils.CacheBreakdown?>(null)
     private val _diagnosticsState = MutableStateFlow(DiagnosticsState())
     private var diagnosticsLoadJob: Job? = null
@@ -1250,7 +1252,10 @@ internal class SettingsViewModelFactory(
 }
 
 // Move DisplayMode enum here to be accessible
-enum class DisplayMode(val title: String, val description: String, val value: Int) {
-    DoubleGrid(title = "多列网格", description = "按屏幕宽度排列多列视频", value = 0),
-    SingleColumn(title = "单列视频", description = "每行显示一个视频", value = 1)
+enum class DisplayMode(private val defaultTitle: String, private val defaultDescription: String, val titleRes: Int, val descriptionRes: Int, val value: Int) {
+    DoubleGrid(defaultTitle = "多列网格", defaultDescription = "按屏幕宽度排列多列视频", titleRes = R.string.home_settings_display_mode_grid, descriptionRes = R.string.home_settings_display_mode_grid_desc, value = 0),
+    SingleColumn(defaultTitle = "单列视频", defaultDescription = "每行显示一个视频", titleRes = R.string.home_settings_display_mode_single, descriptionRes = R.string.home_settings_display_mode_single_desc, value = 1);
+
+    val title: String get() = localizedString(titleRes, defaultTitle)
+    val description: String get() = localizedString(descriptionRes, defaultDescription)
 }

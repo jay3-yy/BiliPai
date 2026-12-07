@@ -38,6 +38,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import com.android.purebilibili.core.util.localizedString
 
 private const val APP_UPDATE_WORK_NAME = "app_update_download"
 private const val APP_UPDATE_WORK_TAG = "app_update_download"
@@ -53,7 +54,7 @@ private const val KEY_FILE_PATH = "file_path"
 private const val KEY_ERROR_MESSAGE = "error_message"
 private const val KEY_GITHUB_FALLBACK = "github_fallback"
 
-private class AppUpdateChecksumException : IOException("安装包 SHA-256 校验失败")
+private class AppUpdateChecksumException : IOException(localizedString(R.string.w16a_upd_sha_fail, "安装包 SHA-256 校验失败"))
 
 internal class AppUpdateDownloadWorker(
     context: Context,
@@ -62,15 +63,15 @@ internal class AppUpdateDownloadWorker(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val assetName = inputData.getString(KEY_ASSET_NAME)?.takeIf(String::isNotBlank)
-            ?: return@withContext Result.failure(errorData("更新安装包名称缺失"))
+            ?: return@withContext Result.failure(errorData(localizedString(R.string.w16a_upd_missing_name, "更新安装包名称缺失")))
         val assetUrl = inputData.getString(KEY_ASSET_URL)?.takeIf(String::isNotBlank)
-            ?: return@withContext Result.failure(errorData("更新下载地址缺失"))
+            ?: return@withContext Result.failure(errorData(localizedString(R.string.w16a_upd_missing_url, "更新下载地址缺失")))
         val expectedSha256 = inputData.getString(KEY_EXPECTED_SHA256)
             ?.lowercase()
             ?.takeIf(String::isNotBlank)
         val mirrorUrl = inputData.getString(KEY_MIRROR_URL)?.takeIf(String::isNotBlank)
         if (mirrorUrl != null && !isAppUpdateSha256(expectedSha256)) {
-            return@withContext Result.failure(errorData("此版本未提供 SHA-256，请使用 GitHub 下载"))
+            return@withContext Result.failure(errorData(localizedString(R.string.w16a_upd_no_sha_gh, "此版本未提供 SHA-256，请使用 GitHub 下载")))
         }
         val declaredSize = inputData.getLong(KEY_ASSET_SIZE, 0L).coerceAtLeast(0L)
         val releaseVersion = inputData.getString(KEY_RELEASE_VERSION).orEmpty().trim()
@@ -128,7 +129,7 @@ internal class AppUpdateDownloadWorker(
         } catch (error: Exception) {
             officialPartFile.delete()
             mirrorPartFile.delete()
-            Result.failure(errorData(error.message ?: "更新下载失败"))
+            Result.failure(errorData(error.message ?: localizedString(R.string.w8s_update_download_failed_msg, "更新下载失败")))
         } finally {
             if (!workContext.isActive) {
                 officialPartFile.delete()
@@ -160,11 +161,11 @@ internal class AppUpdateDownloadWorker(
             }
             val partialResponse = responseCode == HttpURLConnection.HTTP_PARTIAL
             if (responseCode != HttpURLConnection.HTTP_OK && !partialResponse) {
-                throw IOException("更新下载失败: HTTP $responseCode")
+                throw IOException(localizedString(R.string.w16a_upd_dl_http_fmt, "更新下载失败: HTTP $responseCode", responseCode))
             }
             if (partialResponse && connection.getHeaderField("Content-Range")?.startsWith("bytes $existingBytes-") != true) {
                 partFile.delete()
-                throw IOException("更新下载的续传范围不匹配")
+                throw IOException(localizedString(R.string.w16a_upd_range_mismatch, "更新下载的续传范围不匹配"))
             }
             if (!partialResponse) existingBytes = 0L
             val totalBytes = declaredSize.takeIf { it > 0L }
@@ -187,7 +188,7 @@ internal class AppUpdateDownloadWorker(
                         if (read < 0) break
                         downloadedBytes += read
                         if (totalBytes > 0L && downloadedBytes > totalBytes) {
-                            throw IOException("安装包超过预期大小")
+                            throw IOException(localizedString(R.string.w16a_upd_size_exceeded, "安装包超过预期大小"))
                         }
                         output.write(buffer, 0, read)
                         val now = SystemClock.elapsedRealtime()
@@ -207,7 +208,7 @@ internal class AppUpdateDownloadWorker(
                 }
             }
             if (downloadedBytes == 0L || (totalBytes > 0L && downloadedBytes != totalBytes)) {
-                throw IOException("安装包下载不完整")
+                throw IOException(localizedString(R.string.w16a_upd_incomplete, "安装包下载不完整"))
             }
             if (expectedSha256 != null && !sha256(partFile).equals(expectedSha256, ignoreCase = true)) {
                 throw AppUpdateChecksumException()

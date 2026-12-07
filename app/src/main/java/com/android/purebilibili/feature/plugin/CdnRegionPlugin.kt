@@ -64,6 +64,8 @@ import kotlinx.serialization.json.Json
 import okhttp3.Request
 import java.net.InetSocketAddress
 import java.net.Socket
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "CdnRegionPlugin"
 private const val CDN_PROBE_SAMPLE_BYTES = 32 * 1024
@@ -99,10 +101,10 @@ private data class SignedCdnHealth(
 
 class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
     override val id: String = BuiltinPluginIds.PLAYBACK_CDN
-    override val name: String = "CDN 智能选线"
-    override val description: String = "在 B 站当前授权的签名 CDN 候选中选线，支持多节点并发分块加速与可选分片预缓存"
+    override val name: String get() = localizedString(R.string.w15_cdn_plugin_name, "CDN 智能选线")
+    override val description: String get() = localizedString(R.string.w15_cdn_plugin_desc, "在 B 站当前授权的签名 CDN 候选中选线，支持多节点并发分块加速与可选分片预缓存")
     override val version: String = "1.5.0"
-    override val author: String = "BiliPai项目组"
+    override val author: String get() = localizedString(R.string.w15_author_bilipai, "BiliPai项目组")
     override val icon: ImageVector = Icons.Outlined.Dns
     override val capabilityManifest: PluginCapabilityManifest = PluginCapabilityManifest(
         pluginId = id,
@@ -404,7 +406,7 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
         }
         val probeTarget = resolveSettingsProbeTarget(snapshot, catalogSnapshot)
         val regionText = snapshot.selectedRegion.ifBlank {
-            probeTarget.region.ifBlank { "未命中" }
+            probeTarget.region.ifBlank { stringResource(R.string.w15_cdn_miss) }
         }
 
         Column(
@@ -413,12 +415,12 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                 .padding(12.dp)
         ) {
             AppText(
-                text = "安全签名选线",
+                text = stringResource(R.string.w15_cdn_safe_signed),
                 style = MaterialTheme.typography.titleSmall,
                 color = AppContentColors.primaryText()
             )
             AppText(
-                text = "打开视频后会自动比较 B 站当前返回的签名主/备线路；不会改写 Host，也不会保存过期链接。",
+                text = stringResource(R.string.w15_cdn_safe_signed_desc),
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText()
             )
@@ -491,7 +493,7 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                         customParallelHostsInput = it
                         customParallelHostsError = null
                     },
-                    label = { AppText("自定义并发节点（每行或逗号分隔，仅限 B 站 CDN 域名）") },
+                    label = { AppText(stringResource(R.string.w15_cdn_custom_hosts_label)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 customParallelHostsError?.let { error ->
@@ -506,7 +508,7 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                     onClick = {
                         val (validHosts, invalidEntries) = parseCustomCdnHosts(customParallelHostsInput)
                         if (invalidEntries.isNotEmpty()) {
-                            customParallelHostsError = "仅支持 bilivideo.com / bilivideo.cn / akamaized.net 域名：${invalidEntries.first()}"
+                            customParallelHostsError = context.getString(R.string.w15_cdn_invalid_host_err_fmt, invalidEntries.first())
                         } else {
                             val next = snapshot.copy(parallelCustomHosts = validHosts)
                             snapshot = next
@@ -517,13 +519,13 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                         }
                     }
                 ) {
-                    AppText("保存并发节点")
+                    AppText(stringResource(R.string.w15_cdn_save_hosts))
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
                 AppText(
-                    text = "自适应预缓存",
+                    text = stringResource(R.string.w15_cdn_adaptive_prefetch),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -539,14 +541,14 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                 )
             }
             AppText(
-                text = "仅在 DASH 可读取分片索引且播放器已有至少 15 秒缓冲时下载未来分片；默认关闭以避免额外流量、电量和磁盘消耗。",
+                text = stringResource(R.string.w15_cdn_adaptive_prefetch_desc),
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText()
             )
             Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
                 AppText(
-                    text = "实验性属地 / URL 改写",
+                    text = stringResource(R.string.w15_cdn_exp_rewrite),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -566,7 +568,7 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                 )
             }
             AppText(
-                text = "兼容旧版地域 Host 表和高级 URL 替换。它不参与安全自动选线或预缓存，可能因签名与线路策略变化而不可用。",
+                text = stringResource(R.string.w15_cdn_exp_rewrite_desc),
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText()
             )
@@ -578,12 +580,12 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                 AppHorizontalDivider(modifier = Modifier.padding(top = 10.dp))
                 Spacer(modifier = Modifier.height(12.dp))
                 AppText(
-                    text = "实验性属地检测",
+                    text = stringResource(R.string.w15_cdn_exp_region_probe),
                     style = MaterialTheme.typography.titleSmall,
                     color = AppContentColors.primaryText()
                 )
                 AppText(
-                    text = "属地：${snapshot.location.province.ifBlank { "未知" }} / ${snapshot.location.city.ifBlank { "未知" }}；运营商：${snapshot.location.isp.ifBlank { "未知" }}；命中区域：$regionText",
+                    text = stringResource(R.string.w15_cdn_region_summary_fmt, snapshot.location.province.ifBlank { stringResource(R.string.w15_unknown) }, snapshot.location.city.ifBlank { stringResource(R.string.w15_unknown) }, snapshot.location.isp.ifBlank { stringResource(R.string.w15_unknown) }, regionText),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText()
                 )
@@ -606,24 +608,24 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                         }
                     }
                 ) {
-                    AppText(if (probing) "检测中..." else "检测实验线路")
+                    AppText(stringResource(if (probing) R.string.w15_cdn_probing else R.string.w15_cdn_probe_exp))
                 }
                 AppHorizontalDivider(modifier = Modifier.padding(top = 10.dp))
                 Spacer(modifier = Modifier.height(12.dp))
                 AppText(
-                    text = "高级 URL 替换",
+                    text = stringResource(R.string.w15_cdn_adv_url_replace),
                     style = MaterialTheme.typography.titleSmall,
                     color = AppContentColors.primaryText()
                 )
                 AppText(
-                    text = "规则按顺序匹配完整播放 URL，仅应用首条命中规则。替换结果必须是 HTTPS 且指向 B 站或当前候选 CDN。",
+                    text = stringResource(R.string.w15_cdn_adv_url_replace_desc),
                     style = MaterialTheme.typography.labelSmall,
                     color = AppContentColors.secondaryText()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
                 AppText(
-                    text = "严格使用自定义 CDN",
+                    text = stringResource(R.string.w15_cdn_strict_custom),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -633,7 +635,7 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                 )
             }
             AppText(
-                text = "开启后，只要有自定义规则成功生成播放地址，就不再加入属地和原始线路；没有规则命中时仍会自动回退，避免无法播放。",
+                text = stringResource(R.string.w15_cdn_strict_custom_desc),
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText()
             )
@@ -670,7 +672,7 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                     customRules = customRules + CdnCustomRule(enabled = false)
                     customRuleError = null
                 }) {
-                    AppText("新增规则")
+                    AppText(stringResource(R.string.w15_cdn_add_rule))
                 }
                 Spacer(modifier = Modifier.padding(horizontal = 4.dp))
                 AppButton(onClick = {
@@ -690,7 +692,7 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                         scope.launch { CdnRegionPluginStore.write(context, next) }
                     }
                 }) {
-                    AppText("保存规则")
+                    AppText(stringResource(R.string.w15_cdn_save_rules))
                 }
             }
             customRuleError?.let { error ->
@@ -724,8 +726,8 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
             diagnostic.latencyMs?.let { add("${it}ms") }
             diagnostic.speedKbps?.let { add("${it}Kbps") }
             add(diagnostic.statusLabel)
-            if (diagnostic.errorCount > 0) add("失败 ${diagnostic.errorCount}")
-            if (diagnostic.bufferingCount > 0) add("缓冲 ${diagnostic.bufferingCount}")
+            if (diagnostic.errorCount > 0) add(localizedString(R.string.w15_cdn_diag_err_fmt, "失败 ${diagnostic.errorCount}", diagnostic.errorCount))
+            if (diagnostic.bufferingCount > 0) add(localizedString(R.string.w15_cdn_diag_buf_fmt, "缓冲 ${diagnostic.bufferingCount}", diagnostic.bufferingCount))
         }.distinct().joinToString(" · ")
     }
 
@@ -743,17 +745,17 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row {
                 AppText(
-                    text = "规则 ${index + 1}",
+                    text = stringResource(R.string.w15_cdn_rule_n_fmt, index + 1),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium
                 )
-                AppText("启用", style = MaterialTheme.typography.bodySmall)
+                AppText(stringResource(R.string.w15_enable), style = MaterialTheme.typography.bodySmall)
                 AppSwitch(checked = rule.enabled, onCheckedChange = { onChange(rule.copy(enabled = it)) })
             }
             AppOutlinedTextField(
                 value = rule.pattern,
                 onValueChange = { onChange(rule.copy(pattern = it)) },
-                label = { AppText("匹配正则") },
+                label = { AppText(stringResource(R.string.w15_cdn_regex_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -761,16 +763,16 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
             AppOutlinedTextField(
                 value = rule.replacement,
                 onValueChange = { onChange(rule.copy(replacement = it)) },
-                label = { AppText("替换内容") },
+                label = { AppText(stringResource(R.string.w15_cdn_replace_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             Row {
-                AppButton(enabled = canMoveUp, onClick = onMoveUp) { AppText("上移") }
+                AppButton(enabled = canMoveUp, onClick = onMoveUp) { AppText(stringResource(R.string.w15_move_up)) }
                 Spacer(modifier = Modifier.padding(horizontal = 2.dp))
-                AppButton(enabled = canMoveDown, onClick = onMoveDown) { AppText("下移") }
+                AppButton(enabled = canMoveDown, onClick = onMoveDown) { AppText(stringResource(R.string.w15_move_down)) }
                 Spacer(modifier = Modifier.padding(horizontal = 2.dp))
-                AppButton(onClick = onRemove) { AppText("删除") }
+                AppButton(onClick = onRemove) { AppText(stringResource(R.string.w15_delete)) }
             }
         }
     }
@@ -842,18 +844,18 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
     private fun formatCdnHostDiagnostic(diagnostic: CdnHostDiagnostic): String {
         val parts = buildList {
             if (diagnostic.latencyMs != null) {
-                add("延迟 ${diagnostic.latencyMs}ms")
+                add(localizedString(R.string.w15_cdn_latency_fmt, "延迟 ${diagnostic.latencyMs}ms", diagnostic.latencyMs))
             }
             if (diagnostic.speedKbps != null) {
-                add("速度 ${diagnostic.speedKbps}Kbps")
+                add(localizedString(R.string.w15_cdn_speed_fmt, "速度 ${diagnostic.speedKbps}Kbps", diagnostic.speedKbps))
             }
             when {
-                diagnostic.lastProbeAtMs > 0L && diagnostic.latencyMs == null -> add("检测失败")
-                diagnostic.lastProbeAtMs <= 0L -> add("未检测")
+                diagnostic.lastProbeAtMs > 0L && diagnostic.latencyMs == null -> add(localizedString(R.string.w15_cdn_probe_failed, "检测失败"))
+                diagnostic.lastProbeAtMs <= 0L -> add(localizedString(R.string.w15_cdn_unprobed, "未检测"))
             }
             add(diagnostic.statusLabel)
             if (diagnostic.errorCount > 0) {
-                add("失败 ${diagnostic.errorCount} 次")
+                add(localizedString(R.string.w15_cdn_err_times_fmt, "失败 ${diagnostic.errorCount} 次", diagnostic.errorCount))
             }
         }
         return parts.distinct().joinToString(" · ")
@@ -935,7 +937,7 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
             val response = NetworkModule.api.getIpZone()
             val data = response.data
             if (response.code != 0 || data == null) {
-                error(response.message.ifBlank { "IP 属地接口返回 code=${response.code}" })
+                error(response.message.ifBlank { localizedString(R.string.w15_cdn_ip_api_err_fmt, localizedString(R.string.w15_cdn_ip_api_err_fmt, localizedString(R.string.w15_cdn_ip_api_err_fmt, localizedString(R.string.w15_cdn_ip_api_err_fmt, localizedString(R.string.w15_cdn_ip_api_err_fmt, localizedString(R.string.w15_cdn_ip_api_err_fmt, "IP 属地接口返回 code=${response.code}", response.code), response.code), response.code), response.code), response.code), response.code) })
             }
 
             val location = IpLocationSnapshot(

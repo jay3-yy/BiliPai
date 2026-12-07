@@ -1,6 +1,8 @@
 package com.android.purebilibili.core.notification.liveupdate
 
 import android.os.Build
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class LiveUpdateDownloadState(
     val title: String,
@@ -35,11 +37,11 @@ internal data class LiveUpdateLiveReserveState(
 internal fun formatLiveUpdateDownloadShortText(
     progressPercent: Int,
     paused: Boolean,
-    pausedLabel: String = "已暂停",
+    pausedLabel: String = localizedString(R.string.sm_dl_paused, "已暂停"),
 ): String {
     if (paused) return pausedLabel.take(7)
     val clamped = progressPercent.coerceIn(0, 100)
-    return if (clamped <= 0) "准备中" else "$clamped%"
+    return if (clamped <= 0) localizedString(R.string.w17_preparing, "准备中") else "$clamped%"
 }
 
 internal fun formatLiveUpdateDownloadContentText(
@@ -48,17 +50,17 @@ internal fun formatLiveUpdateDownloadContentText(
     paused: Boolean,
 ): String {
     val clamped = progressPercent.coerceIn(0, 100)
-    val base = if (paused) "已暂停 · $clamped%" else "下载中 $clamped%"
-    return if (remainingCount > 1) "$base · 队列剩余 $remainingCount 项" else base
+    val base = if (paused) localizedString(R.string.w17_lu_paused_pct_fmt, "已暂停 · $clamped%", clamped) else localizedString(R.string.w17_lu_dl_pct_fmt, "下载中 $clamped%", clamped)
+    return if (remainingCount > 1) localizedString(R.string.w17_lu_queue_rem_fmt, "$base · 队列剩余 $remainingCount 项", base, remainingCount) else base
 }
 
 internal fun formatLiveUpdateSleepShortText(
     remainingMinutes: Int,
     fadingOut: Boolean,
 ): String = when {
-    fadingOut -> "淡出中"
-    remainingMinutes <= 1 -> "<1分"
-    else -> "${remainingMinutes.coerceAtMost(999)}分"
+    fadingOut -> localizedString(R.string.w17_lu_fading, "淡出中")
+    remainingMinutes <= 1 -> localizedString(R.string.w17_lu_lt_1m, "<1分")
+    else -> localizedString(R.string.w17_lu_min_fmt, "${remainingMinutes.coerceAtMost(999)}分", remainingMinutes.coerceAtMost(999))
 }
 
 internal fun resolveLiveUpdateShouldPromote(
@@ -76,19 +78,19 @@ internal fun resolveLiveUpdateCastProgressPercent(
 }
 
 internal fun formatLiveUpdateCastShortText(state: LiveUpdateCastState): String = when {
-    state.isBuffering -> "缓冲中"
-    !state.isPlaying -> "已暂停"
+    state.isBuffering -> localizedString(R.string.w17_buffering, "缓冲中")
+    !state.isPlaying -> localizedString(R.string.sm_dl_paused, "已暂停")
     else -> resolveLiveUpdateCastProgressPercent(state.currentPositionMs, state.durationMs)
         ?.let { "$it%" }
-        ?: "投屏中"
+        ?: localizedString(R.string.w17_casting, "投屏中")
 }
 
 internal fun formatLiveUpdateCastContentText(state: LiveUpdateCastState): String {
-    val device = state.deviceLabel.trim().ifEmpty { "投屏设备" }
+    val device = state.deviceLabel.trim().ifEmpty { localizedString(R.string.w17_cast_device, "投屏设备") }
     val status = when {
-        state.isBuffering -> "缓冲中"
-        state.isPlaying -> "正在投屏"
-        else -> "已暂停"
+        state.isBuffering -> localizedString(R.string.w17_buffering, "缓冲中")
+        state.isPlaying -> localizedString(R.string.w17_lu_casting_now, "正在投屏")
+        else -> localizedString(R.string.sm_dl_paused, "已暂停")
     }
     val durationMs = state.durationMs
     return if (durationMs > 0L) {

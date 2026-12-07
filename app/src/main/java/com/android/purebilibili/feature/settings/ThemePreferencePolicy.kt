@@ -1,4 +1,6 @@
 package com.android.purebilibili.feature.settings
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val LEGACY_THEME_MODE_AMOLED = 3
 
@@ -7,10 +9,12 @@ internal data class ThemePreferenceState(
     val useAmoledDarkTheme: Boolean
 )
 
-enum class Md3ColorSource(val label: String) {
-    FOLLOW_WALLPAPER("跟随系统壁纸"),
-    WALLPAPER_RETONED("系统壁纸重新调色"),
-    CUSTOM("自定义颜色")
+enum class Md3ColorSource(private val defaultLabel: String, val labelRes: Int) {
+    FOLLOW_WALLPAPER("跟随系统壁纸", R.string.w15_follow_wallpaper),
+    WALLPAPER_RETONED("系统壁纸重新调色", R.string.w16a_clr_src_retoned),
+    CUSTOM("自定义颜色", R.string.pb_enum_theme_custom);
+
+    val label: String get() = localizedString(labelRes, defaultLabel)
 }
 
 internal fun resolveThemeModePreference(

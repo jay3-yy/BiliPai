@@ -13,6 +13,8 @@ import java.util.Date
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 import javax.security.auth.x500.X500Principal
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 私钥不可导出；每个安装独立生成身份，不包含共享密钥或登录凭据。 */
 internal class NearbyIdentity {
@@ -55,10 +57,10 @@ internal class NearbyIdentity {
             override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) = verify(chain)
             override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) = verify(chain)
             private fun verify(chain: Array<out X509Certificate>) {
-                val certificate = chain.singleOrNull() ?: throw CertificateException("设备证书不正确")
+                val certificate = chain.singleOrNull() ?: throw CertificateException(localizedString(R.string.w15_nb_cert_invalid, "设备证书不正确"))
                 certificate.checkValidity()
                 certificate.verify(certificate.publicKey)
-                if (!acceptPin(nearbyPin(certificate.publicKey.encoded))) throw CertificateException("设备身份不匹配，请重新配对")
+                if (!acceptPin(nearbyPin(certificate.publicKey.encoded))) throw CertificateException(localizedString(R.string.w15_nb_cert_mismatch, "设备身份不匹配，请重新配对"))
             }
         }), null)
     }

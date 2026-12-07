@@ -64,6 +64,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.math.abs
+import com.android.purebilibili.R
 
 internal fun resolveDanmakuClickUserHash(rawUserHash: String): String = rawUserHash.trim()
 
@@ -1248,7 +1249,7 @@ class DanmakuManager private constructor(
                 maskFetchJob = null
                 resetWebMaskWindow()
                 controller?.replaceMaskFrames(emptyList(), player?.currentPosition ?: 0L)
-                showMaskStatusToast("已关闭智能弹幕遮罩")
+                showMaskStatusToast(context.getString(R.string.w10b_smart_mask_off))
             }
         }
         
@@ -2587,7 +2588,7 @@ class DanmakuManager private constructor(
             // 播放器会话共用提示记录，在主线程领取提示，避免多个会话同时弹出。
             webMaskNoticeShown = true
             preferences.edit().putBoolean(WEB_MASK_NOTICE_KEY, true).apply()
-            showMaskStatusToast("智能弹幕遮罩已生效")
+            showMaskStatusToast(context.getString(R.string.w10b_smart_mask_active))
         }
     }
 
@@ -2604,12 +2605,12 @@ class DanmakuManager private constructor(
         val generation = loadGeneration
         maskFetchJob = scope.launch {
             val playerInfo = VideoRepository.getPlayerInfo(bvid, cid).getOrElse {
-                if (showStatus) showMaskStatusToast("已开启智能弹幕遮罩（蒙版信息获取失败）")
+                if (showStatus) showMaskStatusToast(context.getString(R.string.w10b_smart_mask_info_fail))
                 return@launch
             }
             val maskInfo = playerInfo.dmMask?.takeIf { it.maskUrl.isNotBlank() }
             if (maskInfo == null) {
-                if (showStatus) showMaskStatusToast("已开启智能弹幕遮罩（当前视频暂无官方蒙版）")
+                if (showStatus) showMaskStatusToast(context.getString(R.string.w10b_smart_mask_no_official))
                 return@launch
             }
             val bytes = DanmakuRepository.getWebMask(maskInfo.maskUrl)
@@ -2620,7 +2621,7 @@ class DanmakuManager private constructor(
             }
             if (!shouldApplyDanmakuLoadResult(cid, generation, cachedCid, loadGeneration)) return@launch
             if (bytes == null || index.isEmpty()) {
-                if (showStatus) showMaskStatusToast("已开启智能弹幕遮罩（蒙版加载失败）")
+                if (showStatus) showMaskStatusToast(context.getString(R.string.w10b_smart_mask_load_fail))
                 return@launch
             }
             webMaskSource = WebMaskSource(bytes, index, maskInfo.fps)

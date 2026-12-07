@@ -8,13 +8,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 回顾时间窗：今日 / 近七天 / 近一个月。 */
 @kotlinx.serialization.Serializable
-enum class PersonalRecapWindow(val label: String) {
-    TODAY("今日"),
-    LAST_SEVEN_DAYS("近七天"),
-    LAST_MONTH("近一个月"),
+enum class PersonalRecapWindow(val label: String, val labelRes: Int) {
+    TODAY("今日", R.string.w13_recap_win_today),
+    LAST_SEVEN_DAYS("近七天", R.string.w13_recap_win_7d),
+    LAST_MONTH("近一个月", R.string.w13_recap_win_30d);
+    fun localizedLabel(): String = localizedString(labelRes, label)
 }
 
 /** 窗口起点：今日取当天零点，其余按滚动 24h 窗口。 */
@@ -102,7 +105,7 @@ fun aggregatePersonalVideoRecap(
         .map { (mid, entries) ->
             PersonalUpRecap(
                 mid = mid,
-                name = entries.firstOrNull()?.author_name.orEmpty().ifBlank { "UP主" },
+                name = entries.firstOrNull()?.author_name.orEmpty().ifBlank { localizedString(R.string.w13_recap_up_fallback, "UP主") },
                 face = entries.firstOrNull()?.author_face.orEmpty(),
                 watchCount = entries.size,
                 totalDurationSec = entries.sumOf(durationOf),

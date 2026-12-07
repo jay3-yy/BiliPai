@@ -55,7 +55,7 @@ import com.android.purebilibili.core.util.CrashReporter
 import com.android.purebilibili.core.util.LogCollector
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.feature.agreement.UserAgreementStore
-import com.android.purebilibili.feature.settings.applyAppLanguage
+import com.android.purebilibili.feature.settings.applyStoredAppLanguageOnStartup
 import com.android.purebilibili.feature.settings.AppThemeMode
 import com.android.purebilibili.feature.settings.resolveThemeModePreference
 import com.android.purebilibili.feature.plugin.AdFilterPlugin
@@ -869,7 +869,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
             AppThemeMode.DARK -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
         }
         
-        applyAppLanguage(appLanguage)
+        applyStoredAppLanguageOnStartup(appLanguage)
         androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(nightMode)
         Logger.d(
             PureApplicationRuntimeConfig.TAG,

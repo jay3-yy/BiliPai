@@ -6,6 +6,9 @@ plugins {
 
 android {
     namespace = "com.android.bilipai.tv"
+    androidResources {
+        generateLocaleConfig = true
+    }
     compileSdk { version = release(37) { minorApiLevel = 0 } }
     defaultConfig {
         applicationId = "com.android.bilipai.tv"

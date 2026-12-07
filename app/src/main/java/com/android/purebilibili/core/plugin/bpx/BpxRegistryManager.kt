@@ -11,6 +11,8 @@ import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val PREFS_BPX_REGISTRIES = "bpx_registries"
 private const val KEY_REGISTRY_URLS = "subscribed_urls"
@@ -74,7 +76,7 @@ object BpxRegistryManager {
                         LoadedBpxRegistry(sourceUrl = url, manifest = manifest)
                     }
                 }.getOrElse { err ->
-                    LoadedBpxRegistry(sourceUrl = url, manifest = null, error = err.message ?: "加载失败")
+                    LoadedBpxRegistry(sourceUrl = url, manifest = null, error = err.message ?: localizedString(R.string.w11_load_failed, "加载失败"))
                 }
             }
         }
@@ -88,12 +90,12 @@ object BpxRegistryManager {
                     .get()
                     .build()
                 val rawSource = httpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) throw IllegalStateException("下载失败: HTTP ${resp.code}")
+                    if (!resp.isSuccessful) throw IllegalStateException(localizedString(R.string.w17_dl_http_err_fmt, "下载失败: HTTP ${resp.code}", resp.code))
                     resp.body.string()
                 }
                 val parsed = BpxOfflineCodec.parseBpxSource(rawSource).getOrThrow()
                 if (entry.sha256.isNotBlank() && !entry.sha256.equals(parsed.sha256, ignoreCase = true)) {
-                    throw SecurityException("扩展包 SHA-256 校验不一致，已拦截安装")
+                    throw SecurityException(localizedString(R.string.w17_bpx_sha_mismatch, "扩展包 SHA-256 校验不一致，已拦截安装"))
                 }
                 parsed
             }

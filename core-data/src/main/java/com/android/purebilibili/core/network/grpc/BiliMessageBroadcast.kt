@@ -22,6 +22,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody
 import okhttp3.Response
 import okio.BufferedSink
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /** 订阅只在调用方收集期间存活；取消收集同时取消双向隧道及心跳。 */
 object BiliMessageBroadcast {
@@ -95,7 +97,7 @@ object BiliMessageBroadcast {
                                 return
                             }
                             val frame = BroadcastFrames.read(source) ?: break
-                            check(frame.status == 0L) { "消息广播拒绝 ${frame.path}: ${frame.status}" }
+                            check(frame.status == 0L) { coreDataLocalizedString(R.string.cd_bcast_rejected_fmt, "消息广播拒绝 ${frame.path}: ${frame.status}", frame.path, frame.status) }
                             if (frame.requiresAck) {
                                 send(sink, BROADCAST_CONTROL + "MessageAck", "bilibili.broadcast.v1.MessageAckReq", BroadcastFrames.ack(frame))
                             }
@@ -122,7 +124,7 @@ object BiliMessageBroadcast {
                         if (grpcStatus != null && grpcStatus != "0") {
                             throw BiliGrpcException(response.code, grpcStatus, response.header("grpc-message") ?: trailers["grpc-message"])
                         }
-                        throw IOException("消息广播连接已结束")
+                        throw IOException(coreDataLocalizedString(R.string.cd_bcast_closed, "消息广播连接已结束"))
                     } catch (error: Exception) {
                         close(error)
                     }

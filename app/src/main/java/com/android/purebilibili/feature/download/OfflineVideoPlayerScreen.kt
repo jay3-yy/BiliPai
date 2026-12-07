@@ -223,6 +223,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.feature.video.ui.section.rebindPlayerSurfaceIfNeeded
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 // Persists playback progress independently of the composable lifecycle.
 private val playbackPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -414,9 +417,9 @@ fun OfflineVideoPlayerScreen(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                AppText("视频文件不存在", color = Color.White)
+                AppText(stringResource(R.string.w13_offline_file_not_found), color = Color.White)
                 Spacer(modifier = Modifier.height(16.dp))
-                AppButton(onClick = onBack) { AppText("返回") }
+                AppButton(onClick = onBack) { AppText(stringResource(R.string.w13_back)) }
             }
         }
         return
@@ -441,9 +444,9 @@ fun OfflineVideoPlayerScreen(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                AppText("视频文件已被删除", color = Color.White)
+                AppText(stringResource(R.string.w13_offline_file_deleted), color = Color.White)
                 Spacer(modifier = Modifier.height(16.dp))
-                AppButton(onClick = onBack) { AppText("返回") }
+                AppButton(onClick = onBack) { AppText(stringResource(R.string.w13_back)) }
             }
         }
         return
@@ -849,7 +852,7 @@ fun OfflineVideoPlayerScreen(
             }
             episodeSwitchJob = null
             if (target == null || targetFile == null) {
-                showOfflineFeedback("视频文件已被删除")
+                showOfflineFeedback(localizedString(R.string.w13_offline_file_deleted, "视频文件已被删除"))
                 miniPlayerManager.finishOfflinePlaybackIfEnded(player)
                 return@launch
             }
@@ -1052,7 +1055,7 @@ fun OfflineVideoPlayerScreen(
     LocalNavigationBackHandler(enabled = isFullscreen) {
         if (isScreenLocked) {
             showControls = true
-            showOfflineFeedback("请先解锁屏幕")
+            showOfflineFeedback(localizedString(R.string.w13_offline_unlock_first, "请先解锁屏幕"))
         } else {
             toggleFullscreen()
         }
@@ -1506,7 +1509,7 @@ fun OfflineVideoPlayerScreen(
                                         finishLongPressSpeedGesture()
                                         playerGestureHaptic(com.android.purebilibili.core.util.HapticType.MEDIUM)
                                         if (currentLongPressSpeedLockFeedbackEnabled) {
-                                            showOfflineFeedback("已解除倍速锁定")
+                                            showOfflineFeedback(localizedString(R.string.w13_offline_speed_unlocked, "已解除倍速锁定"))
                                         }
                                     } else if (shouldLockLongPressSpeedInTargetZone(
                                             isLongPressing = isLongPressing,
@@ -1524,7 +1527,7 @@ fun OfflineVideoPlayerScreen(
                                         }
                                         playerGestureHaptic(com.android.purebilibili.core.util.HapticType.MEDIUM)
                                         if (currentLongPressSpeedLockFeedbackEnabled) {
-                                            showOfflineFeedback("已锁定 ${formatLongPressSpeedLabel(effectiveLongPressSpeed)}")
+                                            val spdLabel = formatLongPressSpeedLabel(effectiveLongPressSpeed); showOfflineFeedback(localizedString(R.string.w13_offline_speed_locked_fmt, "已锁定 $spdLabel", spdLabel))
                                         }
                                     }
                                 }
@@ -1905,7 +1908,7 @@ fun OfflineVideoPlayerScreen(
 
             PlayerOrientationHint(
                 visible = showZoomSnapHint,
-                orientationHintText = "已缩放至铺满画面",
+                orientationHintText = stringResource(R.string.w13_offline_scaled_fill),
                 gestureMotionSpec = gestureMotionSpec,
                 modifier = Modifier.align(Alignment.Center).padding(bottom = 196.dp),
             )
@@ -1940,6 +1943,7 @@ fun OfflineVideoPlayerScreen(
                     .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 16.dp),
             )
 
+            val nextEpisodeLabel = stringResource(R.string.w13_next_ep)
             NextWatchOverlay(
                 player = player,
                 mediaKey = "offline:${task.id}",
@@ -1949,7 +1953,7 @@ fun OfflineVideoPlayerScreen(
                 resolve = {
                     episodeQueue.getOrNull(currentEpisodeIndex + 1)?.let { next ->
                         com.android.purebilibili.feature.video.playback.next.NextWatchSuggestion(
-                            task.bvid, task.cid, next.bvid, next.cid, next.title, next.cover, "下一集",
+                            task.bvid, task.cid, next.bvid, next.cid, next.title, next.cover, nextEpisodeLabel,
                             playlistIndex = currentEpisodeIndex + 1
                         )
                     }
@@ -2020,7 +2024,7 @@ fun OfflineVideoPlayerScreen(
                     AppIconButton(onClick = { if (isFullscreen) toggleFullscreen() else onBack() }) {
                         AppIcon(
                             backIcon,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.w13_back),
                             tint = Color.White,
                             modifier = Modifier.size(24.dp)
                         )
@@ -2051,7 +2055,7 @@ fun OfflineVideoPlayerScreen(
                             ) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.List,
-                                    contentDescription = if (episodeQueue.size > 1) "选集" else "本地缓存",
+                                    contentDescription = stringResource(if (episodeQueue.size > 1) R.string.w13_episodes_short else R.string.w13_local_cache),
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -2059,7 +2063,7 @@ fun OfflineVideoPlayerScreen(
                                     text = if (episodeQueue.size > 1 && currentEpisodeIndex >= 0) {
                                         "${currentEpisodeIndex + 1}/${episodeQueue.size}"
                                     } else {
-                                        "缓存库 ${allOfflinePlayableEpisodes.size}"
+                                        stringResource(R.string.w13_offline_library_count_fmt, allOfflinePlayableEpisodes.size)
                                     },
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelMedium,
@@ -2104,7 +2108,7 @@ fun OfflineVideoPlayerScreen(
                             onClick = {
                                 isScreenLocked = !isScreenLocked
                                 playerGestureHaptic(com.android.purebilibili.core.util.HapticType.LIGHT)
-                                showOfflineFeedback(if (isScreenLocked) "屏幕已锁定" else "屏幕已解锁")
+                                showOfflineFeedback(context.getString(if (isScreenLocked) R.string.w13_screen_locked else R.string.w13_screen_unlocked))
                             },
                             cornerRadiusDp = 8,
                             iconSizeDp = 15,
@@ -2165,7 +2169,7 @@ fun OfflineVideoPlayerScreen(
                     )
 
                     if (offlineSponsor.segmentInfo.isNotEmpty()) {
-                        AppTextButton(onClick = { showSponsorSegments = true }) { AppText("片段信息") }
+                        AppTextButton(onClick = { showSponsorSegments = true }) { AppText(stringResource(R.string.w13_segment_info)) }
                     }
 
                     Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
@@ -2194,12 +2198,12 @@ fun OfflineVideoPlayerScreen(
                                     ) {
                                         AppIcon(
                                             Icons.Outlined.SkipPrevious,
-                                            contentDescription = "上一集",
+                                            contentDescription = stringResource(R.string.w13_prev_ep),
                                             tint = Color.White,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
-                                        AppText("上一集", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                                        AppText(stringResource(R.string.w13_prev_ep), color = Color.White, style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -2215,15 +2219,15 @@ fun OfflineVideoPlayerScreen(
                                 ) {
                                     AppIcon(
                                         imageVector = Icons.Outlined.List,
-                                        contentDescription = "选集列表",
+                                        contentDescription = stringResource(R.string.w13_episode_list_cd),
                                         tint = Color.White,
                                         modifier = Modifier.size(16.dp),
                                     )
                                     AppText(
                                         text = if (episodeQueue.size > 1 && currentEpisodeIndex >= 0) {
-                                            "选集 ${currentEpisodeIndex + 1}/${episodeQueue.size}"
+                                            stringResource(R.string.w13_offline_ep_progress_fmt, currentEpisodeIndex + 1, episodeQueue.size)
                                         } else {
-                                            "切换本地缓存 (${allOfflinePlayableEpisodes.size})"
+                                            stringResource(R.string.w13_offline_switch_cache_fmt, allOfflinePlayableEpisodes.size)
                                         },
                                         color = Color.White,
                                         style = MaterialTheme.typography.labelMedium,
@@ -2244,11 +2248,11 @@ fun OfflineVideoPlayerScreen(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        AppText("下一集", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                                        AppText(stringResource(R.string.w13_next_ep), color = Color.White, style = MaterialTheme.typography.labelMedium)
                                         Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
                                         AppIcon(
                                             Icons.Outlined.SkipNext,
-                                            contentDescription = "下一集",
+                                            contentDescription = stringResource(R.string.w13_next_ep),
                                             tint = Color.White,
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -2271,7 +2275,7 @@ fun OfflineVideoPlayerScreen(
                         ) {
                             AppIcon(
                                 if (isPlaying) Icons.Outlined.Pause else playIcon,
-                                contentDescription = if (isPlaying) "暂停" else "播放",
+                                contentDescription = stringResource(if (isPlaying) R.string.w13_pause else R.string.w13_play),
                                 tint = Color.White,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -2305,7 +2309,7 @@ fun OfflineVideoPlayerScreen(
                                     text = if (speedHighlighted) {
                                         formatLongPressSpeedLabel(observedPlaybackSpeed)
                                     } else {
-                                        "倍速"
+                                        stringResource(R.string.w13_playback_speed)
                                     },
                                     color = if (speedHighlighted) activeControlColors.contentColor else Color.White,
                                     style = MaterialTheme.typography.labelMedium,
@@ -2330,7 +2334,7 @@ fun OfflineVideoPlayerScreen(
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                     AppIcon(
                                         commentIcon,
-                                        contentDescription = if (danmakuEnabled) "关闭弹幕" else "开启弹幕",
+                                        contentDescription = stringResource(if (danmakuEnabled) R.string.w13_close_dm else R.string.w13_open_dm),
                                         tint = if (danmakuEnabled) activeControlColors.contentColor else Color.White,
                                         modifier = Modifier.size(22.dp)
                                     )
@@ -2359,7 +2363,7 @@ fun OfflineVideoPlayerScreen(
                                         } else {
                                             Icons.Outlined.ClosedCaptionOff
                                         },
-                                        contentDescription = "字幕设置",
+                                        contentDescription = stringResource(R.string.w13_subtitle_settings),
                                         tint = if (subtitleActive) activeControlColors.contentColor else Color.White,
                                         modifier = Modifier.size(22.dp)
                                     )
@@ -2383,7 +2387,7 @@ fun OfflineVideoPlayerScreen(
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                 AppIcon(
                                     if (isFullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
-                                    contentDescription = if (isFullscreen) "退出全屏" else "全屏",
+                                    contentDescription = stringResource(if (isFullscreen) R.string.w13_exit_fullscreen else R.string.w13_fullscreen),
                                     tint = if (!isFullscreen) activeControlColors.contentColor else Color.White,
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -2412,7 +2416,7 @@ fun OfflineVideoPlayerScreen(
                     Box(contentAlignment = Alignment.Center) {
                         AppIcon(
                             playIcon,
-                            contentDescription = "播放",
+                            contentDescription = stringResource(R.string.w13_play),
                             tint = Color.White.copy(alpha = 0.95f),
                             modifier = Modifier.size(42.dp)
                         )
@@ -2434,7 +2438,7 @@ fun OfflineVideoPlayerScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        AppText("播放失败", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                        AppText(stringResource(R.string.w13_playback_failed), color = Color.White, style = MaterialTheme.typography.titleLarge)
                         AppText(
                             failure.message,
                             color = Color.White.copy(alpha = 0.85f),
@@ -2445,9 +2449,9 @@ fun OfflineVideoPlayerScreen(
                                 playbackFailure = null
                                 showControls = true
                                 prepareEpisode(task, file, lastKnownPlaybackPosition, play = true)
-                            }) { AppText("重新播放") }
+                            }) { AppText(stringResource(R.string.w13_replay)) }
                         }
-                        AppTextButton(onClick = onBack) { AppText("返回", color = Color.White) }
+                        AppTextButton(onClick = onBack) { AppText(stringResource(R.string.w13_back), color = Color.White) }
                     }
                 }
             }
@@ -2505,17 +2509,17 @@ fun OfflineVideoPlayerScreen(
             onDismiss = { showSubtitleSheet = false },
             onRefreshSubtitle = {
                 if (!NetworkUtils.isNetworkAvailable(context)) {
-                    showOfflineFeedback("当前无网络，无法拉取字幕")
+                    showOfflineFeedback(context.getString(R.string.w13_offline_no_net_sub))
                 } else if (!isRefreshingSubtitle) {
                     isRefreshingSubtitle = true
                     feedbackScope.launch {
                         try {
                             DownloadManager.refreshTaskSubtitle(task.id)
                                 .onSuccess { count ->
-                                    showOfflineFeedback("已缓存 $count 条字幕轨道")
+                                    showOfflineFeedback(context.getString(R.string.w13_offline_cached_subs_fmt, count))
                                 }
                                 .onFailure { error ->
-                                    showOfflineFeedback(error.message ?: "获取字幕失败")
+                                    showOfflineFeedback(error.message ?: context.getString(R.string.w13_offline_fetch_sub_failed))
                                 }
                         } finally {
                             isRefreshingSubtitle = false
@@ -2544,7 +2548,7 @@ fun OfflineVideoPlayerScreen(
                         DownloadManager.removeTask(targetTask.id)
                         android.widget.Toast.makeText(
                             context,
-                            "已删除「${targetTask.episodeLabel ?: targetTask.title}」",
+                            context.getString(R.string.w13_offline_deleted_target_fmt, targetTask.episodeLabel ?: targetTask.title),
                             android.widget.Toast.LENGTH_SHORT,
                         ).show()
                     }
@@ -2634,7 +2638,7 @@ private fun OfflineEpisodePickerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 AppText(
-                    text = if (displayingAll) "全部本地缓存" else groupTitle,
+                    text = if (displayingAll) stringResource(R.string.w13_offline_all_cache) else groupTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = AppContentColors.primaryText(),
@@ -2653,12 +2657,12 @@ private fun OfflineEpisodePickerSheet(
                     AppFilterChip(
                         selected = !showAllLibrary,
                         onClick = { showAllLibrary = false },
-                        label = { AppText("当前列表 (${episodes.size})") },
+                        label = { AppText(stringResource(R.string.w13_offline_cur_list_fmt, episodes.size)) },
                     )
                     AppFilterChip(
                         selected = showAllLibrary,
                         onClick = { showAllLibrary = true },
-                        label = { AppText("全部缓存 (${allOfflineEpisodes.size})") },
+                        label = { AppText(stringResource(R.string.w13_offline_all_cache_fmt, allOfflineEpisodes.size)) },
                     )
                 }
             }
@@ -2666,7 +2670,7 @@ private fun OfflineEpisodePickerSheet(
                 AppLiquidAwareSearchField(
                     query = episodeQuery,
                     onQueryChange = { episodeQuery = it },
-                    placeholder = "搜索选集、分 P 或 BV 号",
+                    placeholder = stringResource(R.string.w13_offline_search_hint),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -2691,10 +2695,10 @@ private fun OfflineEpisodePickerSheet(
                             append(" · ")
                             append(FormatUtils.formatDuration(item.duration))
                         }
-                        if (item.localSubtitlePaths.isNotEmpty()) append(" · 字幕")
-                        if (item.localDanmakuSegmentPaths.isNotEmpty()) append(" · 弹幕")
+                        if (item.localSubtitlePaths.isNotEmpty()) append(localizedString(R.string.w13_dl_dot_subtitle, " · 字幕"))
+                        if (item.localDanmakuSegmentPaths.isNotEmpty()) append(localizedString(R.string.w13_dl_dot_danmaku, " · 弹幕"))
                         if (item.lastPlaybackPositionMs > 1_000L && !selected) {
-                            append(" · 上次看到 ")
+                            append(localizedString(R.string.w13_offline_last_watched_prefix, " · 上次看到 "))
                             append(FormatUtils.formatDuration((item.lastPlaybackPositionMs / 1000L).toInt()))
                         }
                     }
@@ -2732,7 +2736,7 @@ private fun OfflineEpisodePickerSheet(
                                 ) {
                                     AppIcon(
                                         imageVector = Icons.Outlined.Delete,
-                                        contentDescription = "删除此缓存",
+                                        contentDescription = stringResource(R.string.w13_offline_delete_item_cd),
                                         tint = AppContentColors.error(),
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -2748,8 +2752,8 @@ private fun OfflineEpisodePickerSheet(
     pendingDeleteEpisode?.let { target ->
         AppAlertDialog(
             onDismissRequest = { pendingDeleteEpisode = null },
-            title = { AppText("删除本地缓存") },
-            text = { AppText("确定删除「${target.episodeLabel ?: target.title}」的本地缓存文件吗？") },
+            title = { AppText(stringResource(R.string.w13_offline_delete_title)) },
+            text = { AppText(stringResource(R.string.w13_offline_delete_confirm_fmt, target.episodeLabel ?: target.title)) },
             confirmButton = {
                 AppTextButton(
                     onClick = {
@@ -2757,12 +2761,12 @@ private fun OfflineEpisodePickerSheet(
                         onDeleteEpisode?.invoke(target)
                     },
                 ) {
-                    AppText("删除", color = AppContentColors.error())
+                    AppText(stringResource(R.string.w13_delete), color = AppContentColors.error())
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { pendingDeleteEpisode = null }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w13_cancel))
                 }
             },
         )
@@ -2789,7 +2793,7 @@ private fun OfflineSpeedPickerSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppText(
-                text = "播放倍速",
+                text = stringResource(R.string.w13_playback_speed_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = AppContentColors.primaryText(),
@@ -2849,7 +2853,7 @@ private fun OfflineSubtitleControlSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AppText(
-                text = "离线字幕",
+                text = stringResource(R.string.w13_offline_subtitles_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = AppContentColors.primaryText(),
@@ -2859,7 +2863,7 @@ private fun OfflineSubtitleControlSheet(
                 if (displayOptions.size > 1) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppText(
-                            text = "显示模式",
+                            text = stringResource(R.string.w13_sub_display_mode),
                             style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             color = AppContentColors.secondaryText(),
                         )
@@ -2882,7 +2886,7 @@ private fun OfflineSubtitleControlSheet(
                 if (controls.trackOptions.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         AppText(
-                            text = "字幕轨道",
+                            text = stringResource(R.string.w13_sub_tracks),
                             style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             color = AppContentColors.secondaryText(),
                         )
@@ -2914,7 +2918,7 @@ private fun OfflineSubtitleControlSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppText(
-                        text = "大号字幕",
+                        text = stringResource(R.string.w13_sub_large_text),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppContentColors.primaryText(),
                         modifier = Modifier.weight(1f),
@@ -2930,7 +2934,7 @@ private fun OfflineSubtitleControlSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppText(
-                        text = "锁定字幕位置",
+                        text = stringResource(R.string.w13_sub_lock_position),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppContentColors.primaryText(),
                         modifier = Modifier.weight(1f),
@@ -2942,7 +2946,7 @@ private fun OfflineSubtitleControlSheet(
                 }
             } else {
                 AppText(
-                    text = "当前缓存尚未包含字幕，可联网更新或导入本地字幕文件（支持 SRT / VTT / ASS / JSON）。",
+                    text = stringResource(R.string.w13_offline_sub_empty_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                 )
@@ -2966,7 +2970,7 @@ private fun OfflineSubtitleControlSheet(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    AppText("导入字幕")
+                    AppText(stringResource(R.string.w13_sub_import))
                 }
 
                 if (controls.trackAvailable) {
@@ -2982,7 +2986,7 @@ private fun OfflineSubtitleControlSheet(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        AppText("导出字幕")
+                        AppText(stringResource(R.string.w13_sub_export))
                     }
                 }
 
@@ -2998,7 +3002,7 @@ private fun OfflineSubtitleControlSheet(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    AppText("样式与偏移")
+                    AppText(stringResource(R.string.w13_sub_style_offset))
                 }
 
                 AppOutlinedButton(
@@ -3011,7 +3015,7 @@ private fun OfflineSubtitleControlSheet(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    AppText(if (isRefreshingSubtitle) "正在拉取…" else "联网更新字幕")
+                    AppText(stringResource(if (isRefreshingSubtitle) R.string.w13_sub_fetching else R.string.w13_sub_update_online))
                 }
             }
         }

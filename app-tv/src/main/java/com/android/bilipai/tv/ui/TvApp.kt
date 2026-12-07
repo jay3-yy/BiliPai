@@ -2,6 +2,8 @@
 
 package com.android.bilipai.tv.ui
 
+import androidx.compose.ui.res.stringResource
+import com.android.bilipai.tv.R
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -162,10 +164,17 @@ private fun TvAppContent(state: TvUiState, viewModel: TvAppViewModel) {
                     TvScreen.Login -> TvLoginContent(pageState, contentFocus, viewModel::refreshQr, viewModel::signOut)
                     TvScreen.Comments -> TvCommentsContent(pageState, contentFocus, viewModel,
                         modifier = Modifier.fillMaxSize().padding(TvUiTokens.pagePadding))
-                    TvScreen.Settings -> TvSettingsContent(pageState, contentFocus, viewModel::updateQuality,
-                        viewModel::toggleAutoContinue, viewModel::toggleDanmaku, viewModel::togglePrivacy, viewModel::clearSearchHistory,
-                        viewModel::toggleReduceMotion, viewModel::toggleSimpleEffects, viewModel::checkUpdate,
-                        onDensity = viewModel::updateGridDensity, onDynamicColor = viewModel::toggleDynamicColor)
+                    TvScreen.Settings -> {
+                        val activityContext = androidx.compose.ui.platform.LocalContext.current
+                        TvSettingsContent(pageState, contentFocus, viewModel::updateQuality,
+                            viewModel::toggleAutoContinue, viewModel::toggleDanmaku, viewModel::togglePrivacy, viewModel::clearSearchHistory,
+                            viewModel::toggleReduceMotion, viewModel::toggleSimpleEffects, viewModel::checkUpdate,
+                            onDensity = viewModel::updateGridDensity, onDynamicColor = viewModel::toggleDynamicColor,
+                            onLanguage = { tag ->
+                                viewModel.updateAppLanguage(tag)
+                                com.android.bilipai.tv.TvLocaleHelper.applyAppLanguage(activityContext, tag)
+                            })
+                    }
                     TvScreen.Home -> TvHomeContent(pageState, navigationFocus, contentFocus, viewModel,
                         onAmbientChange = { ambientUrl = it }, autoAdvanceEnabled = !railHasFocus)
                     else -> TvCatalogContent(pageState, contentFocus, navigationFocus, viewModel)
@@ -229,16 +238,18 @@ private fun TvHomeContent(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9f), autoAdvanceEnabled = autoAdvanceEnabled && LocalTvInteractive.current)
                 TvContinueRow(state.continuing, state.catalog.focusedId, continuingFocus, navigationFocus,
                     model::playItem, { model.focusItem(it, state.route.key) })
-                Text("为你推荐", style = MaterialTheme.typography.titleLarge)
-                state.catalog.error?.let { Text(it, color = MaterialTheme.colorScheme.error); TvAppButton(model::refresh) { Text("重试") } }
+                Text(stringResource(R.string.tv_recommended_for_you), style = MaterialTheme.typography.titleLarge)
+                state.catalog.error?.let { Text(it, color = MaterialTheme.colorScheme.error); TvAppButton(model::refresh) { Text(stringResource(R.string.tv_action_retry)) } }
             }
         })
 }
 
 /** 分区目录：与手机端 HomeCategory 对齐，直播、追番除外。 */
-private data class TvRegionCategory(val tid: Int, val label: String)
+private data class TvRegionCategory(val tid: Int, @androidx.annotation.StringRes val labelRes: Int)
 private val regionCategories = listOf(
-    TvRegionCategory(4, "游戏"), TvRegionCategory(36, "知识"), TvRegionCategory(188, "科技"),
+    TvRegionCategory(4, R.string.tv_region_games),
+    TvRegionCategory(36, R.string.tv_region_knowledge),
+    TvRegionCategory(188, R.string.tv_region_tech),
 )
 
 @Composable
@@ -260,10 +271,14 @@ private fun TvCatalogContent(state: TvUiState, contentFocus: FocusRequester, nav
     BackHandler(enabled = interactive && state.catalog.managing && managedItem == null) { model.toggleManagement() }
     managedItem?.let { item ->
         // 稍后再看管理模式额外提供移入收藏夹（复制保留条目，移动后从列表移除），与手机端同语义。
+        val openLabel = stringResource(R.string.tv_action_open_video)
+        val copyLabel = stringResource(R.string.tv_action_copy_to_favorites)
+        val moveLabel = stringResource(R.string.tv_action_move_to_favorites)
+        val removeLabel = stringResource(R.string.tv_action_remove_from_list)
         val options = buildList {
-            add("open" to "打开视频")
-            if (state.route.screen == TvScreen.WatchLater) { add("copy" to "复制到收藏夹"); add("move" to "移动到收藏夹") }
-            add("remove" to "从列表移除")
+            add("open" to openLabel)
+            if (state.route.screen == TvScreen.WatchLater) { add("copy" to copyLabel); add("move" to moveLabel) }
+            add("remove" to removeLabel)
         }
         TvChoiceDialog(item.title, options,
             onDismiss = { managedItem = null }, onChoose = { when (it) {
@@ -274,21 +289,21 @@ private fun TvCatalogContent(state: TvUiState, contentFocus: FocusRequester, nav
             } })
     }
     state.moveTargets?.let { folders ->
-        TvChoiceDialog(if (state.moveCopy) "复制到收藏夹" else "移动到收藏夹",
+        TvChoiceDialog(stringResource(if (state.moveCopy) R.string.tv_action_copy_to_favorites else R.string.tv_action_move_to_favorites),
             folders.map { it.id to it.title },
             onDismiss = model::dismissMoveTargets,
             onChoose = { model.chooseMoveTarget(it) },
             selectedValue = null)
     }
-    if (clearConfirm) TvChoiceDialog("清空当前账号的观看历史？", listOf(true to "确认清空"),
+    if (clearConfirm) TvChoiceDialog(stringResource(R.string.tv_clear_history_confirm_title), listOf(true to stringResource(R.string.tv_action_confirm_clear)),
         onDismiss = { clearConfirm = false }, onChoose = { model.clearHistory() })
     // 搜索筛选：数据层 SearchRepository 参数现成，这里只做遥控器选择；变更后重置分页。
     when (searchFilterDialog) {
-        "order" -> TvChoiceDialog("排序", SearchOrder.entries.map { it to it.displayName },
+        "order" -> TvChoiceDialog(stringResource(R.string.tv_dialog_sort), SearchOrder.entries.map { it to it.tvLocalizedLabel() },
             onDismiss = { searchFilterDialog = null },
             onChoose = { searchFilterDialog = null; model.updateSearchFilter(order = it) },
             selectedValue = state.catalog.searchOrder)
-        "duration" -> TvChoiceDialog("时长", SearchDuration.entries.map { it to it.displayName },
+        "duration" -> TvChoiceDialog(stringResource(R.string.tv_dialog_duration), SearchDuration.entries.map { it to it.tvLocalizedLabel() },
             onDismiss = { searchFilterDialog = null },
             onChoose = { searchFilterDialog = null; model.updateSearchFilter(duration = it) },
             selectedValue = state.catalog.searchDuration)
@@ -312,34 +327,37 @@ private fun TvCatalogContent(state: TvUiState, contentFocus: FocusRequester, nav
     Column(Modifier.fillMaxSize().padding(horizontal = TvUiTokens.pagePadding), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(when (state.route.screen) {
-                TvScreen.Home -> "为你推荐"
-                TvScreen.Popular -> "热门"
-                TvScreen.Region -> "分区 · " + (regionCategories.firstOrNull { it.tid == state.catalog.regionTid }?.label ?: "游戏")
-                TvScreen.Following -> "关注视频更新"
-                TvScreen.Followings -> "关注列表"
-                TvScreen.Space -> state.catalog.space?.name ?: state.route.label.ifBlank { "UP 主空间" }
-                TvScreen.Search -> "搜索"
-                TvScreen.History -> "观看历史"
-                TvScreen.Folders -> "我的收藏夹"
+                TvScreen.Home -> stringResource(R.string.tv_recommended_for_you)
+                TvScreen.Popular -> stringResource(R.string.tv_screen_popular)
+                TvScreen.Region -> stringResource(
+                    R.string.tv_screen_region_format,
+                    stringResource(regionCategories.firstOrNull { it.tid == state.catalog.regionTid }?.labelRes ?: R.string.tv_region_games),
+                )
+                TvScreen.Following -> stringResource(R.string.tv_screen_following)
+                TvScreen.Followings -> stringResource(R.string.tv_screen_followings)
+                TvScreen.Space -> state.catalog.space?.name ?: state.route.label.ifBlank { stringResource(R.string.tv_screen_space_fallback) }
+                TvScreen.Search -> stringResource(R.string.tv_screen_search)
+                TvScreen.History -> stringResource(R.string.tv_screen_history)
+                TvScreen.Folders -> stringResource(R.string.tv_screen_folders)
                 TvScreen.Favorites -> state.route.label
-                TvScreen.WatchLater -> "稍后再看"
+                TvScreen.WatchLater -> stringResource(R.string.tv_screen_watch_later)
                 else -> "BiliPai"
             }, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             // BV 式页头计数：让用户对列表体量与加载进度有预期。
             if (state.catalog.items.isNotEmpty()) {
                 Text(
-                    "已加载 ${state.catalog.items.size} 条",
+                    stringResource(R.string.tv_loaded_count_format, state.catalog.items.size),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(end = AppSpacingTokens.Medium, bottom = AppSpacingTokens.ExtraSmall),
                 )
             }
-            TvAppButton(onClick = model::refresh, enabled = state.route.screen != TvScreen.Search || state.query.isNotBlank(), modifier = Modifier) { Text("刷新") }
+            TvAppButton(onClick = model::refresh, enabled = state.route.screen != TvScreen.Search || state.query.isNotBlank(), modifier = Modifier) { Text(stringResource(R.string.tv_action_refresh)) }
         }
-        if (state.route.screen == TvScreen.Following) TvAppButton({ model.navigate(TvRoute(TvScreen.Followings)) }) { Text("关注列表") }
+        if (state.route.screen == TvScreen.Following) TvAppButton({ model.navigate(TvRoute(TvScreen.Followings)) }) { Text(stringResource(R.string.tv_screen_followings)) }
         state.catalog.space?.let { profile ->
-            Text(profile.sign.ifBlank { "这位 UP 主还没有填写简介" }, maxLines = 2, style = MaterialTheme.typography.bodyLarge)
-            TvAppButton(model::toggleFollow, Modifier.focusRequester(followFocus), isLoading = state.actionBusy) { Text(if (profile.isFollowed) "已关注 · 取关" else "关注") }
+            Text(profile.sign.ifBlank { stringResource(R.string.tv_space_bio_empty) }, maxLines = 2, style = MaterialTheme.typography.bodyLarge)
+            TvAppButton(model::toggleFollow, Modifier.focusRequester(followFocus), isLoading = state.actionBusy) { Text(stringResource(if (profile.isFollowed) R.string.tv_action_followed_unfollow else R.string.tv_action_follow)) }
         }
         if (personal) {
             TvListToolbar(state.catalog, model::filterList, model::toggleManagement,
@@ -352,7 +370,7 @@ private fun TvCatalogContent(state: TvUiState, contentFocus: FocusRequester, nav
         // 筛选行使用官方 FilterChip：选中与焦点分别表达。
         if (state.route.screen == TvScreen.Popular) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                listOf("popular" to "综合热门", "ranking" to "排行榜", "weekly" to "每周必看", "precious" to "入站必刷")
+                listOf("popular" to stringResource(R.string.tv_popular_comprehensive), "ranking" to stringResource(R.string.tv_popular_ranking), "weekly" to stringResource(R.string.tv_popular_weekly), "precious" to stringResource(R.string.tv_popular_precious))
                     .forEach { (value, label) ->
                         TvFilterChip(state.catalog.popularFilter == value, { model.updatePopularFilter(value) }) { Text(label) }
                     }
@@ -361,22 +379,22 @@ private fun TvCatalogContent(state: TvUiState, contentFocus: FocusRequester, nav
         if (state.route.screen == TvScreen.Region) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 regionCategories.forEach { category ->
-                    TvFilterChip(state.catalog.regionTid == category.tid, { model.updateRegionTid(category.tid) }) { Text(category.label) }
+                    TvFilterChip(state.catalog.regionTid == category.tid, { model.updateRegionTid(category.tid) }) { Text(stringResource(category.labelRes)) }
                 }
             }
         }
         if (state.route.screen == TvScreen.Search) {
             TvSearchInput(state, contentFocus, model::search, onSuggest = model::querySuggest)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                TvAppButton(onClick = { searchFilterDialog = "order" }) { Text("排序：${state.catalog.searchOrder.displayName}") }
-                TvAppButton(onClick = { searchFilterDialog = "duration" }) { Text("时长：${state.catalog.searchDuration.displayName}") }
+                TvAppButton(onClick = { searchFilterDialog = "order" }) { Text(stringResource(R.string.tv_sort_label_format, state.catalog.searchOrder.tvLocalizedLabel())) }
+                TvAppButton(onClick = { searchFilterDialog = "duration" }) { Text(stringResource(R.string.tv_duration_label_format, state.catalog.searchDuration.tvLocalizedLabel())) }
             }
         }
         state.catalog.error?.let { message ->
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(message, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                TvAppButton(onClick = { model.requestLogin() }) { Text("扫码登录") }
-                TvAppButton(onClick = model::refresh) { Text("重试") }
+                TvAppButton(onClick = { model.requestLogin() }) { Text(stringResource(R.string.tv_action_qr_login)) }
+                TvAppButton(onClick = model::refresh) { Text(stringResource(R.string.tv_action_retry)) }
             }
         }
         if (state.catalog.loading && state.catalog.items.isEmpty() && state.catalog.users.isEmpty() && state.catalog.folders.isEmpty()) {
@@ -384,7 +402,7 @@ private fun TvCatalogContent(state: TvUiState, contentFocus: FocusRequester, nav
             if (state.route.screen == TvScreen.Home) {
                 TvSkeletonGrid(Modifier.weight(1f))
             } else {
-                TvStateFeedback("正在加载…", "返回推荐", { model.navigate(TvRoute(), root = true) }, contentFocus, Modifier.weight(1f))
+                TvStateFeedback(stringResource(R.string.tv_loading), stringResource(R.string.tv_action_back_recommended), { model.navigate(TvRoute(), root = true) }, contentFocus, Modifier.weight(1f))
             }
         }
         when {
@@ -399,7 +417,7 @@ private fun TvCatalogContent(state: TvUiState, contentFocus: FocusRequester, nav
                         TvAppButton(onClick = { model.navigate(TvRoute(TvScreen.Favorites, folderId = folder.id, label = folder.title)) },
                             modifier = Modifier.fillMaxWidth().then(if (index == restoreIndex) Modifier.focusRequester(first).focusRequester(contentFocus) else Modifier)
                                 .onFocusChanged { if (it.isFocused) model.focusItem("folder:${folder.id}", state.route.key) }) {
-                            Text("${folder.title} · ${folder.media_count} 个视频")
+                            Text(stringResource(R.string.tv_folder_count_format, folder.title, folder.media_count))
                         }
                     }
                 }
@@ -419,12 +437,12 @@ private fun TvCatalogContent(state: TvUiState, contentFocus: FocusRequester, nav
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
                 } else watchProgressContent) }
             !state.catalog.loading && state.catalog.error == null && state.route.screen != TvScreen.Search -> {
-                TvStateFeedback(if (state.catalog.hasMore) "当前页暂无视频" else "暂无内容",
-                    if (state.catalog.hasMore) "加载下一页" else "刷新", if (state.catalog.hasMore) model::loadMore else model::refresh,
+                TvStateFeedback(stringResource(if (state.catalog.hasMore) R.string.tv_empty_current_page else R.string.tv_empty_content),
+                    stringResource(if (state.catalog.hasMore) R.string.tv_action_load_next_page else R.string.tv_action_refresh), if (state.catalog.hasMore) model::loadMore else model::refresh,
                     contentFocus, Modifier.weight(1f), requestInitialFocus = state.resumeAction != "follow")
             }
-            state.route.screen == TvScreen.Search && !state.catalog.loading && state.catalog.error == null && state.catalog.page > 0 -> TvStateFeedback("没有找到相关视频，换个关键词试试", "重新搜索", model::refresh, contentFocus, Modifier.weight(1f))
-            state.catalog.error != null && state.catalog.items.isEmpty() -> TvStateFeedback(state.catalog.error, "重新加载", model::refresh, contentFocus, Modifier.weight(1f))
+            state.route.screen == TvScreen.Search && !state.catalog.loading && state.catalog.error == null && state.catalog.page > 0 -> TvStateFeedback(stringResource(R.string.tv_search_no_results), stringResource(R.string.tv_action_search_again), model::refresh, contentFocus, Modifier.weight(1f))
+            state.catalog.error != null && state.catalog.items.isEmpty() -> TvStateFeedback(state.catalog.error, stringResource(R.string.tv_action_reload), model::refresh, contentFocus, Modifier.weight(1f))
         }
     }
 }

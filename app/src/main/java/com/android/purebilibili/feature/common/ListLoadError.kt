@@ -12,6 +12,8 @@ import androidx.compose.ui.text.style.TextAlign
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun ListLoadError(
@@ -30,6 +32,6 @@ internal fun ListLoadError(
             color = AppContentColors.secondaryText(),
             textAlign = TextAlign.Center,
         )
-        AppTextButton(onClick = onRetry) { AppText("重试") }
+        AppTextButton(onClick = onRetry) { AppText(stringResource(R.string.w15_retry)) }
     }
 }

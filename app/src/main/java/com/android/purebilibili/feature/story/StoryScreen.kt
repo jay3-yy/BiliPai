@@ -36,6 +36,8 @@ import com.android.purebilibili.feature.video.ui.pager.PortraitVideoPager
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackViewModel
 import com.android.purebilibili.feature.video.viewmodel.VideoEngagementEvent
 import com.android.purebilibili.feature.video.viewmodel.VideoEngagementViewModel
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @UnstableApi
 @Composable
@@ -158,7 +160,7 @@ fun StoryScreen(
                     if (onlyVerticalRecommendations == true) {
                         Spacer(modifier = Modifier.height(12.dp))
                         AppText(
-                            text = "正在筛选竖屏视频…",
+                            text = stringResource(R.string.w15_story_filtering),
                             color = Color.White.copy(alpha = 0.78f)
                         )
                     }
@@ -167,7 +169,7 @@ fun StoryScreen(
 
             portraitFeed == null && uiState.error != null -> {
                 StoryErrorState(
-                    message = uiState.error ?: "加载失败",
+                    message = uiState.error ?: stringResource(R.string.w15_load_failed),
                     onRetry = viewModel::refresh,
                     modifier = Modifier.align(Alignment.Center)
                 )
@@ -175,7 +177,7 @@ fun StoryScreen(
 
             portraitFeed == null -> {
                 StoryErrorState(
-                    message = "暂时没有可播放的推荐视频",
+                    message = stringResource(R.string.w15_story_empty),
                     onRetry = viewModel::refresh,
                     modifier = Modifier.align(Alignment.Center)
                 )
@@ -285,7 +287,7 @@ private fun StoryErrorState(
         AppText(message, color = Color.White)
         Spacer(modifier = Modifier.height(16.dp))
         AppButton(onClick = onRetry) {
-            AppText("重试")
+            AppText(stringResource(R.string.w15_retry))
         }
     }
 }

@@ -169,7 +169,7 @@ internal fun buildCommandDanmakuItem(cmd: DanmakuProto.CommandDm): CommandDanmak
                 id = "cmd_${cmd.id}",
                 type = type,
                 content = voteData.title.ifBlank {
-                    if (voteKind == VoteDanmakuKind.GRADE) "打分" else "互动投票"
+                    com.android.purebilibili.core.network.NetworkModule.appContext?.getString(if (voteKind == VoteDanmakuKind.GRADE) com.android.purebilibili.R.string.w10b_cmd_grade else com.android.purebilibili.R.string.w10b_cmd_vote) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(if (voteKind == VoteDanmakuKind.GRADE) com.android.purebilibili.R.string.w10b_cmd_grade else com.android.purebilibili.R.string.w10b_cmd_vote) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(if (voteKind == VoteDanmakuKind.GRADE) com.android.purebilibili.R.string.w10b_cmd_grade else com.android.purebilibili.R.string.w10b_cmd_vote) ?: if (voteKind == VoteDanmakuKind.GRADE) "打分" else "互动投票"
                 },
                 startTimeMs = cmd.progress.coerceAtLeast(0).toLong(),
                 durationMs = voteData.durationMs,
@@ -192,9 +192,9 @@ internal fun buildCommandDanmakuItem(cmd: DanmakuProto.CommandDm): CommandDanmak
     val text = extractReadableCommandText(cmd.content)
         ?: extractReadableCommandText(cmd.extra)
         ?: when (type) {
-            CommandDanmakuType.ATTENTION -> "关注 UP"
+            CommandDanmakuType.ATTENTION -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_cmd_attention) ?: "关注 UP"
             CommandDanmakuType.LINK -> extractJsonString(extra, "title")
-            CommandDanmakuType.UP -> "UP 主提示"
+            CommandDanmakuType.UP -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_cmd_up_tip) ?: "UP 主提示"
             CommandDanmakuType.TEXT -> null
             CommandDanmakuType.VOTE -> null
         }

@@ -2,14 +2,24 @@ package com.android.purebilibili.feature.personal
 
 import com.android.purebilibili.data.model.response.VideoItem
 import kotlin.random.Random
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 enum class MealtimeDurationFilter(
-    val label: String,
-    val rangeHint: String,
+    private val defaultLabel: String,
+    private val defaultRangeHint: String,
+    val labelRes: Int,
+    val rangeHintRes: Int,
 ) {
-    MEALTIME("下饭优选", "10–30 分钟"),
-    QUICK_BITE("短小精悍", "10 分钟内"),
-    ALL("全部随缘", "不限时长"),
+    MEALTIME("下饭优选", "10–30 分钟", R.string.w14_gacha_mealtime, R.string.w14_gacha_mealtime_range),
+    QUICK_BITE("短小精悍", "10 分钟内", R.string.w14_gacha_quick, R.string.w14_gacha_quick_range),
+    ALL("全部随缘", "不限时长", R.string.w14_gacha_all, R.string.w14_gacha_all_range);
+
+    val label: String
+        get() = localizedString(labelRes, defaultLabel)
+
+    val rangeHint: String
+        get() = localizedString(rangeHintRes, defaultRangeHint)
 }
 
 data class MealtimeGachaCandidate(
@@ -41,7 +51,7 @@ internal fun VideoItem.toMealtimeGachaCandidate(): MealtimeGachaCandidate? {
     return MealtimeGachaCandidate(
         bvid = cleanBvid,
         cid = cid,
-        title = title.ifBlank { "未命名视频" },
+        title = title.ifBlank { localizedString(R.string.w14_untitled_video, "未命名视频") },
         coverUrl = normalizedCover,
         upName = owner.name,
         durationSec = duration.coerceAtLeast(0),
@@ -115,8 +125,8 @@ internal fun drawNextMealtimeCandidate(
 }
 
 internal fun resolveMealtimeGachaFlavorText(durationSec: Int): String = when {
-    durationSec in 600..1800 -> "刚好配一顿饭的黄金片长"
-    durationSec in 1 until 600 -> "轻巧爽口，几分钟就能看完"
-    durationSec > 1800 -> "分量十足，适合泡杯茶慢慢看"
-    else -> "交给缘分，点开看看惊喜"
+    durationSec in 600..1800 -> localizedString(R.string.w14_gacha_tip_meal, "刚好配一顿饭的黄金片长")
+    durationSec in 1 until 600 -> localizedString(R.string.w14_gacha_tip_quick, "轻巧爽口，几分钟就能看完")
+    durationSec > 1800 -> localizedString(R.string.w14_gacha_tip_long, "分量十足，适合泡杯茶慢慢看")
+    else -> localizedString(R.string.w14_gacha_tip_any, "交给缘分，点开看看惊喜")
 }

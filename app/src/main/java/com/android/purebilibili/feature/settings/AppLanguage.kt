@@ -29,6 +29,10 @@ internal fun shouldPromptAppRestartForLanguageChange(
     requested: AppLanguage
 ): Boolean = current != requested
 
+internal fun shouldApplyStoredAppLanguageOnStartup(
+    appLanguage: AppLanguage,
+): Boolean = appLanguage != AppLanguage.FOLLOW_SYSTEM
+
 internal suspend fun persistAndApplyAppLanguageBeforeRestart(
     appLanguage: AppLanguage,
     persist: suspend (AppLanguage) -> Unit,

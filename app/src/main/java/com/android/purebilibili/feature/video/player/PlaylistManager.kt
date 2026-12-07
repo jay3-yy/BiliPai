@@ -878,10 +878,10 @@ object PlaylistManager {
      */
     fun getPlayModeText(): String {
         return when (_playMode.value) {
-            PlayMode.SEQUENTIAL -> "顺序播放"
-            PlayMode.SHUFFLE -> "随机播放"
-            PlayMode.REPEAT_ONE -> "单曲循环"
-            PlayMode.REPEAT_ALL -> "列表循环"
+            PlayMode.SEQUENTIAL -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_play_mode_seq) ?: "顺序播放"
+            PlayMode.SHUFFLE -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_play_mode_shuffle) ?: "随机播放"
+            PlayMode.REPEAT_ONE -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_play_mode_repeat_one) ?: "单曲循环"
+            PlayMode.REPEAT_ALL -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_play_mode_repeat_all) ?: "列表循环"
         }
     }
     

@@ -24,6 +24,9 @@ import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun SpacePrivacySettingsScreen(
@@ -64,30 +67,31 @@ internal fun SpacePrivacySettingsContent(
     SettingsPageScaffold(
         title = settingsDestinationCopy(SettingsSearchTarget.SPACE_PRIVACY).title,
         onBack = requestBack,
-        backContentDescription = "返回",
+        backContentDescription = localizedString(R.string.w11_back, "返回"),
         bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
         modifier = modifier,
         actions = {
             AppTextButton(onClick = onSave, enabled = dirty && !state.saving && !state.loading) {
-                AppText(if (state.saving) "保存中…" else "保存")
+                AppText(if (state.saving) localizedString(R.string.w12_saving, "保存中…") else localizedString(R.string.w11_save, "保存"))
             }
         },
         lazyListContent = {
             item(key = "account") {
+                val uid = state.identity.mid ?: 0L
                 AppText(
-                    if ((state.identity.mid ?: 0L) > 0L) "当前账号 UID ${state.identity.mid}。修改将同步到 B 站，调整后请点击保存。"
-                    else "请先登录后管理空间公开范围。",
+                    if (uid > 0L) stringResource(R.string.w16b_priv_uid_banner_fmt, uid)
+                    else localizedString(R.string.w16b_priv_login_banner, "请先登录后管理空间公开范围。"),
                     modifier = Modifier.padding(16.dp),
                 )
             }
             state.error?.let { error -> item(key = "error") { AppText(error, Modifier.padding(16.dp)) } }
             if (state.loading) {
-                item(key = "loading") { AppText("正在读取空间公开范围…", Modifier.padding(16.dp)) }
+                item(key = "loading") { AppText(stringResource(R.string.w16b_priv_loading), Modifier.padding(16.dp)) }
             }
             if ((state.identity.mid ?: 0L) > 0L && !state.loading) {
                 item(key = "reload") {
                     AppTextButton(onClick = onReload, enabled = !state.saving && !dirty) {
-                        AppText(if (state.original == null) "重试" else "重新读取")
+                        AppText(if (state.original == null) localizedString(R.string.w11_retry, "重试") else localizedString(R.string.w14_reload_short, "重新读取"))
                     }
                 }
             }
@@ -105,7 +109,7 @@ internal fun SpacePrivacySettingsContent(
                                         else SettingsIconRole.SPACE_PRIVACY_HIDDEN
                                     ),
                                     title = option.title,
-                                    subtitle = if (checked == null) "当前账号暂不提供此选项" else null,
+                                    subtitle = if (checked == null) stringResource(R.string.w16b_priv_opt_unavail) else null,
                                     checked = checked == true,
                                     onCheckedChange = { onChange(option, it) },
                                     enabled = checked != null && !state.loading && !state.saving,
@@ -120,10 +124,10 @@ internal fun SpacePrivacySettingsContent(
     if (confirmDiscard) {
         AppAlertDialog(
             onDismissRequest = { confirmDiscard = false },
-            title = { AppText("放弃未保存的修改？") },
-            text = { AppText("这些修改尚未同步到 B 站。") },
-            confirmButton = { AppTextButton(onClick = { confirmDiscard = false; onBack() }) { AppText("放弃修改") } },
-            dismissButton = { AppTextButton(onClick = { confirmDiscard = false }) { AppText("继续编辑") } },
+            title = { AppText(stringResource(R.string.w9v_menu_discard_title)) },
+            text = { AppText(stringResource(R.string.w16b_priv_unsaved_desc)) },
+            confirmButton = { AppTextButton(onClick = { confirmDiscard = false; onBack() }) { AppText(localizedString(R.string.w9v_menu_discard, "放弃修改")) } },
+            dismissButton = { AppTextButton(onClick = { confirmDiscard = false }) { AppText(localizedString(R.string.w11_continue_edit, "继续编辑")) } },
         )
     }
 }

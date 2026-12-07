@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class SettingsShareUiState(
     val isBusy: Boolean = false,
@@ -57,21 +59,21 @@ class SettingsShareViewModel(
     }
 
     fun saveCurrentProfile(name: String) {
-        runAction("正在保存配置…", "保存配置失败，请稍后重试") {
+        runAction(localizedString(R.string.w16a_shr_saving, "正在保存配置…"), localizedString(R.string.w16a_shr_save_fail, "保存配置失败，请稍后重试")) {
             service.saveCurrentProfile(name).fold(
                 onSuccess = { profile ->
                     _uiState.update { current ->
                         current.copy(
                             savedProfiles = (listOf(profile) + current.savedProfiles
                                 .filterNot { it.fileName == profile.fileName }).toImmutableList(),
-                            statusMessage = "已保存配置：${profile.name}",
+                            statusMessage = localizedString(R.string.w16a_shr_saved_fmt, "已保存配置：${profile.name}", profile.name),
                         )
                     }
                 },
                 onFailure = { error ->
                     if (error is kotlinx.coroutines.CancellationException) throw error
                     _uiState.update {
-                        it.copy(statusMessage = error.message ?: "保存配置失败，请稍后重试")
+                        it.copy(statusMessage = error.message ?: localizedString(R.string.w16a_shr_save_fail, "保存配置失败，请稍后重试"))
                     }
                 },
             )
@@ -79,17 +81,17 @@ class SettingsShareViewModel(
     }
 
     fun restoreSavedProfile(profile: SavedSettingsProfile) {
-        runAction("正在恢复配置…", "恢复配置失败，请稍后重试") {
+        runAction(localizedString(R.string.w16a_shr_restoring, "正在恢复配置…"), localizedString(R.string.w16a_shr_rest_fail, "恢复配置失败，请稍后重试")) {
             service.restoreSavedProfile(profile).fold(
                 onSuccess = { result ->
                     _uiState.update {
-                        it.copy(statusMessage = "已恢复 ${profile.name}（${result.appliedKeys.size} 项）")
+                        it.copy(statusMessage = localizedString(R.string.w16a_shr_restored_fmt, "已恢复 ${profile.name}（${result.appliedKeys.size} 项）", profile.name, result.appliedKeys.size))
                     }
                 },
                 onFailure = { error ->
                     if (error is kotlinx.coroutines.CancellationException) throw error
                     _uiState.update {
-                        it.copy(statusMessage = error.message ?: "恢复配置失败，请稍后重试")
+                        it.copy(statusMessage = error.message ?: localizedString(R.string.w16a_shr_rest_fail, "恢复配置失败，请稍后重试"))
                     }
                 },
             )
@@ -99,8 +101,8 @@ class SettingsShareViewModel(
     fun exportToUri(uri: Uri) {
         val includeDeviceDebug = _uiState.value.includeDeviceDebug
         runAction(
-            loadingMessage = "正在导出设置…",
-            fallbackError = "导出失败，请稍后重试"
+            loadingMessage = localizedString(R.string.w16a_shr_exporting, "正在导出设置…"),
+            fallbackError = localizedString(R.string.vp_ov_export_failed, "导出失败，请稍后重试")
         ) {
             service.exportToUri(uri = uri, includeDeviceDebug = includeDeviceDebug)
                 .fold(
@@ -108,9 +110,9 @@ class SettingsShareViewModel(
                         _uiState.update {
                             it.copy(
                                 statusMessage = if (includeDeviceDebug) {
-                                    "已导出设置文件（含设备调试信息）"
+                                    localizedString(R.string.w16a_shr_exported_dbg, "已导出设置文件（含设备调试信息）")
                                 } else {
-                                    "已导出设置文件"
+                                    localizedString(R.string.w16a_shr_exported, "已导出设置文件")
                                 },
                                 pendingShareUri = null
                             )
@@ -119,7 +121,7 @@ class SettingsShareViewModel(
                     onFailure = { error ->
                         if (error is kotlinx.coroutines.CancellationException) throw error
                         _uiState.update {
-                            it.copy(statusMessage = error.message ?: "导出失败，请稍后重试")
+                            it.copy(statusMessage = error.message ?: localizedString(R.string.vp_ov_export_failed, "导出失败，请稍后重试"))
                         }
                     }
                 )
@@ -129,8 +131,8 @@ class SettingsShareViewModel(
     fun prepareShare() {
         val includeDeviceDebug = _uiState.value.includeDeviceDebug
         runAction(
-            loadingMessage = "正在生成分享文件…",
-            fallbackError = "分享文件生成失败，请稍后重试"
+            loadingMessage = localizedString(R.string.w16a_shr_sharing, "正在生成分享文件…"),
+            fallbackError = localizedString(R.string.w16a_shr_share_fail, "分享文件生成失败，请稍后重试")
         ) {
             service.createShareUri(includeDeviceDebug = includeDeviceDebug)
                 .fold(
@@ -139,9 +141,9 @@ class SettingsShareViewModel(
                             it.copy(
                                 pendingShareUri = uri,
                                 statusMessage = if (includeDeviceDebug) {
-                                    "已生成分享文件（含设备调试信息）"
+                                    localizedString(R.string.w16a_shr_shared_dbg, "已生成分享文件（含设备调试信息）")
                                 } else {
-                                    "已生成分享文件"
+                                    localizedString(R.string.w16a_shr_shared, "已生成分享文件")
                                 }
                             )
                         }
@@ -149,7 +151,7 @@ class SettingsShareViewModel(
                     onFailure = { error ->
                         if (error is kotlinx.coroutines.CancellationException) throw error
                         _uiState.update {
-                            it.copy(statusMessage = error.message ?: "分享文件生成失败，请稍后重试")
+                            it.copy(statusMessage = error.message ?: localizedString(R.string.w16a_shr_share_fail, "分享文件生成失败，请稍后重试"))
                         }
                     }
                 )
@@ -168,8 +170,8 @@ class SettingsShareViewModel(
 
     fun loadImportPreview(uri: Uri) {
         runAction(
-            loadingMessage = "正在读取设置文件…",
-            fallbackError = "导入文件读取失败，请检查文件内容"
+            loadingMessage = localizedString(R.string.w16a_shr_reading, "正在读取设置文件…"),
+            fallbackError = localizedString(R.string.w16a_shr_read_fail, "导入文件读取失败，请检查文件内容")
         ) {
             service.readImportSession(uri)
                 .fold(
@@ -186,7 +188,7 @@ class SettingsShareViewModel(
                         _uiState.update {
                             it.copy(
                                 pendingImportSession = null,
-                                statusMessage = error.message ?: "导入文件读取失败，请检查文件内容"
+                                statusMessage = error.message ?: localizedString(R.string.w16a_shr_read_fail, "导入文件读取失败，请检查文件内容")
                             )
                         }
                     }
@@ -201,8 +203,8 @@ class SettingsShareViewModel(
     fun confirmImport() {
         val session = _uiState.value.pendingImportSession ?: return
         runAction(
-            loadingMessage = "正在应用设置…",
-            fallbackError = "导入失败，请稍后重试"
+            loadingMessage = localizedString(R.string.w16a_shr_applying, "正在应用设置…"),
+            fallbackError = localizedString(R.string.w16a_shr_import_fail, "导入失败，请稍后重试")
         ) {
             service.applyImport(session)
                 .fold(
@@ -219,7 +221,7 @@ class SettingsShareViewModel(
                     onFailure = { error ->
                         if (error is kotlinx.coroutines.CancellationException) throw error
                         _uiState.update {
-                            it.copy(statusMessage = error.message ?: "导入失败，请稍后重试")
+                            it.copy(statusMessage = error.message ?: localizedString(R.string.w16a_shr_import_fail, "导入失败，请稍后重试"))
                         }
                     }
                 )
@@ -271,8 +273,8 @@ internal class SettingsShareViewModelFactory(
 
 private fun buildImportStatusMessage(appliedCount: Int, skippedCount: Int): String {
     return if (skippedCount > 0) {
-        "已导入 $appliedCount 项设置，已跳过 $skippedCount 项"
+        localizedString(R.string.w16a_shr_imp_skip_fmt, "已导入 $appliedCount 项设置，已跳过 $skippedCount 项", appliedCount, skippedCount)
     } else {
-        "已导入 $appliedCount 项设置"
+        localizedString(R.string.w16a_shr_imp_cnt_fmt, "已导入 $appliedCount 项设置", appliedCount)
     }
 }

@@ -6,6 +6,8 @@ import java.io.IOException
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 class AicuRequestException(message: String, val retryAfterSeconds: Long = 0) : IOException(message)
 
@@ -17,10 +19,10 @@ internal fun aicuRetryAfterSeconds(raw: String?, now: Instant = Instant.now()): 
         }.getOrDefault(0)
 
 internal fun aicuHttpFailure(status: Int, retryAfter: String?): AicuRequestException = when (status) {
-    403, 468 -> AicuRequestException("Aicu 要求安全验证，当前原生查询暂不可用，请稍后重试。")
+    403, 468 -> AicuRequestException(localizedString(R.string.w17_aicu_captcha_block, "Aicu 要求安全验证，当前原生查询暂不可用，请稍后重试。"))
     429 -> AicuRequestException("请求过于频繁，请稍后重试。", aicuRetryAfterSeconds(retryAfter).coerceAtLeast(1))
     503 -> AicuRequestException("Aicu 服务暂不可用，请稍后重试。")
-    else -> AicuRequestException("Aicu 请求失败（HTTP $status）。")
+    else -> AicuRequestException(localizedString(R.string.w17_aicu_http_fail_fmt, "Aicu 请求失败（HTTP $status）。", status))
 }
 
 internal fun JsonObject.aicuText(key: String): String = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
@@ -29,14 +31,14 @@ internal fun JsonObject.aicuObject(key: String): JsonObject = get(key) as? JsonO
 
 internal fun decodeAicuEnvelope(body: String): JsonObject {
     val envelope = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
-        ?: throw AicuRequestException("Aicu 返回了无法识别的数据，可能需要安全验证。")
+        ?: throw AicuRequestException(localizedString(R.string.w17_aicu_parse_fail, "Aicu 返回了无法识别的数据，可能需要安全验证。"))
     when (val code = envelope.aicuLong("code")) {
         0L -> return envelope.aicuObject("data")
-        -419L -> throw AicuRequestException("排队凭据无效或已过期，请重新查询。")
+        -419L -> throw AicuRequestException(localizedString(R.string.w17_aicu_ticket_exp, "排队凭据无效或已过期，请重新查询。"))
         403L, 468L -> throw aicuHttpFailure(403, null)
         429L -> throw aicuHttpFailure(429, null)
         else -> throw AicuRequestException(
-            envelope.aicuText("message").take(250).ifBlank { "Aicu 返回错误（${code ?: "未知"}）。" }
+            envelope.aicuText("message").take(250).ifBlank { localizedString(R.string.w17_aicu_err_fmt, "Aicu 返回错误（${code ?: "未知"}）。", code?.toString() ?: localizedString(R.string.w15_unknown, "未知")) }
         )
     }
 }
@@ -48,7 +50,7 @@ internal fun decodeAicuPage(data: JsonObject, query: AicuQuery): AicuPage {
         AicuCategory.LIVE_DANMAKU -> "list"
     }
     val items = data[key] as? JsonArray
-        ?: throw AicuRequestException("Aicu 记录格式发生变化，请稍后重试。")
+        ?: throw AicuRequestException(localizedString(R.string.w17_aicu_schema_changed, "Aicu 记录格式发生变化，请稍后重试。"))
     val records = items.flatMapIndexed { index, element ->
         val item = element as? JsonObject ?: return@flatMapIndexed emptyList()
         when (query.category) {
@@ -106,7 +108,7 @@ internal class AicuQueueEventDecoder {
         when (line.substringBefore(':')) {
             "event" -> type = value
             "data" -> {
-                if (data.length + value.length > 65536) throw AicuRequestException("排队响应过大，请重试。")
+                if (data.length + value.length > 65536) throw AicuRequestException(localizedString(R.string.w17_aicu_ticket_big, "排队响应过大，请重试。"))
                 data.append(value).append('\n')
             }
         }

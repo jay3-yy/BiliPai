@@ -3,6 +3,8 @@ package com.android.purebilibili.data.model.response
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /**
  * 核心列表模型 - 视频、推荐、热门、分区相关
@@ -252,11 +254,11 @@ data class VideoItem(
                 (rights?.ugcPay ?: 0) > 0 || (rights?.ugcPayPreview ?: 0) > 0,
             paid = (rights?.pay ?: 0) > 0 || (rights?.arcPay ?: 0) > 0,
             serverLabels = listOfNotNull(pgcLabel) + badges.map { it.text } +
-                (if (isVertical) listOf("竖屏") else emptyList()) +
+                (if (isVertical) listOf(coreDataLocalizedString(R.string.cd_badge_vertical, "竖屏")) else emptyList()) +
                 when (contentType) {
-                    "live_room" -> listOf("直播")
-                    "picture" -> listOf("动态")
-                    "bangumi" -> listOf("番剧")
+                    "live_room" -> listOf(coreDataLocalizedString(R.string.cd_live, "直播"))
+                    "picture" -> listOf(coreDataLocalizedString(R.string.cd_dynamic, "动态"))
+                    "bangumi" -> listOf(coreDataLocalizedString(R.string.cd_bangumi, "番剧"))
                     else -> emptyList()
                 },
         )

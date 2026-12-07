@@ -12,6 +12,8 @@ import org.json.JSONTokener
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class AppUpdateAsset(
     val name: String,
@@ -111,16 +113,16 @@ object AppUpdateChecker {
                 ?.let { selectLatestReleaseCandidate(it, includePrerelease = includePrerelease) }
                 ?: throw IllegalStateException(
                     if (includePrerelease) {
-                        "未获取到包含安装包的测试版 Release"
+                        localizedString(R.string.w16a_upd_no_pre_apk, "未获取到包含安装包的测试版 Release")
                     } else {
-                        "未获取到包含安装包的稳定版 Release"
+                        localizedString(R.string.w16a_upd_no_rel_apk, "未获取到包含安装包的稳定版 Release")
                     }
                 )
 
             val latestTag = release.tagName
             val latestVersion = normalizeVersion(latestTag)
             if (latestVersion.isEmpty()) {
-                throw IllegalStateException("未获取到有效版本号")
+                throw IllegalStateException(localizedString(R.string.w16a_upd_no_ver, "未获取到有效版本号"))
             }
 
             val releaseUrl = release.releaseUrl
@@ -148,9 +150,9 @@ object AppUpdateChecker {
                 buildMetadata = buildMetadata
             )
             val message = if (updateAvailable) {
-                "发现新版本 v$latestVersion"
+                localizedString(R.string.w16a_upd_found_fmt, "发现新版本 v$latestVersion", latestVersion)
             } else {
-                "已是最新版本"
+                localizedString(R.string.w16a_upd_up_to_date, "已是最新版本")
             }
 
             AppUpdateCheckResult(
@@ -185,7 +187,7 @@ object AppUpdateChecker {
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) {
                 if (required) {
-                    throw IllegalStateException("更新接口异常: HTTP $responseCode")
+                    throw IllegalStateException(localizedString(R.string.w16a_upd_api_err_fmt, "更新接口异常: HTTP $responseCode", responseCode))
                 }
                 return null
             }

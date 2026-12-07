@@ -291,6 +291,8 @@ import com.android.purebilibili.feature.video.ui.section.resolveForcedReturnCove
 import com.android.purebilibili.feature.video.viewmodel.PlayerToastPresentation
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 评论区「一键回顶」恢复播放器事件:评论区 host 与竖屏播放器处于不同
@@ -359,7 +361,7 @@ private fun CollapsedPlayerNavigationBar(
                         ) {
                             AppIcon(
                                 Icons.Filled.ArrowBack,
-                                contentDescription = "返回",
+                                contentDescription = stringResource(R.string.w10v_back),
                                 tint = AppContentColors.primaryText(),
                             )
                         }
@@ -371,7 +373,7 @@ private fun CollapsedPlayerNavigationBar(
                         ) {
                             AppIcon(
                                 Icons.Filled.ArrowBack,
-                                contentDescription = "返回",
+                                contentDescription = stringResource(R.string.w10v_back),
                                 tint = AppContentColors.primaryText(),
                             )
                         }
@@ -384,7 +386,7 @@ private fun CollapsedPlayerNavigationBar(
                         ) {
                             AppIcon(
                                 Icons.Filled.Home,
-                                contentDescription = "首页",
+                                contentDescription = stringResource(R.string.w10v_home),
                                 tint = AppContentColors.primaryText(),
                             )
                         }
@@ -396,7 +398,7 @@ private fun CollapsedPlayerNavigationBar(
                         ) {
                             AppIcon(
                                 Icons.Filled.Home,
-                                contentDescription = "首页",
+                                contentDescription = stringResource(R.string.w10v_home),
                                 tint = AppContentColors.primaryText(),
                             )
                         }
@@ -412,7 +414,7 @@ private fun CollapsedPlayerNavigationBar(
                         contentDescription = null,
                         tint = AppContentColors.accent(),
                     )
-                    AppText("立即播放", color = AppContentColors.accent())
+                    AppText(stringResource(R.string.w10v_play_now), color = AppContentColors.accent())
                 }
                 if (useMiuixNonGlassChrome) {
                     AppIconButton(
@@ -430,7 +432,7 @@ private fun CollapsedPlayerNavigationBar(
                     ) {
                         AppIcon(
                             Icons.Filled.MoreVert,
-                            contentDescription = "更多设置",
+                            contentDescription = stringResource(R.string.w10v_more_settings),
                             tint = AppContentColors.primaryText(),
                         )
                     }
@@ -451,7 +453,7 @@ private fun CollapsedPlayerNavigationBar(
                     ) {
                         AppIcon(
                             Icons.Filled.MoreVert,
-                            contentDescription = "更多设置",
+                            contentDescription = stringResource(R.string.w10v_more_settings),
                             tint = AppContentColors.primaryText(),
                         )
                     }
@@ -734,8 +736,8 @@ internal fun VideoDetailScreenStateHolder(
                     ) return@launch
                     detailSnackbarHostState.currentSnackbarData?.dismiss()
                     val result = detailSnackbarHostState.showSnackbar(
-                        message = "已收藏到默认收藏夹",
-                        actionLabel = "更改",
+                        message = context.getString(R.string.w10v_favorited_default_folder),
+                        actionLabel = context.getString(R.string.w10v_change),
                         duration = SnackbarDuration.Short,
                     )
                     if (result == SnackbarResult.ActionPerformed && favoriteFeedbackVisible.value &&
@@ -823,7 +825,7 @@ internal fun VideoDetailScreenStateHolder(
                 onWatchLater = engagementViewModel::toggleWatchLater,
                 onReplacePlaybackSources = { expectedBvid, expectedCid, videoUrl, audioUrl ->
                     if (!viewModel.replacePlaybackSourcesForMenu(expectedBvid, expectedCid, videoUrl, audioUrl)) {
-                        android.widget.Toast.makeText(context, "播放地址未应用，当前视频可能已切换", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, context.getString(R.string.w10v_play_url_stale_video), android.widget.Toast.LENGTH_SHORT).show()
                     }
                 },
             ),
@@ -3549,7 +3551,7 @@ internal fun VideoDetailScreenStateHolder(
             }
         } else if (uiState is VideoPlaybackUiState.Loading) {
             playerState.updateMediaMetadata(
-                title = "加载中...",
+                title = context.getString(R.string.w10v_loading_dots),
                 artist = "",
                 coverUrl = coverUrl
             )
@@ -5698,12 +5700,12 @@ internal fun VideoDetailScreenStateHolder(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             AppText(
-                                                text = "影院暗场模式",
+                                                text = stringResource(R.string.w10v_theater_dark_mode),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = Color.White.copy(alpha = 0.72f),
                                             )
                                             AppText(
-                                                text = "退出影院",
+                                                text = stringResource(R.string.w10v_exit_theater),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = Color.White.copy(alpha = 0.9f),
                                                 modifier = Modifier
@@ -5746,7 +5748,7 @@ internal fun VideoDetailScreenStateHolder(
                                                     AdaptiveLoadingIndicator()
                                                     Spacer(Modifier.height(16.dp))
                                                     AppText(
-                                                        text = "正在重试 ${loadingState.retryAttempt}/${loadingState.maxAttempts}...",
+                                                        text = stringResource(R.string.w10v_retrying_attempt_fmt, loadingState.retryAttempt, loadingState.maxAttempts),
                                                         color = AppContentColors.secondaryText(),
                                                         style = MaterialTheme.typography.bodyMedium,
                                                     )

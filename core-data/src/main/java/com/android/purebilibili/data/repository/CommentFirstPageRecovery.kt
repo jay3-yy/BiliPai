@@ -5,6 +5,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /** 只恢复有数量依据却没有任何内容或说明的首屏；真实空态和后续分页不追加请求。 */
 internal suspend fun recoverEmptyCommentFirstPage(
@@ -29,6 +31,6 @@ internal suspend fun recoverEmptyCommentFirstPage(
     delay(350L)
     val retry = readActive()
     return if (unexpectedEmpty(retry)) {
-        Result.failure(IllegalStateException("评论暂时无法加载，请重试或切换排序"))
+        Result.failure(IllegalStateException(coreDataLocalizedString(R.string.cd_cmt_temp_unavail, "评论暂时无法加载，请重试或切换排序")))
     } else retry
 }

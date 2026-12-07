@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.share
 import androidx.compose.runtime.compositionLocalOf
 import com.android.purebilibili.data.model.response.DynamicItem
 import java.net.URLEncoder
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 评论所在内容的身份；列表与楼中楼沿用同一份来源数据。 */
 internal data class ReplyShareContext(
@@ -44,7 +46,7 @@ internal fun bangumiReplyShareContext(
 
 internal fun dynamicReplyShareContext(
     dynamicId: String,
-    title: String = "动态",
+    title: String = localizedString(R.string.w15_dynamic, "动态"),
     cover: String = "",
 ): ReplyShareContext? {
     val trimmed = dynamicId.trim()
@@ -67,7 +69,7 @@ internal fun dynamicReplyShareContext(
         major?.pgc?.title?.takeIf { it.isNotBlank() },
         major?.article?.title?.takeIf { it.isNotBlank() },
         item?.modules?.module_author?.name?.takeIf { it.isNotBlank() },
-    ).firstOrNull() ?: "动态"
+    ).firstOrNull() ?: localizedString(R.string.w15_dynamic, "动态")
     val cover = listOfNotNull(
         major?.opus?.pics?.firstOrNull()?.url?.takeIf { it.isNotBlank() },
         major?.draw?.items?.firstOrNull()?.src?.takeIf { it.isNotBlank() },

@@ -20,6 +20,8 @@ import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.home.components.cards.HomeStyleSingleColumnVideoCard
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun SpaceWebVideosScreen(
@@ -54,33 +56,33 @@ internal fun SpaceWebVideosScreen(
     var showJump by rememberSaveable { mutableStateOf(false) }
     var pageInput by rememberSaveable { mutableStateOf("") }
     val orders = if (collectionType.isEmpty()) listOf(
-        "pubdate" to "最新发布", "click" to "最多播放", "stow" to "最多收藏",
-    ) else listOf("desc" to "默认", "asc" to "倒序")
+        "pubdate" to stringResource(R.string.w14_spc_sort_newest_pub), "click" to stringResource(R.string.w14_spc_sort_most_played), "stow" to stringResource(R.string.w14_spc_sort_most_fav),
+    ) else listOf("desc" to stringResource(R.string.w14_default), "asc" to stringResource(R.string.w14_spc_sort_reverse))
 
     AppScaffold(
         topBar = {
             AppTopBar(
                 title = ownerName,
-                subtitle = "网页投稿",
+                subtitle = stringResource(R.string.w14_spc_web_uploads),
                 navigationIcon = {
-                    AppIconButton(onClick = onBack) { AppIcon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+                    AppIconButton(onClick = onBack) { AppIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.w14_back)) }
                 },
                 actions = {
                     AppWindowActionMenu(groups = listOf(orders.map { (order, label) ->
                         AppWindowAction(label = label, selected = state.order == order, onClick = { viewModel.sort(order) })
-                    })) { AppIcon(Icons.Outlined.Sort, "排序") }
+                    })) { AppIcon(Icons.Outlined.Sort, stringResource(R.string.w14_sort)) }
                 },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppText(state.count?.let { "共 $it 视频" } ?: "视频数量待加载", Modifier.weight(1f))
+                AppText(state.count?.let { stringResource(R.string.w14_spc_total_videos_fmt, it) } ?: stringResource(R.string.w14_spc_count_pending), Modifier.weight(1f))
                 if (state.tags.isNotEmpty()) {
                     AppWindowActionMenu(groups = listOf(state.tags.map { tag ->
                         AppWindowAction(
                             label = tag.name,
-                            summary = tag.count?.let { "$it 视频" },
+                            summary = tag.count?.let { stringResource(R.string.w14_spc_videos_summary_fmt, it) },
                             selected = tag.tid == state.tag.tid && tag.specialType == state.tag.specialType,
                             onClick = { viewModel.filter(tag) },
                         )
@@ -89,13 +91,13 @@ internal fun SpaceWebVideosScreen(
             }
             // 翻页栏按可用宽度分配文本空间，手机窄分屏也不挤占卡片宽度。
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AppTextButton(onClick = { viewModel.jump(state.page - 1) }, enabled = !state.isLoading && state.page > 1) { AppText("上一页") }
+                AppTextButton(onClick = { viewModel.jump(state.page - 1) }, enabled = !state.isLoading && state.page > 1) { AppText(stringResource(R.string.w14_prev_page)) }
                 AppTextButton(
                     modifier = Modifier.weight(1f),
                     onClick = { pageInput = state.page.toString(); showJump = true },
                     enabled = !state.isLoading && (state.totalPages ?: 0) > 0,
                 ) { AppText(state.totalPages?.let { if (it == 0) "0 / 0" else "${state.page} / $it" } ?: "— / —") }
-                AppTextButton(onClick = { viewModel.jump(state.page + 1) }, enabled = !state.isLoading && state.hasMore) { AppText("下一页") }
+                AppTextButton(onClick = { viewModel.jump(state.page + 1) }, enabled = !state.isLoading && state.hasMore) { AppText(stringResource(R.string.w14_next_page)) }
             }
             AdaptivePullToRefreshBox(
                 isRefreshing = state.isLoading && state.items.isEmpty(),
@@ -123,20 +125,20 @@ internal fun SpaceWebVideosScreen(
                                 state.isLoading && state.items.isNotEmpty() -> AppCircularProgressIndicator()
                                 state.isLoading -> Unit
                                 state.error != null -> AppErrorState(
-                                    title = "加载失败",
+                                    title = stringResource(R.string.w14_load_failed),
                                     message = state.error,
                                     presentation = AppContentStatePresentation.INLINE,
-                                    primaryAction = AppContentStateAction("重试", viewModel::retry),
+                                    primaryAction = AppContentStateAction(stringResource(R.string.w14_retry), viewModel::retry),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 state.count == 0 -> AppEmptyState(
-                                    title = "暂无投稿",
+                                    title = stringResource(R.string.w14_no_uploads),
                                     presentation = AppContentStatePresentation.INLINE,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                state.hasMore -> AppTextButton(onClick = viewModel::append) { AppText("加载更多") }
+                                state.hasMore -> AppTextButton(onClick = viewModel::append) { AppText(stringResource(R.string.w14_load_more)) }
                                 state.count != null -> AppText(
-                                    "已到最后一页",
+                                    stringResource(R.string.w14_last_page),
                                     color = AppContentColors.secondaryText(),
                                 )
                             }
@@ -151,7 +153,7 @@ internal fun SpaceWebVideosScreen(
         val valid = page != null && page in 1..(state.totalPages ?: 0)
         AppAlertDialog(
             onDismissRequest = { showJump = false },
-            title = { AppText("跳转到页码") },
+            title = { AppText(stringResource(R.string.w14_jump_page_title)) },
             text = {
                 AppOutlinedTextField(
                     value = pageInput, onValueChange = { pageInput = it }, singleLine = true,
@@ -160,9 +162,9 @@ internal fun SpaceWebVideosScreen(
                 )
             },
             confirmButton = {
-                AppTextButton(onClick = { viewModel.jump(checkNotNull(page)); showJump = false }, enabled = valid) { AppText("跳转") }
+                AppTextButton(onClick = { viewModel.jump(checkNotNull(page)); showJump = false }, enabled = valid) { AppText(stringResource(R.string.w14_jump)) }
             },
-            dismissButton = { AppDialogAction(onClick = { showJump = false }) { AppText("取消") } },
+            dismissButton = { AppDialogAction(onClick = { showJump = false }) { AppText(stringResource(R.string.w14_cancel)) } },
         )
     }
 }

@@ -31,6 +31,8 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** Reads event-driven player state only; opening this dialog never probes platform decoders. */
 @Composable
@@ -59,7 +61,7 @@ internal fun PiliPlaybackInformationDialog(
     } else null
     val effectiveDebugInfo = if (decoder != null) (debugInfo ?: PlaybackDebugInfo()).copy(
         videoDecoder = decoder.decoderName,
-        videoDecoderType = decoder.kind.label,
+        videoDecoderType = decoder.kind.localizedLabel(context),
         videoDecoderPreference = decoder.preference,
         videoDecoderFallbackReason = decoder.fallbackReason,
         videoDecoderDropWarning = decoder.dropRateWarning,
@@ -93,14 +95,14 @@ internal fun PiliPlaybackInformationDialog(
             spatialAudioStatus.formatBadge()?.let(::add)
         }.joinToString(" · ")
     }
-    val rows = remember(player, playerRevision, effectiveDebugInfo, videoUrl, audioUrl, audioOutputSummary) {
-        playbackInformationRows(player, effectiveDebugInfo, videoUrl, audioUrl, audioOutputSummary)
+    val rows = remember(context, player, playerRevision, effectiveDebugInfo, videoUrl, audioUrl, audioOutputSummary) {
+        playbackInformationRows(player, effectiveDebugInfo, videoUrl, audioUrl, audioOutputSummary, context)
     }
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
         contentLayout = remember { resolveAppExpandedContentDialogLayoutPolicy() },
-        title = { AppText("播放信息") },
+        title = { AppText(stringResource(R.string.w9v_entry_playback_info)) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 rows.forEach { row ->
@@ -110,7 +112,7 @@ internal fun PiliPlaybackInformationDialog(
                             .clickable {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText(row.label, row.value))
-                                Toast.makeText(context, "已复制 ${row.label}", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.w9v_copied_row_fmt, row.label), Toast.LENGTH_SHORT).show()
                             }
                             .padding(vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -126,7 +128,7 @@ internal fun PiliPlaybackInformationDialog(
             }
         },
         confirmButton = {
-            AppDialogAction(onClick = onDismiss) { AppText("确定") }
+            AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w9v_confirm)) }
         },
     )
 }
@@ -139,13 +141,15 @@ private fun playbackInformationRows(
     videoUrl: String,
     audioUrl: String,
     audioOutputSummary: String? = null,
+    context: Context? = null,
 ): List<DebugStatRow> {
+    val unknownValue = context?.getString(R.string.w9v_unknown) ?: UNKNOWN_PLAYBACK_VALUE
     val tracks = player?.currentTracks
     val video = tracks?.selectedPlaybackFormat(C.TRACK_TYPE_VIDEO)
     val audio = tracks?.selectedPlaybackFormat(C.TRACK_TYPE_AUDIO)
     return buildList {
         fun row(label: String, value: String?) {
-            add(DebugStatRow(label, value?.takeIf { it.isNotBlank() } ?: UNKNOWN_PLAYBACK_VALUE))
+            add(DebugStatRow(label, value?.takeIf { it.isNotBlank() } ?: unknownValue))
         }
         row("Resolution", video?.takeIf { it.width > 0 && it.height > 0 }
             ?.let { "${it.width} × ${it.height}" } ?: debugInfo?.resolution)
@@ -167,16 +171,16 @@ private fun playbackInformationRows(
                 Player.STATE_BUFFERING -> "BUFFERING"
                 Player.STATE_READY -> "READY"
                 Player.STATE_ENDED -> "ENDED"
-                else -> UNKNOWN_PLAYBACK_VALUE
+                else -> unknownValue
             }
         } ?: debugInfo?.playbackState)
         row("playWhenReady", player?.playWhenReady?.toString() ?: debugInfo?.playWhenReady)
         row("isPlaying", player?.isPlaying?.toString() ?: debugInfo?.isPlaying)
         debugInfo?.videoDecoder?.takeIf { it.isNotBlank() }?.let { row("Video decoder", it) }
-        debugInfo?.videoDecoderType?.takeIf { it.isNotBlank() }?.let { row("实际解码类型", it) }
-        debugInfo?.videoDecoderPreference?.takeIf { it.isNotBlank() }?.let { row("创建时解码偏好", it) }
-        debugInfo?.videoDecoderFallbackReason?.takeIf { it.isNotBlank() }?.let { row("解码方式说明", it) }
-        debugInfo?.videoDecoderDropWarning?.takeIf { it.isNotBlank() }?.let { row("掉帧诊断", it) }
+        debugInfo?.videoDecoderType?.takeIf { it.isNotBlank() }?.let { row(context?.getString(R.string.w9v_stat_actual_decoder_type) ?: "实际解码类型", it) }
+        debugInfo?.videoDecoderPreference?.takeIf { it.isNotBlank() }?.let { row(context?.getString(R.string.w9v_stat_decoder_pref) ?: "创建时解码偏好", it) }
+        debugInfo?.videoDecoderFallbackReason?.takeIf { it.isNotBlank() }?.let { row(context?.getString(R.string.w9v_stat_decoder_fallback) ?: "解码方式说明", it) }
+        debugInfo?.videoDecoderDropWarning?.takeIf { it.isNotBlank() }?.let { row(context?.getString(R.string.w9v_stat_drop_diag) ?: "掉帧诊断", it) }
         debugInfo?.audioDecoder?.takeIf { it.isNotBlank() }?.let { row("Audio decoder", it) }
         player?.playerError?.let { row("Player error", "${it.errorCodeName}: ${it.message.orEmpty()}") }
     }

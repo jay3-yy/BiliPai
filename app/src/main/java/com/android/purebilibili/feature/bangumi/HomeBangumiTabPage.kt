@@ -43,6 +43,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.components.AppLiquidAwareTabRow
 import com.android.purebilibili.core.ui.components.AppSegmentOption
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * 首页顶栏「追番」独立页：留在首页 Pager 内，
@@ -170,14 +172,14 @@ fun HomeBangumiTabPage(
                 AppTopBar(
                     modifier = Modifier.consumeWindowInsets(WindowInsets.statusBars),
                     title = when (state.page) {
-                        BangumiHubPage.INDEX -> "索引"
-                        BangumiHubPage.FOLLOW -> if (state.channel == BangumiChannel.BANGUMI) "我的追番" else "我的追剧"
-                        BangumiHubPage.SEARCH -> "搜索"
+                        BangumiHubPage.INDEX -> stringResource(R.string.w12_pgm_tab_index)
+                        BangumiHubPage.FOLLOW -> stringResource(if (state.channel == BangumiChannel.BANGUMI) R.string.w12_pgm_my_follow_anime else R.string.w12_pgm_my_follow_cinema)
+                        BangumiHubPage.SEARCH -> stringResource(R.string.w12_search)
                         BangumiHubPage.HOME -> state.channel.label
                     },
                     navigationIcon = {
                         AppIconButton(onClick = handleBack) {
-                            AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                            AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w12_back))
                         }
                     },
                 )

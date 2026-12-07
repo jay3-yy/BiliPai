@@ -272,14 +272,14 @@ private fun UserAgreementTelemetryPreferences(
             onClick = { showDisclosureDialog = true },
             enabled = enabled,
         ) {
-            AppText("查看收集的信息说明（可随时在设置中关闭）")
+            AppText(stringResource(R.string.w15_agr_view_telemetry))
         }
     }
     if (showDisclosureDialog) {
         val scrollState = rememberScrollState()
         com.android.purebilibili.core.ui.AppAlertDialog(
             onDismissRequest = { showDisclosureDialog = false },
-            title = { AppText("遥测与数据收集说明", fontWeight = FontWeight.Bold) },
+            title = { AppText(stringResource(R.string.w15_agr_telemetry_title), fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     modifier = Modifier
@@ -309,7 +309,7 @@ private fun UserAgreementTelemetryPreferences(
             },
             confirmButton = {
                 AppDialogAction(onClick = { showDisclosureDialog = false }) {
-                    AppText("知道了")
+                    AppText(stringResource(R.string.w15_got_it))
                 }
             },
         )

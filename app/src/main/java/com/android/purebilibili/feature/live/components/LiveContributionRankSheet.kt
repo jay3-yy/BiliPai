@@ -45,6 +45,9 @@ import com.android.purebilibili.feature.live.RoomInfo
 import com.android.purebilibili.data.model.response.LiveContributionRankItem
 import com.android.purebilibili.data.repository.LiveContributionRankType
 import com.android.purebilibili.data.repository.LiveRepository
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,7 +76,7 @@ fun LiveContributionRankSheet(
             if (!pager.isScrollInProgress) scrollRankToTop(pager.settledPage)
         }
         Column(Modifier.fillMaxWidth().height(panelHeight)) {
-            AppText("高能榜", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(12.dp))
+            AppText(stringResource(R.string.w12_live_high_energy_rank), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(12.dp))
             AppThemeAdaptiveTabRow(
                 // Glass indicator fills the measured slot; native geometry keeps its defaults.
                 liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
@@ -138,7 +141,7 @@ private fun LiveRankPage(
                     state.loadingMore = false
                 }.onFailure {
                     if (!state.requests.fail(request)) return@onFailure
-                    state.error = it.message ?: "获取高能榜失败"
+                    state.error = it.message ?: localizedString(R.string.w12_live_rank_fetch_failed, "获取高能榜失败")
                     state.loading = false
                     state.loadingMore = false
                 }
@@ -156,8 +159,8 @@ private fun LiveRankPage(
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
             if (state.items.isEmpty()) item {
                 Column(Modifier.fillMaxWidth().padding(24.dp)) {
-                    AppText(if (state.loading) "榜单加载中…" else state.error ?: "暂无榜单数据")
-                    if (!state.loading) com.android.purebilibili.core.ui.components.AppTextButton(onClick = { load(true) }) { AppText("重新加载") }
+                    AppText(if (state.loading) stringResource(R.string.w12_live_rank_loading) else state.error ?: stringResource(R.string.w12_live_rank_empty))
+                    if (!state.loading) com.android.purebilibili.core.ui.components.AppTextButton(onClick = { load(true) }) { AppText(stringResource(R.string.w12_reload)) }
                 }
             }
             items(state.items, key = { it.uid }, contentType = { "live_contribution" }) { item -> RankItemRow(item) { onUserClick(item.uid) } }
@@ -200,7 +203,7 @@ private fun RankItemRow(
             LiveViewerAvatar(item.face, Modifier.size(34.dp))
             Column(modifier = Modifier.weight(1f)) {
                 AppText(
-                    text = item.name.ifBlank { "用户" },
+                    text = item.name.ifBlank { stringResource(R.string.w12_user) },
                     color = AppSurfaceTokens.onSurface(),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,

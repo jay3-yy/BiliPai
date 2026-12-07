@@ -48,7 +48,8 @@ internal fun rememberVisibleFullscreenTopBarItems(): Set<FullscreenTopBarItem> {
     return visible
 }
 
-internal fun formatPlayerActionCount(count: Long): String = FormatUtils.formatStat(count)
+internal fun formatPlayerActionCount(count: Long, context: android.content.Context? = null): String =
+    context?.let { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(it, count) } ?: FormatUtils.formatStat(count)
 
 /** 播放器顶栏计数统一以按钮右上角定位，不参与按钮测量；未知不显示，真实零值显示 0。 */
 @Composable
@@ -88,7 +89,7 @@ internal fun CountedPlayerAction(
                     },
             ) {
                 AppText(
-                    text = formatPlayerActionCount(count),
+                    text = formatPlayerActionCount(count, androidx.compose.ui.platform.LocalContext.current),
                     color = Color.White,
                     fontSize = 10.sp,
                     lineHeight = 12.sp,

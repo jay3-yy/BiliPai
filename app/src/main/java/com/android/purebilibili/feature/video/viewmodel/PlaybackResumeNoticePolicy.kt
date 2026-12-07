@@ -31,7 +31,7 @@ internal fun hasReachedSavedPlaybackPosition(
     currentPositionMs <= targetPositionMs + 5_000L
 
 internal fun buildPlaybackResumeNoticeMessage(positionMs: Long): String =
-    "欢迎回来，已为您定位至 ${FormatUtils.formatDuration(positionMs)}"
+    w10bStr(com.android.purebilibili.R.string.w10b_resume_welcome_fmt, "欢迎回来，已为您定位至 ${FormatUtils.formatDuration(positionMs)}", FormatUtils.formatDuration(positionMs))
 
 /** 「上次看到第 N P」提示：绑定本次加载请求与视频身份，切分P或换视频即失效。
  *  作为公开 UiState Success 的字段，必须保持 public 供 data class copy() 暴露。 */
@@ -47,7 +47,7 @@ data class PartResumeNotice(
 }
 
 internal fun buildPartResumeNoticeMessage(partNumber: Int): String =
-    "上次看到第${partNumber}P，点击跳转"
+    w10bStr(com.android.purebilibili.R.string.w10b_resume_part_fmt, "上次看到第${partNumber}P，点击跳转", partNumber)
 
 internal fun resolvePartResumeNotice(
     requestToken: Long,

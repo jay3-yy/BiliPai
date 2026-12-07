@@ -92,6 +92,8 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 合集底部弹窗：
@@ -111,6 +113,7 @@ fun CollectionSheet(
     onEpisodeClick: (UgcEpisode) -> Unit,
     inlinePanel: Boolean = false,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val selectionHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.MENUS)
     val sheetMaxHeight = episodeSheetMaxHeight()
     val context = LocalContext.current
@@ -217,7 +220,7 @@ fun CollectionSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AppText(
-                    text = "合集",
+                    text = stringResource(R.string.w10v_collection),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = AppContentColors.primaryText()
@@ -252,7 +255,7 @@ fun CollectionSheet(
                 ) {
                     Icon(
                         Icons.Outlined.Share,
-                        contentDescription = "分享合集",
+                        contentDescription = stringResource(R.string.w10v_share_collection),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(20.dp)
                     )
@@ -280,7 +283,7 @@ fun CollectionSheet(
                         }
                         Icon(
                             sortIcon,
-                            contentDescription = "排序：${mode.label}",
+                            contentDescription = stringResource(R.string.w10v_sort_mode_cd_fmt, mode.localizedLabel()),
                             tint = AppContentColors.secondaryText(),
                             modifier = Modifier.size(20.dp)
                         )
@@ -289,7 +292,7 @@ fun CollectionSheet(
                 AppIconButton(onClick = requestDismiss) {
                     AppIcon(
                         clearIcon,
-                        contentDescription = "关闭",
+                        contentDescription = stringResource(R.string.w10v_close),
                         tint = AppContentColors.secondaryText()
                     )
                 }
@@ -317,7 +320,7 @@ fun CollectionSheet(
                         // 首行：简介标签与正文基线对齐
                         Row {
                             AppText(
-                                text = "简介",
+                                text = stringResource(R.string.w10v_intro),
                                 tapToCopyEnabled = false,
                                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                                 fontWeight = FontWeight.Bold,
@@ -340,7 +343,7 @@ fun CollectionSheet(
                         }
                         // 次行：N 集 · 总播放
                         AppText(
-                            text = "${ugcSeason.ep_count} 集 · 总播放 ${FormatUtils.formatStat(totalPlays)}",
+                            text = stringResource(R.string.w10v_collection_ep_plays_fmt, ugcSeason.ep_count, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, totalPlays)),
                             tapToCopyEnabled = false,
                             style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             fontWeight = FontWeight.Bold,
@@ -357,7 +360,7 @@ fun CollectionSheet(
                             } else {
                                 Icons.Outlined.KeyboardArrowDown
                             },
-                            contentDescription = if (introExpanded) "收起简介" else "展开简介",
+                            contentDescription = stringResource(if (introExpanded) R.string.w10v_collapse_intro else R.string.w10v_expand_intro),
                             tint = AppContentColors.secondaryText(),
                             modifier = Modifier.size(16.dp)
                         )
@@ -370,9 +373,10 @@ fun CollectionSheet(
             // （胶囊指示器/拖拽选档/按压折射），关闭时回落主题原生样式
             if (sections.size > 1) {
                 val glassTabsEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
-                val sectionOptions = remember(sections) {
+                val lfmtSheetCtx = LocalContext.current
+                val sectionOptions = remember(sections, lfmtSheetCtx) {
                     sections.mapIndexed { index, section ->
-                        AppSegmentOption(index, section.title.ifBlank { "第${index + 1}季" })
+                        AppSegmentOption(index, section.title.ifBlank { lfmtSheetCtx.getString(R.string.w10v_season_num_fmt, index + 1) })
                     }
                 }
                 AppThemeAdaptiveTabRow(
@@ -453,6 +457,7 @@ internal fun CollectionEpisodeRow(
     knownDetail: com.android.purebilibili.data.model.response.ViewInfo? = null,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val arc = episode.arc
     val publishTimeText = remember(episode.arc?.pubdate, episode.arc?.ctime) {
         resolveCollectionEpisodeAbsoluteTimeText(episode)
@@ -537,8 +542,8 @@ internal fun CollectionEpisodeRow(
                     Spacer(modifier = Modifier.height(4.dp))
                     // 复用全局统计原子（图标/字号/间距与其他卡片一致）
                     HorizontalVideoStatRow(
-                        playText = FormatUtils.formatStat(stat.view.toLong()),
-                        danmakuText = FormatUtils.formatStat(stat.danmaku.toLong())
+                        playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.view.toLong()),
+                        danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.danmaku.toLong())
                     )
                 }
             }

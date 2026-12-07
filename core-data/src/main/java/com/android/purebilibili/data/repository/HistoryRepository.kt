@@ -6,6 +6,8 @@ import com.android.purebilibili.data.model.response.HistoryData
 import com.android.purebilibili.data.model.response.HistoryCursor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /**
  * 历史记录数据结果（包含列表和游标）
@@ -81,7 +83,7 @@ object HistoryRepository {
                         )
                         val response = api.getPlaybackHistory(params, session)
                         if (response.code != 0) throw ContentRequestException(response.code, response.message)
-                        response.data ?: error("播放历史信息为空")
+                        response.data ?: error(coreDataLocalizedString(R.string.cd_hist_empty, "播放历史信息为空"))
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {

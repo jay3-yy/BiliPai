@@ -53,6 +53,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "Anime4KPlugin"
 
@@ -62,10 +65,10 @@ private const val TAG = "Anime4KPlugin"
 class Anime4KPlugin : BuiltinPlugin, VideoEnhancementPluginApi {
 
     override val id: String = BuiltinPluginIds.VIDEO_ENHANCEMENT
-    override val name: String = "画质增强"
-    override val description: String = "提供 Anime4K 与 AMD FSR 1.0 实时画质增强"
+    override val name: String get() = localizedString(R.string.w15_a4k_plugin_name, "画质增强")
+    override val description: String get() = localizedString(R.string.w15_a4k_plugin_desc, "提供 Anime4K 与 AMD FSR 1.0 实时画质增强")
     override val version: String = "0.4.0"
-    override val author: String = "BiliPai项目组"
+    override val author: String get() = localizedString(R.string.w15_author_bilipai, "BiliPai项目组")
     override val icon: ImageVector = Icons.Outlined.HighQuality
     override val capabilityManifest: PluginCapabilityManifest = PluginCapabilityManifest(
         pluginId = id,
@@ -170,7 +173,7 @@ class Anime4KPlugin : BuiltinPlugin, VideoEnhancementPluginApi {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            AppText("增强算法", style = MaterialTheme.typography.titleSmall)
+            AppText(stringResource(R.string.w15_a4k_algo), style = MaterialTheme.typography.titleSmall)
             VideoEnhancementAlgorithm.entries.forEach { algorithm ->
                 AppFilterChip(
                     selected = configSnapshot.algorithm == algorithm,
@@ -178,20 +181,20 @@ class Anime4KPlugin : BuiltinPlugin, VideoEnhancementPluginApi {
                     label = {
                         AppText(
                             when (algorithm) {
-                                VideoEnhancementAlgorithm.ANIME4K -> "Anime4K（动漫）"
-                                VideoEnhancementAlgorithm.FSR_1_0 -> "AMD FSR 1.0（通用）"
+                                VideoEnhancementAlgorithm.ANIME4K -> stringResource(R.string.w15_a4k_algo_anime4k)
+                                VideoEnhancementAlgorithm.FSR_1_0 -> stringResource(R.string.w15_a4k_algo_fsr)
                             }
                         )
                     }
                 )
             }
             AppText(
-                text = "HDR、杜比视界、小窗和后台播放会自动使用原始视频输出。",
+                text = stringResource(R.string.w15_a4k_bypass_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText()
             )
             if (configSnapshot.algorithm == VideoEnhancementAlgorithm.ANIME4K) {
-                AppText("CNN 模型", style = MaterialTheme.typography.titleSmall)
+                AppText(stringResource(R.string.w15_a4k_cnn_model), style = MaterialTheme.typography.titleSmall)
                 anime4kOptions.forEach { preset ->
                     AppFilterChip(
                         selected = configSnapshot.preset == preset,
@@ -202,8 +205,8 @@ class Anime4KPlugin : BuiltinPlugin, VideoEnhancementPluginApi {
             } else {
                 AppSliderPreference(
                     icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.FSR_SHARPNESS),
-                    title = "FSR 锐化强度",
-                    subtitle = "默认值来自公开 FSR 1.0 视频实现；过高可能产生锐化边缘。",
+                    title = stringResource(R.string.w15_a4k_fsr_sharpness),
+                    subtitle = stringResource(R.string.w15_a4k_fsr_sharpness_sub),
                     value = configSnapshot.fsrSharpness,
                     onValueChange = ::setFsrSharpness,
                     valueRange = 0f..1f,
@@ -214,11 +217,11 @@ class Anime4KPlugin : BuiltinPlugin, VideoEnhancementPluginApi {
 
             AppSwitchPreference(
                 icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.REMEMBER_FILTER_STATE),
-                title = "跨视频记忆开启状态",
+                title = stringResource(R.string.w15_a4k_remember_toggle),
                 subtitle = if (configSnapshot.rememberAcrossVideos) {
-                    "后续视频沿用开关，请留意较高分辨率内容"
+                    stringResource(R.string.w15_a4k_remember_on_sub)
                 } else {
-                    "默认关闭；每个视频需要单独开启"
+                    stringResource(R.string.w15_a4k_remember_off_sub)
                 },
                 checked = configSnapshot.rememberAcrossVideos,
                 onCheckedChange = { requestedValue ->
@@ -242,12 +245,10 @@ class Anime4KPlugin : BuiltinPlugin, VideoEnhancementPluginApi {
         if (showRememberWarning) {
             AppAlertDialog(
                 onDismissRequest = { showRememberWarning = false },
-                title = { AppText("是否记住后续视频的开关？") },
+                title = { AppText(stringResource(R.string.w15_a4k_remember_dialog_title)) },
                 text = {
                     AppText(
-                        "后续视频会沿用最近一次开关。请留意播放器中的开启状态，" +
-                            "避免之后忘记关闭，在较高分辨率视频上持续增强而出现发热、耗电或卡顿。" +
-                            "HDR 等自动旁路场景不会执行增强。"
+                        stringResource(R.string.w15_a4k_remember_dialog_body)
                     )
                 },
                 confirmButton = {
@@ -260,12 +261,12 @@ class Anime4KPlugin : BuiltinPlugin, VideoEnhancementPluginApi {
                             showRememberWarning = false
                         }
                     ) {
-                        AppText("开启记忆")
+                        AppText(stringResource(R.string.w15_a4k_enable_memory))
                     }
                 },
                 dismissButton = {
                     AppTextButton(onClick = { showRememberWarning = false }) {
-                        AppText("取消")
+                        AppText(stringResource(R.string.w15_cancel))
                     }
                 }
             )

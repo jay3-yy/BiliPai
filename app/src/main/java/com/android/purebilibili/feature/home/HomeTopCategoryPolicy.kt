@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.home
 
 import com.android.purebilibili.core.util.WindowWidthSizeClass
+import com.android.purebilibili.R
 
 internal const val COMPACT_HOME_TOP_TAB_LIMIT = 5
 
@@ -234,7 +235,7 @@ fun ensureSubscriptionHomeTab(
 fun resolveHomeTopTabEntryLabel(entry: HomeTopTabEntry): String {
     return when (entry) {
         is HomeTopTabEntry.Category -> entry.category.label
-        HomeTopTabEntry.Partition -> "分区"
-        HomeTopTabEntry.Subscriptions -> "订阅"
+        HomeTopTabEntry.Partition -> w11HomeStr(R.string.w11_tab_partition, "分区")
+        HomeTopTabEntry.Subscriptions -> w11HomeStr(R.string.w11_tab_subscriptions, "订阅")
     }
 }

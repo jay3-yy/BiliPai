@@ -5,6 +5,8 @@ import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class ImportedSubscription(
     val title: String,
@@ -95,7 +97,7 @@ fun buildSubscriptionOpml(feeds: List<SavedSubscriptionFeed>): String {
         appendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
         appendLine("<opml version=\"2.0\">")
         appendLine("  <head>")
-        appendLine("    <title>BiliPai 订阅</title>")
+        appendLine(localizedString(R.string.w17_feed_opml_title_line, "    <title>BiliPai 订阅</title>"))
         appendLine("  </head>")
         appendLine("  <body>")
         ungrouped.forEach { appendLine(outline(it)) }

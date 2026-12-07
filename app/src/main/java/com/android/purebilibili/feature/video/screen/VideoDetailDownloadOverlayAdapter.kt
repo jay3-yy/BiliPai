@@ -25,6 +25,8 @@ import com.android.purebilibili.core.ui.rememberAppPhotoIcon
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackViewModel
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,13 +56,14 @@ internal fun VideoDetailDownloadOverlayAdapter(
             containerColor = AppSurfaceTokens.surface(),
             tonalElevation = 8.dp
         ) {
+            val context = LocalContext.current // 获取 Context
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 32.dp)
             ) {
                 AppText(
-                    text = "下载选项",
+                    text = stringResource(R.string.w10v_download_options),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -87,12 +90,12 @@ internal fun VideoDetailDownloadOverlayAdapter(
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
                         AppText(
-                            text = "缓存视频",
+                            text = stringResource(R.string.w10v_cache_video),
                             style = MaterialTheme.typography.bodyLarge,
                             color = AppContentColors.primaryText()
                         )
                         AppText(
-                            text = "选择画质缓存当前视频",
+                            text = stringResource(R.string.w10v_cache_video_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText()
                         )
@@ -121,7 +124,7 @@ internal fun VideoDetailDownloadOverlayAdapter(
                         Spacer(modifier = Modifier.width(16.dp))
                         Column {
                             AppText(
-                                text = "批量缓存",
+                                text = stringResource(R.string.w10v_batch_cache),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = AppContentColors.primaryText()
                             )
@@ -130,9 +133,9 @@ internal fun VideoDetailDownloadOverlayAdapter(
                                     val seasonCount = successForDownload.info.ugc_season?.sections.orEmpty()
                                         .sumOf { it.episodes.size }
                                         .coerceAtLeast(batchDownloadCandidates.size)
-                                    "选择合集（共 $seasonCount 个稿件）及内部分 P，统一加入下载"
+                                    stringResource(R.string.w10v_batch_collection_desc_fmt, seasonCount)
                                 }
-                                else -> "选择全部分 P（共 ${batchDownloadCandidates.size} P），统一加入下载"
+                                else -> stringResource(R.string.w10v_batch_parts_desc_fmt, batchDownloadCandidates.size)
                             }
                             AppText(
                                 text = batchSubtitle,
@@ -170,7 +173,7 @@ internal fun VideoDetailDownloadOverlayAdapter(
                                 ownerFace = successForDownload.info.owner.face,
                                 duration = candidate?.durationSeconds ?: 0,
                                 quality = 0,
-                                qualityDesc = "音频",
+                                qualityDesc = context.getString(R.string.w10v_audio),
                                 videoUrl = "",
                                 audioUrl = successForDownload.audioUrl.orEmpty(),
                                 audioBackupUrls = successForDownload.cachedDashAudios
@@ -185,7 +188,7 @@ internal fun VideoDetailDownloadOverlayAdapter(
                             if (task.audioUrl.isNotEmpty()) {
                                 viewModel.enqueueAudioDownload(task)
                             } else {
-                                viewModel.toast("无法获取音频地址")
+                                viewModel.toast(context.getString(R.string.w10v_audio_url_missing))
                             }
                             viewModel.closeDownloadDialog()
                         }
@@ -200,12 +203,12 @@ internal fun VideoDetailDownloadOverlayAdapter(
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
                         AppText(
-                            text = "下载音频",
+                            text = stringResource(R.string.w10v_download_audio),
                             style = MaterialTheme.typography.bodyLarge,
                             color = AppContentColors.primaryText()
                         )
                         AppText(
-                            text = "仅保存音频文件",
+                            text = stringResource(R.string.w10v_download_audio_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText()
                         )
@@ -214,7 +217,6 @@ internal fun VideoDetailDownloadOverlayAdapter(
 
                 // 3. 保存封面
                 val scope = rememberCoroutineScope()
-                val context = LocalContext.current // 获取 Context
 
                 Row(
                     modifier = Modifier
@@ -233,10 +235,10 @@ internal fun VideoDetailDownloadOverlayAdapter(
                                     // VideoPlayerOverlay 是自己调用的。
                                     // context 是必要的。
                                     if (success) viewModel.notifyCoverSaved(title, coverUrl)
-                                    else viewModel.toast("保存失败")
+                                    else viewModel.toast(context.getString(R.string.w10v_save_failed))
                                 }
                             } else {
-                                viewModel.toast("无法获取封面地址")
+                                viewModel.toast(context.getString(R.string.w10v_cover_url_missing))
                             }
                             viewModel.closeDownloadDialog()
                         }
@@ -251,12 +253,12 @@ internal fun VideoDetailDownloadOverlayAdapter(
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
                         AppText(
-                            text = "保存封面",
+                            text = stringResource(R.string.w10v_save_cover),
                             style = MaterialTheme.typography.bodyLarge,
                             color = AppContentColors.primaryText()
                         )
                         AppText(
-                            text = "保存当前视频封面到相册",
+                            text = stringResource(R.string.w10v_save_cover_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText()
                         )

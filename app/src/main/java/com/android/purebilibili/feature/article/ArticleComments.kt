@@ -16,6 +16,8 @@ import com.android.purebilibili.feature.dynamic.DynamicViewModel
 import com.android.purebilibili.feature.dynamic.components.*
 import com.android.purebilibili.feature.video.ui.components.CommentFraudFeedbackHost
 import com.android.purebilibili.feature.video.ui.components.replyMenuCallbacks
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun rememberArticleCommentContent(
@@ -38,7 +40,7 @@ internal fun rememberArticleCommentContent(
         item(key = "article-comments-header") {
             Column {
                 if (count == null) {
-                    AppText("评论", style = MaterialTheme.typography.titleMedium)
+                    AppText(stringResource(R.string.w15_comments), style = MaterialTheme.typography.titleMedium)
                 } else {
                     DynamicInlineCommentHeader(
                         totalCount = count.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
@@ -47,9 +49,9 @@ internal fun rememberArticleCommentContent(
                     )
                 }
                 Row {
-                    AppTextButton(onClick = viewModel::openCommentComposer) { AppText("发表评论", tapToCopyEnabled = false) }
+                    AppTextButton(onClick = viewModel::openCommentComposer) { AppText(stringResource(R.string.w15_art_post_comment), tapToCopyEnabled = false) }
                     AppTextButton(onClick = viewModel::refreshComments, enabled = !loading && !state.isRefreshing) {
-                        AppText(if (state.isRefreshing) "刷新中…" else "刷新评论", tapToCopyEnabled = false)
+                        AppText(stringResource(if (state.isRefreshing) R.string.w15_refreshing else R.string.w15_art_refresh_comments), tapToCopyEnabled = false)
                     }
                 }
             }
@@ -58,7 +60,7 @@ internal fun rememberArticleCommentContent(
             item(key = "article-comments-error") {
                 Column(Modifier.padding(vertical = 12.dp)) {
                     AppText(state.refreshError.orEmpty())
-                    AppTextButton(onClick = viewModel::refreshComments) { AppText("重试") }
+                    AppTextButton(onClick = viewModel::refreshComments) { AppText(stringResource(R.string.w15_retry)) }
                 }
             }
         }
@@ -85,7 +87,7 @@ internal fun rememberArticleCommentContent(
         }
         if (belongsToArticle && state.hasMore && !state.isLoadingMore && !loading) {
             item(key = "article-comments-more") {
-                AppTextButton(onClick = viewModel::loadMoreComments, modifier = Modifier.fillMaxWidth()) { AppText("加载更多评论") }
+                AppTextButton(onClick = viewModel::loadMoreComments, modifier = Modifier.fillMaxWidth()) { AppText(stringResource(R.string.w15_art_load_more_comments)) }
             }
         }
     }

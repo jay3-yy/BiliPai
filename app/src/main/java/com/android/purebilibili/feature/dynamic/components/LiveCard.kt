@@ -47,6 +47,8 @@ import com.android.purebilibili.feature.dynamic.model.LiveContentInfo
 import com.android.purebilibili.feature.live.LiveRoomCover
 import com.android.purebilibili.feature.live.rememberLiveCardContainerTransition
 import kotlinx.serialization.json.Json
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  *  直播卡片
@@ -108,7 +110,7 @@ fun LiveCard(
                 }
                 Spacer(modifier = Modifier.width(AppSpacingTokens.Medium))
                 AppText(
-                    "直播中",
+                    stringResource(R.string.w11_live_now),
                     fontSize = MaterialTheme.typography.labelMedium.fontSize,
                     fontWeight = FontWeight.Medium,
                     color = AppContentColors.primaryText()
@@ -128,7 +130,7 @@ fun LiveMajorCard(
     if (roomId <= 0L) return
     DynamicLiveRoomCard(
         roomId = roomId,
-        title = live.title.ifBlank { "直播间" },
+        title = live.title.ifBlank { stringResource(R.string.w11_live_room) },
         coverUrl = live.cover,
         viewerCount = null,
         modifier = modifier,
@@ -205,7 +207,7 @@ private fun DynamicLiveRoomCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Micro)) {
                 AppText(
-                    text = title ?: "直播中",
+                    text = title ?: stringResource(R.string.w11_live_now),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
@@ -225,7 +227,7 @@ private fun DynamicLiveRoomCard(
                             tint = viewerColor,
                         )
                         AppText(
-                            text = "$viewerCount 人观看",
+                            text = stringResource(R.string.w11_viewers_fmt, viewerCount),
                             style = MaterialTheme.typography.labelSmall,
                             color = viewerColor,
                             maxLines = 1,
@@ -241,7 +243,7 @@ private fun DynamicLiveRoomCard(
 @Composable
 private fun DynamicLiveBadge(modifier: Modifier = Modifier) {
     AppText(
-        text = "直播中",
+        text = stringResource(R.string.w11_live_now),
         modifier = modifier
             .background(AppContentColors.accent(), AppShapes.container(ContainerLevel.Tag))
             .padding(horizontal = AppSpacingTokens.ExtraSmall, vertical = AppSpacingTokens.Micro),

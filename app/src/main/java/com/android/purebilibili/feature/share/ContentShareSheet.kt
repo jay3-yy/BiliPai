@@ -20,6 +20,8 @@ import com.android.purebilibili.core.ui.adaptive.buildUrlDragShareText
 import com.android.purebilibili.core.ui.adaptive.touchLongPressExternalTextDragSource
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.ui.common.copyPlainTextToClipboard
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,7 +41,7 @@ internal fun ContentShareSheet(
         "dynamic" -> { ContentDynamicShareSheet(payload, onDismiss); return }
     }
     fun launchExternal(intent: Intent) {
-        try { context.startActivity(intent); onDismiss() } catch (_: Exception) { Toast.makeText(context, "无法打开此分享入口，请重试", Toast.LENGTH_SHORT).show() }
+        try { context.startActivity(intent); onDismiss() } catch (_: Exception) { Toast.makeText(context, context.getString(R.string.w15_shr_no_app), Toast.LENGTH_SHORT).show() }
     }
     val anchoredGlass = glassSource != null && appGlassMenuAvailable()
     val scrollState = rememberScrollState()
@@ -53,7 +55,7 @@ internal fun ContentShareSheet(
             .verticalScroll(scrollState).then(if (anchoredGlass) Modifier else Modifier.navigationBarsPadding())
             .padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AppText(
-                text = "分享「${source.title}」",
+                text = stringResource(R.string.w15_shr_item_title_fmt, source.title),
                 maxLines = 2,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -79,15 +81,15 @@ internal fun ContentShareSheet(
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                     AppCheckbox(checked = precise, onCheckedChange = null)
                 }
-                AppText("从 ${source.positionMs / 60000}:${(source.positionMs / 1000 % 60).toString().padStart(2, '0')} 开始播放" +
-                    if (source.dynamicType != null) "（动态分享除外）" else "", modifier = Modifier.weight(1f))
+                AppText(stringResource(R.string.w15_shr_start_pos_fmt, source.positionMs / 60000, (source.positionMs / 1000 % 60).toString().padStart(2, '0')) +
+                    if (source.dynamicType != null) stringResource(R.string.w15_shr_excl_dyn) else "", modifier = Modifier.weight(1f))
             }
-            AppButton(onClick = { closeThen { copyPlainTextToClipboard(context, payload.url, "内容链接"); onDismiss() } }, modifier = Modifier.fillMaxWidth()) { AppText("复制链接") }
-            AppButton(onClick = { closeThen { target = "message" } }, modifier = Modifier.fillMaxWidth()) { AppText("分享至消息") }
-            if (source.dynamicType != null) AppButton(onClick = { closeThen { target = "dynamic" } }, modifier = Modifier.fillMaxWidth()) { AppText("分享到动态") }
-            AppButton(onClick = { closeThen { launchExternal(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, payload.title); putExtra(Intent.EXTRA_TEXT, "${payload.title}\n${payload.url}") }, "分享")) } }, modifier = Modifier.fillMaxWidth()) { AppText("分享至其他应用") }
-            AppTextButton(onClick = { closeThen { launchExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(payload.url))) } }, modifier = Modifier.fillMaxWidth()) { AppText("其他应用打开") }
-            AppTextButton(onClick = { closeThen(onDismiss) }, modifier = Modifier.fillMaxWidth()) { AppText("取消") }
+            AppButton(onClick = { closeThen { copyPlainTextToClipboard(context, payload.url, context.getString(R.string.w15_shr_link_clip)); onDismiss() } }, modifier = Modifier.fillMaxWidth()) { AppText(stringResource(R.string.w15_copy_link)) }
+            AppButton(onClick = { closeThen { target = "message" } }, modifier = Modifier.fillMaxWidth()) { AppText(stringResource(R.string.w15_shr_to_msg)) }
+            if (source.dynamicType != null) AppButton(onClick = { closeThen { target = "dynamic" } }, modifier = Modifier.fillMaxWidth()) { AppText(stringResource(R.string.w15_shr_to_dynamic)) }
+            AppButton(onClick = { closeThen { launchExternal(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, payload.title); putExtra(Intent.EXTRA_TEXT, "${payload.title}\n${payload.url}") }, context.getString(R.string.w15_share))) } }, modifier = Modifier.fillMaxWidth()) { AppText(stringResource(R.string.w15_shr_to_other_apps)) }
+            AppTextButton(onClick = { closeThen { launchExternal(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(payload.url))) } }, modifier = Modifier.fillMaxWidth()) { AppText(stringResource(R.string.w15_shr_open_other_apps)) }
+            AppTextButton(onClick = { closeThen(onDismiss) }, modifier = Modifier.fillMaxWidth()) { AppText(stringResource(R.string.w15_cancel)) }
         }
     }
     if (anchoredGlass && AppGlassMenu(

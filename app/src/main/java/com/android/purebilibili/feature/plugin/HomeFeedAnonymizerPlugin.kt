@@ -51,6 +51,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "HomeFeedAnonymizerPlugin"
 private const val HOME_FEED_ANONYMIZER_WEB_ENDPOINT =
@@ -60,10 +63,10 @@ private val HOME_FEED_ANONYMIZER_TIME_FORMATTER: DateTimeFormatter =
 
 class HomeFeedAnonymizerPlugin : BuiltinPlugin {
     override val id: String = BuiltinPluginIds.HOME_FEED_ANONYMIZER
-    override val name: String = "初见推荐"
-    override val description: String = "仅在 Web 首页推荐接口隐藏登录 Cookie，让推荐流更接近未登录公共热门"
+    override val name: String get() = localizedString(R.string.w15_anon_plugin_name, "初见推荐")
+    override val description: String get() = localizedString(R.string.w15_anon_plugin_desc, "仅在 Web 首页推荐接口隐藏登录 Cookie，让推荐流更接近未登录公共热门")
     override val version: String = "1.0.2"
-    override val author: String = "BiliPai项目组"
+    override val author: String get() = localizedString(R.string.w15_author_bilipai, "BiliPai项目组")
     override val icon: ImageVector = Icons.Outlined.PersonOff
     override val capabilityManifest: PluginCapabilityManifest = PluginCapabilityManifest(
         pluginId = id,
@@ -115,14 +118,14 @@ fun buildHomeFeedAnonymizerStatsUiModel(
     snapshot: HomeFeedAnonymizerStatsSnapshot,
     enabled: Boolean
 ): HomeFeedAnonymizerStatsUiModel {
-    val stateSummary = if (enabled) "运行中" else "未启用"
-    val lastHitSummary = snapshot.lastHitHost ?: "暂无命中"
+    val stateSummary = if (enabled) localizedString(R.string.w15_anon_running, "运行中") else localizedString(R.string.w15_anon_disabled, "未启用")
+    val lastHitSummary = snapshot.lastHitHost ?: localizedString(R.string.w15_anon_no_hits, "暂无命中")
     val lastHitAtMs = snapshot.lastHitAtMs
     val lastHitFullContent = if (lastHitAtMs == null) {
-        "最近命中：暂无。启用后刷新首页推荐，命中 Web 首页推荐接口时会记录。"
+        localizedString(R.string.w15_anon_last_hit_empty_full, localizedString(R.string.w15_anon_last_hit_empty_full, "最近命中：暂无。启用后刷新首页推荐，命中 Web 首页推荐接口时会记录。"))
     } else {
         buildString {
-            appendLine("最近命中：${formatHomeFeedAnonymizerTime(lastHitAtMs)}")
+            appendLine(localizedString(R.string.w15_anon_last_hit_fmt, "最近命中：${formatHomeFeedAnonymizerTime(lastHitAtMs)}", formatHomeFeedAnonymizerTime(lastHitAtMs)))
             appendLine("Host：${snapshot.lastHitHost.orEmpty()}")
             append("Path：${snapshot.lastHitEncodedPath.orEmpty()}")
         }
@@ -130,27 +133,27 @@ fun buildHomeFeedAnonymizerStatsUiModel(
 
     return HomeFeedAnonymizerStatsUiModel(
         stateRow = HomeFeedAnonymizerInfoRow(
-            label = "状态",
+            label = localizedString(R.string.w15_anon_status_label, "状态"),
             summary = stateSummary,
-            fullContent = "状态：$stateSummary。插件只影响 Web 首页推荐接口，不影响播放、评论、动态、收藏和移动端推荐流。",
+            fullContent = localizedString(R.string.w15_anon_status_full_fmt, "状态：$stateSummary。插件只影响 Web 首页推荐接口，不影响播放、评论、动态、收藏和移动端推荐流。", stateSummary),
             maxLines = 1
         ),
         totalRow = HomeFeedAnonymizerInfoRow(
-            label = "匿名化请求",
-            summary = "${snapshot.totalHits} 次",
-            fullContent = "匿名化请求：${snapshot.totalHits} 次。本统计仅记录本机命中次数，不记录账号、Cookie、视频内容或推荐结果。",
+            label = localizedString(R.string.w15_anon_reqs_label, "匿名化请求"),
+            summary = localizedString(R.string.w15_times_fmt, "${snapshot.totalHits} 次", snapshot.totalHits),
+            fullContent = localizedString(R.string.w15_anon_reqs_full_fmt, "匿名化请求：${snapshot.totalHits} 次。本统计仅记录本机命中次数，不记录账号、Cookie、视频内容或推荐结果。", snapshot.totalHits),
             maxLines = 1
         ),
         lastHitRow = HomeFeedAnonymizerInfoRow(
-            label = "最近命中",
+            label = localizedString(R.string.w15_anon_last_hit_label, "最近命中"),
             summary = lastHitSummary,
             fullContent = lastHitFullContent,
             maxLines = 1
         ),
         scopeRow = HomeFeedAnonymizerInfoRow(
-            label = "影响范围",
-            summary = "仅 Web 首页推荐接口",
-            fullContent = "影响范围：仅 $HOME_FEED_ANONYMIZER_WEB_ENDPOINT。启用后该接口请求不携带 Cookie，其他接口保持原登录态。频繁刷新可能触发访客侧限流；首页异常时请先关闭插件验证。",
+            label = localizedString(R.string.w15_anon_scope_label, "影响范围"),
+            summary = localizedString(R.string.w15_anon_scope_sum, "仅 Web 首页推荐接口"),
+            fullContent = localizedString(R.string.w15_anon_scope_full_fmt, "影响范围：仅 $HOME_FEED_ANONYMIZER_WEB_ENDPOINT。启用后该接口请求不携带 Cookie，其他接口保持原登录态。频繁刷新可能触发访客侧限流；首页异常时请先关闭插件验证。", HOME_FEED_ANONYMIZER_WEB_ENDPOINT),
             maxLines = 2,
             url = HOME_FEED_ANONYMIZER_WEB_ENDPOINT
         )
@@ -160,23 +163,23 @@ fun buildHomeFeedAnonymizerStatsUiModel(
 fun buildHomeFeedAnonymizerCreditRows(): List<HomeFeedAnonymizerInfoRow> {
     return listOf(
         HomeFeedAnonymizerInfoRow(
-            label = "原作者",
+            label = localizedString(R.string.w15_anon_author_label, "原作者"),
             summary = "wangdaodao",
-            fullContent = "原作者：wangdaodao。TabulaBili 原项目提出了清理 B 站首页推荐 Cookie 的思路。\nhttps://github.com/wangdaodaodao/TabulaBili",
+            fullContent = localizedString(R.string.w15_anon_author_full, "原作者：wangdaodao。TabulaBili 原项目提出了清理 B 站首页推荐 Cookie 的思路。\nhttps://github.com/wangdaodaodao/TabulaBili"),
             maxLines = 1,
             url = "https://github.com/wangdaodaodao/TabulaBili"
         ),
         HomeFeedAnonymizerInfoRow(
-            label = "Plus 改版",
+            label = localizedString(R.string.w15_anon_plus_label, "Plus 改版"),
             summary = "tjsky",
-            fullContent = "Plus 改版：tjsky。TabulaBili-Plus 提供了更完整的说明和扩展分发版本。\nhttps://github.com/tjsky/TabulaBili",
+            fullContent = localizedString(R.string.w15_anon_plus_full, "Plus 改版：tjsky。TabulaBili-Plus 提供了更完整的说明和扩展分发版本。\nhttps://github.com/tjsky/TabulaBili"),
             maxLines = 1,
             url = "https://github.com/tjsky/TabulaBili"
         ),
         HomeFeedAnonymizerInfoRow(
-            label = "介绍来源",
-            summary = "Appinn 介绍帖",
-            fullContent = "介绍来源：Appinn 小众软件论坛《TabulaBili-Plus：让 B 站个性化推荐算法“彻底失忆”的 Chrome 扩展》。\nhttps://meta.appinn.net/t/topic/85526",
+            label = localizedString(R.string.w15_anon_source_label, "介绍来源"),
+            summary = localizedString(R.string.w15_anon_source_sum, "Appinn 介绍帖"),
+            fullContent = localizedString(R.string.w15_anon_source_full, "介绍来源：Appinn 小众软件论坛《TabulaBili-Plus：让 B 站个性化推荐算法“彻底失忆”的 Chrome 扩展》。\nhttps://meta.appinn.net/t/topic/85526"),
             maxLines = 1,
             url = "https://meta.appinn.net/t/topic/85526"
         )
@@ -206,7 +209,7 @@ private fun HomeFeedAnonymizerSettingsContent(enabled: Boolean) {
             .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        HomeFeedAnonymizerSection(title = "可视化统计") {
+        HomeFeedAnonymizerSection(title = stringResource(R.string.w15_anon_sec_stats)) {
             stats.rows.forEach { row ->
                 HomeFeedAnonymizerInfoRowView(
                     row = row,
@@ -215,7 +218,7 @@ private fun HomeFeedAnonymizerSettingsContent(enabled: Boolean) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppTextButton(onClick = { refreshKey += 1 }) {
-                    AppText("刷新统计")
+                    AppText(stringResource(R.string.w15_anon_refresh_stats))
                 }
                 AppTextButton(
                     onClick = {
@@ -223,12 +226,12 @@ private fun HomeFeedAnonymizerSettingsContent(enabled: Boolean) {
                         refreshKey += 1
                     }
                 ) {
-                    AppText("重置统计")
+                    AppText(stringResource(R.string.w15_anon_reset_stats))
                 }
             }
         }
 
-        HomeFeedAnonymizerSection(title = "致谢与来源") {
+        HomeFeedAnonymizerSection(title = stringResource(R.string.w15_anon_sec_credits)) {
             buildHomeFeedAnonymizerCreditRows().forEach { row ->
                 HomeFeedAnonymizerInfoRowView(
                     row = row,
@@ -236,7 +239,7 @@ private fun HomeFeedAnonymizerSettingsContent(enabled: Boolean) {
                 )
             }
             AppText(
-                text = "BiliPai 仅实现 Android 端内置插件形态，保留原项目与 Plus 改版来源说明。",
+                text = stringResource(R.string.w15_anon_credits_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
                 maxLines = 2,
@@ -341,7 +344,7 @@ private fun HomeFeedAnonymizerDetailDialog(
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 AppText(
-                    text = "长按并拖拽选择需要复制的内容",
+                    text = stringResource(R.string.w15_anon_copy_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -369,13 +372,13 @@ private fun HomeFeedAnonymizerDetailDialog(
                         }
                     }
                 ) {
-                    AppText("打开链接")
+                    AppText(stringResource(R.string.w15_open_link))
                 }
             }
         },
         dismissButton = {
             AppTextButton(onClick = onDismiss) {
-                AppText("关闭")
+                AppText(stringResource(R.string.w15_close))
             }
         }
     )

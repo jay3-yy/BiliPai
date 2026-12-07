@@ -15,6 +15,8 @@ import com.android.purebilibili.plugin.sdk.SkipAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "SponsorBlockPlaybackSession"
 
@@ -220,7 +222,7 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
             if (behavior == SponsorBlockSegmentBehavior.MANUAL) {
                 return SkipAction.ShowButton(
                     skipToMs = segment.endTimeMs,
-                    label = "跳过${segment.categoryName}",
+                    label = localizedString(R.string.w15_sb_skip_cat_fmt, "跳过${segment.categoryName}", segment.categoryName),
                     segmentId = segment.UUID,
                 )
             }
@@ -228,7 +230,7 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
             consumeActiveSegment(segment.UUID)
             return SkipAction.Mute(
                 untilMs = segment.endTimeMs,
-                reason = "已静音: ${segment.categoryName}",
+                reason = localizedString(R.string.w15_sb_muted_cat_fmt, "已静音: ${segment.categoryName}", segment.categoryName),
                 segmentId = segment.UUID,
                 showToast = config.skipToastEnabled,
             )
@@ -248,7 +250,7 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
                 }
                 SkipAction.SkipTo(
                     positionMs = segment.endTimeMs,
-                    reason = "已跳过: ${segment.categoryName}",
+                    reason = localizedString(R.string.w15_sb_skipped_cat_fmt, "已跳过: ${segment.categoryName}", segment.categoryName),
                     segmentId = segment.UUID,
                     startMs = segment.startTimeMs,
                     category = segment.category,
@@ -258,7 +260,7 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
             }
             SponsorBlockSegmentBehavior.MANUAL -> SkipAction.ShowButton(
                 skipToMs = segment.endTimeMs,
-                label = "跳过${segment.categoryName}",
+                label = localizedString(R.string.w15_sb_skip_cat_fmt, "跳过${segment.categoryName}", segment.categoryName),
                 segmentId = segment.UUID,
             )
             SponsorBlockSegmentBehavior.MARKER_ONLY, SponsorBlockSegmentBehavior.DISABLED -> SkipAction.None
@@ -355,12 +357,12 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         val saveLocally = savesCommunitySubmissionsLocally()
         val sendToServer = sendsCommunitySubmissions()
         if (!saveLocally && !sendToServer) {
-            return Result.failure(IllegalStateException("请先在空降助手设置中允许提交社区片段"))
+            return Result.failure(IllegalStateException(localizedString(R.string.w15_sb_allow_submit_first, "请先在空降助手设置中允许提交社区片段")))
         }
 
         val durationMs = (videoDurationSeconds * 1000f).toLong()
         if (bvid.isBlank() || drafts.isEmpty() || drafts.any { !isValidSponsorSegmentDraft(it, durationMs) }) {
-            return Result.failure(IllegalArgumentException("请检查片段时间、类别和动作"))
+            return Result.failure(IllegalArgumentException(localizedString(R.string.w15_sb_check_seg_params, "请检查片段时间、类别和动作")))
         }
 
         val local = if (saveLocally) {
@@ -409,18 +411,18 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
                 segments = uploaded ?: local,
                 savedLocally = saveLocally,
                 submittedRemotely = uploaded != null,
-                remoteError = error?.let { it.message ?: "无法连接社区服务器" },
+                remoteError = error?.let { it.message ?: localizedString(R.string.w15_sb_server_unreachable, "无法连接社区服务器") },
             )
         )
     }
 
     override suspend fun voteOnCommunitySegment(segmentId: String, voteType: Int): Result<Unit> {
-        if (segmentId.isBlank()) return Result.failure(IllegalArgumentException("片段标识无效"))
+        if (segmentId.isBlank()) return Result.failure(IllegalArgumentException(localizedString(R.string.w15_sb_invalid_seg_id, "片段标识无效")))
         val segment = segments.firstOrNull { it.UUID == segmentId }
         val context = runCatching { PluginManager.getContext() }.getOrNull()
         if (config.dataSourceMode == SponsorBlockDataSourceMode.LOCAL_ONLY || segment?.isLocal == true) {
             if (context == null || segment == null) {
-                return Result.failure(IllegalStateException("本地片段不存在或上下文不可用"))
+                return Result.failure(IllegalStateException(localizedString(R.string.w15_sb_local_ctx_unavail, "本地片段不存在或上下文不可用")))
             }
             val videoCtx = LocalSponsorVideoContextCache.get(currentBvid, currentCid)
             if (voteType == 1) {
@@ -450,11 +452,11 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
     }
 
     override suspend fun deleteOrSuppressSegment(segmentId: String): Result<Unit> {
-        if (segmentId.isBlank()) return Result.failure(IllegalArgumentException("片段标识无效"))
+        if (segmentId.isBlank()) return Result.failure(IllegalArgumentException(localizedString(R.string.w15_sb_invalid_seg_id, "片段标识无效")))
         val segment = segments.firstOrNull { it.UUID == segmentId }
-            ?: return Result.failure(IllegalStateException("未找到该片段"))
+            ?: return Result.failure(IllegalStateException(localizedString(R.string.w15_sb_seg_not_found, "未找到该片段")))
         val context = runCatching { PluginManager.getContext() }.getOrNull()
-            ?: return Result.failure(IllegalStateException("上下文不可用"))
+            ?: return Result.failure(IllegalStateException(localizedString(R.string.w15_sb_ctx_unavail, "上下文不可用")))
         LocalSponsorStore.suppressOrDeleteSegment(
             context = context,
             bvid = currentBvid,
@@ -466,11 +468,11 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
     }
 
     override suspend fun updateLocalSegmentCategory(segmentId: String, category: String): Result<Unit> {
-        if (segmentId.isBlank()) return Result.failure(IllegalArgumentException("片段标识无效"))
+        if (segmentId.isBlank()) return Result.failure(IllegalArgumentException(localizedString(R.string.w15_sb_invalid_seg_id, "片段标识无效")))
         val segment = segments.firstOrNull { it.UUID == segmentId }
-            ?: return Result.failure(IllegalStateException("未找到该片段"))
+            ?: return Result.failure(IllegalStateException(localizedString(R.string.w15_sb_seg_not_found, "未找到该片段")))
         val context = runCatching { PluginManager.getContext() }.getOrNull()
-            ?: return Result.failure(IllegalStateException("上下文不可用"))
+            ?: return Result.failure(IllegalStateException(localizedString(R.string.w15_sb_ctx_unavail, "上下文不可用")))
         if (segment.isLocal) {
             LocalSponsorStore.updateLocalSegmentCategory(context, currentBvid, currentCid, segment, category)
             return Result.success(Unit)

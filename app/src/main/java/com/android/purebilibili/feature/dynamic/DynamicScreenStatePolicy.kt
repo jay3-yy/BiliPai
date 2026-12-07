@@ -7,6 +7,7 @@ import com.android.purebilibili.core.util.prependDistinctByKey
 import com.android.purebilibili.data.model.response.DynamicItem
 import kotlinx.collections.immutable.toImmutableList
 import kotlin.math.max
+import com.android.purebilibili.R
 
 // 头像、名称基线及字体下行（如英文 y）都需要落在裁切边界内。
 internal const val DynamicHorizontalUserListReservedHeightDp = 96
@@ -160,13 +161,13 @@ internal fun resolveDynamicUpPanelUsers(
 ): List<SidebarUser> {
     val allItem = SidebarUser(
         uid = DYNAMIC_UP_PANEL_ALL_UID,
-        name = "全部动态",
+        name = w11DynStr(R.string.w11_all_dynamics, "全部动态"),
         face = ""
     )
     val selfItem = selfUid.takeIf { it > 0L }?.let { uid ->
         SidebarUser(
             uid = uid,
-            name = "我",
+            name = w11DynStr(R.string.w11_me, "我"),
             face = selfFace
         )
     }

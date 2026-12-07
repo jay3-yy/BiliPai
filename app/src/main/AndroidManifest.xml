@@ -1390,7 +1390,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="用户主动开启的后台消息通知：持续检查私信、互动消息、关注更新与开播提醒" />
+                android:value="@string/w18_fgs_msg_notify_subtype" />
         </service>
         <receiver
             android:name=".feature.message.notification.MessageNotificationBootReceiver"

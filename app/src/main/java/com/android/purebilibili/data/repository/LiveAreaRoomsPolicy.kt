@@ -2,6 +2,8 @@ package com.android.purebilibili.data.repository
 
 import com.android.purebilibili.core.util.getApiErrorMessage
 import com.android.purebilibili.data.model.response.LiveRoom
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private val LIVE_AREA_FALLBACK_CODES = setOf(-352, -412, -509, 22015)
 
@@ -58,5 +60,5 @@ internal fun resolveLiveAreaRoomsErrorMessage(
     code: Int,
     message: String
 ): String {
-    return getApiErrorMessage(code, message.ifBlank { "加载分区直播失败" })
+    return getApiErrorMessage(code, message.ifBlank { localizedString(R.string.w17_live_area_fail, "加载分区直播失败") })
 }

@@ -1045,7 +1045,7 @@ internal fun resolveDynamicWebLinkDisplayText(
     val normalized = normalizeDynamicRichTextUrl(displayText).orEmpty()
     val isWebUrl = normalized.startsWith("https://") || normalized.startsWith("http://")
     return if (isWebUrl && DYNAMIC_RICH_TEXT_URL_PATTERN.matches(normalized)) {
-        displayText.replace(displayText.trim(), "网页链接")
+        displayText.replace(displayText.trim(), com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_web_link, "网页链接"))
     } else {
         displayText
     }

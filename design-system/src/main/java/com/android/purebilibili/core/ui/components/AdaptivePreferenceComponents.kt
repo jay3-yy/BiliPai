@@ -1632,7 +1632,7 @@ fun AdaptiveSearchFieldRenderer(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "搜索",
+    placeholder: String = androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_search),
     containerColor: Color = Color.Unspecified,
     forceExpandedInput: Boolean = false,
     onSearch: () -> Unit = {},
@@ -1662,7 +1662,7 @@ fun AdaptiveSearchFieldRenderer(
         },
         trailingIcon = if (showClearAction && query.isNotEmpty()) {
             { AppIconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
-                AppIcon(Icons.Default.Clear, contentDescription = "清除搜索内容")
+                AppIcon(Icons.Default.Clear, contentDescription = androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_clear_search))
             } }
         } else null,
     )
@@ -1673,7 +1673,7 @@ fun AdaptiveSearchFieldRenderer(
 fun AppSearchEntry(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "搜索",
+    placeholder: String = androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_search),
     containerColor: Color = Color.Unspecified,
     centeredContent: Boolean = false,
     openOnFocus: Boolean = true,
@@ -1707,11 +1707,11 @@ fun AppSearchEntry(
         if (nativeMiuix) {
             top.yukonga.miuix.kmp.basic.Icon(
                 imageVector = MiuixIcons.Basic.NativeSearch,
-                contentDescription = if (showPlaceholder) null else "搜索",
+                contentDescription = if (showPlaceholder) null else androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_search),
                 tint = hintColor,
             )
         } else {
-            AppIcon(Icons.Default.Search, contentDescription = if (showPlaceholder) null else "搜索",
+            AppIcon(Icons.Default.Search, contentDescription = if (showPlaceholder) null else androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_search),
                 tint = hintColor, modifier = Modifier.size(22.dp))
         }
         if (showPlaceholder) {

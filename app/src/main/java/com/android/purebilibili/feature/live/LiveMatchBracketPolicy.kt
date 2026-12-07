@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.live
 
 import com.android.purebilibili.data.model.response.LiveMatchBracketNode
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class LiveBracketPlacement(val node: LiveMatchBracketNode, val column: Int, val row: Float, val key: String)
 internal data class LiveBracketEdge(val child: Int, val parent: Int)
@@ -32,7 +34,7 @@ internal fun liveMatchBracketLayout(roots: List<LiveMatchBracketNode>): LiveBrac
 }
 
 internal fun liveMatchGradeLabel(average: String?, users: Long?): String {
-    if (users == 0L) return "暂无评分"
+    if (users == 0L) return localizedString(R.string.w12_match_no_score, "暂无评分")
     val value = average?.toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..10f } ?: return "—"
     return String.format(java.util.Locale.ROOT, "%.1f", value)
 }

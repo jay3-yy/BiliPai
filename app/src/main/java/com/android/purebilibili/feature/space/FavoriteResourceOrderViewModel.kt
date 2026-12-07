@@ -14,6 +14,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @androidx.compose.runtime.Immutable
 internal data class FavoriteResourceOrderState(
@@ -60,21 +62,21 @@ internal class FavoriteResourceOrderViewModel : ViewModel() {
                 val data = FavoriteRepository.getFavoriteList(current.folderId, current.page + 1, order = "mtime").getOrThrow()
                 currentCoroutineContext().ensureActive()
                 if (!requests.isCurrent(current.identity)) return@launch
-                val info = requireNotNull(data.info) { "无法确认收藏夹归属，请重新读取" }
+                val info = requireNotNull(data.info) { localizedString(R.string.w14_spc_owner_missing, "无法确认收藏夹归属，请重新读取") }
                 val owner = info.upper?.mid?.takeIf { it > 0L } ?: info.mid
-                check(owner == current.ownerMid) { "只能排序自己的收藏夹" }
-                check(current.total == null || current.total == info.media_count) { "收藏夹内容已变化，请重新读取" }
+                check(owner == current.ownerMid) { localizedString(R.string.w14_spc_only_own_folder, "只能排序自己的收藏夹") }
+                check(current.total == null || current.total == info.media_count) { localizedString(R.string.w14_spc_items_changed, "收藏夹内容已变化，请重新读取") }
                 val incoming = data.medias.orEmpty()
-                check(incoming.isNotEmpty() || info.media_count == 0) { "分页内容为空，请重试" }
+                check(incoming.isNotEmpty() || info.media_count == 0) { localizedString(R.string.w14_spc_empty_page, "分页内容为空，请重试") }
                 val original = current.original.orEmpty() + incoming
-                check(original.map { it.orderKey }.distinct().size == original.size) { "收藏夹内容已变化，请重新读取" }
-                check(incoming.all { it.id > 0 && it.type > 0 }) { "收藏内容身份无效，请重新读取" }
+                check(original.map { it.orderKey }.distinct().size == original.size) { localizedString(R.string.w14_spc_items_changed, "收藏夹内容已变化，请重新读取") }
+                check(incoming.all { it.id > 0 && it.type > 0 }) { localizedString(R.string.w14_spc_invalid_item_reload, "收藏内容身份无效，请重新读取") }
                 mutableState.update { it.copy(original = original, draft = current.draft + incoming,
                     page = current.page + 1, hasMore = data.has_more, total = info.media_count, loading = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (requests.isCurrent(current.identity)) mutableState.update { it.copy(loading = false, error = e.message ?: "读取失败，请重试") }
+                if (requests.isCurrent(current.identity)) mutableState.update { it.copy(loading = false, error = e.message ?: localizedString(R.string.w14_read_failed_retry, "读取失败，请重试")) }
             }
         }
     }
@@ -100,7 +102,7 @@ internal class FavoriteResourceOrderViewModel : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (requests.isCurrent(current.identity)) mutableState.update { it.copy(saving = false, error = e.message ?: "保存失败，调整已保留") }
+                if (requests.isCurrent(current.identity)) mutableState.update { it.copy(saving = false, error = e.message ?: localizedString(R.string.w14_save_failed_kept, "保存失败，调整已保留")) }
             }
         }
     }

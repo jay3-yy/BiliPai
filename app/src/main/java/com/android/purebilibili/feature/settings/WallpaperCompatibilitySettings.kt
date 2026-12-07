@@ -34,6 +34,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 /** Explicit image fallback: never read a system default drawable as if it were the user's wallpaper. */
 @Composable
@@ -54,22 +57,22 @@ internal fun WallpaperCompatibilitySettings() {
                         ImageRequest.Builder(context).data(uri).allowHardware(false).size(256, 256).build()
                     ) as? SuccessResult
                     val bitmap = (result?.image as? coil3.BitmapImage)?.bitmap
-                        ?: error("无法读取图片，请选择静态壁纸图片")
+                        ?: error(localizedString(R.string.w16b_wp_err_read, "无法读取图片，请选择静态壁纸图片"))
                     val palette = Palette.from(bitmap).maximumColorCount(16).generate()
                     palette.vibrantSwatch?.rgb ?: palette.mutedSwatch?.rgb
-                        ?: palette.dominantSwatch?.rgb ?: error("未能从图片提取颜色")
+                        ?: palette.dominantSwatch?.rgb ?: error(localizedString(R.string.w16b_wp_err_extract, "未能从图片提取颜色"))
                 }
                 val currentId = withContext(Dispatchers.IO) {
                     WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_SYSTEM)
                 }
-                check(currentId >= 0 && currentId == requestedWallpaperId) { "系统壁纸已变化，请重新选择当前壁纸图片" }
+                check(currentId >= 0 && currentId == requestedWallpaperId) { localizedString(R.string.w16b_wp_changed_repick, "系统壁纸已变化，请重新选择当前壁纸图片") }
                 currentCoroutineContext().ensureActive()
                 saveManualWallpaperSeed(context, seed, currentId)
-                Toast.makeText(context, "已使用所选图片取色；更换系统壁纸后自动失效", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, localizedString(R.string.w16b_wp_picked_ok, "已使用所选图片取色；更换系统壁纸后自动失效"), Toast.LENGTH_LONG).show()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Toast.makeText(context, error.toUserFriendlyMessage("图片取色失败"), Toast.LENGTH_LONG).show()
+                Toast.makeText(context, error.toUserFriendlyMessage(localizedString(R.string.w16b_wp_pick_fail, "图片取色失败")), Toast.LENGTH_LONG).show()
             } finally {
                 busy = false
             }
@@ -77,10 +80,10 @@ internal fun WallpaperCompatibilitySettings() {
     }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         AppText(when {
-            compatibility.manual -> "已使用所选壁纸图片取色。检测到更换系统壁纸后失效；系统无法提供颜色时需重新选图。"
-            compatibility.seed != null -> "已启用壁纸颜色兼容取色，将随系统壁纸颜色更新。"
-            !compatibility.wallpaperColorsAvailable -> "系统未提供壁纸颜色，当前沿用系统调色板。若颜色与壁纸不符，可选择当前壁纸原图取色。"
-            else -> "当前使用系统调色板。若颜色与壁纸不符，可选择当前壁纸原图取色。"
+            compatibility.manual -> localizedString(R.string.w16b_wp_compat_picked_desc, "已使用所选壁纸图片取色。检测到更换系统壁纸后失效；系统无法提供颜色时需重新选图。")
+            compatibility.seed != null -> localizedString(R.string.w16b_wp_compat_live_desc, "已启用壁纸颜色兼容取色，将随系统壁纸颜色更新。")
+            !compatibility.wallpaperColorsAvailable -> localizedString(R.string.w16b_wp_compat_missing_desc, "系统未提供壁纸颜色，当前沿用系统调色板。若颜色与壁纸不符，可选择当前壁纸原图取色。")
+            else -> stringResource(R.string.w16b_wp_compat_def_desc)
         })
         AppTextButton(enabled = !busy, onClick = {
             busy = true

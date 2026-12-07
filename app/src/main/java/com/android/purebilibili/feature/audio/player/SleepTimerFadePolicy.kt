@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.audio.player
 import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.cos
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC = 12
 internal const val SLEEP_TIMER_FADE_DURATION_MIN_SEC = 3
@@ -66,10 +68,10 @@ internal fun resolveSleepTimerWindDownMessage(
     wasAfterCurrent: Boolean,
     isLateNight: Boolean,
 ): String = when {
-    isLateNight && wasAfterCurrent -> "本集已播完，晚安好梦"
-    isLateNight -> "晚安，今晚就先到这里啦"
-    wasAfterCurrent -> "当前内容已播完，已暂停播放"
-    else -> "定时结束，已轻柔暂停播放"
+    isLateNight && wasAfterCurrent -> localizedString(R.string.w13_sleep_late_after_current, "本集已播完，晚安好梦")
+    isLateNight -> localizedString(R.string.w13_sleep_late_now, "晚安，今晚就先到这里啦")
+    wasAfterCurrent -> localizedString(R.string.w13_sleep_after_current, "当前内容已播完，已暂停播放")
+    else -> localizedString(R.string.w13_sleep_timer_ended, "定时结束，已轻柔暂停播放")
 }
 
 /**

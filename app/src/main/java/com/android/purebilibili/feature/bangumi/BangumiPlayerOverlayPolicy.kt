@@ -5,6 +5,8 @@ import com.android.purebilibili.data.model.response.BangumiEpisode
 import com.android.purebilibili.data.model.response.BangumiVideoInfo
 import com.android.purebilibili.data.model.response.Page
 import com.android.purebilibili.feature.video.ui.overlay.PlaybackDebugInfo
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal enum class BangumiOverlayUnsupportedAction {
     LIKE,
@@ -25,7 +27,7 @@ internal fun resolveBangumiOverlayQualityLabel(
     val currentIndex = acceptQuality.indexOf(currentQuality)
     return acceptDescription.getOrNull(currentIndex)
         ?.takeIf { it.isNotBlank() }
-        ?: "自动"
+        ?: localizedString(R.string.w12_auto, "自动")
 }
 
 internal fun resolveBangumiOverlaySwitchableQualityIds(
@@ -73,20 +75,20 @@ internal fun resolveBangumiQualityOptions(playData: BangumiVideoInfo): BangumiQu
 }
 
 private fun resolveBangumiQualityFallbackLabel(quality: Int): String = when (quality) {
-    127 -> "8K 超高清"
-    126 -> "杜比视界"
-    125 -> "HDR 真彩"
-    120 -> "4K 超清"
-    116 -> "1080P 60帧"
-    112 -> "1080P 高码率"
-    100 -> "智能修复"
-    80 -> "1080P 高清"
-    74 -> "720P 60帧"
-    64 -> "720P 高清"
-    32 -> "480P 清晰"
-    16 -> "360P 流畅"
-    6 -> "240P 极速"
-    else -> "画质 $quality"
+    127 -> localizedString(R.string.w12_pgm_q_8k, "8K 超高清")
+    126 -> localizedString(R.string.w12_pgm_q_dolby_vision, "杜比视界")
+    125 -> localizedString(R.string.w12_pgm_q_hdr, "HDR 真彩")
+    120 -> localizedString(R.string.w12_pgm_q_4k, "4K 超清")
+    116 -> localizedString(R.string.w12_pgm_q_1080p60, "1080P 60帧")
+    112 -> localizedString(R.string.w12_pgm_q_1080p_plus, "1080P 高码率")
+    100 -> localizedString(R.string.w12_pgm_q_ai_restore, "智能修复")
+    80 -> localizedString(R.string.w12_pgm_q_1080p, "1080P 高清")
+    74 -> localizedString(R.string.w12_pgm_q_720p60, "720P 60帧")
+    64 -> localizedString(R.string.w12_pgm_q_720p, "720P 高清")
+    32 -> localizedString(R.string.w12_pgm_q_480p, "480P 清晰")
+    16 -> localizedString(R.string.w12_pgm_q_360p, "360P 流畅")
+    6 -> localizedString(R.string.w12_pgm_q_240p, "240P 极速")
+    else -> localizedString(R.string.w12_live_quality_code_fmt, "画质 $quality", quality)
 }
 
 internal fun buildBangumiOverlayPages(
@@ -123,9 +125,9 @@ internal fun resolveBangumiUnsupportedOverlayActionMessage(
     action: BangumiOverlayUnsupportedAction
 ): String {
     return when (action) {
-        BangumiOverlayUnsupportedAction.LIKE -> "番剧暂不支持点赞操作"
-        BangumiOverlayUnsupportedAction.DISLIKE -> "番剧暂不支持点踩操作"
-        BangumiOverlayUnsupportedAction.COIN -> "番剧暂不支持投币操作"
+        BangumiOverlayUnsupportedAction.LIKE -> localizedString(R.string.w12_pgm_unsupported_like, "番剧暂不支持点赞操作")
+        BangumiOverlayUnsupportedAction.DISLIKE -> localizedString(R.string.w12_pgm_unsupported_dislike, "番剧暂不支持点踩操作")
+        BangumiOverlayUnsupportedAction.COIN -> localizedString(R.string.w12_pgm_unsupported_coin, "番剧暂不支持投币操作")
     }
 }
 
@@ -136,7 +138,7 @@ internal fun resolveBangumiOverlayShareTitle(
     return listOf(title.trim(), subtitle.trim())
         .filter { it.isNotBlank() }
         .joinToString(separator = " ")
-        .ifBlank { "番剧" }
+        .ifBlank { localizedString(R.string.w12_pgm_channel_bangumi, "番剧") }
 }
 
 internal fun shouldShowBangumiOverlayDislikeAction(): Boolean = false
@@ -224,5 +226,5 @@ private fun buildBangumiOverlayEpisodeLabel(
     return listOf(primary, secondary)
         .filter { it.isNotBlank() }
         .joinToString(separator = " ")
-        .ifBlank { "第${episode.id}集" }
+        .ifBlank { localizedString(R.string.w12_pgm_ep_number_fmt, "第${episode.id}集", episode.id) }
 }

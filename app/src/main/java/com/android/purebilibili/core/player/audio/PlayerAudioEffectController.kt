@@ -5,6 +5,8 @@ import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.LoudnessEnhancer
 import android.os.Build
 import com.android.purebilibili.feature.video.ui.overlay.playerAmplificationMillibels
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class PlayerAudioEffectAvailability(
     val volumeGainAvailable: Boolean,
@@ -70,7 +72,7 @@ internal class PlayerAudioEffectController(
                     PlayerAudioEffectAvailability(
                         volumeGainAvailable = false,
                         dspPresetAvailable = false,
-                        unavailableReason = "音频会话尚未就绪",
+                        unavailableReason = localizedString(R.string.w9v_audio_session_not_ready, "音频会话尚未就绪"),
                     )
                 )
             }
@@ -111,7 +113,7 @@ internal class PlayerAudioEffectController(
             try {
                 applyToDynamicsProcessing(effect, currentPreset, currentAmplification)
                 effect.enabled = true
-                check(effect.enabled && effect.hasControl()) { "音频硬件处理不可用" }
+                check(effect.enabled && effect.hasControl()) { localizedString(R.string.w17_aud_fx_no_hw, "音频硬件处理不可用") }
                 dynamicsProcessing = effect
                 effect.setControlStatusListener { changedEffect, granted ->
                     if (dynamicsProcessing !== changedEffect) return@setControlStatusListener
@@ -120,7 +122,7 @@ internal class PlayerAudioEffectController(
                         PlayerAudioEffectAvailability(
                             volumeGainAvailable = available,
                             dspPresetAvailable = available,
-                            unavailableReason = if (available) null else "播放器音频增强控制权已被其他音效占用",
+                            unavailableReason = if (available) null else localizedString(R.string.w17_aud_fx_busy, "播放器音频增强控制权已被其他音效占用"),
                         )
                     )
                 }
@@ -138,7 +140,7 @@ internal class PlayerAudioEffectController(
                     PlayerAudioEffectAvailability(
                         volumeGainAvailable = available,
                         dspPresetAvailable = available,
-                        unavailableReason = if (available) null else "播放器音频增强控制权已被其他音效占用",
+                        unavailableReason = if (available) null else localizedString(R.string.w17_aud_fx_busy, "播放器音频增强控制权已被其他音效占用"),
                     )
                 )
                 available
@@ -156,7 +158,7 @@ internal class PlayerAudioEffectController(
             try {
                 effect.setTargetGain(playerAmplificationMillibels(currentAmplification))
                 effect.enabled = true
-                check(effect.enabled && effect.hasControl()) { "音频增强效果不可用" }
+                check(effect.enabled && effect.hasControl()) { localizedString(R.string.w17_aud_fx_unavail, "音频增强效果不可用") }
                 loudnessEnhancer = effect
                 effect.setControlStatusListener { changedEffect: AudioEffect?, granted: Boolean ->
                     if (loudnessEnhancer !== changedEffect) return@setControlStatusListener
@@ -165,7 +167,7 @@ internal class PlayerAudioEffectController(
                         PlayerAudioEffectAvailability(
                             volumeGainAvailable = available,
                             dspPresetAvailable = false,
-                            unavailableReason = if (available) null else "播放器音频增强控制权已被其他音效占用",
+                            unavailableReason = if (available) null else localizedString(R.string.w17_aud_fx_busy, "播放器音频增强控制权已被其他音效占用"),
                         )
                     )
                 }
@@ -183,7 +185,7 @@ internal class PlayerAudioEffectController(
                     PlayerAudioEffectAvailability(
                         volumeGainAvailable = available,
                         dspPresetAvailable = false,
-                        unavailableReason = if (available) null else "播放器音频增强控制权已被其他音效占用",
+                        unavailableReason = if (available) null else localizedString(R.string.w17_aud_fx_busy, "播放器音频增强控制权已被其他音效占用"),
                     )
                 )
                 available
@@ -193,7 +195,7 @@ internal class PlayerAudioEffectController(
                     PlayerAudioEffectAvailability(
                         volumeGainAvailable = false,
                         dspPresetAvailable = false,
-                        unavailableReason = "此设备的音频会话不支持播放器音量增强",
+                        unavailableReason = localizedString(R.string.w17_aud_fx_no_loud, "此设备的音频会话不支持播放器音量增强"),
                     )
                 )
                 false
@@ -211,7 +213,7 @@ internal class PlayerAudioEffectController(
                     PlayerAudioEffectAvailability(
                         volumeGainAvailable = false,
                         dspPresetAvailable = false,
-                        unavailableReason = "音频增强已不可用，请重新准备播放",
+                        unavailableReason = localizedString(R.string.w17_aud_fx_reinit, "音频增强已不可用，请重新准备播放"),
                     )
                 )
             }.isSuccess
@@ -225,7 +227,7 @@ internal class PlayerAudioEffectController(
                     PlayerAudioEffectAvailability(
                         volumeGainAvailable = false,
                         dspPresetAvailable = false,
-                        unavailableReason = "音频增强已不可用，请重新准备播放",
+                        unavailableReason = localizedString(R.string.w17_aud_fx_reinit, "音频增强已不可用，请重新准备播放"),
                     )
                 )
             }.isSuccess

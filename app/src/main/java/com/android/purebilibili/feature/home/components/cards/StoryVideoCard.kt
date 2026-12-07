@@ -1,6 +1,8 @@
 // 文件路径: feature/home/components/cards/StoryVideoCard.kt
 package com.android.purebilibili.feature.home.components.cards
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.adaptive.adaptiveExternalTextDragSource
 import com.android.purebilibili.core.ui.adaptive.buildVideoDragShareText
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
@@ -249,6 +251,7 @@ internal fun StoryVideoCard(
     val titleMinLines = styleConfig.titleMinLines
     val titleMaxLines = styleConfig.titleMaxLines
     val showPublishTime = styleConfig.showPublishTime
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(video.bvid)
     val contentTypography = feedContentTypography(
         titleHierarchy = if (compactMetadata) {
@@ -265,8 +268,8 @@ internal fun StoryVideoCard(
     val cardShape = AppShapes.container(ContainerLevel.ProminentCard)
     val coverShape = cardShape
     val durationText = remember(video.duration) { FormatUtils.formatDuration(video.duration) }
-    val viewText = remember(video.stat.view) { FormatUtils.formatStat(video.stat.view.toLong()) }
-    val danmakuText = remember(video.stat.danmaku) { FormatUtils.formatStat(video.stat.danmaku.toLong()) }
+    val viewText = remember(video.stat.view) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()) }
+    val danmakuText = remember(video.stat.danmaku) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()) }
     val showDurationOnCover = homeDurationStyle == HomeDurationStyle.OVERLAY_TEXT_ONLY
     val coverOverlayTextStyle = remember {
         TextStyle(shadow = resolveVideoCardCoverOverlayTextShadow())
@@ -516,7 +519,10 @@ internal fun StoryVideoCard(
                 onRecorded = captureState?.let { { it.onCardRecorded() } },
             )
             .onPlaced { coordinates -> cardCoordinates.value = coordinates }
-            .semantics { semanticClick(label = "播放视频") { requestCardClick(); true } }
+            .let { mod ->
+                val playLabel = stringResource(R.string.w8h_play_video)
+                mod.semantics { semanticClick(label = playLabel) { requestCardClick(); true } }
+            }
             .then(
                 if (sourceEnabled) Modifier.pointerInput(sourceInteraction) {
                     // Observe before clickable/long-press handlers without consuming their events.
@@ -702,12 +708,13 @@ internal fun StoryVideoCard(
                 Modifier.fillMaxWidth()
             }
 
+            val lfmtUpCtx = androidx.compose.ui.platform.LocalContext.current
             UpBadgeName(
                 name = video.owner.name,
                 metaText = resolveUpStatsText(
                     followerCount = upFollowerCount,
                     videoCount = upVideoCount
-                ),
+                ) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpCtx, it) },
                 leadingContent = if ((showUpAvatar ?: com.android.purebilibili.core.ui.LocalUpBadgeVisibility.current.showAvatars) && video.owner.face.isNotEmpty()) {
                     {
                         val avatarContext = LocalContext.current
@@ -733,7 +740,7 @@ internal fun StoryVideoCard(
                     {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             VideoRecommendationBadge(video.recommendationReason)
-                            if (video.isFollowed) VideoRecommendationBadge("已关注")
+                            if (video.isFollowed) VideoRecommendationBadge(stringResource(R.string.w8h_followed))
                         }
                     }
                 } else null,
@@ -772,7 +779,7 @@ internal fun StoryVideoCard(
         AppDropdownMenuItem(
             text = {
                 AppText(
-                    "不感兴趣",
+                    stringResource(R.string.w8h_not_interested),
                     color = AppContentColors.primaryText()
                 )
             },

@@ -16,6 +16,8 @@ import com.android.purebilibili.core.ui.components.AppPreference
 import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Composable
 fun FullscreenActionCountPreference(modifier: Modifier = Modifier) {
@@ -29,8 +31,8 @@ fun FullscreenActionCountPreference(modifier: Modifier = Modifier) {
             icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYER_ACTION_COUNTS),
             title = FullscreenActionCountSettings.TITLE,
             subtitle = visible?.let { counts ->
-                counts.joinToString("、") { it.title }.ifEmpty { "全部关闭" }
-            } ?: "分别设置点赞数、评论数和收藏数",
+                counts.joinToString("、") { it.title }.ifEmpty { localizedString(R.string.w16a_all_off, "全部关闭") }
+            } ?: localizedString(R.string.w16b_fs_action_cnt_sub, "分别设置点赞数、评论数和收藏数"),
             onClick = { editing = true },
         )
     }
@@ -54,7 +56,7 @@ fun FullscreenActionCountPreference(modifier: Modifier = Modifier) {
                 }
             },
             confirmButton = {
-                AppDialogAction(onClick = { editing = false }) { AppText("完成") }
+                AppDialogAction(onClick = { editing = false }) { AppText(localizedString(R.string.w11_done, "完成")) }
             },
         )
     }

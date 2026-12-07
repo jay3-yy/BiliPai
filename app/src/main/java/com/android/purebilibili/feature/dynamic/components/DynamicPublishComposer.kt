@@ -93,6 +93,8 @@ import com.android.purebilibili.data.model.response.DynamicPublishDraft
 import com.android.purebilibili.data.model.response.DynamicPublishToken
 import com.android.purebilibili.data.model.response.DynamicRichTextIssue
 import com.android.purebilibili.data.model.response.DynamicUnlocatedRichText
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 private const val MAX_DYNAMIC_IMAGES = 18
 
@@ -110,6 +112,7 @@ fun DynamicPublishComposer(
     onDismiss: () -> Unit,
     onSubmit: (DynamicPublishDraft) -> Unit
 ) {
+    val context = LocalContext.current
     var textValue by remember(initialDraft) { mutableStateOf(TextFieldValue(initialDraft.text, TextRange(initialDraft.text.length))) }
     val text = textValue.text
     var title by remember(initialDraft) { mutableStateOf(initialDraft.title) }
@@ -117,14 +120,14 @@ fun DynamicPublishComposer(
     var vote by remember(initialDraft) {
         mutableStateOf(
             initialDraft.voteId.takeIf { it > 0L }?.let {
-                DynamicCreatedVote(it, initialDraft.voteTitle.ifBlank { "投票" })
+                DynamicCreatedVote(it, initialDraft.voteTitle.ifBlank { context.getString(R.string.w11_vote) })
             }
         )
     }
     var reserve by remember(initialDraft) {
         mutableStateOf(
             initialDraft.reserveId.takeIf { it > 0L }?.let {
-                DynamicCreatedReserve(it, "预约")
+                DynamicCreatedReserve(it, context.getString(R.string.w11_reserve))
             }
         )
     }
@@ -134,7 +137,7 @@ fun DynamicPublishComposer(
     val originalUnlocatedItems = remember(initialDraft) {
         initialDraft.unlocatedRichTextItems.ifEmpty {
             if (initialDraft.hasUnlocatedRichText || (initialDraft.hasUnresolvedRichText && initialDraft.unresolvedRichTextRanges.isEmpty()))
-                listOf(DynamicUnlocatedRichText("未定位的 @ 或表情")) else emptyList()
+                listOf(DynamicUnlocatedRichText(context.getString(R.string.w11_unlocated_at_or_emoji))) else emptyList()
         }
     }
     var unlocatedItems by remember(initialDraft) { mutableStateOf(originalUnlocatedItems) }
@@ -145,7 +148,6 @@ fun DynamicPublishComposer(
     var emotes by remember(initialDraft) { mutableStateOf(initialDraft.emotes) }
     var topic by remember(initialDraft) { mutableStateOf(initialDraft.topic) }
     var privatePublish by remember(initialDraft) { mutableStateOf(initialDraft.private) }
-    val context = LocalContext.current
     var publishAtSeconds by remember(initialDraft) { mutableStateOf(initialDraft.publishAtSeconds) }
     var replyOption by remember(initialDraft) { mutableStateOf(initialDraft.replyOption) }
     var loadedReplyOption by remember(replyOid, replyType) { mutableStateOf<DynamicReplyOption?>(null) }
@@ -329,7 +331,7 @@ fun DynamicPublishComposer(
                     contentAlignment = Alignment.Center,
                 ) {
                     AppText(
-                        if (isEditing) "编辑动态" else "发布动态",
+                        stringResource(if (isEditing) R.string.w11_edit_dynamic else R.string.w11_publish_dynamic),
                         modifier = Modifier.padding(horizontal = 88.dp),
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
@@ -348,7 +350,7 @@ fun DynamicPublishComposer(
                             color = AppSurfaceTokens.secondaryContainer(),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                AppIcon(rememberAppBackIcon(), contentDescription = "返回", modifier = Modifier.size(18.dp))
+                                AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w11_back), modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -360,11 +362,11 @@ fun DynamicPublishComposer(
                     ) {
                         AppText(
                             when {
-                                submitting && isEditing -> "保存中…"
-                                submitting -> "发布中…"
-                                isEditing -> "保存"
-                                publishAtSeconds != null -> "定时发布"
-                                else -> "发布"
+                                submitting && isEditing -> stringResource(R.string.w11_saving_dots)
+                                submitting -> stringResource(R.string.w11_publishing_dots)
+                                isEditing -> stringResource(R.string.w11_save)
+                                publishAtSeconds != null -> stringResource(R.string.w11_schedule_publish)
+                                else -> stringResource(R.string.w11_publish)
                             },
                             maxLines = 1,
                         )
@@ -397,11 +399,11 @@ fun DynamicPublishComposer(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             AppTextButton(onClick = { showTopicDialog = true }, enabled = !submitting, modifier = Modifier.weight(1f, fill = false)) {
-                                AppText(topic?.name?.let { "#$it#" } ?: "# 选择话题", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                AppText(topic?.name?.let { "#$it#" } ?: stringResource(R.string.w11_select_topic_hint), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
                             if (topic != null) {
                                 AppIconButton(onClick = { topic = null }, enabled = !submitting) {
-                                    AppIcon(rememberAppDeleteIcon(), contentDescription = "移除话题")
+                                    AppIcon(rememberAppDeleteIcon(), contentDescription = stringResource(R.string.w11_remove_topic))
                                 }
                             }
                         }
@@ -422,7 +424,7 @@ fun DynamicPublishComposer(
                                 decorationBox = { field ->
                                     Box {
                                         if (title.isEmpty()) AppText(
-                                            "标题，选填20字",
+                                            stringResource(R.string.w11_title_optional_20),
                                             color = AppContentColors.secondaryText(),
                                             style = MaterialTheme.typography.bodyLarge.copy(
                                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
@@ -451,7 +453,7 @@ fun DynamicPublishComposer(
                             emoteUrls = DynamicEmoteCatalog.snapshot(),
                             enabled = !submitting,
                             readOnly = submitting || customPanelVisible,
-                            hint = "说点什么吧",
+                            hint = stringResource(R.string.w11_composer_hint),
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = AppContentColors.primaryText()),
                             hintColor = AppContentColors.secondaryText(),
                             cursorColor = AppContentColors.accent(),
@@ -463,19 +465,19 @@ fun DynamicPublishComposer(
                                 if (issue.start >= 0 && issue.end <= text.length && issue.start < issue.end) text.substring(issue.start, issue.end) else null
                             }.distinct().take(3)
                             AppText(
-                                text = if (examples.isEmpty()) "部分原有 @ 或表情无法定位，请检查正文。"
-                                    else "请检查 ${examples.joinToString("、")}：选中文字并重新插入对应 @ 或表情，或删除它。",
+                                text = if (examples.isEmpty()) stringResource(R.string.w11_unlocated_warn_plain)
+                                    else stringResource(R.string.w11_unlocated_warn_fmt, examples.joinToString("、")),
                                 color = AppContentColors.error(),
                             )
                             unlocatedItems.forEachIndexed { index, item ->
                                 AppTextButton(onClick = { pendingUnlocatedIndex = index }, enabled = !submitting && !savingDraft) {
-                                    AppText("${item.label} · 检查")
+                                    AppText(stringResource(R.string.w11_item_check_fmt, item.label))
                                 }
                             }
                         }
                         if (vote != null) {
                             PublishAttachedItem(
-                                label = "投票：${vote?.title.orEmpty()}",
+                                label = stringResource(R.string.w11_vote_colon_fmt, vote?.title.orEmpty()),
                                 onEdit = { showVoteDialog = true },
                                 onRemove = { vote = null },
                                 enabled = !submitting,
@@ -483,7 +485,7 @@ fun DynamicPublishComposer(
                         }
                         if (reserve != null) {
                             PublishAttachedItem(
-                                label = "预约：${reserve?.title.orEmpty()}",
+                                label = stringResource(R.string.w11_reserve_colon_fmt, reserve?.title.orEmpty()),
                                 onEdit = { showReserveDialog = true },
                                 onRemove = { reserve = null },
                                 enabled = !submitting,
@@ -498,7 +500,7 @@ fun DynamicPublishComposer(
                                 ) {
                                     AppText(publishAtSeconds?.let {
                                         java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(it * 1000)) + " ×"
-                                    } ?: "定时发布", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    } ?: stringResource(R.string.w11_schedule_publish), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 }
                             }
                             Column(horizontalAlignment = Alignment.Start) {
@@ -506,15 +508,15 @@ fun DynamicPublishComposer(
                                     AppTextButton(onClick = { showReplyMenu = true }, enabled = !submitting) {
                                         AppIcon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(19.dp))
                                         AppText(when (replyOption ?: loadedReplyOption) {
-                                            DynamicReplyOption.ALLOW -> "允许评论"
-                                            DynamicReplyOption.CLOSED -> "关闭评论"
-                                            DynamicReplyOption.SELECTED -> "精选评论"
-                                            null -> "评论设置"
+                                            DynamicReplyOption.ALLOW -> stringResource(R.string.w11_allow_comments)
+                                            DynamicReplyOption.CLOSED -> stringResource(R.string.w11_disable_comments)
+                                            DynamicReplyOption.SELECTED -> stringResource(R.string.w11_selected_comments)
+                                            null -> stringResource(R.string.w11_comment_settings)
                                         })
                                         AppIcon(Icons.Outlined.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp))
                                     }
                                     AppDropdownMenu(expanded = showReplyMenu, onDismissRequest = { showReplyMenu = false }) {
-                                        listOf(DynamicReplyOption.ALLOW to "允许评论", DynamicReplyOption.CLOSED to "关闭评论", DynamicReplyOption.SELECTED to "精选评论").forEach { (option, label) ->
+                                        listOf(DynamicReplyOption.ALLOW to stringResource(R.string.w11_allow_comments), DynamicReplyOption.CLOSED to stringResource(R.string.w11_disable_comments), DynamicReplyOption.SELECTED to stringResource(R.string.w11_selected_comments)).forEach { (option, label) ->
                                             AppDropdownMenuItem(text = { AppText(label) }, onClick = { replyOption = option; showReplyMenu = false })
                                         }
                                     }
@@ -528,7 +530,7 @@ fun DynamicPublishComposer(
                                             if (privatePublish) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                             contentDescription = null,
                                         )
-                                        AppText(if (privatePublish) "仅自己可见" else "所有人可见")
+                                        AppText(stringResource(if (privatePublish) R.string.w11_only_self_visible else R.string.w11_everyone_visible))
                                         AppIcon(Icons.Outlined.ChevronRight, contentDescription = null, modifier = Modifier.size(20.dp))
                                     }
                                     AppDropdownMenu(
@@ -536,11 +538,11 @@ fun DynamicPublishComposer(
                                         onDismissRequest = { showVisibilityMenu = false },
                                     ) {
                                         AppDropdownMenuItem(
-                                            text = { AppText("所有人可见") },
+                                            text = { AppText(stringResource(R.string.w11_everyone_visible)) },
                                             onClick = { privatePublish = false; showVisibilityMenu = false },
                                         )
                                         AppDropdownMenuItem(
-                                            text = { AppText("仅自己可见") },
+                                            text = { AppText(stringResource(R.string.w11_only_self_visible)) },
                                             onClick = { privatePublish = true; showVisibilityMenu = false },
                                             enabled = publishAtSeconds == null,
                                         )
@@ -557,14 +559,14 @@ fun DynamicPublishComposer(
                                 Box {
                                     AsyncImage(
                                         model = uri,
-                                        contentDescription = "待发布图片",
+                                        contentDescription = stringResource(R.string.w11_pending_image_cd),
                                         modifier = Modifier
                                             .size(100.dp)
                                             .clip(AppShapes.container(ContainerLevel.Chip))
                                             .appCombinedClickable(
                                                 enabled = !submitting,
                                                 onClick = { previewImage = uri },
-                                                onLongClickLabel = "移除图片",
+                                                onLongClickLabel = stringResource(R.string.w11_remove_image),
                                                 onLongClick = { imageUris = imageUris - uri },
                                             ),
                                         contentScale = ContentScale.Crop,
@@ -574,7 +576,7 @@ fun DynamicPublishComposer(
                                         enabled = !submitting,
                                         modifier = Modifier.align(Alignment.BottomEnd).size(AppChromeSizeTokens.MinimumTouchTarget),
                                     ) {
-                                        AppIcon(Icons.Outlined.Edit, contentDescription = "裁剪图片")
+                                        AppIcon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.w11_crop_image))
                                     }
                                     AppIconButton(
                                         onClick = { imageUris = imageUris - uri },
@@ -583,7 +585,7 @@ fun DynamicPublishComposer(
                                             .align(Alignment.TopEnd)
                                             .size(AppChromeSizeTokens.MinimumTouchTarget),
                                     ) {
-                                        AppIcon(rememberAppDeleteIcon(), contentDescription = "移除图片")
+                                        AppIcon(rememberAppDeleteIcon(), contentDescription = stringResource(R.string.w11_remove_image))
                                     }
                                 }
                             }
@@ -604,7 +606,7 @@ fun DynamicPublishComposer(
                                             modifier = Modifier.fillMaxSize(),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            AppIcon(Icons.Outlined.Add, contentDescription = "添加图片")
+                                            AppIcon(Icons.Outlined.Add, contentDescription = stringResource(R.string.w11_add_image))
                                         }
                                     }
                                 }
@@ -620,19 +622,19 @@ fun DynamicPublishComposer(
                 ) {
                     AppIconButton(onClick = { togglePanel(true) }, enabled = !submitting) {
                         AppIcon(if (showEmotePanel) Icons.Outlined.Keyboard else Icons.Outlined.Mood,
-                            contentDescription = if (showEmotePanel) "输入" else "表情",
+                            contentDescription = stringResource(if (showEmotePanel) R.string.w11_input else R.string.w11_rich_text_emoji),
                             tint = if (showEmotePanel) AppContentColors.accent() else AppContentColors.secondaryText())
                     }
                     AppIconButton(onClick = { mentionTrigger = null; showMentionDialog = true }, enabled = !submitting) {
-                        AppIcon(Icons.Outlined.AlternateEmail, contentDescription = "@ 用户")
+                        AppIcon(Icons.Outlined.AlternateEmail, contentDescription = stringResource(R.string.w11_rich_text_mention))
                     }
                     if (!isEditing) {
                         AppIconButton(onClick = { showVoteDialog = true }, enabled = !submitting) {
-                            AppIcon(Icons.Outlined.Poll, contentDescription = "投票")
+                            AppIcon(Icons.Outlined.Poll, contentDescription = stringResource(R.string.w11_vote))
                         }
                         AppIconButton(onClick = { togglePanel(false) }, enabled = !submitting) {
                             AppIcon(if (showMorePanel) Icons.Outlined.Keyboard else Icons.Outlined.AddCircleOutline,
-                                contentDescription = if (showMorePanel) "输入" else "更多")
+                                contentDescription = stringResource(if (showMorePanel) R.string.w11_input else R.string.w11_more))
                         }
                     }
                 }
@@ -648,7 +650,7 @@ fun DynamicPublishComposer(
                         }
                     } else {
                         Column(Modifier.fillMaxWidth().height(bottomSlotHeightDp.dp).padding(12.dp)) {
-                            AppTextButton(onClick = { showReserveDialog = true }, enabled = !submitting) { AppText("直播预约") }
+                            AppTextButton(onClick = { showReserveDialog = true }, enabled = !submitting) { AppText(stringResource(R.string.w11_live_reserve)) }
                         }
                     }
                 } else if (bottomSlotHeightDp > 0) {
@@ -665,7 +667,7 @@ fun DynamicPublishComposer(
             val selected = selectedMillis / 1000L
             val now = System.currentTimeMillis() / 1000L
             if (selected < now + 360 || selected > now + 7 * 24 * 60 * 60) {
-                scheduleError = "请选择 6 分钟后至 7 天内的时间"
+                scheduleError = context.getString(R.string.w11_schedule_range_err)
             } else {
                 publishAtSeconds = selected
                 scheduleError = null
@@ -733,35 +735,35 @@ fun DynamicPublishComposer(
         unlocatedItems.getOrNull(index)?.let { item ->
             AppAlertDialog(
                 onDismissRequest = { pendingUnlocatedIndex = null },
-                title = { AppText("确认已检查") },
-                text = { AppText("${item.label}无法在正文中定位。确认后将不再提醒，保存时该原有节点不会保留。请先检查正文，必要时重新插入对应内容。") },
+                title = { AppText(stringResource(R.string.w11_confirm_checked)) },
+                text = { AppText(stringResource(R.string.w11_unlocated_confirm_msg_fmt, item.label)) },
                 confirmButton = {
                     AppDialogAction(onClick = {
                         unlocatedItems = unlocatedItems.toMutableList().also { it.removeAt(index) }
                         pendingUnlocatedIndex = null
-                    }) { AppText("已检查") }
+                    }) { AppText(stringResource(R.string.w11_checked)) }
                 },
-                dismissButton = { AppDialogAction(onClick = { pendingUnlocatedIndex = null }) { AppText("返回") } },
+                dismissButton = { AppDialogAction(onClick = { pendingUnlocatedIndex = null }) { AppText(stringResource(R.string.w11_back)) } },
             )
         }
     }
     if (showUnresolvedRichTextDialog) {
         AppAlertDialog(
             onDismissRequest = { showUnresolvedRichTextDialog = false },
-            title = { AppText("部分内容可能变为普通文字") },
-            text = { AppText("服务端未提供完整的 @ 或表情信息，或无法确认其位置。继续保存可能使相关文字失去关联；你可以返回编辑并重新插入。") },
-            confirmButton = { AppDialogAction(onClick = { showUnresolvedRichTextDialog = false; onSubmit(currentDraft()) }) { AppText("继续保存") } },
-            dismissButton = { AppDialogAction(onClick = { showUnresolvedRichTextDialog = false }) { AppText("返回检查") } },
+            title = { AppText(stringResource(R.string.w11_plain_text_warn_title)) },
+            text = { AppText(stringResource(R.string.w11_plain_text_warn_msg)) },
+            confirmButton = { AppDialogAction(onClick = { showUnresolvedRichTextDialog = false; onSubmit(currentDraft()) }) { AppText(stringResource(R.string.w11_continue_save)) } },
+            dismissButton = { AppDialogAction(onClick = { showUnresolvedRichTextDialog = false }) { AppText(stringResource(R.string.w11_back_to_check)) } },
         )
     }
     if (showDiscardDialog) {
         val canSaveDraft = draftAccountId != null && !isEditing
         AppAlertDialog(
             onDismissRequest = { if (!savingDraft) showDiscardDialog = false },
-            title = { AppText(if (canSaveDraft) "保存草稿？" else "放弃修改？") },
+            title = { AppText(stringResource(if (canSaveDraft) R.string.w11_save_draft_q else R.string.w11_discard_changes_q)) },
             text = {
                 Column {
-                    AppText(if (canSaveDraft) "保存后可在发布入口继续编辑。" else "尚未保存的内容将被丢弃。")
+                    AppText(stringResource(if (canSaveDraft) R.string.w11_save_draft_msg else R.string.w11_discard_msg))
                     draftError?.let { AppText(it, color = AppContentColors.error()) }
                     AppTextButton(enabled = !savingDraft, onClick = {
                         if (draftAccountId != null && !isEditing) {
@@ -769,14 +771,14 @@ fun DynamicPublishComposer(
                             draftScope.launch {
                                 DynamicDraftStore.clear(context, draftAccountId, draftKey).fold(
                                     onSuccess = { savingDraft = false; showDiscardDialog = false; onDismiss() },
-                                    onFailure = { savingDraft = false; draftError = it.message ?: "无法清除草稿" },
+                                    onFailure = { savingDraft = false; draftError = it.message ?: context.getString(R.string.w11_draft_clear_err) },
                                 )
                             }
                         } else {
                             showDiscardDialog = false
                             onDismiss()
                         }
-                    }) { AppText("放弃内容") }
+                    }) { AppText(stringResource(R.string.w11_discard_content)) }
                 }
             },
             confirmButton = {
@@ -788,14 +790,14 @@ fun DynamicPublishComposer(
                             draftScope.launch {
                                 DynamicDraftStore.save(context, draftAccountId, currentDraft(), draftKey).fold(
                                     onSuccess = { savingDraft = false; showDiscardDialog = false; onDismiss() },
-                                    onFailure = { savingDraft = false; draftError = it.message ?: "草稿保存失败" },
+                                    onFailure = { savingDraft = false; draftError = it.message ?: context.getString(R.string.w11_draft_save_err) },
                                 )
                             }
                         }
-                    }) { AppText(if (savingDraft) "保存中…" else "保存草稿") }
+                    }) { AppText(stringResource(if (savingDraft) R.string.w11_saving_dots else R.string.w11_save_draft)) }
                 }
             },
-            dismissButton = { AppDialogAction(onClick = { if (!savingDraft) showDiscardDialog = false }) { AppText("继续编辑") } },
+            dismissButton = { AppDialogAction(onClick = { if (!savingDraft) showDiscardDialog = false }) { AppText(stringResource(R.string.w11_continue_edit)) } },
         )
     }
     if (showVoteDialog) {
@@ -871,13 +873,13 @@ private fun PublishAttachedItem(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppText(label, modifier = Modifier.weight(1f))
-            AppTextButton(onClick = onEdit, enabled = enabled) { AppText("编辑") }
+            AppTextButton(onClick = onEdit, enabled = enabled) { AppText(stringResource(R.string.w11_edit)) }
             AppIconButton(
                 onClick = onRemove,
                 enabled = enabled,
                 modifier = Modifier.size(AppChromeSizeTokens.MinimumTouchTarget),
             ) {
-                AppIcon(rememberAppDeleteIcon(), contentDescription = "移除附件")
+                AppIcon(rememberAppDeleteIcon(), contentDescription = stringResource(R.string.w11_remove_attachment))
             }
         }
     }

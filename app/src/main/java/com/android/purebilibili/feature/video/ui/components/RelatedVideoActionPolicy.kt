@@ -14,54 +14,56 @@ internal data class RelatedVideoActionSheetModel(
 )
 
 internal fun resolveRelatedVideoActionSheetModel(
-    video: RelatedVideo
+    video: RelatedVideo,
+    context: android.content.Context? = null,
 ): RelatedVideoActionSheetModel {
+    fun s(@androidx.annotation.StringRes id: Int, fallback: String) = context?.getString(id) ?: fallback
     val ownerLabel = video.owner.name.ifBlank {
-        if (video.owner.mid > 0L) "UP主${video.owner.mid}" else "UP主"
+        if (video.owner.mid > 0L) context?.getString(com.android.purebilibili.R.string.w10v_up_with_mid_fmt, video.owner.mid) ?: context?.getString(com.android.purebilibili.R.string.w10v_up_with_mid_fmt, video.owner.mid) ?: "UP主${video.owner.mid}" else s(com.android.purebilibili.R.string.w10v_up_short, "UP主")
     }
     return RelatedVideoActionSheetModel(
         feedbackReasons = listOf(
             RecommendationFeedbackReason(
-                name = "恐怖血腥",
-                toast = "将优化此类推荐",
+                name = s(com.android.purebilibili.R.string.w10v_fb_gore, "恐怖血腥"),
+                toast = s(com.android.purebilibili.R.string.w10v_fb_improve_rec, "将优化此类推荐"),
                 type = RecommendationFeedbackType.FEEDBACK,
                 localAction = RecommendationFeedbackLocalAction.VIDEO_ONLY
             ),
             RecommendationFeedbackReason(
-                name = "色情低俗",
-                toast = "将优化此类推荐",
+                name = s(com.android.purebilibili.R.string.w10v_fb_vulgar, "色情低俗"),
+                toast = s(com.android.purebilibili.R.string.w10v_fb_improve_rec, "将优化此类推荐"),
                 type = RecommendationFeedbackType.FEEDBACK,
                 localAction = RecommendationFeedbackLocalAction.VIDEO_ONLY
             ),
             RecommendationFeedbackReason(
-                name = "封面恶心",
-                toast = "将优化此类推荐",
+                name = s(com.android.purebilibili.R.string.w10v_fb_clickbait_cover, "封面恶心"),
+                toast = s(com.android.purebilibili.R.string.w10v_fb_improve_rec, "将优化此类推荐"),
                 type = RecommendationFeedbackType.FEEDBACK,
                 localAction = RecommendationFeedbackLocalAction.VIDEO_ONLY
             ),
             RecommendationFeedbackReason(
-                name = "标题党/封面党",
-                toast = "将优化此类推荐",
+                name = s(com.android.purebilibili.R.string.w10v_fb_clickbait, "标题党/封面党"),
+                toast = s(com.android.purebilibili.R.string.w10v_fb_improve_rec, "将优化此类推荐"),
                 type = RecommendationFeedbackType.FEEDBACK,
                 localAction = RecommendationFeedbackLocalAction.VIDEO_ONLY
             )
         ),
         dislikeReasons = listOf(
             RecommendationFeedbackReason(
-                name = "UP主：$ownerLabel",
-                toast = "将减少该UP主的推荐",
+                name = context?.getString(com.android.purebilibili.R.string.w10v_fb_up_fmt, ownerLabel) ?: "UP主：$ownerLabel",
+                toast = s(com.android.purebilibili.R.string.w10v_fb_reduce_up, "将减少该UP主的推荐"),
                 type = RecommendationFeedbackType.DISLIKE,
                 localAction = RecommendationFeedbackLocalAction.CREATOR
             ),
             RecommendationFeedbackReason(
-                name = "和当前视频无关",
-                toast = "将减少相似推荐",
+                name = s(com.android.purebilibili.R.string.w10v_fb_irrelevant, "和当前视频无关"),
+                toast = s(com.android.purebilibili.R.string.w10v_fb_reduce_similar, "将减少相似推荐"),
                 type = RecommendationFeedbackType.DISLIKE,
                 localAction = RecommendationFeedbackLocalAction.SIMILAR_CONTENT
             ),
             RecommendationFeedbackReason(
-                name = "不感兴趣",
-                toast = "将减少此类推荐",
+                name = s(com.android.purebilibili.R.string.w10v_fb_not_interested, "不感兴趣"),
+                toast = s(com.android.purebilibili.R.string.w10v_fb_reduce_this, "将减少此类推荐"),
                 type = RecommendationFeedbackType.DISLIKE,
                 localAction = RecommendationFeedbackLocalAction.VIDEO_ONLY
             )
@@ -76,11 +78,14 @@ internal fun shouldRemoveRelatedVideoAfterFeedback(
     return reason.type == RecommendationFeedbackType.DISLIKE
 }
 
-internal fun resolveRelatedFeedbackToast(reason: RecommendationFeedbackReason): String {
+internal fun resolveRelatedFeedbackToast(
+    reason: RecommendationFeedbackReason,
+    context: android.content.Context? = null,
+): String {
     return reason.toast.ifBlank {
         when (reason.type) {
-            RecommendationFeedbackType.FEEDBACK -> "将优化此类推荐"
-            RecommendationFeedbackType.DISLIKE -> "将减少相似推荐"
+            RecommendationFeedbackType.FEEDBACK -> context?.getString(com.android.purebilibili.R.string.w10v_fb_improve_rec) ?: "将优化此类推荐"
+            RecommendationFeedbackType.DISLIKE -> context?.getString(com.android.purebilibili.R.string.w10v_fb_reduce_similar) ?: "将减少相似推荐"
         }
     }
 }

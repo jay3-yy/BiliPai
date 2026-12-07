@@ -40,6 +40,8 @@ import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.SwapVert
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 fun BoxScope.TwoFingerSpeedFeedbackOverlay(
@@ -53,8 +55,8 @@ fun BoxScope.TwoFingerSpeedFeedbackOverlay(
 
     val shape = AppShapes.container(ContainerLevel.Floating)
     val cueText = when (mode) {
-        TwoFingerSpeedGestureMode.Vertical -> "双指上下调速"
-        TwoFingerSpeedGestureMode.Horizontal -> "双指左右调速"
+        TwoFingerSpeedGestureMode.Vertical -> stringResource(R.string.w10v_two_finger_v_speed)
+        TwoFingerSpeedGestureMode.Horizontal -> stringResource(R.string.w10v_two_finger_h_speed)
         TwoFingerSpeedGestureMode.Off -> ""
     }
     val cueIcon = when (mode) {

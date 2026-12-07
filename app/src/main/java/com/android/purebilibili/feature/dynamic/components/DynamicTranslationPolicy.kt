@@ -33,7 +33,7 @@ internal fun launchSystemTextTranslation(context: Context, text: String): Boolea
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     if (processTextIntent.resolveActivity(context.packageManager) != null) {
-        context.startActivity(Intent.createChooser(processTextIntent, "翻译正文").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent.createChooser(processTextIntent, context.getString(com.android.purebilibili.R.string.w11_translate_text)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return true
     }
     return false

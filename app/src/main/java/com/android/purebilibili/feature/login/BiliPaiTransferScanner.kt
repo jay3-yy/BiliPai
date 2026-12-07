@@ -56,6 +56,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 internal fun resolvePreferredScannerCameraSelector(
     hasBackCamera: Boolean,
@@ -113,13 +116,13 @@ fun BiliPaiTransferScanner(
                 }
             }
             when {
-                text == null -> currentOnError("未能识别图片中的二维码，请选择清晰、完整的二维码截图")
+                text == null -> currentOnError(context.getString(R.string.w14_scan_no_qr_in_img))
                 acceptAnyQr ||
                     text.startsWith("bilipai://transfer/") ||
                     text.startsWith("bilipai://ext/") ||
                     parseBilibiliLoginQr(text) != null ->
                     currentOnCode(text)
-                else -> currentOnError("已识别二维码，但它不是受支持的 B 站登录或哔哩派转移二维码")
+                else -> currentOnError(context.getString(R.string.w14_scan_unsupported_qr))
             }
         }
     }
@@ -143,16 +146,16 @@ fun BiliPaiTransferScanner(
     if (!granted) {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
             androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                androidx.compose.material3.Text("需要摄像头权限才能扫描二维码", color = AppContentColors.secondaryText())
+                androidx.compose.material3.Text(stringResource(R.string.w14_scan_camera_perm_hint), color = AppContentColors.secondaryText())
                 AppTextButton(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                    androidx.compose.material3.Text("允许使用摄像头")
+                    androidx.compose.material3.Text(stringResource(R.string.w14_scan_allow_camera))
                 }
                 AppTextButton(onClick = {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }) { androidx.compose.material3.Text("打开权限设置") }
+                }) { androidx.compose.material3.Text(stringResource(R.string.w14_scan_open_settings)) }
                 AppTextButton(onClick = { launchGalleryPicker() }) {
-                    androidx.compose.material3.Text("从相册识别")
+                    androidx.compose.material3.Text(stringResource(R.string.w14_scan_from_album))
                 }
             }
         }
@@ -185,7 +188,7 @@ fun BiliPaiTransferScanner(
         var boundAnalysis: ImageAnalysis? = null
         fun reportError() {
             mainExecutor.execute {
-                if (active.get()) currentOnError("无法启动扫码，请确认设备有可用摄像头后重试")
+                if (active.get()) currentOnError(localizedString(R.string.w14_scan_camera_init_failed, "无法启动扫码，请确认设备有可用摄像头后重试"))
             }
         }
         val listener = Runnable {
@@ -251,7 +254,7 @@ fun BiliPaiTransferScanner(
                         failedFrames++
                         if (failedFrames >= 3 && delivered.compareAndSet(false, true)) {
                             mainExecutor.execute {
-                                if (active.get()) currentOnError("相机画面解析失败，请关闭后重新打开扫码")
+                                if (active.get()) currentOnError(localizedString(R.string.w14_scan_camera_frame_failed, "相机画面解析失败，请关闭后重新打开扫码"))
                             }
                         }
                     } finally {
@@ -297,7 +300,7 @@ fun BiliPaiTransferScanner(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     AppTextButton(onClick = { launchGalleryPicker() }) {
-                        androidx.compose.material3.Text("从相册识别")
+                        androidx.compose.material3.Text(stringResource(R.string.w14_scan_from_album))
                     }
                     if (cameraControl != null) {
                         AppTextButton(onClick = {
@@ -305,7 +308,7 @@ fun BiliPaiTransferScanner(
                             torchEnabled = next
                             cameraControl?.enableTorch(next)
                         }) {
-                            androidx.compose.material3.Text(if (torchEnabled) "关闭手电筒" else "手电筒")
+                            androidx.compose.material3.Text(stringResource(if (torchEnabled) R.string.w14_scan_torch_off else R.string.w14_scan_torch_on))
                         }
                     }
                 }
@@ -326,7 +329,7 @@ fun BiliPaiTransferScanner(
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 ) {
-                    AppText("相册识别", style = MaterialTheme.typography.labelLarge)
+                    AppText(stringResource(R.string.w14_scan_album_short), style = MaterialTheme.typography.labelLarge)
                 }
                 AppOutlinedButton(
                     onClick = {
@@ -339,7 +342,7 @@ fun BiliPaiTransferScanner(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 ) {
                     AppText(
-                        if (torchEnabled) "关闭手电筒" else "手电筒",
+                        stringResource(if (torchEnabled) R.string.w14_scan_torch_off else R.string.w14_scan_torch_on),
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }

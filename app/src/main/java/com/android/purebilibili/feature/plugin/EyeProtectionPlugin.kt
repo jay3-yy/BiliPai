@@ -32,6 +32,8 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.Calendar
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "EyeProtectionPlugin"
 
@@ -90,10 +92,10 @@ data class EyeProtectionConfig(
 class EyeProtectionPlugin : BuiltinPlugin, EyeProtectionPluginApi {
 
     override val id = BuiltinPluginIds.EYE_PROTECTION
-    override val name = "夜间护眼"
-    override val description = "暖色滤镜、定时调节与休息提醒"
+    override val name: String get() = localizedString(R.string.w15_eye_plugin_name, "夜间护眼")
+    override val description: String get() = localizedString(R.string.w15_eye_plugin_desc, "暖色滤镜、定时调节与休息提醒")
     override val version = "2.2.0"
-    override val author = "BiliPai项目组"
+    override val author: String get() = localizedString(R.string.w15_author_bilipai, "BiliPai项目组")
     override val icon: ImageVector = Icons.Outlined.DarkMode
 
     private var config: EyeProtectionConfig = EyeProtectionConfig()
@@ -237,9 +239,9 @@ class EyeProtectionPlugin : BuiltinPlugin, EyeProtectionPluginApi {
                     snoozeUntilMinute = null
                     _careReminder.value = EyeCareReminder(
                         usageMinutes = usageMinutes,
-                        title = "给眼睛一个小休息",
+                        title = localizedString(R.string.w15_eye_reminder_title, "给眼睛一个小休息"),
                         message = buildCareReminderMessage(usageMinutes),
-                        suggestion = "试试 20-20-20：看向 6 米外，保持 20 秒"
+                        suggestion = localizedString(R.string.w15_eye_reminder_suggestion, "试试 20-20-20：看向 6 米外，保持 20 秒")
                     )
                     Logger.d(TAG, "触发护眼提醒：$usageMinutes 分钟")
                 }

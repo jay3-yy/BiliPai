@@ -46,6 +46,8 @@ import com.android.purebilibili.feature.video.viewmodel.SponsorContributionPhase
 import com.android.purebilibili.feature.video.viewmodel.SponsorContributionUiState
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 空降助手跳过按钮 UI
@@ -104,12 +106,12 @@ fun SponsorSkipButton(
                         ) {
                             AppIcon(
                                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                contentDescription = "跳过",
+                                contentDescription = stringResource(R.string.w9v_skip),
                                 tint = AppContentColors.onAccent(),
                                 modifier = Modifier.size(16.dp)
                             )
                             AppText(
-                                text = "跳过",
+                                text = stringResource(R.string.w9v_skip),
                                 color = AppContentColors.onAccent(),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold
@@ -117,15 +119,15 @@ fun SponsorSkipButton(
                         }
                     }
                     if (onVote != null) {
-                        AppTextButton(onClick = { onVote(1) }) { AppText("有用", color = MaterialTheme.colorScheme.inverseOnSurface) }
-                        AppTextButton(onClick = { onVote(0) }) { AppText("不准确", color = MaterialTheme.colorScheme.inverseOnSurface) }
+                        AppTextButton(onClick = { onVote(1) }) { AppText(stringResource(R.string.w9v_useful), color = MaterialTheme.colorScheme.inverseOnSurface) }
+                        AppTextButton(onClick = { onVote(0) }) { AppText(stringResource(R.string.w9v_inaccurate), color = MaterialTheme.colorScheme.inverseOnSurface) }
                     }
 
                     // 关闭按钮
                     AppIconButton(onClick = onDismiss) {
                         AppIcon(
                             imageVector = clearIcon,
-                            contentDescription = "忽略",
+                            contentDescription = stringResource(R.string.w9v_ignore),
                             tint = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.6f),
                             modifier = Modifier.size(20.dp),
                         )
@@ -149,9 +151,9 @@ fun SponsorContributionOverlay(
     val complete = state.phase == SponsorContributionPhase.SUCCESS
     val canSubmit = state.drafts.isNotEmpty() && state.drafts.all { it.validatedDraft(state.durationMs) != null }
     val destination = when {
-        state.sendsRemotely && state.savesLocally -> "提交至 ${state.serverBaseUrl}，并保存本地副本"
-        state.sendsRemotely -> "提交至 ${state.serverBaseUrl}"
-        else -> "保存至本地空降库"
+        state.sendsRemotely && state.savesLocally -> stringResource(R.string.w9v_sponsor_send_remote_and_local_fmt, state.serverBaseUrl)
+        state.sendsRemotely -> stringResource(R.string.w9v_sponsor_send_remote_fmt, state.serverBaseUrl)
+        else -> stringResource(R.string.w9v_sponsor_save_to_local_db)
     }
     AppAlertDialog(
         onDismissRequest = {
@@ -162,11 +164,11 @@ fun SponsorContributionOverlay(
         title = {
             AppText(
                 when {
-                    state.remoteSyncFailed -> "社区提交失败"
-                    complete -> "处理完成"
-                    state.phase == SponsorContributionPhase.SUBMITTING -> "正在处理片段"
-                    confirming -> "确认提交 ${state.drafts.size} 个片段"
-                    else -> "编辑空降片段"
+                    state.remoteSyncFailed -> stringResource(R.string.w9v_sponsor_remote_failed)
+                    complete -> stringResource(R.string.w9v_sponsor_complete)
+                    state.phase == SponsorContributionPhase.SUBMITTING -> stringResource(R.string.w9v_sponsor_submitting)
+                    confirming -> stringResource(R.string.w9v_sponsor_confirm_count_fmt, state.drafts.size)
+                    else -> stringResource(R.string.w9v_sponsor_edit_segments)
                 }
             )
         },
@@ -188,7 +190,7 @@ fun SponsorContributionOverlay(
                         }
                     }
                     AppTextButton(onClick = { onEdit(SponsorContributionEditorAction.Add) }) {
-                        AppText("添加片段")
+                        AppText(stringResource(R.string.w9v_sponsor_add_segment))
                     }
                 }
                 if (!complete) {
@@ -205,26 +207,26 @@ fun SponsorContributionOverlay(
         },
         confirmButton = {
             when {
-                complete && state.remoteSyncFailed -> AppDialogAction(onClick = onSubmit) { AppText("重试提交") }
-                complete -> AppDialogAction(onClick = onCancel) { AppText("完成") }
+                complete && state.remoteSyncFailed -> AppDialogAction(onClick = onSubmit) { AppText(stringResource(R.string.w9v_retry_submit)) }
+                complete -> AppDialogAction(onClick = onCancel) { AppText(stringResource(R.string.w9v_done)) }
                 confirming -> AppDialogAction(onClick = {
                     confirming = false
                     onSubmit()
-                }) { AppText("确认提交") }
+                }) { AppText(stringResource(R.string.w9v_confirm_submit)) }
                 editable -> AppTextButton(
                     enabled = canSubmit,
                     onClick = { if (state.sendsRemotely) confirming = true else onSubmit() },
                 ) {
-                    AppText(if (state.sendsRemotely) "提交片段" else "保存到本地")
+                    AppText(stringResource(if (state.sendsRemotely) R.string.w9v_submit_segments else R.string.w9v_save_locally))
                 }
-                else -> AppText("请稍候…")
+                else -> AppText(stringResource(R.string.w9v_please_wait))
             }
         },
         dismissButton = {
             when {
-                confirming -> AppDialogAction(onClick = { confirming = false }) { AppText("继续编辑") }
-                editable -> AppDialogAction(onClick = onCancel) { AppText("取消") }
-                complete && state.remoteSyncFailed -> AppDialogAction(onClick = onCancel) { AppText("完成") }
+                confirming -> AppDialogAction(onClick = { confirming = false }) { AppText(stringResource(R.string.w9v_menu_continue_editing)) }
+                editable -> AppDialogAction(onClick = onCancel) { AppText(stringResource(R.string.w9v_cancel)) }
+                complete && state.remoteSyncFailed -> AppDialogAction(onClick = onCancel) { AppText(stringResource(R.string.w9v_done)) }
             }
         },
     )
@@ -238,11 +240,12 @@ private fun SponsorDraftEditor(
     onEdit: (SponsorContributionEditorAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val categoryOptions = remember {
+    val lfmtSponsorCtx = androidx.compose.ui.platform.LocalContext.current
+    val categoryOptions = remember(lfmtSponsorCtx) {
         SponsorCategory.ALL_CATEGORIES.map { AppChoiceOption(it, SponsorCategory.getCategoryName(it)) }
     }
-    val actionOptions = remember(draft.category) {
-        sponsorBlockAllowedActionTypes(draft.category).map { AppChoiceOption(it, sponsorActionTypeLabel(it)) }
+    val actionOptions = remember(draft.category, lfmtSponsorCtx) {
+        sponsorBlockAllowedActionTypes(draft.category).map { AppChoiceOption(it, sponsorActionTypeLabel(it, lfmtSponsorCtx)) }
     }
     val valid = draft.validatedDraft(durationMs) != null
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -251,19 +254,19 @@ private fun SponsorDraftEditor(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppText("片段 $number", style = MaterialTheme.typography.titleSmall)
+            AppText(stringResource(R.string.w9v_segment_num_fmt, number), style = MaterialTheme.typography.titleSmall)
             AppTextButton(onClick = { onEdit(SponsorContributionEditorAction.Remove(draft.id)) }) {
-                AppText("移除")
+                AppText(stringResource(R.string.w9v_remove))
             }
         }
         AppSingleChoicePreference(
-            title = "类别",
+            title = stringResource(R.string.w9v_category),
             selectedValue = draft.category,
             options = categoryOptions,
             onValueChange = { onEdit(SponsorContributionEditorAction.SetCategory(draft.id, it)) },
         )
         AppSingleChoicePreference(
-            title = "动作",
+            title = stringResource(R.string.w9v_action),
             selectedValue = draft.actionType,
             options = actionOptions,
             onValueChange = { onEdit(SponsorContributionEditorAction.SetActionType(draft.id, it)) },
@@ -275,7 +278,7 @@ private fun SponsorDraftEditor(
             }
             if (!valid) {
                 AppText(
-                    "时间须在视频范围内，区间终点应晚于起点",
+                    stringResource(R.string.w9v_sponsor_time_invalid),
                     color = AppContentColors.error(),
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -285,7 +288,7 @@ private fun SponsorDraftEditor(
             AppTextButton(
                 enabled = valid,
                 onClick = { onEdit(SponsorContributionEditorAction.Preview(draft.id)) },
-            ) { AppText("预览跳过") }
+            ) { AppText(stringResource(R.string.w9v_sponsor_preview_skip)) }
         }
     }
 }
@@ -301,24 +304,24 @@ private fun SponsorDraftTimeField(
         modifier = Modifier.fillMaxWidth(),
         value = if (start) draft.start else draft.end,
         onValueChange = { onEdit(SponsorContributionEditorAction.SetTime(draft.id, start, it)) },
-        label = if (start) "起点" else "终点",
+        label = stringResource(if (start) R.string.w9v_sponsor_start else R.string.w9v_sponsor_end),
         placeholder = "00:00.000",
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppTextButton(onClick = { onEdit(SponsorContributionEditorAction.SetBoundary(draft.id, start, true)) }) {
-            AppText(if (start) "起点设为当前" else "终点设为当前")
+            AppText(stringResource(if (start) R.string.w9v_sponsor_set_start_current else R.string.w9v_sponsor_set_end_current))
         }
         AppTextButton(onClick = { onEdit(SponsorContributionEditorAction.SetBoundary(draft.id, start, false)) }) {
-            AppText(if (start) "设为开头" else "设为结尾")
+            AppText(stringResource(if (start) R.string.w9v_sponsor_set_beginning else R.string.w9v_sponsor_set_ending))
         }
     }
 }
 
-private fun sponsorActionTypeLabel(actionType: String): String = when (actionType) {
-    SponsorActionType.SKIP -> "跳过"
-    SponsorActionType.MUTE -> "静音"
-    SponsorActionType.FULL -> "整段标记"
-    SponsorActionType.POI -> "定位"
+private fun sponsorActionTypeLabel(actionType: String, context: android.content.Context? = null): String = when (actionType) {
+    SponsorActionType.SKIP -> context?.getString(R.string.w9v_skip) ?: "跳过"
+    SponsorActionType.MUTE -> context?.getString(R.string.w9v_sponsor_action_mute) ?: "静音"
+    SponsorActionType.FULL -> context?.getString(R.string.w9v_sponsor_action_full) ?: "整段标记"
+    SponsorActionType.POI -> context?.getString(R.string.w9v_sponsor_action_poi) ?: "定位"
     else -> actionType
 }
 

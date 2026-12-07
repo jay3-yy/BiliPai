@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.download
 import com.android.purebilibili.data.model.response.BangumiDetail
 import com.android.purebilibili.data.model.response.BangumiEpisode
 import com.android.purebilibili.data.model.response.ViewInfo
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class BatchDownloadCandidate(
     val id: String,
@@ -155,12 +157,12 @@ internal fun buildBangumiBatchDownloadCandidates(
     val extraSections = detail.section.orEmpty().filter { !it.episodes.isNullOrEmpty() }
     val sectionMetaByEpisodeId = HashMap<Long, Pair<Long, String>>()
     if (extraSections.isNotEmpty()) {
-        val mainSectionLabel = if (isCourse) "正课" else "正片"
+        val mainSectionLabel = if (isCourse) localizedString(R.string.w13_dl_main_course, "正课") else localizedString(R.string.w13_dl_main_video, "正片")
         detail.episodes.orEmpty().forEach { ep ->
             sectionMetaByEpisodeId.putIfAbsent(ep.id, 0L to mainSectionLabel)
         }
         extraSections.forEach { sec ->
-            val secTitle = sec.title.trim().ifBlank { "其他分节" }
+            val secTitle = sec.title.trim().ifBlank { localizedString(R.string.w13_dl_other_section, "其他分节") }
             sec.episodes.orEmpty().forEach { ep ->
                 sectionMetaByEpisodeId.putIfAbsent(ep.id, sec.id to secTitle)
             }
@@ -168,7 +170,7 @@ internal fun buildBangumiBatchDownloadCandidates(
     }
     return episodes.mapIndexed { index, ep ->
         val epBvid = ep.bvid.ifBlank { "ep${ep.id}" }
-        val fallbackLabel = if (isCourse) "第${index + 1}讲" else "第${index + 1}集"
+        val fallbackLabel = if (isCourse) localizedString(R.string.w13_dl_lec_fmt, "第${index + 1}讲", index + 1) else localizedString(R.string.w13_dl_ep_fmt, "第${index + 1}集", index + 1)
         val label = listOf(ep.title, ep.longTitle)
             .filter { it.isNotBlank() }
             .joinToString(" ")

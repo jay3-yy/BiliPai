@@ -46,6 +46,8 @@ import com.android.purebilibili.feature.dynamic.components.ImagePreviewDialog
 import com.android.purebilibili.feature.video.ui.components.*
 import com.android.purebilibili.feature.video.viewmodel.*
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun BgmDetailScreen(
@@ -92,7 +94,7 @@ internal fun BgmDetailScreen(
     }
     fun compose(reply: ReplyItem? = null) {
         if (TokenManager.sessDataCache.isNullOrBlank()) { onLogin(); return }
-        if (!comments.canInputComment) { Toast.makeText(context, "当前评论区暂不可发言", Toast.LENGTH_SHORT).show(); return }
+        if (!comments.canInputComment) { Toast.makeText(context, context.getString(R.string.w13_aud_comment_disabled), Toast.LENGTH_SHORT).show(); return }
         if (reply == null) commentViewModel.cancelReply() else commentViewModel.replyTo(reply)
         commentViewModel.beginCommentDraft()
         composer = true
@@ -119,7 +121,7 @@ internal fun BgmDetailScreen(
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, "${state.detail?.musicTitle.orEmpty()} https://music.bilibili.com/h5/music-detail?music_id=${android.net.Uri.encode(musicId)}")
-                }, "分享音乐"))
+                }, context.getString(R.string.w13_aud_share_music)))
             },
             onCompose = { compose() }, onReply = { compose(it) },
             onSort = commentViewModel::setSortMode, onLoadMore = commentViewModel::loadComments,
@@ -192,6 +194,7 @@ private fun BgmDetailContent(
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     var previewImages by remember { mutableStateOf<List<String>>(emptyList()) }
     var previewIndex by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
@@ -206,9 +209,9 @@ private fun BgmDetailContent(
     AppScaffold(
         modifier = modifier,
         topBar = { AppTopBar(
-            title = if (showVideos) "使用音乐的视频" else "音乐详情",
-            navigationIcon = { AppIconButton(onClick = onBack) { AppIcon(rememberAppBackIcon(), "返回") } },
-            actions = { AppTextButton(onClick = onRetry, enabled = !state.loading && !state.updatingWish) { AppText("刷新") } },
+            title = stringResource(if (showVideos) R.string.w13_aud_videos_using_music else R.string.w13_aud_music_detail),
+            navigationIcon = { AppIconButton(onClick = onBack) { AppIcon(rememberAppBackIcon(), stringResource(R.string.w13_back)) } },
+            actions = { AppTextButton(onClick = onRetry, enabled = !state.loading && !state.updatingWish) { AppText(stringResource(R.string.w13_refresh)) } },
         ) },
         bottomBar = {
             if (detail != null && !showVideos) {
@@ -218,9 +221,9 @@ private fun BgmDetailContent(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            if (detail.flowAttr?.noShare != true) AppTextButton(onClick = onShare, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { AppText("分享") }
+                            if (detail.flowAttr?.noShare != true) AppTextButton(onClick = onShare, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { AppText(stringResource(R.string.w13_share)) }
                             AppTextButton(onClick = onWish, enabled = !state.updatingWish && !state.loading, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                                AppText("${if (detail.wishListen) "已点赞" else "点赞"} ${FormatUtils.formatStat(detail.wishCount.toLong())}",
+                                AppText("${stringResource(if (detail.wishListen) R.string.w13_liked else R.string.w13_like)} ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, detail.wishCount.toLong())}",
                                     color = if (detail.wishListen) AppContentColors.accent() else AppContentColors.primaryText())
                             }
                         }
@@ -236,7 +239,7 @@ private fun BgmDetailContent(
                 AppButton(
                     onClick = onCompose,
                     modifier = Modifier.heightIn(min = 48.dp),
-                ) { AppText("写评论") }
+                ) { AppText(stringResource(R.string.w13_write_comment)) }
             }
         },
     ) { padding ->
@@ -244,7 +247,7 @@ private fun BgmDetailContent(
             state.loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { AppCircularProgressIndicator() }
             state.error != null -> Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 AppText(state.error)
-                AppTextButton(onClick = onRetry) { AppText("重试") }
+                AppTextButton(onClick = onRetry) { AppText(stringResource(R.string.w13_retry)) }
             }
             detail != null && showVideos -> BgmVideos(detail, state.videos, onVideoClick, Modifier.fillMaxSize().padding(padding))
             detail != null -> BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
@@ -295,17 +298,17 @@ private fun BgmDetailContent(
                                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     when {
                                         comments.isRepliesLoading -> AppCircularProgressIndicator()
-                                        comments.repliesError != null -> { AppText(comments.repliesError); AppTextButton(onClick = onLoadMore) { AppText("重试") } }
+                                        comments.repliesError != null -> { AppText(comments.repliesError); AppTextButton(onClick = onLoadMore) { AppText(stringResource(R.string.w13_retry)) } }
                                         comments.replies.isEmpty() -> {
-                                            EmptyState(message = "还没有评论，来聊聊这首音乐吧")
-                                            AppTextButton(onClick = onCompose, modifier = Modifier.heightIn(min = 48.dp)) { AppText("写评论") }
+                                            EmptyState(message = stringResource(R.string.w13_aud_no_comments_yet))
+                                            AppTextButton(onClick = onCompose, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w13_write_comment)) }
                                         }
-                                        !comments.isRepliesEnd -> AppTextButton(onClick = onLoadMore) { AppText("加载更多") }
-                                        else -> AppText("没有更多评论了", style = MaterialTheme.typography.bodySmall)
+                                        !comments.isRepliesEnd -> AppTextButton(onClick = onLoadMore) { AppText(stringResource(R.string.w13_load_more)) }
+                                        else -> AppText(stringResource(R.string.w13_aud_no_more_comments), style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
-                        } else item("comments-unavailable") { AppText("这首音乐暂未开放评论", modifier = Modifier.padding(24.dp)) }
+                        } else item("comments-unavailable") { AppText(stringResource(R.string.w13_aud_comments_closed), modifier = Modifier.padding(24.dp)) }
                     }
                 }
                 if (wide) Row(Modifier.fillMaxSize()) {
@@ -329,11 +332,12 @@ private fun BgmInfoCard(
     onUserClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     var cover by rememberSaveable { mutableStateOf(false) }
     fun copy(text: String) {
-        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("音乐", text))
-        Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(context.getString(R.string.w13_music), text))
+        Toast.makeText(context, context.getString(R.string.w13_copied), Toast.LENGTH_SHORT).show()
     }
     AppSurface(modifier = modifier, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -344,7 +348,7 @@ private fun BgmInfoCard(
                     }
                     AsyncImage(
                         model = sizedCover,
-                        contentDescription = "音乐封面",
+                        contentDescription = stringResource(R.string.w13_aud_cover_cd),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                         colorFilter = rememberContentImageDimFilter(),
@@ -360,7 +364,7 @@ private fun BgmInfoCard(
                         }
                         try { context.startActivity(intent) } catch (_: android.content.ActivityNotFoundException) { copy(detail.musicTitle) }
                     }, contentPadding = PaddingValues(0.dp), modifier = Modifier.heightIn(min = 48.dp)) {
-                        AppText(detail.musicTitle.ifBlank { "未知音乐" }, style = MaterialTheme.typography.titleMedium)
+                        AppText(detail.musicTitle.ifBlank { stringResource(R.string.w13_aud_unknown_music) }, style = MaterialTheme.typography.titleMedium)
                     }
                     detail.artistsList.forEach { artist ->
                         AppTextButton(onClick = { if (artist.mid > 0) onUserClick(artist.mid) else copy(artist.name) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.heightIn(min = 48.dp)) {
@@ -379,29 +383,29 @@ private fun BgmInfoCard(
                             AppText("${artist.identity}：${artist.name}", style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    if (detail.musicPublish.isNotBlank()) AppText("发行日期：${detail.musicPublish}", style = MaterialTheme.typography.bodySmall, color = AppSurfaceTokens.onSurfaceVariantSummary())
+                    if (detail.musicPublish.isNotBlank()) AppText(stringResource(R.string.w13_aud_release_date_fmt, detail.musicPublish), style = MaterialTheme.typography.bodySmall, color = AppSurfaceTokens.onSurfaceVariantSummary())
                 }
             }
             SelectionContainer {
                 AppText(listOfNotNull(
-                    detail.originArtist.ifBlank { detail.originArtistList }.takeIf { it.isNotBlank() }?.let { "原唱：$it" },
-                    detail.album.takeIf { it.isNotBlank() }?.let { "专辑：$it" },
-                    detail.musicSource.takeIf { it.isNotBlank() }?.let { "出处：$it" },
+                    detail.originArtist.ifBlank { detail.originArtistList }.takeIf { it.isNotBlank() }?.let { stringResource(R.string.w13_aud_origin_artist_fmt, it) },
+                    detail.album.takeIf { it.isNotBlank() }?.let { stringResource(R.string.w13_aud_album_fmt, it) },
+                    detail.musicSource.takeIf { it.isNotBlank() }?.let { stringResource(R.string.w13_aud_source_fmt, it) },
                 ).joinToString("\n"), style = MaterialTheme.typography.bodyMedium)
             }
             val achievements = (detail.achievement + listOf(detail.musicRank, detail.recreationRank)).filter { it.isNotBlank() }.distinct()
             if (achievements.isNotEmpty()) AppText(achievements.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = AppContentColors.accent())
             Row {
-                AppTextButton(onClick = { copy(detail.musicTitle) }, modifier = Modifier.heightIn(min = 48.dp)) { AppText("复制歌名") }
-                if (detail.mvCid > 0 && (detail.mvBvid.isNotBlank() || detail.mvAid > 0)) AppTextButton(onClick = { onVideoClick(detail.mvBvid.ifBlank { "av${detail.mvAid}" }, detail.mvCid, detail.mvCover) }, modifier = Modifier.heightIn(min = 48.dp)) { AppText("看 MV") }
+                AppTextButton(onClick = { copy(detail.musicTitle) }, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w13_aud_copy_title)) }
+                if (detail.mvCid > 0 && (detail.mvBvid.isNotBlank() || detail.mvAid > 0)) AppTextButton(onClick = { onVideoClick(detail.mvBvid.ifBlank { "av${detail.mvAid}" }, detail.mvCid, detail.mvCover) }, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w13_aud_watch_mv)) }
             }
             AppHorizontalDivider()
-            AppText("热歌榜排名", style = MaterialTheme.typography.labelMedium)
+            AppText(stringResource(R.string.w13_aud_hot_rank), style = MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { AppText(FormatUtils.formatStat(detail.hotSongHeat?.lastHeat ?: detail.musicHot)); AppText("热度", style = MaterialTheme.typography.bodySmall) }
-                Column(Modifier.weight(1f)) { AppText(FormatUtils.formatStat(detail.listenPv)); AppText("总播放量", style = MaterialTheme.typography.bodySmall) }
+                Column(Modifier.weight(1f)) { AppText(com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, detail.hotSongHeat?.lastHeat ?: detail.musicHot)); AppText(stringResource(R.string.w13_aud_heat), style = MaterialTheme.typography.bodySmall) }
+                Column(Modifier.weight(1f)) { AppText(com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, detail.listenPv)); AppText(stringResource(R.string.w13_aud_total_plays), style = MaterialTheme.typography.bodySmall) }
                 AppTextButton(onClick = onVideosClick, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) {
-                    Column { AppText(FormatUtils.formatStat(detail.musicRelation.toLong())); AppText("使用稿件量 ›", style = MaterialTheme.typography.bodySmall) }
+                    Column { AppText(com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, detail.musicRelation.toLong())); AppText(stringResource(R.string.w13_aud_used_videos_arrow), style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }
@@ -415,9 +419,9 @@ private fun BgmInfoCard(
 @Composable
 private fun BgmVideos(detail: BgmDetailData, videos: List<BgmRecommendVideo>, onVideoClick: (String, Long, String) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier) {
-        AppText("${detail.musicTitle} · 共${videos.size}条视频", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp))
+        AppText(stringResource(R.string.w13_aud_title_video_count_fmt, detail.musicTitle, videos.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp))
         if (videos.isEmpty()) AppEmptyState(
-            title = "暂无使用这首音乐的视频",
+            title = stringResource(R.string.w13_aud_no_videos_using),
             presentation = AppContentStatePresentation.INLINE,
             modifier = Modifier.fillMaxWidth(),
         )

@@ -44,7 +44,7 @@ fun parseSubtitleDocument(fileName: String, source: String): List<SubtitleCue> {
         }
         parseStandardSubtitle(raw, mimeType)
     }.filter { it.endMs > it.startMs && it.content.isNotBlank() }.sortedBy { it.startMs }
-    require(cues.isNotEmpty()) { "未找到有效字幕；支持 JSON/BCC、WEBVTT、SRT、ASS" }
+    require(cues.isNotEmpty()) { com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_subtitle_codec_invalid) ?: "未找到有效字幕；支持 JSON/BCC、WEBVTT、SRT、ASS" }
     return cues
 }
 

@@ -87,13 +87,13 @@ internal fun HomeVideoPreviewHost(
                 onSaveCover = {
                     val coverUrl = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(item.pic)
                     if (coverUrl.isBlank()) {
-                        android.widget.Toast.makeText(context, "无法获取封面地址", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, context.getString(com.android.purebilibili.R.string.w8h_cover_url_missing), android.widget.Toast.LENGTH_SHORT).show()
                         targetVideoItemState.value = null
                     } else {
                         coroutineScope.launch {
                             val success = com.android.purebilibili.feature.download.DownloadManager
                                 .saveImageToGallery(context, coverUrl, item.title)
-                            val message = if (success) "封面已保存到相册" else "保存失败"
+                            val message = context.getString(if (success) com.android.purebilibili.R.string.w8h_cover_saved else com.android.purebilibili.R.string.w8h_cover_save_failed)
                             android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
                         }
                         targetVideoItemState.value = null

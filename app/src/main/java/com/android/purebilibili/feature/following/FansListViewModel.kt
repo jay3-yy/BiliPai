@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Immutable
 internal data class FansListState(
@@ -98,7 +100,7 @@ internal class FansListViewModel(private val mid: Long) : ViewModel() {
         val identity = current.identity
         if (!requests.isCurrent(identity) || current.loading || (!refresh && !current.hasMore && current.error == null)) return
         if (mid <= 0L) {
-            mutableState.update { it.copy(error = "无效的用户 UID", hasMore = false) }
+            mutableState.update { it.copy(error = localizedString(R.string.w14_invalid_uid, "无效的用户 UID"), hasMore = false) }
             return
         }
         val request = resolveFansPageRequest(page, refresh, failedRequest)
@@ -117,9 +119,9 @@ internal class FansListViewModel(private val mid: Long) : ViewModel() {
         requests.launch {
             try {
                 val response = NetworkModule.api.getFollowers(vmid = mid, pn = requestPage, cookie = cookie)
-                check(response.code == 0) { response.message.ifBlank { "加载粉丝失败（${response.code}）" } }
-                val data = requireNotNull(response.data) { "粉丝列表数据为空" }
-                val incoming = requireNotNull(data.list) { "粉丝列表数据不完整" }
+                check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w14_fans_load_code_fmt, "加载粉丝失败（${response.code}）", response.code) } }
+                val data = requireNotNull(response.data) { localizedString(R.string.w14_fans_data_empty, "粉丝列表数据为空") }
+                val incoming = requireNotNull(data.list) { localizedString(R.string.w14_fans_data_incomplete, "粉丝列表数据不完整") }
                 if (!requests.isCurrent(identity)) return@launch
                 mutableState.update { state ->
                     val users = mergeFansPage(if (request.refresh) emptyList() else state.users, incoming, removed)
@@ -136,7 +138,7 @@ internal class FansListViewModel(private val mid: Long) : ViewModel() {
             } catch (failure: Exception) {
                 if (requests.isCurrent(identity)) {
                     failedRequest = request
-                    mutableState.update { it.copy(loading = false, error = failure.message ?: "加载粉丝失败，请重试") }
+                    mutableState.update { it.copy(loading = false, error = failure.message ?: localizedString(R.string.w14_fans_load_retry, "加载粉丝失败，请重试")) }
                 }
             }
         }
@@ -150,7 +152,7 @@ internal class FansListViewModel(private val mid: Long) : ViewModel() {
             val result = FanManagementRepository.remove(current.identity, targetMid)
             if (!requests.isCurrent(current.identity)) return@launch
             mutableState.update { it.copy(removingMid = null) }
-            _events.trySend(result.exceptionOrNull()?.message ?: "已移除粉丝")
+            _events.trySend(result.exceptionOrNull()?.message ?: localizedString(R.string.w14_fan_removed, "已移除粉丝"))
         }
     }
 }

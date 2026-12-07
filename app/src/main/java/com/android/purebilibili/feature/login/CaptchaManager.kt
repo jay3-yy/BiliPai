@@ -27,6 +27,8 @@ import java.io.IOException
 import java.security.KeyFactory
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.Cipher
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 极验验证管理器 (WebView 方案)
@@ -169,7 +171,7 @@ class CaptchaManager(private val activity: Activity) {
             
         } catch (e: Exception) {
             com.android.purebilibili.core.util.Logger.e(TAG, "Failed to start captcha", e)
-            onFailed("验证初始化失败: ${e.message}")
+            onFailed(localizedString(R.string.w14_cap_init_failed_fmt, "验证初始化失败: ${e.message}", e.message.orEmpty()))
         }
     }
     
@@ -204,7 +206,7 @@ class CaptchaManager(private val activity: Activity) {
                     override fun onFailure(call: Call, e: IOException) {
                         if (call.isCanceled()) return
                         activity.runOnUiThread {
-                            if (webView != null) onFailed("验证配置加载失败: ${e.message}")
+                            if (webView != null) onFailed(localizedString(R.string.w14_cap_config_failed_fmt, "验证配置加载失败: ${e.message}", e.message.orEmpty()))
                         }
                     }
 
@@ -224,7 +226,7 @@ class CaptchaManager(private val activity: Activity) {
                             result.onSuccess(onSuccess).onFailure { error ->
                                 onFailed(
                                     if (error is GeetestConfigRejectedException) error.message.orEmpty()
-                                    else "验证配置解析失败: ${error.message}"
+                                    else localizedString(R.string.w14_cap_parse_failed_fmt, "验证配置解析失败: ${error.message}", error.message.orEmpty())
                                 )
                             }
                         }
@@ -324,11 +326,11 @@ class CaptchaManager(private val activity: Activity) {
 </head>
 <body>
     <div class="container">
-        <div class="title">请完成验证</div>
+        <div class="title">${localizedString(R.string.w14_cap_title, "请完成验证")}</div>
         <div id="captcha-container">
-            <div class="loading">加载中</div>
+            <div class="loading">${localizedString(R.string.w14_loading, "加载中")}</div>
         </div>
-        <div class="tip">点击图片上的文字完成验证</div>
+        <div class="tip">${localizedString(R.string.w14_cap_tip, "点击图片上的文字完成验证")}</div>
     </div>
 
     <script src="https://static.geetest.com/static/js/fullpage.0.0.0.js"></script>
@@ -348,11 +350,11 @@ class CaptchaManager(private val activity: Activity) {
                         result.geetest_challenge || geetestConfig.challenge
                     );
                 } else {
-                    window.Android.onCaptchaFailed("验证结果为空");
+                    window.Android.onCaptchaFailed("${localizedString(R.string.w14_cap_empty_res, "验证结果为空")}");
                 }
             })
             .onError(function(e) {
-                window.Android.onCaptchaFailed(e.msg || e.error_code || "验证失败");
+                window.Android.onCaptchaFailed(e.msg || e.error_code || "${localizedString(R.string.w14_cap_failed, "验证失败")}");
             })
             .onClose(function() {
                 window.Android.onCaptchaCancel();

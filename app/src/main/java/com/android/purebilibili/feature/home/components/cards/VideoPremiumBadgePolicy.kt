@@ -6,7 +6,7 @@ internal fun resolveVideoPremiumBadgeLabel(
     rights: VideoRights?
 ): String? {
     if (rights == null) return null
-    if (rights.ugcPay > 0 || rights.ugcPayPreview > 0) return "充电专属"
-    if (rights.pay > 0 || rights.arcPay > 0) return "付费"
+    if (rights.ugcPay > 0 || rights.ugcPayPreview > 0) return com.android.purebilibili.feature.home.w11HomeStr(com.android.purebilibili.R.string.w11_badge_charge_exclusive, "充电专属")
+    if (rights.pay > 0 || rights.arcPay > 0) return com.android.purebilibili.feature.home.w11HomeStr(com.android.purebilibili.R.string.w11_badge_paid, "付费")
     return null
 }

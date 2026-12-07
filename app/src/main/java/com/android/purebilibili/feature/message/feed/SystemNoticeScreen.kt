@@ -64,6 +64,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import com.android.purebilibili.core.coroutines.AccountScopedRequests
 import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 @Immutable
 data class SystemNoticeUiState(
@@ -122,7 +125,7 @@ class SystemNoticeViewModel : ViewModel() {
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (version != requestVersion) return@fold
-                    _uiState.update { it.copy(isLoading = false, error = error.message ?: "加载失败") }
+                    _uiState.update { it.copy(isLoading = false, error = error.message ?: localizedString(R.string.w14_load_failed, "加载失败")) }
                 }
             )
         }
@@ -153,7 +156,7 @@ class SystemNoticeViewModel : ViewModel() {
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (version != requestVersion) return@fold
-                    _uiState.update { it.copy(isRefreshing = false, error = error.message ?: "刷新失败") }
+                    _uiState.update { it.copy(isRefreshing = false, error = error.message ?: localizedString(R.string.w14_refresh_failed, "刷新失败")) }
                 }
             )
         }
@@ -179,7 +182,7 @@ class SystemNoticeViewModel : ViewModel() {
                     },
                     onFailure = { error ->
                         if (error is CancellationException) throw error
-                        _events.trySend(error.message ?: "删除通知失败")
+                        _events.trySend(error.message ?: localizedString(R.string.w14_msg_delete_sys_failed, "删除通知失败"))
                     },
                 )
             } finally {
@@ -210,7 +213,7 @@ class SystemNoticeViewModel : ViewModel() {
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (version != requestVersion) return@fold
-                    _uiState.update { it.copy(isLoadingMore = false, loadMoreError = error.message ?: "加载更多失败") }
+                    _uiState.update { it.copy(isLoadingMore = false, loadMoreError = error.message ?: localizedString(R.string.w14_load_more_failed, "加载更多失败")) }
                 }
             )
         }
@@ -228,7 +231,7 @@ fun SystemNoticeScreen(
     val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var pendingDelete by remember(TokenManager.accountIdentity.collectAsStateWithLifecycle().value) { mutableStateOf<Int?>(null) }
-    pendingDelete?.let { id -> MessageConfirmDialog("删除通知", "确定删除该通知？", onDismiss = { pendingDelete = null }) { pendingDelete = null; viewModel.remove(id) } }
+    pendingDelete?.let { id -> MessageConfirmDialog(stringResource(R.string.w14_msg_delete_notice_title), stringResource(R.string.w14_msg_delete_notice_confirm), onDismiss = { pendingDelete = null }) { pendingDelete = null; viewModel.remove(id) } }
     LaunchedEffect(viewModel, context, bulletinController) {
         viewModel.events.collect { message ->
             bulletinController.showOrToast(
@@ -242,10 +245,10 @@ fun SystemNoticeScreen(
         blurContentReady = !uiState.isLoading,
         topBar = {
             AppTopBar(
-                title = "系统通知",
+                title = stringResource(R.string.w14_msg_sys_notice),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w14_back))
                     }
                 }
             )
@@ -287,7 +290,7 @@ fun SystemNoticeScreen(
                         uiState.error != null -> {
                             item(key = "system_notice_error") {
                                 MessageFeedError(
-                                    text = uiState.error ?: "加载失败",
+                                    text = uiState.error ?: stringResource(R.string.w14_load_failed),
                                     onRetry = viewModel::loadInitial,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -299,7 +302,7 @@ fun SystemNoticeScreen(
                         uiState.items.isEmpty() -> {
                             item(key = "system_notice_empty") {
                                 MessageFeedEmpty(
-                                    text = "暂无系统通知",
+                                    text = stringResource(R.string.w14_msg_no_sys_notices),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .fillParentMaxHeight(0.6f)

@@ -18,6 +18,8 @@ import com.android.purebilibili.core.util.Logger
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cast
 import kotlinx.coroutines.flow.StateFlow
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "GoogleCastPlugin"
 
@@ -28,7 +30,7 @@ class GoogleCastPlugin : BuiltinPlugin, CastPluginApi {
 
     override val id = BuiltinPluginIds.GOOGLE_CAST
     override val name = "Google Cast"
-    override val description = "将视频投屏到 Chromecast / Google Cast 设备"
+    override val description: String get() = localizedString(R.string.w15_cast_desc, "将视频投屏到 Chromecast / Google Cast 设备")
     override val version = "0.1.1"
     override val author = "Leko (lekoOwO)"
     // This plugin uses an app-owned route list, not the system Output Switcher.
@@ -68,7 +70,7 @@ class GoogleCastPlugin : BuiltinPlugin, CastPluginApi {
     ): Result<Unit> {
         if (Build.VERSION.SDK_INT >= 37 && !hasRawLocalNetworkAccess(context)) {
             onDiscoveryAccessRevoked()
-            return Result.failure(SecurityException("请先允许本地网络权限，再连接 Google Cast 设备"))
+            return Result.failure(SecurityException(localizedString(R.string.w15_cast_perm_err, "请先允许本地网络权限，再连接 Google Cast 设备")))
         }
         return Media3CastPlaybackController.cast(
             context = context,

@@ -2,28 +2,54 @@ package com.android.purebilibili.data.model.response
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
-enum class FavoriteSection(val label: String) {
+enum class FavoriteSection(private val defaultLabel: String) {
     VIDEO("视频"),
     BANGUMI("番剧"),
     CINEMA("影视"),
     ARTICLE("文章"),
     NOTE("笔记"),
     TOPIC("话题"),
-    COURSE("课程"),
-}
+    COURSE("课程");
+
+    val label: String
+        get() = when (this) {
+            VIDEO -> R.string.cd_video
+            BANGUMI -> R.string.cd_bangumi
+            CINEMA -> R.string.cd_cinema
+            ARTICLE -> R.string.cd_article
+            NOTE -> R.string.cd_note
+            TOPIC -> R.string.cd_topic
+            COURSE -> R.string.cd_course
+            else -> null
+        }?.let { coreDataLocalizedString(it, defaultLabel) } ?: defaultLabel}
 
 @Serializable
-enum class FavoriteSearchScope(val label: String) {
+enum class FavoriteSearchScope(private val defaultLabel: String) {
     CURRENT_FOLDER("当前收藏夹"),
-    ALL_VIDEO_FOLDERS("全部视频收藏夹"),
-}
+    ALL_VIDEO_FOLDERS("全部视频收藏夹");
 
-enum class FavoritePgcStatus(val value: Int, val label: String) {
+    val label: String
+        get() = when (this) {
+            CURRENT_FOLDER -> R.string.cd_fav_cur_folder
+            ALL_VIDEO_FOLDERS -> R.string.cd_fav_all_folders
+            else -> null
+        }?.let { coreDataLocalizedString(it, defaultLabel) } ?: defaultLabel}
+
+enum class FavoritePgcStatus(val value: Int, private val defaultLabel: String) {
     WANT(1, "想看"),
     WATCHING(2, "在看"),
-    WATCHED(3, "看过"),
-}
+    WATCHED(3, "看过");
+
+    val label: String
+        get() = when (this) {
+            WANT -> R.string.cd_pgc_want
+            WATCHING -> R.string.cd_pgc_watching
+            WATCHED -> R.string.cd_pgc_watched
+            else -> null
+        }?.let { coreDataLocalizedString(it, defaultLabel) } ?: defaultLabel}
 
 @Serializable
 data class FavoriteArticleResponse(
