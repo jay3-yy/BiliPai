@@ -452,6 +452,7 @@ internal fun RenderAppSettingsNavigationDestination(
             ) {
                 com.android.purebilibili.feature.settings.BlockedListScreen(
                     onBack = onSystemBack,
+                    onOpenProfile = { mid -> onPushKey(BiliPaiNavKey.Space(mid)) },
                 )
             }
         }

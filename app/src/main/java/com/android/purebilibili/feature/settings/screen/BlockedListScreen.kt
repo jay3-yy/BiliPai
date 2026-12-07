@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.android.purebilibili.data.repository.BilibiliBlockedListSyncRepository
@@ -33,27 +36,33 @@ import com.android.purebilibili.data.repository.buildBlockedUpShareText
 import com.android.purebilibili.data.repository.parseBlockedUpShareText
 import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import com.android.purebilibili.feature.settings.ui.settingsScrollContentPadding
+import com.android.purebilibili.feature.message.BilibiliBlacklistContent
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
-import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
 import com.android.purebilibili.core.ui.components.AppOutlinedButton
 import com.android.purebilibili.core.ui.components.AppTextField
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.AppPreferenceSectionTitle
+import com.android.purebilibili.core.ui.components.AppSegmentOption
+import com.android.purebilibili.core.ui.components.AppTabRowRole
+import com.android.purebilibili.core.ui.components.AppThemeAdaptiveTabRow
 import com.android.purebilibili.core.ui.components.UserLevelBadge
 import com.android.purebilibili.core.util.ShareUtils
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 
+private enum class BlockedListTab { LOCAL, BILIBILI }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BlockedListScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenProfile: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     val repository = remember { BlockedUpRepository(context) }
@@ -62,18 +71,20 @@ fun BlockedListScreen(
     val blockedUps by repository.getAllBlockedUps().collectAsStateWithLifecycle(initialValue = emptyList())
     val latestBlockedUps by rememberUpdatedState(blockedUps)
     val scope = rememberCoroutineScope()
-    var syncingBlockedList by remember { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableStateOf(BlockedListTab.LOCAL) }
+    val tabState = rememberSaveableStateHolder()
+    var importingBilibiliBlacklist by remember { mutableStateOf(false) }
     var refreshingProfiles by remember { mutableStateOf(false) }
-    var blockedListSyncMessage by remember { mutableStateOf<String?>(null) }
-    // 取消关注时的溶解动画集合：onUnblock 回调在提升前声明，状态必须与之同层
+    var blockedListMessage by remember { mutableStateOf<String?>(null) }
+    // 本地条目的解除屏蔽动画随标签切换保留。
     var dissolvingBlockedMids by remember { mutableStateOf(setOf<Long>()) }
     val exportJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                blockedListSyncMessage = context.getString(R.string.w8s_bl_exporting)
-                blockedListSyncMessage = fileService.exportJsonToUri(uri, latestBlockedUps).fold(
+                blockedListMessage = context.getString(R.string.w8s_bl_exporting)
+                blockedListMessage = fileService.exportJsonToUri(uri, latestBlockedUps).fold(
                     onSuccess = { context.getString(R.string.w8s_bl_exported_count, latestBlockedUps.size) },
                     onFailure = { it.message ?: context.getString(R.string.w8s_bl_export_failed) }
                 )
@@ -85,13 +96,13 @@ fun BlockedListScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                blockedListSyncMessage = context.getString(R.string.w8s_bl_importing)
+                blockedListMessage = context.getString(R.string.w8s_bl_importing)
                 val text = fileService.readImportText(uri).getOrElse {
-                    blockedListSyncMessage = it.message ?: context.getString(R.string.w8s_bl_read_failed)
+                    blockedListMessage = it.message ?: context.getString(R.string.w8s_bl_read_failed)
                     return@launch
                 }
                 val items = parseBlockedUpShareText(text)
-                blockedListSyncMessage = repository.importBlockedUps(items).message
+                blockedListMessage = repository.importBlockedUps(items).message
             }
         }
     }
@@ -106,80 +117,102 @@ fun BlockedListScreen(
         backContentDescription = backLabel,
         bottomContentPadding = bottomContentPadding,
         scrollHost = SettingsPageScrollHost.External,
+        header = {
+            AppThemeAdaptiveTabRow(
+                role = AppTabRowRole.SECONDARY,
+                options = listOf(
+                    AppSegmentOption(BlockedListTab.LOCAL, stringResource(R.string.release648_blacklist_local)),
+                    AppSegmentOption(BlockedListTab.BILIBILI, stringResource(R.string.release648_blacklist_online)),
+                ),
+                selectedValue = selectedTab,
+                onSelectionChange = { selectedTab = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        },
     ) {
-        BlockedListContent(
-            blockedUps = blockedUps,
-            syncingBlockedList = syncingBlockedList,
-            refreshingProfiles = refreshingProfiles,
-            blockedListSyncMessage = blockedListSyncMessage,
-            onSyncBlockedList = {
-                if (!syncingBlockedList) {
-                    scope.launch {
-                        syncingBlockedList = true
-                        blockedListSyncMessage = context.getString(R.string.w8s_bl_syncing_msg)
-                        val result = syncRepository.importFromBilibili()
-                        blockedListSyncMessage = result.fold(
-                            onSuccess = { it.message },
-                            onFailure = { it.message ?: context.getString(R.string.w8s_bl_sync_failed) }
-                        )
-                        syncingBlockedList = false
-                    }
-                }
-            },
-            onRefreshProfiles = {
-                if (!refreshingProfiles) {
-                    scope.launch {
-                        refreshingProfiles = true
-                        blockedListSyncMessage = context.getString(R.string.w8s_bl_refreshing_profiles)
-                        blockedListSyncMessage = repository.refreshBlockedUpProfiles().message
-                        refreshingProfiles = false
-                    }
-                }
-            },
-            onShareBlockedList = {
-                ShareUtils.shareText(
-                    context = context,
-                    subject = context.getString(R.string.w8s_bl_share_subject),
-                    text = buildBlockedUpShareText(blockedUps),
-                    chooserTitle = context.getString(R.string.w8s_bl_share_chooser)
+        tabState.SaveableStateProvider(selectedTab.name) {
+            if (selectedTab == BlockedListTab.BILIBILI) {
+                BilibiliBlacklistContent(
+                    onOpenProfile = onOpenProfile,
+                    contentPadding = settingsScrollContentPadding(extraBottom = bottomContentPadding),
                 )
-            },
-            onExportBlockedListJson = {
-                exportJsonLauncher.launch(buildBlockedListJsonFileName())
-            },
-            onImportBlockedListJsonRequest = {
-                importJsonLauncher.launch(arrayOf("application/json", "text/plain", "text/*", "application/octet-stream"))
-            },
-            onImportBlockedList = { text ->
-                scope.launch {
-                    val items = parseBlockedUpShareText(text)
-                    blockedListSyncMessage = repository.importBlockedUps(items).message
-                }
-            },
-            dissolvingBlockedMids = dissolvingBlockedMids,
-            onDissolveEnd = { mid ->
-                dissolvingBlockedMids = dissolvingBlockedMids - mid
-            },
-            onUnblock = { mid ->
-                // Starts the dissolve; actual removal lands in onUnblockConfirmed.
-                dissolvingBlockedMids = dissolvingBlockedMids + mid
-            },
-            onUnblockConfirmed = { mid ->
-                scope.launch {
-                    blockedListSyncMessage = repository.unblockUpWithBilibiliSync(mid).message
-                }
-            },
-        )
+            } else {
+                BlockedListContent(
+                    blockedUps = blockedUps,
+                    importingBilibiliBlacklist = importingBilibiliBlacklist,
+                    refreshingProfiles = refreshingProfiles,
+                    blockedListMessage = blockedListMessage,
+                    onImportBilibiliBlacklist = {
+                        if (!importingBilibiliBlacklist) {
+                            scope.launch {
+                                importingBilibiliBlacklist = true
+                                blockedListMessage = context.getString(R.string.w8s_bl_syncing_msg)
+                                val result = syncRepository.importFromBilibili()
+                                blockedListMessage = result.fold(
+                                    onSuccess = { it.message },
+                                    onFailure = { it.message ?: context.getString(R.string.w8s_bl_sync_failed) }
+                                )
+                                importingBilibiliBlacklist = false
+                            }
+                        }
+                    },
+                    onRefreshProfiles = {
+                        if (!refreshingProfiles) {
+                            scope.launch {
+                                refreshingProfiles = true
+                                blockedListMessage = context.getString(R.string.w8s_bl_refreshing_profiles)
+                                blockedListMessage = repository.refreshBlockedUpProfiles().message
+                                refreshingProfiles = false
+                            }
+                        }
+                    },
+                    onShareBlockedList = {
+                        ShareUtils.shareText(
+                            context = context,
+                            subject = context.getString(R.string.w8s_bl_share_subject),
+                            text = buildBlockedUpShareText(blockedUps),
+                            chooserTitle = context.getString(R.string.w8s_bl_share_chooser)
+                        )
+                    },
+                    onExportBlockedListJson = {
+                        exportJsonLauncher.launch(buildBlockedListJsonFileName())
+                    },
+                    onImportBlockedListJsonRequest = {
+                        importJsonLauncher.launch(arrayOf("application/json", "text/plain", "text/*", "application/octet-stream"))
+                    },
+                    onImportBlockedList = { text ->
+                        scope.launch {
+                            val items = parseBlockedUpShareText(text)
+                            blockedListMessage = repository.importBlockedUps(items).message
+                        }
+                    },
+                    dissolvingBlockedMids = dissolvingBlockedMids,
+                    onDissolveEnd = { mid ->
+                        dissolvingBlockedMids = dissolvingBlockedMids - mid
+                    },
+                    onUnblock = { mid ->
+                        dissolvingBlockedMids = dissolvingBlockedMids + mid
+                    },
+                    onUnblockConfirmed = { mid ->
+                        scope.launch {
+                            repository.unblockUp(mid)
+                            blockedListMessage = context.getString(R.string.release648_blacklist_local_unblocked)
+                        }
+                    },
+                    bottomContentPadding = bottomContentPadding,
+                )
+            }
+        }
     }
 }
 
 @Composable
 fun BlockedListContent(
     blockedUps: List<com.android.purebilibili.core.database.entity.BlockedUp>,
-    syncingBlockedList: Boolean = false,
+    importingBilibiliBlacklist: Boolean = false,
     refreshingProfiles: Boolean = false,
-    blockedListSyncMessage: String? = null,
-    onSyncBlockedList: (() -> Unit)? = null,
+    blockedListMessage: String? = null,
+    onImportBilibiliBlacklist: (() -> Unit)? = null,
     onRefreshProfiles: (() -> Unit)? = null,
     onShareBlockedList: (() -> Unit)? = null,
     onExportBlockedListJson: (() -> Unit)? = null,
@@ -189,6 +222,7 @@ fun BlockedListContent(
     onUnblockConfirmed: (Long) -> Unit = {},
     dissolvingBlockedMids: Set<Long> = emptySet(),
     onDissolveEnd: (Long) -> Unit = {},
+    bottomContentPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     var showImportDialog by remember { mutableStateOf(false) }
@@ -237,13 +271,13 @@ fun BlockedListContent(
                 style = MaterialTheme.typography.bodyMedium,
                 color = AppContentColors.secondaryText()
             )
-            if (onSyncBlockedList != null) {
+            if (onImportBilibiliBlacklist != null) {
                 Spacer(modifier = Modifier.height(16.dp))
-                BlockedListSyncAction(
-                    syncing = syncingBlockedList,
+                BlockedListActions(
+                    importing = importingBilibiliBlacklist,
                     refreshingProfiles = refreshingProfiles,
-                    message = blockedListSyncMessage,
-                    onSync = onSyncBlockedList,
+                    message = blockedListMessage,
+                    onImportFromBilibili = onImportBilibiliBlacklist,
                     onRefreshProfiles = onRefreshProfiles,
                     onShareBlockedList = onShareBlockedList,
                     onExportBlockedListJson = onExportBlockedListJson,
@@ -261,16 +295,20 @@ fun BlockedListContent(
         LazyColumn(
             state = rememberStatusBarLazyListState(),
             modifier = modifier.fillMaxSize(),
-            contentPadding = settingsScrollContentPadding(extraHorizontal = 16.dp, extraVertical = 16.dp),
+            contentPadding = settingsScrollContentPadding(
+                extraHorizontal = 16.dp,
+                extraVertical = 16.dp,
+                extraBottom = bottomContentPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                if (onSyncBlockedList != null) {
-                    BlockedListSyncAction(
-                        syncing = syncingBlockedList,
+                if (onImportBilibiliBlacklist != null) {
+                    BlockedListActions(
+                        importing = importingBilibiliBlacklist,
                         refreshingProfiles = refreshingProfiles,
-                        message = blockedListSyncMessage,
-                        onSync = onSyncBlockedList,
+                        message = blockedListMessage,
+                        onImportFromBilibili = onImportBilibiliBlacklist,
                         onRefreshProfiles = onRefreshProfiles,
                         onShareBlockedList = onShareBlockedList,
                         onExportBlockedListJson = onExportBlockedListJson,
@@ -322,11 +360,11 @@ fun BlockedListContent(
 }
 
 @Composable
-private fun BlockedListSyncAction(
-    syncing: Boolean,
+private fun BlockedListActions(
+    importing: Boolean,
     refreshingProfiles: Boolean,
     message: String?,
-    onSync: () -> Unit,
+    onImportFromBilibili: () -> Unit,
     onRefreshProfiles: (() -> Unit)?,
     onShareBlockedList: (() -> Unit)?,
     onExportBlockedListJson: (() -> Unit)?,
@@ -342,13 +380,13 @@ private fun BlockedListSyncAction(
             .padding(12.dp)
     ) {
         AppButton(
-            onClick = onSync,
-            enabled = !syncing && !refreshingProfiles,
+            onClick = onImportFromBilibili,
+            enabled = !importing && !refreshingProfiles,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
         ) {
-            if (syncing) {
+            if (importing) {
                 AppCircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     strokeWidth = 2.dp,
@@ -356,7 +394,7 @@ private fun BlockedListSyncAction(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
             }
-            AppText(stringResource(if (syncing) R.string.w8s_bl_syncing else R.string.w8s_bl_sync_btn))
+            AppText(stringResource(if (importing) R.string.w8s_bl_syncing else R.string.w8s_bl_sync_btn))
         }
         if (
             onRefreshProfiles != null ||
@@ -370,7 +408,7 @@ private fun BlockedListSyncAction(
                 if (onRefreshProfiles != null) {
                     AppOutlinedButton(
                         onClick = onRefreshProfiles,
-                        enabled = !syncing && !refreshingProfiles,
+                        enabled = !importing && !refreshingProfiles,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (refreshingProfiles) {
@@ -386,7 +424,7 @@ private fun BlockedListSyncAction(
                 if (onExportBlockedListJson != null) {
                     AppOutlinedButton(
                         onClick = onExportBlockedListJson,
-                        enabled = !syncing && !refreshingProfiles,
+                        enabled = !importing && !refreshingProfiles,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         AppText(stringResource(R.string.w8s_bl_export_file))
@@ -395,7 +433,7 @@ private fun BlockedListSyncAction(
                 if (onImportBlockedListJsonRequest != null) {
                     AppOutlinedButton(
                         onClick = onImportBlockedListJsonRequest,
-                        enabled = !syncing && !refreshingProfiles,
+                        enabled = !importing && !refreshingProfiles,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         AppText(stringResource(R.string.w8s_bl_import_file))
@@ -404,7 +442,7 @@ private fun BlockedListSyncAction(
                 if (onImportBlockedListRequest != null) {
                     AppOutlinedButton(
                         onClick = onImportBlockedListRequest,
-                        enabled = !syncing && !refreshingProfiles,
+                        enabled = !importing && !refreshingProfiles,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         AppText(stringResource(R.string.w8s_bl_paste_import))
@@ -413,7 +451,7 @@ private fun BlockedListSyncAction(
                 if (onShareBlockedList != null) {
                     AppOutlinedButton(
                         onClick = onShareBlockedList,
-                        enabled = !syncing && !refreshingProfiles,
+                        enabled = !importing && !refreshingProfiles,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         AppText(stringResource(R.string.w8s_bl_share_text))

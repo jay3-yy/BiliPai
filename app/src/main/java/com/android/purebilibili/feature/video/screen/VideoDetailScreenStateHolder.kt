@@ -4096,21 +4096,27 @@ internal fun VideoDetailScreenStateHolder(
         )
         if (isFullscreenMode || pipPlayerOnlyLayer) {
                 // 视图复用不受动画、设备方向策略或分屏开关影响。
-                // 只移动现有播放器；过渡开关仅控制布局动画，不再创建第二份输出面。
+                // 只移动现有播放器；避免 BoxWithConstraints 子组合边界导致 movableContentOf 卸载重建。
                 // 无可用上下分区的物理遮挡铰链：媒体收进首个安全区，不跨缝。
                 if (fullscreenOccludingHingePresent) {
                     com.android.purebilibili.core.ui.adaptive.AppHingePaneLayout(
                         modifier = Modifier.fillMaxSize().background(Color.Black),
                         primaryContent = {
-                            BoxWithConstraints(
+                            var fullscreenViewportWidth by remember { mutableStateOf(effectiveLayoutWidthDp.dp) }
+                            Box(
                                 Modifier
                                     .fillMaxSize()
+                                    .onSizeChanged { size ->
+                                        if (size.width > 0) {
+                                            fullscreenViewportWidth = with(fullscreenDensity) { size.width.toDp() }
+                                        }
+                                    }
                                     .largeScreenFullscreenEnterLayer(largeScreenInWindowFullscreenMotion),
                             ) {
                                 continuousPlayerContent(
                                     ContinuousPlayerHostLayout(
                                         modifier = Modifier.fillMaxSize(),
-                                        viewportWidth = maxWidth,
+                                        viewportWidth = fullscreenViewportWidth,
                                         alpha = continuousPlayerUnitState,
                                         scale = continuousPlayerUnitState,
                                         isFullscreen = true,
@@ -4120,15 +4126,21 @@ internal fun VideoDetailScreenStateHolder(
                         },
                     )
                 } else {
-                    BoxWithConstraints(
+                    var fullscreenViewportWidth by remember { mutableStateOf(effectiveLayoutWidthDp.dp) }
+                    Box(
                         Modifier
                             .fillMaxSize()
+                            .onSizeChanged { size ->
+                                if (size.width > 0) {
+                                    fullscreenViewportWidth = with(fullscreenDensity) { size.width.toDp() }
+                                }
+                            }
                             .largeScreenFullscreenEnterLayer(largeScreenInWindowFullscreenMotion),
                     ) {
                         continuousPlayerContent(
                             ContinuousPlayerHostLayout(
                                 modifier = Modifier.fillMaxSize(),
-                                viewportWidth = maxWidth,
+                                viewportWidth = fullscreenViewportWidth,
                                 alpha = continuousPlayerUnitState,
                                 scale = continuousPlayerUnitState,
                                 isFullscreen = true,

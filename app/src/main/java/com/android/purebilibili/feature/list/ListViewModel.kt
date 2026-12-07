@@ -1223,14 +1223,13 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
                 async {
                     semaphore.withPermit {
                         val cover = try {
-                            com.android.purebilibili.data.repository.FavoriteRepository.getFavoriteList(
-                                mediaId = target.mediaId,
-                                pn = 1,
-                                ps = 1,
-                            ).getOrNull()?.medias
-                                ?.firstOrNull { it.cover.isNotBlank() }
-                                ?.cover
-                                .orEmpty()
+                            resolveFavoriteFolderCoverFromResourceData(
+                                com.android.purebilibili.data.repository.FavoriteRepository.getFavoriteList(
+                                    mediaId = target.mediaId,
+                                    pn = 1,
+                                    ps = 1,
+                                ).getOrNull()
+                            )
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {

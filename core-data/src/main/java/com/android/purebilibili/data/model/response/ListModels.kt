@@ -194,7 +194,7 @@ data class VideoItem(
     val id: Long = 0,
     val bvid: String = "",
     val dynamicId: String = "", // Home Follow 动态卡片跳转详情用
-    val trackId: String = "", // 推荐流卡片追踪 ID（负反馈上报用）
+    val trackId: String = "", // 推荐流卡片追踪 ID
     val aid: Long = 0,   // [修复] 新增 aid 字段，移动端推荐流可能只返回 aid
     val cid: Long = 0,   //  明确的 CID 字段，用于播放
     val title: String = "",
@@ -270,12 +270,6 @@ data class RecommendationFeedbackMetadata(
     val param: String = "",
     val reasons: List<RecommendationFeedbackReason> = emptyList(),
     val supportsServerSync: Boolean = false,
-    /** 推荐流卡片追踪 ID，服务端靠它把负反馈关联到具体那条推荐。 */
-    val trackId: String = "",
-    /** 来源页面标识，首页推荐固定 tm.recommend.0.0。 */
-    val spmid: String = "tm.recommend.0.0",
-    /** UP 主 mid，负反馈里作为 mid 字段上报。 */
-    val creatorMid: Long = 0L,
 )
 
 @Serializable
@@ -761,7 +755,6 @@ data class MobileFeedItem(
     @Serializable(with = RecommendationReasonSerializer::class)
     val recommendationReason: String = "",
     @SerialName("card_goto") val cardGoto: String = "",
-    // 推荐卡片的追踪 ID，负反馈要靠它关联到具体那条推荐。
     @SerialName("track_id") val trackId: String = "",
     @SerialName("ad_info") val adInfo: kotlinx.serialization.json.JsonElement? = null,
     /** 广告卡标记，官方 App 用 "cm" 表示商业推广。 */
@@ -861,10 +854,8 @@ data class MobileFeedItem(
             isFollowed = isFollowedRecommendationReason(recommendationReason),
             recommendationReason = recommendationReasonLabel(recommendationReason),
             recommendationFeedback = RecommendationFeedbackMetadata(
-                goto = type,
+                goto = goto,
                 param = param,
-                trackId = trackId,
-                creatorMid = args?.upId ?: 0L,
                 reasons = threePointV2.flatMap { group ->
                     val type = when (group.type) {
                         "feedback" -> RecommendationFeedbackType.FEEDBACK
@@ -887,7 +878,7 @@ data class MobileFeedItem(
                         }
                     }
                 },
-                supportsServerSync = type.isNotBlank() && param.isNotBlank()
+                supportsServerSync = goto.isNotBlank() && param.isNotBlank()
             )
         )
     }

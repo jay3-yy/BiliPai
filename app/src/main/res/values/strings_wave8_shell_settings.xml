@@ -405,8 +405,8 @@
     <string name="w8s_bl_importing">正在导入黑名单 JSON…</string>
     <string name="w8s_bl_read_failed">读取黑名单 JSON 失败</string>
     <string name="w8s_bl_title">黑名单管理</string>
-    <string name="w8s_bl_syncing_msg">正在同步 B站黑名单…</string>
-    <string name="w8s_bl_sync_failed">同步 B站黑名单失败</string>
+    <string name="w8s_bl_syncing_msg">正在从 B 站导入黑名单…</string>
+    <string name="w8s_bl_sync_failed">从 B 站导入黑名单失败</string>
     <string name="w8s_bl_refreshing_profiles">正在刷新黑名单用户资料…</string>
     <string name="w8s_bl_share_subject">BiliPai 黑名单</string>
     <string name="w8s_bl_share_chooser">分享黑名单</string>
@@ -415,8 +415,8 @@
     <string name="w8s_bl_import_btn">导入</string>
     <string name="w8s_bl_empty">暂无屏蔽的 UP 主</string>
     <string name="w8s_bl_section_title">已屏蔽的 UP 主</string>
-    <string name="w8s_bl_syncing">同步中</string>
-    <string name="w8s_bl_sync_btn">同步 B站黑名单</string>
+    <string name="w8s_bl_syncing">导入中</string>
+    <string name="w8s_bl_sync_btn">从 B 站导入到本地</string>
     <string name="w8s_bl_refreshing">刷新中</string>
     <string name="w8s_bl_refresh_profiles_btn">刷新资料</string>
     <string name="w8s_bl_export_file">导出文件</string>
@@ -424,7 +424,7 @@
     <string name="w8s_bl_paste_import">粘贴导入</string>
     <string name="w8s_bl_share_text">分享文本</string>
     <string name="w8s_bl_fallback_name">UP主%1$d</string>
-    <string name="w8s_bl_unblock">解除屏蔽</string>
+    <string name="w8s_bl_unblock">解除本地屏蔽</string>
     <string name="w8s_bl_suspected_deleted">疑似已注销</string>
     <string name="w8s_bl_followers_format">粉丝 %1$s</string>
     <string name="w8s_bl_archives_format">投稿 %1$s</string>

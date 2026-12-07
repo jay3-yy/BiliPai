@@ -36,6 +36,7 @@ import com.android.purebilibili.data.model.response.RecommendationFeedbackLocalA
 import com.android.purebilibili.data.model.response.RecommendationFeedbackReason
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.repository.ActionRepository
+import com.android.purebilibili.data.repository.ContentRequestException
 import com.android.purebilibili.data.repository.HomeFeedSourceCursors
 import com.android.purebilibili.data.repository.HomeStartupFeedKey
 import com.android.purebilibili.data.repository.MessageImRepository
@@ -1326,13 +1327,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     val result = ActionRepository.submitRecommendationFeedback(metadata, reason)
                     ensureAccountCurrent(identity)
                     result.onSuccess {
-                            _feedbackEvents.send(
-                                reason.toast.ifBlank { w11HomeStr(R.string.w11_feedback_submitted, "已提交推荐反馈") }
-                            )
-                        }
-                        .onFailure {
-                            _feedbackEvents.send(w11HomeStr(R.string.w11_feedback_local_server_fail, "已在本地生效，服务器同步失败"))
-                        }
+                        _feedbackEvents.send(reason.toast.ifBlank { w11HomeStr(R.string.w11_feedback_submitted, "已提交推荐反馈") })
+                    }.onFailure { error ->
+                        val failureDetail = (error as? ContentRequestException)?.message
+                        val message = w11HomeStr(R.string.w11_feedback_local_server_fail, "已在本地生效，服务器同步失败")
+                        _feedbackEvents.send(if (failureDetail.isNullOrBlank()) message else "$message：$failureDetail")
+                    }
                 }
             } else {
                 _feedbackEvents.send(w11HomeStr(R.string.w11_feedback_local_blocked_unsynced, "已在本地屏蔽所选内容，未同步推荐偏好"))

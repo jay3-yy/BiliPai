@@ -593,6 +593,7 @@ interface BilibiliApi {
         @retrofit2.http.Tag accountSession: AccountCookieSession? = null
     ): MobileFeedResponse
 
+    @retrofit2.http.Headers("Cache-Control: no-cache, no-store")
     @GET("https://app.bilibili.com/x/feed/dislike")
     suspend fun submitMobileFeedDislike(
         @QueryMap params: Map<String, String>,
@@ -1448,10 +1449,12 @@ interface BilibiliApi {
     @GET("x/relation/tags")
     suspend fun getRelationTags(): RelationTagsResponse
 
+    @retrofit2.http.Headers("Cache-Control: no-cache, no-store")
     @GET("x/relation/blacks")
     suspend fun getRelationBlacks(
         @Query("ps") pageSize: Int = 50,
-        @Query("pn") page: Int = 1
+        @Query("pn") page: Int = 1,
+        @retrofit2.http.Tag accountSession: AccountCookieSession? = null,
     ): com.android.purebilibili.data.model.response.RelationBlacksResponse
 
     @GET("x/relation/tag/user")
@@ -1496,7 +1499,8 @@ interface BilibiliApi {
         @retrofit2.http.Field("fid") fid: Long,      // UP 主 mid
         @retrofit2.http.Field("act") act: Int,        // 1=关注, 2=取关, 5=拉黑, 6=解除拉黑
         @retrofit2.http.Field("csrf") csrf: String,
-        @retrofit2.http.Field("re_src") reSrc: Int? = null
+        @retrofit2.http.Field("re_src") reSrc: Int? = null,
+        @retrofit2.http.Tag accountSession: AccountCookieSession? = null,
     ): SimpleApiResponse
 
     @retrofit2.http.FormUrlEncoded

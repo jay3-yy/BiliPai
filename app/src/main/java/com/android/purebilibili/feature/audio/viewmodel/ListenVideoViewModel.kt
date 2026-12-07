@@ -61,6 +61,7 @@ internal class ListenVideoViewModel(
 
     private var refreshJob: Job? = null
     private var previewJob: Job? = null
+    private var albumPreviewJob: Job? = null
     private var backgroundPaused = false
     private var pagePaused = false
     private var loadedMid = 0L
@@ -69,10 +70,12 @@ internal class ListenVideoViewModel(
     private var detailJob: Job? = null
     private var ownedFolders: List<FavFolder> = emptyList()
     private var collectedFolders: List<FavFolder> = emptyList()
+    private val albumPreviewCovers = linkedMapOf<Long, String>()
     private var indexedResources: List<FavoriteData> = emptyList()
     private val indexedFolderIds = linkedSetOf<Long>()
     private var indexCompleted = false
     private var lastDetailTitle = ""
+    private var lastDetailAlbumSeasonId: Long? = null
     private var lastDetailRequest: (suspend () -> Result<List<FavoriteData>>)? = null
     private val accountRequests = AccountScopedRequests(viewModelScope)
     private var isPageActive = false
@@ -90,6 +93,7 @@ internal class ListenVideoViewModel(
         needsAccountReload = !load
         refreshJob?.cancel()
         previewJob?.cancel()
+        albumPreviewJob?.cancel()
         indexJob?.cancel()
         detailJob?.cancel()
         backgroundPaused = false
@@ -97,10 +101,12 @@ internal class ListenVideoViewModel(
         loader = ListenVideoLibraryLoader(dataSource)
         ownedFolders = emptyList()
         collectedFolders = emptyList()
+        albumPreviewCovers.clear()
         indexedResources = emptyList()
         indexedFolderIds.clear()
         indexCompleted = false
         lastDetailTitle = ""
+        lastDetailAlbumSeasonId = null
         lastDetailRequest = null
         val generation = _uiState.value.generation + 1L
         val mid = currentMid()
@@ -171,13 +177,14 @@ internal class ListenVideoViewModel(
                     it.copy(
                         isLoading = false,
                         playlists = mapListenVideoPlaylists(ownedFolders),
-                        albums = mapListenVideoAlbums(collectedFolders, emptyList()),
+                        albums = mapListenVideoAlbums(collectedFolders, emptyList(), albumPreviewCovers.toMap()),
                         artists = emptyList(),
                         totalFolderCount = ownedFolders.size,
                         error = collectedResult.exceptionOrNull()?.userMessage(localizedString(R.string.w13_aud_partial_collection_failed, "部分合集加载失败"))
                     )
                 }
                 if (_uiState.value.section != ListenVideoSection.PLAYLISTS) indexLibrary()
+                if (_uiState.value.section == ListenVideoSection.ALBUMS) loadAlbumPreviewCoversIfNeeded()
                 if (!backgroundPaused) {
                     previewJob = accountRequests.launch {
                         val previewCovers = loader.loadPlaylistPreviewCovers(ownedFolders)
@@ -215,6 +222,7 @@ internal class ListenVideoViewModel(
     private fun pauseIndexing() {
         backgroundPaused = true
         previewJob?.cancel()
+        albumPreviewJob?.cancel()
         indexJob?.cancel()
         _uiState.update { it.copy(isIndexing = false) }
     }
@@ -227,8 +235,13 @@ internal class ListenVideoViewModel(
             _uiState.value.generation == 0L || loadedMid != currentMid()
         ) {
             refresh()
-        } else if (_uiState.value.section != ListenVideoSection.PLAYLISTS && !indexCompleted) {
-            indexLibrary()
+        } else {
+            if (_uiState.value.section != ListenVideoSection.PLAYLISTS && !indexCompleted) {
+                indexLibrary()
+            }
+            if (_uiState.value.section == ListenVideoSection.ALBUMS) {
+                loadAlbumPreviewCoversIfNeeded()
+            }
         }
     }
 
@@ -236,6 +249,37 @@ internal class ListenVideoViewModel(
         _uiState.update { it.copy(section = section) }
         if (section != ListenVideoSection.PLAYLISTS && !indexCompleted) {
             indexLibrary()
+        }
+        if (section == ListenVideoSection.ALBUMS) {
+            loadAlbumPreviewCoversIfNeeded()
+        }
+    }
+
+    private fun loadAlbumPreviewCoversIfNeeded() {
+        if (backgroundPaused || isFoldersLoading || albumPreviewJob?.isActive == true || _uiState.value.isLoading) return
+        val missingCoverAlbums = _uiState.value.albums.filter { it.seasonId > 0L && it.coverUrl.isBlank() }
+        if (missingCoverAlbums.isEmpty()) return
+        val generation = _uiState.value.generation
+        val identity = accountRequests.identity
+        albumPreviewJob = accountRequests.launch {
+            val loadedCovers = loader.loadAlbumPreviewCovers(missingCoverAlbums)
+            if (!accountRequests.isCurrent(identity) || _uiState.value.generation != generation) return@launch
+            if (loadedCovers.isNotEmpty()) {
+                albumPreviewCovers.putAll(loadedCovers)
+                _uiState.update { state ->
+                    state.copy(
+                        albums = state.albums.map { album ->
+                            if (album.coverUrl.isBlank()) {
+                                loadedCovers[album.seasonId]?.let { cover ->
+                                    album.copy(coverUrl = cover)
+                                } ?: album
+                            } else {
+                                album
+                            }
+                        }
+                    )
+                }
+            }
         }
     }
 
@@ -247,7 +291,7 @@ internal class ListenVideoViewModel(
     }
 
     fun openAlbum(album: ListenVideoAlbum) {
-        loadDetail(album.title) { loader.loadAlbum(album.seasonId) }
+        loadDetail(album.title, albumSeasonId = album.seasonId) { loader.loadAlbum(album.seasonId) }
     }
 
     fun openArtist(artist: ListenVideoArtist) {
@@ -282,7 +326,7 @@ internal class ListenVideoViewModel(
 
     fun retryDetail() {
         val request = lastDetailRequest ?: return
-        loadDetail(lastDetailTitle, request)
+        loadDetail(lastDetailTitle, lastDetailAlbumSeasonId, request)
     }
 
     fun retryFailedIndex() {
@@ -332,7 +376,7 @@ internal class ListenVideoViewModel(
                         Triple(
                             allResources,
                             mapListenVideoArtists(allResources),
-                            mapListenVideoAlbums(collectedFolders, allResources)
+                            mapListenVideoAlbums(collectedFolders, allResources, albumPreviewCovers.toMap())
                         )
                     }
                     if (accountRequests.isCurrent(identity) && _uiState.value.generation == generation) {
@@ -346,7 +390,7 @@ internal class ListenVideoViewModel(
                 val resources = (indexedResources + result.resources).distinctBy(FavoriteData::listenVideoIndexKey)
                 Triple(
                     resources,
-                    mapListenVideoAlbums(collectedFolders, resources),
+                    mapListenVideoAlbums(collectedFolders, resources, albumPreviewCovers.toMap()),
                     mapListenVideoArtists(resources)
                 )
             }
@@ -378,14 +422,19 @@ internal class ListenVideoViewModel(
                     }
                 )
             }
+            if (_uiState.value.section == ListenVideoSection.ALBUMS) {
+                loadAlbumPreviewCoversIfNeeded()
+            }
         }
     }
 
     private fun loadDetail(
         title: String,
+        albumSeasonId: Long? = null,
         request: suspend () -> Result<List<FavoriteData>>
     ) {
         lastDetailTitle = title
+        lastDetailAlbumSeasonId = albumSeasonId
         lastDetailRequest = request
         detailJob?.cancel()
         val generation = _uiState.value.generation
@@ -402,6 +451,14 @@ internal class ListenVideoViewModel(
             val result = request()
             if (!accountRequests.isCurrent(identity) || _uiState.value.generation != generation) return@launch
             val resources = result.getOrNull().orEmpty()
+            if (albumSeasonId != null && albumSeasonId > 0L && albumPreviewCovers[albumSeasonId].isNullOrBlank()) {
+                val resolvedCover = resources.asSequence()
+                    .map { it.cover.trim() }
+                    .firstOrNull(String::isNotEmpty)
+                if (!resolvedCover.isNullOrBlank()) {
+                    albumPreviewCovers[albumSeasonId] = resolvedCover
+                }
+            }
             val detailSnapshot = withContext(Dispatchers.Default) {
                 val mergedResources = (indexedResources + resources).distinctBy(FavoriteData::listenVideoIndexKey)
                 val tracks = resources
@@ -411,7 +468,7 @@ internal class ListenVideoViewModel(
                     mergedResources,
                     tracks,
                     Pair(
-                        mapListenVideoAlbums(collectedFolders, mergedResources),
+                        mapListenVideoAlbums(collectedFolders, mergedResources, albumPreviewCovers.toMap()),
                         mapListenVideoArtists(mergedResources)
                     )
                 )

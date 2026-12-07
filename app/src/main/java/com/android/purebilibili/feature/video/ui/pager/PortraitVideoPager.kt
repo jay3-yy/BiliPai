@@ -3756,8 +3756,8 @@ private fun VideoPageItem(
             existingTextureRequest = shouldUseTextureSurfaceForFlip(
                 isFlippedHorizontal = portraitFlippedHorizontal && !surfaceHdrRequired,
                 isFlippedVertical = portraitFlippedVertical && !surfaceHdrRequired,
-                // 竖屏稳态播放不承载首页卡片共享转场，仅在入场过渡期间保留纹理面。
-                navigationTransformEnabled = useTextureSurfaceForNavigation && entryTransitionInProgress,
+                // 详情共用的播放器在竖屏全屏入场结束时继续使用导航选定的纹理面。
+                navigationTransformEnabled = useTextureSurfaceForNavigation,
                 requiresHdrSurfaceOutput = surfaceHdrRequired,
             ),
         )

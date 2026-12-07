@@ -405,8 +405,8 @@
     <string name="w8s_bl_importing">Importing blocklist JSON…</string>
     <string name="w8s_bl_read_failed">Failed to read blocklist JSON</string>
     <string name="w8s_bl_title">Blocked Creators</string>
-    <string name="w8s_bl_syncing_msg">Syncing Bilibili blocklist…</string>
-    <string name="w8s_bl_sync_failed">Failed to sync Bilibili blocklist</string>
+    <string name="w8s_bl_syncing_msg">Importing the Bilibili blacklist…</string>
+    <string name="w8s_bl_sync_failed">Could not import the Bilibili blacklist</string>
     <string name="w8s_bl_refreshing_profiles">Refreshing blocked creator profiles…</string>
     <string name="w8s_bl_share_subject">BiliPai Blocklist</string>
     <string name="w8s_bl_share_chooser">Share Blocklist</string>
@@ -415,8 +415,8 @@
     <string name="w8s_bl_import_btn">Import</string>
     <string name="w8s_bl_empty">No blocked creators</string>
     <string name="w8s_bl_section_title">Blocked Creators</string>
-    <string name="w8s_bl_syncing">Syncing</string>
-    <string name="w8s_bl_sync_btn">Sync Bilibili Blocklist</string>
+    <string name="w8s_bl_syncing">Importing</string>
+    <string name="w8s_bl_sync_btn">Import from Bilibili to local list</string>
     <string name="w8s_bl_refreshing">Refreshing</string>
     <string name="w8s_bl_refresh_profiles_btn">Refresh Profiles</string>
     <string name="w8s_bl_export_file">Export File</string>
@@ -424,7 +424,7 @@
     <string name="w8s_bl_paste_import">Paste Import</string>
     <string name="w8s_bl_share_text">Share Text</string>
     <string name="w8s_bl_fallback_name">Creator %1$d</string>
-    <string name="w8s_bl_unblock">Unblock</string>
+    <string name="w8s_bl_unblock">Remove local block</string>
     <string name="w8s_bl_suspected_deleted">Account possibly closed</string>
     <string name="w8s_bl_followers_format">Followers %1$s</string>
     <string name="w8s_bl_archives_format">Videos %1$s</string>

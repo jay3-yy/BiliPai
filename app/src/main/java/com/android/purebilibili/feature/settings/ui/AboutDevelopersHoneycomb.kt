@@ -67,6 +67,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -791,6 +792,7 @@ internal fun AboutDevelopersHoneycombCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(cardHeight)
+                    .clipToBounds()
                     .onGloballyPositioned { cardCoordinates = it },
             ) {
                 // Canvas layer recorded as Haze source for the floating HUD pills.

@@ -956,7 +956,16 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
                     (currentIcon == DEFAULT_APP_ICON_KEY && splashIconVisible &&
                         appearance == AppIconAppearance.FOLLOW_SYSTEM &&
                         targetState == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
-                if (targetAlreadyActive && lastSyncedAlias == targetAlias) {
+                @Suppress("DEPRECATION")
+                val activeLaunchers = pm.queryIntentActivities(
+                    android.content.Intent(android.content.Intent.ACTION_MAIN)
+                        .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                        .setPackage(packageName),
+                    0,
+                )
+                val hasSingleTargetLauncher = activeLaunchers.size == 1 &&
+                    activeLaunchers[0].activityInfo?.name == targetAlias
+                if (targetAlreadyActive && lastSyncedAlias == targetAlias && hasSingleTargetLauncher) {
                     return@launch
                 }
 
