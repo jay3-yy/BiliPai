@@ -51,6 +51,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal const val VIDEO_COMMENT_TYPE = 1
 
@@ -1516,7 +1517,7 @@ class VideoCommentViewModel : ViewModel() {
     }
 
     private fun showCommentActionError(message: String) {
-        android.widget.Toast.makeText(NetworkModule.appContext, message, android.widget.Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(NetworkModule.appContext, message)
     }
 
     /** 加载只更新未被本次会话操作覆盖的服务器状态。 */

@@ -259,10 +259,19 @@ internal fun LargeScreenVideoPlayerTransitionHost(
             }
         }
         .onGloballyPositioned(geometry::recordPlayer)
-    BoxWithConstraints(modifier = playerViewportModifier.onSizeChanged {
+    var viewportWidth by remember {
+        mutableStateOf(
+            mediaGeometry.viewportSize.value.width.takeIf { it > 0 }?.let { with(density) { it.toDp() } }
+                ?: transition.layoutWidthProvider().takeIf { it > 1f }?.let { with(density) { it.toDp() } }
+                ?: Dp.Unspecified
+        )
+    }
+    Box(modifier = playerViewportModifier.onSizeChanged {
         mediaGeometry.viewportSize.value = it
+        if (it.width > 0) {
+            viewportWidth = with(density) { it.width.toDp() }
+        }
     }) {
-        val viewportWidth = maxWidth
         Box(
             modifier = Modifier
                 .fillMaxSize()

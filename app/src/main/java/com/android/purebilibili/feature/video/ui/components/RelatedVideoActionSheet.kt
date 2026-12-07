@@ -41,6 +41,7 @@ import com.android.purebilibili.core.ui.components.appGlassMenuAvailable
 import androidx.compose.ui.platform.LocalConfiguration
 import com.android.purebilibili.data.model.response.RecommendationFeedbackReason
 import com.android.purebilibili.data.model.response.RelatedVideo
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,11 +101,10 @@ fun RelatedVideoActionSheet(
                                     duration = video.duration.toLong(),
                                 )
                             )
-                            android.widget.Toast.makeText(
+                            AppStatusPillBus.showOrToast(
                                 sheetContext,
                                 if (added) "已设为下一集播放" else "当前正在播放该视频",
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
+                            )
                         }
                     }
                 )
@@ -126,11 +126,10 @@ fun RelatedVideoActionSheet(
                                     duration = video.duration.toLong(),
                                 )
                             )
-                            android.widget.Toast.makeText(
+                            AppStatusPillBus.showOrToast(
                                 sheetContext,
                                 if (added) "已加入待播队列" else "已在待播队列中",
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
+                            )
                         }
                     }
                 )

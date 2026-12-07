@@ -6,6 +6,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -73,12 +74,15 @@ internal fun CommentDockVisibility(
     val visualWorkActive = !glassEnabled || rememberVisualWorkActive()
     val motionAllowed = visualWorkActive &&
         LocalComponentMotionEnabled.current && !LocalSystemReduceMotion.current
-    val canMorph = motionAllowed && glassEnabled &&
-        LocalChromeBackdropRecordingAllowed.current &&
+    val glassBottomDockSupported = glassEnabled &&
         resolveAndroidNativeBottomBarGlassEnabled(liquidGlassEnabled = true, blurEnabled = true)
+    val canMorph = motionAllowed && glassBottomDockSupported &&
+        LocalChromeBackdropRecordingAllowed.current
     val morphOnExit = canMorph && mergeOnExit
-    val morphWhileVisible = canMorph && compact != null
-    val dockMotionStyle = rememberGlassDockMotionStyle(enabled = morphOnExit || morphWhileVisible)
+    // 持久紧凑态（compact）属于布局状态而非循环动效：图片预览等弹窗短暂抢占窗口焦点时，
+    // 不可因 visualWorkActive 变 false 而销毁 compactTransition，避免底栏在弹窗开关瞬间解体再合体。
+    val morphWhileVisible = glassBottomDockSupported && compact != null
+    val dockMotionStyle = rememberGlassDockMotionStyle(enabled = morphOnExit || (motionAllowed && morphWhileVisible))
     AnimatedVisibility(
         visibleState = visibilityState,
         modifier = modifier,
@@ -129,11 +133,15 @@ internal fun CommentDockVisibility(
             mergeProgress = if (compactTransition != null) {
                 val progress = compactTransition.animateFloat(
                     transitionSpec = {
-                        glassDockHorizontalMorphSpring(
-                            glassEnabled = true,
-                            style = dockMotionStyle,
-                            expanding = !targetState,
-                        )
+                        if (motionAllowed) {
+                            glassDockHorizontalMorphSpring(
+                                glassEnabled = true,
+                                style = dockMotionStyle,
+                                expanding = !targetState,
+                            )
+                        } else {
+                            snap()
+                        }
                     },
                     label = "commentDockCompactProgress",
                 ) { if (it) 1f else 0f }

@@ -569,11 +569,12 @@ internal fun VideoDetailDanmakuContextMenu(
         canRecall = danmakuMenuState.isSelf,
         canBlockKeyword = danmakuMenuState.text.isNotBlank(),
         onBlockKeyword = {
+            val previousRules = activeDanmakuBlockRulesRaw
             val updatedRules = appendDanmakuKeywordBlockRule(
-                rawRules = activeDanmakuBlockRulesRaw,
+                rawRules = previousRules,
                 keyword = danmakuMenuState.text
             )
-            val changed = updatedRules != activeDanmakuBlockRulesRaw
+            val changed = updatedRules != previousRules
             sortPreferenceScope.launch {
                 com.android.purebilibili.core.store.SettingsManager.setDanmakuBlockRulesRaw(
                     context,
@@ -581,11 +582,30 @@ internal fun VideoDetailDanmakuContextMenu(
                     activeDanmakuScope
                 )
             }
-            viewModel.toast(
-                resolveDanmakuBlockActionFeedbackMessage(
-                    target = DanmakuBlockActionTarget.KEYWORD,
-                    changed = changed
-                )
+            val message = resolveDanmakuBlockActionFeedbackMessage(
+                target = DanmakuBlockActionTarget.KEYWORD,
+                changed = changed
+            )
+            com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(
+                context = context,
+                message = message,
+                action = if (changed) {
+                    com.android.purebilibili.core.ui.AppStatusPillAction("撤销") {
+                        sortPreferenceScope.launch {
+                            com.android.purebilibili.core.store.SettingsManager.setDanmakuBlockRulesRaw(
+                                context,
+                                previousRules,
+                                activeDanmakuScope
+                            )
+                            com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(
+                                context = context,
+                                message = "已撤销屏蔽词",
+                                replaceKey = "danmaku_block_keyword",
+                            )
+                        }
+                    }
+                } else null,
+                replaceKey = "danmaku_block_keyword",
             )
         },
         canBlockUser = danmakuMenuState.userHash.isNotBlank(),

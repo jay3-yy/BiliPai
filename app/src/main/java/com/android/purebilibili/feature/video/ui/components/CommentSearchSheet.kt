@@ -2,8 +2,6 @@ package com.android.purebilibili.feature.video.ui.components
 
 import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.core.ui.AppContentColors
-
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -85,6 +83,7 @@ import com.android.purebilibili.feature.home.components.bottomBarMatchedCaptureO
 import com.android.purebilibili.feature.home.components.biliPaiFloatingDockShell
 import com.android.purebilibili.feature.home.components.BottomBarLiquidSegmentedControl
 import top.yukonga.miuix.kmp.blur.Backdrop
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 评论区搜索排序模式
@@ -467,7 +466,7 @@ fun CommentSearchSheet(
                                     },
                                     onCopy = {
                                         clipboardManager.setText(AnnotatedString(entry.reply.content.message))
-                                        Toast.makeText(context, "评论已复制", Toast.LENGTH_SHORT).show()
+                                        AppStatusPillBus.showOrToast(context, "评论已复制")
                                     }
                                 )
                             }

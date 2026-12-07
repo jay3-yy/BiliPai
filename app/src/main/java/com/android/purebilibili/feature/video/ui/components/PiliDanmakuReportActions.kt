@@ -1,7 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
 import android.content.Context
-import android.widget.Toast
 import com.android.purebilibili.core.store.DanmakuSettingsScope
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.data.repository.DanmakuRepository
@@ -10,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** All request identity and sender values belong to the menu that submitted them. */
 internal suspend fun submitPiliDanmakuReport(
@@ -23,7 +23,7 @@ internal suspend fun submitPiliDanmakuReport(
     settingsScope: DanmakuSettingsScope,
 ) {
     if (cid <= 0L || dmid <= 0L) {
-        Toast.makeText(context, "举报失败：视频或弹幕标识无效", Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(context, "举报失败：视频或弹幕标识无效")
         return
     }
     val report = DanmakuRepository.reportDanmaku(
@@ -42,11 +42,11 @@ internal suspend fun submitPiliDanmakuReport(
     } else {
         null
     }
-    Toast.makeText(
+    AppStatusPillBus.showOrToast(
         context,
         listOfNotNull(reportMessage, blockMessage).joinToString("\n"),
-        Toast.LENGTH_LONG,
-    ).show()
+        longDuration = true,
+    )
 }
 
 internal suspend fun blockPiliDanmakuSender(
@@ -54,11 +54,11 @@ internal suspend fun blockPiliDanmakuSender(
     userHash: String,
     settingsScope: DanmakuSettingsScope,
 ) {
-    Toast.makeText(
+    AppStatusPillBus.showOrToast(
         context,
         persistPiliDanmakuSenderBlock(context, userHash, settingsScope),
-        Toast.LENGTH_LONG,
-    ).show()
+        longDuration = true,
+    )
 }
 
 private suspend fun persistPiliDanmakuSenderBlock(

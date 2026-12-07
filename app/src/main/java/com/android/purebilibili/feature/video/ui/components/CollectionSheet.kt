@@ -250,7 +250,7 @@ fun CollectionSheet(
                         )
                     }
                 ) {
-                    Icon(
+                    AppIcon(
                         Icons.Outlined.Share,
                         contentDescription = "分享合集",
                         tint = AppContentColors.secondaryText(),

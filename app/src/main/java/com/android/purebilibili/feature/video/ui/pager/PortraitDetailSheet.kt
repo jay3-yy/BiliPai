@@ -49,6 +49,8 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppStatusPillAction
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 竖屏视频详情页 (简介)
@@ -205,10 +207,27 @@ fun PortraitDetailSheet(
                                                 scope.launch {
                                                     if (isBlocked) {
                                                         val result = blockedUpRepository.unblockUpWithBilibiliSync(info.owner.mid)
-                                                        android.widget.Toast.makeText(context, result.message, android.widget.Toast.LENGTH_SHORT).show()
+                                                        AppStatusPillBus.showOrToast(context, result.message)
                                                     } else {
-                                                        val result = blockedUpRepository.blockUpWithBilibiliSync(info.owner.mid, info.owner.name, info.owner.face)
-                                                        android.widget.Toast.makeText(context, result.message, android.widget.Toast.LENGTH_SHORT).show()
+                                                        val targetMid = info.owner.mid
+                                                        val result = blockedUpRepository.blockUpWithBilibiliSync(targetMid, info.owner.name, info.owner.face)
+                                                        AppStatusPillBus.showOrToast(
+                                                            context = context,
+                                                            message = result.message,
+                                                            action = if (result.localChanged) {
+                                                                AppStatusPillAction("撤销") {
+                                                                    scope.launch {
+                                                                        val undoResult = blockedUpRepository.unblockUpWithBilibiliSync(targetMid)
+                                                                        AppStatusPillBus.showOrToast(
+                                                                            context = context,
+                                                                            message = undoResult.message,
+                                                                            replaceKey = "block_up_$targetMid",
+                                                                        )
+                                                                    }
+                                                                }
+                                                            } else null,
+                                                            replaceKey = "block_up_$targetMid",
+                                                        )
                                                     }
                                                     showBlockConfirmDialog = false
                                                 }

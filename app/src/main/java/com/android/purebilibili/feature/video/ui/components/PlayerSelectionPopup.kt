@@ -30,6 +30,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import com.android.purebilibili.core.ui.AppSemanticIconFamily
+import com.android.purebilibili.core.ui.currentAppSemanticIconFamily
+import com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.Check as NativeCheck
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -386,7 +391,17 @@ internal fun PlayerNativeDropdownItem(
                 }
             },
             enabled = enabled,
-            trailingIcon = if (isSelected) { { Icon(Icons.Default.Check, contentDescription = null) } } else null,
+            trailingIcon = if (isSelected) {
+                {
+                    val phosphorCheck = rememberAppPhosphorIconOrNull("Check")
+                    val useMiuixIcons = phosphorCheck == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
+                    Icon(
+                        imageVector = phosphorCheck
+                            ?: if (useMiuixIcons) MiuixIcons.Basic.NativeCheck else Icons.Default.Check,
+                        contentDescription = null,
+                    )
+                }
+            } else null,
             onClick = { selectWithFeedback(index) },
         )
         return

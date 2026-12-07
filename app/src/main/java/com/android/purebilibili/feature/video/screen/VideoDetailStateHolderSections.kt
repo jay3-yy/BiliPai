@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
-import android.widget.Toast
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.foundation.layout.Box
@@ -70,6 +69,7 @@ import com.android.purebilibili.feature.video.viewmodel.CommentUiState
 import com.android.purebilibili.feature.video.viewmodel.SubReplyUiState
 import com.android.purebilibili.feature.video.viewmodel.VideoEngagementUiState
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 拆出视频详情页自动旋转监听、错误态视图、横屏评论侧栏与平板布局分发，
@@ -577,11 +577,10 @@ internal fun VideoDetailErrorContent(
                     AppButton(
                         onClick = {
                             AccountSessionStore.setPlaybackAccountMid(context, vipCandidate.mid)
-                            Toast.makeText(
+                            AppStatusPillBus.showOrToast(
                                 context,
                                 "已使用「${vipCandidate.name.ifBlank { "UID ${vipCandidate.mid}" }}」的大会员播放",
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            )
                             onRetry()
                         },
                         colors = ButtonDefaults.buttonColors(

@@ -2,7 +2,6 @@ package com.android.purebilibili.feature.video.screen
 
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -21,18 +20,20 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.IntSize
 import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.motion.ELASTIC_PULL_DRAG_MULTIPLIER
-import com.android.purebilibili.core.ui.motion.interactiveSnapSpring
-import com.android.purebilibili.core.ui.motion.resolveElasticPullOffset
+import com.android.purebilibili.core.ui.motion.resolveElasticPullStep
+import com.android.purebilibili.core.ui.motion.rubberBandSlopeAtOffset
 import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.E
 import kotlin.math.sqrt
 
 internal const val VIDEO_DETAIL_TOP_FLING_MAX_SCALE_DELTA = 0.028f
 // 视频画面放大后仍裁切在原视口内，上限为每边约 5.4% 的画面裁切。
 private const val VIDEO_DETAIL_TOP_PULL_MAX_SCALE_DELTA = 0.12f
 private const val VIDEO_DETAIL_TOP_PULL_RELEASE_STIFFNESS = 200f
+private const val VIDEO_DETAIL_TOP_FLING_IMPULSE_STIFFNESS = 260f
 private const val VIDEO_DETAIL_TOP_OVERSCROLL_HAPTIC_THRESHOLD_DP = 64f
 private const val VIDEO_DETAIL_TOP_FLING_MIN_VELOCITY_DP_PER_SEC = 420f
 private const val VIDEO_DETAIL_TOP_FLING_REFERENCE_VELOCITY_DP_PER_SEC = 2800f
@@ -93,29 +94,31 @@ internal class VideoDetailTopOverscrollZoomState(
         settleJob?.cancel()
         val maxPullPx = height * VIDEO_DETAIL_TOP_PULL_MAX_SCALE_DELTA
         val current = pullPx.coerceAtMost(maxPullPx)
-        pullPx = resolveElasticPullOffset(current, deltaY, maxPullPx)
+        val step = resolveElasticPullStep(current, deltaY, maxPullPx)
+        pullPx = step.offsetPx
         dragging = pullPx > 0f
         if (!dragging) hapticTriggeredInGesture = false
-        return (pullPx - current) / ELASTIC_PULL_DRAG_MULTIPLIER
+        return step.consumedDragPx
     }
 
-    /** 到顶后按头像的弹性拉伸曲线跟手，视口高度作为拉伸行程的基准。 */
+    /** 到顶后按渐近橡皮筋曲线跟手，视口高度作为拉伸行程的基准。 */
     fun accumulateTopOverscroll(availableY: Float, source: NestedScrollSource): Float {
         if (source != NestedScrollSource.UserInput || availableY <= 0f) return 0f
         val height = viewportHeightPx()
         if (height <= 0f) return 0f
         settleJob?.cancel()
         val maxPullPx = height * VIDEO_DETAIL_TOP_PULL_MAX_SCALE_DELTA
-        pullPx = resolveElasticPullOffset(pullPx, availableY, maxPullPx)
+        val step = resolveElasticPullStep(pullPx, availableY, maxPullPx)
+        pullPx = step.offsetPx
         dragging = true
         if (!hapticTriggeredInGesture && pullPx >= minOf(hapticThresholdPx, maxPullPx)) {
             hapticTriggeredInGesture = true
             haptic?.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
         }
-        return availableY
+        return step.consumedDragPx
     }
 
-    /** 松手或惯性回顶撞击顶部边界时执行弹簧回弹 / 短促物理冲量反馈。 */
+    /** 松手或惯性回顶撞击顶部边界时执行弹簧回弹 / 连续临界阻尼冲量回弹。 */
     fun onFlingAtTop(remainingVelocityY: Float, allowFlingImpulse: Boolean) {
         if (dragging) {
             releaseDragIfActive(remainingVelocityY)
@@ -126,14 +129,22 @@ internal class VideoDetailTopOverscrollZoomState(
         if (peakScale <= 1.0005f) return
         val height = viewportHeightPx()
         if (height <= 0f) return
+        val peakPull = (peakScale - 1f) * height
+        val impulseVelocity = peakPull * sqrt(VIDEO_DETAIL_TOP_FLING_IMPULSE_STIFFNESS) * E.toFloat()
         haptic?.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
         settleJob = scope.launch {
             animate(
                 initialValue = 0f,
-                targetValue = (peakScale - 1f) * height,
-                animationSpec = tween(durationMillis = 85),
-            ) { value, _ -> pullPx = value }
-            springBack()
+                targetValue = 0f,
+                initialVelocity = impulseVelocity,
+                animationSpec = spring(
+                    dampingRatio = 1f,
+                    stiffness = VIDEO_DETAIL_TOP_FLING_IMPULSE_STIFFNESS,
+                    visibilityThreshold = 0.1f,
+                ),
+            ) { value, _ ->
+                pullPx = value.coerceAtLeast(0f)
+            }
         }
     }
 
@@ -146,7 +157,8 @@ internal class VideoDetailTopOverscrollZoomState(
         val initialPull = pullPx.coerceIn(0f, maxPull)
         pullPx = initialPull
         val frequency = sqrt(VIDEO_DETAIL_TOP_PULL_RELEASE_STIFFNESS)
-        val initialVelocity = (velocityY * ELASTIC_PULL_DRAG_MULTIPLIER)
+        val tangentSlope = rubberBandSlopeAtOffset(initialPull, maxPull)
+        val initialVelocity = (velocityY * tangentSlope)
             .coerceIn(-initialPull * frequency, (maxPull - initialPull) * frequency)
         settleJob = scope.launch {
             animate(
@@ -161,12 +173,6 @@ internal class VideoDetailTopOverscrollZoomState(
             ) { value, _ ->
                 pullPx = value
             }
-        }
-    }
-
-    private suspend fun springBack() {
-        animate(pullPx, 0f, animationSpec = interactiveSnapSpring()) { value, _ ->
-            pullPx = value
         }
     }
 

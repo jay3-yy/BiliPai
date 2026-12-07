@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.video.screen
 
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import com.android.purebilibili.core.ui.motion.rubberBandDistance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -15,12 +16,18 @@ import kotlin.test.assertTrue
 class VideoDetailTopOverscrollZoomTest {
 
     @Test
-    fun `top pull follows half the drag in viewport height and consumes the gesture`() = runTest {
+    fun `top pull follows asymptotic rubber-band curve and consumes the gesture`() = runTest {
         val state = VideoDetailTopOverscrollZoomState(this, density = 1f, viewportHeightPx = { 200f })
         assertEquals(0f, state.accumulateTopOverscroll(40f, NestedScrollSource.SideEffect))
         assertEquals(1f, state.scale)
         assertEquals(40f, state.accumulateTopOverscroll(40f, NestedScrollSource.UserInput))
-        assertEquals(1.10f, state.scale, 0.0001f)
+        val expectedPull = rubberBandDistance(40f, 200f * 0.12f)
+        assertEquals(1f + expectedPull / 200f, state.scale, 0.0001f)
+
+        val firstDelta = state.scale - 1f
+        state.accumulateTopOverscroll(40f, NestedScrollSource.UserInput)
+        val secondDelta = (state.scale - 1f) - firstDelta
+        assertTrue(secondDelta > 0f && secondDelta < firstDelta, "progressive resistance must tighten smoothly")
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -51,14 +58,15 @@ class VideoDetailTopOverscrollZoomTest {
     }
 
     @Test
-    fun `reversing at the pull cap immediately reduces zoom and hands unused drag back`() = runTest {
+    fun `reversing after asymptotic overpull reduces zoom immediately and hands unused drag back`() = runTest {
         val state = VideoDetailTopOverscrollZoomState(this, density = 1f, viewportHeightPx = { 200f })
-        state.accumulateTopOverscroll(400f, NestedScrollSource.UserInput)
-        assertEquals(1.12f, state.scale, 0.0001f)
+        state.accumulateTopOverscroll(48f, NestedScrollSource.UserInput)
+        val stretchedScale = state.scale
+        assertTrue(stretchedScale > 1f && stretchedScale < 1.12f)
 
         assertEquals(-16f, state.consumeReverseDrag(-16f, NestedScrollSource.UserInput), 0.0001f)
-        assertEquals(1.08f, state.scale, 0.0001f)
-        assertEquals(-32f, state.consumeReverseDrag(-120f, NestedScrollSource.UserInput), 0.0001f)
+        assertTrue(state.scale < stretchedScale && state.scale > 1f)
+        assertEquals(-32f, state.consumeReverseDrag(-120f, NestedScrollSource.UserInput), 0.01f)
         assertEquals(1f, state.scale)
     }
 

@@ -7,7 +7,6 @@ import com.android.purebilibili.core.ui.components.AppSlider as Slider
 import com.android.purebilibili.core.ui.AppAlertDialog as AlertDialog
 
 import android.provider.OpenableColumns
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -41,6 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 class PiliSubtitleTools internal constructor(
     val controls: SubtitleControlUiState,
@@ -99,7 +99,7 @@ fun rememberPiliSubtitleTools(
     var busy by remember(identity) { mutableStateOf(false) }
     var importIdentity by remember { mutableStateOf<SubtitleDocumentIdentity?>(null) }
     var exportRequest by remember { mutableStateOf<SubtitleExportRequest?>(null) }
-    fun message(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+    fun message(text: String) = AppStatusPillBus.showOrToast(context, text, longDuration = true)
     var nativeSelectionSerial by remember(identity) { mutableLongStateOf(0L) }
     suspend fun loadNativeCues(track: SubtitleTrackMeta): List<SubtitleCue> =
         preloadedCuesByTrackKey[track.trackKey]

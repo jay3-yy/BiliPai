@@ -1,6 +1,4 @@
 package com.android.purebilibili.feature.video.ui.overlay
-
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,8 +17,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import com.android.purebilibili.core.ui.components.AppIcon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +42,7 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import kotlinx.coroutines.launch
 import java.util.Locale
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal data class LowerQualityTarget(
     val index: Int,
@@ -180,14 +179,14 @@ internal fun SoftwareDecodeOverloadOverlayHost(
                     scope.launch {
                         SettingsManager.setHwDecode(appContext, true)
                     }
-                    Toast.makeText(context, "已开启硬件解码，正在重新选流", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "已开启硬件解码，正在重新选流")
                     onReloadVideo()
                 }
             } else {
                 activeState.lowerQualityTarget?.let { target ->
                     {
                         dismissed = true
-                        Toast.makeText(context, "已切换至 ${target.label}", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "已切换至 ${target.label}")
                         onQualitySelected(target.index)
                     }
                 }
@@ -199,7 +198,7 @@ internal fun SoftwareDecodeOverloadOverlayHost(
                 activeState.lowerQualityTarget?.let { target ->
                     {
                         dismissed = true
-                        Toast.makeText(context, "已切换至 ${target.label}", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "已切换至 ${target.label}")
                         onQualitySelected(target.index)
                     }
                 }
@@ -247,7 +246,7 @@ internal fun PlayerDegradePromptBanner(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Icon(
+                AppIcon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = dismissContentDescription,
                     tint = Color.White.copy(alpha = 0.78f),

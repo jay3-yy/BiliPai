@@ -18,7 +18,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
-import com.android.purebilibili.core.ui.rememberRichHapticFeedback
+import com.android.purebilibili.core.ui.rememberScaledRichHapticFeedback
 
 internal const val VIDEO_TRIPLE_HOLD_MILLIS = 900
 private const val VIDEO_TRIPLE_CANCEL_MILLIS = 180
@@ -67,7 +67,7 @@ internal fun rememberVideoTriplePressState(
 ): VideoTriplePressState {
     val state = remember(identity) { VideoTriplePressState() }
     val latestOnComplete by rememberUpdatedState(onComplete)
-    val richHaptics = rememberRichHapticFeedback(AppHapticScene.VIDEO_ACTIONS)
+    val richHaptics = rememberScaledRichHapticFeedback(AppHapticScene.VIDEO_ACTIONS)
     val cadence = remember(identity) { TriplePressHapticCadenceTracker() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(state, lifecycle) {
@@ -92,11 +92,11 @@ internal fun rememberVideoTriplePressState(
                 state.updateProgress(nextProgress)
                 val cue = cadence.onProgress(nextProgress)
                 if (cue == TriplePressHapticCue.ChargeTick) {
-                    performTriplePressRichHapticCue(richHaptics, cue, nextProgress)
+                    performTriplePressScaledRichHapticCue(richHaptics, cue, nextProgress)
                 }
             }
             if (state.complete()) {
-                performTriplePressRichHapticCue(richHaptics, TriplePressHapticCue.Complete, 1f)
+                performTriplePressScaledRichHapticCue(richHaptics, TriplePressHapticCue.Complete, 1f)
                 latestOnComplete()
             }
         } else {

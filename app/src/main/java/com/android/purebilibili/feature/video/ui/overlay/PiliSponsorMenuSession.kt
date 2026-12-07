@@ -1,8 +1,6 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
 import com.android.purebilibili.core.util.toUserFriendlyMessage
-
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +21,7 @@ import com.android.purebilibili.feature.plugin.SponsorBlockSegmentBehavior
 import com.android.purebilibili.feature.plugin.loadSponsorBlockConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** Keep this session above chrome/dialog visibility branches so dispatched requests survive closing. */
 data class PiliSponsorMenuSession(
@@ -60,11 +59,11 @@ fun rememberPiliSponsorMenuSession(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            Toast.makeText(
+            AppStatusPillBus.showOrToast(
                 context,
                 error.toUserFriendlyMessage("读取空降助手设置失败"),
-                Toast.LENGTH_LONG,
-            ).show()
+                longDuration = true,
+            )
             latestOnConfigFailure()
         }
     }
@@ -86,7 +85,7 @@ fun rememberPiliSponsorMenuSession(
                         when {
                             category != null -> {
                                 LocalSponsorStore.updateLocalSegmentCategory(context, bvid, cid, segment, category)
-                                Toast.makeText(context, "已更新本地片段类别", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "已更新本地片段类别")
                             }
                             voteType == 1 -> {
                                 val videoCtx = LocalSponsorVideoContextCache.get(bvid, cid)
@@ -99,21 +98,21 @@ fun rememberPiliSponsorMenuSession(
                                     upName = videoCtx?.upName.orEmpty(),
                                     segment = segment,
                                 )
-                                Toast.makeText(context, "已确认并保存到本地库", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "已确认并保存到本地库")
                             }
                             voteType == 0 -> {
                                 LocalSponsorStore.suppressOrDeleteSegment(context, bvid, cid, segment)
-                                Toast.makeText(context, "已屏蔽/删除此片段", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "已屏蔽/删除此片段")
                             }
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             context,
                             error.toUserFriendlyMessage("本地片段操作失败"),
-                            Toast.LENGTH_LONG,
-                        ).show()
+                            longDuration = true,
+                        )
                     }
                     return@launch
                 }
@@ -131,15 +130,15 @@ fun rememberPiliSponsorMenuSession(
                         voteType = voteType,
                         category = category,
                     ).getOrThrow()
-                    Toast.makeText(context, success, Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, success)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    Toast.makeText(
+                    AppStatusPillBus.showOrToast(
                         context,
                         error.toUserFriendlyMessage(failure),
-                        Toast.LENGTH_LONG,
-                    ).show()
+                        longDuration = true,
+                    )
                 }
             }
         }

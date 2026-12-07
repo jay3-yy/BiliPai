@@ -490,15 +490,16 @@ fun CommentInputDialog(
                 onDismissRequest = dismissDialog,
             ) {
                 Box(Modifier.inputPanelMotion(panelMotion), propagateMinConstraints = true) {
-                    // 输入区域
-                    AppSurface(
+                    // 输入区域（开启液态玻璃时自动走共享玻璃 SHEET 材质，关闭时回退原生 AppSurface）
+                    com.android.purebilibili.core.ui.AppPopupSurface(
+                        type = com.android.purebilibili.core.ui.AppPopupSurfaceType.SHEET,
                         modifier = modifier
                             .widthIn(max = inputOverlayMaxWidthDp.dp)
                             .fillMaxWidth()
                             .then(if (inputExpanded) Modifier.fillMaxHeight() else Modifier.wrapContentHeight()),
                         shape = AppShapes.container(ContainerLevel.Sheet),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 8.dp
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 8.dp,
                     ) {
                         Box(
                             modifier = Modifier

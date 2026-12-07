@@ -3,8 +3,6 @@ package com.android.purebilibili.feature.video.ui.components
 import com.android.purebilibili.core.util.HapticType
 
 import com.android.purebilibili.core.ui.AppContentColors
-
-import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -31,6 +29,7 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.repository.ActionRepository
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun CollectionSubscriptionButton(
@@ -86,7 +85,7 @@ internal fun CollectionSubscriptionButton(
                     return@AppTextButton
                 }
                 if (collectionId <= 0L) {
-                    Toast.makeText(context, "无法识别合集 ID", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "无法识别合集 ID")
                     return@AppTextButton
                 }
                 if (isUpdating) return@AppTextButton
@@ -106,19 +105,17 @@ internal fun CollectionSubscriptionButton(
                                 if (subscribed != isSubscribed) subscriptionHaptic(HapticType.LIGHT)
                                 remoteIsSubscribed = subscribed
                                 SettingsManager.setCollectionSubscription(context, collectionId, subscribed)
-                                Toast.makeText(
+                                AppStatusPillBus.showOrToast(
                                     context,
                                     if (subscribed) "已订阅合集" else "已取消订阅合集",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                )
                             }
                             .onFailure { error ->
                                 if (identity != TokenManager.accountIdentity.value) return@onFailure
-                                Toast.makeText(
+                                AppStatusPillBus.showOrToast(
                                     context,
                                     error.message ?: "合集订阅操作失败",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                )
                             }
                     } finally {
                         if (identity == TokenManager.accountIdentity.value) {

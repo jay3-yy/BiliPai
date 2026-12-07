@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -71,6 +70,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 面向平板手写笔（含笔压感动态线宽）与触屏的暂停画面批注弹层：
@@ -333,7 +333,7 @@ internal fun VideoFrameAnnotationSheet(
                                 }
                                 context.startActivity(Intent.createChooser(intent, "分享批注截图"))
                             }.onFailure {
-                                Toast.makeText(context, "无法打开分享", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "无法打开分享")
                             }
                         },
                         modifier = Modifier.weight(1f),
@@ -362,9 +362,9 @@ internal fun VideoFrameAnnotationSheet(
                                     }
                                     if (uri != null) {
                                         savedUri = uri
-                                        Toast.makeText(context, "批注图已保存到相册", Toast.LENGTH_SHORT).show()
+                                        AppStatusPillBus.showOrToast(context, "批注图已保存到相册")
                                     } else {
-                                        Toast.makeText(context, "保存批注图失败", Toast.LENGTH_SHORT).show()
+                                        AppStatusPillBus.showOrToast(context, "保存批注图失败")
                                     }
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled

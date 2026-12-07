@@ -1,6 +1,4 @@
 package com.android.purebilibili.feature.video.playback.policy
-
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +14,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
 import com.android.purebilibili.core.util.FormatUtils
 import kotlinx.coroutines.delay
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private const val MIN_AB_LOOP_SPAN_MS = 500L
 
@@ -122,32 +121,30 @@ fun rememberPlayerAbLoopController(
             val pos = readPosition()
             val next = setAbLoopPointA(abLoopState, pos, readDuration())
             abLoopState = next
-            Toast.makeText(
+            AppStatusPillBus.showOrToast(
                 context,
                 "已设 A 点 ${formatAbLoopTime(next.pointAMs ?: pos)}",
-                Toast.LENGTH_SHORT,
-            ).show()
+            )
         },
         setPointB = {
             val pos = readPosition()
             val next = setAbLoopPointB(abLoopState, pos, readDuration())
             if (next == abLoopState) {
-                Toast.makeText(context, "A-B 区间需大于 0.5 秒", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "A-B 区间需大于 0.5 秒")
             } else {
                 abLoopState = next
                 val start = next.pointAMs ?: 0L
                 latestOnSeekTo?.invoke(start) ?: player?.seekTo(start)
                 latestOnSeekedToA(start)
-                Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     context,
                     "A-B 循环已开启 ${formatAbLoopSummary(next)}",
-                    Toast.LENGTH_SHORT,
-                ).show()
+                )
             }
         },
         clear = {
             abLoopState = VideoAbLoopState()
-            Toast.makeText(context, "已关闭 A-B 循环", Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, "已关闭 A-B 循环")
         },
     )
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import android.os.SystemClock
 import com.android.purebilibili.core.player.SeekTickHapticPolicy
 import com.android.purebilibili.core.ui.AppHapticScene
+import com.android.purebilibili.core.ui.adaptive.appHighFrameRateHint
 import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.data.model.response.VideoshotData
@@ -141,7 +143,7 @@ fun ThinWigglyProgressBar(
     val currentOnSeekDragCancel by rememberUpdatedState(onSeekDragCancel)
     // 拖动进度条刻度触感：拖起轻振，跨过整秒时短振，快速滑动按 60ms 限频。
     val seekHaptic = rememberHapticFeedback(AppHapticScene.PLAYER_SEEK)
-    val seekHapticPolicy = remember { SeekTickHapticPolicy() }
+    val seekHapticPolicy = remember { SeekTickHapticPolicy(minIntervalMs = SEEK_ADAPTIVE_TICK_MIN_INTERVAL_MS) }
     val activePositionMs = resolveSeekPreviewTargetPositionMs(
         displayPositionMs = seekPositionMs,
         dragTargetPositionMs = dragTargetPositionMs,
@@ -152,9 +154,19 @@ fun ThinWigglyProgressBar(
         durationMs = duration
     ).takeIf { duration > 0L } ?: progress
     val currentPositionMs = seekPositionMs.coerceAtLeast(0L)
+    val reducedMotion = com.android.purebilibili.core.ui.LocalSystemReduceMotion.current ||
+        !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
+    val seekAdaptiveTickHaptic = com.android.purebilibili.core.ui.rememberVelocityAdaptiveTickHaptic(
+        scene = AppHapticScene.PLAYER_SEEK,
+        pattern = com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_TICK,
+        minIntervalMs = SEEK_ADAPTIVE_TICK_MIN_INTERVAL_MS,
+        crispIntervalMs = SEEK_ADAPTIVE_TICK_CRISP_INTERVAL_MS,
+    )
+    val pendulumController = rememberSeekPreviewPendulumController()
     LaunchedEffect(seekPositionMs, isSeekScrubbing) {
         if (!isSeekScrubbing) {
             dragTargetPositionMs = seekPositionMs.coerceAtLeast(0L)
+            pendulumController.onDragEnd()
         }
     }
 
@@ -178,6 +190,7 @@ fun ThinWigglyProgressBar(
         modifier = modifier
             .fillMaxWidth()
             .fillMaxHeight()
+            .appHighFrameRateHint(active = isSeekScrubbing, reducedMotion = reducedMotion)
             .onSizeChanged { containerWidth = it.width.toFloat() }
             .pointerInput(duration) {
                 if (duration <= 0L) return@pointerInput
@@ -186,7 +199,9 @@ fun ThinWigglyProgressBar(
                     val scrubSession = ProgressScrubSession()
                     detectHorizontalDragGestures(
                         onDragStart = { offset ->
+                            val nowMs = SystemClock.uptimeMillis()
                             dragInProgress = true
+                            pendulumController.onDragStart(nowMs, offset)
                             val startResult = scrubSession.start(
                                 originPositionMs = currentSeekPositionMs.coerceAtLeast(0L),
                                 touchX = offset.x,
@@ -199,12 +214,13 @@ fun ThinWigglyProgressBar(
                             dragTargetPositionMs = targetPositionMs
                             currentOnSeekStart()
                             currentOnSeekDragStart(targetPositionMs)
-                            if (seekHapticPolicy.start(targetPositionMs, duration, SystemClock.uptimeMillis())) {
+                            if (seekHapticPolicy.start(targetPositionMs, duration, nowMs)) {
                                 seekHaptic(HapticType.LIGHT)
                             }
                         },
                         onDragEnd = {
                             dragInProgress = false
+                            pendulumController.onDragEnd()
                             seekHapticPolicy.finish()
                             val commitPositionMs = scrubSession.resolveCommitPositionMs() ?: dragTargetPositionMs
                             val committedProgress = if (duration > 0L) {
@@ -217,6 +233,7 @@ fun ThinWigglyProgressBar(
                         onDragCancel = {
                             if (dragInProgress) {
                                 dragInProgress = false
+                                pendulumController.onDragEnd()
                                 currentOnSeekDragCancel()
                                 seekHapticPolicy.finish()
                             }
@@ -239,14 +256,16 @@ fun ThinWigglyProgressBar(
                             )
                             val targetPositionMs = updateResult.targetPositionMs
                             dragTargetPositionMs = targetPositionMs
+                            pendulumController.onDragMove(change, fineScrubbingActive = false)
                             currentOnSeekDragUpdate(targetPositionMs)
-                            if (seekHapticPolicy.update(targetPositionMs, SystemClock.uptimeMillis())) {
-                                seekHaptic(HapticType.GESTURE_STEP)
+                            if (seekHapticPolicy.update(targetPositionMs, change.uptimeMillis)) {
+                                seekAdaptiveTickHaptic()
                             }
                         }
                     )
                 } finally {
                     if (dragInProgress) {
+                        pendulumController.onDragEnd()
                         currentOnSeekDragCancel()
                         seekHapticPolicy.finish()
                     }
@@ -391,6 +410,13 @@ fun ThinWigglyProgressBar(
                 val previewOffsetYPx = with(LocalDensity.current) {
                     compactPreviewOffsetY.dp.roundToPx()
                 }
+                val previewTiltModifier = Modifier.graphicsLayer {
+                    val tilt = pendulumController.tiltDegrees
+                    if (kotlin.math.abs(tilt) > 0.01f) {
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                        rotationZ = tilt
+                    }
+                }
                 CompactSeekPreview(
                     videoshotData = videoshotData,
                     targetPositionMs = previewPositionMs,
@@ -399,6 +425,7 @@ fun ThinWigglyProgressBar(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .offset { IntOffset(previewOffsetX, previewOffsetYPx) }
+                        .then(previewTiltModifier)
                 )
             } else {
                 SeekPreviewBubbleSimple(
@@ -410,6 +437,13 @@ fun ThinWigglyProgressBar(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .offset(y = layoutPolicy.bubbleOffsetYDp.dp)
+                        .graphicsLayer {
+                            val tilt = pendulumController.tiltDegrees
+                            if (kotlin.math.abs(tilt) > 0.01f) {
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                                rotationZ = tilt
+                            }
+                        }
                 )
             }
         }

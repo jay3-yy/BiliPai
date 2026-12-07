@@ -4,7 +4,6 @@ import com.android.purebilibili.feature.download.downloadAudioBackupUrls
 import com.android.purebilibili.feature.download.downloadVideoBackupUrls
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -49,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 data class PiliVideoContentActions(
     val onWatchLater: () -> Unit,
@@ -103,7 +103,7 @@ private fun rememberPiliVideoContentActionsForIdentity(
     var savingCover by remember { mutableStateOf(false) }
     val playbackUseCase = remember { VideoPlaybackUseCase() }
 
-    fun feedback(message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    fun feedback(message: String) = AppStatusPillBus.showOrToast(context, message, longDuration = true)
     fun openUrl(url: String) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))

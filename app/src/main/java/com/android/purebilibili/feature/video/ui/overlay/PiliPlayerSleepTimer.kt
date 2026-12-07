@@ -3,7 +3,6 @@ package com.android.purebilibili.feature.video.ui.overlay
 import android.app.Activity
 import android.content.Context
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.android.purebilibili.core.store.SettingsManager
@@ -22,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** Timer lifetime follows the playback session, not a transient settings/overlay composition. */
 internal class PiliPlayerSleepTimer private constructor(player: Player, context: Context) {
@@ -121,7 +121,7 @@ internal class PiliPlayerSleepTimer private constructor(player: Player, context:
                 wasAfterCurrent = wasAfterCurrent,
                 isLateNight = isCurrentlyLateNightForSleepSuggestion(),
             )
-            Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(appContext, message)
         }
     }
 

@@ -1,7 +1,7 @@
 package com.android.purebilibili.feature.video.ui.components
 
 import com.android.purebilibili.app.StatusBarScrollableContent
-import android.widget.Toast
+import com.android.purebilibili.core.ui.appScrollDrivenBottomHairline
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -68,6 +68,7 @@ import com.android.purebilibili.feature.video.viewmodel.SubReplySortMode
 import com.android.purebilibili.feature.video.viewmodel.SubReplyUiState
 import com.android.purebilibili.feature.video.viewmodel.resolveVideoCommentSkeletonSlotCount
 import kotlinx.coroutines.delay
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 const val SUB_REPLY_DETAIL_HEADER_TAG = "subreply_detail_header"
 const val SUB_REPLY_DETAIL_CLOSE_TAG = "subreply_detail_close"
@@ -521,7 +522,7 @@ internal fun SubReplyDetailContent(
     var wasRefreshing by remember(threadRootId) { mutableStateOf(false) }
     LaunchedEffect(isRefreshing, error) {
         if (wasRefreshing && !isRefreshing && error != null) {
-            Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, error)
         }
         wasRefreshing = isRefreshing
     }
@@ -740,6 +741,12 @@ internal fun SubReplyDetailContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .appScrollDrivenBottomHairline(
+                    scrollOffsetPxProvider = {
+                        if (listState.firstVisibleItemIndex > 0) 100f
+                        else listState.firstVisibleItemScrollOffset.toFloat()
+                    },
+                )
                 .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
                 .padding(
                     start = 16.dp,
@@ -802,7 +809,6 @@ internal fun SubReplyDetailContent(
                 }
             }
         }
-        AppHorizontalDivider(thickness = 0.5.dp, color = appearance.dividerColor)
         if (targetReplyMissing && !effectiveConversationMode) {
             AppText(
                 text = "未找到目标回复，可能已删除或不可见",

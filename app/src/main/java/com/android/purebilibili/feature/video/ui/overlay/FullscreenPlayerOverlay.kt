@@ -47,8 +47,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrightnessLow
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.BrightnessHigh
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1517,11 +1515,11 @@ private fun FullscreenPlayerOverlayContent(
                                     }
                                 },
                             ) {
-                                AppIcon(
-                                    imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                com.android.purebilibili.core.ui.components.AppMorphingPlayPauseIcon(
+                                    isPlaying = isPlaying,
                                     contentDescription = if (isPlaying) "暂停" else "播放",
                                     tint = AppContentColors.accent(),
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(32.dp),
                                 )
                             }
 

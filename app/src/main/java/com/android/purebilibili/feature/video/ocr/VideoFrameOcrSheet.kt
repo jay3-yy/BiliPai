@@ -3,7 +3,6 @@ package com.android.purebilibili.feature.video.ocr
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +46,7 @@ import com.android.purebilibili.core.ui.components.appVerticalScroll as vertical
 import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import com.android.purebilibili.feature.video.note.formatVideoNoteTimestamp
 import com.android.purebilibili.feature.video.postcard.VideoPostcardDraft
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -219,7 +219,7 @@ internal fun VideoFrameOcrSheet(
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         clipboard?.setPrimaryClip(ClipData.newPlainText("BiliPai OCR", selectedText))
                         textHaptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        Toast.makeText(context, "已复制识别文字", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "已复制识别文字")
                         onDismiss()
                     },
                     enabled = selectedText.isNotBlank(),

@@ -226,7 +226,16 @@ fun BoxScope.GestureLevelOverlayHost(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                AppIcon(imageVector = icon, contentDescription = null, tint = glassContentColor, modifier = Modifier.size(20.dp))
+                if (kind == GestureLevelKind.Volume) {
+                    com.android.purebilibili.core.ui.components.AppMorphingMuteIcon(
+                        isMuted = percent < 0.01f,
+                        contentDescription = null,
+                        tint = glassContentColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                } else {
+                    AppIcon(imageVector = icon, contentDescription = null, tint = glassContentColor, modifier = Modifier.size(20.dp))
+                }
                 GlassGestureLevelRail(
                     fillColor = spec.fillColor,
                     contentColor = glassContentColor,
@@ -262,7 +271,8 @@ fun BoxScope.GestureLevelOverlayHost(
                 spec = spec,
                 icon = icon,
                 progress = progress,
-                percent = percentInt
+                percent = percentInt,
+                isVolumeMuted = if (kind == GestureLevelKind.Volume) percent < 0.01f else null,
             )
             GestureLevelOverlayStyle.Miuix -> MiuixGestureLevelSlider(
                 spec = spec,
@@ -426,13 +436,14 @@ private fun IosGestureLevelCapsule(
     spec: GestureLevelOverlaySpec,
     icon: ImageVector,
     progress: Float,
-    percent: Int
+    percent: Int,
+    isVolumeMuted: Boolean? = null,
 ) {
     val shape = AppShapes.container(ContainerLevel.Pill)
     AppSurface(
         shape = shape,
         color = spec.containerColor,
-        border = androidx.compose.foundation.BorderStroke(1.dp, spec.borderColor),
+        border = androidx.compose.foundation.BorderStroke(androidx.compose.ui.unit.Dp.Hairline, spec.borderColor),
         shadowElevation = 10.dp,
         tonalElevation = 0.dp
     ) {
@@ -447,7 +458,8 @@ private fun IosGestureLevelCapsule(
                 icon = icon,
                 tint = spec.accentColor,
                 sizeDp = spec.iconSizeDp,
-                glowColor = spec.accentColor.copy(alpha = 0.34f)
+                glowColor = spec.accentColor.copy(alpha = 0.34f),
+                isVolumeMuted = isVolumeMuted,
             )
             if (spec.showLabel) {
                 AppText(
@@ -548,7 +560,8 @@ private fun GestureLevelIconSlot(
     icon: ImageVector,
     tint: Color,
     sizeDp: Int,
-    glowColor: Color
+    glowColor: Color,
+    isVolumeMuted: Boolean? = null,
 ) {
     val standardMotion = AppMotionTokens.standardSpec<Float>()
     val emphasizedMotion = AppMotionTokens.emphasizedSpec<Float>()
@@ -563,27 +576,36 @@ private fun GestureLevelIconSlot(
                 .background(glowColor, CircleShape)
                 .graphicsLayer { alpha = 0.9f }
         )
-        AnimatedContent(
-            targetState = icon,
-            transitionSpec = {
-                (fadeIn(standardMotion) +
-                    scaleIn(initialScale = 0.8f, animationSpec = emphasizedMotion))
-                    .togetherWith(
-                        fadeOut(expressiveMotion) +
-                            scaleOut(
-                                targetScale = 1.15f,
-                                animationSpec = standardMotion
-                            )
-                    )
-            },
-            label = "gesture-level-icon"
-        ) { target ->
-            AppIcon(
-                imageVector = target,
+        if (isVolumeMuted != null) {
+            com.android.purebilibili.core.ui.components.AppMorphingMuteIcon(
+                isMuted = isVolumeMuted,
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(sizeDp.dp)
+                modifier = Modifier.size(sizeDp.dp),
             )
+        } else {
+            AnimatedContent(
+                targetState = icon,
+                transitionSpec = {
+                    (fadeIn(standardMotion) +
+                        scaleIn(initialScale = 0.8f, animationSpec = emphasizedMotion))
+                        .togetherWith(
+                            fadeOut(expressiveMotion) +
+                                scaleOut(
+                                    targetScale = 1.15f,
+                                    animationSpec = standardMotion
+                                )
+                        )
+                },
+                label = "gesture-level-icon"
+            ) { target ->
+                AppIcon(
+                    imageVector = target,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(sizeDp.dp)
+                )
+            }
         }
     }
 }
@@ -658,7 +680,8 @@ fun GestureLevelOverlayContent(
                 spec = spec,
                 icon = icon,
                 progress = progress,
-                percent = percentInt
+                percent = percentInt,
+                isVolumeMuted = if (kind == GestureLevelKind.Volume) percent < 0.01f else null,
             )
             GestureLevelOverlayStyle.Miuix -> MiuixGestureLevelSlider(
                 spec = spec,

@@ -92,6 +92,7 @@ import com.android.purebilibili.core.ui.animation.gl.isThanosEffectSupported
 import com.android.purebilibili.feature.audio.screen.captureAudioNowPlayingWindowSnapshot
 import com.android.purebilibili.feature.video.util.captureVideoScreenshot
 import kotlin.math.roundToInt
+import com.android.purebilibili.core.ui.appDirectionalHairlineBorder
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
@@ -1095,8 +1096,12 @@ private fun MiniPlayerSessionOverlay(
                             Spacer(Modifier.weight(1f))
                             if (chrome.showCenterControls && controlLayout.showHeaderTransport) {
                                 AppIconButton(onClick = ::toggleMiniPlayback, modifier = Modifier.size(48.dp)) {
-                                    AppIcon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                        if (isPlaying) "暂停" else "播放", tint = Color.White, modifier = Modifier.size(28.dp))
+                                    com.android.purebilibili.core.ui.components.AppMorphingPlayPauseIcon(
+                                        isPlaying = isPlaying,
+                                        contentDescription = if (isPlaying) "暂停" else "播放",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(28.dp),
+                                    )
                                 }
                             }
                             com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(onOpen = { moreExpanded = true }) {
@@ -1192,15 +1197,15 @@ private fun MiniPlayerSessionOverlay(
                                     .size(44.dp)
                                     .clip(CircleShape)
                                     .background(Color.Black.copy(alpha = 0.38f))
-                                    .border(0.6.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+                                    .appDirectionalHairlineBorder(CircleShape, darkTheme = true),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 AppIconButton(onClick = ::toggleMiniPlayback, modifier = Modifier.size(44.dp)) {
-                                    AppIcon(
-                                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    com.android.purebilibili.core.ui.components.AppMorphingPlayPauseIcon(
+                                        isPlaying = isPlaying,
                                         contentDescription = if (isPlaying) "暂停" else "播放",
                                         tint = Color.White,
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.size(28.dp),
                                     )
                                 }
                             }

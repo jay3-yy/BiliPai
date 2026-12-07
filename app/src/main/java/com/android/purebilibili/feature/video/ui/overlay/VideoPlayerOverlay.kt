@@ -193,6 +193,7 @@ import com.android.purebilibili.core.store.ChapterDisplayMode
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal fun shouldShowEpisodeEntryFromVideoData(
     relatedVideosCount: Int,
@@ -1530,8 +1531,10 @@ private fun VideoPlayerOverlayContent(
             autoContinue = playbackCompletionBehavior == PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC,
         )
         if (target == null) {
-            android.widget.Toast.makeText(context, if (forward) "已经是最后一集了" else "已经是第一集了",
-                android.widget.Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(
+                context,
+                if (forward) "已经是最后一集了" else "已经是第一集了",
+                )
         } else {
             onDismissEndDrawer()
             if (target.pageIndex != null) onPageSelect(target.pageIndex)
@@ -2167,11 +2170,10 @@ private fun VideoPlayerOverlayContent(
                                 exportDiagnosticReport(null)
                             )
                         )
-                        android.widget.Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             context,
                             "播放器诊断已复制",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                        )
                     }
                 } else {
                     null
@@ -2226,15 +2228,11 @@ private fun VideoPlayerOverlayContent(
                                     context = context,
                                     content = exportDiagnosticReport(signal)
                                 )
-                                android.widget.Toast.makeText(
-                                    context,
-                                    if (savedPath != null) "已导出到: $savedPath" else "导出失败，请稍后重试",
-                                    if (savedPath != null) {
-                                        android.widget.Toast.LENGTH_LONG
-                                    } else {
-                                        android.widget.Toast.LENGTH_SHORT
-                                    }
-                                ).show()
+                                AppStatusPillBus.showOrToast(
+                                    context = context,
+                                    message = if (savedPath != null) "已导出到: $savedPath" else "导出失败，请稍后重试",
+                                    longDuration = savedPath != null,
+                                )
                                 dismissedPlaybackIssueTypes = dismissedPlaybackIssueTypes + signal.type
                                 playbackIssueSignal = null
                             }
@@ -2981,9 +2979,9 @@ private fun VideoPlayerOverlayContent(
                                         .any { it.plugin.id == pluginId && it.enabled }
                                     if (enabled) {
                                         showEnableSponsorPlugin = false
-                                        android.widget.Toast.makeText(context, "已开启空降助手", android.widget.Toast.LENGTH_SHORT).show()
+                                        AppStatusPillBus.showOrToast(context, "已开启空降助手")
                                     } else {
-                                        android.widget.Toast.makeText(context, "开启失败，请重试或前往插件设置检查", android.widget.Toast.LENGTH_LONG).show()
+                                        AppStatusPillBus.showOrToast(context, "开启失败，请重试或前往插件设置检查", longDuration = true)
                                     }
                                 } finally {
                                     enablingSponsorPlugin = false
@@ -3101,6 +3099,11 @@ private fun VideoPlayerOverlayContent(
             DeviceListDialog(
                 onDismissRequest = { showCastDialog = false },
                 onPluginCastDeviceSelected = { plugin, route ->
+                    showCastDialog = false
+                    AppStatusPillBus.loading(
+                        message = "正在投屏到 ${route.name.ifBlank { "设备" }}...",
+                        replaceKey = "cast_session",
+                    )
                     scope.launch {
                         val resolution = resolveCastPlayUrl(
                             context = context,
@@ -3112,8 +3115,11 @@ private fun VideoPlayerOverlayContent(
                             currentAudioUrl = currentAudioUrl,
                         )
                         if (resolution == null) {
-                            showCastDialog = false
-                            android.widget.Toast.makeText(context, "投屏地址解析失败", android.widget.Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(
+                                context = context,
+                                message = "投屏地址解析失败",
+                                replaceKey = "cast_session",
+                            )
                             return@launch
                         }
                         val pluginCastUrl = resolution.url
@@ -3125,7 +3131,6 @@ private fun VideoPlayerOverlayContent(
                             startPositionMs = player.currentPosition.coerceAtLeast(0L),
                         )
                         val result = plugin.cast(context, route, mediaRequest)
-                        showCastDialog = false
                         if (result.isSuccess) {
                             val state = plugin.playbackState.value
                             if (shouldActivatePluginPlaybackAfterCast(state)) {
@@ -3146,7 +3151,11 @@ private fun VideoPlayerOverlayContent(
                         } else {
                             "投屏失败：${result.exceptionOrNull()?.message ?: "未知错误"}"
                         }
-                        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(
+                            context = context,
+                            message = message,
+                            replaceKey = "cast_session",
+                        )
                     }
                 }
             )
@@ -3177,7 +3186,7 @@ private fun VideoPlayerOverlayContent(
                 currentAudioUrl = currentAudioUrl,
             )
             if (resolution == null) {
-                android.widget.Toast.makeText(context, "投屏地址解析失败", android.widget.Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "投屏地址解析失败")
                 return@LaunchedEffect
             }
 
@@ -3200,11 +3209,10 @@ private fun VideoPlayerOverlayContent(
                 lastCastMediaSignature = currentCastSignature
                 lastCastMediaUrl = resolution.url
             } else {
-                android.widget.Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     context,
                     "投屏画质切换失败：${result.exceptionOrNull()?.message ?: "未知错误"}",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                )
             }
         }
     }

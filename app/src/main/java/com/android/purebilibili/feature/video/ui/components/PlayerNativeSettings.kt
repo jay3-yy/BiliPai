@@ -319,7 +319,7 @@ internal fun PlayerSettingsPopupRow(
                         expanded = false
                         if (label != current) onSelected(index)
                     },
-                    trailingIcon = if (label == current) ({ Icon(Icons.Outlined.Done, null) }) else null,
+                    trailingIcon = if (label == current) ({ AppIcon(Icons.Outlined.Done, null) }) else null,
                 )
             }
         }

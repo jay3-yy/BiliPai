@@ -1,7 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
 import android.content.Context
-import android.widget.Toast
 import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -9,6 +8,7 @@ import com.android.purebilibili.core.store.SettingsManager
 import java.util.WeakHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** 播放器与内容共同确定临时比例；分 P 和小窗接力复用，切换内容不串用。 */
 internal class PlayerAspectRatioSession {
@@ -22,7 +22,7 @@ internal class PlayerAspectRatioSession {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            Toast.makeText(context, "比例已临时应用，默认值保存失败，请稍后重试", Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, "比例已临时应用，默认值保存失败，请稍后重试")
         }
     }
 }

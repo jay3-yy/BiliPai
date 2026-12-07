@@ -241,6 +241,40 @@ internal fun PlayerControlIconAction(
 }
 
 @Composable
+internal fun PlayerControlPlayPauseAction(
+    isPlaying: Boolean,
+    description: String,
+    width: Dp,
+    height: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 22.dp,
+) {
+    val glass = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
+    PlayerControlGlassDock(
+        enabled = true,
+        modifier = modifier.then(if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.width(width).height(height)),
+        shape = if (glass) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(8.dp),
+    ) {
+        AppExactTouchTargets {
+            Box(
+                modifier = Modifier.fillMaxSize().semantics {
+                    contentDescription = description
+                }.appCombinedClickable(role = Role.Button, onClick = appActionWithFeedback(onClick)),
+                contentAlignment = Alignment.Center,
+            ) {
+                com.android.purebilibili.core.ui.components.AppMorphingPlayPauseIcon(
+                    isPlaying = isPlaying,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(iconSize),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun PlayerControlTextAction(
     text: String,
     onClick: () -> Unit,

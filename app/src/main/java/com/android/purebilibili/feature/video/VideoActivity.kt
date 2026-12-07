@@ -347,6 +347,8 @@ open class VideoActivity : FragmentActivity() {
                         intent.getStringExtra(SystemVideoCardTransition.EXTRA_SESSION),
                     ),
                     com.android.purebilibili.feature.settings.LocalSettingsThemeConfiguration provides themeSettings,
+                    com.android.purebilibili.core.ui.LocalAppPhosphorDrawableResolver provides
+                        com.android.purebilibili.core.ui.resolveGlobalPhosphorDrawableResolver(themeSettings.settingsIconGlyphs),
                     com.android.purebilibili.feature.video.viewmodel.LocalReplyPreviewReactions provides replyPreviewReactions,
                     com.android.purebilibili.feature.video.viewmodel.LocalReplyTranslation provides replyTranslations,
                     com.android.purebilibili.core.ui.LocalSubReplyPreviewLikesEnabled provides subReplyPreviewLikesEnabled,

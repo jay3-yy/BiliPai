@@ -77,6 +77,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 
 enum class DanmakuSettingsPanelAnchor {
@@ -1284,23 +1285,21 @@ private fun DanmakuBlockManagerDialog(
                     cloudBaseline = baseline
                     onRulesSave(persistDanmakuBlockManagerSections(baseline))
                     if (manual) {
-                        android.widget.Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             context,
                             "已同步云端弹幕屏蔽规则（${mapped.size} 条）",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                        )
                     }
                     result.toast?.takeIf { it.isNotBlank() }?.let {
-                        android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, it)
                     }
                 }
                 .onFailure { error ->
                     if (manual) {
-                        android.widget.Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             context,
                             error.message?.takeIf(String::isNotBlank) ?: "云端规则同步失败",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                        )
                     }
                 }
             cloudSyncInProgress = false
@@ -1355,7 +1354,7 @@ private fun DanmakuBlockManagerDialog(
                     val candidate = editRuleValue.trim()
                     val normalized = if (selectedTabIndex == 1) normalizeDanmakuRegexManagerInput(candidate) ?: candidate else candidate
                     if (candidate.isBlank() || normalized == currentRules.getOrNull(index)) {
-                        android.widget.Toast.makeText(context, "规则为空或未修改", android.widget.Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "规则为空或未修改")
                     } else {
                         updateCurrentRules { rules -> rules.mapIndexed { ruleIndex, rule -> if (ruleIndex == index) normalized else rule }.distinct() }
                         pendingEditIndex = null

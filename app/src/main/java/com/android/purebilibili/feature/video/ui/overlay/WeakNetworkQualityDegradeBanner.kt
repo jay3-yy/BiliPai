@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,6 +31,7 @@ import androidx.media3.common.Tracks
 import com.android.purebilibili.core.store.SettingsManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal const val WEAK_NETWORK_MIN_EFFECTIVE_STALL_MS = 1_200L
 internal const val WEAK_NETWORK_SINGLE_STALL_MS = 7_500L
@@ -664,7 +664,7 @@ internal fun WeakNetworkDegradeOverlayHost(
                         outcome = WeakNetworkPromptOutcome.ACCEPTED,
                     )
                 }
-                Toast.makeText(context, "已切换至 ${lowerQuality.label}", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "已切换至 ${lowerQuality.label}")
                 onSelectLowerQuality(lowerQuality)
             }
         } else if (onSecondaryAction != null) {

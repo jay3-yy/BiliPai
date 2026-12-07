@@ -78,6 +78,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 
 private const val NOTIFICATION_ID = 1001
@@ -1785,7 +1786,7 @@ fun rememberVideoPlayerState(
             throw e
         } catch (e: Exception) {
             Logger.w("VideoPlayerState", "Remote audio return was not acknowledged", e)
-            android.widget.Toast.makeText(context, "后台音频暂未交回，请稍后重新打开视频", android.widget.Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, "后台音频暂未交回，请稍后重新打开视频")
             return@LaunchedEffect
         }
         val resumeSameRemoteItem = remoteResume?.current?.let {

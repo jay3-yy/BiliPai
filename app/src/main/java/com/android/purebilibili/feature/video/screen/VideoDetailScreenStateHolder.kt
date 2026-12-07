@@ -41,7 +41,6 @@ import android.provider.Settings
 import android.view.OrientationEventListener
 import android.view.Window
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.animateDpAsState
@@ -291,6 +290,7 @@ import com.android.purebilibili.feature.video.ui.section.resolveForcedReturnCove
 import com.android.purebilibili.feature.video.viewmodel.PlayerToastPresentation
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 评论区「一键回顶」恢复播放器事件:评论区 host 与竖屏播放器处于不同
@@ -823,7 +823,7 @@ internal fun VideoDetailScreenStateHolder(
                 onWatchLater = engagementViewModel::toggleWatchLater,
                 onReplacePlaybackSources = { expectedBvid, expectedCid, videoUrl, audioUrl ->
                     if (!viewModel.replacePlaybackSourcesForMenu(expectedBvid, expectedCid, videoUrl, audioUrl)) {
-                        android.widget.Toast.makeText(context, "播放地址未应用，当前视频可能已切换", android.widget.Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "播放地址未应用，当前视频可能已切换")
                     }
                 },
             ),
@@ -4094,44 +4094,68 @@ internal fun VideoDetailScreenStateHolder(
         )
         if (isFullscreenMode || pipPlayerOnlyLayer) {
                 // 视图复用不受动画、设备方向策略或分屏开关影响。
-                // 只移动现有播放器；过渡开关仅控制布局动画，不再创建第二份输出面。
+                // 只移动现有播放器；避免 BoxWithConstraints 子组合边界导致 movableContentOf 卸载重建。
                 // 无可用上下分区的物理遮挡铰链：媒体收进首个安全区，不跨缝。
                 if (fullscreenOccludingHingePresent) {
                     com.android.purebilibili.core.ui.adaptive.AppHingePaneLayout(
                         modifier = Modifier.fillMaxSize().background(Color.Black),
                         primaryContent = {
-                            BoxWithConstraints(
+                            var fullscreenViewportWidth by remember { mutableStateOf(effectiveLayoutWidthDp.dp) }
+                            Box(
                                 Modifier
                                     .fillMaxSize()
+                                    .onSizeChanged { size ->
+                                        if (size.width > 0) {
+                                            fullscreenViewportWidth = with(fullscreenDensity) { size.width.toDp() }
+                                        }
+                                    }
                                     .largeScreenFullscreenEnterLayer(largeScreenInWindowFullscreenMotion),
                             ) {
-                                continuousPlayerContent(
-                                    ContinuousPlayerHostLayout(
-                                        modifier = Modifier.fillMaxSize(),
-                                        viewportWidth = maxWidth,
-                                        alpha = continuousPlayerUnitState,
-                                        scale = continuousPlayerUnitState,
-                                        isFullscreen = true,
+                                CompositionLocalProvider(
+                                    LocalLargeScreenFullscreenMorphActive provides (
+                                        largeScreenInWindowFullscreenMotion.direction != LargeScreenFullscreenMorphDirection.None
+                                    ),
+                                ) {
+                                    continuousPlayerContent(
+                                        ContinuousPlayerHostLayout(
+                                            modifier = Modifier.fillMaxSize(),
+                                            viewportWidth = fullscreenViewportWidth,
+                                            alpha = continuousPlayerUnitState,
+                                            scale = continuousPlayerUnitState,
+                                            isFullscreen = true,
+                                        )
                                     )
-                                )
+                                }
                             }
                         },
                     )
                 } else {
-                    BoxWithConstraints(
+                    var fullscreenViewportWidth by remember { mutableStateOf(effectiveLayoutWidthDp.dp) }
+                    Box(
                         Modifier
                             .fillMaxSize()
+                            .onSizeChanged { size ->
+                                if (size.width > 0) {
+                                    fullscreenViewportWidth = with(fullscreenDensity) { size.width.toDp() }
+                                }
+                            }
                             .largeScreenFullscreenEnterLayer(largeScreenInWindowFullscreenMotion),
                     ) {
-                        continuousPlayerContent(
-                            ContinuousPlayerHostLayout(
-                                modifier = Modifier.fillMaxSize(),
-                                viewportWidth = maxWidth,
-                                alpha = continuousPlayerUnitState,
-                                scale = continuousPlayerUnitState,
-                                isFullscreen = true,
+                        CompositionLocalProvider(
+                            LocalLargeScreenFullscreenMorphActive provides (
+                                largeScreenInWindowFullscreenMotion.direction != LargeScreenFullscreenMorphDirection.None
+                            ),
+                        ) {
+                            continuousPlayerContent(
+                                ContinuousPlayerHostLayout(
+                                    modifier = Modifier.fillMaxSize(),
+                                    viewportWidth = fullscreenViewportWidth,
+                                    alpha = continuousPlayerUnitState,
+                                    scale = continuousPlayerUnitState,
+                                    isFullscreen = true,
+                                )
                             )
-                        )
+                        }
                     }
                 }
                 val success = landscapeCommentContent
@@ -4220,17 +4244,23 @@ internal fun VideoDetailScreenStateHolder(
                                     largeScreenInWindowFullscreenMotion,
                                 ),
                             ) { viewportWidth ->
-                                continuousPlayerContent(
-                                    ContinuousPlayerHostLayout(
-                                        modifier = Modifier.fillMaxSize(),
-                                        viewportWidth = viewportWidth,
-                                        alpha = continuousPlayerUnitState,
-                                        scale = continuousPlayerUnitState,
-                                        isFullscreen = false,
-                                        contentTopInset = 0.dp,
-                                        statusBarBackdrop = tabletStatusBarBackdrop,
+                                CompositionLocalProvider(
+                                    LocalLargeScreenFullscreenMorphActive provides (
+                                        largeScreenInWindowFullscreenMotion.direction != LargeScreenFullscreenMorphDirection.None
+                                    ),
+                                ) {
+                                    continuousPlayerContent(
+                                        ContinuousPlayerHostLayout(
+                                            modifier = Modifier.fillMaxSize(),
+                                            viewportWidth = viewportWidth,
+                                            alpha = continuousPlayerUnitState,
+                                            scale = continuousPlayerUnitState,
+                                            isFullscreen = false,
+                                            contentTopInset = 0.dp,
+                                            statusBarBackdrop = tabletStatusBarBackdrop,
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
                     }
@@ -4389,6 +4419,7 @@ internal fun VideoDetailScreenStateHolder(
                                 selectedTabIndex = selectedVideoContentTabIndex,
                                 isPlaybackPaused = isPlaybackPausedForInlineLayout,
                                 isCommentThreadVisible = subReplyVisible,
+                                isVerticalVideo = isVerticalVideo,
                             )
                         val sharePausedPlayerCommentDrag = liquidGlassTabMotion &&
                             hidePausedPlayerForComments &&

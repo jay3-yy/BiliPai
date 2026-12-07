@@ -41,4 +41,14 @@ class SeekTickHapticPolicyTest {
         assertTrue(policy.start(2_000, 5_000, 410))
         assertTrue(policy.update(3_000, 480))
     }
+
+    @Test
+    fun customMinIntervalAllowsFastAdaptiveTickWindowWhileBlockingSubThresholdBurst() {
+        val policy = SeekTickHapticPolicy(minIntervalMs = 24L)
+        assertTrue(policy.start(0, 60_000, 1_000))
+        assertFalse(policy.update(1_000, 1_016))
+        assertTrue(policy.update(2_000, 1_024))
+        assertFalse(policy.update(2_500, 1_080))
+        assertTrue(policy.update(3_000, 1_080))
+    }
 }

@@ -178,6 +178,16 @@ internal fun shouldRunComposeSurfaceSyncWorkaround(
 ): Boolean = sdkInt >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE && isSurfaceView
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun syncTextureViewViewportIfNeeded(playerView: androidx.media3.ui.PlayerView) {
+    val textureView = playerView.videoSurfaceView as? android.view.TextureView ?: return
+    val width = textureView.width
+    val height = textureView.height
+    if (textureView.isAvailable && width > 0 && height > 0) {
+        textureView.surfaceTexture?.setDefaultBufferSize(width, height)
+    }
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private fun invalidatePlayerSurfaceHierarchy(playerView: androidx.media3.ui.PlayerView) {
     val contentFrame = playerView.findViewById<android.view.View>(
         androidx.media3.ui.R.id.exo_content_frame,
@@ -273,6 +283,8 @@ internal fun applyPlayerViewResizeMode(
             playerView.left, playerView.top,
             playerView.left + viewportWidth, playerView.top + viewportHeight,
         )
+        syncTextureViewViewportIfNeeded(playerView)
+        invalidatePlayerSurfaceHierarchy(playerView)
         obtainComposeSurfaceSyncCoordinator(playerView).requestSync()
     } else {
         invalidatePlayerSurfaceHierarchy(playerView)
@@ -449,8 +461,11 @@ private class PlayerViewportRefreshController(
         oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int,
     ) {
         attachSurfaceObserverIfNeeded()
-        if (right - left == oldRight - oldLeft && bottom - top == oldBottom - oldTop) return
+        val sizeChanged = right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop
+        val positionChanged = left != oldLeft || top != oldTop
+        if (!sizeChanged && !positionChanged) return
         surfaceSyncCoordinator.requestSync()
+        if (!sizeChanged) return
         val request = requested ?: return
         completed = null
         // 原生布局回调只触发恢复，不能覆盖 Compose 已提交的目标视口。

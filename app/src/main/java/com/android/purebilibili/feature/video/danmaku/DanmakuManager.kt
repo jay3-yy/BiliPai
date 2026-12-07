@@ -64,6 +64,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.math.abs
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal fun resolveDanmakuClickUserHash(rawUserHash: String): String = rawUserHash.trim()
 
@@ -2568,7 +2569,7 @@ class DanmakuManager private constructor(
 
     private fun showMaskStatusToast(message: String) {
         scope.launch(Dispatchers.Main.immediate) {
-            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         }
     }
 

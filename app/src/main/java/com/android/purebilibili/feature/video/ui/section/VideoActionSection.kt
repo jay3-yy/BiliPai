@@ -28,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import com.android.purebilibili.core.theme.LocalAppUiStyle
@@ -63,6 +64,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import com.android.purebilibili.feature.video.ui.feedback.VideoActionCountRequests
 import com.android.purebilibili.feature.video.ui.feedback.VideoActionCountText
+import kotlinx.coroutines.launch
 import com.android.purebilibili.feature.video.ui.feedback.rememberVideoTriplePressState
 import com.android.purebilibili.feature.video.ui.feedback.downloadActionAnchor
 import com.android.purebilibili.feature.video.ui.feedback.favoriteActionAnchor
@@ -455,6 +457,42 @@ private fun TripleProgressActionButton(
             modifier = Modifier.size(28.dp),
             contentAlignment = Alignment.Center
         ) {
+            val reducedMotion = com.android.purebilibili.core.ui.LocalSystemReduceMotion.current ||
+                !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
+            val popScale = remember { androidx.compose.animation.core.Animatable(1f) }
+            val burstProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+            var hadActiveBaseline by remember { mutableStateOf(false) }
+            var lastActiveState by remember { mutableStateOf(isActive) }
+            LaunchedEffect(isActive, reducedMotion) {
+                val becameActive = hadActiveBaseline && !lastActiveState && isActive
+                hadActiveBaseline = true
+                lastActiveState = isActive
+                if (becameActive && !reducedMotion) {
+                    launch {
+                        popScale.snapTo(0.84f)
+                        popScale.animateTo(
+                            targetValue = 1f,
+                            initialVelocity = 3.2f,
+                            animationSpec = spring(
+                                dampingRatio = 0.48f,
+                                stiffness = 560f,
+                                visibilityThreshold = 0.002f,
+                            ),
+                        )
+                    }
+                    launch {
+                        burstProgress.snapTo(0.01f)
+                        burstProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 340, easing = AppMotionEasing.EmphasizedEnter),
+                        )
+                        burstProgress.snapTo(0f)
+                    }
+                } else if (!isActive) {
+                    popScale.snapTo(1f)
+                    burstProgress.snapTo(0f)
+                }
+            }
             if (progress > 0f) {
                 Canvas(modifier = Modifier.size(28.dp)) {
                     val stroke = 2.5.dp.toPx()
@@ -482,11 +520,51 @@ private fun TripleProgressActionButton(
                 }
             }
 
+            // 激活瞬态单次矢量光环与微星芒（仅在 false->true 播放 340ms，静止态零绘制、零重组）
+            Spacer(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        val b = burstProgress.value
+                        if (b <= 0.001f || b >= 0.999f) return@drawBehind
+                        val fade = (1f - b) * (1f - b)
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val maxRadius = size.minDimension * 0.62f
+                        drawCircle(
+                            color = activeColor.copy(alpha = 0.42f * fade),
+                            radius = maxRadius * (0.42f + 0.62f * b),
+                            center = center,
+                            style = Stroke(width = (1.6f * (1f - 0.5f * b)).dp.toPx()),
+                        )
+                        val rayCount = 6
+                        val innerR = maxRadius * (0.55f + 0.40f * b)
+                        val outerR = maxRadius * (0.72f + 0.46f * b)
+                        val rayStroke = 1.4.dp.toPx()
+                        for (i in 0 until rayCount) {
+                            val angleRad = (i * (360.0 / rayCount) - 90.0) * kotlin.math.PI / 180.0
+                            val cosA = kotlin.math.cos(angleRad).toFloat()
+                            val sinA = kotlin.math.sin(angleRad).toFloat()
+                            drawLine(
+                                color = activeColor.copy(alpha = 0.65f * fade),
+                                start = Offset(center.x + cosA * innerR, center.y + sinA * innerR),
+                                end = Offset(center.x + cosA * outerR, center.y + sinA * outerR),
+                                strokeWidth = rayStroke,
+                                cap = StrokeCap.Round,
+                            )
+                        }
+                    },
+            )
+
             // 图标按主题色渲染；状态回填导致图标变化(如点赞/点踩/收藏)时用 Crossfade 过渡，
-            // 避免图标硬切造成的闪烁感。
+            // 激活瞬间通过 graphicsLayer 叠加弹簧微过冲。
             Crossfade(
                 targetState = icon,
                 animationSpec = tween(durationMillis = 180, easing = AppMotionEasing.M1Standard),
+                modifier = Modifier.graphicsLayer {
+                    val s = popScale.value
+                    scaleX = s
+                    scaleY = s
+                },
                 label = "videoActionIcon"
             ) { targetIcon ->
                 AppIcon(
@@ -525,12 +603,18 @@ private fun TripleLikeActionButton(
     onProgressChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.VIDEO_ACTIONS)
+    val richHaptics = com.android.purebilibili.core.ui.rememberScaledRichHapticFeedback(
+        com.android.purebilibili.core.ui.AppHapticScene.VIDEO_ACTIONS,
+    )
+    val cadenceTracker = remember {
+        com.android.purebilibili.feature.video.ui.feedback.TriplePressHapticCadenceTracker()
+    }
 
     // 长按进度状态
     var isLongPressing by remember { mutableStateOf(false) }
     val progressDuration = 1500 // 1.5 秒
     val latestOnProgressChange by rememberUpdatedState(onProgressChange)
+    val latestOnTripleComplete by rememberUpdatedState(onTripleComplete)
 
     // 进度动画
     val animatedProgressState = animateFloatAsState(
@@ -543,26 +627,39 @@ private fun TripleLikeActionButton(
         label = "tripleLikeProgress",
         finishedListener = { progress ->
             if (progress >= 1f && isLongPressing) {
-                haptic(HapticType.MEDIUM)
-                onTripleComplete()
+                cadenceTracker.onProgress(1f)?.let { cue ->
+                    com.android.purebilibili.feature.video.ui.feedback.performTriplePressScaledRichHapticCue(
+                        richHaptics = richHaptics,
+                        cue = cue,
+                        progress = 1f,
+                    )
+                }
+                latestOnTripleComplete()
                 isLongPressing = false
             }
         }
     )
 
-    LaunchedEffect(animatedProgressState) {
+    LaunchedEffect(animatedProgressState, isLongPressing) {
+        if (!isLongPressing) cadenceTracker.reset()
         snapshotFlow { animatedProgressState.value }.collect { progress ->
             latestOnProgressChange(progress)
+            if (isLongPressing && progress > 0f && progress < 1f) {
+                cadenceTracker.onProgress(progress)?.let { cue ->
+                    com.android.purebilibili.feature.video.ui.feedback.performTriplePressScaledRichHapticCue(
+                        richHaptics = richHaptics,
+                        cue = cue,
+                        progress = progress,
+                    )
+                }
+            }
         }
     }
 
-    val longPressProgress = animatedProgressState.value
-
-    LaunchedEffect(isLongPressing) {
-        if (isLongPressing) {
-            haptic(HapticType.LIGHT)
-        }
-    }
+    // 仅在跨过显隐阈值时重组，避免 1.5s 蓄力期间每帧重组整个按钮组。
+    val showCoinPreview by remember { derivedStateOf { animatedProgressState.value > 0.05f } }
+    val showFavPreview by remember { derivedStateOf { animatedProgressState.value > 0.1f } }
+    val progressProvider: () -> Float = { animatedProgressState.value }
 
     // 显示三个图标的进度
     Row(
@@ -574,8 +671,9 @@ private fun TripleLikeActionButton(
                     onPress = {
                         isLongPressing = true
                         val released = tryAwaitRelease()
+                        val progressAtRelease = animatedProgressState.value
                         isLongPressing = false
-                        if (released && longPressProgress < 0.1f) {
+                        if (released && progressAtRelease < 0.1f) {
                             onLikeClick()
                         }
                     }
@@ -586,21 +684,23 @@ private fun TripleLikeActionButton(
         TripleProgressIcon(
             icon = if (isLiked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
             text = likeCount,
-            progress = longPressProgress,
+            progress = 0f,
+            progressProvider = progressProvider,
             progressColor = AppContentColors.accent(),
             isActive = isLiked
         )
 
         // 投币图标 (只在长按时显示)
         androidx.compose.animation.AnimatedVisibility(
-            visible = longPressProgress > 0.05f,
+            visible = showCoinPreview,
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(),
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut()
         ) {
             TripleProgressIcon(
                 icon = ImageVector.vectorResource(R.drawable.ic_video_detail_coin_outline_24),
                 text = coinCount,
-                progress = longPressProgress,
+                progress = 0f,
+                progressProvider = progressProvider,
                 progressColor = AppContentColors.accent(),
                 isActive = hasCoin
             )
@@ -608,14 +708,15 @@ private fun TripleLikeActionButton(
 
         // 收藏图标 (只在长按时显示)
         androidx.compose.animation.AnimatedVisibility(
-            visible = longPressProgress > 0.1f,
+            visible = showFavPreview,
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(),
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut()
         ) {
             TripleProgressIcon(
                 icon = if (isFavorited) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                 text = favoriteCount,
-                progress = longPressProgress,
+                progress = 0f,
+                progressProvider = progressProvider,
                 progressColor = AppContentColors.accent(),
                 isActive = isFavorited
             )
@@ -624,7 +725,7 @@ private fun TripleLikeActionButton(
 }
 
 /**
- * 带圆形进度环的图标
+ * 带圆形进度环的图标（进度值支持延迟至 drawBehind 阶段读取，零重组）。
  */
 @Composable
 fun TripleProgressIcon(
@@ -633,7 +734,8 @@ fun TripleProgressIcon(
     progress: Float,
     progressColor: Color,
     isActive: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    progressProvider: (() -> Float)? = null,
 ) {
     val inactiveTint = AppContentColors.secondaryText()
     val iconTint = resolveVideoActionTint(
@@ -655,17 +757,14 @@ fun TripleProgressIcon(
         modifier = modifier.padding(horizontal = 4.dp, vertical = 2.dp)
     ) {
         Box(
-            modifier = Modifier.size(ringSize),
-            contentAlignment = Alignment.Center
-        ) {
-            // 进度环
-            if (progress > 0f) {
-                Canvas(modifier = Modifier.size(ringSize)) {
+            modifier = Modifier
+                .size(ringSize)
+                .drawBehind {
+                    val currentProgress = (progressProvider?.invoke() ?: progress).coerceIn(0f, 1f)
+                    if (currentProgress <= 0f) return@drawBehind
                     val stroke = strokeWidth.toPx()
                     val diameter = size.minDimension - stroke
                     val topLeft = Offset((size.width - diameter) / 2, (size.height - diameter) / 2)
-
-                    // 背景环
                     drawArc(
                         color = progressColor.copy(alpha = 0.2f),
                         startAngle = -90f,
@@ -673,22 +772,20 @@ fun TripleProgressIcon(
                         useCenter = false,
                         topLeft = topLeft,
                         size = Size(diameter, diameter),
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
                     )
-
-                    // 进度环
                     drawArc(
                         color = progressColor,
                         startAngle = -90f,
-                        sweepAngle = 360f * progress,
+                        sweepAngle = 360f * currentProgress,
                         useCenter = false,
                         topLeft = topLeft,
                         size = Size(diameter, diameter),
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
                     )
-                }
-            }
-
+                },
+            contentAlignment = Alignment.Center
+        ) {
             // 图标
             AppIcon(
                 imageVector = icon,

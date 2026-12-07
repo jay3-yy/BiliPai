@@ -217,6 +217,7 @@ import com.android.purebilibili.feature.video.subtitle.isLikelyAiSubtitleTrack
 import com.android.purebilibili.feature.video.subtitle.mapPlayerInfoSubtitleTracks
 import com.android.purebilibili.feature.video.subtitle.normalizeBilibiliSubtitleUrl
 import com.android.purebilibili.feature.video.subtitle.resolveDefaultSubtitleLanguages
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private const val PLAYBACK_CDN_FIRST_FRAME_FALLBACK_TIMEOUT_MS = 2_500L
 private const val PLAYBACK_STALL_RECOVERY_TIMEOUT_MS = 10_000L
@@ -7688,7 +7689,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val selectedPrimaryTrack = selectedPrimaryTrackKey
             ?.let { key -> trackMetas.firstOrNull { it.trackKey == key } }
         if (selectedPrimaryTrackKey != null && selectedPrimaryTrack == null) {
-            android.widget.Toast.makeText(getApplication(), "字幕轨道已失效，请重新选择", android.widget.Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(getApplication(), "字幕轨道已失效，请重新选择")
             return
         }
         val selection = resolveDefaultSubtitleLanguages(
@@ -7922,7 +7923,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             }
 
             if (selectedPrimaryTrackKey != null && (primaryResult.isFailure || primaryResult.getOrNull().isNullOrEmpty())) {
-                android.widget.Toast.makeText(getApplication(), "字幕加载失败，请重新选择重试", android.widget.Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(getApplication(), "字幕加载失败，请重新选择重试")
             }
             val primaryCues = primaryResult.getOrElse {
                 emptyList()

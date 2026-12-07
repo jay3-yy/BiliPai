@@ -5,6 +5,7 @@ import com.android.purebilibili.core.player.SeekTickHapticPolicy
 import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.rememberHapticFeedback
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -23,9 +24,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -36,6 +40,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.android.purebilibili.core.theme.AppUiStyle
+import com.android.purebilibili.core.theme.LocalAppUiStyle
+import com.android.purebilibili.core.ui.adaptive.appHighFrameRateHint
+import com.android.purebilibili.core.ui.motion.AppMotionTokens
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.android.purebilibili.core.plugin.skin.LocalUiSkinState
 import com.android.purebilibili.core.plugin.skin.UiSkinAnimatedAsset
 import com.android.purebilibili.core.plugin.skin.UiSkinSurface
@@ -54,7 +66,125 @@ import com.android.purebilibili.feature.video.ui.components.SeekPreviewBubblePla
 import com.android.purebilibili.feature.video.ui.components.SeekPreviewBubbleSimple
 import com.android.purebilibili.feature.video.ui.components.SeekPreviewFilmstrip
 import com.android.purebilibili.feature.video.ui.components.resolveSeekPreviewBubbleHeightDp
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+internal const val SEEK_ADAPTIVE_TICK_MIN_INTERVAL_MS = 24L
+internal const val SEEK_ADAPTIVE_TICK_CRISP_INTERVAL_MS = 150L
+private const val SEEK_PREVIEW_PENDULUM_IDLE_RESET_MS = 85L
+
+/**
+ * 拖动进度条时预览缩略图卡片的惯性摆角（单位：度）：
+ * 按水平拖动速度做渐近饱和映射，精细拖动时自动减半摆幅保持视觉稳态。
+ */
+internal fun resolveSeekPreviewPendulumTiltDeg(
+    velocityXPxPerSec: Float,
+    density: Float,
+    fineScrubbingActive: Boolean,
+): Float {
+    if (!velocityXPxPerSec.isFinite() || !density.isFinite() || density <= 0f) return 0f
+    val velocityDpPerSec = velocityXPxPerSec / density
+    val maxTilt = if (fineScrubbingActive) 1.75f else 3.5f
+    return maxTilt * (velocityDpPerSec / (abs(velocityDpPerSec) + 900f))
+}
+
+/**
+ * 进度条缩略图摆锤控制器：
+ * - 基于 Compose 官方 `VelocityTracker` 与硬件事件时间戳 `PointerInputChange.uptimeMillis` 平滑测速；
+ * - 使用 `Animatable` 仅在 `graphicsLayer` 阶段读取摆角（拖动期间零进度条重组）；
+ * - 手指按住静止超过 85ms 自动弹簧回正至 `0°`，避免悬停看缩略图时卡在歪斜角度。
+ */
+@Stable
+internal class SeekPreviewPendulumController(
+    private val scope: CoroutineScope,
+    private val densityProvider: () -> Float,
+    private val reducedMotionProvider: () -> Boolean,
+    private val uiStyleProvider: () -> AppUiStyle,
+) {
+    private val velocityTracker = VelocityTracker()
+    private val tiltAnim = Animatable(0f)
+    private var animJob: Job? = null
+    private var idleResetJob: Job? = null
+
+    val tiltDegrees: Float
+        get() = tiltAnim.value
+
+    fun onDragStart(uptimeMillis: Long, position: Offset) {
+        velocityTracker.resetTracking()
+        velocityTracker.addPosition(uptimeMillis, position)
+        idleResetJob?.cancel()
+        idleResetJob = null
+        animateToTilt(0f)
+    }
+
+    fun onDragMove(change: PointerInputChange, fineScrubbingActive: Boolean) {
+        velocityTracker.addPosition(change.uptimeMillis, change.position)
+        if (reducedMotionProvider()) {
+            idleResetJob?.cancel()
+            idleResetJob = null
+            animateToTilt(0f)
+            return
+        }
+        val velocityX = velocityTracker.calculateVelocity().x
+        val targetTilt = resolveSeekPreviewPendulumTiltDeg(
+            velocityXPxPerSec = velocityX,
+            density = densityProvider(),
+            fineScrubbingActive = fineScrubbingActive,
+        )
+        animateToTilt(targetTilt)
+        idleResetJob?.cancel()
+        idleResetJob = scope.launch {
+            delay(SEEK_PREVIEW_PENDULUM_IDLE_RESET_MS)
+            animateToTilt(0f)
+        }
+    }
+
+    fun onDragEnd() {
+        velocityTracker.resetTracking()
+        idleResetJob?.cancel()
+        idleResetJob = null
+        animateToTilt(0f)
+    }
+
+    private fun animateToTilt(target: Float) {
+        animJob?.cancel()
+        val reducedMotion = reducedMotionProvider()
+        val uiStyle = uiStyleProvider()
+        animJob = scope.launch {
+            if (reducedMotion) {
+                tiltAnim.snapTo(0f)
+            } else {
+                tiltAnim.animateTo(
+                    targetValue = target,
+                    animationSpec = AppMotionTokens.resolveSpatialStandardSpec(
+                        uiStyle = uiStyle,
+                        visibilityThreshold = 0.05f,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberSeekPreviewPendulumController(): SeekPreviewPendulumController {
+    val scope = rememberCoroutineScope()
+    val density by rememberUpdatedState(LocalDensity.current.density)
+    val reducedMotion by rememberUpdatedState(
+        com.android.purebilibili.core.ui.LocalSystemReduceMotion.current ||
+            !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current ||
+            !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.seekPreviewPendulumEnabled
+    )
+    val uiStyle by rememberUpdatedState(LocalAppUiStyle.current)
+    return remember(scope) {
+        SeekPreviewPendulumController(
+            scope = scope,
+            densityProvider = { density },
+            reducedMotionProvider = { reducedMotion },
+            uiStyleProvider = { uiStyle },
+        )
+    }
+}
 
 /**
  * Reusing existing VideoProgressBar
@@ -112,15 +242,25 @@ fun VideoProgressBar(
     val currentOnSeekDragStart by rememberUpdatedState(onSeekDragStart)
     val currentOnSeekDragUpdate by rememberUpdatedState(onSeekDragUpdate)
     val currentOnSeekDragCancel by rememberUpdatedState(onSeekDragCancel)
-    // 拖动进度条刻度触感：常规跨秒轻刻度，吸附章节/高能点/精细模式切换使用线性马达清晰刻度。
+    // 拖动进度条刻度触感：常规跨秒走速度自适应衰减轻刻度，吸附章节/高能点/精细模式切换使用线性马达清晰刻度。
     val seekHaptic = rememberHapticFeedback(AppHapticScene.PLAYER_SEEK)
     val seekRichHaptic = com.android.purebilibili.core.ui.rememberRichHapticFeedback(AppHapticScene.PLAYER_SEEK)
-    val seekHapticPolicy = remember { SeekTickHapticPolicy() }
+    val seekAdaptiveTickHaptic = com.android.purebilibili.core.ui.rememberVelocityAdaptiveTickHaptic(
+        scene = AppHapticScene.PLAYER_SEEK,
+        pattern = com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_TICK,
+        minIntervalMs = SEEK_ADAPTIVE_TICK_MIN_INTERVAL_MS,
+        crispIntervalMs = SEEK_ADAPTIVE_TICK_CRISP_INTERVAL_MS,
+    )
+    val seekHapticPolicy = remember { SeekTickHapticPolicy(minIntervalMs = SEEK_ADAPTIVE_TICK_MIN_INTERVAL_MS) }
+    val reducedMotion = com.android.purebilibili.core.ui.LocalSystemReduceMotion.current ||
+        !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
+    val pendulumController = rememberSeekPreviewPendulumController()
     LaunchedEffect(isSeekScrubbing, duration) {
         if (!isSeekScrubbing) {
             dragTargetPositionMs = (currentDisplayPositionProvider?.invoke() ?: displayPositionMs).coerceAtLeast(0L)
             isFineScrubbingActive = false
             activeSnapLabel = null
+            pendulumController.onDragEnd()
         } else {
             hoverPositionMs = -1L
         }
@@ -211,6 +351,7 @@ fun VideoProgressBar(
         modifier = modifier
             .fillMaxWidth()
             .height(baseHeightDp + previewAreaHeightDp)
+            .appHighFrameRateHint(active = isSeekScrubbing, reducedMotion = reducedMotion)
     ) {
         if (showSeekPreview) {
             Box(
@@ -231,6 +372,7 @@ fun VideoProgressBar(
                     ),
                     containerWidthPx = containerWidthPx,
                     fineScrubbingActive = isSeekScrubbing && isFineScrubbingActive,
+                    tiltDegreesProvider = { pendulumController.tiltDegrees },
                     statusLabel = resolveProgressSeekPreviewStatusLabel(
                         isPointerHovering = isPointerHovering,
                         activeSnapLabel = activeSnapLabel,
@@ -328,13 +470,15 @@ fun VideoProgressBar(
                                             durationMs = duration,
                                             relativeDragEnabled = currentScrubbingConfig.relativeDragEnabled,
                                         )
+                                        val nowMs = SystemClock.uptimeMillis()
                                         dragInProgress = true
+                                        pendulumController.onDragStart(nowMs, offset)
                                         dragTargetPositionMs = startResult.targetPositionMs
                                         isFineScrubbingActive = false
                                         activeSnapLabel = null
                                         currentOnSeekStart()
                                         currentOnSeekDragStart(startResult.targetPositionMs)
-                                        if (seekHapticPolicy.start(startResult.targetPositionMs, duration, SystemClock.uptimeMillis())) {
+                                        if (seekHapticPolicy.start(startResult.targetPositionMs, duration, nowMs)) {
                                             seekHaptic(HapticType.LIGHT)
                                         }
                                     }
@@ -353,18 +497,20 @@ fun VideoProgressBar(
                                         )
                                         isFineScrubbingActive = updateResult.fineScrubbingActive
                                         activeSnapLabel = updateResult.snapLabel
+                                        pendulumController.onDragMove(change, updateResult.fineScrubbingActive)
                                         dragTargetPositionMs = updateResult.targetPositionMs
                                         currentOnSeekDragUpdate(updateResult.targetPositionMs)
                                         if (updateResult.enteredFineScrubbing || updateResult.enteredNewSnap) {
                                             seekRichHaptic(com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_SNAP)
-                                        } else if (seekHapticPolicy.update(updateResult.targetPositionMs, SystemClock.uptimeMillis())) {
-                                            seekRichHaptic(com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_TICK)
+                                        } else if (seekHapticPolicy.update(updateResult.targetPositionMs, change.uptimeMillis)) {
+                                            seekAdaptiveTickHaptic()
                                         }
                                     }
                                     val endDrag: () -> Unit = {
                                         dragInProgress = false
                                         isFineScrubbingActive = false
                                         activeSnapLabel = null
+                                        pendulumController.onDragEnd()
                                         val commitPositionMs = scrubSession.resolveCommitPositionMs()
                                         if (commitPositionMs == null) {
                                             currentOnSeekDragCancel()
@@ -377,6 +523,7 @@ fun VideoProgressBar(
                                         dragInProgress = false
                                         isFineScrubbingActive = false
                                         activeSnapLabel = null
+                                        pendulumController.onDragEnd()
                                         currentOnSeekDragCancel()
                                         seekHapticPolicy.finish()
                                     }
@@ -397,6 +544,7 @@ fun VideoProgressBar(
                                     }
                                 } finally {
                                     if (shouldCancelSeekDragOnPointerInputCompletion(dragInProgress)) {
+                                        pendulumController.onDragEnd()
                                         currentOnSeekDragCancel()
                                         seekHapticPolicy.finish()
                                     }
@@ -604,9 +752,17 @@ private fun ProgressSeekPreview(
     thumbCenterXPx: Float,
     containerWidthPx: Float,
     fineScrubbingActive: Boolean = false,
+    tiltDegreesProvider: () -> Float = { 0f },
     statusLabel: String? = null,
 ) {
     val target = positionProvider()
+    val pendulumModifier = Modifier.graphicsLayer {
+        val tilt = tiltDegreesProvider()
+        if (abs(tilt) > 0.01f) {
+            transformOrigin = TransformOrigin(0.5f, 1f)
+            rotationZ = tilt
+        }
+    }
     if (fineScrubbingActive) {
         SeekPreviewFilmstrip(
             videoshotData = videoshotData,
@@ -614,7 +770,7 @@ private fun ProgressSeekPreview(
             currentPositionMs = currentPosition,
             durationMs = duration,
             statusLabel = statusLabel,
-            modifier = Modifier.testTag("player_seek_preview"),
+            modifier = pendulumModifier.testTag("player_seek_preview"),
         )
         return
     }
@@ -629,11 +785,11 @@ private fun ProgressSeekPreview(
             currentPositionMs = currentPosition, durationMs = duration, offsetX = thumbCenterXPx,
             containerWidth = containerWidthPx, placement = placement,
             statusLabel = statusLabel,
-            modifier = Modifier.testTag("player_seek_preview"))
+            modifier = pendulumModifier.testTag("player_seek_preview"))
     } else {
         SeekPreviewBubbleSimple(targetPositionMs = target, currentPositionMs = currentPosition,
             offsetX = thumbCenterXPx, containerWidth = containerWidthPx, placement = placement,
             statusLabel = statusLabel,
-            modifier = Modifier.testTag("player_seek_preview"))
+            modifier = pendulumModifier.testTag("player_seek_preview"))
     }
 }

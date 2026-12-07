@@ -3,7 +3,6 @@ package com.android.purebilibili.feature.video.ui.overlay
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
@@ -31,6 +30,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** Reads event-driven player state only; opening this dialog never probes platform decoders. */
 @Composable
@@ -110,7 +110,7 @@ internal fun PiliPlaybackInformationDialog(
                             .clickable {
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText(row.label, row.value))
-                                Toast.makeText(context, "已复制 ${row.label}", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "已复制 ${row.label}")
                             }
                             .padding(vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),

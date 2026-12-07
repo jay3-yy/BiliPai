@@ -53,7 +53,7 @@ internal fun rememberInputPanelMotion(
         val spec = if (motion.reducedMotion) {
             tween<Float>(if (active) motion.contentEnterFadeDurationMillis else motion.contentExitFadeDurationMillis)
         } else {
-            AppMotionTokens.resolveBottomSheetSlideSpec<Float>(style)
+            AppMotionTokens.resolveInteractivePanelSpring(style)
         }
         panel.visibility.animateTo(if (active) 1f else 0f, spec)
         panel.isOpen = active

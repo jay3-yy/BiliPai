@@ -6,8 +6,6 @@ import com.android.purebilibili.core.ui.transition.videoCardSourceAnchor
 import com.android.purebilibili.core.ui.AppContentColors
 
 import coil3.request.crossfade
-
-import android.widget.Toast
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -108,6 +106,7 @@ import com.android.purebilibili.navigation.VideoRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * PiliPlus horizontal cards use a 16:10 cover.
@@ -559,14 +558,14 @@ internal fun RelatedVideoGridRow(
                             AppDropdownMenuItem(text = { AppText(video.bvid) }, leadingIcon = { AppIcon(Icons.Outlined.ContentCopy, null) }, onClick = {
                                 menuVideo = null
                                 copyPlainTextToClipboard(context, video.bvid, "BV号")
-                                Toast.makeText(context, "已复制 ${video.bvid}", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "已复制 ${video.bvid}")
                             })
                         }
                         AppDropdownMenuItem(text = { AppText("稍后再看") }, leadingIcon = { AppIcon(Icons.Outlined.WatchLater, null) }, onClick = {
                             menuVideo = null
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) { ActionRepository.toggleWatchLater(video.aid, true) }
-                                Toast.makeText(context, result.fold({ "已添加到稍后再看" }, { it.message ?: "添加失败" }), Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, result.fold({ "已添加到稍后再看" }, { it.message ?: "添加失败" }))
                             }
                         })
                         if (video.bvid.isNotBlank()) {
@@ -586,11 +585,10 @@ internal fun RelatedVideoGridRow(
                                             duration = video.duration.toLong(),
                                         )
                                     )
-                                    Toast.makeText(
+                                    AppStatusPillBus.showOrToast(
                                         context,
                                         if (added) "已设为下一集播放" else "当前正在播放该视频",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
+                                    )
                                 }
                             )
                             AppDropdownMenuItem(
@@ -609,11 +607,10 @@ internal fun RelatedVideoGridRow(
                                             duration = video.duration.toLong(),
                                         )
                                     )
-                                    Toast.makeText(
+                                    AppStatusPillBus.showOrToast(
                                         context,
                                         if (added) "已加入待播队列" else "已在待播队列中",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
+                                    )
                                 }
                             )
                         }

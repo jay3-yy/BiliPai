@@ -2226,8 +2226,8 @@ private fun PlayerPlayPauseButton(
                 .size(sizeDp.dp)
                 .testTag("player_play_pause"),
         ) {
-            AppIcon(
-                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+            com.android.purebilibili.core.ui.components.AppMorphingPlayPauseIcon(
+                isPlaying = isPlaying,
                 contentDescription = if (isPlaying) "暂停" else "播放",
                 tint = Color.White,
                 modifier = Modifier.size(iconSizeDp.dp),

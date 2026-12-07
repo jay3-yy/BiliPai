@@ -11,7 +11,6 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,6 +61,7 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.danmaku.engine.DanmakuItem
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal val DANMAKU_POOL_ROW_HORIZONTAL_PADDING = 12.dp
 internal val DANMAKU_POOL_ROW_VERTICAL_PADDING = 8.dp
@@ -249,11 +249,10 @@ fun DanmakuPoolSheet(
                                 (upOwnerUserHash != null && item.userHash == upOwnerUserHash),
                             onItemClick = {
                                 onSeekTo(item.showAtTime)
-                                Toast.makeText(
+                                AppStatusPillBus.showOrToast(
                                     context,
                                     "已跳转至 ${FormatUtils.formatDuration(item.showAtTime)}",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                )
                             },
                             onLongClick = {
                                 selectedItemForAction = item
@@ -362,7 +361,7 @@ fun DanmakuPoolSheet(
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     val clip = ClipData.newPlainText("danmaku", item.text.orEmpty())
                                     clipboard.setPrimaryClip(clip)
-                                    Toast.makeText(context, "已复制弹幕内容", Toast.LENGTH_SHORT).show()
+                                    AppStatusPillBus.showOrToast(context, "已复制弹幕内容")
                                     selectedItemForAction = null
                                 }
                                 .padding(vertical = 8.dp),

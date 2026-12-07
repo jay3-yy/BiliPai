@@ -3,7 +3,6 @@ package com.android.purebilibili.feature.video.clip
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +46,7 @@ import com.android.purebilibili.core.ui.rememberRichHapticFeedback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -273,7 +273,7 @@ internal fun VideoClipStudioSheet(
                                 }
                                 context.startActivity(Intent.createChooser(intent, "分享导出片段"))
                             }.onFailure {
-                                Toast.makeText(context, "无法打开系统分享", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "无法打开系统分享")
                             }
                         },
                         modifier = Modifier.weight(1f),

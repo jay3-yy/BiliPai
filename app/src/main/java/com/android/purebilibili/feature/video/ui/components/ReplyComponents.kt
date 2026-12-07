@@ -29,7 +29,6 @@ import com.android.purebilibili.core.ui.components.appTabularNumberTextStyle
 
 import android.content.Intent
 import android.graphics.Bitmap
-import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
@@ -174,6 +173,8 @@ import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.feature.web.LocalLinkPreviewEnabled
 import com.android.purebilibili.feature.web.PublicWebLinkText
+import com.android.purebilibili.core.ui.AppStatusPillAction
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 // 表情 token 规则下沉 core-data（CommentMediaPolicy），手机原入口保留并委托。
 internal val EMOTE_TOKEN_PATTERN = COMMENT_EMOTE_TOKEN_PATTERN
@@ -1608,7 +1609,7 @@ fun ReplyItemView(
     val effectiveIsLiked = reaction?.let { it.action == 1 } ?: isLiked
     val effectiveIsHated = reaction?.let { it.action == 2 } ?: isHated
     val reactionError: (String) -> Unit = { message ->
-        Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(context.applicationContext, message)
     }
     val effectiveOnLikeClick = if (reaction != null && previewReactions != null) {
         { previewReactions.react(item, preview.account, true, reactionError) }
@@ -1876,7 +1877,23 @@ fun ReplyItemView(
                 face = avatar,
                 relationSource = BlockedUpRelationSource.COMMENT
             )
-            Toast.makeText(appContext, result.message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(
+                context = appContext,
+                message = result.message,
+                action = if (result.localChanged) {
+                    AppStatusPillAction("撤销") {
+                        com.android.purebilibili.core.coroutines.AppScope.mainScope.launch {
+                            val undoResult = blockedUpRepository.unblockUpWithBilibiliSync(replyMemberMid)
+                            AppStatusPillBus.showOrToast(
+                                context = appContext,
+                                message = undoResult.message,
+                                replaceKey = "block_up_$replyMemberMid",
+                            )
+                        }
+                    }
+                } else null,
+                replaceKey = "block_up_$replyMemberMid",
+            )
         }
     }
 
@@ -1927,7 +1944,7 @@ fun ReplyItemView(
                 com.android.purebilibili.core.coroutines.AppScope.mainScope.launch {
                     ContentFilterRules.setAiReplyAuthorConfirmed(appContext, replyMemberMid, confirmed)
                     val message = if (confirmed) R.string.ai_reply_feedback_saved else R.string.ai_reply_feedback_removed
-                    Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(appContext, message)
                 }
             } else null,
             onReport = {
@@ -2301,7 +2318,7 @@ fun ReplyItemView(
                                         replyTranslation.toggleVisible(item)
                                     } else {
                                         replyTranslation.translate(item) { message ->
-                                            Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+                                            AppStatusPillBus.showOrToast(context.applicationContext, message)
                                         }
                                     }
                                 }
@@ -3759,26 +3776,25 @@ internal fun ReplyActionSheet(
                             // 与回复按钮开关同因：写盘不挂弹层作用域，避免关闭竞态落空。
                             val next = !detailedTimeEnabled
                             SettingsManager.setDetailedCommentTimeEnabledDetached(sheetContext, next)
-                            Toast.makeText(
+                            AppStatusPillBus.showOrToast(
                                 sheetContext,
                                 if (next) {
                                     "已切换为绝对时间：评论显示 yyyy-MM-dd HH:mm:ss"
                                 } else {
                                     "已切换为相对时间：评论按相对时间显示"
                                 },
-                                Toast.LENGTH_LONG
-                            ).show()
+                                longDuration = true,
+                            )
                         }
                         ReplyActionSheetAction.TOGGLE_REPLY_PREVIEW -> {
                             // 写盘走独立作用域：弹层随即关闭并取消 sheetScope，
                             // 挂起写入若挂在它下面会与关闭竞态导致开关落空。
                             val next = !replyPreviewVisible
                             SettingsManager.setCommentReplyPreviewVisibleDetached(sheetContext, next)
-                            Toast.makeText(
+                            AppStatusPillBus.showOrToast(
                                 sheetContext,
                                 if (next) "已显示回复按钮" else "已隐藏回复按钮",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            )
                         }
                         ReplyActionSheetAction.SAVE -> onSave()
                         ReplyActionSheetAction.SHARE -> onShare()

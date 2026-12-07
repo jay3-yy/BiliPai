@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +20,7 @@ import com.android.purebilibili.feature.video.util.buildScreenshotFileName
 import com.android.purebilibili.feature.video.util.saveScreenshotToGalleryUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** Captures a frame, saves it first, then offers to share that exact saved image or invoke [onScreenshotSaved]. */
 @Composable
@@ -50,7 +50,7 @@ internal fun rememberVideoScreenshotAction(
                         context.startActivity(Intent.createChooser(intent, "分享视频截图"))
                         pendingShareUri = null
                     } catch (_: Exception) {
-                        Toast.makeText(context, "无法打开分享，请稍后重试", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "无法打开分享，请稍后重试")
                     }
                 }) { AppText("分享") }
             },
@@ -86,7 +86,7 @@ internal fun rememberVideoScreenshotAction(
                         }
                     }
                     if (uri == null) {
-                        Toast.makeText(context, "截图失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "截图失败，请稍后重试")
                     } else if (onScreenshotSaved != null) {
                         onScreenshotSaved(uri)
                     } else {
@@ -95,7 +95,7 @@ internal fun rememberVideoScreenshotAction(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    Toast.makeText(context, "截图失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "截图失败，请稍后重试")
                 } finally {
                     capturing = false
                 }

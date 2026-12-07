@@ -8,7 +8,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import com.android.purebilibili.core.ui.AppAlertDialog as AlertDialog
 import com.android.purebilibili.core.ui.components.AppOutlinedTextField as OutlinedTextField
@@ -42,6 +41,7 @@ import com.android.purebilibili.feature.plugin.buildPlaybackCdnCandidates
 import com.android.purebilibili.feature.video.ui.pager.buildPortraitCachedMediaSourceFactory
 import com.android.purebilibili.feature.web.WebViewScreen
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** Actions must belong to the displayed media, never to an unrelated detail ViewModel. */
 data class PiliPlayerMenuActions(
@@ -329,7 +329,7 @@ fun rememberPiliPlayerMenuSession(
                         if (replacement != null) replacement(identity.first, identity.second, editedVideo.trim(), editedAudio.trim())
                         else if (player != null) replacePiliPlayerSources(context, player, editedVideo.trim(), editedAudio.trim())
                     }.onSuccess { editUrls = false }.onFailure {
-                        Toast.makeText(context, it.toUserFriendlyMessage("播放地址替换失败"), Toast.LENGTH_LONG).show()
+                        AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("播放地址替换失败"), longDuration = true)
                     }
                 }) { Text("应用") }
             },
@@ -416,12 +416,12 @@ fun rememberPiliPlayerMenuSession(
         sleepTimerMinutes = timerMinutes,
         onSleepTimerChange = { minutes ->
             if (sleepTimer != null) sleepTimer.setTimer(minutes)
-            else Toast.makeText(context, "尚无活动播放器", Toast.LENGTH_SHORT).show()
+            else AppStatusPillBus.showOrToast(context, "尚无活动播放器")
         },
         sleepWaitForCurrentVideoEnd = waitForCurrentEnd,
         onSleepWaitForCurrentVideoEndChange = { enabled ->
             if (sleepTimer == null) {
-                Toast.makeText(context, "尚无活动播放器", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "尚无活动播放器")
             } else if (enabled) {
                 sleepTimer.exitApp = exitApp ?: false
                 sleepTimer.waitForCurrentVideoEnd()
@@ -441,7 +441,7 @@ fun rememberPiliPlayerMenuSession(
                 runCatching { applyCdn(selected) }.onSuccess {
                     scope.launch { PiliPlayerMenuStore.setCdnService(context, selected.name) }
                 }.onFailure {
-                    Toast.makeText(context, it.toUserFriendlyMessage("CDN 地址替换失败"), Toast.LENGTH_LONG).show()
+                    AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("CDN 地址替换失败"), longDuration = true)
                 }
             }
         }) else null,

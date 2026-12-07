@@ -1208,6 +1208,9 @@ internal fun VideoContentSection(
                 )
             }
 
+            val videoContentProgressiveActive = immersiveVideoContentChromeEnabled &&
+                (!isPlayerCollapsed || liquidGlassEnabled) &&
+                (progressiveCommentHeaderEnabled || solidProgressiveCommentHeaderEnabled)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1215,7 +1218,10 @@ internal fun VideoContentSection(
                     .layoutId(VideoContentChromeSlot.Tabs),
                 contentAlignment = Alignment.TopStart,
             ) {
-                VideoContentTabBar(
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.android.purebilibili.core.ui.LocalProgressiveTopChromeActive provides videoContentProgressiveActive,
+                ) {
+                    VideoContentTabBar(
                     tabs = tabs,
                     // 玻璃外壳对齐 UP 头像：MD3 为 16dp，Miuix 为 12dp；原生保留默认布局。
                     liquidGlassAlignShellStart = true,
@@ -1257,7 +1263,8 @@ internal fun VideoContentSection(
                     isScrollInProgressProvider = { pagerState.isScrollInProgress },
                     isPagerDraggingProvider = { pagerDragHeld },
                     pagerTargetPositionProvider = { pagerState.targetPage.toFloat() },
-                )
+                    )
+                }
             }
 
             // Keep the glass dock outside the backdrop capture subtree to avoid recursive RenderNode
@@ -1286,20 +1293,24 @@ internal fun VideoContentSection(
                             }
                         },
                 ) {
-                    VideoCommentFloatingHeader(
-                        count = replyCount,
-                        sortMode = sortMode,
-                        onSortModeChange = onSortModeChange,
-                        onSearchClick = { showCommentSearchSheet = true },
-                        backdrop = videoContentMiuixBackdrop,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        compactTitleTypography = true,
-                        titleCollapseProgress = commentHeaderCollapseProgress,
-                        modifier = Modifier
-                            // 子项按自然高度测量、折叠容器只做高度裁剪：否则收起时
-                            // 测量高度被同步压小，形成回环后回顶也无法恢复。
-                            .wrapContentHeight(unbounded = true),
-                    )
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        com.android.purebilibili.core.ui.LocalProgressiveTopChromeActive provides videoContentProgressiveActive,
+                    ) {
+                        VideoCommentFloatingHeader(
+                            count = replyCount,
+                            sortMode = sortMode,
+                            onSortModeChange = onSortModeChange,
+                            onSearchClick = { showCommentSearchSheet = true },
+                            backdrop = videoContentMiuixBackdrop,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            compactTitleTypography = true,
+                            titleCollapseProgress = commentHeaderCollapseProgress,
+                            modifier = Modifier
+                                // 子项按自然高度测量、折叠容器只做高度裁剪：否则收起时
+                                // 测量高度被同步压小，形成回环后回顶也无法恢复。
+                                .wrapContentHeight(unbounded = true),
+                        )
+                    }
                 }
             }
         }

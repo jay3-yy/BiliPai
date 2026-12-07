@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.widget.ImageView
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -95,6 +94,7 @@ import com.android.purebilibili.core.ui.common.copyPlainTextToClipboard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.android.purebilibili.core.ui.components.AppGlassMenuSource
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun VideoShareSheetHost(
@@ -218,7 +218,7 @@ internal fun VideoShareSheet(
             onDismiss = onDismiss,
             onSuccess = { count ->
                 if (count > 0) VideoShareFeedbackEvents.prepared(payload.bvid)
-                Toast.makeText(context, "已发送给 $count 位 B 站好友", Toast.LENGTH_SHORT).show()
+                com.android.purebilibili.core.ui.AppStatusPillBus.success("已发送给 $count 位 B 站好友")
             },
         )
         return
@@ -355,7 +355,7 @@ internal fun VideoShareSheet(
                             when (item.target) {
                                 VideoShareTarget.BILIBILI_DYNAMIC -> {
                                     if (TokenManager.csrfCache.isNullOrBlank()) {
-                                        Toast.makeText(context, "请先登录后分享到动态", Toast.LENGTH_SHORT).show()
+                                        AppStatusPillBus.showOrToast(context, "请先登录后分享到动态")
                                         return@appActionWithFeedback
                                     }
                                     switchingSheet = true
@@ -394,7 +394,7 @@ internal fun VideoShareSheet(
                                 VideoShareTarget.COPY_LINK -> {
                                     copyPlainTextToClipboard(context, effectivePayload.url, "视频链接")
                                     VideoShareFeedbackEvents.prepared(payload.bvid)
-                                    Toast.makeText(context, "已复制链接", Toast.LENGTH_SHORT).show()
+                                    com.android.purebilibili.core.ui.AppStatusPillBus.success("已复制链接")
                                     shareScope.launch {
                                         hideSharePanel()
                                         onDismiss()
@@ -450,12 +450,12 @@ internal fun VideoShareSheet(
                                     if (saved) {
                                         resultHaptic(com.android.purebilibili.core.util.HapticType.MEDIUM)
                                         VideoShareFeedbackEvents.prepared(payload.bvid)
-                                        Toast.makeText(context, "已保存分享卡片到相册", Toast.LENGTH_SHORT).show()
+                                        com.android.purebilibili.core.ui.AppStatusPillBus.success("已保存分享卡片到相册")
                                         hideSharePanel()
                                         onDismiss()
                                     } else {
                                         resultHaptic(com.android.purebilibili.core.util.HapticType.HEAVY)
-                                        Toast.makeText(context, "保存分享卡片失败", Toast.LENGTH_SHORT).show()
+                                        AppStatusPillBus.showOrToast(context, "保存分享卡片失败")
                                     }
                                 } finally {
                                     savingCardToGallery = false
@@ -530,7 +530,7 @@ internal fun VideoShareSheet(
                     if (effectivePayload.bvid.isNotBlank()) {
                         val copyBvidClick = appActionWithFeedback(AppHapticScene.TEXT) {
                             copyPlainTextToClipboard(context, effectivePayload.bvid, "BV号")
-                            Toast.makeText(context, "已复制 ${effectivePayload.bvid}", Toast.LENGTH_SHORT).show()
+                            com.android.purebilibili.core.ui.AppStatusPillBus.success("已复制 ${effectivePayload.bvid}")
                             shareScope.launch {
                                 hideSharePanel()
                                 onDismiss()
@@ -576,7 +576,7 @@ internal fun VideoShareSheet(
                                 context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(effectivePayload.url)))
                                 onDismiss()
                             } catch (_: ActivityNotFoundException) {
-                                Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "没有可打开此链接的应用")
                             }
                         }
                     }
@@ -917,10 +917,10 @@ private suspend fun prepareVideoShareMedia(
     return when (style) {
         VideoShareStyle.LINK -> null
         VideoShareStyle.CARD -> {
-            Toast.makeText(context, progressMessage, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, progressMessage)
             val cardFile = prepareVideoShareCardFile(context, payload)
             if (cardFile == null) {
-                Toast.makeText(context, "卡片生成失败，已改用链接分享", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "卡片生成失败，已改用链接分享")
             }
             cardFile
         }
@@ -959,9 +959,9 @@ private fun Context.startTargetedVideoShare(
         startActivityWithTaskFlag(intent)
         VideoShareFeedbackEvents.prepared(payload.bvid)
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, "未安装$appName", Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(this, "未安装$appName")
     } catch (_: Exception) {
-        Toast.makeText(this, "无法打开$appName", Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(this, "无法打开$appName")
     }
 }
 
@@ -987,9 +987,9 @@ private fun Context.startMoreVideoShare(
         startActivityWithTaskFlag(chooser)
         VideoShareFeedbackEvents.prepared(payload.bvid)
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, "无法打开分享面板", Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(this, "无法打开分享面板")
     } catch (_: Exception) {
-        Toast.makeText(this, "分享失败", Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(this, "分享失败")
     }
 }
 

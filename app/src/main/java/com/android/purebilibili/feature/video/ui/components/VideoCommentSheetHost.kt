@@ -5,8 +5,6 @@ import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.core.util.animateScrollToTop
 
 import com.android.purebilibili.core.ui.AppContentColors
-
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.MutableTransitionState
@@ -116,6 +114,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private const val MAIN_COMMENT_SHEET_HEIGHT_FRACTION = 0.60f
 private const val MAIN_COMMENT_SHEET_SCRIM_ALPHA = 0.5f
@@ -671,7 +670,7 @@ fun VideoCommentSheetHost(
     LaunchedEffect(useBuiltInComposer, commentViewModel, context) {
         if (!useBuiltInComposer) return@LaunchedEffect
         commentViewModel.sendErrorEvents.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            AppStatusPillBus.showOrToast(context, message, longDuration = true)
         }
     }
     LaunchedEffect(useBuiltInComposer, commentState.composerDrafts.sessionId, commentState.composerDrafts.completedSessionId) {
@@ -681,11 +680,11 @@ fun VideoCommentSheetHost(
     }
     fun openBuiltInComposer(reply: ReplyItem? = null) {
         if (TokenManager.sessDataCache.isNullOrBlank()) {
-            Toast.makeText(context, "请先登录", Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, "请先登录")
             return
         }
         if (!commentState.canInputComment) {
-            Toast.makeText(context, commentState.rootInputHint.ifBlank { "当前评论区暂不可发言" }, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, commentState.rootInputHint.ifBlank { "当前评论区暂不可发言" })
             return
         }
         if (reply == null) commentViewModel.cancelReply() else commentViewModel.replyTo(reply)

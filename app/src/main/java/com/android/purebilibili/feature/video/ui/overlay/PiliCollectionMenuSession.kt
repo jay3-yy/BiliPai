@@ -3,8 +3,6 @@ package com.android.purebilibili.feature.video.ui.overlay
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
 import com.android.purebilibili.core.util.HapticType
-
-import android.widget.Toast
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -19,6 +17,7 @@ import com.android.purebilibili.feature.video.ui.components.resolveCollectionSub
 import com.android.purebilibili.feature.video.ui.components.resolveCurrentUgcEpisodeAid
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 data class PiliCollectionMenuSession(
     val isSubscribed: Boolean?,
@@ -82,10 +81,10 @@ fun rememberPiliCollectionMenuSession(
                             if (it != (remoteSubscribed ?: cachedSubscribed)) subscriptionHaptic(HapticType.LIGHT)
                             remoteSubscribed = it
                             SettingsManager.setCollectionSubscription(context, seasonId, it)
-                            Toast.makeText(context, if (it) "已订阅合集" else "已取消订阅合集", Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, if (it) "已订阅合集" else "已取消订阅合集")
                         }.onFailure {
                             if (identity != TokenManager.accountIdentity.value) return@onFailure
-                            Toast.makeText(context, it.toUserFriendlyMessage("合集订阅操作失败"), Toast.LENGTH_LONG).show()
+                            AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("合集订阅操作失败"), longDuration = true)
                         }
                 } finally {
                     if (identity == TokenManager.accountIdentity.value) {

@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.video.ui.overlay
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class VideoProgressBarPolicyTest {
 
@@ -127,5 +128,17 @@ class VideoProgressBarPolicyTest {
             VideoProgressBarSeekGestureHost.SharedOuterContainer,
             resolveVideoProgressBarSeekGestureHost(hasChapterLabel = true)
         )
+    }
+
+    @Test
+    fun seekPreviewPendulumTilt_saturatesSmoothlyAndHalvesInFineScrubbing() {
+        val rightFast = resolveSeekPreviewPendulumTiltDeg(velocityXPxPerSec = 9000f, density = 3f, fineScrubbingActive = false)
+        val leftFast = resolveSeekPreviewPendulumTiltDeg(velocityXPxPerSec = -9000f, density = 3f, fineScrubbingActive = false)
+        val fineFast = resolveSeekPreviewPendulumTiltDeg(velocityXPxPerSec = 9000f, density = 3f, fineScrubbingActive = true)
+
+        assertTrue(rightFast > 2f && rightFast < 3.5f)
+        assertEquals(-rightFast, leftFast, 0.001f)
+        assertEquals(rightFast * 0.5f, fineFast, 0.001f)
+        assertEquals(0f, resolveSeekPreviewPendulumTiltDeg(velocityXPxPerSec = Float.NaN, density = 3f, fineScrubbingActive = false))
     }
 }

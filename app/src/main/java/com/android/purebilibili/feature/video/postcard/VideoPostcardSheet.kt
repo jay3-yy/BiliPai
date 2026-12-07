@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -73,6 +72,7 @@ import com.android.purebilibili.core.util.rememberStoragePermissionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 原生截图保存后在安全角落浮现 4 秒的轻量化提示胶囊：
@@ -234,9 +234,9 @@ internal fun VideoPostcardSheet(
             val savedUri = saveVideoPostcardToGallery(context, currentBitmap, draft.videoTitle)
             if (savedUri != null) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                Toast.makeText(context, "台词明信片已保存到相册", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "台词明信片已保存到相册")
             } else {
-                Toast.makeText(context, "保存失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "保存失败，请稍后重试")
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -433,12 +433,12 @@ internal fun VideoPostcardSheet(
                                     }
                                     context.startActivity(Intent.createChooser(intent, "分享台词明信片"))
                                 } else {
-                                    Toast.makeText(context, "生成分享图片失败", Toast.LENGTH_SHORT).show()
+                                    AppStatusPillBus.showOrToast(context, "生成分享图片失败")
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
-                                Toast.makeText(context, "无法打开分享，请稍后重试", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "无法打开分享，请稍后重试")
                             } finally {
                                 busy = false
                             }
