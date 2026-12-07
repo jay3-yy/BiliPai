@@ -13,7 +13,6 @@ import com.android.purebilibili.core.plugin.skin.UiSkinAssets
 import com.android.purebilibili.core.plugin.skin.UiSkinManifest
 import com.android.purebilibili.core.plugin.skin.UiSkinState
 import com.android.purebilibili.core.plugin.skin.UiSkinSurface
-import com.android.purebilibili.core.ui.LocalMaidLottieAnimationEnabled
 import com.android.purebilibili.feature.video.ui.components.LikeBurstAnimation
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -25,9 +24,8 @@ class LikeFeedbackSettingsUiTest {
     @get:Rule val rule = createComposeRule()
 
     @Test
-    fun disabledLikeFeedbackSkipsSkinAndBuiltInArtAndConsumesEachEvent() {
-        val enabled = mutableStateOf(false)
-        val visible = mutableStateOf(true)
+    fun likeBurstAnimationCompletesAfterReducedMotionDuration() {
+        val visible = mutableStateOf(false)
         val skinEnabled = mutableStateOf(false)
         var completed = 0
         val skin = InstalledUiSkinPackage(
@@ -42,11 +40,11 @@ class LikeFeedbackSettingsUiTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             CompositionLocalProvider(
-                LocalMaidLottieAnimationEnabled provides enabled.value,
                 LocalUiSkinState provides UiSkinState(skinEnabled.value, skin),
             ) {
                 LikeBurstAnimation(
                     visible = visible.value,
+                    reducedMotion = true,
                     modifier = Modifier.testTag("like_feedback_art"),
                     onAnimationEnd = { completed++; visible.value = false },
                 )
@@ -54,16 +52,13 @@ class LikeFeedbackSettingsUiTest {
         }
         rule.mainClock.advanceTimeByFrame()
         rule.onNodeWithTag("like_feedback_art").assertDoesNotExist()
-        rule.runOnIdle {
-            assertEquals(1, completed)
-            skinEnabled.value = true
-            visible.value = true
-        }
+        assertEquals(0, completed)
+
+        rule.runOnIdle { visible.value = true }
         rule.mainClock.advanceTimeByFrame()
-        rule.onNodeWithTag("like_feedback_art").assertDoesNotExist()
-        rule.runOnIdle { assertEquals(2, completed); enabled.value = true }
-        rule.mainClock.advanceTimeByFrame()
-        rule.onNodeWithTag("like_feedback_art").assertDoesNotExist()
-        rule.runOnIdle { assertEquals(2, completed) }
+        rule.onNodeWithTag("like_feedback_art").assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(350L)
+        rule.waitForIdle()
+        assertEquals(1, completed)
     }
 }
