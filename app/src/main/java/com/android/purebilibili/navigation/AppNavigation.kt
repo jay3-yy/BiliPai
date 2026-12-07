@@ -7230,6 +7230,31 @@ fun AppNavigation(
                             SearchSuggestionKind.FOLLOWED_UP -> {
                                 suggestion.uid?.let { uid -> dynamicUserSelectionChannel.trySend(uid) }
                             }
+                            SearchSuggestionKind.UP_DIRECT -> {
+                                val roomId = suggestion.roomId
+                                val uid = suggestion.uid
+                                when {
+                                    suggestion.isLive && roomId != null && roomId > 0L ->
+                                        navigateToSystemCardWindowOrPush(
+                                            BiliPaiNavKey.Live(
+                                                roomId = roomId.toString(),
+                                                title = suggestion.keyword,
+                                                uname = suggestion.keyword,
+                                            )
+                                        )
+                                    uid != null && uid > 0L ->
+                                        pushNavigation3Target(BiliPaiNavKey.Space(uid))
+                                    else -> latestBottomBarKeywordSubmit.value(suggestion.keyword)
+                                }
+                            }
+                            SearchSuggestionKind.PGC_DIRECT -> {
+                                val seasonId = suggestion.seasonId
+                                if (seasonId != null && seasonId > 0L) {
+                                    navigateToSystemCardWindowOrPush(BiliPaiNavKey.BangumiDetail(seasonId = seasonId))
+                                } else {
+                                    latestBottomBarKeywordSubmit.value(suggestion.keyword)
+                                }
+                            }
                             SearchSuggestionKind.KEYWORD ->
                                 latestBottomBarKeywordSubmit.value(suggestion.keyword)
                         }
