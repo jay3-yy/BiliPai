@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release655_hl_sleep_reminder_t">Home Bedtime Reminder</string>
+    <string name="release655_hl_sleep_reminder_d">Shows a gentle bedtime banner at the top of Home after your chosen time, with custom scheduling, preview, and one-tap dismiss for tonight.</string>
+    <string name="release655_hl_sleep_reminder_badge">Bedtime</string>
+    <string name="release655_hl_home_action">Home Settings</string>
+
+    <string name="release655_hl_image_sheet_t">Image Action Sheet &amp; Motion Icon</string>
+    <string name="release655_hl_image_sheet_d">Long-press image preview actions now reuse AppModalBottomSheet with standard expand/collapse motion and tri-material styling, alongside a redesigned Animation &amp; Haptics icon.</string>
+    <string name="release655_hl_appearance_action">Appearance</string>
+
+    <string name="release655_hl_player_drawer_t">PiP Guide, Subtitle Clearance &amp; Drawer Queue</string>
+    <string name="release655_hl_player_drawer_d">Adds system PiP permission guidance, keeps portrait subtitles clear of the persistent chapter bar, and preserves collection or Watch Later queues when hiding related recommendations.</string>
+
+    <string name="release655_hl_cards_stability_t">Card Chrome &amp; List Key Stability</string>
+    <string name="release655_hl_cards_stability_d">Refines video card corners, badges, and skeletons while unifying list item key stability across Home, Search, Favorites, Categories, and Watch Later.</string>
+</resources>

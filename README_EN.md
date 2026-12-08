@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · [English](README_EN.md)
 
-<img src="https://img.shields.io/badge/Source-0.12.5%20%28654%29-007AFF?style=flat-square" alt="Source 0.12.5 (654)" />
+<img src="https://img.shields.io/badge/Source-0.12.6%20%28655%29-007AFF?style=flat-square" alt="Source 0.12.6 (655)" />
 <img src="https://img.shields.io/badge/Android-8.0%2B-34C759?style=flat-square" alt="Android 8.0+" />
 <img src="https://img.shields.io/badge/License-GPLv3-FF3B30?style=flat-square" alt="GPLv3" />
 
@@ -134,6 +134,6 @@ This is an unofficial client and is not affiliated with BiliBili. Content belong
 
 <div align="center">
 
-<sub>Source version 0.12.5 (654) · Updated 2026-12-08 · Made by [YangY](https://x.com/YangY_0x00)</sub>
+<sub>Source version 0.12.6 (655) · Updated 2026-12-09 · Made by [YangY](https://x.com/YangY_0x00)</sub>
 
 </div>

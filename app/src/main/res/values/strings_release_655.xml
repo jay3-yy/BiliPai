@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release655_hl_sleep_reminder_t">首页夜间睡眠提醒</string>
+    <string name="release655_hl_sleep_reminder_d">到点后在首页顶部展示柔和的夜间作息提醒，支持自定义提醒时间、预览效果与一键延后至明晚。</string>
+    <string name="release655_hl_sleep_reminder_badge">夜间作息</string>
+    <string name="release655_hl_home_action">首页设置</string>
+
+    <string name="release655_hl_image_sheet_t">图片长按弹窗与动效图标重构</string>
+    <string name="release655_hl_image_sheet_d">图片预览长按菜单改用全局 AppModalBottomSheet 承载，补齐展开收起动效与三材质适配，并重绘「动效与反馈」语义图标。</string>
+    <string name="release655_hl_appearance_action">外观设置</string>
+
+    <string name="release655_hl_player_drawer_t">画中画引导、字幕避让与横屏抽屉优化</string>
+    <string name="release655_hl_player_drawer_d">补充系统画中画权限引导，修复竖屏详情页底部章节条遮挡字幕；关闭相关推荐时隐藏推荐抽屉，同时保留合集与稍后再看自选队列。</string>
+
+    <string name="release655_hl_cards_stability_t">卡片圆角角标与列表渲染优化</string>
+    <string name="release655_hl_cards_stability_d">统一视频卡片圆角、角标与骨架屏细节，提升首页、搜索、收藏、分区及稍后再看等列表键值稳定性。</string>
+</resources>
