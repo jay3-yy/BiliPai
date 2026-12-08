@@ -151,7 +151,7 @@ object SearchGrpcApi {
 }
 
 private val BiliGrpcClient.ANDROID_SEARCH_PROFILE: BiliGrpcProfile
-    get() = BiliGrpcProfile.ANDROID_SEARCH
+    get() = BiliGrpcProfile.ANDROID_HD
 
 internal fun buildSuggest3Request(keyword: String): ByteArray = ProtoWire.message(
     ProtoWire.string(1, keyword),
@@ -320,7 +320,7 @@ internal fun parseSearchAllReply(
             else -> null
         }
         val total = nav.integer(2).toInt()
-        if (navType != null && total >= 0) {
+        if (navType != null && total > 0) {
             navCounts[navType] = total
         }
     }
