@@ -1,4 +1,4 @@
-<!-- App-authored: 4-point motion sparkle with tactile ripple arcs for animation and haptics settings. -->
+<!-- App-authored: rounded page/device card flanked by haptic vibration & motion arcs for animation and haptics settings. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -11,5 +11,5 @@
         android:strokeWidth="2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M14.5,4Q15.5,8.5 20,9.5Q15.5,10.5 14.5,15Q13.5,10.5 9,9.5Q13.5,8.5 14.5,4Z M4.5,15A4.5,4.5 0 0,1 9,19.5 M4,11A9,9 0 0,1 13,20" />
+        android:pathData="M10,5H14A2,2 0 0,1 16,7V17A2,2 0 0,1 14,19H10A2,2 0 0,1 8,17V7A2,2 0 0,1 10,5Z M4.8,8.5Q2.9,12 4.8,15.5 M19.2,8.5Q21.1,12 19.2,15.5" />
 </vector>
