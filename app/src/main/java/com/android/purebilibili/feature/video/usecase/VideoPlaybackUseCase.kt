@@ -627,6 +627,8 @@ class VideoPlaybackUseCase(
                                 }
                                 Logger.d("VideoPlaybackUseCase", " Refreshed VIP status: $isVip")
                             }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             Logger.d("VideoPlaybackUseCase", " Failed to refresh VIP status: ${e.message}")
                         }

@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.media3.common.Player
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -65,7 +66,13 @@ internal class PlayerVolumeFadeController {
             activePlayer = null
             savedOriginalVolume = null
             onFinish()
-            player.volume = originalVolume
+            // 暂停指令发出后等待音频缓冲静默排空再恢复音量，避免偶发短促尾音。
+            withContext(NonCancellable) {
+                delay(SLEEP_TIMER_VOLUME_RESTORE_DELAY_MS)
+                if (activePlayer !== player) {
+                    player.volume = originalVolume
+                }
+            }
         } catch (cancelled: CancellationException) {
             if (fadeGeneration == generation) {
                 activePlayer = null

@@ -85,8 +85,10 @@ private const val NOTIFICATION_ID = 1001
 private const val CHANNEL_ID = "media_playback_channel"
 private const val THEME_COLOR = 0xFFFB7299.toInt()
 
-internal const val NORMAL_PLAYER_TARGET_BUFFER_BYTES = 48 * 1024 * 1024
-internal const val RESILIENT_PLAYER_TARGET_BUFFER_BYTES = 64 * 1024 * 1024
+internal const val AUDIO_ONLY_PLAYER_TARGET_BUFFER_BYTES = 4 * 1024 * 1024
+internal const val LOW_RAM_PLAYER_TARGET_BUFFER_BYTES = 16 * 1024 * 1024
+internal const val NORMAL_PLAYER_TARGET_BUFFER_BYTES = 28 * 1024 * 1024
+internal const val RESILIENT_PLAYER_TARGET_BUFFER_BYTES = 40 * 1024 * 1024
 
 internal data class PlayerBufferPolicy(
     val minBufferMs: Int,
@@ -98,32 +100,45 @@ internal data class PlayerBufferPolicy(
     val targetBufferBytes: Int = NORMAL_PLAYER_TARGET_BUFFER_BYTES,
 )
 
-internal fun resolvePlayerBufferPolicy(isOnWifi: Boolean, resilient: Boolean = false): PlayerBufferPolicy {
+internal fun resolvePlayerBufferPolicy(
+    isOnWifi: Boolean,
+    resilient: Boolean = false,
+    isLowRamDevice: Boolean = false,
+): PlayerBufferPolicy {
+    val baseTargetBytes = if (isLowRamDevice) {
+        LOW_RAM_PLAYER_TARGET_BUFFER_BYTES
+    } else {
+        NORMAL_PLAYER_TARGET_BUFFER_BYTES
+    }
     val normal = if (isOnWifi) {
         PlayerBufferPolicy(
             minBufferMs = 10000,
-            maxBufferMs = 40000,
+            maxBufferMs = if (isLowRamDevice) 25_000 else 35_000,
             bufferForPlaybackMs = 700,
             bufferForPlaybackAfterRebufferMs = 1400,
             earlyPlaybackMaxBufferMs = 6000,
-            targetBufferBytes = NORMAL_PLAYER_TARGET_BUFFER_BYTES,
+            targetBufferBytes = baseTargetBytes,
         )
     } else {
         PlayerBufferPolicy(
             minBufferMs = 12000,
-            maxBufferMs = 45000,
+            maxBufferMs = if (isLowRamDevice) 30_000 else 40_000,
             bufferForPlaybackMs = 1000,
             bufferForPlaybackAfterRebufferMs = 2200,
             earlyPlaybackMaxBufferMs = 4000,
-            targetBufferBytes = NORMAL_PLAYER_TARGET_BUFFER_BYTES,
+            targetBufferBytes = baseTargetBytes,
         )
     }
     return if (!resilient) normal else normal.copy(
         minBufferMs = maxOf(normal.minBufferMs, 20_000),
-        maxBufferMs = maxOf(normal.maxBufferMs, 50_000),
+        maxBufferMs = maxOf(normal.maxBufferMs, if (isLowRamDevice) 35_000 else 50_000),
         bufferForPlaybackAfterRebufferMs = maxOf(normal.bufferForPlaybackAfterRebufferMs, 2_500),
         earlyPlaybackMaxBufferMs = maxOf(normal.earlyPlaybackMaxBufferMs, 15_000),
-        targetBufferBytes = RESILIENT_PLAYER_TARGET_BUFFER_BYTES,
+        targetBufferBytes = if (isLowRamDevice) {
+            minOf(NORMAL_PLAYER_TARGET_BUFFER_BYTES, RESILIENT_PLAYER_TARGET_BUFFER_BYTES)
+        } else {
+            RESILIENT_PLAYER_TARGET_BUFFER_BYTES
+        },
     )
 }
 
@@ -168,22 +183,42 @@ internal fun shouldLimitEarlyPlaybackBufferForPeriod(
         mediaPeriodDurationUs = mediaPeriodDurationUs
     )
 
+internal fun resolveEffectiveTargetBufferBytes(
+    videoTargetBufferBytes: Int,
+    hasVideoTrackSelected: Boolean,
+): Int = if (hasVideoTrackSelected) {
+    videoTargetBufferBytes
+} else {
+    minOf(videoTargetBufferBytes, AUDIO_ONLY_PLAYER_TARGET_BUFFER_BYTES)
+}
+
 /**
- * [DefaultLoadControl] has static duration thresholds. This wrapper caps only the forward
- * buffer for the first quarter, then delegates to the regular fast-buffering policy.
+ * [DefaultLoadControl] has static duration thresholds and keeps a fixed byte ceiling even
+ * after video tracks are disabled for background audio. This wrapper caps the forward buffer
+ * during the first quarter, enforces the byte ceiling at all times, and shrinks/trims the
+ * allocator to [AUDIO_ONLY_PLAYER_TARGET_BUFFER_BYTES] whenever no video track is selected.
  */
 private class FirstQuarterAwareLoadControl(
     private val delegate: LoadControl,
+    private val allocator: androidx.media3.exoplayer.upstream.DefaultAllocator,
+    private val videoTargetBufferBytes: Int,
     private val earlyPlaybackMaxBufferMs: Int,
     private val bufferForPlaybackMs: Int,
     private val bufferForPlaybackAfterRebufferMs: Int,
+    private val adaptiveRelaxedEarlyBufferMs: Int = maxOf(earlyPlaybackMaxBufferMs, 12_000),
+    private val shouldRelaxEarlyBuffer: () -> Boolean = {
+        com.android.purebilibili.feature.plugin.CdnTransferRuntime.shouldRelaxEarlyBuffer()
+    },
 ) : LoadControl by delegate {
     private val period = androidx.media3.common.Timeline.Period()
+    @Volatile
+    private var hasVideoTrackSelected: Boolean = true
 
     // Kotlin interface delegation does not forward Java default methods. Media3 invokes these
     // PlayerId-based overloads directly, so forward them explicitly instead of falling back to
     // the deprecated defaults that throw "not implemented".
     override fun onPrepared(playerId: PlayerId) {
+        hasVideoTrackSelected = true
         delegate.onPrepared(playerId)
     }
 
@@ -193,13 +228,29 @@ private class FirstQuarterAwareLoadControl(
         trackSelections: Array<ExoTrackSelection?>
     ) {
         delegate.onTracksSelected(parameters, trackGroups, trackSelections)
+        val selectedNonNull = trackSelections.filterNotNull()
+        val videoSelected = selectedNonNull.isEmpty() || selectedNonNull.any { selection ->
+            selection.trackGroup.type == C.TRACK_TYPE_VIDEO ||
+                androidx.media3.common.MimeTypes.isVideo(selection.selectedFormat.sampleMimeType)
+        }
+        hasVideoTrackSelected = videoSelected
+        val targetBytes = resolveEffectiveTargetBufferBytes(
+            videoTargetBufferBytes = videoTargetBufferBytes,
+            hasVideoTrackSelected = videoSelected,
+        )
+        allocator.setTargetBufferSize(targetBytes)
+        if (!videoSelected) {
+            allocator.trim()
+        }
     }
 
     override fun onStopped(playerId: PlayerId) {
+        hasVideoTrackSelected = true
         delegate.onStopped(playerId)
     }
 
     override fun onReleased(playerId: PlayerId) {
+        hasVideoTrackSelected = true
         delegate.onReleased(playerId)
     }
 
@@ -210,6 +261,13 @@ private class FirstQuarterAwareLoadControl(
         delegate.retainBackBufferFromKeyframe(playerId)
 
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
+        val effectiveTargetBytes = resolveEffectiveTargetBufferBytes(
+            videoTargetBufferBytes = videoTargetBufferBytes,
+            hasVideoTrackSelected = hasVideoTrackSelected,
+        )
+        if (allocator.totalBytesAllocated >= effectiveTargetBytes) {
+            return false
+        }
         val hasKnownMediaPeriod = parameters.mediaPeriodId != null
         val periodDurationUs = if (hasKnownMediaPeriod) {
             runCatching {
@@ -226,8 +284,13 @@ private class FirstQuarterAwareLoadControl(
             mediaPeriodDurationUs = periodDurationUs
         )
         return if (limitEarlyBuffer) {
+            val effectiveEarlyMaxMs = if (shouldRelaxEarlyBuffer()) {
+                maxOf(earlyPlaybackMaxBufferMs, adaptiveRelaxedEarlyBufferMs)
+            } else {
+                earlyPlaybackMaxBufferMs
+            }
             parameters.bufferedDurationUs < resolveEarlyPlaybackBufferLimitUs(
-                earlyPlaybackMaxBufferMs = earlyPlaybackMaxBufferMs,
+                earlyPlaybackMaxBufferMs = effectiveEarlyMaxMs,
                 bufferForPlaybackMs = bufferForPlaybackMs,
                 bufferForPlaybackAfterRebufferMs = bufferForPlaybackAfterRebufferMs,
                 playbackSpeed = parameters.playbackSpeed,
@@ -241,18 +304,26 @@ private class FirstQuarterAwareLoadControl(
         delegate.shouldStartPlayback(parameters)
 }
 
-/** 新播放器按当前网络和缓冲偏好创建；复用中的播放器保持现有配置。 */
+/** 新播放器按当前网络、设备内存档位和缓冲偏好创建；复用中的播放器保持现有配置。 */
 internal fun createVideoLoadControl(context: Context): LoadControl {
+    val isLowRamDevice = (context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)
+        ?.isLowRamDevice == true
     val policy = resolvePlayerBufferPolicy(
         isOnWifi = DataSaverState.get(context).isOnWifi,
         resilient = SettingsManager.getResilientVideoBufferSync(context),
+        isLowRamDevice = isLowRamDevice,
     )
     return createVideoLoadControl(policy)
 }
 
-internal fun createVideoLoadControl(policy: PlayerBufferPolicy): LoadControl =
-    FirstQuarterAwareLoadControl(
+internal fun createVideoLoadControl(policy: PlayerBufferPolicy): LoadControl {
+    val allocator = androidx.media3.exoplayer.upstream.DefaultAllocator(
+        /* trimOnReset = */ true,
+        /* individualAllocationSize = */ C.DEFAULT_BUFFER_SEGMENT_SIZE,
+    )
+    return FirstQuarterAwareLoadControl(
         delegate = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setAllocator(allocator)
             .setBufferDurationsMs(
                 policy.minBufferMs,
                 policy.maxBufferMs,
@@ -262,10 +333,14 @@ internal fun createVideoLoadControl(policy: PlayerBufferPolicy): LoadControl =
             .setTargetBufferBytes(policy.targetBufferBytes)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build(),
+        allocator = allocator,
+        videoTargetBufferBytes = policy.targetBufferBytes,
         earlyPlaybackMaxBufferMs = policy.earlyPlaybackMaxBufferMs,
         bufferForPlaybackMs = policy.bufferForPlaybackMs,
         bufferForPlaybackAfterRebufferMs = policy.bufferForPlaybackAfterRebufferMs,
+        adaptiveRelaxedEarlyBufferMs = if (policy.earlyPlaybackMaxBufferMs >= 6_000) 12_000 else 8_000,
     )
+}
 
 /** 短视频预览、实况动图与循环壁纸使用的轻量缓冲策略：更快首帧且显著降低内存上限。 */
 internal fun createCompactPreviewLoadControl(): LoadControl =
@@ -1422,7 +1497,8 @@ fun rememberVideoPlayerState(
             val playbackEvent = playbackLifecycle.playbackEvent(
                 event,
                 isInMultiWindow = lifecyclePlaybackSessionActive &&
-                    hostActivity.isInMultiWindowPlaybackMode(),
+                    (hostActivity.isInMultiWindowPlaybackMode() ||
+                        com.android.purebilibili.feature.web.WebSheetWindows.contains(hostActivity)),
             )
             when (playbackEvent) {
                 androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> {

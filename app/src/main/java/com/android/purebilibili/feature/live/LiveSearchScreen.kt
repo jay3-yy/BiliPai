@@ -38,7 +38,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.*
 import com.android.purebilibili.core.ui.common.verticalPriorityHorizontalPagerSwipe
 import com.android.purebilibili.core.ui.components.*
@@ -319,7 +318,7 @@ private fun LiveSearchState(message: String, modifier: Modifier = Modifier.fillM
 private fun LiveSearchUserCard(item: LiveAppSearchUser, pageActive: Boolean, onClick: () -> Unit) {
     AppSurface(onClick = onClick, enabled = item.roomid > 0, color = MaterialTheme.colorScheme.background) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = normalizeSearchImageUrl(item.face),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,

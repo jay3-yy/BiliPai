@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.live.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
 import com.android.purebilibili.core.ui.AppContentColors
@@ -67,7 +68,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.data.repository.DefaultLiveReportReasons
 import com.android.purebilibili.data.repository.LiveEmoticonItem
 import com.android.purebilibili.data.repository.LiveEmoticonPackage
@@ -211,7 +211,7 @@ private fun LiveEmoticonGridCell(
             contentAlignment = Alignment.Center
         ) {
             if (item.url.isNotBlank()) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = item.url,
                     contentDescription = item.description.ifBlank { item.emoji },
                     contentScale = ContentScale.Fit,
@@ -231,7 +231,7 @@ private fun LiveEmoticonGridCell(
     if (showPreview) AppAlertDialog(
         onDismissRequest = { showPreview = false },
         title = { AppText(item.description.ifBlank { item.emoji }) },
-        text = { AsyncImage(model = item.url, contentDescription = item.displayText, modifier = Modifier.fillMaxWidth().height(160.dp), contentScale = ContentScale.Fit) },
+        text = { PageAwareAsyncImage(model = item.url, contentDescription = item.displayText, modifier = Modifier.fillMaxWidth().height(160.dp), contentScale = ContentScale.Fit) },
         confirmButton = { AppTextButton(onClick = { showPreview = false }) { AppText(stringResource(R.string.w12_close)) } },
     )
 }

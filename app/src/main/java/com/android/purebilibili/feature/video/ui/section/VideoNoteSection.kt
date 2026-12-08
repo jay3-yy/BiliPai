@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.foundation.Image
@@ -51,7 +52,6 @@ import com.android.purebilibili.core.ui.components.AppOutlinedTextField
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import androidx.compose.material3.rememberModalBottomSheetState
-import coil3.compose.AsyncImage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -926,7 +926,7 @@ private fun PublicNoteListRow(
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = note.authorFace.takeIf { it.isNotBlank() },
             contentDescription = note.authorName,
             modifier = Modifier

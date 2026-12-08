@@ -209,6 +209,7 @@ fun BottomControlBar(
     heatmapEnabled: Boolean = true,
     onHeatmapToggle: () -> Unit = {},
     showViewPoints: Boolean = true,
+    showChapterSegmentBar: Boolean = true,
     onViewPointsToggle: () -> Unit = {},
     videoshotData: com.android.purebilibili.data.model.response.VideoshotData? = null,
     viewPoints: List<com.android.purebilibili.data.model.response.ViewPoint> = emptyList(),
@@ -218,6 +219,7 @@ fun BottomControlBar(
     abLoopPointBMs: Long? = null,
     onChapterClick: () -> Unit = {},
     onChapterSeek: (Long) -> Unit = onSeek,
+    onToggleChapterBarPosition: (() -> Unit)? = null,
     onSeekStart: () -> Unit = {},
     onSeekDragStart: (Long) -> Unit = {},
     onSeekDragUpdate: (Long) -> Unit = {},
@@ -366,10 +368,12 @@ fun BottomControlBar(
                 val seekInsets = WindowInsets.systemGestures.only(WindowInsetsSides.Horizontal).union(
                     WindowInsets(left = 20.dp, right = 20.dp),
                 )
-                val hasSegments = showViewPoints && viewPoints.isNotEmpty()
+                val hasSegments = showViewPoints && showChapterSegmentBar && viewPoints.isNotEmpty()
                 val progressSlotHeight = if (hasSegments) PILI_PLAYER_CHAPTER_PROGRESS_HEIGHT_DP
                     else PILI_PLAYER_PROGRESS_HEIGHT_DP
-                val chapterTop = PILI_PLAYER_PROGRESS_TOUCH_HEIGHT_DP - progressSlotHeight
+                val seekAreaHeightDp = if (hasSegments) PILI_PLAYER_CHAPTER_PROGRESS_HEIGHT_DP
+                    else PILI_PLAYER_PROGRESS_TOUCH_HEIGHT_DP
+                val chapterTop = (seekAreaHeightDp - progressSlotHeight).coerceAtLeast(0)
                 Box(
                     Modifier.windowInsetsPadding(seekInsets)
                         .padding(bottom = (if (compactInline) 2 else PILI_PLAYER_PROGRESS_GAP_DP).dp)
@@ -380,7 +384,7 @@ fun BottomControlBar(
                         displayPositionProvider = displayPosition,
                         isSeekScrubbing = isSeekScrubbing,
                         layoutPolicy = progressLayout,
-                        seekAreaHeight = PILI_PLAYER_PROGRESS_TOUCH_HEIGHT_DP.dp,
+                        seekAreaHeight = seekAreaHeightDp.dp,
                         onSeek = onSeek,
                         onSeekStart = onSeekStart,
                         onSeekDragStart = onSeekDragStart,
@@ -401,9 +405,12 @@ fun BottomControlBar(
                                 viewPoints = viewPoints,
                                 onSeek = onChapterSeek,
                                 spacing = 0.dp,
+                                onChapterListClick = onChapterClick,
+                                isPlacedAtTop = false,
+                                onTogglePosition = onToggleChapterBarPosition,
                                 modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
                                     .padding(top = chapterTop.dp)
-                                    .height(PILI_PLAYER_PROGRESS_HEIGHT_DP.dp)
+                                    .height(PILI_PLAYER_CHAPTER_BAR_HEIGHT_DP.dp)
                                     .testTag("player_viewpoint_segments"),
                             )
                         }) else null,

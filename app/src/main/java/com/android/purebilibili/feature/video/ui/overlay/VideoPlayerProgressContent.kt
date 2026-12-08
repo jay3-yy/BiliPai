@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -27,11 +28,13 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.sp
+import com.android.purebilibili.core.store.ChapterBarPosition
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.SponsorProgressMarker
@@ -121,6 +124,9 @@ internal fun PlayerControlViewPointSegments(
     modifier: Modifier = Modifier,
     positionProvider: (() -> Long)? = null,
     interactive: Boolean = true,
+    onChapterListClick: (() -> Unit)? = null,
+    isPlacedAtTop: Boolean = false,
+    onTogglePosition: (() -> Unit)? = null,
 ) {
     if (viewPoints.isEmpty()) return
     val durationMs by remember(progressProvider) {
@@ -138,6 +144,9 @@ internal fun PlayerControlViewPointSegments(
         onSeek = onSeek,
         modifier = modifier,
         interactive = interactive,
+        onChapterListClick = onChapterListClick,
+        isPlacedAtTop = isPlacedAtTop,
+        onTogglePosition = onTogglePosition,
     )
     Spacer(modifier = Modifier.height(spacing))
 }
@@ -218,6 +227,8 @@ internal fun OverlayChapterListPanel(
     playerBounds: IntRect? = null,
     showViewPoints: Boolean = true,
     onShowViewPointsChange: ((Boolean) -> Unit)? = null,
+    chapterBarPosition: ChapterBarPosition = ChapterBarPosition.BOTTOM,
+    onChapterBarPositionChange: ((ChapterBarPosition) -> Unit)? = null,
 ) {
     ChapterListPanel(
         viewPoints = viewPoints,
@@ -230,10 +241,12 @@ internal fun OverlayChapterListPanel(
         playerBounds = playerBounds,
         showViewPoints = showViewPoints,
         onShowViewPointsChange = onShowViewPointsChange,
+        chapterBarPosition = chapterBarPosition,
+        onChapterBarPositionChange = onChapterBarPositionChange,
     )
 }
 
-/** 常驻章节的可见条贴底，点击区域向上扩展；锁屏时仅展示。 */
+/** 常驻章节的可见条贴底（或顶部模式贴顶并带微弱顶部渐变衬底），点击区域向画面内侧扩展；锁屏时仅展示。 */
 @Composable
 internal fun OverlayPersistentChapterBar(
     progressProvider: () -> PlayerProgress,
@@ -241,6 +254,8 @@ internal fun OverlayPersistentChapterBar(
     onChapterClick: () -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    barModifier: Modifier = Modifier,
+    alignTop: Boolean = false,
     onHeightChanged: (Int) -> Unit = {},
 ) {
     val latestOnHeightChanged by rememberUpdatedState(onHeightChanged)
@@ -254,19 +269,27 @@ internal fun OverlayPersistentChapterBar(
     DisposableEffect(Unit) {
         onDispose { latestOnHeightChanged(0) }
     }
+    val topScrimBrush = remember {
+        Brush.verticalGradient(
+            0f to Color.Black.copy(alpha = 0.42f),
+            0.55f to Color.Black.copy(alpha = 0.16f),
+            1f to Color.Transparent,
+        )
+    }
     Box(
         modifier = modifier
             .onSizeChanged { latestOnHeightChanged(it.height) }
             .fillMaxWidth()
+            .then(if (alignTop) Modifier.background(topScrimBrush) else Modifier)
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.w9v_view_full_chapters),
                 onClick = onChapterClick,
             )
-            .heightIn(min = 40.dp),
-        // 保留点击高度，但可见章节条贴住底边，不在条下方留空。
-        contentAlignment = Alignment.BottomCenter,
+            .heightIn(min = if (alignTop) 48.dp else 40.dp),
+        // 保留点击高度，可见章节条贴住外边缘，不在外侧留空。
+        contentAlignment = if (alignTop) Alignment.TopCenter else Alignment.BottomCenter,
     ) {
         ViewPointSegmentBar(
             viewPoints = viewPoints,
@@ -275,6 +298,7 @@ internal fun OverlayPersistentChapterBar(
             positionProvider = positionProvider,
             onSeek = {},
             interactive = false,
+            modifier = barModifier,
         )
     }
 }

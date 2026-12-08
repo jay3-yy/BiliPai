@@ -1,6 +1,7 @@
 // 文件路径: feature/bangumi/ui/player/BangumiPlayerComponents.kt
 package com.android.purebilibili.feature.bangumi.ui.player
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.plugin.BuiltinPluginIds
 
 import com.android.purebilibili.core.ui.AppSurfaceTokens
@@ -800,7 +801,7 @@ fun BangumiPlayerView(
         // 封面常驻底层就绪，避免返回或预测手势隐藏 PlayerView 的首帧才异步挂载导致闪黑。
         val showBangumiCoverOverlay = features.isAudioOnly || !sharedSurfaceVisible
         if (showBangumiCoverOverlay || coverUrl.isNotBlank()) {
-            coil3.compose.AsyncImage(
+            PageAwareAsyncImage(
                 model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(coverUrl),
                 contentDescription = if (showBangumiCoverOverlay) stringResource(R.string.w12_pgm_cover_cd) else null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,

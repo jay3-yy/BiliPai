@@ -1,6 +1,7 @@
 // 文件路径: feature/video/ui/overlay/LandscapeUpInfo.kt
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.MediaContrastPalette
 
 import androidx.compose.foundation.background
@@ -19,7 +20,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -50,7 +50,7 @@ fun LandscapeUpInfo(
                 .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
             // UP 主头像
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = avatarUrl,
                 contentDescription = stringResource(R.string.w9v_up_avatar_cd),
                 modifier = Modifier

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -20,7 +21,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.ui.res.stringResource
@@ -59,7 +59,7 @@ internal fun BiliTvAnimatedBufferingIndicator(
         if (active) current?.start() else current?.stop()
         onDispose { current?.stop() }
     }
-    AsyncImage(
+    PageAwareAsyncImage(
         model = model,
         contentDescription = stringResource(R.string.w9v_loading),
         contentScale = ContentScale.Fit,

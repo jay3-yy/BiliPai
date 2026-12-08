@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.audio.screen
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.animation.AnimatedContent
@@ -120,7 +121,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import coil3.BitmapImage
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Scale
 import com.android.purebilibili.feature.home.components.LiquidGlassTuning
@@ -173,7 +173,7 @@ private fun AudioNowPlayingCoverImage(cover: AudioNowPlayingCover, modifier: Mod
     if (bitmap != null) {
         Image(bitmap, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
     } else {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = cover.request,
             contentDescription = null,
             modifier = modifier,

@@ -74,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage as AsyncImage
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -476,7 +477,7 @@ internal fun Music3DCoverFlow(
                                             )
                                     ) {
                                         // 唱片封面大图
-                                        AsyncImage(
+                                        PageAwareAsyncImage(
                                             model = sizedCoverUrl,
                                             contentDescription = item.title,
                                             modifier = Modifier.fillMaxSize(),
@@ -553,7 +554,7 @@ internal fun Music3DCoverFlow(
                                                 }
                                             }
                                     ) {
-                                        AsyncImage(
+                                        PageAwareAsyncImage(
                                             model = sizedCoverUrl,
                                             contentDescription = null,
                                             modifier = Modifier

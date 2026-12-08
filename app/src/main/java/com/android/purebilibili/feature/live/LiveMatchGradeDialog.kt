@@ -12,7 +12,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
@@ -148,7 +147,7 @@ private fun LiveMatchPlayerGradeRow(player: LiveMatchPlayerGrade, modifier: Modi
     AppCard(modifier = modifier) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AsyncImage(model = liveMatchImageUrl(player.portrait), contentDescription = null, modifier = Modifier.size(36.dp))
+                PageAwareAsyncImage(model = liveMatchImageUrl(player.portrait), contentDescription = null, modifier = Modifier.size(36.dp))
                 Column(Modifier.weight(1f)) {
                     AppText(player.nickname.ifBlank { stringResource(R.string.w12_match_player) }, fontWeight = FontWeight.SemiBold)
                     if (player.position.isNotBlank()) AppText(player.position, color = AppContentColors.secondaryText())

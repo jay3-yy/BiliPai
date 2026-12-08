@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.core.util.animateScrollToTop
 
@@ -48,7 +49,6 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.Page
 import com.android.purebilibili.data.model.response.UgcEpisode
@@ -488,7 +488,7 @@ internal fun PlayerPanelMediaRow(title: String, cover: String, durationSeconds: 
         .padding(horizontal = 12.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (cover.isNotBlank()) Box(Modifier.then(if (episodePresentation) Modifier.weight(0.67f, fill = false).widthIn(max = 160.dp) else Modifier.width(160.dp)).height(100.dp)) {
-            AsyncImage(model = cover, contentDescription = null, contentScale = ContentScale.Crop,
+            PageAwareAsyncImage(model = cover, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().then(if (episodePresentation) Modifier.clip(com.android.purebilibili.core.ui.AppShapes.container(com.android.purebilibili.core.ui.ContainerLevel.Chip)) else Modifier))
             if (partCoverIndex != null) Text(
                 text = partCoverIndex.removePrefix("P"),

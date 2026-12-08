@@ -82,6 +82,7 @@ import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.util.FormatUtils
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage as AsyncImage
 import com.android.purebilibili.feature.audio.library.ListenVideoAlbum
 import com.android.purebilibili.feature.audio.library.ListenVideoArtist
@@ -614,7 +615,7 @@ private fun ListenVideoHeader(
                     modifier = Modifier.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = sizedNowPlayingCover,
                         contentDescription = null,
                         modifier = Modifier
@@ -1079,7 +1080,7 @@ private fun MusicEntityCard(
                 contentAlignment = Alignment.Center
             ) {
                 if (sizedCoverUrl.isNotBlank()) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = sizedCoverUrl,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
@@ -1241,7 +1242,7 @@ private fun ListenVideoTrackSheet(
                             .padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = sizedTrackCover,
                             contentDescription = null,
                             modifier = Modifier

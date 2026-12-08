@@ -1511,4 +1511,56 @@ class BackgroundPlaybackPolicyTest {
             resolveExternalTransportActionOrder().toList()
         )
     }
+
+    @Test
+    fun longIdleBackgroundPlayerTeardownRequiresUnretainedStoppedBackgroundPlayer() {
+        assertTrue(
+            shouldTeardownLongIdleBackgroundPlayer(
+                isInBackground = true,
+                didApplyIdleRelease = true,
+                ownsBackgroundPlayer = true,
+                isPageRetained = false,
+                isPipActiveOrPending = false,
+                isRemoteAudioActive = false,
+                isPlaying = false,
+                playWhenReady = false,
+            )
+        )
+        assertFalse(
+            shouldTeardownLongIdleBackgroundPlayer(
+                isInBackground = true,
+                didApplyIdleRelease = true,
+                ownsBackgroundPlayer = true,
+                isPageRetained = true,
+                isPipActiveOrPending = false,
+                isRemoteAudioActive = false,
+                isPlaying = false,
+                playWhenReady = false,
+            )
+        )
+        assertFalse(
+            shouldTeardownLongIdleBackgroundPlayer(
+                isInBackground = true,
+                didApplyIdleRelease = true,
+                ownsBackgroundPlayer = true,
+                isPageRetained = false,
+                isPipActiveOrPending = true,
+                isRemoteAudioActive = false,
+                isPlaying = false,
+                playWhenReady = false,
+            )
+        )
+        assertFalse(
+            shouldTeardownLongIdleBackgroundPlayer(
+                isInBackground = false,
+                didApplyIdleRelease = true,
+                ownsBackgroundPlayer = true,
+                isPageRetained = false,
+                isPipActiveOrPending = false,
+                isRemoteAudioActive = false,
+                isPlaying = false,
+                playWhenReady = false,
+            )
+        )
+    }
 }

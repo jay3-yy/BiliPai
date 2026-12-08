@@ -68,6 +68,7 @@ internal data class UpPreviewVideoItem(
     val playCount: Int,
     val durationText: String,
     val createdAtSeconds: Long,
+    val statusLabels: List<String> = emptyList(),
 )
 
 internal fun resolveUpPreviewVideoClickTarget(

@@ -50,7 +50,7 @@ object DanmakuSessionFactory {
     }
 
     @Synchronized
-    fun trimCachesForBackground() {
-        sessions.values.forEach { it.manager.trimCachesForBackground() }
+    fun trimCachesForBackground(releaseParsedData: Boolean = false) {
+        sessions.values.forEach { it.manager.trimCachesForBackground(releaseParsedData = releaseParsedData) }
     }
 }

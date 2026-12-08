@@ -1,6 +1,7 @@
 // 文件路径: feature/video/VideoPlayerSection.kt
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.components.suppressGlobalImagePlaceholder
 import com.android.purebilibili.core.util.toUserFriendlyMessage
@@ -198,7 +199,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.purebilibili.core.player.rememberPlaybackWindowMinimumLifecycle
 import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
-import coil3.compose.AsyncImage
 import coil3.BitmapImage
 import com.android.purebilibili.feature.video.ui.overlay.InlineStatusBarImage
 import com.android.purebilibili.feature.video.ui.overlay.rememberVideoDetailOpeningCoverImage
@@ -3887,8 +3887,8 @@ private fun VideoPlayerSectionContent(
                 VideoPlayerViewportSyncEffect(
                     playerViewRef = playerViewRef,
                     player = playerState.player,
-                    viewportWidth = viewportLayout.width,
-                    viewportHeight = viewportLayout.height,
+                    viewportWidth = if (containerViewportSize != IntSize.Zero) viewportLayout.width else 0,
+                    viewportHeight = if (containerViewportSize != IntSize.Zero) viewportLayout.height else 0,
                     targetResizeMode = targetResizeMode,
                     isFullscreen = isFullscreen,
                     isPortraitFullscreen = isPortraitFullscreen,
@@ -4494,7 +4494,7 @@ private fun VideoPlayerSectionContent(
                             label = "openingCoverImageBlend",
                         )
                     } else null
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         colorFilter = rememberContentImageDimFilter(),
                         model = coverRequest,
                         contentDescription = null,

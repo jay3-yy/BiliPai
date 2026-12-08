@@ -593,7 +593,12 @@ class VideoCommentViewModel : ViewModel() {
                 } else {
                     (allReplies + newReplies).distinctBy { it.rpid }
                 }
-                val combinedReplies = sentReplies.merge(remoteReplies)
+                val mergedReplies = sentReplies.merge(remoteReplies)
+                val combinedReplies = if (mergedReplies.size > VIDEO_COMMENT_MAX_ITEMS) {
+                    mergedReplies.take(VIDEO_COMMENT_MAX_ITEMS)
+                } else {
+                    mergedReplies
+                }
                 allReplies = combinedReplies
                 
                 // 统一获取评论总数和结束标志 (兼容 WBI 游客 all_count=0 场景)
@@ -606,8 +611,8 @@ class VideoCommentViewModel : ViewModel() {
                     fallbackCount = current.replyCount
                 )
                 val totalCount = pageResolution.totalCount
-                // 手机入口已按所选接口解析末页；不因本页去重后没有新增而截断有效游标。
-                val isEnd = data.cursor.isEnd
+                // 手机入口已按所选接口解析末页；不因本页去重后没有新增而截断有效游标，到达本地上限时停止继续拉取。
+                val isEnd = data.cursor.isEnd || combinedReplies.size >= VIDEO_COMMENT_MAX_ITEMS
                 
                 android.util.Log.d(
                     "CommentVM",
@@ -1083,7 +1088,12 @@ class VideoCommentViewModel : ViewModel() {
                             localSubReplies.clear()
                             store.repliesFor(threadRootId).forEach { localSubReplies[it.rpid] = it }
                         }
-                        remoteSubReplies = initialRemoteItems + pages.flatMap { it.data.replies.orEmpty() }
+                        val mergedSubReplies = initialRemoteItems + pages.flatMap { it.data.replies.orEmpty() }
+                        remoteSubReplies = if (mergedSubReplies.size > VIDEO_SUB_REPLY_MAX_ITEMS) {
+                            mergedSubReplies.take(VIDEO_SUB_REPLY_MAX_ITEMS)
+                        } else {
+                            mergedSubReplies
+                        }
                         val items = mergeSentSubReplies(remoteSubReplies, localSubReplies.values)
                             .filterNot { it.rpid in removedSubReplyIds || sentReplies.isReplyRemoved(it.rpid) }
                             .toImmutableList()
@@ -1120,10 +1130,12 @@ class VideoCommentViewModel : ViewModel() {
                         targetToOpen = if (ready && page == 1 && readyLast?.data?.isTargetOnly == true) {
                             next.items.firstOrNull { it.rpid == next.targetReplyId }
                         } else null
+                        val reachedSubReplyEnd = states.append.endOfPaginationReached ||
+                            next.items.size >= VIDEO_SUB_REPLY_MAX_ITEMS
                         next.copy(
                             isLoading = states.refresh is LoadState.Loading || states.append is LoadState.Loading,
                             isRefreshing = latest.isRefreshing && states.refresh is LoadState.Loading,
-                            isEnd = states.append.endOfPaginationReached, baseIsEnd = states.append.endOfPaginationReached,
+                            isEnd = reachedSubReplyEnd, baseIsEnd = reachedSubReplyEnd,
                             error = failure?.let { it.message ?: w10bStr(com.android.purebilibili.R.string.w10b_subreply_load_failed, "回复加载失败") }
                         )
                     }

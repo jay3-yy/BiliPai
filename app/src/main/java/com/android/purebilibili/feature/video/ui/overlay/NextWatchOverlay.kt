@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.activity.compose.LocalActivity
@@ -27,7 +28,6 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.AppShapes
@@ -192,7 +192,7 @@ private fun NextWatchCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AsyncImage(model = suggestion.cover, contentDescription = null,
+                PageAwareAsyncImage(model = suggestion.cover, contentDescription = null,
                     contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp, 36.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)))
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(text = suggestion.label, color = content,

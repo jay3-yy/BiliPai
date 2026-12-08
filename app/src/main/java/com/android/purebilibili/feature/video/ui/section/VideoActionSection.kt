@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,14 +32,16 @@ import androidx.compose.ui.graphics.takeOrElse
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.rememberAppCoinIcon
 import com.android.purebilibili.core.ui.rememberAppCommentIcon
 import com.android.purebilibili.core.ui.rememberAppDownloadIcon
+import com.android.purebilibili.core.ui.rememberAppLikeFilledIcon
+import com.android.purebilibili.core.ui.rememberAppLikeIcon
 import com.android.purebilibili.core.ui.rememberAppShareIcon
 import com.android.purebilibili.core.ui.rememberAppWatchLaterIcon
 import com.android.purebilibili.core.util.FormatUtils
@@ -197,7 +197,7 @@ fun ActionButtonsRow(
                 // 这样首帧就是一个完整可读的按钮，避免空白→图标 pop-in 造成的闪烁。
                 val hideActionNumbers = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.focusViewingHideStatsEnabled
                 TripleProgressActionButton(
-                    icon = if (isLiked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
+                    icon = if (isLiked) rememberAppLikeFilledIcon() else rememberAppLikeIcon(),
                     text = if (hideActionNumbers) stringResource(R.string.w10v_like) else com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.like.toLong()),
                     isActive = isLiked,
                     activeColor = activeColors.primaryAction,
@@ -266,7 +266,7 @@ fun ActionButtonsRow(
             ) {
                 val hideCoinNumber = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.focusViewingHideStatsEnabled
                 TripleProgressActionButton(
-                    icon = ImageVector.vectorResource(R.drawable.ic_video_detail_coin_outline_24),
+                    icon = rememberAppCoinIcon(),
                     text = if (hideCoinNumber) stringResource(R.string.w10v_coin) else com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.coin.toLong()),
                     isActive = coinCount > 0,
                     activeColor = activeColors.primaryAction,
@@ -688,7 +688,7 @@ private fun TripleLikeActionButton(
     ) {
         // 点赞图标
         TripleProgressIcon(
-            icon = if (isLiked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+            icon = if (isLiked) rememberAppLikeFilledIcon() else rememberAppLikeIcon(),
             text = likeCount,
             progress = 0f,
             progressProvider = progressProvider,
@@ -703,7 +703,7 @@ private fun TripleLikeActionButton(
             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut()
         ) {
             TripleProgressIcon(
-                icon = ImageVector.vectorResource(R.drawable.ic_video_detail_coin_outline_24),
+                icon = rememberAppCoinIcon(),
                 text = coinCount,
                 progress = 0f,
                 progressProvider = progressProvider,

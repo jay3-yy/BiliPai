@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.android.purebilibili.core.ui.UserAvatarCornerMarkBadge
@@ -69,7 +69,7 @@ fun OwnerDecoratedAvatar(
             .build()
     }
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = faceRequest,
             contentDescription = contentDescription,
             modifier = faceModifier
@@ -79,7 +79,7 @@ fun OwnerDecoratedAvatar(
             contentScale = ContentScale.Crop,
         )
         if (pendantRequest != null) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = pendantRequest,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),

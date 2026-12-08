@@ -1,6 +1,7 @@
 // 文件路径: feature/video/ui/components/CollectionSheet.kt
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.StatusBarScrollableContent
 
 import com.android.purebilibili.core.util.rememberHapticFeedback
@@ -67,7 +68,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.android.purebilibili.core.ui.AppShapes
@@ -494,7 +494,7 @@ internal fun CollectionEpisodeRow(
                             .crossfade(true)
                             .build()
                     }
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = coverRequest,
                         contentDescription = episode.title,
                         contentScale = ContentScale.Crop,

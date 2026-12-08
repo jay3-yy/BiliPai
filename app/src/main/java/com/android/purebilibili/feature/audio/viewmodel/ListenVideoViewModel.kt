@@ -23,6 +23,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,11 +82,36 @@ internal class ListenVideoViewModel(
     private val accountRequests = AccountScopedRequests(viewModelScope)
     private var isPageActive = false
     private var needsAccountReload = false
+    private var backgroundTrimJob: Job? = null
+
+    private val backgroundMemoryTrimListener =
+        object : com.android.purebilibili.core.lifecycle.BackgroundManager.BackgroundStateListener {
+            override fun onEnterBackground() {
+                backgroundTrimJob?.cancel()
+                backgroundTrimJob = viewModelScope.launch {
+                    delay(com.android.purebilibili.core.lifecycle.DEEP_BACKGROUND_TRIM_DELAY_MS)
+                    if (!com.android.purebilibili.core.lifecycle.BackgroundManager.isInBackground) return@launch
+                    loader.clearPageCaches()
+                }
+            }
+
+            override fun onEnterForeground() {
+                backgroundTrimJob?.cancel()
+                backgroundTrimJob = null
+            }
+        }
 
     init {
+        com.android.purebilibili.core.lifecycle.BackgroundManager.addListener(backgroundMemoryTrimListener)
         accountRequests.observe {
             refresh(load = isPageActive)
         }
+    }
+
+    override fun onCleared() {
+        com.android.purebilibili.core.lifecycle.BackgroundManager.removeListener(backgroundMemoryTrimListener)
+        backgroundTrimJob?.cancel()
+        super.onCleared()
     }
 
     fun refresh() = refresh(load = true)

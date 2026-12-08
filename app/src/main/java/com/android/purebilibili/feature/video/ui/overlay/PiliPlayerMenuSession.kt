@@ -16,11 +16,6 @@ import com.android.purebilibili.core.ui.components.AppTextButton as TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.android.purebilibili.core.ui.AppModalBottomSheet
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.C
@@ -38,6 +33,7 @@ import com.android.purebilibili.feature.plugin.CdnSpeedTest
 import com.android.purebilibili.feature.plugin.PlaybackCdnPreference
 import com.android.purebilibili.feature.plugin.applyPlaybackCdnPreference
 import com.android.purebilibili.feature.plugin.buildPlaybackCdnCandidates
+import com.android.purebilibili.feature.plugin.selectPlaybackCdnUrl
 import com.android.purebilibili.feature.video.ui.pager.buildPortraitCachedMediaSourceFactory
 import com.android.purebilibili.feature.web.WebViewScreen
 import kotlinx.coroutines.launch
@@ -221,21 +217,21 @@ fun rememberPiliPlayerMenuSession(
     var playingVideoCodec by remember(player) {
         mutableStateOf(player?.currentTracks?.let(::resolvePiliSelectedVideoCodec))
     }
-    val storedCdnService by remember(context) { PiliPlayerMenuStore.cdnService(context) }
-        .collectAsStateWithLifecycle(initialValue = PiliCdnService.AUTO.name)
-    val cdnService = remember(storedCdnService) {
-        PiliCdnService.entries.firstOrNull { it.name == storedCdnService } ?: PiliCdnService.AUTO
+    val storedCdnPreference by remember(context) { SettingsManager.getPlaybackCdnPreference(context) }
+        .collectAsStateWithLifecycle(initialValue = PlaybackCdnPreference.DEFAULT.storageValue)
+    val cdnPreference = remember(storedCdnPreference) {
+        PlaybackCdnPreference.fromStorageValue(storedCdnPreference)
     }
-    val cdnLabels = PiliCdnService.entries.map { it.localizedLabel() }
+    val cdnLabels = PlaybackCdnPreference.entries.map { stringResource(it.displayNameRes) }
     val originalVideos = remember(actions.videoUrlCandidates, videoUrl) {
         actions.videoUrlCandidates.ifEmpty { listOf(videoUrl) }.filter { it.isNotBlank() }
     }
     val originalAudios = remember(actions.audioUrlCandidates, audioUrl) {
         actions.audioUrlCandidates.ifEmpty { listOf(audioUrl) }.filter { it.isNotBlank() }
     }
-    fun applyCdn(service: PiliCdnService) {
+    fun applyCdn(preference: PlaybackCdnPreference) {
         if (originalVideos.isEmpty() || currentIdentity.first != bvid || currentIdentity.second != cid) return
-        val (video, audio) = if (service == PiliCdnService.AUTO) {
+        val (video, audio) = if (preference == PlaybackCdnPreference.AUTO) {
             val selected = applyPlaybackCdnPreference(
                 candidates = buildPlaybackCdnCandidates(originalVideos, originalAudios),
                 preference = PlaybackCdnPreference.AUTO,
@@ -243,8 +239,8 @@ fun rememberPiliPlayerMenuSession(
             ).first()
             selected.videoUrl to (selected.audioUrl ?: originalAudios.firstOrNull().orEmpty())
         } else {
-            selectPiliCdnUrl(originalVideos, service) to
-                if (originalAudios.isEmpty()) "" else selectPiliCdnUrl(originalAudios, service)
+            selectPlaybackCdnUrl(originalVideos, preference) to
+                if (originalAudios.isEmpty()) "" else selectPlaybackCdnUrl(originalAudios, preference)
         }
         if (video == videoUrl && audio == audioUrl) return
         val replacement = actions.onReplacePlaybackSources
@@ -339,22 +335,12 @@ fun rememberPiliPlayerMenuSession(
         )
     }
     if (showReport) {
-        val reportHeight = LocalConfiguration.current.screenHeightDp.dp * 0.9f
-        AppModalBottomSheet(
-            onDismissRequest = { showReport = false },
-            useWindowPredictiveBack = true,
-            dragHandle = null,
-        ) {
-            androidx.compose.foundation.layout.Box(
-                Modifier.fillMaxWidth().heightIn(max = reportHeight),
-            ) {
-                WebViewScreen(
-                    url = "https://www.bilibili.com/appeal/?avid=$aid",
-                    title = stringResource(R.string.w9v_report_video),
-                    onBack = { showReport = false },
-                )
-            }
-        }
+        WebViewScreen(
+            url = "https://www.bilibili.com/appeal/?avid=$aid",
+            title = stringResource(R.string.w9v_report_video),
+            onBack = { showReport = false },
+            sheetHeightFraction = 0.9f,
+        )
     }
     return PiliPlayerMenuSession(
         onEditPlayUrl = if (player != null || actions.onReplacePlaybackSources != null) ({ editUrls = true }) else null,
@@ -437,11 +423,11 @@ fun rememberPiliPlayerMenuSession(
             scope.launch { PiliPlayerMenuStore.setSleepExitApp(context, value) }
         },
         cdnServiceLabels = cdnLabels,
-        currentCdnServiceIndex = cdnService.ordinal,
+        currentCdnServiceIndex = cdnPreference.ordinal,
         onCdnServiceSelected = if (player != null || actions.onReplacePlaybackSources != null) ({ index ->
-            PiliCdnService.entries.getOrNull(index)?.let { selected ->
+            PlaybackCdnPreference.entries.getOrNull(index)?.let { selected ->
                 runCatching { applyCdn(selected) }.onSuccess {
-                    scope.launch { PiliPlayerMenuStore.setCdnService(context, selected.name) }
+                    scope.launch { SettingsManager.setPlaybackCdnPreference(context, selected.storageValue) }
                 }.onFailure {
                     AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage(context.getString(R.string.w9v_cdn_url_replace_failed)))
                 }

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.feature.video.ui.components.favoriteFolderMenuSource
 import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.rememberHapticFeedback
@@ -34,7 +35,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.ui.components.rememberFollowActionWithConfirmation
 import com.android.purebilibili.feature.video.ui.feedback.followActionAnchor
@@ -598,7 +598,7 @@ internal fun PortraitPlayerAuthorRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (authorFace.isNotBlank()) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = FormatUtils.fixImageUrl(authorFace),
                     contentDescription = stringResource(R.string.w9v_author_avatar_fmt, authorName),
                     contentScale = ContentScale.Crop,

@@ -198,6 +198,11 @@ class LivePlayerViewModel : ViewModel() {
     val liveRoomStats = _liveRoomStats.asStateFlow()
     private val _switchingAudioOnly = MutableStateFlow(false)
     val switchingAudioOnly = _switchingAudioOnly.asStateFlow()
+    private val _liveSourceProbes = MutableStateFlow<Map<String, LiveHostProbeResult>>(emptyMap())
+    internal val liveSourceProbes = _liveSourceProbes.asStateFlow()
+    private val _isProbingLiveSources = MutableStateFlow(false)
+    val isProbingLiveSources = _isProbingLiveSources.asStateFlow()
+    private var liveSourceProbeJob: Job? = null
     
     // 直播弹幕流 (UI 观察此流进行渲染)
     private val _danmakuFlow = MutableSharedFlow<LiveDanmakuItem>(
@@ -273,6 +278,7 @@ class LivePlayerViewModel : ViewModel() {
     private var activeUrlIndex: Int = 0
     private var remainingReloadAttempts: Int = MAX_PLAYBACK_RELOAD_ATTEMPTS
     private var nextPlaybackRevision = 0L
+    private var sourceAttemptStartedAtMs: Long = 0L
     
     /**
      * 加载直播流和直播间详情
@@ -329,6 +335,9 @@ class LivePlayerViewModel : ViewModel() {
             _emoticonPackages.value = emptyList()
             currentUid = 0
             resolvedPlayback = null
+            liveSourceProbeJob?.cancel()
+            _isProbingLiveSources.value = false
+            _liveSourceProbes.value = emptyMap()
             danmakuConnectJob?.cancel()
             danmakuCollectJob?.cancel()
             danmakuClient?.disconnect()
@@ -767,17 +776,46 @@ class LivePlayerViewModel : ViewModel() {
         ).invokeOnCompletion { _switchingAudioOnly.value = false }
     }
     
+    fun hasAlternativeLiveSource(): Boolean {
+        val currentState = _uiState.value as? LivePlayerState.Success ?: return false
+        return hasAlternativeLivePlaybackSource(
+            resolved = resolvedPlayback,
+            candidateIndex = activeCandidateIndex,
+            urlIndex = activeUrlIndex,
+            fallbackUrlCount = currentState.allPlayUrls.size,
+        )
+    }
+
+    fun onFirstFrameRendered() {
+        val currentState = _uiState.value as? LivePlayerState.Success ?: return
+        val started = sourceAttemptStartedAtMs
+        if (started <= 0L) return
+        sourceAttemptStartedAtMs = 0L
+        val elapsedMs = (android.os.SystemClock.elapsedRealtime() - started).coerceAtLeast(1L)
+        LiveCdnHealthStore.recordSuccess(NetworkModule.appContext, currentState.playUrl, elapsedMs)
+    }
+
     /**
      *  [新增] 尝试下一个 CDN URL（播放失败时调用）
      */
     fun tryNextUrl() {
         val currentState = _uiState.value as? LivePlayerState.Success ?: return
+        val appContext = NetworkModule.appContext
+        LiveCdnHealthStore.recordFailure(appContext, currentState.playUrl)
 
         resolvedPlayback?.let { playback ->
-            when (val next = advanceLivePlayback(playback, activeCandidateIndex, activeUrlIndex)) {
+            when (
+                val next = advanceLivePlayback(
+                    resolved = playback,
+                    candidateIndex = activeCandidateIndex,
+                    urlIndex = activeUrlIndex,
+                    isHostCooling = { url -> LiveCdnHealthStore.isHostCooling(appContext, url) },
+                )
+            ) {
                 is LiveAdvanceResult.NextSource -> {
                     activeCandidateIndex = next.candidateIndex
                     activeUrlIndex = next.urlIndex
+                    sourceAttemptStartedAtMs = android.os.SystemClock.elapsedRealtime()
                     val nextCandidate = playback.candidates[next.candidateIndex]
                     android.util.Log.d("LivePlayer", " Trying next live source (candidate=${next.candidateIndex}, url=${next.urlIndex}): ${next.playUrl.take(80)}...")
                     CrashReporter.markLivePlaybackStage("switch_source_${next.candidateIndex}_${next.urlIndex}")
@@ -863,6 +901,7 @@ class LivePlayerViewModel : ViewModel() {
         val url = candidate.urls.getOrNull(urlIndex) ?: return
         activeCandidateIndex = candidateIndex
         activeUrlIndex = urlIndex
+        sourceAttemptStartedAtMs = android.os.SystemClock.elapsedRealtime()
         preferredStream = listOf(candidate.protocolName, candidate.formatName, candidate.codecName).joinToString("|")
         val preference = preferredStream
         NetworkModule.appContext?.let { context ->
@@ -882,6 +921,44 @@ class LivePlayerViewModel : ViewModel() {
                 playbackRevision = revision
             ) ?: state
         }
+    }
+
+    /** 并发探测当前直播间各候选 CDN 线路延迟并更新健康度记忆。 */
+    fun probeLiveSources() {
+        val playback = resolvedPlayback ?: return
+        val urls = playback.candidates.flatMap { it.urls }.distinct()
+        if (urls.isEmpty()) return
+        val roomId = currentRoomId
+        liveSourceProbeJob?.cancel()
+        liveSourceProbeJob = viewModelScope.launch {
+            _isProbingLiveSources.value = true
+            try {
+                val headers = mapOf(
+                    "Referer" to "https://live.bilibili.com/$roomId",
+                    "User-Agent" to "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+                )
+                val results = LiveCdnHealthStore.probeCandidateUrls(NetworkModule.appContext, urls, headers)
+                currentCoroutineContext().ensureActive()
+                if (roomId == currentRoomId) {
+                    _liveSourceProbes.value = results
+                }
+            } finally {
+                _isProbingLiveSources.value = false
+            }
+        }
+    }
+
+    /** 切换至当前探测结果中延迟最低的可达线路（优先同协议/格式候选）。 */
+    fun selectFastestProbedSource(): Boolean {
+        val playback = resolvedPlayback ?: return false
+        val target = resolveFastestProbedLiveTarget(
+            candidates = playback.candidates,
+            activeCandidateIndex = activeCandidateIndex,
+            probes = _liveSourceProbes.value,
+        ) ?: return false
+        if (target.candidateIndex == activeCandidateIndex && target.urlIndex == activeUrlIndex) return false
+        switchPlaybackCandidate(target.candidateIndex, target.urlIndex)
+        return true
     }
 
     private fun publishResolvedPlayback(
@@ -905,8 +982,11 @@ class LivePlayerViewModel : ViewModel() {
                 }
             )
         }?.let { playback ->
+            val appContext = NetworkModule.appContext
             playback.copy(candidates = playback.candidates.map { candidate ->
-                candidate.copy(urls = candidate.urls.map { overrideLiveCdnUrl(it, preferredCdnHost) }.distinct())
+                val overridden = candidate.urls.map { overrideLiveCdnUrl(it, preferredCdnHost) }.distinct()
+                val ranked = LiveCdnHealthStore.rankUrls(appContext, overridden, preferredCdnHost)
+                candidate.copy(urls = ranked)
             })
         }
         val preferredIndex = resolveLivePreferredCandidateIndex(resolved?.candidates.orEmpty(), preferredStream)
@@ -917,6 +997,7 @@ class LivePlayerViewModel : ViewModel() {
             resolvedPlayback = resolved
             activeCandidateIndex = preferredIndex
             activeUrlIndex = 0
+            sourceAttemptStartedAtMs = android.os.SystemClock.elapsedRealtime()
             val revision = ++nextPlaybackRevision
             var resolvedRoom = roomInfo
             _uiState.update { state ->

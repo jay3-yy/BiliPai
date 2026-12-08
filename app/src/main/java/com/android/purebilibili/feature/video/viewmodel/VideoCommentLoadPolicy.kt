@@ -65,6 +65,12 @@ internal data class VideoCommentCacheSnapshot(
     val pageControl: com.android.purebilibili.data.model.response.ReplyPageControl? = null,
 )
 
+/** 单页主评论与楼中楼本地最大驻留条数，避免深翻数十页导致 ViewModel 堆内存单调膨胀。 */
+internal const val VIDEO_COMMENT_MAX_ITEMS = 600
+internal const val VIDEO_SUB_REPLY_MAX_ITEMS = 400
+/** 进程级 LRU 评论缓存每视频仅保留首屏热评窗口，避免 12 个视频叠加数千条 ReplyItem。 */
+internal const val VIDEO_COMMENT_CACHE_MAX_REPLIES = 80
+
 /**
  * 进程内 LRU 评论缓存（手写 LRU，不引入依赖）。
  *
@@ -86,8 +92,16 @@ internal class VideoCommentCache(private val maxEntries: Int = 12) {
     @Synchronized
     internal fun put(key: String, snapshot: VideoCommentCacheSnapshot) {
         if (key.isBlank() || snapshot.replies.isEmpty()) return
+        val bounded = if (snapshot.replies.size > VIDEO_COMMENT_CACHE_MAX_REPLIES) {
+            snapshot.copy(
+                replies = snapshot.replies.take(VIDEO_COMMENT_CACHE_MAX_REPLIES),
+                isEnd = false,
+            )
+        } else {
+            snapshot
+        }
         entries.remove(key)
-        entries[key] = snapshot
+        entries[key] = bounded
         while (entries.size > maxEntries) {
             val oldestKey = entries.keys.firstOrNull() ?: break
             entries.remove(oldestKey)

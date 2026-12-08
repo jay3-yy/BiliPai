@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import com.android.purebilibili.core.store.ChapterBarPosition
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.SponsorProgressMarker
@@ -92,6 +93,9 @@ internal fun PlayerControlViewPointSegments(
     spacing: Dp,
     modifier: Modifier = Modifier,
     positionProvider: (() -> Long)? = null,
+    onChapterListClick: (() -> Unit)? = null,
+    isPlacedAtTop: Boolean = false,
+    onTogglePosition: (() -> Unit)? = null,
 ) {
     if (viewPoints.isEmpty()) return
     val durationMs by remember(progressProvider) {
@@ -108,6 +112,9 @@ internal fun PlayerControlViewPointSegments(
         positionProvider = positionProvider ?: fallbackPositionProvider,
         onSeek = onSeek,
         modifier = modifier,
+        onChapterListClick = onChapterListClick,
+        isPlacedAtTop = isPlacedAtTop,
+        onTogglePosition = onTogglePosition,
     )
     Spacer(modifier = Modifier.height(spacing))
 }
@@ -149,6 +156,8 @@ internal fun OverlayChapterListPanel(
     isFullscreen: Boolean = false,
     showViewPoints: Boolean = true,
     onShowViewPointsChange: ((Boolean) -> Unit)? = null,
+    chapterBarPosition: ChapterBarPosition = ChapterBarPosition.BOTTOM,
+    onChapterBarPositionChange: ((ChapterBarPosition) -> Unit)? = null,
 ) {
     // 横屏全屏共用可拖动侧栏，仅材质由玻璃入口显式选择。
     val windowSize = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
@@ -162,6 +171,8 @@ internal fun OverlayChapterListPanel(
             useGlassSurface = true,
             showViewPoints = showViewPoints,
             onShowViewPointsChange = onShowViewPointsChange,
+            chapterBarPosition = chapterBarPosition,
+            onChapterBarPositionChange = onChapterBarPositionChange,
         )
         return
     }

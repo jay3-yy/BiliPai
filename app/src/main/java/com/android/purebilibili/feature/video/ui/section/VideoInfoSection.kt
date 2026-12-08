@@ -1,6 +1,7 @@
 // File: feature/video/ui/section/VideoInfoSection.kt
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
@@ -71,7 +72,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 //  已改用 AppContentColors.accent()
 import com.android.purebilibili.core.util.FormatUtils
@@ -1429,7 +1429,7 @@ fun UpInfoSection(
                                 .crossfade(false)
                                 .build()
                         }
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = ownerFaceRequest,
                             contentDescription = stringResource(R.string.vp_info_up_avatar),
                             modifier = Modifier
@@ -1757,7 +1757,7 @@ private fun CreatorTeamMemberChip(
                     .build()
             }
             Box(modifier = Modifier.size(36.dp)) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = staffFaceRequest,
                     contentDescription = stringResource(R.string.vp_info_member_avatar, member.name),
                     modifier = Modifier
@@ -2010,7 +2010,7 @@ fun BgmInfoRow(
                             .crossfade(true)
                             .build()
                     }
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         colorFilter = rememberContentImageDimFilter(),
                         model = bgmCoverRequest,
                         contentDescription = title,

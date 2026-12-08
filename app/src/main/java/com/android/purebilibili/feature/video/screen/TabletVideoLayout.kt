@@ -1,6 +1,7 @@
 // 文件路径: feature/video/screen/TabletVideoLayout.kt
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.app.rememberStatusBarLazyListState
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
@@ -1864,7 +1865,7 @@ private fun TabletCollectionPane(
                         .aspectRatio(16f / 9f)
                         .clip(AppShapes.container(ContainerLevel.Chip)),
                 ) {
-                    coil3.compose.AsyncImage(
+                    PageAwareAsyncImage(
                         colorFilter = rememberContentImageDimFilter(),
                         model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(episode.arc?.pic.orEmpty()),
                         contentDescription = episode.title,
@@ -2472,12 +2473,18 @@ private fun TabletIntroRelatedSection(
                                 .clip(AppShapes.container(ContainerLevel.Chip))
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                         ) {
-                            coil3.compose.AsyncImage(
+                            PageAwareAsyncImage(
                                 colorFilter = rememberContentImageDimFilter(),
                                 model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(video.pic),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
+                            )
+                            com.android.purebilibili.core.ui.components.VideoStatusBadges(
+                                labels = video.statusLabels,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp),
                             )
                             com.android.purebilibili.feature.home.components.cards.VideoCardCoverDurationText(
                                 text = com.android.purebilibili.core.util.FormatUtils.formatDuration(video.duration),
@@ -2569,7 +2576,7 @@ private fun TabletIntroCollectionStrip(
                                 .clip(AppShapes.container(ContainerLevel.Chip))
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                         ) {
-                            coil3.compose.AsyncImage(
+                            PageAwareAsyncImage(
                                 colorFilter = rememberContentImageDimFilter(),
                                 model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(
                                     episode.arc?.pic.orEmpty(),
@@ -2577,6 +2584,12 @@ private fun TabletIntroCollectionStrip(
                                 contentDescription = episode.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
+                            )
+                            com.android.purebilibili.feature.video.ui.components.CollectionAccessBadge(
+                                episode = episode,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp),
                             )
                             if (isCurrent) {
                                 AppText(
@@ -2673,7 +2686,7 @@ private fun TabletIntroHotCommentsPreview(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                coil3.compose.AsyncImage(
+                                PageAwareAsyncImage(
                                     model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(reply.member.avatar),
                                     contentDescription = reply.member.uname,
                                     contentScale = ContentScale.Crop,

@@ -480,6 +480,7 @@ fun BottomControlBar(
     videoshotData: com.android.purebilibili.data.model.response.VideoshotData? = null,
     viewPoints: List<com.android.purebilibili.data.model.response.ViewPoint> = emptyList(),
     showViewPoints: Boolean? = null,
+    showChapterSegmentBar: Boolean = true,
     onViewPointsToggle: (() -> Unit)? = null,
     sponsorMarkers: List<SponsorProgressMarker> = emptyList(),
     pbpRidgeSamples: List<PbpRidgeSample> = emptyList(),
@@ -488,6 +489,7 @@ fun BottomControlBar(
     currentChapter: String? = null,
     onChapterClick: () -> Unit = {},
     onChapterSeek: (Long) -> Unit = onSeek,
+    onToggleChapterBarPosition: (() -> Unit)? = null,
 
     // Portrait controls (kept for compatibility, though less used in new design)
     isVerticalVideo: Boolean = false,
@@ -864,16 +866,21 @@ fun BottomControlBar(
     ) {
         if (progressPlacement == PlayerProgressPlacement.ABOVE_CONTROLS) {
             progressBarContent()
-            PlayerControlViewPointSegments(
-                progressProvider = progressProvider,
-                positionProvider = displayedPositionProvider,
-                viewPoints = visibleViewPoints,
-                onSeek = onChapterSeek,
-                spacing = layoutPolicy.progressSpacingDp.dp,
-                modifier = Modifier
-                    .padding(horizontal = if (isFullscreen) layoutPolicy.horizontalPaddingDp.dp else 0.dp)
-                    .testTag("player_viewpoint_segments"),
-            )
+            if (showChapterSegmentBar) {
+                PlayerControlViewPointSegments(
+                    progressProvider = progressProvider,
+                    positionProvider = displayedPositionProvider,
+                    viewPoints = visibleViewPoints,
+                    onSeek = onChapterSeek,
+                    spacing = layoutPolicy.progressSpacingDp.dp,
+                    onChapterListClick = onChapterClick,
+                    isPlacedAtTop = false,
+                    onTogglePosition = onToggleChapterBarPosition,
+                    modifier = Modifier
+                        .padding(horizontal = if (isFullscreen) layoutPolicy.horizontalPaddingDp.dp else 0.dp)
+                        .testTag("player_viewpoint_segments"),
+                )
+            }
         }
 
         // 2. Control Row

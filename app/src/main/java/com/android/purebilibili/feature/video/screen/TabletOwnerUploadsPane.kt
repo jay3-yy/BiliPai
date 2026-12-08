@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppContentColors
 
@@ -62,7 +63,7 @@ internal fun TabletOwnerUploadsPane(
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    coil3.compose.AsyncImage(
+                    PageAwareAsyncImage(
                         colorFilter = rememberContentImageDimFilter(),
                         model = FormatUtils.fixImageUrl(video.pic),
                         contentDescription = video.title,

@@ -18,7 +18,8 @@ import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.feature.video.danmaku.DanmakuManager
-import com.android.purebilibili.feature.video.screen.LocalLargeScreenFullscreenMorphActive
+import com.android.purebilibili.feature.video.screen.LargeScreenFullscreenMorphDirection
+import com.android.purebilibili.feature.video.screen.LocalLargeScreenInWindowFullscreenMotion
 import com.android.purebilibili.feature.video.state.VideoPlayerState
 import com.android.purebilibili.feature.video.ui.components.cancelPlayerViewViewportRefresh
 import com.android.purebilibili.feature.video.ui.components.schedulePlayerViewViewportRefresh
@@ -378,7 +379,11 @@ internal fun VideoPlayerViewportSyncEffect(
         onDispose { view?.let(::cancelPlayerViewViewportRefresh) }
     }
 
-    val isLargeScreenFullscreenMorphActive = LocalLargeScreenFullscreenMorphActive.current
+    val fullscreenMotion = LocalLargeScreenInWindowFullscreenMotion.current
+    val isLargeScreenFullscreenMorphActive = fullscreenMotion != null &&
+        fullscreenMotion.direction != LargeScreenFullscreenMorphDirection.None
+    val usesMeasuredFullscreenViewport =
+        fullscreenMotion != null && isFullscreen && !isLargeScreenFullscreenMorphActive
     var wasLargeScreenFullscreenMorphActive by remember { mutableStateOf(false) }
 
     // 上滑全屏 / 比例切换 / 平板窗口内全屏缩放落定：容器尺寸与 resizeMode 可能不同步。
@@ -396,6 +401,7 @@ internal fun VideoPlayerViewportSyncEffect(
         measuredPlayerViewportSize,
         isTransitionActive,
         isLargeScreenFullscreenMorphActive,
+        usesMeasuredFullscreenViewport,
     ) {
         val settledFromFullscreenMorph =
             wasLargeScreenFullscreenMorphActive && !isLargeScreenFullscreenMorphActive
@@ -408,12 +414,14 @@ internal fun VideoPlayerViewportSyncEffect(
             return@LaunchedEffect
         }
         var forceRefresh = settledFromFullscreenMorph
-        // AndroidView 决定 PlayerView 的实际边界。竖屏先进入全屏、窗口再旋转时，
-        // 旧 Compose 尺寸只用于触发补测，不得再写回已按横屏布局的原生视图。
+        // 窗口内全屏直接使用当前媒体视口重测，避免 PlayerView 沿用分栏尺寸。
+        // 手机旋转仍按 AndroidView 的原生布局补测，避免写回旋转前的 Compose 尺寸。
         snapshotFlow { measuredPlayerViewportSize.value }.collect {
             schedulePlayerViewViewportRefresh(
                 playerView = playerView,
                 resizeMode = targetResizeMode,
+                expectedWidth = if (usesMeasuredFullscreenViewport) viewportWidth else 0,
+                expectedHeight = if (usesMeasuredFullscreenViewport) viewportHeight else 0,
                 videoWidth = videoWidth,
                 videoHeight = videoHeight,
                 force = forceRefresh,

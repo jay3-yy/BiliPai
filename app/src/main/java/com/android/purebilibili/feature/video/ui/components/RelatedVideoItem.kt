@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
 import com.android.purebilibili.core.ui.transition.videoCardSourceAnchor
@@ -66,7 +67,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.store.HomeFeedCardStyle
 import com.android.purebilibili.core.store.SettingsManager
@@ -79,6 +79,7 @@ import com.android.purebilibili.core.ui.videoCardTitleMaxLines
 import com.android.purebilibili.core.ui.videoCardTitleOverflow
 import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.components.UpBadgeName
+import com.android.purebilibili.core.ui.components.VideoStatusBadges
 import com.android.purebilibili.core.ui.transition.LocalVideoCardSharedElementSourceRoute
 import com.android.purebilibili.core.ui.transition.LocalVideoSharedTransitionSpeedSettings
 import com.android.purebilibili.core.ui.transition.LocalVideoTransitionAdaptiveInfo
@@ -375,7 +376,7 @@ fun RelatedVideoItem(
             },
             coverOverlayModifier = nativeCardSnapshot.coverOverlayModifier,
             coverContent = {
-                AsyncImage(
+                PageAwareAsyncImage(
                     colorFilter = rememberContentImageDimFilter(),
                     model = coverRequest,
                     contentDescription = null,
@@ -385,6 +386,10 @@ fun RelatedVideoItem(
                 )
             },
             coverOverlayContent = {
+                VideoStatusBadges(
+                    labels = video.statusLabels,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacingTokens.ExtraSmall),
+                )
                 com.android.purebilibili.feature.home.components.cards.VideoCardCoverDurationText(
                     text = FormatUtils.formatDuration(video.duration),
                     modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
@@ -455,7 +460,7 @@ fun RelatedVideoItem(
                                             .crossfade(false)
                                             .build()
                                     }
-                                    AsyncImage(
+                                    PageAwareAsyncImage(
                                         model = avatarRequest,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,

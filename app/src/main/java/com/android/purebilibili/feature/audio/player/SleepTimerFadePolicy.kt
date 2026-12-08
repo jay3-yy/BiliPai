@@ -12,6 +12,7 @@ internal const val SLEEP_TIMER_FADE_DURATION_MAX_SEC = 120
 internal const val SLEEP_TIMER_FADE_DURATION_MS = SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC * 1_000L
 internal val SLEEP_TIMER_FADE_DURATION_PRESETS_SEC = listOf(5, 12, 20, 30)
 internal const val SLEEP_TIMER_FADE_STEP_MS = 200L
+internal const val SLEEP_TIMER_VOLUME_RESTORE_DELAY_MS = 120L
 internal const val SLEEP_TIMER_QUICK_EXTEND_MINUTES = 15
 
 internal fun normalizeSleepTimerFadeDurationSec(seconds: Int): Int =
@@ -38,7 +39,17 @@ internal fun resolveSleepTimerFadeWindowMs(
 }
 
 /**
- * 余弦平滑淡出系数，范围 [0f, 1f]，随时间单调递减，起点为 1f、终点为 0f。
+ * 倒计时提前唤醒后（例如用户中途关闭淡出或缩短了淡出时长），
+ * 计算在真正进入淡出或到期暂停前仍需补足的等待时长。
+ */
+internal fun resolveSleepTimerPostWakeDelayMs(
+    remainingMs: Long,
+    fadeWindowMs: Long,
+): Long = (remainingMs - fadeWindowMs).coerceAtLeast(0L)
+
+/**
+ * 感知平方余弦平滑淡出系数，范围 [0f, 1f]，随时间单调递减，起点为 1f、终点为 0f。
+ * 相比线性余弦更贴合人耳对数响度感知，避免后段骤降。
  */
 internal fun computeSleepTimerFadeVolumeFactor(
     elapsedFadeMs: Long,
@@ -46,7 +57,8 @@ internal fun computeSleepTimerFadeVolumeFactor(
 ): Float {
     if (totalFadeMs <= 0L) return 0f
     val progress = (elapsedFadeMs.toDouble() / totalFadeMs.toDouble()).coerceIn(0.0, 1.0)
-    return (0.5 * (1.0 + cos(PI * progress))).toFloat().coerceIn(0f, 1f)
+    val cosine = 0.5 * (1.0 + cos(PI * progress))
+    return (cosine * cosine).toFloat().coerceIn(0f, 1f)
 }
 
 /**

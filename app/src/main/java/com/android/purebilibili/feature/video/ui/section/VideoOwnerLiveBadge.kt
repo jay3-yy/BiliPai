@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import android.graphics.drawable.Animatable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
@@ -20,7 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import coil3.asDrawable
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.rememberDecorativeAnimationGate
 import com.android.purebilibili.data.model.response.SpaceLiveRoom
 import com.android.purebilibili.data.repository.VideoCatalogRepository
@@ -75,7 +75,7 @@ internal fun VideoOwnerLiveBadge(
         )))
     }
     // 保留动图原始比例、直播身份判断及点击行为，仅将底色与字形映射为主题配色。
-    AsyncImage(
+    PageAwareAsyncImage(
         model = "file:///android_asset/live/live.gif",
         contentDescription = stringResource(R.string.w10v_live_now),
         colorFilter = themeFilter,

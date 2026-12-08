@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.core.ui.AppContentColors
 
@@ -81,7 +82,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
-import coil3.compose.AsyncImage
 
 import com.android.purebilibili.feature.video.danmaku.CommandDanmakuItem
 import com.android.purebilibili.feature.video.danmaku.CommandDanmakuType
@@ -364,7 +364,7 @@ private fun InfoCommandCard(item: CommandDanmakuItem) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (item.iconUrl.isNotBlank()) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = item.iconUrl,
                 contentDescription = null,
                 modifier = Modifier
@@ -455,7 +455,7 @@ private fun AttentionCommandCard(
                             contentAlignment = Alignment.Center,
                         ) {
                             if (item.iconUrl.isNotBlank()) {
-                                AsyncImage(
+                                PageAwareAsyncImage(
                                     model = item.iconUrl,
                                     contentDescription = null,
                                     modifier = Modifier.size(24.dp).clip(CircleShape),

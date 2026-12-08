@@ -151,4 +151,126 @@ class ViewPointSegmentBarPolicyTest {
             )
         )
     }
+
+    @Test
+    fun layoutMode_usesProportionalWhenSegmentsFitComfortably() {
+        val segments = listOf(
+            NormalizedViewPointSegment(fromMs = 0, toMs = 20_000, content = "开场"),
+            NormalizedViewPointSegment(fromMs = 20_000, toMs = 60_000, content = "正片"),
+            NormalizedViewPointSegment(fromMs = 60_000, toMs = 90_000, content = "总结"),
+        )
+        assertEquals(
+            ViewPointSegmentBarLayoutMode.PROPORTIONAL,
+            resolveViewPointSegmentBarLayoutMode(
+                segments = segments,
+                durationMs = 90_000L,
+                barWidthPx = 600f,
+                minChipWidthPx = 44f,
+                spacingPx = 3f,
+            ),
+        )
+    }
+
+    @Test
+    fun layoutMode_switchesToScrollableWhenTooManyOrFragmentedSegments() {
+        // 16 个均分章节在 600px 条宽下，每个不足 44px 最小可读宽 -> 切换为横向滚动胶囊条。
+        val manyEven = (0 until 16).map { index ->
+            NormalizedViewPointSegment(
+                fromMs = index * 10_000L,
+                toMs = (index + 1) * 10_000L,
+                content = "第${index + 1}章",
+            )
+        }
+        assertEquals(
+            ViewPointSegmentBarLayoutMode.SCROLLABLE,
+            resolveViewPointSegmentBarLayoutMode(
+                segments = manyEven,
+                durationMs = 160_000L,
+                barWidthPx = 600f,
+                minChipWidthPx = 44f,
+                spacingPx = 3f,
+            ),
+        )
+
+        // 大量短章节超出保底上限（60%）-> 切换为横向滚动胶囊条。
+        val fragmented = (0 until 10).map { index ->
+            NormalizedViewPointSegment(
+                fromMs = index * 1_000L,
+                toMs = (index + 1) * 1_000L,
+                content = "短段$index",
+            )
+        } + NormalizedViewPointSegment(fromMs = 10_000L, toMs = 120_000L, content = "长段")
+        assertEquals(
+            ViewPointSegmentBarLayoutMode.SCROLLABLE,
+            resolveViewPointSegmentBarLayoutMode(
+                segments = fragmented,
+                durationMs = 120_000L,
+                barWidthPx = 600f,
+                minChipWidthPx = 44f,
+                spacingPx = 3f,
+            ),
+        )
+
+        // 类似横屏 9 段评测视频（前半段 6 个短章节 + 后半段 3 个长章节）：
+        // 以 64px 最小可读宽保底将超出 45% 占比上限，应切入横向滚动而非把标题截断成单字省略号。
+        val nineChapterReview = listOf(
+            NormalizedViewPointSegment(0, 60_000, "引言"),
+            NormalizedViewPointSegment(60_000, 140_000, "外观设计"),
+            NormalizedViewPointSegment(140_000, 260_000, "屏幕素质"),
+            NormalizedViewPointSegment(260_000, 380_000, "外放与马达"),
+            NormalizedViewPointSegment(380_000, 500_000, "充电续航"),
+            NormalizedViewPointSegment(500_000, 650_000, "鸿蒙7能用吗"),
+            NormalizedViewPointSegment(650_000, 1_100_000, "影像系统表现"),
+            NormalizedViewPointSegment(1_100_000, 1_550_000, "睿影模块到底怎么样?"),
+            NormalizedViewPointSegment(1_550_000, 2_031_000, "鞭打环节"),
+        )
+        assertEquals(
+            ViewPointSegmentBarLayoutMode.SCROLLABLE,
+            resolveViewPointSegmentBarLayoutMode(
+                segments = nineChapterReview,
+                durationMs = 2_031_000L,
+                barWidthPx = 740f,
+                minChipWidthPx = 64f,
+                spacingPx = 3f,
+            ),
+        )
+
+        // 宽横屏（如 820dp）下 9 段均分看似满足 64dp 下限，但长标题会成片截断，
+        // 传入字号宽度后应切换为横向滚动胶囊条而非挤在比例模式。
+        val longTitleChapters = listOf(
+            NormalizedViewPointSegment(0, 200_000, "引言"),
+            NormalizedViewPointSegment(200_000, 420_000, "外观设计与做工"),
+            NormalizedViewPointSegment(420_000, 640_000, "屏幕素质测试"),
+            NormalizedViewPointSegment(640_000, 860_000, "给我唱一首歌"),
+            NormalizedViewPointSegment(860_000, 1_080_000, "充电续航实测"),
+            NormalizedViewPointSegment(1_080_000, 1_300_000, "鸿蒙7 能不能用"),
+            NormalizedViewPointSegment(1_300_000, 1_560_000, "影像系统表现"),
+            NormalizedViewPointSegment(1_560_000, 1_820_000, "睿影模块到底怎么样"),
+            NormalizedViewPointSegment(1_820_000, 2_031_000, "鞭打环节"),
+        )
+        assertEquals(
+            ViewPointSegmentBarLayoutMode.SCROLLABLE,
+            resolveViewPointSegmentBarLayoutMode(
+                segments = longTitleChapters,
+                durationMs = 2_031_000L,
+                barWidthPx = 820f,
+                minChipWidthPx = 64f,
+                spacingPx = 3f,
+                charWidthPx = 11f,
+                horizontalPaddingPx = 12f,
+                maxChipWidthPx = 176f,
+            ),
+        )
+    }
+
+    @Test
+    fun findIndex_matchesActiveSegmentAndReturnsMinusOneBeforeFirst() {
+        val segments = normalizeViewPointSegments(
+            viewPoints = listOf(point(10, 30, "A"), point(30, 60, "B")),
+            durationMs = 90_000L,
+        )
+        assertEquals(-1, findViewPointSegmentIndexAt(segments, 5_000L))
+        assertEquals(0, findViewPointSegmentIndexAt(segments, 15_000L))
+        assertEquals(1, findViewPointSegmentIndexAt(segments, 75_000L))
+    }
 }

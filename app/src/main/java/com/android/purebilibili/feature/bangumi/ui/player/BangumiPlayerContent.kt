@@ -3,6 +3,7 @@
 // 文件路径: feature/bangumi/ui/player/BangumiPlayerContent.kt
 package com.android.purebilibili.feature.bangumi.ui.player
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
 import com.android.purebilibili.feature.video.viewmodel.CommentSubjectKey
@@ -98,7 +99,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -695,7 +695,7 @@ fun BangumiPlayerContent(
                                 .padding(bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = FormatUtils.fixImageUrl(up.avatar),
                                 contentDescription = up.uname,
                                 modifier = Modifier
@@ -744,7 +744,7 @@ fun BangumiPlayerContent(
                                         },
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    AsyncImage(
+                                    PageAwareAsyncImage(
                                         model = FormatUtils.fixImageUrl(cooperator.avatar),
                                         contentDescription = cooperator.uname,
                                         modifier = Modifier.size(32.dp).clip(CircleShape),
@@ -1046,7 +1046,7 @@ fun BangumiPlayerContent(
                     detail.briefImgs.orEmpty().forEach { briefImg ->
                         if (briefImg.url.isNotBlank()) {
                             val ratio = (1f / briefImg.aspectRatio.coerceAtLeast(0.1f)).coerceIn(0.2f, 5f)
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = FormatUtils.resolveVideoCoverUrl(
                                     briefImg.url,
                                     useLowQuality = false

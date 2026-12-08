@@ -167,28 +167,34 @@ internal fun resolveLivePlayback(
 internal fun advanceLivePlayback(
     resolved: ResolvedLivePlayback,
     candidateIndex: Int,
-    urlIndex: Int
+    urlIndex: Int,
+    isHostCooling: (String) -> Boolean = { false },
 ): LiveAdvanceResult {
     val candidate = resolved.candidates.getOrNull(candidateIndex)
         ?: return LiveAdvanceResult.ReloadCurrentQuality(resolved.requestedQuality)
 
-    val nextUrlIndex = urlIndex + 1
-    val nextUrl = candidate.urls.getOrNull(nextUrlIndex)
-    if (nextUrl != null) {
+    // 同候选内优先跳到尚未冷却的备用线路，避免连续撞击同一故障域名。
+    val remainingIndices = (urlIndex + 1 until candidate.urls.size)
+    val preferredNextUrlIndex = remainingIndices.firstOrNull { idx -> !isHostCooling(candidate.urls[idx]) }
+        ?: remainingIndices.firstOrNull()
+    if (preferredNextUrlIndex != null) {
         return LiveAdvanceResult.NextSource(
             candidateIndex = candidateIndex,
-            urlIndex = nextUrlIndex,
-            playUrl = nextUrl
+            urlIndex = preferredNextUrlIndex,
+            playUrl = candidate.urls[preferredNextUrlIndex]
         )
     }
 
     val nextCandidateIndex = candidateIndex + 1
     val nextCandidate = resolved.candidates.getOrNull(nextCandidateIndex)
     if (nextCandidate != null) {
+        val nextCandidateUrlIndex = nextCandidate.urls.indices.firstOrNull { idx ->
+            !isHostCooling(nextCandidate.urls[idx])
+        } ?: 0
         return LiveAdvanceResult.NextSource(
             candidateIndex = nextCandidateIndex,
-            urlIndex = 0,
-            playUrl = nextCandidate.urls.first()
+            urlIndex = nextCandidateUrlIndex,
+            playUrl = nextCandidate.urls[nextCandidateUrlIndex]
         )
     }
 
@@ -255,6 +261,34 @@ internal fun resolveLivePreferredCandidateIndex(candidates: List<LivePlaybackCan
     return if (codecIndex >= 0) codecIndex else formatIndex
 }
 
+internal const val LIVE_FIRST_FRAME_TIMEOUT_MS = 7_000L
+
+internal fun hasAlternativeLivePlaybackSource(
+    resolved: ResolvedLivePlayback?,
+    candidateIndex: Int,
+    urlIndex: Int,
+    fallbackUrlCount: Int,
+): Boolean {
+    if (resolved != null) {
+        return advanceLivePlayback(resolved, candidateIndex, urlIndex) is LiveAdvanceResult.NextSource
+    }
+    return urlIndex + 1 < fallbackUrlCount
+}
+
+/**
+ * 仅在存在有效播放地址、用户保持播放意图、尚未进入可播放态且仍有备用线路或候选协议时，
+ * 启动首帧等待超时预算；暂停、已就绪/已出帧或仅剩最后一路源时不打断当前加载。
+ */
+internal fun shouldScheduleLiveFirstFrameTimeout(
+    playUrl: String?,
+    playWhenReady: Boolean,
+    hasPlaybackReady: Boolean,
+    hasAlternativeSource: Boolean,
+): Boolean = !playUrl.isNullOrBlank() &&
+    playWhenReady &&
+    !hasPlaybackReady &&
+    hasAlternativeSource
+
 /** 自动小窗只接管仍有播放意图的有效直播，退出即停开关优先。 */
 internal fun shouldAutoEnterLiveMiniPlayer(
     enabled: Boolean,
@@ -265,3 +299,45 @@ internal fun shouldAutoEnterLiveMiniPlayer(
     stopPlaybackOnExit: Boolean,
 ): Boolean = enabled && isActive && isMatchingLiveRoom && playWhenReady && !stopPlaybackOnExit &&
     (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING)
+
+internal data class LiveFastestProbedTarget(
+    val candidateIndex: Int,
+    val urlIndex: Int,
+    val latencyMs: Long,
+)
+
+/**
+ * 从探测结果中选择实际切换目标：优先当前协议/格式候选内延迟最低的可达线路，
+ * 当前候选无可达结果时再回退其余候选，供线路弹窗展示与一键切换共用。
+ */
+internal fun resolveFastestProbedLiveTarget(
+    candidates: List<LivePlaybackCandidate>,
+    activeCandidateIndex: Int,
+    probes: Map<String, LiveHostProbeResult>,
+): LiveFastestProbedTarget? {
+    if (candidates.isEmpty() || probes.isEmpty()) return null
+    val candidatesToCheck = buildList {
+        candidates.getOrNull(activeCandidateIndex)?.let { add(activeCandidateIndex to it) }
+        candidates.forEachIndexed { idx, candidate ->
+            if (idx != activeCandidateIndex) add(idx to candidate)
+        }
+    }
+    var bestTarget: LiveFastestProbedTarget? = null
+    for ((candIdx, candidate) in candidatesToCheck) {
+        candidate.urls.forEachIndexed { urlIdx, url ->
+            val result = probes[extractLiveHost(url)] ?: return@forEachIndexed
+            val latency = result.latencyMs ?: return@forEachIndexed
+            if (!result.reachable) return@forEachIndexed
+            val currentBest = bestTarget
+            if (currentBest == null || latency < currentBest.latencyMs) {
+                bestTarget = LiveFastestProbedTarget(
+                    candidateIndex = candIdx,
+                    urlIndex = urlIdx,
+                    latencyMs = latency,
+                )
+            }
+        }
+        if (candIdx == activeCandidateIndex && bestTarget != null) break
+    }
+    return bestTarget
+}

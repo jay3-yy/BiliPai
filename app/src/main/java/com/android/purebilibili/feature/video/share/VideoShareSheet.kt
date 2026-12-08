@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.share
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 
@@ -43,7 +44,6 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.SmartDisplay
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
@@ -673,7 +673,7 @@ private fun VideoSharePreviewCard(
             contentAlignment = Alignment.Center,
         ) {
             if (payload.coverUrl.isNotBlank()) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = payload.coverUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,

@@ -81,6 +81,19 @@ internal fun PlaybackCdnDiagnostics(
             checking = checking,
             canCheck = canCheck,
             parallelEnabled = state.parallelEnabled,
+            accelerationMode = state.accelerationMode,
+            onAccelerationModeChange = if (plugin != null) { mode ->
+                scope.launch {
+                    try {
+                        plugin.setAccelerationMode(mode)
+                        message = "${context.getString(R.string.w15_cdn_accel_mode_title)}：${mode.label}"
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        message = context.getString(R.string.w9v_save_failed_retry)
+                    }
+                }
+            } else null,
             experimentalRewriteEnabled = plugin?.canUseParallelDownload() != true,
             onParallelChange = { enabled ->
                 scope.launch {
@@ -99,50 +112,11 @@ internal fun PlaybackCdnDiagnostics(
                     }
                 }
             },
-            onMirrorModeChange = if (plugin != null) { mode ->
-                scope.launch {
-                    try {
-                        plugin.setParallelMirrorMode(mode)
-                        message = context.getString(R.string.w9v_cdn_multinode_switched_fmt, mode.label)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Exception) {
-                        message = context.getString(R.string.w9v_save_failed_retry)
-                    }
-                }
-            } else null,
-            onConcurrencyPresetChange = if (plugin != null) { preset ->
-                scope.launch {
-                    try {
-                        plugin.setParallelConcurrencyPreset(preset)
-                        message = if (preset.isAuto) {
-                            context.getString(R.string.w9v_cdn_threads_auto_fmt, preset.maxConnections)
-                        } else {
-                            context.getString(R.string.w9v_cdn_threads_fixed_fmt, preset.maxConnections)
-                        }
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Exception) {
-                        message = context.getString(R.string.w9v_save_failed_retry)
-                    }
-                }
-            } else null,
-            onAllowCellularChange = if (plugin != null) { allow ->
-                scope.launch {
-                    try {
-                        plugin.setParallelAllowCellular(allow)
-                        message = context.getString(if (allow) R.string.w9v_cdn_parallel_mobile_allowed else R.string.w9v_cdn_parallel_wifi_only_restored)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Exception) {
-                        message = context.getString(R.string.w9v_save_failed_retry)
-                    }
-                }
-            } else null,
             onCheck = onCheck,
             onAvoid = CdnTransferRuntime::avoid,
             onRestore = CdnTransferRuntime::restoreRoutes,
             parallelUnavailableReason = if (plugin == null) stringResource(R.string.w9v_cdn_parallel_requires_plugin) else null,
+            compactMode = true,
             modifier = Modifier.fillMaxWidth()
         )
     }

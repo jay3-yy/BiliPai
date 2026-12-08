@@ -18,7 +18,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.android.purebilibili.feature.live.components.LiveMatchBracket
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppModalBottomSheet
@@ -223,7 +222,7 @@ private fun LiveMatchStandingTable(group: LiveMatchStandingGroup, standing: Live
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
                         AppText(team.rank?.toString() ?: "—", modifier = Modifier.width(44.dp))
                         Row(Modifier.width(144.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AsyncImage(model = liveMatchImageUrl(team.icon), contentDescription = null, modifier = Modifier.size(24.dp))
+                            PageAwareAsyncImage(model = liveMatchImageUrl(team.icon), contentDescription = null, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.width(8.dp))
                             AppText(team.name.ifBlank { stringResource(R.string.w12_match_tbd) }, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }

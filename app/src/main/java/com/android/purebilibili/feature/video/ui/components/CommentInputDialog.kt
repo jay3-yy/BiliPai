@@ -1,6 +1,7 @@
 // 文件路径: feature/video/ui/components/CommentInputDialog.kt
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
 import com.android.purebilibili.core.ui.components.appSearchElasticPress
@@ -79,7 +80,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import java.io.File
 import com.android.purebilibili.core.ui.HingeSafeInputOverlayHost
 import com.android.purebilibili.core.ui.motion.resolveCommentVerticalContentRevealMotionSpec
@@ -635,7 +635,7 @@ fun CommentInputDialog(
                                                     shape = AppShapes.container(ContainerLevel.Chip)
                                                 )
                                         ) {
-                                            AsyncImage(
+                                            PageAwareAsyncImage(
                                                 model = uri,
                                                 contentDescription = stringResource(R.string.w10v_selected_image_cd),
                                                 modifier = Modifier.fillMaxSize()
@@ -932,7 +932,7 @@ fun CommentInputDialog(
                                                             insertTextAtCursor(emoteText)
                                                         },
                                                     ) {
-                                                        AsyncImage(
+                                                        PageAwareAsyncImage(
                                                             model = File(imagePath),
                                                             contentDescription = emoteText,
                                                             modifier = Modifier.size(50.dp),
@@ -988,7 +988,7 @@ fun CommentInputDialog(
                                                                     },
                                                                 contentAlignment = Alignment.Center,
                                                             ) {
-                                                                AsyncImage(
+                                                                PageAwareAsyncImage(
                                                                     model = emote.url,
                                                                     contentDescription = emote.text,
                                                                     modifier = Modifier.size(32.dp),
@@ -1001,7 +1001,7 @@ fun CommentInputDialog(
                                                                     insertTextAtCursor(emote.text)
                                                                 },
                                                             ) {
-                                                                AsyncImage(
+                                                                PageAwareAsyncImage(
                                                                     model = emote.url,
                                                                     contentDescription = emote.text,
                                                                     modifier = Modifier.size(50.dp),
@@ -1218,7 +1218,7 @@ private fun CommentMentionSearchPanel(
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                AsyncImage(
+                                PageAwareAsyncImage(
                                     model = user.face,
                                     contentDescription = user.name,
                                     modifier = Modifier

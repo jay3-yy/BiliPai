@@ -4086,12 +4086,15 @@ internal fun VideoDetailScreenStateHolder(
                 collapseProgress = remember { mutableFloatStateOf(0f) },
             )
         } else null
+        val usesLargeScreenFullscreenHost =
+            useTabletLayout && usesInWindowFullscreen && !isPipMode && !isPortraitFullscreen
         val largeScreenInWindowFullscreenMotion = rememberLargeScreenInWindowFullscreenMotionState(
-            enabled = useTabletLayout && usesInWindowFullscreen && !isPipMode && !isPortraitFullscreen,
+            enabled = usesLargeScreenFullscreenHost,
             isFullscreenMode = isFullscreenMode,
             reducedMotion = com.android.purebilibili.core.ui.LocalSystemReduceMotion.current,
             geometry = largeScreenGeometry,
         )
+        val fullscreenMotion = largeScreenInWindowFullscreenMotion.takeIf { usesLargeScreenFullscreenHost }
         if (isFullscreenMode || pipPlayerOnlyLayer) {
                 // 视图复用不受动画、设备方向策略或分屏开关影响。
                 // 只移动现有播放器；避免 BoxWithConstraints 子组合边界导致 movableContentOf 卸载重建。
@@ -4112,9 +4115,7 @@ internal fun VideoDetailScreenStateHolder(
                                     .largeScreenFullscreenEnterLayer(largeScreenInWindowFullscreenMotion),
                             ) {
                                 CompositionLocalProvider(
-                                    LocalLargeScreenFullscreenMorphActive provides (
-                                        largeScreenInWindowFullscreenMotion.direction != LargeScreenFullscreenMorphDirection.None
-                                    ),
+                                    LocalLargeScreenInWindowFullscreenMotion provides fullscreenMotion,
                                 ) {
                                     continuousPlayerContent(
                                         ContinuousPlayerHostLayout(
@@ -4142,9 +4143,7 @@ internal fun VideoDetailScreenStateHolder(
                             .largeScreenFullscreenEnterLayer(largeScreenInWindowFullscreenMotion),
                     ) {
                         CompositionLocalProvider(
-                            LocalLargeScreenFullscreenMorphActive provides (
-                                largeScreenInWindowFullscreenMotion.direction != LargeScreenFullscreenMorphDirection.None
-                            ),
+                            LocalLargeScreenInWindowFullscreenMotion provides fullscreenMotion,
                         ) {
                             continuousPlayerContent(
                                 ContinuousPlayerHostLayout(
@@ -4218,7 +4217,7 @@ internal fun VideoDetailScreenStateHolder(
                     val continuousPlayerSlot: @Composable (Modifier) -> Unit = remember(
                         continuousPlayerContent, continuousPlayerUnitState,
                         largeScreenGeometry, largeScreenTransition, videoCardDepthBackgroundState,
-                        returnMediaGeometry, largeScreenInWindowFullscreenMotion,
+                        returnMediaGeometry, largeScreenInWindowFullscreenMotion, fullscreenMotion,
                         entryOwnsMiuixCardTransition, isCommittedCardReturn, residentCoverSource,
                         uiState is VideoPlaybackUiState.Loading, hasRenderedFirstFrameForReturn,
                         entryFirstFrameReveal, tabletStatusBarBackdrop,
@@ -4245,9 +4244,7 @@ internal fun VideoDetailScreenStateHolder(
                                 ),
                             ) { viewportWidth ->
                                 CompositionLocalProvider(
-                                    LocalLargeScreenFullscreenMorphActive provides (
-                                        largeScreenInWindowFullscreenMotion.direction != LargeScreenFullscreenMorphDirection.None
-                                    ),
+                                    LocalLargeScreenInWindowFullscreenMotion provides fullscreenMotion,
                                 ) {
                                     continuousPlayerContent(
                                         ContinuousPlayerHostLayout(

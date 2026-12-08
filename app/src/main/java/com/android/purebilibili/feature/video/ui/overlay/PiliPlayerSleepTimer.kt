@@ -9,6 +9,7 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.feature.audio.player.PlayerVolumeFadeController
 import com.android.purebilibili.feature.audio.player.isCurrentlyLateNightForSleepSuggestion
 import com.android.purebilibili.feature.audio.player.resolveSleepTimerFadeWindowMs
+import com.android.purebilibili.feature.audio.player.resolveSleepTimerPostWakeDelayMs
 import com.android.purebilibili.feature.audio.player.resolveSleepTimerWindDownMessage
 import com.android.purebilibili.feature.video.player.PlayerBackgroundPlaybackSessions
 import java.lang.ref.WeakReference
@@ -68,13 +69,24 @@ internal class PiliPlayerSleepTimer private constructor(player: Player, context:
             val fadeWindowMs = resolveSleepTimerFadeWindowMs(remainingBeforeFade, fadeEnabled, configuredFadeMs)
             val waitMs = (remainingBeforeFade - fadeWindowMs).coerceAtLeast(0L)
             if (waitMs > 0L) delay(waitMs)
-            val activePlayer = playerRef.get()
-            if (activePlayer == null) { cancel(); return@launch }
-            val actualFadeMs = resolveSleepTimerFadeWindowMs(
-                remainingMs = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L),
+            var remainingNow = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            var actualFadeMs = resolveSleepTimerFadeWindowMs(
+                remainingMs = remainingNow,
                 fadeEnabled = SettingsManager.getSleepTimerFadeOutEnabledSync(appContext),
                 configuredFadeMs = SettingsManager.getSleepTimerFadeDurationSecSync(appContext) * 1_000L,
             )
+            val extraWaitMs = resolveSleepTimerPostWakeDelayMs(remainingNow, actualFadeMs)
+            if (extraWaitMs > 0L) {
+                delay(extraWaitMs)
+                remainingNow = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                actualFadeMs = resolveSleepTimerFadeWindowMs(
+                    remainingMs = remainingNow,
+                    fadeEnabled = SettingsManager.getSleepTimerFadeOutEnabledSync(appContext),
+                    configuredFadeMs = SettingsManager.getSleepTimerFadeDurationSecSync(appContext) * 1_000L,
+                )
+            }
+            val activePlayer = playerRef.get()
+            if (activePlayer == null) { cancel(); return@launch }
             fadeController.fadeOutAndFinish(activePlayer, actualFadeMs) {
                 finish(wasAfterCurrent = false)
             }

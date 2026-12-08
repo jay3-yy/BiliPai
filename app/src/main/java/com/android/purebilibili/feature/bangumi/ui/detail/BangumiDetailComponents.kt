@@ -1,6 +1,7 @@
 // 文件路径: feature/bangumi/ui/detail/BangumiDetailComponents.kt
 package com.android.purebilibili.feature.bangumi.ui.detail
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.resolveFilledButtonContainerColor
@@ -29,7 +30,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
@@ -82,7 +82,7 @@ fun BangumiDetailHeader(
             .height(320.dp)
     ) {
         // 封面背景（模糊）
-        AsyncImage(
+        PageAwareAsyncImage(
             colorFilter = rememberContentImageDimFilter(),
             model = FormatUtils.fixImageUrl(detail.cover),
             contentDescription = null,
@@ -113,7 +113,7 @@ fun BangumiDetailHeader(
             verticalAlignment = Alignment.Bottom
         ) {
             // 封面图
-            AsyncImage(
+            PageAwareAsyncImage(
                 colorFilter = rememberContentImageDimFilter(),
                 model = FormatUtils.fixImageUrl(detail.cover),
                 contentDescription = detail.title,
@@ -331,7 +331,7 @@ fun EpisodeChip(
     ) {
         Box {
             // 封面
-            AsyncImage(
+            PageAwareAsyncImage(
                 colorFilter = rememberContentImageDimFilter(),
                 model = FormatUtils.fixImageUrl(episode.cover),
                 contentDescription = null,

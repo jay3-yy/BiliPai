@@ -465,6 +465,7 @@ private fun DanmakuBlockManagerDialog(
     var userHashRules by remember(rawRules) { mutableStateOf(initialSections.userHashRules) }
     var inputValue by remember(selectedTabIndex) { mutableStateOf("") }
     var pendingImportResult by remember { mutableStateOf<DanmakuBlockRuleImportResult?>(null) }
+    var showCommunityPacksDialog by remember { mutableStateOf(false) }
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -555,6 +556,13 @@ private fun DanmakuBlockManagerDialog(
         0 -> stringResource(R.string.vp_dm_ex_keyword)
         1 -> stringResource(R.string.vp_dm_ex_regex)
         else -> stringResource(R.string.vp_dm_ex_uid_hash)
+    }
+
+    if (showCommunityPacksDialog) {
+        CommunityDanmakuPackDialog(
+            onImportPack = { result -> pendingImportResult = result },
+            onDismiss = { showCommunityPacksDialog = false },
+        )
     }
 
     pendingImportResult?.let { result ->
@@ -697,10 +705,10 @@ private fun DanmakuBlockManagerDialog(
                     shape = AppShapes.container(ContainerLevel.Card)
                 )
 
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     AppOutlinedButton(
                         onClick = {
@@ -710,6 +718,11 @@ private fun DanmakuBlockManagerDialog(
                         }
                     ) {
                         AppText(stringResource(R.string.vp_dm_import_file))
+                    }
+                    AppOutlinedButton(
+                        onClick = { showCommunityPacksDialog = true }
+                    ) {
+                        AppText(stringResource(R.string.vp_dm_community_packs))
                     }
                     AppOutlinedButton(
                         onClick = { syncCloudRules(manual = true) },

@@ -1,6 +1,7 @@
 // 文件路径: feature/video/VideoPlayerOverlay.kt
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.components.rememberFollowActionWithConfirmation
@@ -192,6 +193,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import com.android.purebilibili.feature.video.playback.session.PendingPlaybackUserAction
 import dev.chrisbanes.haze.HazeState
+import com.android.purebilibili.core.store.ChapterBarPosition
 import com.android.purebilibili.core.store.ChapterDisplayMode
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppShapes
@@ -1669,14 +1671,15 @@ private fun VideoPlayerOverlayContent(
                 viewPoints = viewPoints,
                 onChapterClick = { showChapterList = true },
                 enabled = !isScreenLocked,
+                alignTop = false,
                 onHeightChanged = { height ->
                     persistentChapterBarHeightPx = height
                     actions.onPersistentChapterBarHeightChanged(height)
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .landscapeEndDrawerPadding(endDrawerReservedWidthProvider)
-                    // 常驻条贴住播放器底边，仅保留左右安全区，不添加底部间距。
+                    .landscapeEndDrawerPadding(endDrawerReservedWidthProvider),
+                barModifier = Modifier
                     .windowInsetsPadding(
                         playerControlHorizontalInsets(isFullscreen, !viewportIsLandscape)
                             .union(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -1699,6 +1702,12 @@ private fun VideoPlayerOverlayContent(
                 val shortcutContent: (@Composable () -> Unit)? = if (topShortcutSelection != null && onTopShortcutClick != null) {
                     { PlayerTopShortcutButton(topShortcutSelection.icon, topShortcutSelection.entry.title, onTopShortcutClick) }
                 } else null
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .onSizeChanged { topChromeHeightPx = it.height },
+                ) {
                 TopControlBar(
                     extraActions = topBarExtraActions,
                     topShortcut = shortcutContent,
@@ -1785,9 +1794,9 @@ private fun VideoPlayerOverlayContent(
                     },
                     showSponsorSegmentsButton = sponsorSegmentInfo.isNotEmpty(),
                     onSponsorSegmentsClick = { showSponsorSegments = true },
-                    modifier = Modifier.align(Alignment.TopCenter)
-                        .onSizeChanged { topChromeHeightPx = it.height },
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                }
                 // 横屏顶部快捷键开关不控制竖屏互动栏。
                 val showPortraitEngagementRail = isFullscreen && simplifiedPortraitChrome && bvid.isNotBlank()
                 if (showPortraitEngagementRail) {
@@ -1967,8 +1976,10 @@ private fun VideoPlayerOverlayContent(
                             heatmapEnabled = showHeatmap,
                             onHeatmapToggle = { showHeatmap = !showHeatmap },
                             showViewPoints = showViewPointMarkers,
+                            showChapterSegmentBar = true,
                             onViewPointsToggle = { onChapterVisibilityChange(!showViewPointMarkers) },
                             onChapterClick = { showChapterList = true },
+                            onToggleChapterBarPosition = null,
                             onFloatingPanelVisibilityChange = { bottomControlFloatingPanelVisible = it },
                         )
                         }
@@ -2041,6 +2052,7 @@ private fun VideoPlayerOverlayContent(
             }
         }
 
+        val topSecondaryOverlayPaddingTop = overlayVisualPolicy.statsTopPaddingDp.dp
         var softwareOverloadBannerVisible by remember(bvid, cid) { mutableStateOf(false) }
         SoftwareDecodeOverloadOverlayHost(
             bvid = bvid,
@@ -2058,7 +2070,7 @@ private fun VideoPlayerOverlayContent(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(
-                    top = overlayVisualPolicy.statsTopPaddingDp.dp,
+                    top = topSecondaryOverlayPaddingTop,
                     start = 12.dp,
                     end = 12.dp,
                 ),
@@ -2078,7 +2090,7 @@ private fun VideoPlayerOverlayContent(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(
-                    top = overlayVisualPolicy.statsTopPaddingDp.dp,
+                    top = topSecondaryOverlayPaddingTop,
                     start = 12.dp,
                     end = 12.dp,
                 ),
@@ -2100,7 +2112,7 @@ private fun VideoPlayerOverlayContent(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(
-                        top = overlayVisualPolicy.statsTopPaddingDp.dp,
+                        top = topSecondaryOverlayPaddingTop,
                         end = overlayVisualPolicy.statsEndPaddingDp.dp
                     )
                     .heightIn(min = 48.dp)
@@ -2703,6 +2715,8 @@ private fun VideoPlayerOverlayContent(
                     onChapterDisplayModeChange = { mode ->
                         scope.launch { SettingsManager.setChapterDisplayMode(context, mode) }
                     },
+                    chapterBarPosition = ChapterBarPosition.BOTTOM,
+                    onChapterBarPositionChange = null,
                     isFullscreen = isFullscreen,
                     playerBounds = playerBoundsInWindow,
                     sleepTimerMinutes = menuSession.sleepTimerMinutes,
@@ -2908,6 +2922,8 @@ private fun VideoPlayerOverlayContent(
                 playerBounds = playerBoundsInWindow,
                 showViewPoints = showViewPointMarkers,
                 onShowViewPointsChange = onChapterVisibilityChange,
+                chapterBarPosition = ChapterBarPosition.BOTTOM,
+                onChapterBarPositionChange = null,
             )
         }
 
@@ -3592,7 +3608,7 @@ fun LandscapeEndDrawer(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             // 头像
-                            coil3.compose.AsyncImage(
+                            PageAwareAsyncImage(
                                 model = ownerFace,
                                 contentDescription = null,
                                 modifier = Modifier
@@ -4046,7 +4062,7 @@ private fun LandscapeVideoItem(
                 .fillMaxHeight()
                 .clip(AppShapes.container(ContainerLevel.Tag))
         ) {
-             coil3.compose.AsyncImage(
+             PageAwareAsyncImage(
                 model = video.pic,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -4113,7 +4129,7 @@ private fun LandscapeEpisodeItem(
                     .clip(AppShapes.container(ContainerLevel.Tag))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             ) {
-                coil3.compose.AsyncImage(
+                PageAwareAsyncImage(
                     model = checkedEpisodeArc.pic,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,

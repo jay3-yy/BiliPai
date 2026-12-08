@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.overlay.glass
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.feature.video.ui.overlay.*
 
 import com.android.purebilibili.core.ui.components.rememberFollowActionWithConfirmation
@@ -39,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
@@ -795,7 +795,7 @@ private fun PortraitVideoInfo(
         ) {
             // 头像（联合创作时 UP 头像后叠放成员头像）
             if (authorFace.isNotEmpty()) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = FormatUtils.fixImageUrl(
                         authorFace
                     ),
@@ -814,7 +814,7 @@ private fun PortraitVideoInfo(
                     modifier = Modifier.clickable { showStaffSheet = true }
                 ) {
                     coCreators.take(2).forEachIndexed { index, member ->
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = FormatUtils.fixImageUrl(
                                 member.face
                             ),
@@ -1024,7 +1024,7 @@ private fun PortraitStaffSheet(
                     .clickable(enabled = member.mid > 0L) { onMemberClick(member.mid) }
                     .padding(horizontal = 20.dp, vertical = 8.dp)
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = FormatUtils.fixImageUrl(
                         member.face
                     ),

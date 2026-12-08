@@ -73,6 +73,15 @@ internal fun buildPlaybackCacheKey(uri: Uri, explicitKey: String?): String {
     return buildPlaybackCacheKey(rawUri = uri.toString(), explicitKey = null)
 }
 
+private fun isBilibiliMediaMirrorHost(host: String): Boolean {
+    val normalized = host.lowercase()
+    return normalized == "bilivideo.com" || normalized.endsWith(".bilivideo.com") ||
+        normalized == "bilivideo.cn" || normalized.endsWith(".bilivideo.cn") ||
+        normalized == "bilivideo.net" || normalized.endsWith(".bilivideo.net") ||
+        normalized == "akamaized.net" || normalized.endsWith(".akamaized.net") ||
+        normalized == "hdslb.com" || normalized.endsWith(".hdslb.com")
+}
+
 internal fun buildPlaybackCacheKey(rawUri: String, explicitKey: String?): String {
     if (!explicitKey.isNullOrBlank()) return explicitKey
     val parsed = runCatching { URI(rawUri) }.getOrNull()
@@ -80,7 +89,13 @@ internal fun buildPlaybackCacheKey(rawUri: String, explicitKey: String?): String
     val host = parsed?.host
     val path = parsed?.rawPath
     return if (!scheme.isNullOrBlank() && !host.isNullOrBlank() && !path.isNullOrBlank()) {
-        "$scheme://$host$path"
+        // B 站同源 UPOS 镜像节点共享 /upgcxcode/... 规范路径（含 cid、轨类型与编码 ID），
+        // 剥离镜像 host 后预取、切源与链接刷新可复用同一份 SimpleCache 分片。
+        if (isBilibiliMediaMirrorHost(host) && path.startsWith("/upgcxcode/")) {
+            "bili-upgcxcode://$path"
+        } else {
+            "$scheme://$host$path"
+        }
     } else {
         rawUri
     }

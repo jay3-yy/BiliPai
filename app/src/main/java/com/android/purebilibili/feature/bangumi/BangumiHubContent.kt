@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.bangumi
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.adaptive.adaptiveCardHoverEffect
 import com.android.purebilibili.core.ui.adaptive.onSecondaryClick
 import com.android.purebilibili.core.ui.common.verticalPriorityHorizontalPagerSwipe
@@ -84,7 +85,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
@@ -1290,7 +1290,7 @@ private fun PosterImage(
             .then(if (fillCardHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(BANGUMI_POSTER_ASPECT_RATIO))
             .clip(AppShapes.container(if (fillCardHeight) ContainerLevel.Card else ContainerLevel.Field)),
     ) {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = FormatUtils.fixImageUrl(cover),
             contentDescription = title,
             modifier = Modifier.fillMaxSize(),

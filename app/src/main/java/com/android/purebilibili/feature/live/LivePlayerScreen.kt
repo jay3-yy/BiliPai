@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.live
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.toUserFriendlyMessage
@@ -98,7 +99,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -109,7 +109,7 @@ import com.android.purebilibili.feature.video.danmaku.shouldUseIndependentDanmak
 import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
 import com.android.purebilibili.core.ui.shouldRunVisualWork
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -725,14 +725,17 @@ private fun LiveRoomScreen(
         val buvid3 = com.android.purebilibili.core.store.TokenManager.buvid3Cache ?: ""
         val cookies = "SESSDATA=$sessData; buvid3=$buvid3"
 
-        DefaultHttpDataSource.Factory()
+        // 直播流切至共享 playbackOkHttpClient，复用 AppDns、Happy Eyeballs、连接池及媒体分流代理策略。
+        OkHttpDataSource.Factory(
+            okhttp3.Call.Factory { request ->
+                com.android.purebilibili.core.network.NetworkModule.playbackOkHttpClient.newCall(request)
+            }
+        )
             .setDefaultRequestProperties(mapOf(
                 "Referer" to "https://live.bilibili.com/$roomId",
                 "User-Agent" to "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
                 "Cookie" to cookies
             ))
-            .setConnectTimeoutMs(15000)
-            .setReadTimeoutMs(15000)
     }
 
     val exoPlayer = remember(dataSourceFactory) {
@@ -943,11 +946,29 @@ private fun LiveRoomScreen(
     // ... (播放监听与 URL 管理保持不变)
 
     // 播放状态监听
+    val playUrl = (uiState as? LivePlayerState.Success)?.playUrl
+    val currentPlaybackRevision = successState?.playbackRevision ?: 0L
+    val currentPlayUrlState by rememberUpdatedState(playUrl)
+    val currentPlaybackRevisionState by rememberUpdatedState(currentPlaybackRevision)
+    var livePlayWhenReady by remember(exoPlayer) { mutableStateOf(exoPlayer.playWhenReady) }
+    var liveReadySourceKey by remember(exoPlayer) { mutableStateOf<Pair<String, Long>?>(null) }
+    val hasPlaybackReadyForCurrentSource =
+        !playUrl.isNullOrEmpty() && liveReadySourceKey == (playUrl to currentPlaybackRevision)
+
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                 liveVideoSize = videoSize
                 viewModel.updateVideoOrientation(videoSize.width, videoSize.height, videoSize.pixelWidthHeightRatio)
+            }
+
+            override fun onRenderedFirstFrame() {
+                currentPlayUrlState?.takeIf { it.isNotEmpty() }?.let { activeUrl ->
+                    liveReadySourceKey = activeUrl to currentPlaybackRevisionState
+                }
+                viewModel.onFirstFrameRendered()
+                CrashReporter.markLivePlaybackStage("first_frame_rendered")
+                Logger.d("LiveStartup", "room=$bilibiliRoomId stage=first_frame rev=$currentPlaybackRevisionState")
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -985,6 +1006,9 @@ private fun LiveRoomScreen(
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
                 if (playing) {
+                    currentPlayUrlState?.takeIf { it.isNotEmpty() }?.let { activeUrl ->
+                        liveReadySourceKey = activeUrl to currentPlaybackRevisionState
+                    }
                     viewModel.onPlaybackStarted()
                     if (currentAutoEnterFullscreen && !didAutoEnterFullscreen) {
                         didAutoEnterFullscreen = true
@@ -994,10 +1018,16 @@ private fun LiveRoomScreen(
                 CrashReporter.markLivePlaybackStage(if (playing) "playing" else "not_playing")
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                livePlayWhenReady = playWhenReady
                 viewModel.setLivePlaybackRequested(playWhenReady)
             }
             // 📺 [新增] 直播流结束时自动关闭小窗
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    currentPlayUrlState?.takeIf { it.isNotEmpty() }?.let { activeUrl ->
+                        liveReadySourceKey = activeUrl to currentPlaybackRevisionState
+                    }
+                }
                 val isMiniLiveMode = miniPlayerManager.isMiniMode && miniPlayerManager.isLiveMode
                 if (playbackState == Player.STATE_ENDED && isMiniLiveMode) {
                     Logger.d(TAG, "📺 直播流结束，自动关闭小窗")
@@ -1025,6 +1055,38 @@ private fun LiveRoomScreen(
         onDispose { exoPlayer.removeListener(listener) }
     }
 
+    // 慢源首帧等待预算：连得上但迟迟不出首帧且仍有备用线路时主动换源，避免死等 15s 读超时。
+    LaunchedEffect(
+        exoPlayer,
+        playUrl,
+        currentPlaybackRevision,
+        livePlayWhenReady,
+        hasPlaybackReadyForCurrentSource,
+    ) {
+        if (!shouldScheduleLiveFirstFrameTimeout(
+                playUrl = playUrl,
+                playWhenReady = livePlayWhenReady,
+                hasPlaybackReady = hasPlaybackReadyForCurrentSource,
+                hasAlternativeSource = viewModel.hasAlternativeLiveSource(),
+            )
+        ) {
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(LIVE_FIRST_FRAME_TIMEOUT_MS)
+        if (exoPlayer.playWhenReady &&
+            exoPlayer.playbackState != Player.STATE_READY &&
+            !exoPlayer.isPlaying &&
+            viewModel.hasAlternativeLiveSource()
+        ) {
+            CrashReporter.markLivePlaybackStage("recover_first_frame_timeout")
+            Logger.w(
+                "LiveStartup",
+                "room=$bilibiliRoomId stage=first_frame_timeout_switch rev=$currentPlaybackRevision timeoutMs=$LIVE_FIRST_FRAME_TIMEOUT_MS"
+            )
+            viewModel.tryNextUrl()
+        }
+    }
+
     // 播放 URL 管理
     LaunchedEffect(siteId, roomId) {
         val savedQuality = SettingsManager.getLivePreferredQuality(
@@ -1033,7 +1095,6 @@ private fun LiveRoomScreen(
         viewModel.loadLiveStream(bilibiliRoomId, qn = savedQuality)
     }
     // 刷新地址即使返回相同 URL，也需要重新 prepare 已失败的播放源。
-    val playUrl = (uiState as? LivePlayerState.Success)?.playUrl
     LaunchedEffect(exoPlayer, playUrl, successState?.playbackRevision) {
         if (!playUrl.isNullOrEmpty()) {
             CrashReporter.markLivePlaybackStage("prepare_media_source")
@@ -1071,7 +1132,9 @@ private fun LiveRoomScreen(
     DisposableEffect(lifecycleOwner, activity) {
         val playbackLifecycle = PlaybackWindowLifecycle()
         val observer = LifecycleEventObserver { _, event ->
-            when (playbackLifecycle.playbackEvent(event, activity.isInMultiWindowPlaybackMode())) {
+            val keepVisiblePlayback = activity.isInMultiWindowPlaybackMode() ||
+                com.android.purebilibili.feature.web.WebSheetWindows.contains(activity)
+            when (playbackLifecycle.playbackEvent(event, keepVisiblePlayback)) {
                 Lifecycle.Event.ON_PAUSE -> {
                     val isInPictureInPictureMode =
                         android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
@@ -1407,7 +1470,7 @@ private fun LiveRoomScreen(
                 }
                 // 封面常驻就绪，避免侧滑或点击返回隐藏 PlayerView 首帧才异步挂载封面造成闪黑。
                 if (liveCover.isNotBlank()) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(liveCover),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -2207,25 +2270,13 @@ private fun LiveRoomScreen(
     }
 
     fansPanelUrl?.let { url ->
-        AppModalBottomSheet(
-            onDismissRequest = { fansPanelUrl = null },
-            useWindowPredictiveBack = true,
-            dragHandle = null,
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth().height(configuration.screenHeightDp.dp * 0.8f),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
-                    com.android.purebilibili.feature.web.WebViewScreen(
-                        url = url,
-                        title = stringResource(R.string.sm_live_fans_club),
-                        onBack = { fansPanelUrl = null },
-                        mobileUserAgent = true,
-                    )
-                }
-            }
-        }
+        com.android.purebilibili.feature.web.WebViewScreen(
+            url = url,
+            title = stringResource(R.string.sm_live_fans_club),
+            onBack = { fansPanelUrl = null },
+            mobileUserAgent = true,
+            sheetHeightFraction = 0.8f,
+        )
     }
 
     if (showShareMessageSheet) {
@@ -2282,11 +2333,24 @@ private fun LiveRoomScreen(
     if (showStreamSourceSheet) {
         val candidates = viewModel.playbackCandidatesSnapshot()
         val (activeCandidateIndex, activeUrlIndex) = viewModel.currentPlaybackPosition()
+        val liveSourceProbes by viewModel.liveSourceProbes.collectAsStateWithLifecycle()
+        val isProbingLiveSources by viewModel.isProbingLiveSources.collectAsStateWithLifecycle()
         if (candidates.isNotEmpty()) {
             LiveStreamSourceSheet(
                 candidates = candidates,
                 activeCandidateIndex = activeCandidateIndex,
                 activeUrlIndex = activeUrlIndex,
+                probeResults = liveSourceProbes,
+                isProbing = isProbingLiveSources,
+                onProbeSources = viewModel::probeLiveSources,
+                onApplyFastest = {
+                    if (viewModel.selectFastestProbedSource()) {
+                        showStreamSourceSheet = false
+                        showLiveFeedback("已切换至实测最快直播线路")
+                    } else {
+                        showLiveFeedback("当前已是实测最快线路")
+                    }
+                },
                 onSelect = { candidateIndex, urlIndex ->
                     viewModel.switchPlaybackCandidate(candidateIndex, urlIndex)
                     showStreamSourceSheet = false
@@ -2359,7 +2423,7 @@ private fun LivePortraitOverlayAppBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = anchorInfo.face,
                 contentDescription = stringResource(R.string.sm_live_streamer_avatar),
                 contentScale = ContentScale.Crop,
@@ -2465,6 +2529,7 @@ private fun LiveRoomHeaderGlassButton(
         elasticFeedbackEnabled = true,
         useNeutralLiquidContainer = true,
         shellLensIntensity = com.android.purebilibili.feature.home.components.resolveFloatingDockGeometryScale(34f),
+        captureShellForContent = false,
     ) {
         CompositionLocalProvider(
             com.android.purebilibili.core.ui.components.LocalAppIconButtonGlassSurfaceProvided provides true,

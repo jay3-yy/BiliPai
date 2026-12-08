@@ -1,6 +1,7 @@
 // 文件路径: feature/bangumi/BangumiTimelineScreen.kt
 package com.android.purebilibili.feature.bangumi
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.rememberStatusBarLazyListState
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -35,7 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 //  已改用 AppContentColors.accent()
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.TimelineDay
@@ -317,7 +317,7 @@ private fun TimelineEpisodeCard(
                     .size(80.dp, 60.dp)
                     .clip(AppShapes.container(ContainerLevel.Field))
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = FormatUtils.fixImageUrl(
                         resolveTimelineEpisodeCover(episode, preferEpisodeCover = true)
                     ),

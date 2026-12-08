@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
+import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.components.rememberFollowActionWithConfirmation
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
@@ -67,7 +69,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.zIndex
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.network.WbiUtils
 import com.android.purebilibili.core.ui.AppDialogBackState
@@ -537,7 +538,7 @@ private fun UpPreviewSheetHeader(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = FormatUtils.fixImageUrl(owner.face),
                 contentDescription = null,
                 modifier = Modifier
@@ -672,11 +673,17 @@ private fun UpPreviewVideoCard(
                 .clip(AppShapes.container(ContainerLevel.Field))
                 .background(colors.coverPlaceholderColor)
         ) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = FormatUtils.fixImageUrl(item.coverUrl),
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+            )
+            com.android.purebilibili.core.ui.components.VideoStatusBadges(
+                labels = item.statusLabels,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(AppSpacingTokens.ExtraSmall),
             )
             // 左下播放量 / 右下时长
             Row(
@@ -739,6 +746,7 @@ private fun RelatedVideo.toUpPreviewVideoItem(): UpPreviewVideoItem? {
         playCount = stat.view,
         durationText = FormatUtils.formatDuration(duration),
         createdAtSeconds = 0L,
+        statusLabels = statusLabels,
     )
 }
 
@@ -750,6 +758,7 @@ private fun SpaceVideoItem.toUpPreviewVideoItem(): UpPreviewVideoItem {
         playCount = play,
         durationText = length,
         createdAtSeconds = created,
+        statusLabels = statusLabels,
     )
 }
 

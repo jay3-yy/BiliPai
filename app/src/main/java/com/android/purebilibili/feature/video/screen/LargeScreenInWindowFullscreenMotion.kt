@@ -20,7 +20,8 @@ import androidx.compose.ui.unit.dp
 
 private const val IN_WINDOW_FULLSCREEN_CORNER_DP = 12f
 
-internal val LocalLargeScreenFullscreenMorphActive = compositionLocalOf { false }
+internal val LocalLargeScreenInWindowFullscreenMotion =
+    compositionLocalOf<LargeScreenInWindowFullscreenMotionState?> { null }
 
 internal enum class LargeScreenFullscreenMorphDirection {
     None,

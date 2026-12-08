@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.pager
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 
@@ -33,7 +34,6 @@ import com.android.purebilibili.core.util.FormatUtils
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.ui.platform.LocalContext
-import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.shape.CircleShape
 import com.android.purebilibili.core.ui.rememberAppBottomSheetMotion
@@ -418,16 +418,26 @@ fun PortraitDetailSheet(
                                             .padding(vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        AsyncImage(
-                                            colorFilter = rememberContentImageDimFilter(),
-                                            model = FormatUtils.fixImageUrl(video.pic),
-                                            contentDescription = null,
+                                        Box(
                                             modifier = Modifier
                                                 .size(width = 96.dp, height = 54.dp)
                                                 .clip(AppShapes.container(ContainerLevel.Chip))
                                                 .background(AppSurfaceTokens.searchContainer()),
-                                            contentScale = ContentScale.Crop
-                                        )
+                                        ) {
+                                            PageAwareAsyncImage(
+                                                colorFilter = rememberContentImageDimFilter(),
+                                                model = FormatUtils.fixImageUrl(video.pic),
+                                                contentDescription = null,
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                            com.android.purebilibili.core.ui.components.VideoStatusBadges(
+                                                labels = video.statusLabels,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(2.dp),
+                                            )
+                                        }
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column(
                                             modifier = Modifier.weight(1f)

@@ -2,6 +2,7 @@
 
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -26,7 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
 import androidx.media3.exoplayer.ExoPlayer
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.motion.emphasizedEnterTween
 import com.android.purebilibili.core.ui.motion.emphasizedExitTween
 import com.android.purebilibili.data.repository.StoryRepository
@@ -101,7 +101,7 @@ internal fun VideoDetailPortraitOverlayAdapter(
                 .fillMaxSize()
                 .background(Color.Black)
         ) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 colorFilter = rememberContentImageDimFilter(),
                 model = entryCoverUrl,
                 contentDescription = null,

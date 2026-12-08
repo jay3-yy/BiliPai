@@ -708,13 +708,26 @@ class BackgroundAudioService : MediaLibraryService() {
             )
             val waitMs = (remainingBeforeFade - fadeWindowMs).coerceAtLeast(0L)
             if (waitMs > 0L) delay(waitMs)
-            val activeState = snapshot
+            var activeState = snapshot
             if (activeState?.sleepTimer != timer) return@launch
-            val actualFadeMs = resolveSleepTimerFadeWindowMs(
-                remainingMs = (timer.deadlineMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L),
+            var remainingNow = (timer.deadlineMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            var actualFadeMs = resolveSleepTimerFadeWindowMs(
+                remainingMs = remainingNow,
                 fadeEnabled = activeState.sleepTimerFadeEnabled,
                 configuredFadeMs = normalizeSleepTimerFadeDurationSec(activeState.sleepTimerFadeDurationSec) * 1_000L,
             )
+            val extraWaitMs = resolveSleepTimerPostWakeDelayMs(remainingNow, actualFadeMs)
+            if (extraWaitMs > 0L) {
+                delay(extraWaitMs)
+                activeState = snapshot
+                if (activeState?.sleepTimer != timer) return@launch
+                remainingNow = (timer.deadlineMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                actualFadeMs = resolveSleepTimerFadeWindowMs(
+                    remainingMs = remainingNow,
+                    fadeEnabled = activeState.sleepTimerFadeEnabled,
+                    configuredFadeMs = normalizeSleepTimerFadeDurationSec(activeState.sleepTimerFadeDurationSec) * 1_000L,
+                )
+            }
             if (actualFadeMs > 0L) {
                 com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
                     .postSleepTimerNotification(

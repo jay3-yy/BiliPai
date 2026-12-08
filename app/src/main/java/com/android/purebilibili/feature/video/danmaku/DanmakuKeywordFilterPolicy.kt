@@ -415,7 +415,7 @@ internal fun clearDanmakuBlockRuleMatcherCache() {
     DANMAKU_BLOCK_RULE_MATCHER_CACHE.clear()
 }
 
-private fun resolveDanmakuBlockRuleMatcher(rule: String): DanmakuBlockRuleMatcher? {
+internal fun resolveDanmakuBlockRuleMatcher(rule: String): DanmakuBlockRuleMatcher? {
     val normalized = rule.trim()
     if (normalized.isEmpty()) return null
     if (DANMAKU_BLOCK_RULE_MATCHER_CACHE.size > MAX_DANMAKU_BLOCK_RULE_MATCHER_CACHE_SIZE) {

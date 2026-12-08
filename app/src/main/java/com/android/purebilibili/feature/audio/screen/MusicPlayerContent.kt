@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.audio.screen
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.store.player.PlayerMenuStore
@@ -199,7 +200,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.palette.graphics.Palette
 import coil3.ImageLoader
-import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -3104,7 +3104,7 @@ private fun ImmersiveBottomQueueShelf(
                                 ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = sizedCoverUrl,
                                 contentDescription = null,
                                 modifier = Modifier
@@ -4054,7 +4054,7 @@ internal fun MusicArtwork(
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
-                coverUrl.isNotBlank() -> AsyncImage(
+                coverUrl.isNotBlank() -> PageAwareAsyncImage(
                     model = coverUrl,
                     contentDescription = stringResource(R.string.pm_aud_album_art),
                     modifier = Modifier.fillMaxSize(),
@@ -4178,7 +4178,7 @@ internal fun MusicArtwork(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
-                    coverUrl.isNotBlank() -> AsyncImage(
+                    coverUrl.isNotBlank() -> PageAwareAsyncImage(
                         model = coverUrl,
                         contentDescription = stringResource(R.string.pm_aud_album_art),
                         modifier = Modifier.fillMaxSize(),
@@ -4352,7 +4352,7 @@ internal fun MusicArtwork(
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
-                coverUrl.isNotBlank() -> AsyncImage(
+                coverUrl.isNotBlank() -> PageAwareAsyncImage(
                     model = coverUrl,
                     contentDescription = stringResource(R.string.pm_aud_album_art),
                     modifier = Modifier.fillMaxSize(),
@@ -6539,7 +6539,7 @@ private fun ExpandedQueuePane(
                                 ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = sizedCoverUrl,
                                 contentDescription = null,
                                 modifier = Modifier

@@ -13,6 +13,9 @@ fun ViewPointSegmentBar(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     positionProvider: (() -> Long)? = null,
+    onChapterListClick: (() -> Unit)? = null,
+    isPlacedAtTop: Boolean = false,
+    onTogglePosition: (() -> Unit)? = null,
 ) {
     com.android.purebilibili.feature.video.ui.overlay.ViewPointSegmentBar(
         viewPoints = viewPoints,
@@ -21,5 +24,8 @@ fun ViewPointSegmentBar(
         onSeek = onSeek,
         modifier = modifier,
         positionProvider = positionProvider,
+        onChapterListClick = onChapterListClick,
+        isPlacedAtTop = isPlacedAtTop,
+        onTogglePosition = onTogglePosition,
     )
 }

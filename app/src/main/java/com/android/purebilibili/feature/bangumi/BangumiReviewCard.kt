@@ -24,7 +24,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.util.FormatUtils
@@ -64,7 +63,7 @@ internal fun BangumiReviewCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = FormatUtils.fixImageUrl(author.avatar),
                     contentDescription = stringResource(R.string.w12_pgm_user_avatar_fmt, author.uname),
                     contentScale = ContentScale.Crop,

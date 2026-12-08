@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
@@ -54,7 +55,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
@@ -462,7 +462,7 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                             }
                                         )
                                 ) {
-                                    AsyncImage(
+                                    PageAwareAsyncImage(
                                         model = FormatUtils.fixImageUrl(item.cover),
                                         contentDescription = item.title,
                                         contentScale = ContentScale.Crop,
@@ -571,11 +571,17 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(Color.White.copy(alpha = 0.08f))
                                 ) {
-                                    AsyncImage(
+                                    PageAwareAsyncImage(
                                         model = FormatUtils.fixImageUrl(video.pic),
                                         contentDescription = video.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize(),
+                                    )
+                                    com.android.purebilibili.core.ui.components.VideoStatusBadges(
+                                        labels = video.statusLabels,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp),
                                     )
                                     if (video.duration > 0) {
                                         Box(
@@ -689,12 +695,20 @@ internal fun EndScreenUpNextCountdownCard(
                                 .clip(thumbShape)
                                 .background(Color.White.copy(alpha = 0.08f))
                         ) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = FormatUtils.fixImageUrl(nextVideo.pic),
                                 contentDescription = nextVideo.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
                             )
+                            if (!compact) {
+                                com.android.purebilibili.core.ui.components.VideoStatusBadges(
+                                    labels = nextVideo.statusLabels,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(2.dp),
+                                )
+                            }
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             AppText(

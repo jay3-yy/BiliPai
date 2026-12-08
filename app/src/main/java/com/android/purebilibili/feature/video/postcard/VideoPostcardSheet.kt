@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.postcard
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
@@ -46,7 +47,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppHapticScene
@@ -118,7 +118,7 @@ internal fun PostcardCaptureHintPill(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = active.imageUri,
                     contentDescription = stringResource(R.string.w10b_postcard_saved_preview_cd),
                     contentScale = ContentScale.Crop,

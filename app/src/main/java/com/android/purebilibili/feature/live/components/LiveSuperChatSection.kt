@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.live.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.adaptive.onSecondaryClick
 import com.android.purebilibili.feature.live.encodeLiveDanmakuInfo
 import com.android.purebilibili.feature.live.resolveLiveMessageMedal
@@ -23,7 +24,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.rememberCoroutineScope
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -216,7 +216,7 @@ internal fun LiveSuperChatCard(
       ) {
           Column {
               Box(Modifier.fillMaxWidth().background(header)) {
-              if (item.superChatHeaderImage.isNotBlank()) AsyncImage(
+              if (item.superChatHeaderImage.isNotBlank()) PageAwareAsyncImage(
                   model = item.superChatHeaderImage, contentDescription = null,
                   modifier = Modifier.matchParentSize(), alignment = Alignment.TopEnd, contentScale = ContentScale.Inside,
               )
@@ -238,7 +238,7 @@ internal fun LiveSuperChatCard(
                               .size(160, 160)
                               .build()
                       }
-                      AsyncImage(model = faceRequest, contentDescription = null,
+                      PageAwareAsyncImage(model = faceRequest, contentDescription = null,
                           modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
                       if (item.superChatFaceFrame.isNotBlank()) {
                           val frameRequest = remember(superChatContext, item.superChatFaceFrame) {
@@ -247,7 +247,7 @@ internal fun LiveSuperChatCard(
                                   .size(192, 192)
                                   .build()
                           }
-                          AsyncImage(
+                          PageAwareAsyncImage(
                               model = frameRequest, contentDescription = null,
                               modifier = Modifier.size(52.2.dp), contentScale = ContentScale.Fit)
                       }

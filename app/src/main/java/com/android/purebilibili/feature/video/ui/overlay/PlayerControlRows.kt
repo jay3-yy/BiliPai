@@ -40,7 +40,8 @@ internal const val PILI_PLAYER_BOTTOM_VERTICAL_PADDING_DP = 12
 internal const val PILI_PLAYER_PROGRESS_GAP_DP = 7
 internal const val PILI_PLAYER_PROGRESS_HEIGHT_DP = 14
 internal const val PILI_PLAYER_PROGRESS_TOUCH_HEIGHT_DP = 32
-internal const val PILI_PLAYER_CHAPTER_PROGRESS_HEIGHT_DP = 23
+internal const val PILI_PLAYER_CHAPTER_BAR_HEIGHT_DP = 22
+internal const val PILI_PLAYER_CHAPTER_PROGRESS_HEIGHT_DP = 42
 
 internal fun piliPlayerBottomControlsHeightDp(
     hasChapters: Boolean,

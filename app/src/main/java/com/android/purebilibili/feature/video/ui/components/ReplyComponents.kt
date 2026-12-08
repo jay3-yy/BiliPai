@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.plugin.skin.assetPath
 
 import com.android.purebilibili.R
@@ -83,7 +84,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
-import coil3.compose.AsyncImage
 import coil3.compose.asPainter
 import coil3.ImageLoader
 import coil3.request.ImageRequest
@@ -265,6 +265,10 @@ private val replyVideoTitleCache = object : ConcurrentHashMap<String, String>() 
     }
 }
 
+internal fun clearReplyVideoTitleCache() {
+    replyVideoTitleCache.clear()
+}
+
 /**
  * 官方 cardbg 经常是 972×162 的透明画布，实际角色图案只占其中一小部分。
  * 在解码线程裁掉全透明边缘，才能以官方预期的视觉尺寸显示内容而不裁掉图案。
@@ -440,15 +444,14 @@ private fun replyEmoteInlineContent(
             placeholderVerticalAlign = PlaceholderVerticalAlign.Center,
         )
     ) {
-        if (respectPageVisibility) {
-            com.android.purebilibili.core.ui.components.PageAwareAsyncImage(
-                model = request,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            AsyncImage(model = request, contentDescription = null, modifier = Modifier.fillMaxSize())
-        }
+        PageAwareAsyncImage(
+            model = request,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            loadingAllowed = if (respectPageVisibility) {
+                com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current
+            } else true,
+        )
     }
 }
 
@@ -3197,7 +3200,7 @@ fun RichCommentText(
                             placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                         )
                     ) {
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = prefixIconRequest,
                             contentDescription = null,
                             colorFilter = ColorFilter.tint(urlColor),
@@ -3500,7 +3503,7 @@ private fun NameplateTag(imageUrl: String) {
             .crossfade(true)
             .build()
     }
-    AsyncImage(
+    PageAwareAsyncImage(
         model = request,
         contentDescription = "Nameplate",
         modifier = Modifier
@@ -3546,7 +3549,7 @@ internal fun ReplyMemberAvatar(
         contentAlignment = Alignment.Center
     ) {
         // Face first (under), slightly smaller when a frame is present.
-        AsyncImage(
+        PageAwareAsyncImage(
             model = faceRequest,
             contentDescription = null,
             contentScale = ContentScale.Crop,
@@ -3557,7 +3560,7 @@ internal fun ReplyMemberAvatar(
         )
         // Frame/pendant on top so the ring sits around the face.
         if (pendantRequest != null) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = pendantRequest,
                 contentDescription = "Avatar pendant",
                 contentScale = ContentScale.Fit,
@@ -3602,7 +3605,7 @@ internal fun FanGroupDecorationBadge(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (decorationRequest != null) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = decorationRequest,
                 contentDescription = "Fan group decoration",
                 // cardbg 是包含编号与角色图案的透明整图，裁剪会截掉官方素材边缘。
@@ -4057,7 +4060,7 @@ private fun CommentPictureThumbnail(
     // A failed painter does not reload an unchanged model. Replace only the image subtree;
     // disposing the thumbnail also cancels any pending retry through LaunchedEffect.
     key(requestData, retryAttempt) {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = request,
             contentDescription = null,
             imageLoader = imageLoader,

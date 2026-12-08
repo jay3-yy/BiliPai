@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.audio.screen
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.appElasticPress
@@ -51,7 +52,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.store.LocalPlaylist
 import com.android.purebilibili.core.store.LocalPlaylistItem
 import com.android.purebilibili.core.store.LocalPlaylistStore
@@ -652,7 +652,7 @@ fun ExternalPlaylistImportDialog(
                                     )
                                 }
                                 outcome.video?.cover?.takeIf { it.isNotBlank() }?.let { cover ->
-                                    AsyncImage(
+                                    PageAwareAsyncImage(
                                         model = cover,
                                         contentDescription = null,
                                         modifier = Modifier.size(42.dp).clip(AppShapes.container(ContainerLevel.Chip)),
@@ -747,7 +747,7 @@ fun ExternalPlaylistImportDialog(
                                         modifier = Modifier.fillMaxWidth().padding(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        AsyncImage(
+                                        PageAwareAsyncImage(
                                             model = video.cover,
                                             contentDescription = null,
                                             modifier = Modifier.size(width = 64.dp, height = 42.dp)

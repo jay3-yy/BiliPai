@@ -1,6 +1,7 @@
 // 文件路径: feature/video/ui/components/EmotePanelSheet.kt
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
 import coil3.request.crossfade
@@ -27,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.data.model.response.EmotePackage
 import com.android.purebilibili.data.model.response.EmoteItem
@@ -173,7 +173,7 @@ private fun EmoteGridItem(
             .padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = emoteRequest,
             contentDescription = emote.text,
             modifier = Modifier.fillMaxSize()

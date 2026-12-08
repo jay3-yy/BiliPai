@@ -218,8 +218,29 @@ internal fun shouldContinuePlaybackDuringPause(
     )
 }
 
-internal const val SHORT_BACKGROUND_LIGHT_MODE_MS = 15_000L
-internal const val BACKGROUND_PAUSED_RELEASE_DELAY_MS = 30_000L
+internal const val SHORT_BACKGROUND_LIGHT_MODE_MS = 5_000L
+internal const val BACKGROUND_PAUSED_RELEASE_DELAY_MS = 10_000L
+internal const val BACKGROUND_LONG_IDLE_TEARDOWN_DELAY_MS = 120_000L
+
+internal fun shouldTeardownLongIdleBackgroundPlayer(
+    isInBackground: Boolean,
+    didApplyIdleRelease: Boolean,
+    ownsBackgroundPlayer: Boolean,
+    isPageRetained: Boolean,
+    isPipActiveOrPending: Boolean,
+    isRemoteAudioActive: Boolean,
+    isPlaying: Boolean,
+    playWhenReady: Boolean,
+): Boolean {
+    return isInBackground &&
+        didApplyIdleRelease &&
+        ownsBackgroundPlayer &&
+        !isPageRetained &&
+        !isPipActiveOrPending &&
+        !isRemoteAudioActive &&
+        !isPlaying &&
+        !playWhenReady
+}
 
 internal fun shouldReleasePausedBackgroundPlayback(
     isInBackground: Boolean,
@@ -952,11 +973,26 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 val waitMs = (remainingBeforeFade - fadeWindowMs).coerceAtLeast(0L)
                 if (waitMs > 0L) delay(waitMs)
                 if (sleepTimerFor(target) != timer) return@launch
-                val actualFadeMs = com.android.purebilibili.feature.audio.player.resolveSleepTimerFadeWindowMs(
-                    remainingMs = (timer.deadlineMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L),
+                var remainingNow = (timer.deadlineMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                var actualFadeMs = com.android.purebilibili.feature.audio.player.resolveSleepTimerFadeWindowMs(
+                    remainingMs = remainingNow,
                     fadeEnabled = SettingsManager.getSleepTimerFadeOutEnabledSync(context),
                     configuredFadeMs = SettingsManager.getSleepTimerFadeDurationSecSync(context) * 1_000L,
                 )
+                val extraWaitMs = com.android.purebilibili.feature.audio.player.resolveSleepTimerPostWakeDelayMs(
+                    remainingMs = remainingNow,
+                    fadeWindowMs = actualFadeMs,
+                )
+                if (extraWaitMs > 0L) {
+                    delay(extraWaitMs)
+                    if (sleepTimerFor(target) != timer) return@launch
+                    remainingNow = (timer.deadlineMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+                    actualFadeMs = com.android.purebilibili.feature.audio.player.resolveSleepTimerFadeWindowMs(
+                        remainingMs = remainingNow,
+                        fadeEnabled = SettingsManager.getSleepTimerFadeOutEnabledSync(context),
+                        configuredFadeMs = SettingsManager.getSleepTimerFadeDurationSecSync(context) * 1_000L,
+                    )
+                }
                 cancelSmoothResumeFadeIn()
                 sleepVolumeFadeController.fadeOutAndFinish(target, actualFadeMs) {
                     expireSleepCountdown(target)
@@ -1288,6 +1324,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
     private var savedTrackParams: androidx.media3.common.TrackSelectionParameters? = null
     private var backgroundHeavyOptimizationJob: Job? = null
     private var backgroundPausedReleaseJob: Job? = null
+    private var backgroundLongIdleTeardownJob: Job? = null
     private var enteredBackgroundAtMs: Long = 0L
     @Volatile
     private var didApplyHeavyBackgroundVideoOptimization = false
@@ -1523,6 +1560,8 @@ class MiniPlayerManager private constructor(private val context: Context) :
         cancelSmoothResumeFadeIn()
         backgroundPausedReleaseJob?.cancel()
         backgroundPausedReleaseJob = null
+        backgroundLongIdleTeardownJob?.cancel()
+        backgroundLongIdleTeardownJob = null
         backgroundHeavyOptimizationJob?.cancel()
         backgroundHeavyOptimizationJob = null
         val owner = backgroundOptimizationPlayer
@@ -1745,6 +1784,8 @@ class MiniPlayerManager private constructor(private val context: Context) :
         player?.let(::expireSleepCountdown)
         backgroundPausedReleaseJob?.cancel()
         backgroundPausedReleaseJob = null
+        backgroundLongIdleTeardownJob?.cancel()
+        backgroundLongIdleTeardownJob = null
         if (!isLowMemoryMode) return
         if (player == null || backgroundOptimizationPlayer !== player) {
             resetBackgroundOptimizationState()
@@ -1899,12 +1940,48 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 currentPlayer.setWakeMode(C.WAKE_MODE_NONE)
             }
             if (!pageOwnership.isRetained(currentPlayer)) cachedUiState = null
+            cachedArtworkBitmap = null
         }.onFailure { error ->
             Logger.w(TAG, "闲置 stop 释放失败: ${error.message}")
         }
         didApplyIdlePlaybackRelease = true
         pendingForegroundSurfaceRecovery = true
         Logger.d(TAG, "🔋 后台闲置释放：stop 播放器并保留 media item")
+        scheduleLongIdlePlayerTeardown(currentPlayer)
+    }
+
+    private fun scheduleLongIdlePlayerTeardown(currentPlayer: Player) {
+        backgroundLongIdleTeardownJob?.cancel()
+        if (pageOwnership.isRetained(currentPlayer)) return
+        backgroundLongIdleTeardownJob = scope.launch {
+            delay(BACKGROUND_LONG_IDLE_TEARDOWN_DELAY_MS)
+            backgroundLongIdleTeardownJob = null
+            val activePlayer = player
+            if (
+                !shouldTeardownLongIdleBackgroundPlayer(
+                    isInBackground = BackgroundManager.isInBackground,
+                    didApplyIdleRelease = didApplyIdlePlaybackRelease,
+                    ownsBackgroundPlayer = activePlayer === currentPlayer &&
+                        backgroundOptimizationPlayer === currentPlayer,
+                    isPageRetained = pageOwnership.isRetained(currentPlayer),
+                    isPipActiveOrPending = shouldKeepPlaybackForPipTransition(),
+                    isRemoteAudioActive = remoteAudio.active,
+                    isPlaying = currentPlayer.isPlaying,
+                    playWhenReady = currentPlayer.playWhenReady,
+                )
+            ) {
+                return@launch
+            }
+            val bvid = currentBvid
+            if (!bvid.isNullOrBlank()) {
+                val pos = currentPlayer.currentPosition.coerceAtLeast(0L)
+                com.android.purebilibili.core.player.PlaybackProgressManager
+                    .getInstance(context)
+                    .savePosition(bvid, currentCid, pos)
+            }
+            Logger.d(TAG, "🔋 后台超长闲置：彻底释放无宿主 ExoPlayer 与 MediaSession")
+            dismiss()
+        }
     }
 
     /** Re-evaluate a pause made after entering background, including media-session controls. */
@@ -1920,6 +1997,8 @@ class MiniPlayerManager private constructor(private val context: Context) :
         // In particular, returning to the app must not undo an explicit background pause.
         foregroundResumeIntent = playWhenReady
         if (playWhenReady) {
+            backgroundLongIdleTeardownJob?.cancel()
+            backgroundLongIdleTeardownJob = null
             if (didApplyIdlePlaybackRelease) {
                 didApplyIdlePlaybackRelease = false
                 if (currentPlayer.mediaItemCount > 0 && currentPlayer.playbackState == Player.STATE_IDLE) {
@@ -3350,7 +3429,8 @@ class MiniPlayerManager private constructor(private val context: Context) :
             it.stop()
             Logger.d(TAG) { "🔇 Stopped external player" }
         }
-        _player?.let {
+        val internalToRelease = _player
+        internalToRelease?.let {
             it.pause()
             it.stop()
             Logger.d(TAG, "🔇 Stopped internal player")
@@ -3366,8 +3446,15 @@ class MiniPlayerManager private constructor(private val context: Context) :
         _externalPlayer = null
         clearDetachedAudioTrackParameters()
         clearAudioModeTrackParameters()
+        releaseMediaSession()
         if (playerToRelease != null && !pageOwnership.isRetained(playerToRelease)) {
             releaseDetachedPlayer(playerToRelease)
+        }
+        if (internalToRelease != null && !pageOwnership.isRetained(internalToRelease)) {
+            _player = null
+            internalToRelease.removeListener(playerListener)
+            internalToRelease.release()
+            Logger.d(TAG, "♻️ Released internal player on dismiss")
         }
         currentBvid = null
         cachedUiState = null  //  [修复] 清除缓存的 UI 状态
@@ -3379,7 +3466,6 @@ class MiniPlayerManager private constructor(private val context: Context) :
         videoHeight = 0
         videoAspectRatio = 16f / 9f
         
-        releaseMediaSession()
         clearPlaybackNotificationArtifacts(stopServiceDirectly = taskRemoved)
     }
 

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.core.util.HapticType
@@ -227,7 +228,6 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.util.CardPositionManager
 import com.android.purebilibili.core.util.FormatUtils
-import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeState
 import com.android.purebilibili.core.ui.blur.hazeEffectCompat
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
@@ -868,7 +868,7 @@ internal fun ExternalPlaylistQueueSheetContent(
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                     ) {
                         if (normalizedCoverUrl.isNotEmpty()) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 colorFilter = rememberContentImageDimFilter(),
                                 model = normalizedCoverUrl,
                                 contentDescription = item.title,

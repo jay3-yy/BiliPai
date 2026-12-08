@@ -15,6 +15,7 @@ import com.android.purebilibili.core.util.localizedString
 private const val LISTEN_VIDEO_PAGE_SIZE = 20
 private const val LISTEN_VIDEO_REQUEST_INTERVAL_MILLIS = 600L
 private const val LISTEN_VIDEO_PREVIEW_FOLDER_LIMIT = 8
+private const val LISTEN_VIDEO_PAGE_CACHE_MAX_ENTRIES = 64
 
 internal data class ListenVideoCollectedFoldersPage(
     val folders: List<FavFolder>,
@@ -92,9 +93,30 @@ internal class ListenVideoLibraryLoader(
     }
 ) {
     private val folderRequestMutex = Mutex()
-    private val folderPages = mutableMapOf<Pair<Long, Int>, FavoriteResourceData>()
-    private val albumPages = mutableMapOf<Pair<Long, Int>, FavoriteResourceData>()
+    private val folderPages = object : LinkedHashMap<Pair<Long, Int>, FavoriteResourceData>(
+        32,
+        0.75f,
+        true
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Pair<Long, Int>, FavoriteResourceData>?
+        ): Boolean = size > LISTEN_VIDEO_PAGE_CACHE_MAX_ENTRIES
+    }
+    private val albumPages = object : LinkedHashMap<Pair<Long, Int>, FavoriteResourceData>(
+        32,
+        0.75f,
+        true
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Pair<Long, Int>, FavoriteResourceData>?
+        ): Boolean = size > LISTEN_VIDEO_PAGE_CACHE_MAX_ENTRIES
+    }
     private var lastFolderRequestAtMillis: Long? = null
+
+    suspend fun clearPageCaches() = folderRequestMutex.withLock {
+        folderPages.clear()
+        albumPages.clear()
+    }
 
     suspend fun loadCollectedFolders(mid: Long): Result<List<FavFolder>> {
         return loadPages { page -> source.collectedFolders(mid, page) }

@@ -546,6 +546,7 @@ private fun ExternalPlaylistQueueCollapsedBar(
             drawShellLens = true,
             shellLensIntensity = resolveFloatingDockGeometryScale(minBarHeight.value),
             isScrollInProgressProvider = isScrollInProgressProvider,
+            captureShellForContent = false,
         ) {
             ExternalPlaylistQueueCollapsedBarContent(
                 title = title,

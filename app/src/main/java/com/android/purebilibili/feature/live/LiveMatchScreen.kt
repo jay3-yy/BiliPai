@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AppTopBar
@@ -367,7 +366,7 @@ internal fun LiveMatchCard(
 private fun LiveMatchTeamContent(team: LiveMatchTeam?, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val icon = team?.icon.orEmpty()
-        if (icon.isNotBlank()) AsyncImage(
+        if (icon.isNotBlank()) PageAwareAsyncImage(
             model = liveMatchImageUrl(icon),
             contentDescription = null,
             contentScale = ContentScale.Fit,

@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.adaptive.AppHingePaneLayout
 import com.android.purebilibili.core.util.AppFoldPosture
@@ -169,7 +169,7 @@ internal fun LiveRoomLayout(
 @Composable
 private fun LiveRoomBackground(imageUrl: String, modifier: Modifier = Modifier) {
     val fallback = painterResource(R.drawable.live_room_background)
-    AsyncImage(
+    PageAwareAsyncImage(
         model = if (imageUrl.isBlank()) R.drawable.live_room_background else imageUrl,
         placeholder = fallback,
         error = fallback,

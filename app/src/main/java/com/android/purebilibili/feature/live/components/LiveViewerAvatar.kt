@@ -10,7 +10,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.data.model.response.normalizeSearchImageUrl
 
 @Composable
@@ -19,7 +19,7 @@ internal fun LiveViewerAvatar(
     modifier: Modifier = Modifier,
 ) {
     val placeholder = rememberVectorPainter(Icons.Outlined.Person)
-    AsyncImage(
+    PageAwareAsyncImage(
         model = normalizeSearchImageUrl(face).takeIf(String::isNotEmpty),
         contentDescription = null,
         placeholder = placeholder,

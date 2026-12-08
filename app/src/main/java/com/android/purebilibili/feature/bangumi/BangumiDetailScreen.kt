@@ -1,6 +1,7 @@
 // 文件路径: feature/bangumi/BangumiDetailScreen.kt
 package com.android.purebilibili.feature.bangumi
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
@@ -54,7 +55,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.theme.resolveAdaptivePrimaryAccentColors
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
@@ -334,7 +334,7 @@ private fun TabletBangumiDetailContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Cover
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             colorFilter = rememberContentImageDimFilter(),
                             model = coverUrl,
                             contentDescription = detail.title,
@@ -409,7 +409,7 @@ private fun TabletBangumiDetailContent(
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = FormatUtils.fixImageUrl(up.avatar),
                                 contentDescription = up.uname,
                                 modifier = Modifier
@@ -570,7 +570,7 @@ private fun TabletBangumiDetailContent(
                             detail.briefImgs.orEmpty().forEach { briefImg ->
                                 if (briefImg.url.isNotBlank()) {
                                     val ratio = (1f / briefImg.aspectRatio.coerceAtLeast(0.1f)).coerceIn(0.2f, 5f)
-                                    AsyncImage(
+                                    PageAwareAsyncImage(
                                         colorFilter = rememberContentImageDimFilter(),
                                         model = FormatUtils.resolveVideoCoverUrl(
                                             briefImg.url,
@@ -864,7 +864,7 @@ private fun MobileBangumiDetailContent(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         // 封面背景（模糊）
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             colorFilter = rememberContentImageDimFilter(),
                             model = coverUrl,
                             contentDescription = null,
@@ -896,7 +896,7 @@ private fun MobileBangumiDetailContent(
                         verticalAlignment = Alignment.Bottom
                     ) {
                         // 封面图
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             colorFilter = rememberContentImageDimFilter(),
                             model = coverUrl,
                             contentDescription = detail.title,
@@ -989,7 +989,7 @@ private fun MobileBangumiDetailContent(
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = FormatUtils.fixImageUrl(up.avatar),
                             contentDescription = up.uname,
                             modifier = Modifier
@@ -1201,7 +1201,7 @@ private fun MobileBangumiDetailContent(
                         detail.briefImgs.orEmpty().forEach { briefImg ->
                             if (briefImg.url.isNotBlank()) {
                                 val ratio = (1f / briefImg.aspectRatio.coerceAtLeast(0.1f)).coerceIn(0.2f, 5f)
-                                AsyncImage(
+                                PageAwareAsyncImage(
                                     colorFilter = rememberContentImageDimFilter(),
                                     model = FormatUtils.resolveVideoCoverUrl(
                                         briefImg.url,
@@ -1770,7 +1770,7 @@ private fun EpisodeChip(
             color = MaterialTheme.colorScheme.surfaceVariant
         ) {
             Box {
-                AsyncImage(
+                PageAwareAsyncImage(
                     colorFilter = rememberContentImageDimFilter(),
                     model = FormatUtils.fixImageUrl(episode.cover),
                     contentDescription = null,
@@ -2129,7 +2129,7 @@ private fun EpisodeListItem(
                     .aspectRatio(16f / 9f)
                     .clip(AppShapes.container(ContainerLevel.Tag))
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     colorFilter = rememberContentImageDimFilter(),
                     model = FormatUtils.fixImageUrl(episode.cover),
                     contentDescription = null,

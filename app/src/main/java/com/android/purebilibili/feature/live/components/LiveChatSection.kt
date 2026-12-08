@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.live.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
@@ -65,7 +66,6 @@ import com.android.purebilibili.feature.live.resolveLiveSuperChatColor
 import com.android.purebilibili.feature.live.shouldRenderLiveDanmaku
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Send
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -373,7 +373,7 @@ private fun ChatMessageItem(
                                     height = (height * scale / density.fontScale).sp,
                                     placeholderVerticalAlign = androidx.compose.ui.text.PlaceholderVerticalAlign.Center,
                                 )
-                            ) { AsyncImage(model = emoteRequest, contentDescription = null, modifier = Modifier.fillMaxSize()) })
+                            ) { PageAwareAsyncImage(model = emoteRequest, contentDescription = null, modifier = Modifier.fillMaxSize()) })
                         }
                         if (direct != null) {
                             addEmote("direct-emote", direct, true)

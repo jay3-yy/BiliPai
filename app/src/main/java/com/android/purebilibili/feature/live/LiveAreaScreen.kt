@@ -43,7 +43,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.*
 import com.android.purebilibili.core.ui.common.verticalPriorityHorizontalPagerSwipe
 import com.android.purebilibili.core.ui.components.*
@@ -331,7 +330,7 @@ private fun LiveAreaIcon(
             }
         }
     } else {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = imageUrl,
             contentDescription = stringResource(R.string.w12_live_tag_icon_cd_fmt, title),
             contentScale = ContentScale.Fit,

@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -781,23 +782,15 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                     audioUrl = audio?.backupUrl?.firstOrNull()
                 }
 
-                // Keep the complete signed playurl candidates intact. The CDN plugin may only
-                // reorder these addresses in its safe mode; it never synthesizes a new host.
-                PluginManager.getEnabledPlugins(PlaybackCdnPlugin::class).firstOrNull()
-                    ?.rewritePlaybackCandidates(
-                        videoUrls = buildList {
-                            videoUrl?.takeIf { it.isNotBlank() }?.let(::add)
-                            video?.backupUrl.orEmpty().filter { it.isNotBlank() }.forEach(::add)
-                        },
-                        audioUrls = buildList {
-                            audioUrl?.takeIf { it.isNotBlank() }?.let(::add)
-                            audio?.backupUrl.orEmpty().filter { it.isNotBlank() }.forEach(::add)
-                        }
-                    )
-                    ?.let { rewrite ->
-                        videoUrl = rewrite.videoUrls.firstOrNull() ?: videoUrl
-                        audioUrl = rewrite.audioUrls.firstOrNull()?.takeIf { it.isNotBlank() } ?: audioUrl
-                    }
+                // 统一经过 CDN 插件与用户播放线路偏好（含海外节点与被动测速结果）
+                val resolvedCdn = resolveBangumiCdnUrls(
+                    video = video,
+                    audio = audio,
+                    fallbackVideoUrl = videoUrl,
+                    fallbackAudioUrl = audioUrl,
+                )
+                videoUrl = resolvedCdn.first
+                audioUrl = resolvedCdn.second
 
                 dashManifest = buildBangumiDashManifest(
                     dash = dash,
@@ -1356,8 +1349,14 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                         isDolbyVisionSupported = MediaUtils.isDolbyVisionSupported(NetworkModule.appContext),
                     )
                     val audio = audioSelection?.selected?.track
-                    videoUrl = video?.getValidUrl()
-                    audioUrl = audio?.getValidUrl()
+                    val resolvedCdn = resolveBangumiCdnUrls(
+                        video = video,
+                        audio = audio,
+                        fallbackVideoUrl = video?.getValidUrl(),
+                        fallbackAudioUrl = audio?.getValidUrl(),
+                    )
+                    videoUrl = resolvedCdn.first
+                    audioUrl = resolvedCdn.second
                     dashManifest = buildBangumiDashManifest(
                         dash = dash,
                         video = video,
@@ -1432,6 +1431,64 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         }
     }
 
+    /** 统一应用 CDN 插件与设置页的播放线路偏好（使番剧/课程与普通视频共享一致的海外/测速选线能力）。 */
+    private suspend fun resolveBangumiCdnUrls(
+        video: DashVideo?,
+        audio: DashAudio?,
+        fallbackVideoUrl: String?,
+        fallbackAudioUrl: String?,
+    ): Pair<String?, String?> {
+        val rawVideoUrls = buildList {
+            fallbackVideoUrl?.takeIf { it.isNotBlank() }?.let(::add)
+            video?.baseUrl?.takeIf { it.isNotBlank() }?.let(::add)
+            video?.backupUrl.orEmpty().filter { it.isNotBlank() }.forEach(::add)
+        }.distinct()
+        if (rawVideoUrls.isEmpty()) return fallbackVideoUrl to fallbackAudioUrl
+        val rawAudioUrls = buildList {
+            fallbackAudioUrl?.takeIf { it.isNotBlank() }?.let(::add)
+            audio?.baseUrl?.takeIf { it.isNotBlank() }?.let(::add)
+            audio?.backupUrl.orEmpty().filter { it.isNotBlank() }.forEach(::add)
+        }.distinct()
+        val originalCandidates = com.android.purebilibili.feature.plugin.buildPlaybackCdnCandidates(
+            videoUrls = rawVideoUrls,
+            audioUrls = rawAudioUrls,
+        )
+        val cdnRewrite = PluginManager.getEnabledPlugins(PlaybackCdnPlugin::class)
+            .firstOrNull()
+            ?.rewritePlaybackCandidates(rawVideoUrls, rawAudioUrls)
+        val preference = NetworkModule.appContext?.let { context ->
+            runCatching {
+                com.android.purebilibili.feature.plugin.PlaybackCdnPreference.fromStorageValue(
+                    SettingsManager.getPlaybackCdnPreference(context).first()
+                )
+            }.getOrDefault(com.android.purebilibili.feature.plugin.PlaybackCdnPreference.DEFAULT)
+        } ?: com.android.purebilibili.feature.plugin.PlaybackCdnPreference.DEFAULT
+        val preferred = com.android.purebilibili.feature.plugin.applyPlaybackCdnPreference(
+            candidates = cdnRewrite?.candidates ?: originalCandidates,
+            preference = preference,
+            pluginApplied = cdnRewrite != null,
+            measuredPreference = if (cdnRewrite == null && preference == com.android.purebilibili.feature.plugin.PlaybackCdnPreference.AUTO) {
+                com.android.purebilibili.feature.plugin.CdnSpeedTest.recommendedPreference()
+            } else null,
+        )
+        val resolvedVideo = preferred.firstOrNull()?.videoUrl?.takeIf { it.isNotBlank() } ?: fallbackVideoUrl
+        val resolvedAudio = preferred.firstOrNull()?.audioUrl?.takeIf { it.isNotBlank() } ?: fallbackAudioUrl
+        return resolvedVideo to resolvedAudio
+    }
+
+    private fun resolveBangumiAudioCdnUrl(audio: DashAudio?, fallbackAudioUrl: String): String {
+        val urls = buildList {
+            add(fallbackAudioUrl)
+            audio?.baseUrl?.takeIf { it.isNotBlank() }?.let(::add)
+            audio?.backupUrl.orEmpty().filter { it.isNotBlank() }.forEach(::add)
+        }.distinct()
+        return com.android.purebilibili.feature.plugin.selectPlaybackCdnUrl(
+            urls = urls,
+            preference = com.android.purebilibili.feature.plugin.PlaybackCdnPreference.AUTO,
+            measuredPreference = com.android.purebilibili.feature.plugin.CdnSpeedTest.recommendedPreference(),
+        )
+    }
+
     /**
      * 切换音质。只有播放器源成功替换后才写入长期记忆。
      */
@@ -1472,9 +1529,10 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
             isDolbyAudioSupported = MediaUtils.isDolbyAtmosAudioSupported(),
             isDolbyAudioSoftwareDecoded = MediaUtils.isDolbySoftwareAudioDecoderRequired()
         )
-        val audioUrl = selection.selected?.track?.getValidUrl()
+        val rawAudioUrl = selection.selected?.track?.getValidUrl()
             ?.takeIf { it.isNotBlank() }
             ?: return false
+        val audioUrl = resolveBangumiAudioCdnUrl(selection.selected?.track, rawAudioUrl)
         val selectedVideo = dash.video.firstOrNull { it.getValidUrl() == videoUrl }
             ?: dash.getBestVideo(
                 currentState.quality,

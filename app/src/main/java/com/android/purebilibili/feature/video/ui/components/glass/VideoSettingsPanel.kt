@@ -5,6 +5,7 @@ import com.android.purebilibili.feature.video.ui.components.*
 
 import com.android.purebilibili.core.ui.components.AppSegmentOption
 import com.android.purebilibili.feature.settings.SettingsSingleChoicePreference
+import com.android.purebilibili.core.store.ChapterBarPosition
 import com.android.purebilibili.core.store.ChapterDisplayMode
 import com.android.purebilibili.feature.settings.playbackSettingTitle
 import com.android.purebilibili.core.ui.AppContentColors
@@ -356,6 +357,8 @@ fun VideoSettingsPanel(
 
     chapterDisplayMode: ChapterDisplayMode = ChapterDisplayMode.WITH_CONTROLS,
     onChapterDisplayModeChange: ((ChapterDisplayMode) -> Unit)? = null,
+    chapterBarPosition: ChapterBarPosition = ChapterBarPosition.BOTTOM,
+    onChapterBarPositionChange: ((ChapterBarPosition) -> Unit)? = null,
     // 两种方向与材质共用已有的诊断显示设置；未接入的调用方不显示此入口。
     playerDiagnosticsEnabled: Boolean = false,
     onPlayerDiagnosticsChange: ((Boolean) -> Unit)? = null,

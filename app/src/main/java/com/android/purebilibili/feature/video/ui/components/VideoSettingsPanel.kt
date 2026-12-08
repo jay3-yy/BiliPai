@@ -7,6 +7,7 @@ import com.android.purebilibili.core.ui.AppAlertDialog as AlertDialog
 
 import com.android.purebilibili.core.store.FullscreenActionCount
 import com.android.purebilibili.core.store.FullscreenActionCountSettings
+import com.android.purebilibili.core.store.ChapterBarPosition
 import com.android.purebilibili.core.store.ChapterDisplayMode
 import com.android.purebilibili.core.store.player.PlayerMenuConfiguration
 import com.android.purebilibili.core.store.player.PlayerMenuStore
@@ -376,6 +377,8 @@ internal fun VideoSettingsPanel(
     onCdnServiceSelected: ((Int) -> Unit)? = null,
     chapterDisplayMode: ChapterDisplayMode = ChapterDisplayMode.WITH_CONTROLS,
     onChapterDisplayModeChange: ((ChapterDisplayMode) -> Unit)? = null,
+    chapterBarPosition: ChapterBarPosition = ChapterBarPosition.BOTTOM,
+    onChapterBarPositionChange: ((ChapterBarPosition) -> Unit)? = null,
     // 两种方向与材质共用已有的诊断显示设置；未接入的调用方不显示此入口。
     playerDiagnosticsEnabled: Boolean = false,
     onPlayerDiagnosticsChange: ((Boolean) -> Unit)? = null,

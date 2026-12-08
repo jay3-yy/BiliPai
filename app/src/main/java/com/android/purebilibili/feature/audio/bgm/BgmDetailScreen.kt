@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel as composeViewModel
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage as AsyncImage
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.*
@@ -346,7 +347,7 @@ private fun BgmInfoCard(
                     val sizedCover = remember(detail.mvCover) {
                         FormatUtils.buildSizedImageUrl(detail.mvCover, width = 240, height = 240)
                     }
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = sizedCover,
                         contentDescription = stringResource(R.string.w13_aud_cover_cd),
                         contentScale = ContentScale.Crop,
@@ -372,7 +373,7 @@ private fun BgmInfoCard(
                                 val sizedFace = remember(artist.face) {
                                     FormatUtils.buildSizedImageUrl(artist.face, width = 96, height = 96)
                                 }
-                                AsyncImage(
+                                PageAwareAsyncImage(
                                     model = sizedFace,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,

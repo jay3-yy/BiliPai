@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.live
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.app.StatusBarScrollToTopHandler
@@ -78,7 +79,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.ImmersiveAppScaffold
 import com.android.purebilibili.core.ui.AdaptivePullToRefreshBox
 import com.android.purebilibili.core.ui.AppShapes
@@ -1116,6 +1116,7 @@ private fun LiveListHeader(
                     useNeutralLiquidContainer = true,
                     shellLensIntensity = com.android.purebilibili.feature.home.components
                         .resolveFloatingDockGeometryScale(compactChrome.primaryHeightDp.toFloat()),
+                    captureShellForContent = false,
                 ) { liquidChromeActive ->
                     // 玻璃外壳拥有材质；关闭时保留原生 Surface 的颜色、形状与点击行为。
                     AppSurface(
@@ -1257,7 +1258,7 @@ private fun LiveFollowAvatarRow(
                             .then(if (item.liveStatus == 1) Modifier.border(1.5.dp, palette.accentStrong, CircleShape) else Modifier)
                             .padding(2.dp)
                     ) {
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = item.face.ifBlank { item.cover },
                             contentDescription = null,
                             contentScale = ContentScale.Crop,

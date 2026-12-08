@@ -15,7 +15,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.*
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.util.FormatUtils
@@ -84,7 +83,7 @@ internal fun BangumiSeasonPoster(
             .clip(AppShapes.container(ContainerLevel.Card))
             .clickable(enabled = detail.cover.isNotBlank(), onClickLabel = stringResource(R.string.w12_preview_cover), onClick = onPreviewCover),
     ) {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = FormatUtils.fixImageUrl(detail.cover),
             contentDescription = detail.title,
             contentScale = ContentScale.Crop,
@@ -166,7 +165,7 @@ internal fun BangumiSupplementarySections(
                         .clickable(enabled = !isPlaying) { onEpisodeClick(episode) },
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = FormatUtils.fixImageUrl(episode.cover), contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize().clip(AppShapes.container(ContainerLevel.Card)),

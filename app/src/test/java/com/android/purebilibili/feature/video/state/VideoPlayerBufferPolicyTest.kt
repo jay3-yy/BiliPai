@@ -125,4 +125,20 @@ class VideoPlayerBufferPolicyTest {
         }
     }
 
+    @Test
+    fun lowRamAndAudioOnlyBudgetsStayTightlyBounded() {
+        val lowRam = resolvePlayerBufferPolicy(isOnWifi = true, isLowRamDevice = true)
+        val normal = resolvePlayerBufferPolicy(isOnWifi = true, isLowRamDevice = false)
+        assertTrue(lowRam.targetBufferBytes < normal.targetBufferBytes)
+        assertEquals(LOW_RAM_PLAYER_TARGET_BUFFER_BYTES, lowRam.targetBufferBytes)
+        assertEquals(
+            AUDIO_ONLY_PLAYER_TARGET_BUFFER_BYTES,
+            resolveEffectiveTargetBufferBytes(normal.targetBufferBytes, hasVideoTrackSelected = false),
+        )
+        assertEquals(
+            normal.targetBufferBytes,
+            resolveEffectiveTargetBufferBytes(normal.targetBufferBytes, hasVideoTrackSelected = true),
+        )
+    }
+
 }

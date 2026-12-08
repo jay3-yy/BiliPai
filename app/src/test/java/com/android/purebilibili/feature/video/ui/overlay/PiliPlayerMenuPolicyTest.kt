@@ -67,34 +67,36 @@ class PiliPlayerMenuPolicyTest {
     }
     @Test fun cdnServicesAreRealReferencePoliciesAndKeepSignedUrlBytes() {
         val signed = "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/00/11/video.m4s?e=ig8eux&sign=a%2Fb%2Bz"
-        assertEquals(signed, selectPiliCdnUrl(listOf(signed), PiliCdnService.BASE))
-        assertEquals(signed, selectPiliCdnUrl(listOf(signed), PiliCdnService.BACKUP))
+        assertEquals(signed, selectPiliCdnUrl(listOf(signed), com.android.purebilibili.feature.plugin.PlaybackCdnPreference.BASE_URL))
+        assertEquals(signed, selectPiliCdnUrl(listOf(signed), com.android.purebilibili.feature.plugin.PlaybackCdnPreference.BACKUP_URL))
         assertEquals(signed.replace("upos-sz-mirrorcos.bilivideo.com", "upos-sz-mirrorali.bilivideo.com"),
-            selectPiliCdnUrl(listOf(signed), PiliCdnService.ALI))
+            selectPiliCdnUrl(listOf(signed), com.android.purebilibili.feature.plugin.PlaybackCdnPreference.ALI))
+        assertEquals(signed.replace("upos-sz-mirrorcos.bilivideo.com", "upos-sz-mirrorcf1ov.bilivideo.com"),
+            selectPiliCdnUrl(listOf(signed), com.android.purebilibili.feature.plugin.PlaybackCdnPreference.CF1OV))
     }
     @Test fun backupSearchSkipsMcdnBaseAndFindsActualMirrorBackup() {
         val base = "https://1.2.3.4:4483/v1/resource/abc?sign=x"
         val backup = "https://upos-sz-mirrorhw.bilivideo.com/upgcxcode/abc/video.m4s?sign=y"
-        assertEquals(backup, selectPiliCdnUrl(listOf(base, backup), PiliCdnService.BASE))
-        assertEquals(backup, selectPiliCdnUrl(listOf(base, backup), PiliCdnService.BACKUP))
+        assertEquals(backup, selectPiliCdnUrl(listOf(base, backup), com.android.purebilibili.feature.plugin.PlaybackCdnPreference.BASE_URL))
+        assertEquals(backup, selectPiliCdnUrl(listOf(base, backup), com.android.purebilibili.feature.plugin.PlaybackCdnPreference.BACKUP_URL))
         assertEquals(backup.replace("upos-sz-mirrorhw.bilivideo.com", "upos-sz-mirrorcos.bilivideo.com"),
-            selectPiliCdnUrl(listOf(base, backup), PiliCdnService.COS))
+            selectPiliCdnUrl(listOf(base, backup), com.android.purebilibili.feature.plugin.PlaybackCdnPreference.COS))
     }
     @Test fun akamaiMenuUsesIssuedAddressOrKeepsTheAvailableSource() {
         val ordinary = "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/11/video.m4s?sign=a"
         val akamai = "https://upos-hz-mirrorakam.akamaized.net/upgcxcode/11/video.m4s?hdnts=b%2Fc"
-        assertEquals(ordinary, selectPiliCdnUrl(listOf(ordinary), PiliCdnService.AKAMAI))
-        assertEquals(akamai, selectPiliCdnUrl(listOf(ordinary, akamai), PiliCdnService.AKAMAI))
-        assertEquals(akamai, selectPiliCdnUrl(listOf(akamai), PiliCdnService.ALI))
+        assertEquals(ordinary, selectPiliCdnUrl(listOf(ordinary), com.android.purebilibili.feature.plugin.PlaybackCdnPreference.AKAMAI))
+        assertEquals(akamai, selectPiliCdnUrl(listOf(ordinary, akamai), com.android.purebilibili.feature.plugin.PlaybackCdnPreference.AKAMAI))
+        assertEquals(akamai, selectPiliCdnUrl(listOf(akamai), com.android.purebilibili.feature.plugin.PlaybackCdnPreference.ALI))
     }
     @Test fun backupSelectionUsesTfProxyWhenNoPortableMirrorExists() {
         val source = "https://1.2.3.4:4483/v1/resource/abc?sign=x%2Fy"
         val proxy = "https://proxy-tf-all-ws.bilivideo.com?url=https%3A%2F%2F1.2.3.4%3A4483%2Fv1%2Fresource%2Fabc%3Fsign%3Dx%252Fy"
-        assertEquals(proxy, selectPiliCdnUrl(listOf(source), PiliCdnService.BACKUP))
+        assertEquals(proxy, selectPiliCdnUrl(listOf(source), com.android.purebilibili.feature.plugin.PlaybackCdnPreference.BACKUP_URL))
     }
     @Test fun mcdnOnlySourceUsesReferenceProxyRatherThanInventedMirrorPath() {
         val source = "https://1.2.3.4:4483/v1/resource/abc?sign=x"
-        assertTrue(selectPiliCdnUrl(listOf(source), PiliCdnService.HW)
+        assertTrue(selectPiliCdnUrl(listOf(source), com.android.purebilibili.feature.plugin.PlaybackCdnPreference.HW)
             .startsWith("https://proxy-tf-all-ws.bilivideo.com?url=https%3A%2F%2F"))
     }
 }
