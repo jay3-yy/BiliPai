@@ -138,11 +138,16 @@ internal fun resolveAudioModeRequestedOrientation(isLandscape: Boolean): Int =
 internal fun resolveAudioModeEntryRequestedOrientation(
     currentRequestedOrientation: Int,
     displayContext: AppDisplayContext,
+    appOrientationPolicy: com.android.purebilibili.core.store.AppOrientationPolicy =
+        com.android.purebilibili.core.store.AppOrientationPolicy.AUTO,
 ): Int? {
     if (displayContext.usesInWindowFullscreen ||
         displayContext.foldPosture == AppFoldPosture.Tabletop
     ) {
         return ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+    if (appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE) {
+        return ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
     return if (currentRequestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT ||
         currentRequestedOrientation == ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT ||
@@ -158,7 +163,15 @@ internal fun resolveAudioModeExitRequestedOrientation(
     originalOrientation: Int,
     entryDisplayRole: AppFoldableDisplayRole,
     exitDisplayContext: AppDisplayContext,
+    appOrientationPolicy: com.android.purebilibili.core.store.AppOrientationPolicy =
+        com.android.purebilibili.core.store.AppOrientationPolicy.AUTO,
 ): Int {
+    if (appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE) {
+        return com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(appOrientationPolicy)
+    }
+    if (appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.FOLLOW_SYSTEM) {
+        return ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
     if (shouldReleaseOrientationLockOnDisplayRoleChange(
             previousRole = entryDisplayRole,
             nextRole = exitDisplayContext.foldableDisplayRole,
@@ -272,6 +285,8 @@ fun AudioModeScreen(
     val activity = context.findHostActivity()
     val displayContext = LocalAppWindowAdaptiveInfo.current.displayContext
     val latestDisplayContext = rememberUpdatedState(displayContext)
+    val appOrientationPolicy = com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
+    val latestAppOrientationPolicy = rememberUpdatedState(appOrientationPolicy)
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val orientationActionLabel = resolveAudioModeOrientationActionLabel(isLandscape)
     var previousDisplayRole by remember {
@@ -282,6 +297,7 @@ fun AudioModeScreen(
         displayContext.foldableDisplayRole,
         displayContext.usesInWindowFullscreen,
         displayContext.foldPosture,
+        appOrientationPolicy,
     ) {
         val shouldReleaseLock = shouldReleaseOrientationLockOnDisplayRoleChange(
             previousRole = previousDisplayRole,
@@ -293,13 +309,15 @@ fun AudioModeScreen(
             displayContext.foldPosture == AppFoldPosture.Tabletop
         ) {
             activity?.applyPlayerRequestedOrientation(
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                    appOrientationPolicy
+                ),
                 displayContext = displayContext,
             )
         }
         previousDisplayRole = displayContext.foldableDisplayRole
     }
-    DisposableEffect(activity) {
+    DisposableEffect(activity, appOrientationPolicy) {
         val originalOrientation = activity?.requestedOrientation
             ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         val entryDisplayContext = latestDisplayContext.value
@@ -307,6 +325,7 @@ fun AudioModeScreen(
         resolveAudioModeEntryRequestedOrientation(
             currentRequestedOrientation = originalOrientation,
             displayContext = entryDisplayContext,
+            appOrientationPolicy = appOrientationPolicy,
         )?.let { entryOrientation ->
             activity?.applyPlayerRequestedOrientation(
                 requestedOrientation = entryOrientation,
@@ -319,6 +338,7 @@ fun AudioModeScreen(
                 originalOrientation = originalOrientation,
                 entryDisplayRole = entryDisplayRole,
                 exitDisplayContext = exitDisplayContext,
+                appOrientationPolicy = latestAppOrientationPolicy.value,
             )
             activity?.applyPlayerRequestedOrientation(
                 requestedOrientation = exitOrientation,

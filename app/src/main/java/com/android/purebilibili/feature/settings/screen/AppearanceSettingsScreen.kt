@@ -537,6 +537,15 @@ fun AppearanceSettingsContent(
     }
     val showProfileEditButton by remember(context) { SettingsManager.getShowProfileEditButton(context) }
         .collectAsStateWithLifecycle(initialValue = false)
+    val hideGlobalStatusBar by remember(context) { SettingsManager.getHideGlobalStatusBar(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val appOrientationPolicy by remember(context) { SettingsManager.getAppOrientationPolicy(context) }
+        .collectAsStateWithLifecycle(initialValue = SettingsManager.getAppOrientationPolicySync(context))
+    val appOrientationPolicyOptions = remember {
+        com.android.purebilibili.core.store.AppOrientationPolicy.entries.map { policy ->
+            AppSegmentOption(policy, policy.label)
+        }
+    }
     val sleepReminderConfig = if (contentMode == AppearanceSettingsContentMode.HOME) {
         remember(context) { SettingsManager.getSleepReminderConfig(context) }
             .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.feature.home.SleepReminderConfig()).value
@@ -790,6 +799,39 @@ fun AppearanceSettingsContent(
                                             context = context,
                                             presentation = presentation,
                                         )
+                                    }
+                                },
+                            )
+                        }
+
+                        AppPreferenceDivider()
+
+                        SettingsItemAnchor("appearance.app_orientation_policy") {
+                            SettingsSingleChoicePreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.APP_ORIENTATION_POLICY),
+                                title = stringResource(R.string.appearance_app_orientation_policy_title),
+                                subtitle = appOrientationPolicy.description,
+                                options = appOrientationPolicyOptions,
+                                selectedValue = appOrientationPolicy,
+                                onSelectionChange = { policy ->
+                                    scope.launch {
+                                        SettingsManager.setAppOrientationPolicy(context, policy)
+                                    }
+                                },
+                            )
+                        }
+
+                        AppPreferenceDivider()
+
+                        SettingsItemAnchor("appearance.hide_global_status_bar") {
+                            AppSwitchPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.HIDE_GLOBAL_STATUS_BAR),
+                                title = stringResource(R.string.appearance_hide_global_status_bar_title),
+                                subtitle = stringResource(R.string.appearance_hide_global_status_bar_summary),
+                                checked = hideGlobalStatusBar,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        SettingsManager.setHideGlobalStatusBar(context, enabled)
                                     }
                                 },
                             )

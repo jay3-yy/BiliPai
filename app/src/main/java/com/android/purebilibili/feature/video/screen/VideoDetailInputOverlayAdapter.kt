@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.runtime.Composable
@@ -107,18 +108,23 @@ internal fun VideoDetailInputOverlayAdapter(
     val rememberedDanmakuSendFontSize by SettingsManager.getDanmakuSendFontSize(context)
         .collectAsStateWithLifecycle(initialValue = 25)
     val preferenceScope = rememberCoroutineScope()
+    val visibleStatusBarHeightDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value
+    val statusBarIgnoringVisibilityHeightDp = WindowInsets.statusBarsIgnoringVisibility
+        .asPaddingValues().calculateTopPadding().value
+    val displayCutoutTopDp = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding().value
     val fallbackPlayerBottomPx = with(LocalDensity.current) {
         val playerHeight = configuration.screenWidthDp.dp * 9f / 16f
         val stableStatusBar = resolveVideoDetailStableStatusBarHeightDp(
-            visibleStatusBarHeightDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value,
-            statusBarIgnoringVisibilityHeightDp = WindowInsets.statusBarsIgnoringVisibility
-                .asPaddingValues().calculateTopPadding().value,
+            visibleStatusBarHeightDp = visibleStatusBarHeightDp,
+            statusBarIgnoringVisibilityHeightDp = statusBarIgnoringVisibilityHeightDp,
             hideStatusBars = hideStatusBars,
         )
         val playerTopInset = resolveVideoDetailPortraitPlayerTopInsetDp(
             stableStatusBarHeightDp = stableStatusBar,
             hideStatusBars = hideStatusBars,
             immersiveStatusBarBackdropEnabled = immersiveStatusBarBackdropEnabled,
+            displayCutoutTopDp = displayCutoutTopDp,
+            isFullscreen = isFullscreenMode || isPortraitFullscreen,
         ).dp
         (playerHeight + playerTopInset).toPx().toInt()
     }

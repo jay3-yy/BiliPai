@@ -7,10 +7,42 @@ import android.graphics.Color
 import android.os.Build
 import android.view.WindowManager
 import android.view.Window
+import androidx.compose.runtime.compositionLocalOf
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+
+internal val LocalHideGlobalStatusBar = compositionLocalOf { false }
+
+internal fun applyGlobalStatusBarPolicy(
+    insetsController: WindowInsetsControllerCompat,
+    hideGlobalStatusBar: Boolean,
+) {
+    if (hideGlobalStatusBar) {
+        insetsController.hide(WindowInsetsCompat.Type.statusBars())
+        insetsController.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    } else {
+        insetsController.show(WindowInsetsCompat.Type.statusBars())
+        insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+    }
+}
+
+internal fun showSystemBarsRespectingGlobalPolicy(
+    insetsController: WindowInsetsControllerCompat,
+    hideGlobalStatusBar: Boolean,
+) {
+    if (hideGlobalStatusBar) {
+        insetsController.show(WindowInsetsCompat.Type.navigationBars())
+        insetsController.hide(WindowInsetsCompat.Type.statusBars())
+        insetsController.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    } else {
+        insetsController.show(WindowInsetsCompat.Type.systemBars())
+        insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+    }
+}
 
 internal data class AppWindowSystemUiSnapshot(
     val lightStatusBars: Boolean,

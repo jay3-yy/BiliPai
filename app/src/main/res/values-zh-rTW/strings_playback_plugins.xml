@@ -385,8 +385,8 @@
     <string name="pb_pinch_snap_off">關閉後保持原有純自由縮放與還原按鈕</string>
     <string name="pb_auto_rotate_playback">跟隨裝置方向旋轉播放頁，並保留平板/展開態折疊螢幕分欄佈局</string>
     <string name="pb_auto_rotate_fullscreen">跟隨裝置方向自動進入/退出全螢幕，不受系統旋轉鎖影響</string>
-    <string name="pb_horz_adapt_on">橫向螢幕時使用大螢幕佈局，適合平板與折疊螢幕</string>
-    <string name="pb_horz_adapt_off">主要適用於平板與折疊螢幕</string>
+    <string name="pb_horz_adapt_on">橫向螢幕時在手機、平板與折疊螢幕啟用雙欄詳情佈局，不再強制鎖定直向</string>
+    <string name="pb_horz_adapt_off">開啟後手機橫向螢幕也可使用雙欄詳情頁（預設僅平板與折疊螢幕開啟）</string>
     <string name="pb_landscape_hold_subtitle">躺臥場景：自動進入橫向螢幕後不再因傾斜回正退出全螢幕，需手動退出</string>
     <string name="pb_landscape_back_subtitle">橫向全螢幕時首次返回開啟評論，再次返回上一級並保持橫向</string>
     <string name="pb_show_cast_subtitle">同時控制半螢幕、橫向全螢幕與直向全螢幕的投屏入口</string>

@@ -1,6 +1,28 @@
 package com.android.purebilibili.core.util
 
 import android.content.pm.ActivityInfo
+import androidx.compose.runtime.compositionLocalOf
+import com.android.purebilibili.core.store.AppOrientationPolicy
+
+internal val LocalAppOrientationPolicy = compositionLocalOf { AppOrientationPolicy.AUTO }
+
+internal fun resolveAppBaseRequestedOrientation(
+    appOrientationPolicy: AppOrientationPolicy,
+): Int = when (appOrientationPolicy) {
+    AppOrientationPolicy.LOCK_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    AppOrientationPolicy.AUTO,
+    AppOrientationPolicy.FOLLOW_SYSTEM -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+}
+
+internal fun resolveEffectiveHorizontalAdaptationEnabled(
+    horizontalAdaptationEnabled: Boolean,
+    appOrientationPolicy: AppOrientationPolicy,
+): Boolean = horizontalAdaptationEnabled || appOrientationPolicy == AppOrientationPolicy.LOCK_LANDSCAPE
+
+internal fun resolveEffectiveAutoRotateSensorEnabled(
+    autoRotateEnabled: Boolean,
+    appOrientationPolicy: AppOrientationPolicy,
+): Boolean = autoRotateEnabled && appOrientationPolicy == AppOrientationPolicy.AUTO
 
 /**
  * Shared player presentation for ordinary video, bangumi, live, offline, and the
@@ -59,9 +81,16 @@ internal fun resolvePlayerPresentationPolicy(
     userFullscreenIntent: Boolean,
     prefersManualFullscreen: Boolean,
     isInMultiWindowMode: Boolean,
+    horizontalAdaptationEnabled: Boolean = false,
+    appOrientationPolicy: AppOrientationPolicy = AppOrientationPolicy.AUTO,
 ): PlayerPresentationPolicy {
+    val effectiveHorizontalAdaptation = resolveEffectiveHorizontalAdaptationEnabled(
+        horizontalAdaptationEnabled = horizontalAdaptationEnabled,
+        appOrientationPolicy = appOrientationPolicy,
+    )
     val usesInWindowFullscreen = displayContext.usesInWindowFullscreen
     val isOrientationDriven = !prefersManualFullscreen &&
+        !effectiveHorizontalAdaptation &&
         !usesInWindowFullscreen &&
         shouldUsePhonePlayerOrientation(displayContext)
     val isFullscreen = if (!isOrientationDriven) {

@@ -740,7 +740,9 @@ fun SearchScreen(
 
     // 2. 顶部避让高度计算
     val density = LocalDensity.current
-    val statusBarHeight = WindowInsets.statusBars.getTop(density).let { with(density) { it.toDp() } }
+    val statusBarHeight = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+        .getTop(density).let { with(density) { it.toDp() } }
     val inputHeightDp = rememberSearchInputHeightDp(searchChromeSpec.inputHeightDp)
 
     //  读取动画设置开关
@@ -903,8 +905,11 @@ fun SearchScreen(
     var searchHeaderOffsetPx by remember(pinSearchInput) { mutableFloatStateOf(0f) }
     var searchHeaderSettleJob by remember(pinSearchInput) { mutableStateOf<Job?>(null) }
     var searchHeaderSettleTargetPx by remember(pinSearchInput) { mutableFloatStateOf(0f) }
+    val searchStatusBarTopPadding = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+        .asPaddingValues().calculateTopPadding()
     val searchStatusBarHeightPx = with(density) {
-        WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx()
+        searchStatusBarTopPadding.toPx()
     }
     val searchCollapseDistancePx = searchCollapsibleHeightPx.toFloat()
     val searchHeaderSettleMotionSpec = AppMotionTokens.emphasizedSpec<Float>()
@@ -1497,7 +1502,11 @@ fun SearchScreen(
                                     }
                                 },
                                 content = {
-                                    Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                                    Spacer(
+                                        modifier = Modifier.windowInsetsTopHeight(
+                                            WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+                                        )
+                                    )
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()

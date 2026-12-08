@@ -115,8 +115,10 @@ fun rememberAppSplitLayoutState(
 
 fun resolveAppAdaptiveSceneLayout(
     adaptiveInfo: com.android.purebilibili.core.util.AppWindowAdaptiveInfo,
+    allowCompactHeightTwoPane: Boolean = false,
 ): AppAdaptiveSceneLayout {
-    if (adaptiveInfo.windowSizeClass.heightSizeClass ==
+    if (!allowCompactHeightTwoPane &&
+        adaptiveInfo.windowSizeClass.heightSizeClass ==
         com.android.purebilibili.core.util.WindowHeightSizeClass.Compact
     ) {
         return AppAdaptiveSceneLayout.SinglePane
@@ -147,6 +149,7 @@ fun AppSplitLayout(
     tertiaryContent: (@Composable () -> Unit)? = null,
     primaryRatio: Float = 0.65f,
     secondaryPaneVisible: Boolean = true,
+    allowCompactHeightTwoPane: Boolean = false,
     state: AppSplitLayoutState = rememberAppSplitLayoutState(),
     modifier: Modifier = Modifier,
 ) {
@@ -154,8 +157,12 @@ fun AppSplitLayout(
     val adaptiveInfo = LocalAppWindowAdaptiveInfo.current
     val hingeAlignable = adaptiveInfo.shouldAvoidHinge
     val hingeOrientation = adaptiveInfo.foldingFeature.hingeOrientation
-    val sceneLayout = resolveAppAdaptiveSceneLayout(adaptiveInfo)
-    val useSplitLayout = windowSizeClass.shouldUseSplitLayout
+    val sceneLayout = resolveAppAdaptiveSceneLayout(
+        adaptiveInfo = adaptiveInfo,
+        allowCompactHeightTwoPane = allowCompactHeightTwoPane,
+    )
+    val useSplitLayout = windowSizeClass.shouldUseSplitLayout ||
+        (allowCompactHeightTwoPane && windowSizeClass.isTablet)
     val hasTertiaryContent = tertiaryContent != null
     val isThreePaneLayout = !hingeAlignable &&
         secondaryPaneVisible &&

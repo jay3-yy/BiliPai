@@ -224,6 +224,13 @@ fun BangumiPlayerScreen(
         initialValue = windowSizeClass.isTabletDevice || displayContext.isKnownFoldableDevice,
     )
     val isTablet = windowSizeClass.shouldUseSplitLayout || appWindowAdaptiveInfo.shouldAvoidHinge
+    val appOrientationPolicy = com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
+    val effectiveHorizontalAdaptation =
+        com.android.purebilibili.core.util.resolveEffectiveHorizontalAdaptationEnabled(
+            horizontalAdaptationEnabled = horizontalAdaptationEnabled,
+            appOrientationPolicy = appOrientationPolicy,
+        )
+    val allowLandscapeSplitDetail = isTablet || effectiveHorizontalAdaptation
     val hostActivity = remember(context) { context.findActivity() }
     val isActivityInMultiWindowMode = hostActivity?.let {
         com.android.purebilibili.feature.video.screen.isActivityInMultiWindowOrFloatingMode(
@@ -242,6 +249,8 @@ fun BangumiPlayerScreen(
         isLandscape,
         userRequestedFullscreen,
         isTablet,
+        horizontalAdaptationEnabled,
+        appOrientationPolicy,
         isActivityInMultiWindowMode,
     ) {
         resolvePlayerPresentationPolicy(
@@ -250,6 +259,8 @@ fun BangumiPlayerScreen(
             userFullscreenIntent = userRequestedFullscreen,
             prefersManualFullscreen = isTablet,
             isInMultiWindowMode = isActivityInMultiWindowMode,
+            horizontalAdaptationEnabled = horizontalAdaptationEnabled,
+            appOrientationPolicy = appOrientationPolicy,
         )
     }
     var isInPipMode by remember(hostActivity) {
@@ -265,6 +276,7 @@ fun BangumiPlayerScreen(
     }
     val isFullscreen = playerPresentation.isFullscreen || isInPipMode
     var isPlayerScreenLocked by rememberSaveable(seasonId) { mutableStateOf(false) }
+    val hideGlobalStatusBar = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
     val statusBarsInsetTop = WindowInsets.statusBars
         .asPaddingValues()
         .calculateTopPadding()
@@ -272,12 +284,14 @@ fun BangumiPlayerScreen(
         visibleStatusBarHeightDp = statusBarsInsetTop.value,
         statusBarIgnoringVisibilityHeightDp = WindowInsets.statusBarsIgnoringVisibility
             .asPaddingValues().calculateTopPadding().value,
-        hideStatusBars = isFullscreen,
+        hideStatusBars = isFullscreen || hideGlobalStatusBar,
     )
     val portraitPlayerTopPadding = resolveVideoDetailPortraitPlayerTopInsetDp(
         stableStatusBarHeightDp = stableStatusBarHeight,
-        hideStatusBars = isFullscreen,
+        hideStatusBars = isFullscreen || hideGlobalStatusBar,
         immersiveStatusBarBackdropEnabled = true,
+        displayCutoutTopDp = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding().value,
+        isFullscreen = isFullscreen,
     ).dp
     val immersiveStatusBarBackdropEnabled by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getHideVideoPageStatusBar(context)
@@ -306,7 +320,11 @@ fun BangumiPlayerScreen(
     val landscapeHoldEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getLandscapeHoldEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = false)
     val systemAutoRotateEnabled by com.android.purebilibili.feature.video.screen.rememberSystemAutoRotateEnabled(context)
-    val sensorAutoRotateEnabled = autoRotateEnabled
+    val sensorAutoRotateEnabled =
+        com.android.purebilibili.core.util.resolveEffectiveAutoRotateSensorEnabled(
+            autoRotateEnabled = autoRotateEnabled,
+            appOrientationPolicy = appOrientationPolicy,
+        )
 
     // 创建 ExoPlayer
     val exoPlayer = remember {
@@ -789,6 +807,7 @@ fun BangumiPlayerScreen(
         player = exoPlayer,
     )
 
+    val latestAppOrientationPolicy by rememberUpdatedState(appOrientationPolicy)
     // 清理播放器 +  屏幕常亮管理
     DisposableEffect(Unit) {
         val window = context.findActivity()?.window
@@ -798,9 +817,11 @@ fun BangumiPlayerScreen(
             viewModel.detachPlayer(exoPlayer)
             miniPlayerManager.endPageOwnedPlayback(exoPlayer)
             exoPlayer.release()
-            //  恢复默认方向，避免离开播放器后卡在横屏
+            // 离开番剧页后按全局方向策略恢复或保持横屏。
             context.findActivity()?.applyPlayerRequestedOrientation(
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                    latestAppOrientationPolicy
+                ),
                 displayContext = displayContext,
             )
 
@@ -820,9 +841,10 @@ fun BangumiPlayerScreen(
     fun toggleOrientation() {
         val target = resolveBangumiToggleOrientationTarget(
             isFullscreen = isFullscreen,
-            isTablet = isTablet,
+            isTablet = allowLandscapeSplitDetail,
             usesInWindowFullscreen = usesInWindowFullscreen,
             isInMultiWindowMode = isActivityInMultiWindowMode,
+            appOrientationPolicy = appOrientationPolicy,
         )
         if (target == null) {
             userRequestedFullscreen = !isFullscreen
@@ -860,7 +882,9 @@ fun BangumiPlayerScreen(
         if (shouldReleaseLock || usesInWindowFullscreen) {
             manualPortraitHoldActive = false
             hostActivity?.applyPlayerRequestedOrientation(
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                    appOrientationPolicy
+                ),
                 displayContext = displayContext,
             )
         }
@@ -915,7 +939,8 @@ fun BangumiPlayerScreen(
         hostActivity,
         sensorAutoRotateEnabled,
         systemAutoRotateEnabled,
-        isTablet,
+        appOrientationPolicy,
+        allowLandscapeSplitDetail,
         usesInWindowFullscreen,
         userRequestedFullscreen,
         isPlayerScreenLocked,
@@ -925,8 +950,41 @@ fun BangumiPlayerScreen(
         if (
             !isInPipMode &&
             !isActivityInMultiWindowMode &&
+            !usesInWindowFullscreen &&
+            !isPlayerScreenLocked &&
+            appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE
+        ) {
+            val targetOrientation =
+                com.android.purebilibili.feature.video.screen.resolveCurrentExactLandscapeOrientation(
+                    hostActivity?.requestedOrientation
+                ) ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            hostActivity?.applyPlayerRequestedOrientation(
+                requestedOrientation = targetOrientation,
+                displayContext = displayContext,
+            )
+        } else if (
+            !isInPipMode &&
+            !isActivityInMultiWindowMode &&
+            !usesInWindowFullscreen &&
+            !isPlayerScreenLocked &&
+            appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.FOLLOW_SYSTEM
+        ) {
+            val targetOrientation = if (userRequestedFullscreen) {
+                com.android.purebilibili.feature.video.screen.resolveCurrentExactLandscapeOrientation(
+                    hostActivity?.requestedOrientation
+                ) ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+            hostActivity?.applyPlayerRequestedOrientation(
+                requestedOrientation = targetOrientation,
+                displayContext = displayContext,
+            )
+        } else if (
+            !isInPipMode &&
+            !isActivityInMultiWindowMode &&
             !sensorAutoRotateEnabled &&
-            !isTablet &&
+            !allowLandscapeSplitDetail &&
             !usesInWindowFullscreen &&
             !isPlayerScreenLocked
         ) {
@@ -941,6 +999,22 @@ fun BangumiPlayerScreen(
                 requestedOrientation = targetOrientation,
                 displayContext = displayContext,
             )
+        } else if (
+            !isInPipMode &&
+            !isActivityInMultiWindowMode &&
+            allowLandscapeSplitDetail &&
+            !usesInWindowFullscreen &&
+            !isPlayerScreenLocked &&
+            !userRequestedFullscreen
+        ) {
+            hostActivity?.applyPlayerRequestedOrientation(
+                requestedOrientation = if (sensorAutoRotateEnabled) {
+                    ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                },
+                displayContext = displayContext,
+            )
         }
     }
 
@@ -948,7 +1022,7 @@ fun BangumiPlayerScreen(
     com.android.purebilibili.feature.video.screen.PhoneAutoRotateSensorEffect(
         activity = hostActivity,
         displayContext = displayContext,
-        enabled = !isInPipMode && !isPlayerScreenLocked && !isTablet && !usesInWindowFullscreen,
+        enabled = !isInPipMode && !isPlayerScreenLocked && !allowLandscapeSplitDetail && !usesInWindowFullscreen,
         autoRotateEnabled = sensorAutoRotateEnabled,
         systemAutoRotateEnabled = systemAutoRotateEnabled,
         isOrientationDrivenFullscreen = playerPresentation.isOrientationDriven,
@@ -965,7 +1039,7 @@ fun BangumiPlayerScreen(
     )
 
     LaunchedEffect(isLandscape) {
-        if (!isLandscape && !isTablet && !usesInWindowFullscreen) {
+        if (!isLandscape && !allowLandscapeSplitDetail && !usesInWindowFullscreen) {
             userRequestedFullscreen = false
         }
     }
@@ -986,9 +1060,10 @@ fun BangumiPlayerScreen(
                     exitController.isAppearanceLightStatusBars = lightStatusBars
                     exitController.isAppearanceLightNavigationBars = lightNavigationBars
                 }
-                exitController.show(WindowInsetsCompat.Type.systemBars())
-                exitController.systemBarsBehavior =
-                    androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
+                    insetsController = exitController,
+                    hideGlobalStatusBar = hideGlobalStatusBar,
+                )
                 setWindowStatusBarColor(exitWindow, Color.Transparent.toArgb())
                 setWindowNavigationBarColor(exitWindow, Color.Transparent.toArgb())
             }
@@ -1199,7 +1274,7 @@ fun BangumiPlayerScreen(
         val useLargeScreenLayout = !isFullscreen && shouldUseLargeScreenVideoLayout(
             windowWidthDp = maxWidth.value,
             windowHeightDp = maxHeight.value,
-            horizontalAdaptationEnabled = horizontalAdaptationEnabled,
+            horizontalAdaptationEnabled = effectiveHorizontalAdaptation,
             isFoldableCoverWindow = displayContext.isFoldableCoverWindow,
         )
         val inlineCollapseEnabled = !isFullscreen && !useLargeScreenLayout && !appWindowAdaptiveInfo.shouldAvoidHinge &&
@@ -1475,6 +1550,7 @@ fun BangumiPlayerScreen(
                 hideVideoPageStatusBar = false,
                 isInPipMode = isInPipMode,
                 isScreenActive = true,
+                hideGlobalStatusBar = hideGlobalStatusBar,
             )
             val systemBarsSpec = resolveVideoDetailSystemBarsApplySpec(
                 visibilityPolicy = systemBarsVisibilityPolicy,

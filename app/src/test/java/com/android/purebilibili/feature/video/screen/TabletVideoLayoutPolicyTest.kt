@@ -108,4 +108,20 @@ class TabletVideoLayoutPolicyTest {
         assertEquals(1240, policy.playerMaxWidthDp)
         assertEquals(1160, policy.infoMaxWidthDp)
     }
+
+    @Test
+    fun compactLandscapePhone_balancesSplitRatioAndCapsPlayerHeight() {
+        val policy = resolveTabletVideoLayoutPolicy(widthDp = 844, heightDp = 390)
+        assertEquals(0.56f, policy.primaryRatio)
+        assertFalse(policy.useTabletopLayout)
+
+        val (_, playerHeightDp) = resolveTabletTheaterPlayerSizeDp(
+            availableWidthDp = 844f * policy.primaryRatio,
+            screenHeightDp = 390,
+            isTheaterMode = false,
+            useTabletopLayout = false,
+            policyMaxWidthDp = policy.playerMaxWidthDp,
+        )
+        assertTrue(playerHeightDp <= 390f * 0.68f + 0.5f)
+    }
 }

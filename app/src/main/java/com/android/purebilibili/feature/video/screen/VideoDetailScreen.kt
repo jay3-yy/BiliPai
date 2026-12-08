@@ -112,6 +112,12 @@ internal fun VideoDetailScreen(
         canPrepare = isVisible || isPlaybackSessionActive,
     )
     val horizontalAdaptationEnabled = rememberVideoDetailHorizontalAdaptation(context)
+    val appOrientationPolicy = com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
+    val effectiveHorizontalAdaptation =
+        com.android.purebilibili.core.util.resolveEffectiveHorizontalAdaptationEnabled(
+            horizontalAdaptationEnabled = horizontalAdaptationEnabled.value,
+            appOrientationPolicy = appOrientationPolicy,
+        )
     val entryCover = remember(bvid) { VideoDetailEntryCover(bvid) }
     if (!reuseAtEntry && pending == null) {
         VideoDetailOpeningPreview(
@@ -126,7 +132,7 @@ internal fun VideoDetailScreen(
                     directPortraitEntryFromRoute = directPortraitEntryFromRoute,
                 )
             ),
-            horizontalAdaptationEnabled = horizontalAdaptationEnabled.value,
+            horizontalAdaptationEnabled = effectiveHorizontalAdaptation,
         )
         return
     }

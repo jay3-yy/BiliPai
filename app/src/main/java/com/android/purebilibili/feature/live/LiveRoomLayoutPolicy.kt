@@ -33,10 +33,22 @@ fun resolveLiveRequestedOrientationMode(
     isFullscreen: Boolean,
     isPortraitLive: Boolean = false,
     isInMultiWindowMode: Boolean = displayContext.isInMultiWindowMode,
+    appOrientationPolicy: com.android.purebilibili.core.store.AppOrientationPolicy =
+        com.android.purebilibili.core.store.AppOrientationPolicy.AUTO,
 ): LiveRequestedOrientationMode {
     return when {
         // 横屏自然外屏沿用窗口内全屏，由宿主窗口决定方向。
         displayContext.usesInWindowFullscreen -> LiveRequestedOrientationMode.Unspecified
+        appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE -> when {
+            isInMultiWindowMode -> LiveRequestedOrientationMode.Unspecified
+            isFullscreen && isPortraitLive -> LiveRequestedOrientationMode.SensorPortrait
+            else -> LiveRequestedOrientationMode.SensorLandscape
+        }
+        appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.FOLLOW_SYSTEM -> when {
+            isInMultiWindowMode || !isFullscreen -> LiveRequestedOrientationMode.Unspecified
+            isPortraitLive -> LiveRequestedOrientationMode.SensorPortrait
+            else -> LiveRequestedOrientationMode.SensorLandscape
+        }
         !shouldUsePhonePlayerOrientation(displayContext) -> when {
             isInMultiWindowMode || isPortraitLive -> LiveRequestedOrientationMode.Unspecified
             isFullscreen -> LiveRequestedOrientationMode.SensorLandscape

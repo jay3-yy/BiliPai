@@ -444,14 +444,17 @@ private fun LiveRoomScreen(
             displayContext = displayContext,
         )
     } ?: displayContext.isInMultiWindowMode
+    val appOrientationPolicy = com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
     val isLiveOrientationDriven =
-        com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation(displayContext) &&
+        appOrientationPolicy != com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE &&
+            com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation(displayContext) &&
             !displayContext.usesInWindowFullscreen
     val liveRequestedOrientationMode = resolveLiveRequestedOrientationMode(
         displayContext = displayContext,
         isFullscreen = fullscreenRequested,
         isPortraitLive = isPortraitLive,
         isInMultiWindowMode = isLiveActivityInMultiWindowMode,
+        appOrientationPolicy = appOrientationPolicy,
     )
     val isFullscreen = shouldPresentLiveFullscreen(
         fullscreenRequested = fullscreenRequested,
@@ -559,6 +562,7 @@ private fun LiveRoomScreen(
             isFullscreen = targetFullscreen,
             isPortraitLive = isPortraitLive,
             isInMultiWindowMode = isLiveActivityInMultiWindowMode,
+            appOrientationPolicy = appOrientationPolicy,
         ).toActivityOrientation()
         val effectiveOrientation = if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
             com.android.purebilibili.feature.video.screen.resolveCurrentExactLandscapeOrientation(
@@ -1232,7 +1236,8 @@ private fun LiveRoomScreen(
     }
 
     // 横屏时隐藏系统栏
-    LaunchedEffect(isLandscape, liveLayoutMode, isFullscreen) {
+    val hideGlobalStatusBar = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
+    LaunchedEffect(isLandscape, liveLayoutMode, isFullscreen, hideGlobalStatusBar) {
         val window = activity?.window ?: return@LaunchedEffect
         val windowInsetsController = WindowCompat.getInsetsController(window, window.decorView)
         windowInsetsController.isAppearanceLightStatusBars = false
@@ -1247,13 +1252,17 @@ private fun LiveRoomScreen(
             windowInsetsController.hide(WindowInsetsCompat.Type.systemBars())
         } else {
             // 恢复显示
-            windowInsetsController.show(WindowInsetsCompat.Type.systemBars())
+            com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
+                insetsController = windowInsetsController,
+                hideGlobalStatusBar = hideGlobalStatusBar,
+            )
         }
     }
 
+    val hideGlobalStatusBarOnExit = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
     //  [修复] 离开直播间时恢复系统栏：横屏沉浸只由上方 LaunchedEffect 的翻转分支解除，
     //  此前 onDispose 不恢复，经小窗/深链等非翻转路径离开会泄漏隐藏的系统栏。
-    DisposableEffect(activity) {
+    DisposableEffect(activity, hideGlobalStatusBarOnExit) {
         val roomWindow = activity?.window
         val barController = roomWindow?.let { WindowCompat.getInsetsController(it, it.decorView) }
         val previousLightStatus = barController?.isAppearanceLightStatusBars
@@ -1261,8 +1270,10 @@ private fun LiveRoomScreen(
         onDispose {
             val exitWindow = activity?.window ?: return@onDispose
             val exitController = WindowCompat.getInsetsController(exitWindow, exitWindow.decorView)
-            exitController.show(WindowInsetsCompat.Type.systemBars())
-            exitController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
+                insetsController = exitController,
+                hideGlobalStatusBar = hideGlobalStatusBarOnExit,
+            )
             previousLightStatus?.let { exitController.isAppearanceLightStatusBars = it }
             previousLightNavigation?.let { exitController.isAppearanceLightNavigationBars = it }
         }
@@ -1280,7 +1291,9 @@ private fun LiveRoomScreen(
         ) {
             manualPortraitHoldActive = false
             activity?.applyPlayerRequestedOrientation(
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                    appOrientationPolicy
+                ),
                 displayContext = displayContext,
             )
         }
@@ -1306,7 +1319,10 @@ private fun LiveRoomScreen(
         activity = activity,
         displayContext = displayContext,
         enabled = !pipPresentation && !isPortraitLive,
-        autoRotateEnabled = autoRotateEnabled,
+        autoRotateEnabled = com.android.purebilibili.core.util.resolveEffectiveAutoRotateSensorEnabled(
+            autoRotateEnabled = autoRotateEnabled,
+            appOrientationPolicy = appOrientationPolicy,
+        ),
         systemAutoRotateEnabled = systemAutoRotateEnabled,
         isOrientationDrivenFullscreen = isLiveOrientationDriven,
         fullscreenMode = com.android.purebilibili.core.store.FullscreenMode.AUTO,

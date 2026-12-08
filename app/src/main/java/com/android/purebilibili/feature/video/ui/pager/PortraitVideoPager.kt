@@ -374,8 +374,9 @@ fun PortraitVideoPager(
     val insetsController = remember(window, view) {
         if (window != null) WindowInsetsControllerCompat(window, view) else null
     }
+    val hideGlobalStatusBar = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
     // 独立竖屏流自行管理系统栏；详情内的播放器由详情页统一管理。
-    DisposableEffect(ownsSystemBars, isActive, window, insetsController) {
+    DisposableEffect(ownsSystemBars, isActive, window, insetsController, hideGlobalStatusBar) {
         if (!ownsSystemBars || !isActive || window == null || insetsController == null) {
             return@DisposableEffect onDispose {}
         }
@@ -387,7 +388,8 @@ fun PortraitVideoPager(
                 hideVideoPageStatusBar = false,
                 isInPipMode = false,
                 isScreenActive = true,
-                isPortraitFullscreen = true
+                isPortraitFullscreen = true,
+                hideGlobalStatusBar = hideGlobalStatusBar,
             ),
             useTabletLayout = false,
             isLightBackground = false,
@@ -402,8 +404,16 @@ fun PortraitVideoPager(
                 window,
                 insetsController,
                 VideoDetailSystemBarsApplySpec(
-                    hiddenBars = VideoDetailHiddenSystemBars.NONE,
-                    systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT,
+                    hiddenBars = if (hideGlobalStatusBar) {
+                        VideoDetailHiddenSystemBars.STATUS_BARS
+                    } else {
+                        VideoDetailHiddenSystemBars.NONE
+                    },
+                    systemBarsBehavior = if (hideGlobalStatusBar) {
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    } else {
+                        WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                    },
                     statusBarColor = snapshot.statusBarColor,
                     navigationBarColor = snapshot.navigationBarColor,
                     lightStatusBars = snapshot.lightStatusBars,

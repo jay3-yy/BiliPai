@@ -483,8 +483,12 @@ private fun FullscreenPlayerOverlayContent(
         )
     }
 
+    val hideGlobalStatusBar = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
+    val latestAppOrientationPolicy by rememberUpdatedState(
+        com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
+    )
     // 进入全屏时设置横屏和沉浸式
-    DisposableEffect(context, lifecycleOwner) {
+    DisposableEffect(context, lifecycleOwner, hideGlobalStatusBar) {
         val activity = context.findHostActivity() ?: return@DisposableEffect onDispose {}
         val window = activity.window
         val originalOrientation = activity.requestedOrientation
@@ -523,14 +527,28 @@ private fun FullscreenPlayerOverlayContent(
             //  移除生命周期观察器
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
 
+            val exitOrientation = when (latestAppOrientationPolicy) {
+                com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE ->
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                com.android.purebilibili.core.store.AppOrientationPolicy.FOLLOW_SYSTEM ->
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                com.android.purebilibili.core.store.AppOrientationPolicy.AUTO ->
+                    resolveFullscreenOverlayExitRequestedOrientation(
+                        originalRequestedOrientation = originalOrientation
+                    )
+            }
             activity.applyPlayerRequestedOrientation(
-                resolveFullscreenOverlayExitRequestedOrientation(
-                    originalRequestedOrientation = originalOrientation
-                ),
+                exitOrientation,
                 displayContext = latestDisplayContext,
             )
 
             AppWindowSystemUiController.restore(window, originalSystemUi)
+            if (hideGlobalStatusBar) {
+                com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
+                    insetsController = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView),
+                    hideGlobalStatusBar = true,
+                )
+            }
             if (desktopFullscreenRequested) {
                 AppWindowSystemUiController.requestDesktopFullscreen(activity, enter = false)
             }

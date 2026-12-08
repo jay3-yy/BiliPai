@@ -462,6 +462,35 @@ enum class FullscreenMode(val value: Int, private val defaultLabel: String, priv
     }
 }
 
+enum class AppOrientationPolicy(
+    val value: Int,
+    private val defaultLabel: String,
+    private val defaultDescription: String,
+) {
+    AUTO(0, "自动", "常规页面跟随系统方向，播放页按横屏适配与自动旋转设置管理"),
+    FOLLOW_SYSTEM(1, "跟随系统", "全局始终遵循系统方向与系统自动旋转开关，不主动覆盖或锁定"),
+    LOCK_LANDSCAPE(2, "锁定横屏", "无视系统自动旋转开关，应用内全局锁定横屏方向（含详情页双栏）");
+
+    val label: String
+        get() = when (this) {
+            AUTO -> R.string.w12_auto
+            FOLLOW_SYSTEM -> R.string.appearance_orientation_follow_system
+            LOCK_LANDSCAPE -> R.string.appearance_orientation_lock_landscape
+        }.let { localizedString(it, defaultLabel) }
+
+    val description: String
+        get() = when (this) {
+            AUTO -> R.string.appearance_orientation_desc_auto
+            FOLLOW_SYSTEM -> R.string.appearance_orientation_desc_follow_system
+            LOCK_LANDSCAPE -> R.string.appearance_orientation_desc_lock_landscape
+        }.let { localizedString(it, defaultDescription) }
+
+    companion object {
+        fun fromValue(value: Int): AppOrientationPolicy =
+            entries.find { it.value == value } ?: AUTO
+    }
+}
+
 enum class FullscreenAspectRatio(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
     FIT(0, "自动", "完整显示画面，尽量不裁切"),
     FILL(1, "裁剪", "填满屏幕，可能裁切边缘"),

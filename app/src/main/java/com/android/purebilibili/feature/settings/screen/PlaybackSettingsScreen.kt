@@ -3523,12 +3523,12 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
             .collectAsStateWithLifecycle(initialValue = isLargeScreenDevice)
         val landscapeBackShowsComments by remember(context) { SettingsManager.getLandscapeBackShowsComments(context) }
             .collectAsStateWithLifecycle(initialValue = false)
-        val autoRotateSubtitle = if (isLargeScreenDevice) {
+        val autoRotateSubtitle = if (isLargeScreenDevice || horizontalAdaptationEnabled) {
             stringResource(R.string.pb_auto_rotate_playback)
         } else {
             stringResource(R.string.pb_auto_rotate_fullscreen)
         }
-        val horizontalAdaptationSubtitle = if (isLargeScreenDevice) {
+        val horizontalAdaptationSubtitle = if (horizontalAdaptationEnabled) {
             stringResource(R.string.pb_horz_adapt_on)
         } else {
             stringResource(R.string.pb_horz_adapt_off)
@@ -3681,7 +3681,7 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         val baseFullscreenModeDesc = localizedFullscreenModeDescription(fullscreenMode)
         val fullscreenModeSubtitle = when {
             !autoRotateEnabled -> baseFullscreenModeDesc
-            isLargeScreenDevice ->
+            isLargeScreenDevice || horizontalAdaptationEnabled ->
                 stringResource(R.string.pb_fs_mode_manual, baseFullscreenModeDesc)
             else ->
                 stringResource(R.string.pb_fs_mode_auto, baseFullscreenModeDesc)

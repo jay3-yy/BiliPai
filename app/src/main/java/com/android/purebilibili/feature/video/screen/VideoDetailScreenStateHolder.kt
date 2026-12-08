@@ -1480,8 +1480,14 @@ internal fun VideoDetailScreenStateHolder(
         ?: configuration.screenWidthDp.toFloat()
     val effectiveLayoutHeightDp = windowSizeClass.heightDp.value.takeIf { it > 0f }
         ?: configuration.screenHeightDp.toFloat()
+    val appOrientationPolicy = com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
+    val effectiveHorizontalAdaptation =
+        com.android.purebilibili.core.util.resolveEffectiveHorizontalAdaptationEnabled(
+            horizontalAdaptationEnabled = horizontalAdaptationEnabled.value,
+            appOrientationPolicy = appOrientationPolicy,
+        )
     val useTabletLayout = appWindowAdaptiveInfo.shouldAvoidHinge || (
-        horizontalAdaptationEnabled.value && shouldUseLargeScreenVideoLayout(
+        effectiveHorizontalAdaptation && shouldUseLargeScreenVideoLayout(
             windowWidthDp = effectiveLayoutWidthDp,
             windowHeightDp = effectiveLayoutHeightDp,
             horizontalAdaptationEnabled = true,
@@ -1542,6 +1548,8 @@ internal fun VideoDetailScreenStateHolder(
         userRequestedFullscreen,
         prefersManualFullscreenMode,
         isActivityInMultiWindowMode,
+        horizontalAdaptationEnabled.value,
+        appOrientationPolicy,
     ) {
         com.android.purebilibili.core.util.resolvePlayerPresentationPolicy(
             displayContext = displayContext,
@@ -1549,6 +1557,8 @@ internal fun VideoDetailScreenStateHolder(
             userFullscreenIntent = userRequestedFullscreen,
             prefersManualFullscreen = prefersManualFullscreenMode,
             isInMultiWindowMode = isActivityInMultiWindowMode,
+            horizontalAdaptationEnabled = horizontalAdaptationEnabled.value,
+            appOrientationPolicy = appOrientationPolicy,
         )
     }
     val orientationPolicyDevice = playerPresentation.isOrientationDriven
@@ -1581,7 +1591,9 @@ internal fun VideoDetailScreenStateHolder(
         if (shouldReleaseLock || usesInWindowFullscreen) {
             manualPortraitHoldActive = false
             activity?.applyPlayerRequestedOrientation(
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                    appOrientationPolicy
+                ),
                 displayContext = displayContext,
             )
         }
@@ -1820,12 +1832,18 @@ internal fun VideoDetailScreenStateHolder(
     //  [修复] 系统栏可见期间持续刷新快照：此前只在首次组合捕获一次，若用户在
     //  沉浸播放期间切换深浅主题，退出时会恢复到陈旧的图标明暗/栏色。
     //  仅在系统栏可见时刷新，避免把沉浸期间被本页隐藏的状态当作"原始状态"。
+    val hideGlobalStatusBar = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
     SideEffect {
         val controller = insetsController
         val hostWindow = window
         if (controller == null || hostWindow == null) return@SideEffect
+        val visibilityType = if (hideGlobalStatusBar) {
+            WindowInsetsCompat.Type.navigationBars()
+        } else {
+            WindowInsetsCompat.Type.systemBars()
+        }
         val systemBarsVisible = ViewCompat.getRootWindowInsets(hostWindow.decorView)
-            ?.isVisible(WindowInsetsCompat.Type.systemBars()) ?: true
+            ?.isVisible(visibilityType) ?: true
         if (!systemBarsVisible) return@SideEffect
         originalSystemBarsSnapshot = resolveVideoDetailSystemBarsSnapshot(
             statusBarColor = hostWindow.statusBarColor,
@@ -1840,13 +1858,18 @@ internal fun VideoDetailScreenStateHolder(
     }
 
     //  [新增] 恢复状态栏的函数（可复用）
-    val restoreStatusBar = remember {
+    val restoreStatusBar = remember(hideGlobalStatusBar) {
         {
             if (window != null && insetsController != null) {
                 if (shouldShowSystemBarsOnVideoDetailExit()) {
-                    insetsController.show(WindowInsetsCompat.Type.systemBars())
+                    com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
+                        insetsController = insetsController,
+                        hideGlobalStatusBar = hideGlobalStatusBar,
+                    )
                 }
-                insetsController.systemBarsBehavior = originalSystemBarsSnapshot.systemBarsBehavior
+                if (!hideGlobalStatusBar) {
+                    insetsController.systemBarsBehavior = originalSystemBarsSnapshot.systemBarsBehavior
+                }
                 insetsController.isAppearanceLightStatusBars = originalSystemBarsSnapshot.lightStatusBars
                 insetsController.isAppearanceLightNavigationBars = originalSystemBarsSnapshot.lightNavigationBars
                 setWindowStatusBarColor(window, originalSystemBarsSnapshot.statusBarColor)
@@ -2188,7 +2211,10 @@ internal fun VideoDetailScreenStateHolder(
         )
     val systemAutoRotateEnabled by rememberSystemAutoRotateEnabled(context)
     // The app switch explicitly opts into sensor rotation, independently of the system lock.
-    val sensorAutoRotateEnabled = autoRotateEnabled
+    val sensorAutoRotateEnabled = com.android.purebilibili.core.util.resolveEffectiveAutoRotateSensorEnabled(
+        autoRotateEnabled = autoRotateEnabled,
+        appOrientationPolicy = appOrientationPolicy,
+    )
 
     DisposableEffect(Unit) {
         //  [沉浸式] 启用边到边显示，让内容延伸到状态栏下方
@@ -2903,11 +2929,21 @@ internal fun VideoDetailScreenStateHolder(
             }
             ContinuousPlayerOrientationRequest.Portrait -> {
                 fullscreenRequest = VideoDetailFullscreenRequest.None
-                manualPortraitHoldActive = true
-                activity?.applyPlayerRequestedOrientation(
-                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-                    displayContext = displayContext,
-                )
+                if (appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.AUTO) {
+                    manualPortraitHoldActive = true
+                    activity?.applyPlayerRequestedOrientation(
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                        displayContext = displayContext,
+                    )
+                } else {
+                    manualPortraitHoldActive = false
+                    activity?.applyPlayerRequestedOrientation(
+                        requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                            appOrientationPolicy
+                        ),
+                        displayContext = displayContext,
+                    )
+                }
             }
         }
     }
@@ -3037,7 +3073,10 @@ internal fun VideoDetailScreenStateHolder(
 
     LaunchedEffect(
         autoRotateEnabled,
+        sensorAutoRotateEnabled,
         systemAutoRotateEnabled,
+        appOrientationPolicy,
+        horizontalAdaptationEnabled.value,
         fullscreenMode,
         singleVideoPortraitFullscreen,
         useTabletLayout,
@@ -3077,8 +3116,10 @@ internal fun VideoDetailScreenStateHolder(
             isInPictureInPictureMode = isPipMode,
             // 展开态折叠屏也应遵循用户选择的默认全屏方向。
             preferPortraitForFlatFoldable = false,
-            preserveExactLandscapeSide = orientationPolicyDevice,
+            preserveExactLandscapeSide = orientationPolicyDevice ||
+                appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE,
             isCurrentlyLandscape = isLandscape,
+            appOrientationPolicy = appOrientationPolicy,
         ) ?: return@LaunchedEffect
 
         val initialNowMs = SystemClock.elapsedRealtime()
@@ -3719,6 +3760,8 @@ internal fun VideoDetailScreenStateHolder(
             fullscreenMode = fullscreenMode,
             isVerticalVideo = isVerticalVideo,
             preferPortraitForFlatFoldable = false,
+            horizontalAdaptationEnabled = effectiveHorizontalAdaptation,
+            appOrientationPolicy = appOrientationPolicy,
             displayContext = displayContext,
             onFullscreenRequestChange = { request ->
                 fullscreenRequest = request
@@ -3841,18 +3884,21 @@ internal fun VideoDetailScreenStateHolder(
         isPortraitFullscreen,
         immersiveVideoPageStatusBar,
         isPipMode,
-        isScreenActive
+        isScreenActive,
+        hideGlobalStatusBar,
     ) {
         resolveVideoDetailSystemBarsVisibilityPolicy(
             isFullscreenMode = isFullscreenMode,
             hideVideoPageStatusBar = immersiveVideoPageStatusBar,
             isInPipMode = isPipMode,
             isScreenActive = isScreenActive,
-            isPortraitFullscreen = isPortraitFullscreen
+            isPortraitFullscreen = isPortraitFullscreen,
+            hideGlobalStatusBar = hideGlobalStatusBar,
         )
     }
     val useTabletPlayerStatusBarBackdrop = immersiveVideoPageStatusBar && useTabletLayout &&
-        isScreenActive && !isFullscreenMode && !isPortraitFullscreen && !isPipMode
+        isScreenActive && !isFullscreenMode && !isPortraitFullscreen && !isPipMode &&
+        !systemBarsVisibilityPolicy.hideStatusBars
     val systemBarsApplySpec = remember(
         systemBarsVisibilityPolicy,
         useTabletPlayerStatusBarBackdrop,
@@ -4429,15 +4475,18 @@ internal fun VideoDetailScreenStateHolder(
                     } else {
                         // 📱 手机竖屏：原有单列布局
                         // 详情页的系统栏显隐策略先于系统 inset 回调生效，几何使用稳定高度。
+                        val displayCutoutTopDp = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding().value
                         val collapsedSystemBarInset = maxOf(
                             WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding(),
-                            WindowInsets.displayCutout.asPaddingValues().calculateTopPadding(),
+                            displayCutoutTopDp.dp,
                         )
                         val playerTopInset = resolveVideoDetailPortraitPlayerTopInsetDp(
                             stableStatusBarHeightDp = collapsedSystemBarInset.value,
                             hideStatusBars = systemBarsVisibilityPolicy.hideStatusBars,
                             immersiveStatusBarBackdropEnabled = true,
                             isSharedCardTransition = detailShellSharedBoundsEnabled,
+                            displayCutoutTopDp = displayCutoutTopDp,
+                            isFullscreen = isFullscreenMode || isPortraitFullscreen,
                         ).dp
                         val screenWidthDp = effectiveLayoutWidthDp.dp
                         val screenHeightDp = effectiveLayoutHeightDp.dp

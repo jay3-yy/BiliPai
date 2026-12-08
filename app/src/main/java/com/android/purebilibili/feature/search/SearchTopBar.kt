@@ -198,7 +198,11 @@ fun SearchTopBar(
     Box(modifier = modifier.fillMaxWidth()) {
         Column {
             if (includeStatusBarPadding) {
-                Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                Spacer(
+                    modifier = Modifier.windowInsetsTopHeight(
+                        WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+                    )
+                )
             }
 
             Row(

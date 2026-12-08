@@ -6976,6 +6976,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     internal val KEY_SWIPE_SEEK_SECONDS = intPreferencesKey("swipe_seek_seconds")
     internal val KEY_FULLSCREEN_GESTURE_REVERSE = booleanPreferencesKey("fullscreen_gesture_reverse")
     internal val KEY_HIDE_VIDEO_PAGE_STATUS_BAR = booleanPreferencesKey("hide_video_page_status_bar")
+    internal val KEY_HIDE_GLOBAL_STATUS_BAR = booleanPreferencesKey("hide_global_status_bar")
+    internal val KEY_APP_ORIENTATION_POLICY = intPreferencesKey("app_orientation_policy")
     private val KEY_PORTRAIT_LETTERBOX_AMBIENT_HAZE =
         booleanPreferencesKey("portrait_letterbox_ambient_haze")
     internal val KEY_TABLET_COMMENT_PANEL_WIDTH_PRESET =
@@ -7217,6 +7219,62 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getHideVideoPageStatusBarSync(context: Context): Boolean {
         return context.getSharedPreferences(VIDEO_PAGE_STATUS_BAR_CACHE_PREFS, Context.MODE_PRIVATE)
             .getBoolean(CACHE_KEY_HIDE_VIDEO_PAGE_STATUS_BAR, false)
+    }
+
+    private const val GLOBAL_STATUS_BAR_CACHE_PREFS = "global_status_bar_cache"
+    private const val CACHE_KEY_HIDE_GLOBAL_STATUS_BAR = "hide_global_status_bar"
+    private const val APP_ORIENTATION_POLICY_CACHE_PREFS = "app_orientation_policy_cache"
+    private const val CACHE_KEY_APP_ORIENTATION_POLICY = "app_orientation_policy"
+    private const val HORIZONTAL_ADAPTATION_CACHE_PREFS = "horizontal_adaptation_cache"
+    private const val CACHE_KEY_HORIZONTAL_ADAPTATION = "enabled"
+
+    fun getHideGlobalStatusBar(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_HIDE_GLOBAL_STATUS_BAR] ?: false }
+        .distinctUntilChanged()
+        .onEach { enabled ->
+            val prefs = context.getSharedPreferences(GLOBAL_STATUS_BAR_CACHE_PREFS, Context.MODE_PRIVATE)
+            if (prefs.getBoolean(CACHE_KEY_HIDE_GLOBAL_STATUS_BAR, !enabled) != enabled) {
+                prefs.edit().putBoolean(CACHE_KEY_HIDE_GLOBAL_STATUS_BAR, enabled).apply()
+            }
+        }
+
+    suspend fun setHideGlobalStatusBar(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_HIDE_GLOBAL_STATUS_BAR] = enabled
+        }
+        context.getSharedPreferences(GLOBAL_STATUS_BAR_CACHE_PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(CACHE_KEY_HIDE_GLOBAL_STATUS_BAR, enabled).apply()
+    }
+
+    fun getHideGlobalStatusBarSync(context: Context): Boolean {
+        return context.getSharedPreferences(GLOBAL_STATUS_BAR_CACHE_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(CACHE_KEY_HIDE_GLOBAL_STATUS_BAR, false)
+    }
+
+    fun getAppOrientationPolicy(context: Context): Flow<AppOrientationPolicy> = context.settingsDataStore.data
+        .map { preferences ->
+            AppOrientationPolicy.fromValue(preferences[KEY_APP_ORIENTATION_POLICY] ?: AppOrientationPolicy.AUTO.value)
+        }
+        .distinctUntilChanged()
+        .onEach { policy ->
+            val prefs = context.getSharedPreferences(APP_ORIENTATION_POLICY_CACHE_PREFS, Context.MODE_PRIVATE)
+            if (prefs.getInt(CACHE_KEY_APP_ORIENTATION_POLICY, -1) != policy.value) {
+                prefs.edit().putInt(CACHE_KEY_APP_ORIENTATION_POLICY, policy.value).apply()
+            }
+        }
+
+    suspend fun setAppOrientationPolicy(context: Context, policy: AppOrientationPolicy) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_APP_ORIENTATION_POLICY] = policy.value
+        }
+        context.getSharedPreferences(APP_ORIENTATION_POLICY_CACHE_PREFS, Context.MODE_PRIVATE)
+            .edit().putInt(CACHE_KEY_APP_ORIENTATION_POLICY, policy.value).apply()
+    }
+
+    fun getAppOrientationPolicySync(context: Context): AppOrientationPolicy {
+        val raw = context.getSharedPreferences(APP_ORIENTATION_POLICY_CACHE_PREFS, Context.MODE_PRIVATE)
+            .getInt(CACHE_KEY_APP_ORIENTATION_POLICY, AppOrientationPolicy.AUTO.value)
+        return AppOrientationPolicy.fromValue(raw)
     }
 
     fun getPortraitLetterboxAmbientHaze(context: Context): Flow<Boolean> =
@@ -7802,11 +7860,32 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getHorizontalAdaptationEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences ->
             preferences[KEY_HORIZONTAL_ADAPTATION] ?: isLargeScreenOrFoldableConfiguration(context)
-        }.distinctUntilChanged()
+        }
+        .distinctUntilChanged()
+        .onEach { enabled ->
+            val prefs = context.getSharedPreferences(HORIZONTAL_ADAPTATION_CACHE_PREFS, Context.MODE_PRIVATE)
+            if (!prefs.contains(CACHE_KEY_HORIZONTAL_ADAPTATION) ||
+                prefs.getBoolean(CACHE_KEY_HORIZONTAL_ADAPTATION, !enabled) != enabled
+            ) {
+                prefs.edit().putBoolean(CACHE_KEY_HORIZONTAL_ADAPTATION, enabled).apply()
+            }
+        }
 
     suspend fun setHorizontalAdaptationEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_HORIZONTAL_ADAPTATION] = enabled
+        }
+        context.getSharedPreferences(HORIZONTAL_ADAPTATION_CACHE_PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(CACHE_KEY_HORIZONTAL_ADAPTATION, enabled).apply()
+    }
+
+    fun isHorizontalAdaptationEnabledSync(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(HORIZONTAL_ADAPTATION_CACHE_PREFS, Context.MODE_PRIVATE)
+        val fallback = isLargeScreenOrFoldableConfiguration(context)
+        return if (prefs.contains(CACHE_KEY_HORIZONTAL_ADAPTATION)) {
+            prefs.getBoolean(CACHE_KEY_HORIZONTAL_ADAPTATION, fallback)
+        } else {
+            fallback
         }
     }
 

@@ -385,8 +385,8 @@
     <string name="pb_pinch_snap_off">Keep standard free pinch zoom without snapping</string>
     <string name="pb_auto_rotate_playback">Rotate player with device while keeping tablet/foldable split layout</string>
     <string name="pb_auto_rotate_fullscreen">Auto-enter/exit fullscreen by device orientation, ignoring rotation lock</string>
-    <string name="pb_horz_adapt_on">Use two-pane large-screen layout in landscape (tablets/foldables)</string>
-    <string name="pb_horz_adapt_off">Primarily intended for tablets and foldables</string>
+    <string name="pb_horz_adapt_on">Use two-pane detail layout in landscape on phones, tablets, and foldables without forcing portrait</string>
+    <string name="pb_horz_adapt_off">Enable to allow two-pane landscape detail layout on phones (default on tablets and foldables)</string>
     <string name="pb_landscape_hold_subtitle">For lying down: stay in auto-landscape until manually exited</string>
     <string name="pb_landscape_back_subtitle">First back opens comments in landscape fullscreen; second navigates back</string>
     <string name="pb_show_cast_subtitle">Toggle Cast button across portrait, landscape, and vertical fullscreen</string>

@@ -49,6 +49,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.content.res.AppCompatResources
 import com.android.purebilibili.core.performance.bindPerformanceCapture
 import com.android.purebilibili.core.performance.PerformanceCapture
+import com.android.purebilibili.core.util.applyPlayerRequestedOrientation
+import com.android.purebilibili.core.util.resolveAppDisplayContext
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -1199,6 +1201,15 @@ class MainActivity : AppCompatActivity() {
         refreshSystemThemeSnapshot(reason = "create")
         
         refreshWindowMetrics()
+        if (
+            SettingsManager.getAppOrientationPolicySync(this) ==
+            com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE
+        ) {
+            applyPlayerRequestedOrientation(
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                displayContext = resolveAppDisplayContext(),
+            )
+        }
 
         if (splashFlyoutEnabled) {
             Logger.d(TAG, "🚀 Splash flyout exit listener registered")
@@ -1558,10 +1569,18 @@ class MainActivity : AppCompatActivity() {
                     android.graphics.Color.TRANSPARENT
                 )
             }
-            LaunchedEffect(useDarkTheme) {
+            val hideGlobalStatusBar by SettingsManager.getHideGlobalStatusBar(this@MainActivity)
+                .collectAsState(initial = remember { SettingsManager.getHideGlobalStatusBarSync(this@MainActivity) })
+            val appOrientationPolicy by SettingsManager.getAppOrientationPolicy(this@MainActivity)
+                .collectAsState(initial = remember { SettingsManager.getAppOrientationPolicySync(this@MainActivity) })
+            LaunchedEffect(useDarkTheme, hideGlobalStatusBar) {
                 enableEdgeToEdge(
                     statusBarStyle = edgeToEdgeSystemBarStyle,
                     navigationBarStyle = edgeToEdgeSystemBarStyle
+                )
+                com.android.purebilibili.core.ui.applyGlobalStatusBarPolicy(
+                    insetsController = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView),
+                    hideGlobalStatusBar = hideGlobalStatusBar,
                 )
             }
 
@@ -1662,6 +1681,8 @@ class MainActivity : AppCompatActivity() {
                             com.android.purebilibili.core.ui.resolveGlobalPhosphorDrawableResolver(appThemeSettings.settingsIconGlyphs),
                         com.android.purebilibili.core.ui.LocalAdaptiveScaffoldHazeFactory provides
                             { userEnabled -> com.android.purebilibili.core.ui.blur.rememberAppScaffoldHazeHandle(userEnabled) },
+                        com.android.purebilibili.core.ui.LocalHideGlobalStatusBar provides hideGlobalStatusBar,
+                        com.android.purebilibili.core.util.LocalAppOrientationPolicy provides appOrientationPolicy,
                         com.android.purebilibili.feature.video.ui.overlay.LocalPlayerControlsTimeoutSeconds provides playerControlsTimeout,
                         com.android.purebilibili.core.ui.components.LocalContentImageDarkTheme provides useDarkTheme,
                         com.android.purebilibili.core.ui.components.LocalContentImageSettings provides contentImages,

@@ -1829,8 +1829,15 @@ internal fun HomeHeader(
     )
 
     // 状态栏高度
-    // 首页在沉浸播放页下仍保留状态栏占位，返回时顶栏、列表和卡片落点不随可见性跳动。
-    val statusBarHeight = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
+    // 首页在沉浸播放页下仍保留状态栏占位，返回时顶栏、列表和卡片落点不随可见性跳动；
+    // 开启全局隐藏状态栏时仅避让顶部挖孔安全区，避免顶部残留空白。
+    val hideGlobalStatusBar = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
+    val statusBarHeight = if (hideGlobalStatusBar) {
+        WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+            .asPaddingValues().calculateTopPadding()
+    } else {
+        WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
+    }
 
     val appThemeConfig = com.android.purebilibili.core.ui.LocalAppThemeConfig.current
     val progressiveTopBlurEnabled = appThemeConfig.progressiveTopBlurEnabled

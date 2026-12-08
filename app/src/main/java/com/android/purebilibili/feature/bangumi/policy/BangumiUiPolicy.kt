@@ -91,11 +91,18 @@ internal fun resolveBangumiToggleOrientationTarget(
     isTablet: Boolean,
     usesInWindowFullscreen: Boolean,
     isInMultiWindowMode: Boolean = false,
+    appOrientationPolicy: com.android.purebilibili.core.store.AppOrientationPolicy =
+        com.android.purebilibili.core.store.AppOrientationPolicy.AUTO,
 ): Int? {
     if (usesInWindowFullscreen || (isTablet && isInMultiWindowMode)) return null
     return if (isFullscreen) {
-        if (isTablet) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        when {
+            appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE ->
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            isTablet || appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.FOLLOW_SYSTEM ->
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
     } else {
         ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }

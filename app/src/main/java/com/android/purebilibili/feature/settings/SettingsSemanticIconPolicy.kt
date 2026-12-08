@@ -220,6 +220,7 @@ internal enum class SettingsIconRole(
     LANDSCAPE_BACK_COMMENTS(R.drawable.ic_settings_landscape_back_comments_24),
     FULLSCREEN_GESTURE_REVERSE(R.drawable.ms_swipe_vertical_24, R.drawable.ph_arrows_vertical_24),
     IMMERSIVE_STATUS_BAR(R.drawable.ms_fullscreen_24, R.drawable.ph_corners_out_24),
+    HIDE_GLOBAL_STATUS_BAR(R.drawable.ic_settings_hide_status_bar_24),
     AUTO_ENTER_FULLSCREEN(R.drawable.ms_open_in_full_24, R.drawable.ph_arrows_out_24),
     AUTO_EXIT_FULLSCREEN(R.drawable.ms_fullscreen_exit_24, R.drawable.ph_corners_in_24),
     FULLSCREEN_LOCK(R.drawable.ms_screen_lock_rotation_24, R.drawable.ph_lock_key_24),
@@ -404,6 +405,7 @@ internal enum class SettingsIconRole(
     MODAL_SHEET_DEPTH(R.drawable.ms_dialogs_24, R.drawable.ph_app_window_24),
     INTERACTIVE_IME_SCROLL(R.drawable.ms_keyboard_24, R.drawable.ph_keyboard_24),
     SEEK_PREVIEW_PENDULUM(R.drawable.ic_settings_progress_relative_drag_24),
+    APP_ORIENTATION_POLICY(R.drawable.ms_screen_rotation_24, R.drawable.ph_device_rotate_24),
 }
 
 internal fun resolveHapticSceneIconRole(scene: AppHapticScene): SettingsIconRole = when (scene) {

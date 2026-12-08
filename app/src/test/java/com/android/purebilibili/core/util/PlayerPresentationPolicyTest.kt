@@ -369,6 +369,91 @@ class PlayerPresentationPolicyTest {
         assertFalse(resolvePlayerBackConsumption(isFullscreen = false))
     }
 
+    @Test
+    fun `horizontal adaptation disables orientation-driven fullscreen on phones`() {
+        val phoneDisplay = AppDisplayContext(
+            smallestScreenWidthDp = 393,
+            currentWindowWidthDp = 852,
+            currentWindowHeightDp = 393,
+            maximumWindowWidthDp = 852,
+            maximumWindowHeightDp = 393,
+            isInMultiWindowMode = false,
+            foldableDisplayRole = AppFoldableDisplayRole.Standard,
+            hasCurrentFoldingFeature = false,
+            hasHingeAngleSensor = false,
+        )
+        val landscapeDetail = resolvePlayerPresentationPolicy(
+            displayContext = phoneDisplay,
+            isLandscape = true,
+            userFullscreenIntent = false,
+            prefersManualFullscreen = false,
+            isInMultiWindowMode = false,
+            horizontalAdaptationEnabled = true,
+        )
+        assertFalse(landscapeDetail.isOrientationDriven)
+        assertFalse(landscapeDetail.isFullscreen)
+
+        val userFullscreen = resolvePlayerPresentationPolicy(
+            displayContext = phoneDisplay,
+            isLandscape = true,
+            userFullscreenIntent = true,
+            prefersManualFullscreen = false,
+            isInMultiWindowMode = false,
+            horizontalAdaptationEnabled = true,
+        )
+        assertTrue(userFullscreen.isFullscreen)
+    }
+
+    @Test
+    fun `lock landscape policy forces non-orientation-driven split detail on phone even when horz adapt is off`() {
+        val phoneDisplay = AppDisplayContext(
+            smallestScreenWidthDp = 393,
+            currentWindowWidthDp = 844,
+            currentWindowHeightDp = 393,
+            maximumWindowWidthDp = 844,
+            maximumWindowHeightDp = 393,
+            isInMultiWindowMode = false,
+            foldableDisplayRole = AppFoldableDisplayRole.Standard,
+            hasCurrentFoldingFeature = false,
+            hasHingeAngleSensor = false,
+        )
+        val presentation = resolvePlayerPresentationPolicy(
+            displayContext = phoneDisplay,
+            isLandscape = true,
+            userFullscreenIntent = false,
+            prefersManualFullscreen = false,
+            isInMultiWindowMode = false,
+            horizontalAdaptationEnabled = false,
+            appOrientationPolicy = com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE,
+        )
+        assertFalse(presentation.isOrientationDriven)
+        assertFalse(presentation.isFullscreen)
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            resolveAppBaseRequestedOrientation(
+                com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE
+            ),
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            resolveAppBaseRequestedOrientation(
+                com.android.purebilibili.core.store.AppOrientationPolicy.FOLLOW_SYSTEM
+            ),
+        )
+        assertFalse(
+            resolveEffectiveAutoRotateSensorEnabled(
+                autoRotateEnabled = true,
+                appOrientationPolicy = com.android.purebilibili.core.store.AppOrientationPolicy.FOLLOW_SYSTEM,
+            )
+        )
+        assertFalse(
+            resolveEffectiveAutoRotateSensorEnabled(
+                autoRotateEnabled = true,
+                appOrientationPolicy = com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE,
+            )
+        )
+    }
+
     private fun puraCover(
         widthDp: Int,
         heightDp: Int,

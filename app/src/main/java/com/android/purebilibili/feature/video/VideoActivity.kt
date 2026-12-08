@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -183,19 +184,31 @@ open class VideoActivity : FragmentActivity() {
             activity = this,
             displayContext = entryDisplayContext,
         )
-        // 分屏 / 系统小窗（freeform）、全屏入口或已开启自动横竖屏时不再在 onCreate 预锁竖屏，
-        // 交由内嵌 VideoDetailScreen 按当前方向与自动旋转策略接管；其余普通手机入口维持竖屏策略。
+        val initialAppOrientationPolicy = SettingsManager.getAppOrientationPolicySync(this)
+        val initialHorizontalAdaptation = SettingsManager.isHorizontalAdaptationEnabledSync(this)
+        // 分屏 / 系统小窗（freeform）、全屏入口、横屏适配或自动横竖屏开启时不再在 onCreate 预锁竖屏，
+        // 若全局方向策略为锁定横屏则保持横屏，其余普通手机入口维持竖屏策略。
         if (
             !isNavigationCardWindow && savedInstanceState == null &&
-            !entryIsInMultiWindowOrFloatingMode &&
-            !request.fullscreen &&
-            !SettingsManager.isAutoRotateEnabledSync(this) &&
-            shouldUsePhonePlayerOrientation(entryDisplayContext)
+            !entryIsInMultiWindowOrFloatingMode
         ) {
-            applyPlayerRequestedOrientation(
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-                displayContext = entryDisplayContext,
-            )
+            if (initialAppOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE) {
+                applyPlayerRequestedOrientation(
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                    displayContext = entryDisplayContext,
+                )
+            } else if (
+                initialAppOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.AUTO &&
+                !initialHorizontalAdaptation &&
+                !request.fullscreen &&
+                !SettingsManager.isAutoRotateEnabledSync(this) &&
+                shouldUsePhonePlayerOrientation(entryDisplayContext)
+            ) {
+                applyPlayerRequestedOrientation(
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                    displayContext = entryDisplayContext,
+                )
+            }
         }
 
         //  2. 请求权限 (Android 13+)
@@ -255,6 +268,22 @@ open class VideoActivity : FragmentActivity() {
                 VideoTransitionAdaptiveInfo(
                     widthSizeClass = windowWidthSizeClass,
                     foldPosture = appWindowAdaptiveInfo.posture.toAdaptiveFoldPosture(),
+                )
+            }
+            val hideGlobalStatusBar by remember(this@VideoActivity) {
+                SettingsManager.getHideGlobalStatusBar(this@VideoActivity)
+            }.collectAsStateWithLifecycle(initialValue = remember(this@VideoActivity) {
+                SettingsManager.getHideGlobalStatusBarSync(this@VideoActivity)
+            })
+            val appOrientationPolicy by remember(this@VideoActivity) {
+                SettingsManager.getAppOrientationPolicy(this@VideoActivity)
+            }.collectAsStateWithLifecycle(initialValue = remember(this@VideoActivity) {
+                SettingsManager.getAppOrientationPolicySync(this@VideoActivity)
+            })
+            LaunchedEffect(hideGlobalStatusBar) {
+                com.android.purebilibili.core.ui.applyGlobalStatusBarPolicy(
+                    insetsController = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView),
+                    hideGlobalStatusBar = hideGlobalStatusBar,
                 )
             }
             val appThemeConfig by remember(this@VideoActivity) {
@@ -349,6 +378,8 @@ open class VideoActivity : FragmentActivity() {
                     com.android.purebilibili.feature.settings.LocalSettingsThemeConfiguration provides themeSettings,
                     com.android.purebilibili.core.ui.LocalAppPhosphorDrawableResolver provides
                         com.android.purebilibili.core.ui.resolveGlobalPhosphorDrawableResolver(themeSettings.settingsIconGlyphs),
+                    com.android.purebilibili.core.ui.LocalHideGlobalStatusBar provides hideGlobalStatusBar,
+                    com.android.purebilibili.core.util.LocalAppOrientationPolicy provides appOrientationPolicy,
                     com.android.purebilibili.feature.video.viewmodel.LocalReplyPreviewReactions provides replyPreviewReactions,
                     com.android.purebilibili.feature.video.viewmodel.LocalReplyTranslation provides replyTranslations,
                     com.android.purebilibili.core.ui.LocalSubReplyPreviewLikesEnabled provides subReplyPreviewLikesEnabled,
@@ -680,9 +711,19 @@ open class VideoActivity : FragmentActivity() {
             )
             return
         }
+        val appOrientationPolicy = SettingsManager.getAppOrientationPolicySync(this)
+        val horizontalAdaptation = SettingsManager.isHorizontalAdaptationEnabledSync(this)
         if (isFullscreen) {
+            val targetOrientation = when {
+                appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE ->
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.FOLLOW_SYSTEM ||
+                    horizontalAdaptation ->
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
             applyPlayerRequestedOrientation(
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                requestedOrientation = targetOrientation,
                 displayContext = displayContext,
             )
         } else {

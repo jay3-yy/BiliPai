@@ -385,8 +385,8 @@
     <string name="pb_pinch_snap_off">关闭后保持原有纯自由缩放与还原按钮</string>
     <string name="pb_auto_rotate_playback">跟随设备方向旋转播放页，并保留平板/展开态折叠屏分栏布局</string>
     <string name="pb_auto_rotate_fullscreen">跟随设备方向自动进入/退出全屏，不受系统旋转锁影响</string>
-    <string name="pb_horz_adapt_on">横屏时使用大屏布局，适合平板和折叠屏</string>
-    <string name="pb_horz_adapt_off">主要适用于平板和折叠屏</string>
+    <string name="pb_horz_adapt_on">横屏时在手机、平板与折叠屏启用双栏详情布局，不再强制锁定竖屏</string>
+    <string name="pb_horz_adapt_off">开启后手机横屏也可使用双栏详情页（默认仅平板和折叠屏开启）</string>
     <string name="pb_landscape_hold_subtitle">躺卧场景：自动进入横屏后不再因倾斜回正退出全屏，需手动退出</string>
     <string name="pb_landscape_back_subtitle">横屏全屏时首次返回打开评论，再次返回上一级并保持横屏</string>
     <string name="pb_show_cast_subtitle">同时控制半屏、横屏全屏和竖屏全屏的投屏入口</string>

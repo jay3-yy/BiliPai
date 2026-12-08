@@ -338,10 +338,11 @@ internal fun TabletVideoLayout(
             else -> adaptiveInfo.posture
         }
     } else adaptiveInfo.posture
-    val layoutPolicy = remember(configuration.screenWidthDp, layoutPosture) {
+    val layoutPolicy = remember(configuration.screenWidthDp, configuration.screenHeightDp, layoutPosture) {
         resolveTabletVideoLayoutPolicy(
             widthDp = configuration.screenWidthDp,
             foldPosture = layoutPosture,
+            heightDp = configuration.screenHeightDp,
         )
     }
     var secondaryPaneModeName by rememberSaveable(bvid) {
@@ -421,13 +422,15 @@ internal fun TabletVideoLayout(
     CompositionLocalProvider(LocalTabletTheaterModeController provides theaterController) {
     AppSplitLayout(
         secondaryPaneVisible = !effectiveSecondaryPaneHidden,
+        allowCompactHeightTwoPane = true,
+        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         primaryContent = {
             Box(modifier = Modifier.fillMaxSize().focusGroup()) {
                 // 📹 左侧：播放器 + 视频信息（可滚动）
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .statusBarsPadding()
+                        .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top)))
                         .videoDetailBacking(MaterialTheme.colorScheme.background, wallpaperCardBackingAlpha)
                 ) {
                 // 视频播放器（固定高度，不参与滚动）

@@ -713,6 +713,9 @@ fun OfflineVideoPlayerScreen(
         )
     } ?: displayContext.isInMultiWindowMode
 
+    val hideGlobalStatusBar = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
+    val appOrientationPolicy = com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
+
     fun applyWindowMode(fullscreen: Boolean, mode: FullscreenMode) {
         val act = getActivity() ?: return
         val requestedOrientation = when (
@@ -722,6 +725,7 @@ fun OfflineVideoPlayerScreen(
                 fullscreenMode = mode,
                 isVerticalVideo = isVerticalVideo,
                 isInMultiWindowMode = isOfflineActivityInMultiWindowMode,
+                appOrientationPolicy = appOrientationPolicy,
             )
         ) {
             OfflineRequestedOrientationMode.Unspecified ->
@@ -751,7 +755,10 @@ fun OfflineVideoPlayerScreen(
             windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         } else {
             val windowInsetsController = WindowCompat.getInsetsController(act.window, act.window.decorView)
-            windowInsetsController.show(WindowInsetsCompat.Type.systemBars())
+            com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
+                insetsController = windowInsetsController,
+                hideGlobalStatusBar = hideGlobalStatusBar,
+            )
         }
     }
 
@@ -1074,7 +1081,9 @@ fun OfflineVideoPlayerScreen(
         ) {
             manualPortraitHoldActive = false
             activity?.applyPlayerRequestedOrientation(
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                    appOrientationPolicy
+                ),
                 displayContext = displayContext,
             )
         }
@@ -1087,12 +1096,14 @@ fun OfflineVideoPlayerScreen(
         fullscreenMode,
         isVerticalVideo,
         isOfflineActivityInMultiWindowMode,
+        appOrientationPolicy,
     ) {
         fullscreenMode?.let { applyWindowMode(isFullscreen, it) }
     }
     val offlineFullscreenMode = fullscreenMode ?: FullscreenMode.AUTO
     val isOfflineOrientationDriven =
-        com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation(displayContext) &&
+        appOrientationPolicy != com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE &&
+            com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation(displayContext) &&
             !displayContext.usesInWindowFullscreen &&
             offlineFullscreenMode != FullscreenMode.NONE &&
             offlineFullscreenMode != FullscreenMode.VERTICAL &&
@@ -1101,7 +1112,10 @@ fun OfflineVideoPlayerScreen(
         activity = activity,
         displayContext = displayContext,
         enabled = fullscreenMode != null && !isScreenLocked,
-        autoRotateEnabled = autoRotateEnabled,
+        autoRotateEnabled = com.android.purebilibili.core.util.resolveEffectiveAutoRotateSensorEnabled(
+            autoRotateEnabled = autoRotateEnabled,
+            appOrientationPolicy = appOrientationPolicy,
+        ),
         systemAutoRotateEnabled = systemAutoRotateEnabled,
         isOrientationDrivenFullscreen = isOfflineOrientationDriven,
         fullscreenMode = offlineFullscreenMode,
@@ -1120,12 +1134,20 @@ fun OfflineVideoPlayerScreen(
         },
         onSensorExitToPortrait = { isFullscreen = false },
     )
-    DisposableEffect(activity) {
+    val hideGlobalStatusBarOnDispose = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
+    val latestAppOrientationPolicy by rememberUpdatedState(appOrientationPolicy)
+    DisposableEffect(activity, hideGlobalStatusBarOnDispose) {
         onDispose {
-            activity?.applyPlayerRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
+            activity?.applyPlayerRequestedOrientation(
+                com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                    latestAppOrientationPolicy
+                )
+            )
             activity?.let { act ->
-                WindowCompat.getInsetsController(act.window, act.window.decorView)
-                    .show(WindowInsetsCompat.Type.systemBars())
+                com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
+                    insetsController = WindowCompat.getInsetsController(act.window, act.window.decorView),
+                    hideGlobalStatusBar = hideGlobalStatusBarOnDispose,
+                )
             }
         }
     }

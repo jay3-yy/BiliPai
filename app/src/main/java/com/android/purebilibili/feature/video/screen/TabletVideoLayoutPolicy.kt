@@ -28,6 +28,11 @@ internal fun resolveTabletTheaterPlayerSizeDp(
 ): Pair<Float, Float> {
     val safeWidth = availableWidthDp.coerceAtLeast(1f)
     if (!isTheaterMode) {
+        if (!useTabletopLayout && screenHeightDp in 1..479) {
+            val maxCompactHeight = (screenHeightDp * 0.68f).coerceAtLeast(180f)
+            val width = minOf(safeWidth, policyMaxWidthDp.toFloat(), maxCompactHeight * 16f / 9f)
+            return width to (width * 9f / 16f)
+        }
         val width = minOf(safeWidth, policyMaxWidthDp.toFloat())
         return width to (width * 9f / 16f)
     }
@@ -142,15 +147,23 @@ internal fun resolveTabletPrimaryRatio(
 
 fun resolveTabletVideoLayoutPolicy(
     widthDp: Int,
-    foldPosture: AppFoldPosture = AppFoldPosture.None
+    foldPosture: AppFoldPosture = AppFoldPosture.None,
+    heightDp: Int = Int.MAX_VALUE,
 ): TabletVideoLayoutPolicy {
     val useTabletopLayout = foldPosture == AppFoldPosture.Tabletop
+    val isCompactLandscapePhone = !useTabletopLayout && heightDp in 1..479
     return when {
         widthDp >= 1600 -> TabletVideoLayoutPolicy(
             primaryRatio = 0.66f,
             playerMaxWidthDp = 1240,
             infoMaxWidthDp = 1160,
             useTabletopLayout = useTabletopLayout
+        )
+        isCompactLandscapePhone -> TabletVideoLayoutPolicy(
+            primaryRatio = 0.56f,
+            playerMaxWidthDp = 1080,
+            infoMaxWidthDp = 1000,
+            useTabletopLayout = false
         )
         else -> TabletVideoLayoutPolicy(
             primaryRatio = if (useTabletopLayout) 0.55f else 0.72f,

@@ -14,8 +14,12 @@ import androidx.compose.foundation.layout.RowScope
 import com.android.purebilibili.core.ui.components.AppChromeOverflowHost
 import com.android.purebilibili.core.ui.components.AppChromeOverflowSlot
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -593,7 +597,7 @@ private fun NativeAdaptiveTopAppBar(
         return
     }
 
-    val topBarWindowInsets = WindowInsets.statusBars
+    val topBarWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
     when (style) {
         AdaptiveTopAppBarStyle.SMALL -> {
             TopAppBar(

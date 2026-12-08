@@ -223,6 +223,15 @@ class LargeScreenVideoLayoutPolicyTest {
                 horizontalAdaptationEnabled = true,
             )
         )
+        // Narrow portrait floating/split windows (< 600dp) stay on phone single-column layout so
+        // AppSplitLayout SinglePane never drops comments/related tabs.
+        assertFalse(
+            shouldUseLargeScreenVideoLayout(
+                windowWidthDp = 412f,
+                windowHeightDp = 560f,
+                horizontalAdaptationEnabled = true,
+            )
+        )
         val metrics = resolveLargeScreenVideoMetrics(
             windowWidthDp = 393f,
             windowHeightDp = 851f,

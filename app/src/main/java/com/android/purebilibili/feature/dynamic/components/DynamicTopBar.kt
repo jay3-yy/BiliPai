@@ -125,7 +125,9 @@ fun DynamicTopBarWithTabs(
     isFilterActive: Boolean = false,
 ) {
     val density = LocalDensity.current
-    val statusBarHeight = WindowInsets.statusBars.getTop(density).let { with(density) { it.toDp() } }
+    val statusBarHeight = WindowInsets.statusBars
+        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+        .getTop(density).let { with(density) { it.toDp() } }
     val tabHeight = resolveDynamicTopBarTabHeightDp(density.fontScale).dp
     val appThemeConfig = com.android.purebilibili.core.ui.LocalAppThemeConfig.current
     val liquidGlassEnabled = appThemeConfig.liquidGlassEnabled

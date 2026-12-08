@@ -92,6 +92,7 @@ internal fun shouldUseLargeScreenVideoLayout(
     if (isFoldableCoverWindow) return false
     if (windowWidthDp <= 0f || windowHeightDp <= 0f) return false
     if (windowWidthDp / windowHeightDp >= LARGE_SCREEN_VIDEO_LANDSCAPE_RATIO) return true
+    if (windowWidthDp < 600f) return false
     val fullWidthPlayerHeight = windowWidthDp / LARGE_SCREEN_VIDEO_ASPECT_16_9
     return fullWidthPlayerHeight >= LARGE_SCREEN_VIDEO_SQUARE_MIN_HEIGHT_FRACTION * windowHeightDp
 }

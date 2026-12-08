@@ -246,6 +246,14 @@ class VideoDetailLayoutModePolicyTest {
                 orientation = Configuration.ORIENTATION_LANDSCAPE
             )
         )
+        assertFalse(
+            shouldRotateToPortraitOnSplitBack(
+                useTabletLayout = true,
+                isCompactDevice = true,
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                horizontalAdaptationEnabled = true,
+            )
+        )
     }
 
     @Test
@@ -1548,6 +1556,59 @@ class VideoDetailLayoutModePolicyTest {
                 startAudioFromRoute = false,
                 initialVerticalFromRoute = false,
                 directPortraitEntryFromRoute = false,
+            )
+        )
+    }
+
+    @Test
+    fun appOrientationPolicy_followSystemAndLockLandscape_overridePortraitLock() {
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            resolvePhoneVideoRequestedOrientation(
+                autoRotateEnabled = false,
+                systemAutoRotateEnabled = false,
+                fullscreenMode = FullscreenMode.AUTO,
+                isCompactDevice = true,
+                isOrientationDrivenFullscreen = true,
+                isFullscreenMode = false,
+                manualFullscreenRequested = false,
+                appOrientationPolicy = com.android.purebilibili.core.store.AppOrientationPolicy.FOLLOW_SYSTEM,
+            ),
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            resolvePhoneVideoRequestedOrientation(
+                autoRotateEnabled = false,
+                systemAutoRotateEnabled = false,
+                fullscreenMode = FullscreenMode.AUTO,
+                isCompactDevice = true,
+                isOrientationDrivenFullscreen = false,
+                isFullscreenMode = false,
+                manualFullscreenRequested = false,
+                appOrientationPolicy = com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE,
+            ),
+        )
+        assertEquals(
+            ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+            resolvePhoneVideoRequestedOrientation(
+                autoRotateEnabled = false,
+                systemAutoRotateEnabled = false,
+                fullscreenMode = FullscreenMode.AUTO,
+                isCompactDevice = true,
+                isOrientationDrivenFullscreen = false,
+                isFullscreenMode = false,
+                manualFullscreenRequested = false,
+                currentRequestedOrientation = ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+                appOrientationPolicy = com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE,
+            ),
+        )
+        assertFalse(
+            shouldRotateToPortraitOnSplitBack(
+                useTabletLayout = true,
+                isCompactDevice = true,
+                orientation = Configuration.ORIENTATION_LANDSCAPE,
+                horizontalAdaptationEnabled = false,
+                appOrientationPolicy = com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE,
             )
         )
     }

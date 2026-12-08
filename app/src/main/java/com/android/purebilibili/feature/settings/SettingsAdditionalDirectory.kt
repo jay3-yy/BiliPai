@@ -447,6 +447,30 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
         target = SettingsSearchTarget.APPEARANCE,
     ),
     PlaybackSettingItem("appearance.single_choice_presentation", localizedString(R.string.w16a_dir_popup_style, "选项弹窗样式"), SettingsRootCategory.APPEARANCE_THEME, "appearance_display_mode", { context -> com.android.purebilibili.core.store.SettingsManager.getSingleChoicePresentation(context).map { it.toString() } }, target = SettingsSearchTarget.APPEARANCE),
+    PlaybackSettingItem(
+        "appearance.app_orientation_policy",
+        localizedString(R.string.appearance_app_orientation_policy_title, "应用方向策略"),
+        SettingsRootCategory.APPEARANCE_THEME,
+        "appearance_display_mode",
+        { context ->
+            com.android.purebilibili.core.store.SettingsManager.getAppOrientationPolicy(context).map { it.label }
+        },
+        aliases = listOf("应用方向", "方向策略", "锁定横屏", "全局横屏", "跟随系统", "屏幕方向", "横屏模式", "orientation", "lock landscape"),
+        target = SettingsSearchTarget.APPEARANCE,
+    ),
+    PlaybackSettingItem(
+        "appearance.hide_global_status_bar",
+        localizedString(R.string.appearance_hide_global_status_bar_title, "隐藏系统状态栏"),
+        SettingsRootCategory.APPEARANCE_THEME,
+        "appearance_display_mode",
+        { context ->
+            com.android.purebilibili.core.store.SettingsManager.getHideGlobalStatusBar(context).map {
+                if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭")
+            }
+        },
+        aliases = listOf("全局状态栏", "隐藏通知栏", "隐藏状态栏", "关闭状态栏", "status bar", "hide status bar"),
+        target = SettingsSearchTarget.APPEARANCE,
+    ),
     PlaybackSettingItem("appearance.md3_color_source", localizedString(R.string.appearance_color_source_title, "主题颜色来源"), SettingsRootCategory.APPEARANCE_THEME, "appearance_theme_color", null, target = SettingsSearchTarget.APPEARANCE, readState = { state -> state.md3ColorSource.label }),
     PlaybackSettingItem("appearance.app_font_size_preset", localizedString(R.string.w10v_font_size, "字体大小"), SettingsRootCategory.APPEARANCE_THEME, "appearance_text_size", null, target = SettingsSearchTarget.APPEARANCE, readState = { state -> state.appFontSizePreset.label }),
     PlaybackSettingItem("appearance.app_font_weight_preset", localizedString(R.string.w16a_dir_font_weight, "文字粗细"), SettingsRootCategory.APPEARANCE_THEME, "appearance_text_size", null, target = SettingsSearchTarget.APPEARANCE, readState = { state -> state.appFontWeightPreset.label }),

@@ -134,6 +134,50 @@ class VideoDetailSystemBarsPolicyTest {
     }
 
     @Test
+    fun visibilityPolicy_globalHideStatusBar_hidesStatusBarOutsideFullscreenButNotInPip() {
+        val inlinePolicy = resolveVideoDetailSystemBarsVisibilityPolicy(
+            isFullscreenMode = false,
+            hideVideoPageStatusBar = false,
+            isInPipMode = false,
+            isScreenActive = true,
+            hideGlobalStatusBar = true,
+        )
+        assertEquals(true, inlinePolicy.hideStatusBars)
+        assertEquals(false, inlinePolicy.hideNavigationBars)
+
+        val pipPolicy = resolveVideoDetailSystemBarsVisibilityPolicy(
+            isFullscreenMode = false,
+            hideVideoPageStatusBar = false,
+            isInPipMode = true,
+            isScreenActive = true,
+            hideGlobalStatusBar = true,
+        )
+        assertEquals(false, pipPolicy.hideStatusBars)
+    }
+
+    @Test
+    fun portraitTopInset_keepsDisplayCutoutWhenGlobalStatusBarHidden() {
+        assertEquals(
+            28f,
+            resolveVideoDetailPortraitPlayerTopInsetDp(
+                stableStatusBarHeightDp = 42f,
+                hideStatusBars = true,
+                displayCutoutTopDp = 28f,
+                isFullscreen = false,
+            )
+        )
+        assertEquals(
+            0f,
+            resolveVideoDetailPortraitPlayerTopInsetDp(
+                stableStatusBarHeightDp = 42f,
+                hideStatusBars = true,
+                displayCutoutTopDp = 28f,
+                isFullscreen = true,
+            )
+        )
+    }
+
+    @Test
     fun applySpec_ordinaryHiddenStatusBarOnlyHidesStatusBars() {
         val spec = resolveVideoDetailSystemBarsApplySpec(
             visibilityPolicy = VideoDetailSystemBarsVisibilityPolicy(

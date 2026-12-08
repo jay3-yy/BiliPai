@@ -924,6 +924,14 @@
     <string name="appearance_settings_icon_glyphs_original_desc">全应用沿用当前主题的原生图标轮廓</string>
     <string name="appearance_single_choice_title">单选菜单样式</string>
     <string name="appearance_single_choice_summary">从条目旁展开，或居中弹出</string>
+    <string name="appearance_hide_global_status_bar_title">隐藏系统状态栏</string>
+    <string name="appearance_hide_global_status_bar_summary">在应用内主动隐藏顶部系统状态栏，从屏幕顶部下滑可临时查看</string>
+    <string name="appearance_app_orientation_policy_title">应用方向策略</string>
+    <string name="appearance_orientation_follow_system">跟随系统</string>
+    <string name="appearance_orientation_lock_landscape">锁定横屏</string>
+    <string name="appearance_orientation_desc_auto">常规页面跟随系统方向，播放页按横屏适配与自动旋转设置管理</string>
+    <string name="appearance_orientation_desc_follow_system">全局始终遵循系统方向与系统自动旋转开关，不主动覆盖或锁定</string>
+    <string name="appearance_orientation_desc_lock_landscape">无视系统自动旋转开关，应用内全局锁定横屏方向（含详情页双栏）</string>
     <string name="appearance_md3_color_source_wallpaper_summary">直接跟随系统壁纸配色，或基于壁纸色重新调整鲜艳度与对比度</string>
     <string name="appearance_md3_color_source_fallback_summary">系统壁纸取色需 Android 12 及以上；当前使用预设配色，也可改用自定义颜色</string>
     <string name="appearance_custom_theme_color_title">自定义主题颜色</string>

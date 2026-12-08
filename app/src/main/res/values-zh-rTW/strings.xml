@@ -900,6 +900,14 @@
     <string name="appearance_settings_icon_glyphs_original">原版</string>
     <string name="appearance_single_choice_title">單選選單樣式</string>
     <string name="appearance_single_choice_summary">從項目旁展開，或置中彈出</string>
+    <string name="appearance_hide_global_status_bar_title">隱藏系統狀態列</string>
+    <string name="appearance_hide_global_status_bar_summary">在應用程式內主動隱藏頂部系統狀態列，從螢幕頂部下滑可暫時檢視</string>
+    <string name="appearance_app_orientation_policy_title">應用方向策略</string>
+    <string name="appearance_orientation_follow_system">跟隨系統</string>
+    <string name="appearance_orientation_lock_landscape">鎖定橫向</string>
+    <string name="appearance_orientation_desc_auto">一般頁面跟隨系統方向，播放頁依橫向適配與自動旋轉設定管理</string>
+    <string name="appearance_orientation_desc_follow_system">全域始終遵循系統方向與系統自動旋轉開關，不主動覆寫或鎖定</string>
+    <string name="appearance_orientation_desc_lock_landscape">無視系統自動旋轉開關，在應用程式內全域鎖定橫向螢幕（含詳情頁雙欄）</string>
     <string name="appearance_md3_color_source_wallpaper_summary">直接跟隨系統桌布配色，或基於桌布色重新調整鮮豔度與對比度</string>
     <string name="appearance_md3_color_source_fallback_summary">系統桌布取色需 Android 12 及以上；目前使用預設配色，也可改用自訂顏色</string>
     <string name="appearance_custom_theme_color_title">自訂主題顏色</string>
