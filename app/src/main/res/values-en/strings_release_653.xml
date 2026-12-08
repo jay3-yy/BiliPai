@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release653_hl_support_author_t">Support ongoing development</string>
+    <string name="release653_hl_support_author_d">If BiliPai helps you every day, consider supporting the author on the sponsorship page.</string>
+    <string name="release653_hl_support_author_badge">Sponsor</string>
+    <string name="release653_hl_support_author_action">Support</string>
+
+    <string name="release653_hl_transition_motion_t">Custom one-take transition curves &amp; presets</string>
+    <string name="release653_hl_transition_motion_d">Includes Standard, Elegant, Snappy, and Fluid presets with duration, return ratio, blur rhythm, and large-screen scaling controls. Drag P1/P2 handles directly on the curve graph, long-press to snap to a 0.05 grid, and save, rename, or share custom presets.</string>
+    <string name="release653_hl_transition_motion_badge">Motion</string>
+    <string name="release653_hl_transition_motion_action">Settings</string>
+
+    <string name="release653_hl_player_chapter_t">Auto-scrolling chapter bar, continuation preheat &amp; danmaku packs</string>
+    <string name="release653_hl_player_chapter_d">Removed the top landscape chapter bar in favor of a unified bottom bar that auto-switches long chapters to horizontal scrolling and centers the active chapter, plus next-episode preheating and community danmaku packs.</string>
+    <string name="release653_hl_player_action">Playback</string>
+
+    <string name="release653_hl_web_doh_cdn_t">Isolated WebView sandbox &amp; DoH/CDN acceleration</string>
+    <string name="release653_hl_web_doh_cdn_d">Moves in-app web and captcha pages into an isolated process sandbox to reduce main-process memory impact, with built-in DoH resolution and CDN node speed memory.</string>
+    <string name="release653_hl_plugins_action">Plugins</string>
+
+    <string name="release653_hl_search_grpc_t">Unified Liquid Glass search bar &amp; gRPC auth fix</string>
+    <string name="release653_hl_search_grpc_d">Unifies Miuix Liquid Glass search bar height and full-width suggestions, and fixes gRPC search auth routing for Web-cookie-only accounts.</string>
+
+    <string name="release653_hl_paused_collapse_t">Synchronized paused-comment collapse &amp; default mode</string>
+    <string name="release653_hl_paused_collapse_d">Swiping up comments while paused now collapses the video and comment list smoothly together without interrupting gestures on Miuix, and defaults collapse-while-browsing to When Paused.</string>
+</resources>

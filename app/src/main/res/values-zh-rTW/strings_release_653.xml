@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release653_hl_support_author_t">支持作者繼續打磨應用</string>
+    <string name="release653_hl_support_author_d">如果 BiliPai 對你有幫助，歡迎在讚賞頁面支持作者繼續打磨應用體驗。</string>
+    <string name="release653_hl_support_author_badge">讚賞支持</string>
+    <string name="release653_hl_support_author_action">支持作者</string>
+
+    <string name="release653_hl_transition_motion_t">一鏡到底動效自訂與曲線編輯</string>
+    <string name="release653_hl_transition_motion_d">內建標準、優雅、俐落、絲滑預設，支援曲線、時長、返回比例、散焦節奏與大螢幕固定時長；畫布支援直接拖曳 P1/P2 控制點、長按吸附 0.05 網格，以及多套命名預設儲存與分享匯入。</string>
+    <string name="release653_hl_transition_motion_badge">動效自訂</string>
+    <string name="release653_hl_transition_motion_action">動畫設定</string>
+
+    <string name="release653_hl_player_chapter_t">章節分段自動捲動、續播預熱與社群彈幕包</string>
+    <string name="release653_hl_player_chapter_d">取消橫向頂部章節條並統一置於底部，多段長標題自動切入橫向捲動並置中跟隨目前章節；新增下一集續播預熱與社群彈幕包。</string>
+    <string name="release653_hl_player_action">播放設定</string>
+
+    <string name="release653_hl_web_doh_cdn_t">獨立進程 WebView 沙箱與網路加速</string>
+    <string name="release653_hl_web_doh_cdn_d">網頁與驗證頁移入獨立進程沙箱，降低主進程記憶體佔用；新增應用內 DoH 解析、CDN 區域節點識別與測速記憶。</string>
+    <string name="release653_hl_plugins_action">外掛中心</string>
+
+    <string name="release653_hl_search_grpc_t">液態玻璃搜尋框統一與 gRPC 驗證修復</string>
+    <string name="release653_hl_search_grpc_d">統一 Miuix 液態玻璃搜尋框高度與全寬聯想版面，修復僅持有 Web 憑證時搜尋誤走訪客 gRPC 驗證端的問題。</string>
+
+    <string name="release653_hl_paused_collapse_t">暫停上滑留言同步收合與預設縮小模式最佳化</string>
+    <string name="release653_hl_paused_collapse_d">暫停後上滑留言區時畫面與留言清單同步收合，Miuix 不再在折疊中途打斷手勢；「瀏覽時縮小影片」預設改為「暫停時」。</string>
+</resources>
