@@ -294,8 +294,13 @@ object PlaylistManager {
     private var nextOverrideIndex: Int? = null
     val hasQueuedNext: Boolean
         get() = nextOverrideIndex?.let { it in _playlist.value.indices && it != _currentIndex.value } == true
-    var userEdited: Boolean = false
-        private set
+    private val _userEdited = MutableStateFlow(false)
+    val isUserEdited = _userEdited.asStateFlow()
+    var userEdited: Boolean
+        get() = _userEdited.value
+        private set(value) {
+            _userEdited.value = value
+        }
 
     private val transportPreferences = PlaylistTransportPreferences()
     private val _savedTransport = MutableStateFlow(transportPreferences.saved)
