@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppSpacingTokens
 
 import com.android.purebilibili.core.ui.OpticalContrastPalette
@@ -39,7 +40,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.plugin.skin.UiSkinState
 import com.android.purebilibili.core.plugin.skin.UiSkinSurface
 import java.io.File
@@ -512,7 +512,7 @@ private fun SkinIconImage(
     modifier: Modifier,
 ) {
     val scalePolicy = rememberSkinIconScalePolicy(iconPath)
-    AsyncImage(
+    PageAwareAsyncImage(
         model = File(iconPath),
         contentDescription = contentDescription,
         contentScale = scalePolicy.contentScale,
@@ -618,7 +618,7 @@ internal fun BottomBarSkinDecorativeTrim(
             }
     ) {
         if (hasArtwork && imagePath != null) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = File(imagePath),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,

@@ -178,7 +178,7 @@ private fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
         title = settingsDestinationCopy(SettingsSearchTarget.PRIVACY_PERMISSION).title,
         subtitle = settingsDestinationCopy(SettingsSearchTarget.PRIVACY_PERMISSION).summary,
         section = localizedString(R.string.settings_title, "设置"),
-        aliases = listOf("隐私与权限", "阅读与观看统计", "阅读统计", "观看统计", "我的回顾", "回顾", "隐私", "无痕", "权限", "权限管理", "黑名单", "屏蔽", "拉黑", "网络代理", "代理", "代理地址", "http代理", "proxy", "遥测", "数据收集", "崩溃报告", "使用统计", "收集信息", "关闭遥测", "Firebase")
+        aliases = listOf("隐私与权限", "阅读与观看统计", "阅读统计", "观看统计", "我的回顾", "回顾", "隐私", "无痕", "权限", "权限管理", "黑名单", "屏蔽", "拉黑", "遥测", "数据收集", "崩溃报告", "使用统计", "收集信息", "关闭遥测", "Firebase")
     ),
     SettingsSearchEntry(
         settingId = "legacy.011",

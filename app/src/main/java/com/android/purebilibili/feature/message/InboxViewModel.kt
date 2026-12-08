@@ -163,7 +163,7 @@ class InboxViewModel : ViewModel() {
         if (snapshot.identity == requests.identity && requests.isCurrent() &&
             listJob?.isActive != true && moreJob?.isActive != true
         ) {
-            load(refresh = true, unread = snapshot.unread)
+            load(refresh = false, unread = snapshot.unread)
         }
     }
 

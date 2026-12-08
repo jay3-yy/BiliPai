@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
 import com.android.purebilibili.core.ui.AppSpacingTokens
@@ -53,7 +54,6 @@ import com.android.purebilibili.core.ui.adaptive.MotionTier
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import dev.chrisbanes.haze.HazeState
-import coil3.compose.AsyncImage
 import java.io.File
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 
@@ -315,7 +315,7 @@ internal fun HomeTopTabChrome(
                         }
                     }
                     if (!skinBackgroundImagePath.isNullOrBlank()) {
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = File(skinBackgroundImagePath),
                             contentDescription = null,
                             contentScale = ContentScale.FillWidth,

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.animation.AnimatedVisibility
@@ -87,7 +88,6 @@ import com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource
 import com.android.purebilibili.feature.home.components.rememberLiquidGlassAdaptiveContentColor
 import com.android.purebilibili.feature.home.components.rememberLiquidGlassAdaptiveReadabilityState
 import com.android.purebilibili.feature.home.components.trackLiquidGlassAdaptiveReadability
-import coil3.compose.AsyncImage
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
@@ -915,7 +915,7 @@ private fun LiquidGlassHomeSample(
                     }
             ) {
                 if (previewImageUri != null && !customImageFailed) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = previewImageUri,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -934,7 +934,7 @@ private fun LiquidGlassHomeSample(
                         modifier = Modifier.fillMaxSize(),
                     ) { page ->
                         Box(modifier = Modifier.fillMaxSize()) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = LiquidGlassPreviewArtwork.entries[page].drawableResId,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,

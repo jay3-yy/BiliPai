@@ -17,7 +17,6 @@ import com.android.purebilibili.core.ui.AppTopBar
 import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.util.responsiveContentWidth
-import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 
@@ -45,7 +44,7 @@ internal fun ChatSettingsScreen(
         StatusBarScrollableContent(scrollState, enabled = !confirmBlock && !confirmIntercept)
         Column(Modifier.fillMaxSize().responsiveContentWidth().padding(padding).verticalScroll(scrollState)) {
             MessageSettingRow(state.userInfo?.name ?: userName, "UID: $talkerId", onClick = { onOpenLink("bilibili://space/$talkerId") }) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = state.userInfo?.face,
                     contentDescription = stringResource(R.string.w14_avatar_cd),
                     contentScale = ContentScale.Crop,

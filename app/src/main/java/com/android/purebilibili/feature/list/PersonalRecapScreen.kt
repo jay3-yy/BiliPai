@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.list
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.rememberStatusBarLazyListState
 
 import androidx.compose.foundation.background
@@ -49,7 +50,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import com.android.purebilibili.core.plugin.feed.FeedSource
 import com.android.purebilibili.core.plugin.feed.loadEnabledFeedSources
@@ -381,7 +381,7 @@ internal fun PersonalRecapScreen(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             if (up.face.isNotBlank()) {
-                                                AsyncImage(
+                                                PageAwareAsyncImage(
                                                     model = up.face,
                                                     contentDescription = up.name,
                                                     contentScale = ContentScale.Crop,
@@ -655,7 +655,7 @@ private fun CompletionKeepsakeArchiveCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (record.coverUrl.isNotBlank()) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = record.coverUrl,
                         contentDescription = record.title,
                         contentScale = ContentScale.Crop,

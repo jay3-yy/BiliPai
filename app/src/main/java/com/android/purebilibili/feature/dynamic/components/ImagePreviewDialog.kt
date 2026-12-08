@@ -1,6 +1,7 @@
 // 文件路径: feature/dynamic/components/ImagePreviewDialog.kt
 package com.android.purebilibili.feature.dynamic.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import kotlinx.coroutines.ensureActive
 import com.android.purebilibili.core.ui.AppContentColors
 
@@ -16,6 +17,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
 
+import com.android.purebilibili.core.ui.LocalAppButtonSlotColorCorrectionEnabled
 import com.android.purebilibili.core.ui.MediaContrastPalette
 
 import com.android.purebilibili.core.ui.AppShapes
@@ -76,7 +78,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import coil3.compose.AsyncImage
 import coil3.Image
 import coil3.imageLoader
 import com.android.purebilibili.core.util.originalBiliImage
@@ -791,6 +792,9 @@ private fun ImagePreviewOverlayContent(
     }
 
     var previewOriginOnScreen by remember { mutableStateOf(Offset.Zero) }
+    // 图片查看器固定绘制在深色媒体背景上，按钮前景已按 MediaContrastPalette 显式配色，
+    // 禁用按浅色 colorScheme.surface 合成的槽位纠色，防止浅色模式下白色图标被改黑而消失。
+    CompositionLocalProvider(LocalAppButtonSlotColorCorrectionEnabled provides false) {
     BoxWithConstraints(
         modifier = modifier.fillMaxSize().onGloballyPositioned { coordinates ->
             val originOnScreen = coordinates.localToScreen(Offset.Zero)
@@ -1136,7 +1140,23 @@ private fun ImagePreviewOverlayContent(
                     }
             )
 
-            if (!openingStarted && initialPlaceholder.image == null) {
+            val awaitingInitialPreviewImage =
+                !openingStarted &&
+                !openingHasDrawable &&
+                initialPlaceholder.image == null &&
+                currentImageDisplayRect == null &&
+                !previewLoadFailed
+            var showColdLoadingPrompt by remember(requestToken) { mutableStateOf(false) }
+            LaunchedEffect(requestToken, awaitingInitialPreviewImage) {
+                if (!awaitingInitialPreviewImage) {
+                    showColdLoadingPrompt = false
+                } else {
+                    kotlinx.coroutines.delay(220)
+                    showColdLoadingPrompt = true
+                }
+            }
+
+            if (showColdLoadingPrompt && awaitingInitialPreviewImage) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     com.android.purebilibili.core.ui.components.AppText(
                         stringResource(R.string.w11_image_loading_dots),
@@ -1937,7 +1957,8 @@ private fun ImagePreviewOverlayContent(
                     AppFilledIconButton(
                         onClick = { triggerDismiss() },
                         colors = AppIconButtonDefaults.colors(
-                            containerColor = MediaContrastPalette.Scrim.copy(0.5f)
+                            containerColor = MediaContrastPalette.Scrim.copy(0.5f),
+                            contentColor = MediaContrastPalette.Foreground,
                         )
                     ) {
                         AppIcon(
@@ -2053,7 +2074,8 @@ private fun ImagePreviewOverlayContent(
                                     resolveImagePreviewTextVisibilityAfterToggle(imagePreviewTextVisible)
                             },
                             colors = AppIconButtonDefaults.colors(
-                                containerColor = MediaContrastPalette.Scrim.copy(0.5f)
+                                containerColor = MediaContrastPalette.Scrim.copy(0.5f),
+                                contentColor = MediaContrastPalette.Foreground,
                             )
                         ) {
                             AppIcon(
@@ -2084,7 +2106,8 @@ private fun ImagePreviewOverlayContent(
                         },
                         enabled = !isSharing && !isSaving,
                         colors = AppIconButtonDefaults.colors(
-                            containerColor = MediaContrastPalette.Scrim.copy(0.5f)
+                            containerColor = MediaContrastPalette.Scrim.copy(0.5f),
+                            contentColor = MediaContrastPalette.Foreground,
                         )
                     ) {
                         if (isSharing) {
@@ -2111,7 +2134,8 @@ private fun ImagePreviewOverlayContent(
                         },
                         enabled = !isSaving && !isSharing,
                         colors = AppIconButtonDefaults.colors(
-                            containerColor = MediaContrastPalette.Scrim.copy(0.5f)
+                            containerColor = MediaContrastPalette.Scrim.copy(0.5f),
+                            contentColor = MediaContrastPalette.Foreground,
                         )
                     ) {
                         if (isSaving) {
@@ -2378,6 +2402,7 @@ private fun ImagePreviewOverlayContent(
             }
             }
     }
+    }
 
     if (showOrdinaryImageActions) {
         AppAlertDialog(
@@ -2567,6 +2592,9 @@ private fun ImagePreviewRotateButton(
         enabled = enabled,
         colors = AppIconButtonDefaults.colors(
             containerColor = MediaContrastPalette.Scrim.copy(0.5f),
+            contentColor = MediaContrastPalette.Foreground,
+            disabledContainerColor = MediaContrastPalette.Scrim.copy(0.32f),
+            disabledContentColor = MediaContrastPalette.Foreground.copy(alpha = 0.5f),
         ),
         modifier = modifier,
     ) {
@@ -2605,7 +2633,7 @@ private fun ImagePreviewCommentPanel(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = context.avatarUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,

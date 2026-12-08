@@ -1017,6 +1017,25 @@ class DynamicScreenStatePolicyTest {
             ).map { it.uid },
         )
     }
+
+    @Test
+    fun reconcileDynamicUplistUpdateMids_hidesSessionDismissedAndPrunesClearedServerEntries() {
+        // 已点过的 UP(101) 服务端仍返回未读时继续隐藏；服务端已清零的 UP(202) 从已读集回收。
+        val (visible1, retained1) = reconcileDynamicUplistUpdateMids(
+            serverMids = setOf(101L, 102L),
+            dismissedMids = setOf(101L, 202L),
+        )
+        assertEquals(setOf(102L), visible1)
+        assertEquals(setOf(101L), retained1)
+
+        // 当 202 后续再发新动态时，由于此前已回收，应重新显示红点。
+        val (visible2, retained2) = reconcileDynamicUplistUpdateMids(
+            serverMids = setOf(101L, 202L),
+            dismissedMids = retained1,
+        )
+        assertEquals(setOf(202L), visible2)
+        assertEquals(setOf(101L), retained2)
+    }
 }
 
 private fun buildDynamicItem(

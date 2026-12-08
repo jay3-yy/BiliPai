@@ -1,6 +1,7 @@
 // 聊天详情页面
 package com.android.purebilibili.feature.message
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
 import com.android.purebilibili.core.ui.AppContentColors
 import android.os.Build
@@ -75,7 +76,6 @@ import com.android.purebilibili.core.store.HomeWallpaperEffectMode
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.LocalGlobalWallpaperBackdropVisible
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.FeedTitleHierarchy
@@ -364,7 +364,7 @@ fun ChatScreen(
                             val face = uiState.userInfo?.face?.takeIf { it.isNotBlank() } ?: userFace
                             AppIconButton(onClick = { onOpenBilibiliLink("bilibili://space/$talkerId") }) {
                                 if (face.isBlank()) AppIcon(Icons.Default.Person, stringResource(R.string.pm_msg_peer_profile))
-                                else AsyncImage(model = face, contentDescription = stringResource(R.string.pm_msg_peer_avatar), modifier = Modifier.size(32.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                                else PageAwareAsyncImage(model = face, contentDescription = stringResource(R.string.pm_msg_peer_avatar), modifier = Modifier.size(32.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                             }
                         }
                     }
@@ -958,6 +958,7 @@ fun ChatInputBar(
             reuseEnabled = liquidGlassEnabled,
             drawShellLens = true,
             shellLensIntensity = shellLensIntensity,
+            captureShellForContent = false,
         ) {
             AppIconButton(
                 onClick = {
@@ -1161,7 +1162,7 @@ fun MessageBubble(
                             // 图片消息
                             val imageUrl = parseImageUrl(message.content)
                             if (imageUrl.isNotEmpty()) {
-                                AsyncImage(
+                                PageAwareAsyncImage(
                                     model = imageUrl,
                                     contentDescription = stringResource(R.string.pm_msg_image),
                                     modifier = Modifier
@@ -1184,7 +1185,7 @@ fun MessageBubble(
                             // 表情消息 (大表情)
                             val emoteUrl = parseEmoteUrl(message.content)
                             if (emoteUrl.isNotEmpty()) {
-                                AsyncImage(
+                                PageAwareAsyncImage(
                                     model = emoteUrl,
                                     contentDescription = stringResource(R.string.pm_msg_emote),
                                     modifier = Modifier
@@ -1364,7 +1365,7 @@ private fun MessageLargeVideoCard(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             if (preview.cover.isNotBlank()) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = preview.cover,
                     contentDescription = preview.title,
                     modifier = Modifier.fillMaxSize(),
@@ -1476,7 +1477,7 @@ private fun MessageHorizontalVideoCard(
         HorizontalVideoCardFrame(
             coverContent = {
                 if (coverUrl.isNotBlank()) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = coverUrl,
                         contentDescription = title,
                         modifier = Modifier.fillMaxSize(),
@@ -1694,7 +1695,7 @@ fun RichMessageText(
                     placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                 )
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = emote.url,
                     contentDescription = emote.text,
                     modifier = Modifier.fillMaxSize(),

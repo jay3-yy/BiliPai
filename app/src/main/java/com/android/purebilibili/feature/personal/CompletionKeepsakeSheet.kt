@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.personal
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +26,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppModalBottomSheet
@@ -99,7 +99,7 @@ internal fun CompletionKeepsakeSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (prompt.coverUrl.isNotBlank()) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = prompt.coverUrl,
                         contentDescription = prompt.title,
                         contentScale = ContentScale.Crop,

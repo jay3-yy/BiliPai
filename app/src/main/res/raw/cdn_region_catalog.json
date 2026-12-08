@@ -174,8 +174,10 @@
   ],
   "海外": [
     "upos-hz-mirrorakam.akamaized.net",
+    "upos-sz-mirrorcf1ov.bilivideo.com",
     "upos-sz-mirroraliov.bilivideo.com",
-    "upos-sz-mirrorcosov.bilivideo.com"
+    "upos-sz-mirrorcosov.bilivideo.com",
+    "upos-sz-mirrorhwov.bilivideo.com"
   ],
   "深圳": [
     "upos-sz-302kodo.bilivideo.com",
@@ -187,7 +189,6 @@
     "upos-sz-mirroralibstar1.bilivideo.com",
     "upos-sz-mirroraliov.bilivideo.com",
     "upos-sz-mirrorbd.bilivideo.com",
-    "upos-sz-mirrorcf1ov.bilivideo.com",
     "upos-sz-mirrorcosbstar.bilivideo.com",
     "upos-sz-mirrorcosdisp.bilivideo.com",
     "upos-sz-mirrorctos.bilivideo.com",

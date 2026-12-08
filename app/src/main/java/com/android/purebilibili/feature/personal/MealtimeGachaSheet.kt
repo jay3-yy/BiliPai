@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.personal
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -50,7 +51,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppModalBottomSheet
@@ -277,7 +277,7 @@ internal fun MealtimeGachaSheet(
                                     .aspectRatio(16f / 9f)
                                     .clip(AppShapes.container(ContainerLevel.Card)),
                             ) {
-                                AsyncImage(
+                                PageAwareAsyncImage(
                                     model = card.coverUrl,
                                     contentDescription = card.title,
                                     contentScale = ContentScale.Crop,

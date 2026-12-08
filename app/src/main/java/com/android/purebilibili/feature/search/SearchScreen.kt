@@ -168,7 +168,6 @@ import com.android.purebilibili.core.util.animateScrollToTop
 import com.android.purebilibili.core.util.shouldShowScrollToTop
 import com.android.purebilibili.core.ui.adaptive.resolveDeviceUiProfile
 import com.android.purebilibili.core.ui.adaptive.resolveEffectiveMotionTier
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
@@ -3076,7 +3075,7 @@ fun SearchResultCard(
                                 .crossfade(true)
                                 .build()
                         }
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = ownerFaceRequest,
                             contentDescription = null,
                             modifier = Modifier
@@ -3153,7 +3152,7 @@ internal fun UpSearchResultCard(
                         .crossfade(true)
                         .build()
                 }
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = upAvatarRequest,
                     contentDescription = cleanedItem.uname,
                     modifier = Modifier
@@ -3517,7 +3516,7 @@ private fun MatchSearchTeamContent(
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         val logo = team.resolveMatchContestLogoUrl()
-        AsyncImage(
+        PageAwareAsyncImage(
             model = logo.ifBlank { null },
             contentDescription = null,
             modifier = Modifier
@@ -3769,7 +3768,7 @@ internal fun LiveUserSearchResultCard(
                     .crossfade(true)
                     .build()
             }
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = liveUserAvatarRequest,
                 contentDescription = cleaned.uname,
                 modifier = Modifier

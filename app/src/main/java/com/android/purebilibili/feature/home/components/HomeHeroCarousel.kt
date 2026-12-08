@@ -609,6 +609,17 @@ private fun HomeHeroCarouselCard(
                         .fillMaxSize()
                         .background(HeroCarouselBottomScrimBrush)
                 )
+                com.android.purebilibili.core.ui.components.VideoStatusBadges(
+                    labels = video.statusLabels,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(AppSpacingTokens.Medium)
+                        .videoCardShellReturnChromeAlpha(
+                            enabled = useCardShellSharedBounds,
+                            bvid = video.bvid,
+                            sourceRoute = sourceRoute,
+                        ),
+                )
                 if (activeForPlayback) {
                     AppIcon(
                         imageVector = Icons.Rounded.PlayArrow,

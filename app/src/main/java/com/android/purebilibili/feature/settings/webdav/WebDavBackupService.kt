@@ -50,6 +50,7 @@ class WebDavBackupService(private val context: Context) {
             .writeTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
+            .also { NetworkModule.registerIdleConnectionPool(it.connectionPool) }
     }
 
     suspend fun exportLocalBackup(

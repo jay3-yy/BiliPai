@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
@@ -49,7 +50,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.AppDialogBackState
@@ -365,7 +365,7 @@ fun VideoPreviewDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 // Cover Image (Always visible as background or placeholder)
-                                AsyncImage(
+                                PageAwareAsyncImage(
                                     model = ImageRequest.Builder(LocalContext.current)
                                         .data(FormatUtils.fixImageUrl(video.pic))
                                         .crossfade(true)
@@ -373,6 +373,12 @@ fun VideoPreviewDialog(
                                     contentDescription = null,
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop
+                                )
+                                com.android.purebilibili.core.ui.components.VideoStatusBadges(
+                                    labels = video.statusLabels,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(AppSpacingTokens.Small),
                                 )
 
                                 // Video Player (Visible when playing)

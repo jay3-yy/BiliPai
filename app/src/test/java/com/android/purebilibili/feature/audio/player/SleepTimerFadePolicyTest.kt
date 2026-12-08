@@ -17,6 +17,21 @@ class SleepTimerFadePolicyTest {
     }
 
     @Test
+    fun `resolveSleepTimerPostWakeDelayMs waits out remaining time when fade disabled or shortened mid-countdown`() {
+        // 中途关闭淡出：醒来时还剩 12s、fadeWindow 为 0 -> 补睡 12s，避免提前停播或超时忽略。
+        assertEquals(12_000L, resolveSleepTimerPostWakeDelayMs(remainingMs = 12_000L, fadeWindowMs = 0L))
+        // 中途把淡出时长从 60s 缩短到 10s：还剩 60s -> 补睡 50s 后再开始 10s 淡出。
+        assertEquals(50_000L, resolveSleepTimerPostWakeDelayMs(remainingMs = 60_000L, fadeWindowMs = 10_000L))
+        // 正常到期进入淡出窗口：无需额外等待。
+        assertEquals(0L, resolveSleepTimerPostWakeDelayMs(remainingMs = 12_000L, fadeWindowMs = 12_000L))
+    }
+
+    @Test
+    fun `computeSleepTimerFadeVolumeFactor midpoint is perceptually softer than linear half`() {
+        assertEquals(0.25f, computeSleepTimerFadeVolumeFactor(6_000L, 12_000L), 0.001f)
+    }
+
+    @Test
     fun `normalize and parse custom fade duration enforces 3 to 120 second bounds`() {
         assertEquals(3, normalizeSleepTimerFadeDurationSec(0))
         assertEquals(120, normalizeSleepTimerFadeDurationSec(500))

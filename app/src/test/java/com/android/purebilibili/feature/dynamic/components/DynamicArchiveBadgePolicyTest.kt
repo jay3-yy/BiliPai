@@ -29,6 +29,12 @@ class DynamicArchiveBadgePolicyTest {
                 ArchiveMajor(elecArcType = 1)
             )
         )
+        assertEquals(
+            "充电专属",
+            resolveDynamicArchiveBadgeLabel(
+                ArchiveMajor(isUpowerExclusive = true)
+            )
+        )
     }
 
     @Test

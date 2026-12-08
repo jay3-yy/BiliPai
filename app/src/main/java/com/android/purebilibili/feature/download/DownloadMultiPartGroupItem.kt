@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.download
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -54,7 +55,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.crossfade
@@ -255,7 +255,7 @@ internal fun DownloadMultiPartGroupItem(
                                 .build()
                         }
                     }
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = coverSource,
                         contentDescription = group.groupTitle,
                         contentScale = ContentScale.Crop,

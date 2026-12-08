@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.components.cards
 
+import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.model.response.VideoRights
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,6 +19,22 @@ class VideoPremiumBadgePolicyTest {
     }
 
     @Test
+    fun chargingFlagsOnVideoItem_showChargeExclusiveBadge() {
+        assertEquals(
+            "充电专属",
+            resolveVideoPremiumBadgeLabel(
+                VideoItem(isUpowerExclusive = true)
+            )
+        )
+        assertEquals(
+            "充电专属",
+            resolveVideoPremiumBadgeLabel(
+                VideoItem(elecArcType = 1)
+            )
+        )
+    }
+
+    @Test
     fun paidVideos_showPaidBadge() {
         assertEquals(
             "付费",
@@ -30,5 +47,6 @@ class VideoPremiumBadgePolicyTest {
     @Test
     fun regularVideos_doNotShowBadge() {
         assertNull(resolveVideoPremiumBadgeLabel(VideoRights()))
+        assertNull(resolveVideoPremiumBadgeLabel(VideoItem()))
     }
 }

@@ -23,7 +23,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.AppContentColors
@@ -192,7 +191,7 @@ internal fun ContentMessageShareSheet(payload: ContentSharePayload, onDismiss: (
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (payload.cover.isNotBlank()) {
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = payload.cover,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
@@ -233,7 +232,7 @@ internal fun ContentMessageShareSheet(payload: ContentSharePayload, onDismiss: (
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = user.avatar,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,

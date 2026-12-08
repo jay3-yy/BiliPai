@@ -1,6 +1,7 @@
 // 文件路径: feature/home/components/HomeRefreshIndicator.kt
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
@@ -38,7 +39,6 @@ import com.android.purebilibili.core.plugin.skin.UiSkinAnimatedAsset
 import com.android.purebilibili.core.plugin.skin.UiSkinSurface
 import com.android.purebilibili.core.plugin.skin.assetPath
 import com.android.purebilibili.feature.home.resolvePullRefreshHintText
-import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import java.io.File
 
@@ -112,7 +112,7 @@ fun Md3ScreenshotRefreshIndicator(
                     )
                 }
             } else if (skinLoadingFrame != null && !skinLoadingFrame.endsWith(".json", ignoreCase = true)) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = File(skinLoadingFrame),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
@@ -237,7 +237,7 @@ fun HomeRefreshIndicator(
                 }
             } else if (progress > 0.1f) {
                 if (skinLoadingFrame != null && !skinLoadingFrame.endsWith(".json", ignoreCase = true)) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = File(skinLoadingFrame),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,

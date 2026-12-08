@@ -18,8 +18,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -33,6 +36,7 @@ import com.android.purebilibili.core.ui.AppSemanticIconFamily
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.components.AppPreferenceIconPalette
 import com.android.purebilibili.core.ui.currentAppSemanticIconFamily
 import com.android.purebilibili.core.ui.resolveAppBackIcon
 import com.android.purebilibili.core.ui.resolveAppLikeIcon
@@ -76,6 +80,7 @@ internal fun SettingsOptionPreviewThumb(
     val primaryContainer = MaterialTheme.colorScheme.primaryContainer
     val onPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer
     val tertiary = MaterialTheme.colorScheme.tertiary
+    val isDark = background.luminance() < 0.5f
     val shape = AppShapes.container(ContainerLevel.Chip)
     Box(
         modifier = modifier
@@ -233,12 +238,25 @@ internal fun SettingsOptionPreviewThumb(
                             tile(19f, 11.5f, 6f, 6f, muted, 1.4f)
                         }
                         3 -> {
-                            tile(13f, 5f, 18f, 18f, tertiary.copy(alpha = 0.3f), 4f)
-                            tile(19.5f, 11.5f, 5f, 5f, tertiary, 1.2f)
+                            val softBase = AppPreferenceIconPalette[0]
+                            tile(13f, 5f, 18f, 18f, softBase.copy(alpha = if (isDark) 0.24f else 0.16f), 4f)
+                            drawRoundRect(
+                                color = softBase.copy(alpha = if (isDark) 0.30f else 0.22f),
+                                topLeft = Offset(13f * unit, 5f * unit),
+                                size = Size(18f * unit, 18f * unit),
+                                cornerRadius = CornerRadius(4f * unit),
+                                style = Stroke(0.8f * unit),
+                            )
+                            tile(19.5f, 11.5f, 5f, 5f, if (isDark) Color(0xFF7CC4FA) else Color(0xFF0E74D1), 1.2f)
                         }
                         else -> {
-                            tile(13f, 5f, 18f, 18f, accent, 4f)
-                            tile(19.5f, 11.5f, 5f, 5f, background, 1.2f)
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(listOf(AppPreferenceIconPalette[9], Color(0xFFD13278))),
+                                topLeft = Offset(13f * unit, 5f * unit),
+                                size = Size(18f * unit, 18f * unit),
+                                cornerRadius = CornerRadius(4f * unit),
+                            )
+                            tile(19.5f, 11.5f, 5f, 5f, Color.White, 1.2f)
                         }
                     }
                     tile(8f, 25f, 28f, 1.8f, muted)

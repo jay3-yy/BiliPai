@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.appCombinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,7 +15,6 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import coil3.compose.AsyncImage
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,7 +68,7 @@ internal fun MaterialAboutOverview(
                 ) {
                     Surface(shape = CircleShape, color = colors.secondaryContainer) {
                         // 应用图标可能包含自适应图标的前景与背景层，使用 Drawable 资源加载。
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = appIconRes,
                             contentDescription = localizedString(R.string.w16b_a11y_bilipai_icon, "BiliPai 图标"),
                             modifier = Modifier

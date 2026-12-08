@@ -6,6 +6,7 @@ import coil3.request.ImageRequest
 import coil3.request.ImageResult
 import coil3.request.allowRgb565
 import coil3.request.crossfade
+import coil3.request.maxBitmapSize
 import coil3.memory.MemoryCache
 import com.android.purebilibili.core.store.SettingsManager
 
@@ -15,9 +16,10 @@ private const val QUALITY_CACHE_EXTRA = "bilipai_image_quality_v1"
 private const val WIDTH_CACHE_EXTRA = "bilipai_image_width_bucket_v1"
 private const val QUALITY_DISK_SUFFIX = "|bilipai-image-quality-v1:"
 
-/** 大图预览和原图保存不经过列表图片的压缩策略。 */
+/** 大图预览和原图保存不经过列表图片的压缩策略，并保留 4608px 原图解码上限。 */
 internal fun ImageRequest.Builder.originalBiliImage() = apply {
     extras[OriginalBiliImage] = true
+    maxBitmapSize(coil3.size.Size(4608, 4608))
 }
 
 internal fun ImageRequest.Builder.backgroundImagePreload() = apply {

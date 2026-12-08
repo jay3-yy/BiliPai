@@ -666,6 +666,17 @@ object LogCollector {
         }
     }
 
+    /** 退后台或内存压力时收缩内存日志环形缓冲；完整日志已落盘，导出不受影响。 */
+    fun trimForBackground(keepEntries: Int = 150) {
+        val target = keepEntries.coerceAtLeast(0)
+        synchronized(lock) {
+            while (buffer.size > target) {
+                buffer.pollFirst() ?: break
+            }
+            lastEntryFingerprint = null
+        }
+    }
+
     fun init(context: Context) {
         if (appContext === context.applicationContext) return
         appContext = context.applicationContext

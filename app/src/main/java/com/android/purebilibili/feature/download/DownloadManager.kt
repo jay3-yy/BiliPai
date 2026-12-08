@@ -83,17 +83,20 @@ internal fun resolveMuxerSampleBufferSize(
 object DownloadManager {
     
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
-    private val client = OkHttpClient.Builder()
-        .dns(buildAppDns())
-        .protocols(com.android.purebilibili.core.network.NetworkModule.resolveSharedNetworkProtocols())
-        .followRedirects(true)
-        .addNetworkInterceptor { chain ->
-            val request = chain.request()
-            val acceptsAccountCookie = request.url.isHttps && isBilibiliMediaHost(request.url.host)
-            chain.proceed(if (acceptsAccountCookie) request else request.newBuilder().removeHeader("Cookie").build())
-        }
-        .build()
-    private val assetDownloader = ResumableAssetDownloader(client)
+    private val client by lazy {
+        OkHttpClient.Builder()
+            .dns(buildAppDns())
+            .protocols(com.android.purebilibili.core.network.NetworkModule.resolveSharedNetworkProtocols())
+            .followRedirects(true)
+            .addNetworkInterceptor { chain ->
+                val request = chain.request()
+                val acceptsAccountCookie = request.url.isHttps && isBilibiliMediaHost(request.url.host)
+                chain.proceed(if (acceptsAccountCookie) request else request.newBuilder().removeHeader("Cookie").build())
+            }
+            .build()
+            .also { com.android.purebilibili.core.network.NetworkModule.registerIdleConnectionPool(it.connectionPool) }
+    }
+    private val assetDownloader by lazy { ResumableAssetDownloader(client) }
     
     private val initializationMutex = Mutex()
     private val initializationReady = CompletableDeferred<Unit>()
@@ -1238,20 +1241,28 @@ object DownloadManager {
      */
     private suspend fun applyCdnPreference(url: String, backups: List<String>): String {
         if (url.isBlank()) return url
-        val preferred = if (isBiliMcdnTfResource(url)) preferredBiliMediaUrl(url, backups) else url
-        val ctx = appContext ?: return preferred
+        val candidates = (listOf(url) + backups).filter { it.isNotBlank() }
+        val ctx = appContext ?: return com.android.purebilibili.feature.plugin.selectPlaybackCdnUrl(
+            candidates,
+            PlaybackCdnPreference.AUTO,
+        )
         return try {
             val stored = SettingsManager.getPlaybackCdnPreference(ctx).first()
             val preference = PlaybackCdnPreference.fromStorageValue(stored)
-            if (preference == PlaybackCdnPreference.AKAMAI) {
-                return (sequenceOf(url) + backups.asSequence()).firstOrNull(::isAkamaiCdnUrl) ?: preferred
+            val measured = if (preference == PlaybackCdnPreference.AUTO) {
+                com.android.purebilibili.feature.plugin.CdnSpeedTest.recommendedPreference()
+            } else {
+                null
             }
-            val host = preference.host ?: return preferred
-            rewriteBilivideoHost(preferred, host) ?: preferred
+            com.android.purebilibili.feature.plugin.selectPlaybackCdnUrl(
+                urls = candidates,
+                preference = preference,
+                measuredPreference = measured,
+            )
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            preferred
+            preferredBiliMediaUrl(url, backups)
         }
     }
 

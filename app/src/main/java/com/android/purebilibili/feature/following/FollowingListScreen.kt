@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.following
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
@@ -56,7 +57,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.store.FollowingCacheSnapshot
@@ -1465,7 +1465,7 @@ private fun FollowingUserItem(
                         .crossfade(true)
                         .build()
                 }
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = avatarRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,

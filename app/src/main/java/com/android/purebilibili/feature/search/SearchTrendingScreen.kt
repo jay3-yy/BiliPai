@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.search
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.app.rememberStatusBarLazyListState
@@ -153,7 +154,7 @@ fun SearchTrendingScreen(
 
 @Composable
 private fun SearchTrendingHero() {
-    coil3.compose.AsyncImage(
+    PageAwareAsyncImage(
         model = com.android.purebilibili.R.drawable.bili_trending_banner,
         contentDescription = stringResource(R.string.w8h_search_trending_title),
         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
@@ -200,7 +201,7 @@ private fun SearchTrendingRow(
                         modifier = Modifier.width(28.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        coil3.compose.AsyncImage(
+                        PageAwareAsyncImage(
                             model = item.iconUrl,
                             contentDescription = null,
                             modifier = Modifier.size(width = 24.dp, height = 18.dp)

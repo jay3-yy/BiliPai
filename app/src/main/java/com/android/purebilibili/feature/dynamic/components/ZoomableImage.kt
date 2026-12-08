@@ -39,7 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import coil3.ImageLoader
-import coil3.compose.AsyncImage
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import coil3.compose.asPainter
 import kotlin.math.abs
 import kotlin.math.sin
@@ -558,7 +558,7 @@ fun ZoomableImage(
                 }
             }
     ) {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = model,
             contentDescription = contentDescription,
             imageLoader = imageLoader,

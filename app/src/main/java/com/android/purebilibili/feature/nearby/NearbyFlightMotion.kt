@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.nearby
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.Shader
 import android.os.Build
@@ -30,7 +31,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.transition.BlurRenderEffectCache
 import kotlin.math.PI
 import kotlin.math.pow
@@ -303,7 +303,7 @@ internal fun NearbyAmbientCoverGlow(
                     .padding(72.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = coverUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,

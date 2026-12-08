@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.dynamic.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.appActionClickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -11,7 +12,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.components.AppListItem
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.data.model.response.DynamicItem
@@ -108,7 +108,7 @@ internal fun DynamicShareSessionRow(
         },
         leadingContent = presentation.avatarUrl.takeIf(String::isNotBlank)?.let { avatar ->
             {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = avatar,
                     contentDescription = null,
                     modifier = Modifier

@@ -256,7 +256,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 _foregroundAutoRefreshDeadlineElapsedMs.value = null
                 backgroundCategoryTrimJob?.cancel()
                 backgroundCategoryTrimJob = viewModelScope.launch {
-                    delay(15_000L)
+                    delay(com.android.purebilibili.core.lifecycle.DEEP_BACKGROUND_TRIM_DELAY_MS)
                     if (!com.android.purebilibili.core.lifecycle.BackgroundManager.isInBackground) return@launch
                     _undoSnapshot = null
                     expandedCandidateCache = null

@@ -884,7 +884,6 @@ fun SubscriptionFeedPage(
     if (webUrl != null) {
         com.android.purebilibili.feature.web.WebViewScreen(
             url = webUrl.orEmpty(),
-            statusBarOverlay = true,
             title = stringResource(R.string.w8h_sub_source_web),
             onBack = { webUrl = null },
         )

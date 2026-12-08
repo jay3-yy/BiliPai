@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.fadeIn
@@ -37,7 +38,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import coil3.compose.AsyncImage
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -268,7 +268,7 @@ internal fun MiuixAboutOverview(
             val compact = maxWidth < 300.dp
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 // 应用图标可能包含自适应图标的前景与背景层，使用 Drawable 资源加载。
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = appIconRes,
                     contentDescription = localizedString(R.string.w16b_a11y_bilipai_icon, "BiliPai 图标"),
                     modifier = Modifier

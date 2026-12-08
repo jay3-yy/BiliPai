@@ -62,6 +62,7 @@ import com.android.purebilibili.core.store.LONG_PRESS_SPEED_HINT_STEP
 import com.android.purebilibili.core.store.player.PlayerSettingsStore
 import com.android.purebilibili.core.store.player.DEFAULT_AUDIO_QUALITY_FOLLOW_LAST
 import com.android.purebilibili.core.ui.adaptive.resolveDeviceUiProfile
+import com.android.purebilibili.core.store.ChapterBarPosition
 import com.android.purebilibili.core.store.ChapterDisplayMode
 import com.android.purebilibili.core.store.BottomProgressBehavior
 import com.android.purebilibili.core.store.FullscreenAspectRatio
@@ -136,6 +137,17 @@ fun PlaybackSettingsScreen(
     val screenTitle = effectivePage.localizedTitle()
     val backLabel = stringResource(R.string.common_back)
     val bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var showNetworkSettingsPage by rememberSaveable { mutableStateOf(false) }
+
+    if (showNetworkSettingsPage) {
+        CompositionLocalProvider(LocalSettingsLiquidGlassEnabled provides homeConfiguration.isLiquidGlassEnabled) {
+            PlaybackNetworkSettingsPage(
+                headerBlurEnabled = state.headerBlurEnabled,
+                onBack = { showNetworkSettingsPage = false },
+            )
+        }
+        return
+    }
 
     SettingsPageScaffold(
         title = screenTitle,
@@ -147,7 +159,12 @@ fun PlaybackSettingsScreen(
         topBarBlurEnabled = state.headerBlurEnabled,
     ) {
         CompositionLocalProvider(LocalSettingsLiquidGlassEnabled provides homeConfiguration.isLiquidGlassEnabled) {
-            PlaybackSettingsContent(viewModel = viewModel, state = state, page = effectivePage)
+            PlaybackSettingsContent(
+                viewModel = viewModel,
+                state = state,
+                page = effectivePage,
+                onOpenNetworkSettings = { showNetworkSettingsPage = true },
+            )
         }
     }
 }
@@ -161,6 +178,7 @@ fun PlaybackSettingsContent(
     state: SettingsUiState,
     modifier: Modifier = Modifier,
     page: PlaybackSettingsPage = PlaybackSettingsPage.PLAYBACK,
+    onOpenNetworkSettings: (() -> Unit)? = null,
 ) {
     val preferencesState by viewModel.playbackPreferences.collectAsStateWithLifecycle()
     val playbackPreferences = preferencesState
@@ -183,6 +201,17 @@ fun PlaybackSettingsContent(
             widthSizeClass = windowSizeClass.widthSizeClass
         )
     }
+    var localShowNetworkSettingsPage by rememberSaveable { mutableStateOf(false) }
+    val openNetworkSettings: () -> Unit = onOpenNetworkSettings ?: { localShowNetworkSettingsPage = true }
+    if (onOpenNetworkSettings == null && localShowNetworkSettingsPage) {
+        PlaybackNetworkSettingsPage(
+            headerBlurEnabled = state.headerBlurEnabled,
+            onBack = { localShowNetworkSettingsPage = false },
+        )
+        return
+    }
+    val transferStateForSummary by com.android.purebilibili.feature.plugin.CdnTransferRuntime.state.collectAsStateWithLifecycle()
+
     LaunchedEffect(focusRequest?.token, page) {
         val request = focusRequest ?: return@LaunchedEffect
         val playbackFocusId = when (request.target) {
@@ -191,6 +220,17 @@ fun PlaybackSettingsContent(
                 ?.takeIf { it.target == SettingsSearchTarget.PLAYBACK }
                 ?.focusId
         } ?: return@LaunchedEffect
+        if (request.settingId in setOf(
+                "playback.playback_cdn_preference",
+                "playback.resilient_video_buffer",
+                "playback.weak_network_degrade_prompt_enabled",
+            )
+        ) {
+            // 先消费本次聚焦请求再进入二级页，避免从二级页返回后 LaunchedEffect 重复触发死循环。
+            SettingsSearchFocusController.clear(request.token)
+            openNetworkSettings()
+            return@LaunchedEffect
+        }
         val index = resolvePlaybackSettingsItemScrollIndex(page, playbackFocusId, request.settingId)
         if (index == null) {
             SettingsSearchFocusController.clear(request.token)
@@ -386,18 +426,6 @@ fun PlaybackSettingsContent(
                     val mobileQuality = playbackPreferences.mobileQuality
                     val defaultAudioQuality = playbackPreferences.defaultAudioQuality
                     val autoHighestQualityEnabled = playbackPreferences.autoHighestQualityEnabled
-                    val resilientVideoBuffer by remember(context) { SettingsManager.getResilientVideoBuffer(context) }
-                        .collectAsStateWithLifecycle(
-                            initialValue = remember(context) { SettingsManager.getResilientVideoBufferSync(context) }
-                        )
-                    val weakNetworkDegradePromptEnabled by remember(context) {
-                        SettingsManager.getWeakNetworkDegradePromptEnabled(context)
-                    }.collectAsStateWithLifecycle(initialValue = true)
-                    val weakNetworkAdaptiveState by remember(context) {
-                        SettingsManager.getWeakNetworkAdaptiveLearningState(context)
-                    }.collectAsStateWithLifecycle(
-                        initialValue = com.android.purebilibili.feature.video.ui.overlay.WeakNetworkAdaptiveState()
-                    )
                     val isLoggedIn = com.android.purebilibili.data.repository.VideoRepository.isPlaybackLoggedIn()
                     val isVip = com.android.purebilibili.data.repository.VideoRepository.isPlaybackVip()
 
@@ -420,76 +448,12 @@ fun PlaybackSettingsContent(
 
                     AppPreferenceGroup {
                         SettingsItemAnchor("playback.playback_cdn_preference") {
-                            PlaybackCdnPreferenceMenu(
+                            AppPreference(
                                 icon = rememberSettingsVector(R.drawable.ms_router_24),
-                                title = settingItemTitle("playback.playback_cdn_preference", context),
-                                preference = playbackCdnPreference,
-                                onPreferenceChange = { preference ->
-                                    scope.launch {
-                                        SettingsManager.setPlaybackCdnPreference(context, preference.storageValue)
-                                    }
-                                },
-                            )
-                        }
-
-                        AppPreferenceDivider()
-
-                        SettingsItemAnchor("playback.resilient_video_buffer") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.RESILIENT_VIDEO_BUFFER),
-                                title = playbackSettingTitle("playback.resilient_video_buffer", context),
-                                subtitle = stringResource(R.string.pb_resilient_buffer_subtitle),
-                                checked = resilientVideoBuffer,
-                                onCheckedChange = { enabled ->
-                                    scope.launch { SettingsManager.setResilientVideoBuffer(context, enabled) }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                            )
-                        }
-                        AppPreferenceDivider()
-
-                        SettingsItemAnchor("playback.weak_network_degrade_prompt_enabled") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.WEAK_NETWORK_DEGRADE_PROMPT),
-                                title = playbackSettingTitle("playback.weak_network_degrade_prompt_enabled", context),
-                                subtitle = com.android.purebilibili.feature.video.ui.overlay.resolveWeakNetworkDegradeSettingSubtitle(
-                                    enabled = weakNetworkDegradePromptEnabled,
-                                    state = weakNetworkAdaptiveState,
-                                    context = context,
-                                ),
-                                checked = weakNetworkDegradePromptEnabled,
-                                onCheckedChange = { enabled ->
-                                    scope.launch {
-                                        SettingsManager.setWeakNetworkDegradePromptEnabled(context, enabled)
-                                    }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                                titleTrailingContent = if (weakNetworkDegradePromptEnabled && weakNetworkAdaptiveState.hasLearnedFeedback) {
-                                    {
-                                        AppSurface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                            onClick = {
-                                                scope.launch {
-                                                    SettingsManager.resetWeakNetworkPromptLearning(context)
-                                                }
-                                                AppStatusPillBus.showOrToast(
-                                                    context,
-                                                    context.getString(R.string.pb_weak_net_reset_toast)
-                                                )
-                                            },
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.pb_reset_habit),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    null
-                                },
+                                title = stringResource(R.string.playback_network_hub_title),
+                                subtitle = stringResource(R.string.playback_network_hub_subtitle),
+                                value = "${playbackCdnPreference.displayName} · ${transferStateForSummary.accelerationMode.label}",
+                                onClick = openNetworkSettings,
                             )
                         }
                         AppPreferenceDivider()
@@ -2961,6 +2925,7 @@ internal enum class PlaybackFullscreenGroup(private vararg val settingIds: Strin
     ),
     PROGRESS(
         "playback.chapter_display_mode",
+        "playback.chapter_bar_position",
         "playback.bottom_progress_behavior",
         "playback.progress_peak_danmaku_enabled",
         "playback.progress_fine_scrubbing_enabled",
@@ -5182,6 +5147,18 @@ private fun localizedChapterDisplayDescription(mode: ChapterDisplayMode): String
     ChapterDisplayMode.HIDDEN -> stringResource(R.string.pb_enum_chapter_hidden_desc)
     ChapterDisplayMode.WITH_CONTROLS -> stringResource(R.string.pb_enum_chapter_controls_desc)
     ChapterDisplayMode.PERSISTENT -> stringResource(R.string.pb_enum_chapter_persistent_desc)
+}
+
+@Composable
+private fun localizedChapterBarPositionLabel(position: ChapterBarPosition): String = when (position) {
+    ChapterBarPosition.BOTTOM -> stringResource(R.string.pb_enum_chapter_pos_bottom_label)
+    ChapterBarPosition.TOP -> stringResource(R.string.pb_enum_chapter_pos_top_label)
+}
+
+@Composable
+private fun localizedChapterBarPositionDescription(position: ChapterBarPosition): String = when (position) {
+    ChapterBarPosition.BOTTOM -> stringResource(R.string.pb_enum_chapter_pos_bottom_desc)
+    ChapterBarPosition.TOP -> stringResource(R.string.pb_enum_chapter_pos_top_desc)
 }
 
 @Composable

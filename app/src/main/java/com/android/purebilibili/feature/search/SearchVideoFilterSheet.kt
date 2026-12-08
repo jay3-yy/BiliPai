@@ -187,6 +187,7 @@ fun SearchVideoFilterActions(
             elasticFeedbackEnabled = true,
             useNeutralLiquidContainer = true,
             shellLensIntensity = resolveFloatingDockGeometryScale(chromeSpec.clearActionSizeDp.toFloat()),
+            captureShellForContent = false,
             modifier = Modifier.size(actionSize),
         ) { liquidChromeActive ->
             Box(

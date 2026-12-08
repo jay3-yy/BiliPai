@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.components.cards
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
@@ -58,7 +59,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
 import com.android.purebilibili.core.ui.LocalSharedTransitionScope
@@ -367,7 +367,7 @@ internal fun HomeStyleSingleColumnVideoCard(
                         name = video.owner.name,
                         leadingContent = if (com.android.purebilibili.core.ui.LocalUpBadgeVisibility.current.showAvatars && video.owner.face.isNotBlank()) {
                             {
-                                AsyncImage(
+                                PageAwareAsyncImage(
                                     model = ImageRequest.Builder(context).data(FormatUtils.fixImageUrl(
                                         video.owner.face
                                     )).crossfade(false).build(),
@@ -403,7 +403,7 @@ internal fun HomeStyleSingleColumnVideoCard(
                         video.owner.face.isNotBlank()
                     ) {
                         {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = ImageRequest.Builder(context)
                                     .data(FormatUtils.fixImageUrl(
                                         video.owner.face

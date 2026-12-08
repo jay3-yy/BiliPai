@@ -360,6 +360,8 @@ data class PartitionFeedUiState(
     val error: String? = null
 )
 
+private const val PARTITION_RANKING_CACHE_MAX_ENTRIES = 6
+
 class PartitionFeedViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(PartitionFeedUiState())
     val uiState = _uiState.asStateFlow()
@@ -367,10 +369,43 @@ class PartitionFeedViewModel : ViewModel() {
     private var currentPage = 1
     private var hasMore = true
     private var requestGeneration = 0
-    private val rankingCache = mutableMapOf<Int, PartitionFeedUiState>()
+    private val rankingCache = object : LinkedHashMap<Int, PartitionFeedUiState>(
+        8,
+        0.75f,
+        true
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Int, PartitionFeedUiState>?
+        ): Boolean = size > PARTITION_RANKING_CACHE_MAX_ENTRIES
+    }
+    private var backgroundTrimJob: kotlinx.coroutines.Job? = null
+
+    private val backgroundMemoryTrimListener =
+        object : com.android.purebilibili.core.lifecycle.BackgroundManager.BackgroundStateListener {
+            override fun onEnterBackground() {
+                backgroundTrimJob?.cancel()
+                backgroundTrimJob = viewModelScope.launch {
+                    kotlinx.coroutines.delay(com.android.purebilibili.core.lifecycle.DEEP_BACKGROUND_TRIM_DELAY_MS)
+                    if (!com.android.purebilibili.core.lifecycle.BackgroundManager.isInBackground) return@launch
+                    rankingCache.clear()
+                }
+            }
+
+            override fun onEnterForeground() {
+                backgroundTrimJob?.cancel()
+                backgroundTrimJob = null
+            }
+        }
 
     init {
+        com.android.purebilibili.core.lifecycle.BackgroundManager.addListener(backgroundMemoryTrimListener)
         loadSelectedPartition(mode = PartitionLoadMode.RESET)
+    }
+
+    override fun onCleared() {
+        com.android.purebilibili.core.lifecycle.BackgroundManager.removeListener(backgroundMemoryTrimListener)
+        backgroundTrimJob?.cancel()
+        super.onCleared()
     }
 
     fun selectPartition(partition: PartitionCategory) {

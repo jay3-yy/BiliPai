@@ -143,6 +143,7 @@
     <string name="pb_title_seek_forward_seconds">快进秒数（双击右侧）</string>
     <string name="pb_title_seek_backward_seconds">后退秒数（双击左侧）</string>
     <string name="pb_title_chapter_display_mode">章节显示方式</string>
+    <string name="pb_title_chapter_bar_position">横屏章节位置</string>
     <string name="pb_page_fullscreen">全屏与手势</string>
     <string name="pb_page_comments">评论与内容</string>
     <string name="pb_page_decoder">视频解码</string>
@@ -564,6 +565,13 @@
     <string name="pb_enum_chapter_hidden_desc">隐藏章节分段条和当前章节标题，仍可打开章节列表</string>
     <string name="pb_enum_chapter_controls_desc">仅在控制栏展开时显示章节，收起后不遮挡画面字幕</string>
     <string name="pb_enum_chapter_persistent_desc">横屏全屏收起控制栏后仍显示章节条，可能遮挡视频自带字幕</string>
+    <string name="pb_enum_chapter_pos_bottom_label">底部</string>
+    <string name="pb_enum_chapter_pos_top_label">顶部</string>
+    <string name="pb_enum_chapter_pos_bottom_desc">横屏全屏时在底部进度条区域显示章节分段条</string>
+    <string name="pb_enum_chapter_pos_top_desc">横屏全屏时在顶部标题栏下方显示章节分段条，常驻时不遮挡底部字幕</string>
+    <string name="pb_chapter_bar_all">全部</string>
+    <string name="pb_chapter_move_to_top">章节条移至顶部</string>
+    <string name="pb_chapter_move_to_bottom">章节条移至底部</string>
     <string name="pb_enum_arc_tilt_soft">柔和</string>
     <string name="pb_enum_arc_tilt_standard">标准</string>
     <string name="pb_enum_arc_tilt_vivid">立体</string>

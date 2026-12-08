@@ -1,6 +1,7 @@
 // 文件路径: feature/home/components/TopBar.kt
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.navigation.tabSelectedPage
@@ -103,7 +104,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.ui.AppIconStyle
 import com.android.purebilibili.core.ui.AppSemanticIconFamily
@@ -898,7 +898,7 @@ fun FluidHomeTopBar(
                                     .crossfade(true)
                                     .build()
                             }
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = avatarRequest,
                                 contentDescription = null,
                                 modifier = Modifier.fillMaxSize()
@@ -2442,7 +2442,7 @@ private fun LightweightHomeTopTabs(
                     contentAlignment = Alignment.Center
                 ) {
                     if (!partitionSkinIconPath.isNullOrBlank()) {
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = File(partitionSkinIconPath),
                             contentDescription = stringResource(R.string.home_browse_all_partitions),
                             contentScale = ContentScale.Fit,
@@ -2967,7 +2967,7 @@ private fun LightweightTopTabItem(
         ) {
             if (showIcon) {
                 if (!skinIconPath.isNullOrBlank()) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = File(skinIconPath),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,

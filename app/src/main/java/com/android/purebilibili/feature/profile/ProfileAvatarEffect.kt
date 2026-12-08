@@ -1,6 +1,7 @@
 /** 头像融合视图的 Compose 宿主与生命周期适配。 */
 package com.android.purebilibili.feature.profile
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.foundation.border
@@ -34,7 +35,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
@@ -114,7 +114,7 @@ internal fun ProfileAvatarEffect(
                                     .memoryCacheKey(com.android.purebilibili.feature.dynamic.components.resolveImagePreviewPlaceholderCacheKey(currentUser.face) ?: currentUser.face)
                                     .buildForProfileFusion()
                             }
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = avatarRequest,
                                 contentDescription = stringResource(R.string.w14_prof_avatar_view_cd_fmt, currentUser.name),
                                 contentScale = ContentScale.Crop,

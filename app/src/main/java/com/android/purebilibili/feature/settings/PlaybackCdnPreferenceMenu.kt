@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.AppPopupWindowHost
+import com.android.purebilibili.core.ui.AppStatusPillBus
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppCard
 import com.android.purebilibili.core.ui.components.AppLazyColumn
@@ -79,6 +81,7 @@ import com.android.purebilibili.feature.plugin.CdnSpeedTest
 import com.android.purebilibili.feature.plugin.CdnSpeedTestUpdate
 import com.android.purebilibili.feature.plugin.CdnTransferRuntime
 import com.android.purebilibili.feature.plugin.PlaybackCdnPreference
+import com.android.purebilibili.feature.plugin.buildCdnSpeedApplyComparison
 import com.android.purebilibili.feature.plugin.rankCdnSpeedResults
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
@@ -102,11 +105,23 @@ internal fun PlaybackCdnPreferenceMenu(
     preference: PlaybackCdnPreference,
     onPreferenceChange: (PlaybackCdnPreference) -> Unit,
 ) {
+    val context = LocalContext.current
     var open by rememberSaveable { mutableStateOf(false) }
+    val initialResults = remember(context) { CdnSpeedTest.currentResults(context).orEmpty() }
+    val recentResults by remember(context) { CdnSpeedTest.observeResults(context) }
+        .collectAsStateWithLifecycle(initialValue = initialResults)
+    val recentComparison = remember(recentResults, preference) {
+        buildCdnSpeedApplyComparison(recentResults, preference)
+    }
+    val subtitle = if (recentComparison != null && recentComparison.bestPreference != preference) {
+        "最近测速最快：${recentComparison.bestPreference.displayName}（${cdnSpeedLabel(recentComparison.bestBytesPerSecond)}），点此一键切换"
+    } else {
+        stringResource(R.string.w16b_cdn_menu_sub)
+    }
     AppPreference(
         title = title,
         icon = icon,
-        subtitle = stringResource(R.string.w16b_cdn_menu_sub),
+        subtitle = subtitle,
         value = preference.displayName,
         onClick = { open = true },
     )
@@ -152,6 +167,9 @@ private fun PlaybackCdnSpeedSheet(
     val testing = update as? CdnSpeedTestUpdate.Testing
     val running = testing != null || update == CdnSpeedTestUpdate.Preparing
     val best = cached.firstOrNull()?.takeIf { it.bytesPerSecond != null }
+    val applyComparison = remember(cached, preference) {
+        buildCdnSpeedApplyComparison(cached, preference)
+    }
     val maxDownloadMiB = (PlaybackCdnPreference.entries.size - 1) * CDN_SPEED_TEST_SAMPLE_BYTES / (1024 * 1024)
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.78f).dp
 
@@ -222,6 +240,50 @@ private fun PlaybackCdnSpeedSheet(
                         onButtonClick = ::toggleMeasurement,
                     )
                 }
+                if (!running && applyComparison != null && applyComparison.bestPreference != preference) {
+                    item(key = "cdn_apply_fastest_banner") {
+                        val ratioText = applyComparison.speedupRatio?.takeIf { it >= 1.15 }?.let { ratio ->
+                            String.format(Locale.ROOT, "，较当前快 %.1f×", ratio)
+                        }.orEmpty()
+                        val latencyText = applyComparison.bestResponseMs?.let { " · 首包 ${it}ms" }.orEmpty()
+                        AppCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                AppText(
+                                    text = "实测最快：${applyComparison.bestPreference.displayName}（${cdnSpeedLabel(applyComparison.bestBytesPerSecond)}$ratioText）",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    tapToCopyEnabled = false,
+                                )
+                                val hintPrefix = if (preference == PlaybackCdnPreference.AUTO) {
+                                    "智能自动已参考本次测速排序，也可一键锁定为该线路"
+                                } else {
+                                    "已保留你当前的手动锁定线路，点下方按钮可切换"
+                                }
+                                AppText(
+                                    text = "$hintPrefix$latencyText",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AppContentColors.secondaryText(),
+                                    tapToCopyEnabled = false,
+                                )
+                                AppButton(
+                                    onClick = {
+                                        onPreferenceChange(applyComparison.bestPreference)
+                                        AppStatusPillBus.showOrToast(
+                                            context,
+                                            "已切换至 ${applyComparison.bestPreference.displayName}（${cdnSpeedLabel(applyComparison.bestBytesPerSecond)}）",
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    AppText("一键切换到最快线路", tapToCopyEnabled = false)
+                                }
+                            }
+                        }
+                    }
+                }
                 item {
                     SettingsSingleChoicePreference(
                         title = localizedString(R.string.w16b_cdn_video_routes, "视频线路"),
@@ -257,6 +319,7 @@ private fun PlaybackCdnSpeedSheet(
                         CdnResultSortSelector(sort) { sort = it }
                     }
                     itemsIndexed(ranked, key = { _, result -> result.preference.storageValue }) { rank, result ->
+                        val canTapApply = !running && result.bytesPerSecond != null && result.preference != preference
                         CdnSpeedResultRow(
                             result = result,
                             scale = scale,
@@ -267,6 +330,17 @@ private fun PlaybackCdnSpeedSheet(
                             completedRequests = result.host?.let(completedByHost::get),
                             fastest = !running && result == best,
                             selected = result.preference == preference,
+                            onSelect = if (canTapApply) {
+                                {
+                                    onPreferenceChange(result.preference)
+                                    AppStatusPillBus.showOrToast(
+                                        context,
+                                        "已切换至 ${result.preference.displayName}（${cdnSpeedLabel(result.bytesPerSecond!!)}）",
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             modifier = if (animateRanking) {
                                 Modifier.animateItem(fadeInSpec = null, placementSpec = placementSpec, fadeOutSpec = null)
                             } else Modifier,
@@ -514,6 +588,7 @@ private fun CdnSpeedResultRow(
     completedRequests: Int?,
     fastest: Boolean,
     selected: Boolean,
+    onSelect: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val gate = rememberDecorativeAnimationGate()
@@ -542,17 +617,24 @@ private fun CdnSpeedResultRow(
         }
     }
     Column(
-        modifier = modifier.then(gate.modifier).then(
-            if (canBlur && blur.isRunning) Modifier.graphicsLayer {
-                val radius = (blur.value * 2.dp.toPx()).roundToInt().toFloat()
-                renderEffect = rankEffect.resolve(radius)
-            } else Modifier,
-        ),
+        modifier = modifier
+            .then(if (onSelect != null) Modifier.clickable(onClick = onSelect).padding(vertical = 4.dp) else Modifier)
+            .then(gate.modifier)
+            .then(
+                if (canBlur && blur.isRunning) Modifier.graphicsLayer {
+                    val radius = (blur.value * 2.dp.toPx()).roundToInt().toFloat()
+                    renderEffect = rankEffect.resolve(radius)
+                } else Modifier,
+            ),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         AppText(
-            listOfNotNull(result.preference.displayName, localizedString(R.string.w16b_cdn_fastest_tag, "最快").takeIf { fastest }, localizedString(R.string.w10v_selected, "已选").takeIf { selected })
-                .joinToString(" · "),
+            listOfNotNull(
+                result.preference.displayName,
+                localizedString(R.string.w16b_cdn_fastest_tag, "最快").takeIf { fastest },
+                localizedString(R.string.w10v_selected, "已选").takeIf { selected },
+                "点按切换".takeIf { onSelect != null },
+            ).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
         )
         AppText(

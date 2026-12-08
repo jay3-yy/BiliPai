@@ -1,10 +1,10 @@
 package com.android.purebilibili.feature.dynamic.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
-import coil3.compose.AsyncImage
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -132,7 +132,7 @@ fun DynamicCreateVoteDialog(
                                     }, enabled = !loading && !submitting) {
                                         if (imageUrls.getOrNull(index).isNullOrBlank()) AppText(stringResource(R.string.w11_add_image))
                                         else {
-                                            AsyncImage(model = imageUrls[index], contentDescription = null, modifier = Modifier.size(48.dp))
+                                            PageAwareAsyncImage(model = imageUrls[index], contentDescription = null, modifier = Modifier.size(48.dp))
                                             AppText(stringResource(R.string.w11_change_image))
                                         }
                                     }

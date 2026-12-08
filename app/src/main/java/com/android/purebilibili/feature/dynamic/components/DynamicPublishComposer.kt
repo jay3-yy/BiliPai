@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.dynamic.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -67,7 +68,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSpacingTokens
@@ -557,7 +557,7 @@ fun DynamicPublishComposer(
                         ) {
                             items(imageUris, key = { it }) { uri ->
                                 Box {
-                                    AsyncImage(
+                                    PageAwareAsyncImage(
                                         model = uri,
                                         contentDescription = stringResource(R.string.w11_pending_image_cd),
                                         modifier = Modifier

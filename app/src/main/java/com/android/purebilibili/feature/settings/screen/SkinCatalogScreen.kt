@@ -2,6 +2,7 @@
 
 package com.android.purebilibili.feature.settings.screen
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.app.rememberStatusBarLazyGridState
 
@@ -45,7 +46,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.android.purebilibili.R
@@ -515,7 +515,7 @@ private fun SkinCatalogCard(
                     .clip(AppShapes.container(ContainerLevel.Chip))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = ImageRequest.Builder(LocalContext.current)
                         .data(entry.previewUrl)
                         .crossfade(true)

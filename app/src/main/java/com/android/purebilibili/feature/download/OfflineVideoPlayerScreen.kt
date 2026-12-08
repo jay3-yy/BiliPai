@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.download
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.data.model.response.SponsorProgressMarker
 import com.android.purebilibili.feature.plugin.LocalSponsorStore
@@ -78,7 +79,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.core.ui.rememberAppCommentIcon
 import com.android.purebilibili.core.ui.rememberAppDownloadIcon
@@ -1717,7 +1717,7 @@ fun OfflineVideoPlayerScreen(
                 }
                 // 封面常驻就绪，避免返回隐藏 PlayerView 首帧才异步挂载封面造成闪黑。
                 if (task.cover.isNotBlank()) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = task.cover,
                         contentDescription = if (!sharedSurfaceVisible) task.title else null,
                         contentScale = ContentScale.Crop,
@@ -1801,7 +1801,7 @@ fun OfflineVideoPlayerScreen(
             // 2. 封面图（播放前显示，或是纯音频模式常驻显示）
             val showCover = (!player.isPlaying && player.playbackState == Player.STATE_IDLE) || task.isAudioOnly
             AnimatedVisibility(visible = showCover, enter = fadeIn(), exit = fadeOut()) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = coverModel,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,

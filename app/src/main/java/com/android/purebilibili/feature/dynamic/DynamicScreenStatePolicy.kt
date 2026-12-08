@@ -6,6 +6,7 @@ import com.android.purebilibili.core.util.appendDistinctByKey
 import com.android.purebilibili.core.util.prependDistinctByKey
 import com.android.purebilibili.data.model.response.DynamicItem
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toPersistentMap
 import kotlin.math.max
 import com.android.purebilibili.R
 
@@ -619,6 +620,28 @@ internal fun resolveDynamicTimelinePageForLoadStart(
     }
 }
 
+/** 动态时间流单标签本地上限，防止长会话无限追加导致堆内存持续膨胀。 */
+internal const val DYNAMIC_FEED_MAX_ITEMS = 300
+
+internal fun trimInactiveDynamicTimelinePagesForBackground(state: DynamicUiState): DynamicUiState {
+    if (state.timelinePages.isEmpty()) return state
+    val activeType = state.timelineRequestType
+    var changed = false
+    val trimmed = state.timelinePages.entries.associate { (type, page) ->
+        if (type == activeType || (page.items.isEmpty() && !page.isLoading && page.error == null)) {
+            type to page
+        } else {
+            changed = true
+            type to DynamicTimelinePageState()
+        }
+    }
+    return if (changed) {
+        state.copy(timelinePages = trimmed.toPersistentMap())
+    } else {
+        state
+    }
+}
+
 internal fun resolveDynamicTimelinePageAfterSuccess(
     currentPage: DynamicTimelinePageState,
     incomingItems: List<DynamicItem>,
@@ -634,7 +657,7 @@ internal fun resolveDynamicTimelinePageAfterSuccess(
         existingItems = currentItems,
         incomingItems = incomingItems
     )
-    val mergedItems = when {
+    val rawMergedItems = when {
         canUseIncrementalRefresh -> sortDynamicTimelineItemsByPublishTime(
             prependDistinctByKey(
                 existing = currentItems,
@@ -649,6 +672,8 @@ internal fun resolveDynamicTimelinePageAfterSuccess(
             keySelector = ::dynamicFeedItemKey
         )
     }
+    val reachedCap = rawMergedItems.size > DYNAMIC_FEED_MAX_ITEMS
+    val mergedItems = if (reachedCap) rawMergedItems.take(DYNAMIC_FEED_MAX_ITEMS) else rawMergedItems
     val boundary = when {
         canUseIncrementalRefresh -> resolveIncrementalRefreshBoundary(
             existingKeys = currentItems.map(::dynamicFeedItemKey),
@@ -664,7 +689,7 @@ internal fun resolveDynamicTimelinePageAfterSuccess(
         items = mergedItems.toImmutableList(),
         isLoading = false,
         error = null,
-        hasMore = hasMore,
+        hasMore = hasMore && mergedItems.size < DYNAMIC_FEED_MAX_ITEMS,
         incrementalRefreshBoundaryKey = boundary.boundaryKey,
         incrementalPrependedCount = boundary.prependedCount,
         errorSource = DynamicFeedErrorSource.NONE,
@@ -804,4 +829,18 @@ internal fun resolveDynamicFeedStateAfterFailure(
         error = errorMessage,
         errorSource = source
     )
+}
+
+/**
+ * 合并服务端未读 UP 集合与本会话已读集合：
+ * - 已读 UP 在服务端仍返回未读时继续隐藏红点，避免下拉刷新后红点复现；
+ * - 服务端已清零的 UP 会从已读集合回收，确保其后续发新动态时红点重新出现。
+ */
+internal fun reconcileDynamicUplistUpdateMids(
+    serverMids: Set<Long>,
+    dismissedMids: Set<Long>,
+): Pair<Set<Long>, Set<Long>> {
+    val retainedDismissed = dismissedMids.intersect(serverMids)
+    val visibleMids = serverMids - retainedDismissed
+    return visibleMids to retainedDismissed
 }

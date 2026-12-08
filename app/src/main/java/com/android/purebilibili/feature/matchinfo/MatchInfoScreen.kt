@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.matchinfo
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AdaptivePullToRefreshBox
 import com.android.purebilibili.core.ui.AppSurfaceTokens
@@ -268,7 +268,7 @@ private fun MatchTeamContent(team: MatchContestTeam?, modifier: Modifier = Modif
     ) {
         val logo = team.resolveMatchContestLogoUrl()
         if (logo.isNotBlank()) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = logo,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,

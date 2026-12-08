@@ -27,11 +27,14 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class LocalProxyServer(port: Int = 8901) : NanoHTTPD(port) {
 
-    private val client = OkHttpClient.Builder()
-        .dns(buildAppDns())
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
+    private val client by lazy {
+        OkHttpClient.Builder()
+            .dns(buildAppDns())
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+            .also { com.android.purebilibili.core.network.NetworkModule.registerIdleConnectionPool(it.connectionPool) }
+    }
 
     override fun serve(session: IHTTPSession): NanoHTTPD.Response {
         val uri = session.uri ?: "/"

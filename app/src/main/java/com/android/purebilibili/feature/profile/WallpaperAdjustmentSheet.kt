@@ -39,7 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import com.android.purebilibili.core.ui.wallpaper.ProfileWallpaperTransform
 import com.android.purebilibili.core.ui.wallpaper.applyGestureToProfileWallpaperTransform
 import com.android.purebilibili.core.ui.wallpaper.sanitizeProfileWallpaperTransform
-import coil3.compose.AsyncImage
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.components.AppCard
@@ -184,7 +184,7 @@ fun WallpaperAdjustmentSheet(
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         key(currentScale, currentBias) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = previewRequest,
                                 onLoading = {
                                     previewLoaded = false

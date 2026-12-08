@@ -1,6 +1,7 @@
 // 文件路径: feature/onboarding/OnboardingBottomSheet.kt
 package com.android.purebilibili.feature.onboarding
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.resolveFilledButtonContainerColor
 import com.android.purebilibili.core.ui.resolveFilledButtonContentColor
@@ -43,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.blur.unifiedBlur
 import dev.chrisbanes.haze.HazeState
@@ -351,7 +351,7 @@ private fun WelcomePage(hazeState: HazeState) {
             contentAlignment = Alignment.Center
         ) {
             // 主 Logo
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = R.mipmap.ic_launcher_3d,
                 contentDescription = "BiliPai Logo",
                 modifier = Modifier

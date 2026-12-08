@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.profile
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.navigation3.NavigationControlMotionGroup
 import com.android.purebilibili.core.player.withDynamicScheduling
@@ -124,7 +125,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.size.Scale
@@ -1271,7 +1271,7 @@ private fun BoxScope.ProfileBackground(
     ) {
         if (shouldRenderProfileImmersiveBackground(user.topPhoto.isNotEmpty(), deferImmersiveRenderBudget)) {
             if (accountHeaderPhoto != null) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = wallpaperRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
@@ -2928,7 +2928,7 @@ private fun ProfileSpaceHeader(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = user.face,
                         contentDescription = stringResource(R.string.profile_avatar_preview_desc, user.name),
                         contentScale = ContentScale.Crop,
@@ -3784,7 +3784,7 @@ private fun ProfileSpacePosterCard(
                     .background(contentChrome.cardContainerColor)
             ) {
                 if (imageUrl.isNotBlank()) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = imageUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -3984,7 +3984,7 @@ private fun ProfileVideoList(
                                             )
                                         },
                                         coverContent = {
-                                            AsyncImage(
+                                            PageAwareAsyncImage(
                                                 model = video.pic,
                                                 contentDescription = video.title,
                                                 contentScale = ContentScale.Crop,
@@ -4020,7 +4020,7 @@ private fun ProfileVideoList(
                                             )
                                         },
                                         coverContent = {
-                                            AsyncImage(model = video.pic, contentDescription = null,
+                                            PageAwareAsyncImage(model = video.pic, contentDescription = null,
                                                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                         },
                                         onClick = { video.bvid.takeIf { it.isNotBlank() }?.let(onVideoClick) },
@@ -4124,7 +4124,7 @@ private fun ProfileDynamicCard(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = author?.face.orEmpty(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -4313,7 +4313,7 @@ private fun ProfileDynamicMajorContent(item: SpaceDynamicItem, onVideoClick: (St
         }
         if (cover.isNotBlank()) {
             val coverSourceHidden = isImagePreviewSourceHidden(sourceRect)
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(cover)
                     .memoryCacheKey(resolveImagePreviewPlaceholderCacheKey(cover) ?: cover)
@@ -4437,7 +4437,7 @@ private fun ProfileSpaceListRow(title: String, subtitle: String, imageUrl: Strin
                 contentAlignment = Alignment.Center
             ) {
                 if (imageUrl.isNotBlank()) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = imageUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -4565,7 +4565,7 @@ private fun ProfileAccountEditRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!avatar.isNullOrBlank()) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = avatar,
                     contentDescription = stringResource(R.string.profile_account_avatar_desc),
                     contentScale = ContentScale.Crop,
@@ -4609,7 +4609,7 @@ private fun ProfileAvatarConfirmDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = image,
                     contentDescription = stringResource(R.string.profile_cropped_avatar_desc),
                     contentScale = ContentScale.Crop,
@@ -5239,7 +5239,7 @@ fun GuestProfileContent(
                         .crossfade(true)
                         .build()
                 }
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = logoRequest,
                     contentDescription = "BiliPai",
                     contentScale = ContentScale.Crop,
@@ -5327,7 +5327,7 @@ fun UserInfoSection(
                 .build()
         }
         Box {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = avatarRequest,
                 contentDescription = null,
                 modifier = Modifier
@@ -6902,7 +6902,7 @@ internal fun AccountSwitchDialog(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        AsyncImage(
+                                        PageAwareAsyncImage(
                                             model = account.face,
                                             contentDescription = account.name,
                                             modifier = Modifier

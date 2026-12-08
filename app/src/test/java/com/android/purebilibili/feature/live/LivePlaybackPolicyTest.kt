@@ -466,4 +466,148 @@ class LivePlaybackPolicyTest {
         assertFalse(shouldAutoEnterLiveMiniPlayer(true, true, true, true, Player.STATE_ENDED, false))
     }
 
+    @Test
+    fun `first frame timeout only schedules when active unready live stream has backup source`() {
+        assertTrue(
+            shouldScheduleLiveFirstFrameTimeout(
+                playUrl = "https://live.example.com/1.m3u8",
+                playWhenReady = true,
+                hasPlaybackReady = false,
+                hasAlternativeSource = true,
+            )
+        )
+        assertFalse(
+            shouldScheduleLiveFirstFrameTimeout(
+                playUrl = null,
+                playWhenReady = true,
+                hasPlaybackReady = false,
+                hasAlternativeSource = true,
+            )
+        )
+        assertFalse(
+            shouldScheduleLiveFirstFrameTimeout(
+                playUrl = "https://live.example.com/1.m3u8",
+                playWhenReady = false,
+                hasPlaybackReady = false,
+                hasAlternativeSource = true,
+            )
+        )
+        assertFalse(
+            shouldScheduleLiveFirstFrameTimeout(
+                playUrl = "https://live.example.com/1.m3u8",
+                playWhenReady = true,
+                hasPlaybackReady = true,
+                hasAlternativeSource = true,
+            )
+        )
+        assertFalse(
+            shouldScheduleLiveFirstFrameTimeout(
+                playUrl = "https://live.example.com/1.m3u8",
+                playWhenReady = true,
+                hasPlaybackReady = false,
+                hasAlternativeSource = false,
+            )
+        )
+    }
+
+    @Test
+    fun `hasAlternativeLivePlaybackSource detects remaining backup urls and candidates without looping on last source`() {
+        val resolved = ResolvedLivePlayback(
+            requestedQuality = 10000,
+            candidates = listOf(
+                LivePlaybackCandidate(
+                    protocolName = "http_hls",
+                    formatName = "fmp4",
+                    codecName = "avc",
+                    urls = listOf("https://a.example/1.m3u8", "https://b.example/1.m3u8"),
+                    currentQuality = 10000,
+                    qualityList = emptyList(),
+                ),
+                LivePlaybackCandidate(
+                    protocolName = "http_stream",
+                    formatName = "flv",
+                    codecName = "avc",
+                    urls = listOf("https://c.example/1.flv"),
+                    currentQuality = 10000,
+                    qualityList = emptyList(),
+                ),
+            ),
+        )
+
+        assertTrue(hasAlternativeLivePlaybackSource(resolved, candidateIndex = 0, urlIndex = 0, fallbackUrlCount = 2))
+        assertTrue(hasAlternativeLivePlaybackSource(resolved, candidateIndex = 0, urlIndex = 1, fallbackUrlCount = 2))
+        assertFalse(hasAlternativeLivePlaybackSource(resolved, candidateIndex = 1, urlIndex = 0, fallbackUrlCount = 1))
+        assertTrue(hasAlternativeLivePlaybackSource(null, candidateIndex = 0, urlIndex = 0, fallbackUrlCount = 2))
+        assertFalse(hasAlternativeLivePlaybackSource(null, candidateIndex = 0, urlIndex = 1, fallbackUrlCount = 2))
+    }
+
+    @Test
+    fun `rankLiveUrlsByHealth deprioritizes cooling or failed hosts and prefers faster latency`() {
+        val now = 1_000_000L
+        val urls = listOf(
+            "https://slow.bilivideo.com/live/1.m3u8",
+            "https://cooling.bilivideo.com/live/1.m3u8",
+            "https://fast.bilivideo.com/live/1.m3u8",
+            "https://preferred.bilivideo.com/live/1.m3u8",
+        )
+        val health = mapOf(
+            "slow.bilivideo.com" to LiveHostHealthEntry(ewmaLatencyMs = 450L, updatedAtMs = now - 5_000L),
+            "cooling.bilivideo.com" to LiveHostHealthEntry(
+                ewmaLatencyMs = 80L,
+                failureStreak = 2,
+                cooldownUntilMs = now + 60_000L,
+                updatedAtMs = now - 1_000L,
+            ),
+            "fast.bilivideo.com" to LiveHostHealthEntry(ewmaLatencyMs = 95L, updatedAtMs = now - 5_000L),
+        )
+        val ranked = rankLiveUrlsByHealth(
+            urls = urls,
+            preferredHost = "preferred.bilivideo.com",
+            healthByHost = health,
+            nowMs = now,
+        )
+        assertEquals(
+            listOf(
+                "https://preferred.bilivideo.com/live/1.m3u8",
+                "https://fast.bilivideo.com/live/1.m3u8",
+                "https://slow.bilivideo.com/live/1.m3u8",
+                "https://cooling.bilivideo.com/live/1.m3u8",
+            ),
+            ranked,
+        )
+        assertEquals(45_000L, computeLiveHostCooldownMs(1))
+        assertEquals(120_000L, computeLiveHostCooldownMs(2))
+        assertEquals(300_000L, computeLiveHostCooldownMs(5))
+    }
+
+    @Test
+    fun `advanceLivePlayback skips cooling hosts when healthy backup exists`() {
+        val resolved = ResolvedLivePlayback(
+            requestedQuality = 10000,
+            candidates = listOf(
+                LivePlaybackCandidate(
+                    protocolName = "http_hls",
+                    formatName = "fmp4",
+                    codecName = "avc",
+                    urls = listOf(
+                        "https://bad1.example/1.m3u8",
+                        "https://cooling.example/1.m3u8",
+                        "https://healthy.example/1.m3u8",
+                    ),
+                    currentQuality = 10000,
+                    qualityList = emptyList(),
+                ),
+            ),
+        )
+        val next = advanceLivePlayback(
+            resolved = resolved,
+            candidateIndex = 0,
+            urlIndex = 0,
+            isHostCooling = { it.contains("cooling.example") },
+        )
+        val source = assertIs<LiveAdvanceResult.NextSource>(next)
+        assertEquals(2, source.urlIndex)
+        assertEquals("https://healthy.example/1.m3u8", source.playUrl)
+    }
+
 }

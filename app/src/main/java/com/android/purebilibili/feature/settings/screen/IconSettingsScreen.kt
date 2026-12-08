@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.rememberStatusBarLazyGridState
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -49,7 +50,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import com.android.purebilibili.core.store.AppIconAppearance
 import com.android.purebilibili.core.store.SettingsManager
@@ -376,7 +376,7 @@ fun IconSettingsContent(
                             // 图标主体
                             // iOS App Icon 形状: 连续曲率圆角 (Squircle)
                             val iconShape = AppShapes.container(ContainerLevel.Dialog)
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = resolveIconOptionPreviewRes(option.key, previewAppearance, themeIconIndex),
                                 contentDescription = optionAccessibilityLabel,
                                 modifier = Modifier
@@ -473,7 +473,7 @@ private fun SingleIconLivePreviewCard(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Crossfade(targetState = iconRes, label = "singleIconLivePreview") { res ->
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = res,
                 contentDescription = iconName,
                 modifier = Modifier
@@ -567,7 +567,7 @@ private fun IconModeLivePreviewCard(
             }
         }
         Crossfade(targetState = iconRes, label = "modeIconLivePreview") { res ->
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = res,
                 contentDescription = "$modeLabel - $iconName",
                 modifier = Modifier

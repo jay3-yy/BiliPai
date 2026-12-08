@@ -6,6 +6,8 @@ import com.android.purebilibili.core.util.localizedString
 
 internal fun resolveSpaceVideoChargeBadgeLabel(video: SpaceVideoItem): String? {
     return if (video.isChargingArc ||
+        video.isUpowerExclusive ||
+        video.isUpowerExclusiveWithQa ||
         video.elecArcType == 1 ||
         video.isUgcpay ||
         video.ugcPay > 0 ||

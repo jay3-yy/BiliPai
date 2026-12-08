@@ -1284,6 +1284,7 @@ internal fun PopularSubCategorySegmentedControl(
     modifier: Modifier = Modifier,
     indicatorPositionProvider: (() -> Float)? = null,
     isScrollInProgressProvider: () -> Boolean = { false },
+    contentBackdrop: MiuixBackdrop? = null,
 ) {
     val subCategories = PopularSubCategory.entries
     val selectedIndex = subCategories.indexOf(selectedSubCategory).coerceAtLeast(0)
@@ -1307,8 +1308,9 @@ internal fun PopularSubCategorySegmentedControl(
                     com.android.purebilibili.core.ui.components.AppSegmentOption(category, labels[index])
                 }
             }
-            // 页内标签栏只取壁纸层，避免采到包含自身的首页内容录制层。
+            // 优先采样热门子列表内容层（与当前控件同级，不采自身）；无内容采样时退回壁纸层。
             val wallpaperBackdrop = LocalHomeWallpaperBackdrop.current
+            val resolvedBackdrop = contentBackdrop ?: wallpaperBackdrop
             val glassContainerColor = wallpaperBackdrop?.let {
                 resolveGlobalWallpaperProtectiveColor(
                     baseColor = AppSurfaceTokens.cardContainer(),
@@ -1323,7 +1325,7 @@ internal fun PopularSubCategorySegmentedControl(
                 selectedValue = selectedSubCategory,
                 onSelectionChange = onSubCategoryChange,
                 role = com.android.purebilibili.core.ui.components.AppTabRowRole.SECONDARY,
-                miuixBackdrop = wallpaperBackdrop,
+                miuixBackdrop = resolvedBackdrop,
                 glassContainerColor = glassContainerColor,
                 indicatorPositionProvider = indicatorPositionProvider,
                 isScrollInProgressProvider = isScrollInProgressProvider,

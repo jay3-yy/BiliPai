@@ -324,7 +324,7 @@ internal fun AicuScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AppText("${index + 1}", modifier = Modifier.width(28.dp))
-                            coil3.compose.AsyncImage(model = item.avatar, contentDescription = null, modifier = Modifier.size(32.dp))
+                            PageAwareAsyncImage(model = item.avatar, contentDescription = null, modifier = Modifier.size(32.dp))
                             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                                 AppText(item.display_name, maxLines = 1)
                                 AppText(stringResource(R.string.w15_aicu_hot_meta_fmt, item.uid, item.search_count, item.hot_value), style = MaterialTheme.typography.bodySmall)

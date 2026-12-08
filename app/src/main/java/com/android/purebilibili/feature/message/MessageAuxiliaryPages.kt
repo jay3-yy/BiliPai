@@ -39,7 +39,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
@@ -424,7 +423,7 @@ private fun MessageContactRow(
         modifier = modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = user.face,
             contentDescription = stringResource(R.string.w14_avatar_cd),
             contentScale = ContentScale.Crop,

@@ -14,6 +14,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String>
     "animation.card_animation_enabled" to localizedString(R.string.animation_card_entrance_summary, "打开首页时卡片依次淡入"),
     "animation.card_transition_enabled" to localizedString(R.string.w16a_sdesc_card_trans, "优先使用系统金标，不可用时自动通过安卓共享元素连续展开与返回"),
     CARD_TRANSITION_METHOD_SETTING_ID to localizedString(R.string.w16a_sdesc_trans_method, "手动选择测试接口，查看当前可用接口和最近播放入口使用的接口"),
+    CARD_TRANSITION_MOTION_SETTING_ID to localizedString(R.string.animation_card_transition_motion_desc, "调节一镜到底展开与返回的预设、动画曲线、时长及返回速度"),
     CARD_REMOVAL_DISSOLVE_SETTING_ID to localizedString(R.string.w16a_sdesc_dissolve, "首页不感兴趣和稍后再看单条移除支持标准、快速和关闭三档消散效果"),
     "animation.full_screen_swipe_back_enabled" to localizedString(R.string.w16a_sdesc_fs_swipe, "列表和设置页可从屏幕中间右滑返回；使用屏幕边缘的系统返回手势"),
     "animation.global_drag_feedback_enabled" to localizedString(R.string.animation_drag_feedback_summary, "统一控制按钮与胶囊的拖动形变，关闭后保留按压反馈"),

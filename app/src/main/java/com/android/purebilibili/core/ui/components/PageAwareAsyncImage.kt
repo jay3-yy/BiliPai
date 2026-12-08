@@ -15,7 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.DefaultAlpha
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -53,6 +55,11 @@ internal fun PageAwareAsyncImage(
     loadingAllowed: Boolean = LocalPageImageLoadingAllowed.current,
     dimInDarkTheme: Boolean = false,
     colorFilter: ColorFilter? = null,
+    alpha: Float = DefaultAlpha,
+    placeholder: Painter? = null,
+    error: Painter? = null,
+    fallback: Painter? = error,
+    onLoading: ((AsyncImagePainter.State.Loading) -> Unit)? = null,
     onError: ((AsyncImagePainter.State.Error) -> Unit)? = null,
     onSuccess: ((AsyncImagePainter.State.Success) -> Unit)? = null,
 ) {
@@ -65,7 +72,8 @@ internal fun PageAwareAsyncImage(
         } else {
             PageAwareAsyncImageContent(
                 model, contentDescription, modifier, imageLoader, contentScale, alignment,
-                loadingAllowed, dimInDarkTheme, onError, onSuccess, memory, colorFilter,
+                loadingAllowed, dimInDarkTheme, onLoading, onError, onSuccess, memory, colorFilter, alpha,
+                placeholder, error, fallback,
             )
         }
     }
@@ -81,10 +89,15 @@ private fun PageAwareAsyncImageContent(
     alignment: Alignment,
     loadingAllowed: Boolean,
     dimInDarkTheme: Boolean,
+    onLoading: ((AsyncImagePainter.State.Loading) -> Unit)?,
     onError: ((AsyncImagePainter.State.Error) -> Unit)?,
     onSuccess: ((AsyncImagePainter.State.Success) -> Unit)?,
     memory: PageImageMemory,
     colorFilter: ColorFilter?,
+    alpha: Float,
+    placeholder: Painter?,
+    error: Painter?,
+    fallback: Painter?,
 ) {
     val context = LocalContext.current
     val resolvedImageLoader = imageLoader ?: context.imageLoader
@@ -132,7 +145,7 @@ private fun PageAwareAsyncImageContent(
         LaunchedEffect(reveal, revealAllowed) {
             reveal.finish(revealAllowed)
         }
-        Modifier.graphicsLayer { alpha = reveal.alpha }
+        Modifier.graphicsLayer { this.alpha = reveal.alpha }
     } else Modifier
     val retainedImage = slot.retained
     // A cached placeholder can already be visible before onSuccess, or this slot
@@ -166,6 +179,7 @@ private fun PageAwareAsyncImageContent(
             modifier = modifier.then(revealModifier),
             contentScale = contentScale,
             colorFilter = imageFilter,
+            alpha = alpha,
             alignment = alignment,
             transform = { state ->
                 when (state) {
@@ -173,10 +187,17 @@ private fun PageAwareAsyncImageContent(
                         val resource = slot.hold(state.result.image, state.painter)
                         state.copy(painter = resource, result = state.result.copy(image = resource))
                     }
-                    // 已解码封面优先，其次保留请求的缓存占位或全局 TV 占位。
-                    is AsyncImagePainter.State.Loading -> state.copy(painter = retainedPainter ?: state.painter)
+                    // 已解码封面优先，其次保留请求的缓存占位、显式 placeholder 或全局 TV 占位。
+                    is AsyncImagePainter.State.Loading -> state.copy(
+                        painter = retainedPainter ?: placeholder ?: state.painter
+                    )
                     is AsyncImagePainter.State.Error -> {
-                        val resource = slot.hold(state.result.image, state.painter)
+                        val fallbackPainter = if (state.result.throwable is coil3.request.NullRequestDataException) {
+                            fallback ?: error ?: state.painter
+                        } else {
+                            error ?: state.painter
+                        }
+                        val resource = slot.hold(state.result.image, fallbackPainter)
                         state.copy(painter = resource, result = state.result.copy(image = resource))
                     }
                     else -> state
@@ -184,6 +205,9 @@ private fun PageAwareAsyncImageContent(
             },
             onState = { state ->
                 when (state) {
+                    is AsyncImagePainter.State.Loading -> {
+                        if (slot.active) onLoading?.invoke(state)
+                    }
                     is AsyncImagePainter.State.Success -> {
                         val resource = state.result.image as ReleasablePageImage
                         resolvedMemoryCacheKey[0] = state.result.memoryCacheKey
@@ -209,13 +233,15 @@ private fun PageAwareAsyncImageContent(
         SideEffect {
             replayImage?.stopAnimation()
         }
-        if (retainedPainter != null) {
+        val staticPainter = retainedPainter ?: placeholder ?: fallback
+        if (staticPainter != null) {
             Image(
-                painter = retainedPainter,
+                painter = staticPainter,
                 contentDescription = contentDescription,
                 modifier = modifier,
                 contentScale = contentScale,
                 colorFilter = imageFilter,
+                alpha = alpha,
                 alignment = alignment,
             )
         } else {

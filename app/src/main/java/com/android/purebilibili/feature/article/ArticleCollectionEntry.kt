@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.*
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.data.model.response.*
@@ -170,7 +169,7 @@ private fun ArticleCollectionBody(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     collection.imageUrl.takeIf(String::isNotBlank)?.let { url ->
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = normalizeArticleLink(url),
                             contentDescription = null,
                             modifier = Modifier.width(80.dp).height(104.dp).clip(AppShapes.container(ContainerLevel.Card)),
@@ -233,7 +232,7 @@ private fun ArticleCollectionBody(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 item.imageUrls.firstOrNull()?.takeIf(String::isNotBlank)?.let { url ->
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = normalizeArticleLink(url),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,

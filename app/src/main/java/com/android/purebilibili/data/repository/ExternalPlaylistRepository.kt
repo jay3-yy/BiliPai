@@ -5,7 +5,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.android.purebilibili.core.network.NetworkModule
-import com.android.purebilibili.core.store.settingsDataStore
+import com.android.purebilibili.core.store.runtimeStateDataStore
 import com.android.purebilibili.core.util.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -84,7 +84,7 @@ object ExternalPlaylistRepository {
     private val importCheckpointKey = stringPreferencesKey("external_playlist_import_checkpoint_v1")
 
     suspend fun loadImportCheckpoint(context: Context): ImportCheckpoint? = runCatching {
-        val raw = context.settingsDataStore.data.first()[importCheckpointKey] ?: return null
+        val raw = context.runtimeStateDataStore.data.first()[importCheckpointKey] ?: return null
         val stored = json.decodeFromString<StoredImportCheckpoint>(raw)
         ImportCheckpoint(
             playlist = stored.playlist,
@@ -99,11 +99,11 @@ object ExternalPlaylistRepository {
             outcomes = checkpoint.outcomes.map { SerializableMatchOutcome(it.track, it.video) },
             completedCount = checkpoint.completedCount.coerceIn(0, checkpoint.playlist.tracks.size),
         )
-        context.settingsDataStore.edit { it[importCheckpointKey] = json.encodeToString(stored) }
+        context.runtimeStateDataStore.edit { it[importCheckpointKey] = json.encodeToString(stored) }
     }
 
     suspend fun clearImportCheckpoint(context: Context) {
-        context.settingsDataStore.edit { it.remove(importCheckpointKey) }
+        context.runtimeStateDataStore.edit { it.remove(importCheckpointKey) }
     }
 
     @Serializable

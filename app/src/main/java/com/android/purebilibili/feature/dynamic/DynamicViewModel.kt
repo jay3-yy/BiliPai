@@ -203,6 +203,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     private var followingsFullyLoaded: Boolean = false
     private var completeFollowingsLoadRequested: Boolean = false
     private var cacheSaveJob: Job? = null
+    private var backgroundTrimJob: Job? = null
     private var followedLiveRefreshJob: Job? = null
     private var startupFollowingsHydrationScheduled: Boolean = false
     private var startupLoadsActivated: Boolean = false
@@ -259,10 +260,41 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
 
     private var sortAnchorUpdateMids: Set<Long> = emptySet()
+    private var dismissedUplistUpdateMids: Set<Long> = emptySet()
     private var upListSortMode: com.android.purebilibili.core.store.home.DynamicUpListSortMode =
         com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST
 
+    private val backgroundMemoryTrimListener =
+        object : com.android.purebilibili.core.lifecycle.BackgroundManager.BackgroundStateListener {
+            override fun onEnterBackground() {
+                backgroundTrimJob?.cancel()
+                backgroundTrimJob = viewModelScope.launch {
+                    delay(com.android.purebilibili.core.lifecycle.DEEP_BACKGROUND_TRIM_DELAY_MS)
+                    if (!com.android.purebilibili.core.lifecycle.BackgroundManager.isInBackground) return@launch
+                    val activeType = _uiState.value.timelineRequestType
+                    timelinePagingJobs.entries.toList().forEach { (type, job) ->
+                        if (type != activeType) {
+                            job.cancel()
+                            timelinePagingJobs.remove(type)
+                        }
+                    }
+                    timelinePagingSessions.keys.retainAll(setOf(activeType))
+                    timelinePagingStates.keys.retainAll(setOf(activeType))
+                    timelinePagingPages.keys.retainAll(setOf(activeType))
+                    cachedLiveRooms = emptyList()
+                    commentCache.clear()
+                    _uiState.update(::trimInactiveDynamicTimelinePagesForBackground)
+                }
+            }
+
+            override fun onEnterForeground() {
+                backgroundTrimJob?.cancel()
+                backgroundTrimJob = null
+            }
+        }
+
     init {
+        com.android.purebilibili.core.lifecycle.BackgroundManager.addListener(backgroundMemoryTrimListener)
         loadUserPreferences()
         _uiState.value = createDynamicStartupUiState(_selectedTab.value)
         viewModelScope.launch {
@@ -316,6 +348,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 cachedLiveRooms = emptyList()
                 cachedFollowings = emptyList()
                 sortAnchorUpdateMids = emptySet()
+                dismissedUplistUpdateMids = emptySet()
                 lastFollowingsLoadMs = 0L
                 isFollowingsLoading = false
                 _authorSearchLoading.value = false
@@ -498,13 +531,35 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
             .apply()
     }
 
+    private fun dynamicFeedCacheFile(mid: Long?): java.io.File =
+        java.io.File(appContext.cacheDir, "${dynamicAccountStorageName(PREFS_DYNAMIC_CACHE, mid)}.json")
+
     private suspend fun loadCachedDynamics() {
-        if (activeAccountIdentity.mid == null) return
+        val mid = activeAccountIdentity.mid ?: return
         val cachedAccount = activeAccountIdentity
         val targetPrefs = cachePrefs
+        val targetFile = dynamicFeedCacheFile(mid)
         val requestToken = activeTimelineRequestTokens["all"]
         val cachedJson = withContext(Dispatchers.IO) {
-            targetPrefs.getString(KEY_DYNAMIC_CACHE, null)
+            if (targetFile.exists()) {
+                runCatching { targetFile.readText(Charsets.UTF_8) }.getOrNull()
+            } else {
+                // 一次性把历史 SharedPreferences 大 JSON 迁出至 cacheDir 普通文件，避免常驻 SharedPreferencesImpl.mMap。
+                targetPrefs.getString(KEY_DYNAMIC_CACHE, null)?.also { legacy ->
+                    runCatching {
+                        val tmp = java.io.File(targetFile.parentFile, "${targetFile.name}.tmp")
+                        tmp.writeText(legacy, Charsets.UTF_8)
+                        if (!tmp.renameTo(targetFile)) {
+                            targetFile.writeText(legacy, Charsets.UTF_8)
+                            tmp.delete()
+                        }
+                    }
+                    targetPrefs.edit()
+                        .remove(KEY_DYNAMIC_CACHE)
+                        .remove(KEY_DYNAMIC_CACHE_TIME)
+                        .apply()
+                }
+            }
         } ?: return
         val items = withContext(Dispatchers.Default) {
             try {
@@ -547,25 +602,41 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun saveDynamicCache(items: List<DynamicItem>) {
-        if (activeAccountIdentity.mid == null) return
+        val mid = activeAccountIdentity.mid ?: return
+        val targetPrefs = cachePrefs
+        val targetFile = dynamicFeedCacheFile(mid)
         if (items.isEmpty()) {
             cacheSaveJob?.cancel()
-            cachePrefs.edit()
-                .remove(KEY_DYNAMIC_CACHE)
-                .remove(KEY_DYNAMIC_CACHE_TIME)
-                .apply()
+            launchAccount(Dispatchers.IO) {
+                runCatching { targetFile.delete() }
+                if (targetPrefs.contains(KEY_DYNAMIC_CACHE)) {
+                    targetPrefs.edit()
+                        .remove(KEY_DYNAMIC_CACHE)
+                        .remove(KEY_DYNAMIC_CACHE_TIME)
+                        .apply()
+                }
+            }
             return
         }
         val snapshot = items.take(MAX_CACHE_ITEMS)
-        val targetPrefs = cachePrefs
         cacheSaveJob?.cancel()
         cacheSaveJob = launchAccount(Dispatchers.Default) {
             val payload = json.encodeToString(snapshot)
             withContext(Dispatchers.IO) {
-                targetPrefs.edit()
-                    .putString(KEY_DYNAMIC_CACHE, payload)
-                    .putLong(KEY_DYNAMIC_CACHE_TIME, System.currentTimeMillis())
-                    .apply()
+                runCatching {
+                    val tmp = java.io.File(targetFile.parentFile, "${targetFile.name}.tmp")
+                    tmp.writeText(payload, Charsets.UTF_8)
+                    if (!tmp.renameTo(targetFile)) {
+                        targetFile.writeText(payload, Charsets.UTF_8)
+                        tmp.delete()
+                    }
+                }
+                if (targetPrefs.contains(KEY_DYNAMIC_CACHE)) {
+                    targetPrefs.edit()
+                        .remove(KEY_DYNAMIC_CACHE)
+                        .remove(KEY_DYNAMIC_CACHE_TIME)
+                        .apply()
+                }
             }
         }
     }
@@ -826,14 +897,16 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         _selectedUserId.value = uid
         
         if (uid != null) {
-            //  [新增] 点击 UP 后清除其未读红点
-            clearUplistUpdate(uid)
             val shouldReload = shouldReloadSelectedUserDynamics(
                 previousUid = previousUid,
                 nextUid = uid,
                 currentItems = _uiState.value.userItems,
                 userError = _uiState.value.userError,
             )
+            if (!shouldReload) {
+                clearUplistUpdate(uid)
+                return
+            }
             if (previousUid != uid) {
                 _uiState.update {
                     it.copy(
@@ -845,7 +918,6 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
             }
-            if (!shouldReload) return
 
             // 切换用户时废弃旧请求；同一用户失败重试时保留当前可见内容。
             userSelectionJob?.cancel()
@@ -939,7 +1011,12 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                             hasUserMore = states?.append?.endOfPaginationReached != true
                         )
                     }
-                    if (states?.refresh is LoadState.NotLoading) appliedPages = pages.size
+                    if (states?.refresh is LoadState.NotLoading) {
+                        appliedPages = pages.size
+                        if (pages.isNotEmpty() && failure == null) {
+                            clearUplistUpdate(uid)
+                        }
+                    }
                 }
             }
         )
@@ -1189,23 +1266,21 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    //  [新增] 拉取关注 UP 列表未读标记（红点数据源，尽力而为）
+    //  拉取关注 UP 列表未读标记（优先 w_dyn_uplist，失败或空结果时降级到 web-dynamic/v1/portal）
     fun loadUplistUpdates() {
         launchAccount {
             pageActivity.first { it }
             try {
                 val csrf = TokenManager.csrfCache
                 if (csrf.isNullOrEmpty()) return@launchAccount
-                val response = NetworkModule.dynamicApi.getDynamicUplist()
-                if (response.code != 0) return@launchAccount
-                val mids = response.data?.items
-                    ?.filter { it.has_update == 1 }
-                    ?.mapNotNull { it.user_profile?.info?.uid }
-                    ?.filter { it > 0L }
-                    .orEmpty()
-                    .toImmutableSet()
-                sortAnchorUpdateMids = mids
-                _uiState.update { it.copy(uplistUpdateMids = mids) }
+                val serverMids = fetchDynamicUplistUpdateMids() ?: return@launchAccount
+                val (visibleMids, retainedDismissed) = reconcileDynamicUplistUpdateMids(
+                    serverMids = serverMids,
+                    dismissedMids = dismissedUplistUpdateMids,
+                )
+                dismissedUplistUpdateMids = retainedDismissed
+                sortAnchorUpdateMids = visibleMids
+                _uiState.update { it.copy(uplistUpdateMids = visibleMids.toImmutableSet()) }
                 rebuildFollowedUsers()
             } catch (e: CancellationException) {
                 throw e
@@ -1215,9 +1290,45 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    //  [新增] 点击 UP 后清除该用户红点
+    private suspend fun fetchDynamicUplistUpdateMids(): Set<Long>? {
+        val legacyMids = try {
+            val response = NetworkModule.dynamicApi.getDynamicUplist()
+            if (response.code == 0 && response.data != null) {
+                response.data?.items
+                    ?.filter { it.has_update == 1 }
+                    ?.mapNotNull { it.user_profile?.info?.uid }
+                    ?.filter { it > 0L }
+                    ?.toSet()
+            } else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (legacyMids != null) return legacyMids
+
+        return try {
+            val portal = NetworkModule.dynamicApi.getDynamicAuthorUpdatesPortal()
+            if (portal.code == 0 && portal.data?.upList != null) {
+                portal.data?.upList?.items
+                    ?.filter { it.hasUpdate == true }
+                    ?.mapNotNull { it.mid }
+                    ?.filter { it > 0L }
+                    ?.toSet()
+                    .orEmpty()
+            } else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    //  加载完 UP 动态后清除该用户红点，并记录本会话已读避免下拉刷新立即复现
     fun clearUplistUpdate(mid: Long) {
         if (mid <= 0L) return
+        dismissedUplistUpdateMids = dismissedUplistUpdateMids + mid
+        sortAnchorUpdateMids = sortAnchorUpdateMids - mid
         _uiState.update { state ->
             if (mid !in state.uplistUpdateMids) state
             else state.copy(uplistUpdateMids = (state.uplistUpdateMids - mid).toImmutableSet())
@@ -1264,6 +1375,8 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() {
+        backgroundTrimJob?.cancel()
+        com.android.purebilibili.core.lifecycle.BackgroundManager.removeListener(backgroundMemoryTrimListener)
         accountScope.cancel()
         cacheSaveJob?.cancel()
         followedLiveRefreshJob?.cancel()

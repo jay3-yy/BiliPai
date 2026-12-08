@@ -42,6 +42,7 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 
 private const val MAX_PRIVATE_IMAGE_BYTES = 15 * 1024 * 1024
+private const val CHAT_VIDEO_PREVIEW_CACHE_MAX_ENTRIES = 128
 
 /**
  * 视频预览信息 (用于链接预览)
@@ -107,8 +108,16 @@ class ChatViewModel(
     private var latestMessagesJob: Job? = null
     private var lastReadSeqno = 0L
     
-    // 视频预览缓存
-    private val videoPreviewCache = mutableMapOf<String, VideoPreviewInfo>()
+    // 视频预览缓存（LRU 上限防止长聊天记录无限累积）
+    private val videoPreviewCache = object : LinkedHashMap<String, VideoPreviewInfo>(
+        32,
+        0.75f,
+        true
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, VideoPreviewInfo>?
+        ): Boolean = size > CHAT_VIDEO_PREVIEW_CACHE_MAX_ENTRIES
+    }
     
     // 正在加载的 bvid 集合 (防止重复请求)
     private val loadingBvids = mutableSetOf<String>()

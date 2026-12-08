@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
@@ -40,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.feature.home.UserState
@@ -71,7 +71,7 @@ internal fun HomeTopAvatarContent(
                 .clip(shape)
                 .background(imageFallbackColor),
         ) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = avatarRequest,
                 contentDescription = stringResource(R.string.home_user_avatar),
                 contentScale = ContentScale.Crop,

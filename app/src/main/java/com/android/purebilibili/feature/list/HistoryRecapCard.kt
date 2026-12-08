@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.list
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.foundation.background
@@ -305,7 +306,7 @@ private fun HistoryRecapCardContent(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             if (up.face.isNotBlank()) {
-                                                coil3.compose.AsyncImage(
+                                                PageAwareAsyncImage(
                                                     model = up.face,
                                                     contentDescription = up.name,
                                                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,

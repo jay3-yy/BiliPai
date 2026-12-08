@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.nearby
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -57,7 +58,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppPopupSurface
@@ -460,7 +460,7 @@ internal fun NearbyReceiveStageOverlay(
                             .then(cardBackdropSource?.modifier ?: Modifier),
                     ) {
                         if (media.cover.isNotBlank()) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = media.cover,
                                 contentDescription = null,
                                 modifier = Modifier.matchParentSize(),

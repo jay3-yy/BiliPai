@@ -1174,12 +1174,26 @@ internal fun ElegantVideoCard(
     val premiumBadgeLabel: String?
     // Cover identity does not depend on playback progress or live statistics. Keep unrelated
     // VideoItem updates from rebuilding the cover URL/cache key on the UI thread.
-    remember(video.bvid, video.id, video.cid, video.title, video.pic, video.rights, useLowQualityCover, coverRequestSpec) {
+    remember(
+        video.bvid,
+        video.id,
+        video.cid,
+        video.title,
+        video.pic,
+        video.rights,
+        video.isChargingArc,
+        video.isUpowerExclusive,
+        video.isUpowerExclusiveWithQa,
+        video.elecArcType,
+        video.chargingPay,
+        useLowQualityCover,
+        coverRequestSpec,
+    ) {
         val source = resolveHomeCoverImageSource(video, useLowQualityCover, coverRequestSpec)
         Triple(
             source.cacheKey,
             source.url,
-            resolveVideoPremiumBadgeLabel(video.rights)
+            resolveVideoPremiumBadgeLabel(video)
         )
     }.let { (cache, url, badge) ->
         coverCacheKey = cache

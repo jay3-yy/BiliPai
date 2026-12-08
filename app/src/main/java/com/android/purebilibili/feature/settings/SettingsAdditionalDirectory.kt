@@ -191,6 +191,19 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
         target = SettingsSearchTarget.ANIMATION,
     ),
     PlaybackSettingItem(
+        settingId = CARD_TRANSITION_MOTION_SETTING_ID,
+        title = localizedString(R.string.animation_card_transition_motion_title, "一镜到底动效调节"),
+        page = SettingsRootCategory.ANIMATION_HAPTICS,
+        sectionKey = "animation_card",
+        observeValue = { context ->
+            SettingsManager.getCardTransitionMotionConfig(context).map { config ->
+                formatCardTransitionMotionSummary(context, config)
+            }
+        },
+        aliases = listOf("一镜到底曲线", "一镜到底时长", "动画曲线", "动画时长", "贝塞尔", "优雅", "利落", "丝滑", "返回速度", "预设"),
+        target = SettingsSearchTarget.ANIMATION,
+    ),
+    PlaybackSettingItem(
         settingId = CARD_REMOVAL_DISSOLVE_SETTING_ID,
         title = localizedString(R.string.animation_card_removal_dissolve_title, "卡片移除粒子消散"),
         page = SettingsRootCategory.ANIMATION_HAPTICS,
@@ -431,7 +444,7 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
     PlaybackSettingItem("appearance.home_wallpaper_effect_scope", localizedString(R.string.w16a_dir_wp_scope, "壁纸作用范围"), SettingsRootCategory.HOME_RECOMMENDATION, "home_wallpaper", { context -> com.android.purebilibili.core.store.SettingsManager.getHomeWallpaperEffectScope(context).map { it.toString() } }, target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem("appearance.common_list_header_collapse_mode", localizedString(R.string.w16a_dir_list_header, "列表顶栏显示"), SettingsRootCategory.HOME_RECOMMENDATION, "home_browsing", { context -> com.android.purebilibili.core.store.SettingsManager.getCommonListHeaderCollapseMode(context).map { it.toString() } }, target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem("navigation.visibility_mode", localizedString(R.string.w13_sub_display_mode, "显示模式"), SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_display", { context -> com.android.purebilibili.core.store.SettingsManager.getBottomBarVisibilityMode(context).map { it.toString() } }, target = SettingsSearchTarget.BOTTOM_BAR),
-    PlaybackSettingItem("playback.playback_cdn_preference", "CDN", SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_NETWORK, { context -> com.android.purebilibili.core.store.SettingsManager.getPlaybackCdnPreference(context).map { com.android.purebilibili.feature.plugin.PlaybackCdnPreference.fromStorageValue(it).displayName } }, aliases = listOf("播放线路", "CDN 测速", "自动优选")),
+    PlaybackSettingItem("playback.playback_cdn_preference", "网络与线路", SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_NETWORK, { context -> com.android.purebilibili.core.store.SettingsManager.getPlaybackCdnPreference(context).map { com.android.purebilibili.feature.plugin.PlaybackCdnPreference.fromStorageValue(it).displayName } }, aliases = listOf("CDN", "播放线路", "CDN 测速", "自动优选", "海外节点", "并发加速", "网络代理", "代理", "代理地址", "http代理", "proxy", "直播CDN", "DoH", "DNS", "加密DNS")),
     PlaybackSettingItem("playback.default_audio_quality", localizedString(R.string.pb_title_default_audio_quality, "默认音质"), SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_NETWORK, { context -> com.android.purebilibili.core.store.player.PlayerSettingsStore.getDefaultAudioQuality(context).map { resolveSelectionLabel(resolveDefaultAudioQualityOptions(it), normalizeDefaultAudioQualityOption(it), localizedString(R.string.pb_follow_last, "跟随上次")) } }),
 ) + listOf(
     PlaybackSettingItem(LIQUID_GLASS_SCENES_SETTING_ID, LIQUID_GLASS_SCENES_TITLE, SettingsRootCategory.ANIMATION_HAPTICS, "animation_glass",

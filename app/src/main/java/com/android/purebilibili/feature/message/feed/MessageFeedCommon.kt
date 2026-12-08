@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.message.feed
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
 import com.android.purebilibili.core.ui.components.appActionClickable
@@ -30,7 +31,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.rememberContentCardSurfaceSpec
@@ -168,7 +168,7 @@ internal fun MessageFeedAvatar(
     avatarUrl: String,
     modifier: Modifier = Modifier
 ) {
-    AsyncImage(
+    PageAwareAsyncImage(
         model = avatarUrl,
         contentDescription = stringResource(R.string.w14_avatar_cd),
         modifier = modifier

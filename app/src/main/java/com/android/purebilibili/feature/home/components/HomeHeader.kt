@@ -1,6 +1,7 @@
 // 文件路径: feature/home/components/HomeHeader.kt
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
@@ -73,7 +74,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.components.AppExactTouchTargets
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
@@ -2646,7 +2646,7 @@ internal fun HomeHeader(
         val renderTabs: @Composable () -> Unit = {
         Box(modifier = Modifier.fillMaxWidth()) {
             uiSkinDecoration?.topTabBackgroundImagePath?.let { tabBackground ->
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = File(tabBackground),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
@@ -2881,7 +2881,7 @@ internal fun HomeHeader(
                 isProgressiveBlurEligible ||
                 isProgressiveFadeActive
             val skinHeaderFeatherTail = if (featherSkinHeaderBottom) 24.dp else 0.dp
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = File(topTrimImagePath),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -3205,7 +3205,7 @@ internal fun HomeHeader(
                                     val searchContainerShape = resolveHomeTopSearchContainerShape(topChromePolicy)
                                     val skinSearchImagePath = uiSkinDecoration?.searchCapsuleImagePath
                                     if (!skinSearchImagePath.isNullOrBlank()) {
-                                        AsyncImage(
+                                        PageAwareAsyncImage(
                                             model = File(skinSearchImagePath),
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.dynamic.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.appActionClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,7 +28,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.plugin.skin.LocalUiSkinState
 import com.android.purebilibili.core.plugin.skin.toSkinEmotePackage
 import com.android.purebilibili.core.ui.AppContentColors
@@ -122,7 +122,7 @@ internal fun DynamicMentionPickerDialog(
                         headlineContent = { AppText(user.name) },
                         supportingContent = { AppText(stringResource(R.string.w11_fans_fmt, user.fans)) },
                         leadingContent = {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = user.face,
                                 contentDescription = null,
                                 modifier = Modifier
@@ -267,7 +267,7 @@ internal fun DynamicEmotePanel(
                         Modifier.size(48.dp).appActionClickable(enabled = enabled) { onSelected(text) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        AsyncImage(model = emotes[text] ?: url, contentDescription = text, modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit)
+                        PageAwareAsyncImage(model = emotes[text] ?: url, contentDescription = text, modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit)
                     }
                 }
             }

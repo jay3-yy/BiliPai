@@ -82,7 +82,6 @@ import com.android.purebilibili.core.ui.popup.appGlassDrawerSurface
 import com.android.purebilibili.core.ui.popup.resolveAppGlassSurfaceColor
 import com.android.purebilibili.feature.home.components.LiquidGlassTuning
 import com.android.purebilibili.feature.home.components.LocalLiquidGlassRenderConfig
-import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import com.android.purebilibili.core.database.entity.SearchHistory
 import com.android.purebilibili.core.ui.AppAlertDialog
@@ -1048,7 +1047,7 @@ private fun SearchDiscoverOriginalCell(
                 when {
                     item.iconUrl != null -> {
                         Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = item.iconUrl,
                             contentDescription = null,
                             modifier = Modifier.size(width = 20.dp, height = 15.dp)
@@ -1101,7 +1100,7 @@ private fun SearchKeywordCell(
         if (hasTrailing) {
             Spacer(modifier = Modifier.width(3.dp))
             when {
-                item.iconUrl != null -> AsyncImage(
+                item.iconUrl != null -> PageAwareAsyncImage(
                     model = item.iconUrl,
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Fit,

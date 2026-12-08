@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.list
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.rememberStatusBarLazyListState
 
 import androidx.compose.foundation.background
@@ -29,7 +30,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
@@ -233,7 +233,7 @@ private fun PersonalRecapUpRow(
                 contentAlignment = Alignment.Center,
             ) {
                 if (up.face.isNotBlank()) {
-                    AsyncImage(model = up.face, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    PageAwareAsyncImage(model = up.face, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
                     AppIcon(Icons.Outlined.PersonOutline, contentDescription = null, modifier = Modifier.size(24.dp))
                 }

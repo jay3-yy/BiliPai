@@ -7,6 +7,8 @@ internal fun resolveDynamicArchiveBadgeLabel(archive: ArchiveMajor): String? {
         ?.takeIf { it.isNotBlank() && it != "投稿视频" }
         ?.let { return it }
     return if (archive.isChargingArc ||
+        archive.isUpowerExclusive ||
+        archive.isUpowerExclusiveWithQa ||
         archive.elecArcType == 1 ||
         archive.isUgcpay ||
         archive.ugcPay > 0 ||

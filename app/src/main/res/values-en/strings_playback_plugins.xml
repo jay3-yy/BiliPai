@@ -143,6 +143,7 @@
     <string name="pb_title_seek_forward_seconds">Forward seconds (double-tap right)</string>
     <string name="pb_title_seek_backward_seconds">Backward seconds (double-tap left)</string>
     <string name="pb_title_chapter_display_mode">Chapter display mode</string>
+    <string name="pb_title_chapter_bar_position">Landscape chapter position</string>
     <string name="pb_page_fullscreen">Fullscreen &amp; Gestures</string>
     <string name="pb_page_comments">Comments &amp; Content</string>
     <string name="pb_page_decoder">Video Decoding</string>
@@ -564,6 +565,13 @@
     <string name="pb_enum_chapter_hidden_desc">Hide seekbar chapters and title; chapter list remains accessible</string>
     <string name="pb_enum_chapter_controls_desc">Show chapters only with controls to keep subtitles clear</string>
     <string name="pb_enum_chapter_persistent_desc">Keep chapter bar visible even when fullscreen controls hide</string>
+    <string name="pb_enum_chapter_pos_bottom_label">Bottom</string>
+    <string name="pb_enum_chapter_pos_top_label">Top</string>
+    <string name="pb_enum_chapter_pos_bottom_desc">Show the chapter segment bar near the bottom progress bar in landscape fullscreen</string>
+    <string name="pb_enum_chapter_pos_top_desc">Show the chapter segment bar below the top bar in landscape fullscreen without covering bottom subtitles</string>
+    <string name="pb_chapter_bar_all">All</string>
+    <string name="pb_chapter_move_to_top">Move chapters to top</string>
+    <string name="pb_chapter_move_to_bottom">Move chapters to bottom</string>
     <string name="pb_enum_arc_tilt_soft">Soft</string>
     <string name="pb_enum_arc_tilt_standard">Standard</string>
     <string name="pb_enum_arc_tilt_vivid">3D Vivid</string>

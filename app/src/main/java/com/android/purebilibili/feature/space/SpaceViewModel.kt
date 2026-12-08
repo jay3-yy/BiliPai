@@ -1065,13 +1065,16 @@ class SpaceViewModel(
                     }
                     _uiState.update { state ->
                         val latest = state as? SpaceUiState.Success
-                        if (latest == null) state else latest.copy(
-                            videos = if (ready) mergeSpaceVideoPages(latest.videos, newItems) else latest.videos,
-                            isLoadingMore = states.refresh is LoadState.Loading || states.append is LoadState.Loading,
-                            hasMoreVideos = !states.append.endOfPaginationReached,
-                            videoPageLoadCompletionVersion = latest.videoPageLoadCompletionVersion + if (completed) 1 else 0,
-                            lastVideoPageLoadFailed = failed,
-                        )
+                        if (latest == null) state else {
+                            val mergedVideos = if (ready) mergeSpaceVideoPages(latest.videos, newItems) else latest.videos
+                            latest.copy(
+                                videos = mergedVideos,
+                                isLoadingMore = states.refresh is LoadState.Loading || states.append is LoadState.Loading,
+                                hasMoreVideos = !states.append.endOfPaginationReached && mergedVideos.size < SPACE_VIDEO_MAX_ITEMS,
+                                videoPageLoadCompletionVersion = latest.videoPageLoadCompletionVersion + if (completed) 1 else 0,
+                                lastVideoPageLoadFailed = failed,
+                            )
+                        }
                     }
                     if (ready) {
                         appliedPages = pages.size

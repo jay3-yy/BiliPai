@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.nearby
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -66,7 +67,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppModalBottomSheet
@@ -829,7 +829,7 @@ private fun NearbyDeviceTransferCard(
                             contentAlignment = Alignment.Center,
                         ) {
                             if (remoteMedia.cover.isNotBlank()) {
-                                AsyncImage(
+                                PageAwareAsyncImage(
                                     model = remoteMedia.cover,
                                     contentDescription = null,
                                     modifier = Modifier.matchParentSize(),
@@ -909,7 +909,7 @@ private fun NearbyFlightCard(
             .border(1.dp, Color.White.copy(alpha = 0.22f), cardShape),
     ) {
         if (video.cover.isNotBlank()) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = video.cover,
                 contentDescription = null,
                 modifier = Modifier.matchParentSize(),

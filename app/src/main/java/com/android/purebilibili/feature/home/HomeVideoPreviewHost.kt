@@ -6,7 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.zIndex
+import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.video.share.VideoSharePayload
@@ -31,6 +36,7 @@ internal fun HomeVideoPreviewHost(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val overlayMotionSpec = remember { resolveHomeOverlayMotionSpec() }
+    var pendingBlockVideo by remember { mutableStateOf<VideoItem?>(null) }
     com.android.purebilibili.feature.video.share.VideoShareSheetHost(
         payload = pendingVideoShare.value,
         onDismiss = { pendingVideoShare.value = null },
@@ -107,7 +113,7 @@ internal fun HomeVideoPreviewHost(
                 },
                 onNotInterested = { onDismissVideoCallback(item) },
                 onBlockCreator = {
-                    viewModel.blockCreator(item)
+                    pendingBlockVideo = item
                     targetVideoItemState.value = null
                 },
                 onGetPreviewUrl = { bvid, cid -> viewModel.getPreviewVideoUrl(bvid, cid) },
@@ -117,5 +123,28 @@ internal fun HomeVideoPreviewHost(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+
+    pendingBlockVideo?.let { video ->
+        AppAlertDialog(
+            onDismissRequest = { pendingBlockVideo = null },
+            title = { AppText(stringResource(R.string.w8h_block_up_title)) },
+            text = { AppText(stringResource(R.string.w8h_block_up_confirm, video.owner.name)) },
+            confirmButton = {
+                AppTextButton(
+                    onClick = {
+                        pendingBlockVideo = null
+                        viewModel.blockCreator(video)
+                    }
+                ) {
+                    AppText(stringResource(R.string.w8h_confirm))
+                }
+            },
+            dismissButton = {
+                AppTextButton(onClick = { pendingBlockVideo = null }) {
+                    AppText(stringResource(R.string.w8h_cancel))
+                }
+            }
+        )
     }
 }

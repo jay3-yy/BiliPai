@@ -12,6 +12,7 @@ internal fun settingsSearchResultTitleResource(settingId: String): Int? = when (
     "animation.predictive_back_enabled" -> R.string.animation_predictive_back_title
     "animation.card_transition_enabled" -> R.string.animation_title_card_transition
     CARD_TRANSITION_METHOD_SETTING_ID -> R.string.animation_card_transition_method_title
+    CARD_TRANSITION_MOTION_SETTING_ID -> R.string.animation_card_transition_motion_title
     CARD_REMOVAL_DISSOLVE_SETTING_ID -> R.string.animation_card_removal_dissolve_title
     "animation.app_navigation_settings.settings_container_morph_enabled" -> R.string.animation_settings_container_title
     "animation.page_transition_style" -> R.string.animation_back_title

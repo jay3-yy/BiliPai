@@ -1,6 +1,7 @@
 // 文件路径: feature/settings/PluginsScreen.kt
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.StatusBarScrollableContent
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -38,7 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import com.android.purebilibili.core.plugin.js.BiliPaiJsPluginInstallStore
 import com.android.purebilibili.core.plugin.js.BiliPaiJsPluginManifest
@@ -1661,7 +1661,7 @@ fun PluginsContent(
                 },
                 icon = {
                     if (!plugin.iconUrl.isNullOrBlank()) {
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = plugin.iconUrl,
                             contentDescription = null,
                             modifier = Modifier
@@ -2543,7 +2543,7 @@ private fun UiSkinImagePreviewGrid(
                         )
                     }
                 } else {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = item.localPath,
                         contentDescription = item.label,
                         contentScale = ContentScale.Crop,
@@ -3308,7 +3308,7 @@ internal fun JsonPluginItem(
                     contentAlignment = Alignment.Center
                 ) {
                     if (!plugin.iconUrl.isNullOrBlank()) {
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = plugin.iconUrl,
                             contentDescription = null,
                             modifier = Modifier

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.ui.AppContentColors
@@ -39,7 +40,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.animation.entrance
 import com.android.purebilibili.core.ui.AppShapes
@@ -1492,8 +1492,14 @@ internal fun NetworkProxySection() {
         SettingSwitchItem(
             icon = rememberSettingsVector(R.drawable.ph_tree_structure_24, R.drawable.ms_lan_24),
             title = stringResource(R.string.network_proxy_title),
-            subtitle = formatAppHttpProxySummary(proxySettings) +
-                stringResource(R.string.network_proxy_direct_video_note),
+            subtitle = if (proxySettings.enabled &&
+                (proxySettings.routeMode == ProxyRouteMode.SPLIT || proxySettings.proxyMediaEnabled)
+            ) {
+                formatAppHttpProxySummary(proxySettings)
+            } else {
+                formatAppHttpProxySummary(proxySettings) +
+                    stringResource(R.string.network_proxy_direct_video_note)
+            },
             checked = proxySettings.enabled,
             onCheckedChange = { enabled ->
                 if (enabled && !isAppHttpProxyConfigured(proxySettings)) {
@@ -1821,10 +1827,6 @@ fun PrivacySection(
             onAnalyticsChange = onAnalyticsChange,
         )
     }
-
-        SettingsDetailGroup(title = stringResource(R.string.network_proxy_title)) {
-            NetworkProxySection()
-        }
     }
 }
 
@@ -2042,6 +2044,7 @@ private fun NetworkProxyEditDialog(
     var portText by remember(initial) { mutableStateOf(initial.portText) }
     var enabled by remember(initial) { mutableStateOf(initial.enabled) }
     var splitByDomain by remember(initial) { mutableStateOf(initial.routeMode == ProxyRouteMode.SPLIT) }
+    var proxyMediaEnabled by remember(initial) { mutableStateOf(initial.proxyMediaEnabled) }
     var domainsText by remember(initial) {
         mutableStateOf(initial.proxiedDomains.joinToString(separator = "\n"))
     }
@@ -2051,6 +2054,7 @@ private fun NetworkProxyEditDialog(
         portText = sanitizeProxyPortInput(portText),
         routeMode = if (splitByDomain) ProxyRouteMode.SPLIT else ProxyRouteMode.GLOBAL,
         proxiedDomains = parseProxyDomainRules(domainsText),
+        proxyMediaEnabled = proxyMediaEnabled,
     )
     val canSave = !enabled || isAppHttpProxyConfigured(draft)
 
@@ -2128,6 +2132,29 @@ private fun NetworkProxyEditDialog(
                         onCheckedChange = { splitByDomain = it },
                         enabled = enabled,
                     )
+                }
+                if (enabled && !splitByDomain) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            AppText(
+                                text = stringResource(R.string.network_proxy_media_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            AppText(
+                                text = stringResource(R.string.network_proxy_media_summary),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppContentColors.secondaryText(),
+                            )
+                        }
+                        AppAdaptiveSwitch(
+                            checked = proxyMediaEnabled,
+                            onCheckedChange = { proxyMediaEnabled = it },
+                        )
+                    }
                 }
                 if (enabled && splitByDomain) {
                     AppTextField(
@@ -2695,7 +2722,7 @@ internal fun AboutDeveloperItem(
             contentAlignment = Alignment.Center
         ) {
             developer.avatarUrl?.let { avatarUrl ->
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = avatarUrl,
                     contentDescription = stringResource(R.string.about_developer_avatar_desc, developer.name),
                     contentScale = ContentScale.Crop,

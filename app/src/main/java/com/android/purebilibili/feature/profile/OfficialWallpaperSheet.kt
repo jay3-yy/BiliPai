@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.profile
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
 import coil3.request.crossfade
@@ -31,7 +32,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.draw.scale
@@ -214,7 +214,7 @@ fun OfficialWallpaperSheet(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Box {
-                                    AsyncImage(
+                                    PageAwareAsyncImage(
                                         model = ImageRequest.Builder(LocalContext.current)
                                             .data(imageUrl)
                                             .crossfade(true)

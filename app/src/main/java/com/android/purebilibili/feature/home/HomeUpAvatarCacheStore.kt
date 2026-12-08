@@ -187,6 +187,16 @@ internal object HomeUpAvatarCacheStore {
         }
     }
 
+    fun trimMemoryForBackground() {
+        if (!mutex.tryLock()) return
+        try {
+            loadedFilePath = null
+            entries.clear()
+        } finally {
+            mutex.unlock()
+        }
+    }
+
     internal suspend fun clearMemoryForTest() {
         mutex.withLock {
             loadedFilePath = null

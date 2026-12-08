@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.profile
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
 import coil3.request.crossfade
@@ -42,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.R
 import com.android.purebilibili.core.store.HomeWallpaperEffectMode
@@ -325,7 +325,7 @@ fun SplashWallpaperPickerSheet(
                                     onClick = { selectedUrl = ALPINE_PAGE_WALLPAPER_URI },
                                     title = stringResource(R.string.appearance_wallpaper_alpine_daylight),
                                 ) {
-                                    AsyncImage(
+                                    PageAwareAsyncImage(
                                         model = ALPINE_PAGE_WALLPAPER_URI,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
@@ -345,7 +345,7 @@ fun SplashWallpaperPickerSheet(
                                 onClick = { selectedUrl = detailUrl },
                                 title = item.title.ifEmpty { stringResource(R.string.w14_unnamed) },
                             ) {
-                                AsyncImage(
+                                PageAwareAsyncImage(
                                     model = ImageRequest.Builder(LocalContext.current)
                                         .data(imageUrl)
                                         .crossfade(true)

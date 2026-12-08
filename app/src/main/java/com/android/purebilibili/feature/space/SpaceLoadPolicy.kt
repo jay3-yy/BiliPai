@@ -839,14 +839,18 @@ internal fun shouldApplySpaceVideoResult(
         requestKeyword == activeKeyword
 }
 
+internal const val SPACE_VIDEO_MAX_ITEMS = 500
+
 internal fun mergeSpaceVideoPages(
     existing: List<SpaceVideoItem>,
-    incoming: List<SpaceVideoItem>
+    incoming: List<SpaceVideoItem>,
+    maxItems: Int = SPACE_VIDEO_MAX_ITEMS,
 ): List<SpaceVideoItem> {
     val seen = LinkedHashSet<String>()
-    val merged = ArrayList<SpaceVideoItem>(existing.size + incoming.size)
+    val merged = ArrayList<SpaceVideoItem>(minOf(existing.size + incoming.size, maxItems.coerceAtLeast(0)))
     fun addAll(source: List<SpaceVideoItem>) {
         for (item in source) {
+            if (maxItems > 0 && merged.size >= maxItems) return
             val key = item.bvid.ifBlank { item.aid.toString() }
             if (seen.add(key)) {
                 merged += item

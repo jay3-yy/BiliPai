@@ -30,20 +30,22 @@ internal interface WallpaperArchiveApi {
 
 /** Public archive requests use a separate client without Bilibili account headers or cookies. */
 internal object WallpaperArchiveRepository {
-    private val api = Retrofit.Builder()
-        .baseUrl("https://api.github.com/")
-        .client(
-            OkHttpClient.Builder()
-                .dns(buildAppDns())
-                .addInterceptor(com.android.purebilibili.core.network.GithubMirrorInterceptor())
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(25, TimeUnit.SECONDS)
-                .callTimeout(35, TimeUnit.SECONDS)
-                .build()
-        )
-        .addConverterFactory(Json { ignoreUnknownKeys = true }.asConverterFactory("application/json".toMediaType()))
-        .build()
-        .create(WallpaperArchiveApi::class.java)
+    private val api: WallpaperArchiveApi by lazy {
+        val client = OkHttpClient.Builder()
+            .dns(buildAppDns())
+            .addInterceptor(com.android.purebilibili.core.network.GithubMirrorInterceptor())
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .callTimeout(35, TimeUnit.SECONDS)
+            .build()
+            .also { com.android.purebilibili.core.network.NetworkModule.registerIdleConnectionPool(it.connectionPool) }
+        Retrofit.Builder()
+            .baseUrl("https://api.github.com/")
+            .client(client)
+            .addConverterFactory(Json { ignoreUnknownKeys = true }.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(WallpaperArchiveApi::class.java)
+    }
 
     suspend fun loadSplashArchive(): List<SplashItem> = parseWallpaperArchiveTree(
         api.getIndex("https://api.github.com/repos/zjkwdy/bili_app_splash/git/trees/main?recursive=1"),

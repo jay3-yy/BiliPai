@@ -8,7 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.ui.components.AppLazyVerticalGrid as LazyVerticalGrid
 import com.android.purebilibili.data.model.response.EmotePackage
@@ -62,7 +61,7 @@ internal fun ChatEmotePanel(
                     )
                     LazyVerticalGrid(columns = GridCells.Adaptive(44.dp), modifier = Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(8.dp)) {
                         items(selected?.emote.orEmpty(), key = { it.id }) { emote ->
-                            AsyncImage(emote.url, emote.text, Modifier.aspectRatio(1f).clickable { onChoose(emote.text) }.padding(8.dp))
+                            PageAwareAsyncImage(emote.url, emote.text, Modifier.aspectRatio(1f).clickable { onChoose(emote.text) }.padding(8.dp))
                         }
                     }
                 }

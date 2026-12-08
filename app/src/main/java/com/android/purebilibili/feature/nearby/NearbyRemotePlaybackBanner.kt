@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.nearby
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -56,7 +57,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppPopupSurface
 import com.android.purebilibili.core.ui.AppPopupSurfaceType
@@ -231,7 +231,7 @@ internal fun NearbyRemotePlaybackBanner(
                         label = "nearbyBannerCover",
                     ) { coverUrl ->
                         if (coverUrl.isNotBlank()) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = coverUrl,
                                 contentDescription = null,
                                 modifier = Modifier.size(width = 64.dp, height = 42.dp),
@@ -389,7 +389,7 @@ internal fun NearbyTransferStatusPill(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (current.media.cover.isNotBlank()) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 model = current.media.cover,
                                 contentDescription = null,
                                 modifier = Modifier.matchParentSize(),

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.list
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -50,7 +51,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.store.AccountSessionIdentity
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 import com.android.purebilibili.core.ui.AppAlertDialog
@@ -131,7 +131,7 @@ internal fun FavoriteFolderEditorDialog(
                 AppText(stringResource(R.string.w13_cover))
                 val cover = coverUriString ?: folder.cover
                 if (cover.isNotBlank()) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = cover,
                         contentDescription = stringResource(R.string.w13_folder_cover_cd),
                         contentScale = ContentScale.Crop,

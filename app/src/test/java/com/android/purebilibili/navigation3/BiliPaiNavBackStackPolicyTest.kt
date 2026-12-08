@@ -267,4 +267,17 @@ class BiliPaiNavBackStackPolicyTest {
             )
         )
     }
+
+    @Test
+    fun pushBiliPaiNavKey_prunesOldestIntermediateHeavyDetailEntriesBeyondLimit() {
+        var stack: List<BiliPaiNavKey> = listOf(BiliPaiNavKey.MainHost)
+        val totalPushes = MAX_RETAINED_HEAVY_DETAIL_ENTRIES + 3
+        for (i in 1..totalPushes) {
+            stack = pushBiliPaiNavKey(stack, BiliPaiNavKey.VideoDetail("BV$i", openId = i.toLong()))
+        }
+        assertEquals(BiliPaiNavKey.MainHost, stack.first())
+        assertEquals(MAX_RETAINED_HEAVY_DETAIL_ENTRIES + 1, stack.size)
+        assertEquals("BV$totalPushes", (stack.last() as BiliPaiNavKey.VideoDetail).bvid)
+        assertEquals("BV4", (stack[1] as BiliPaiNavKey.VideoDetail).bvid)
+    }
 }

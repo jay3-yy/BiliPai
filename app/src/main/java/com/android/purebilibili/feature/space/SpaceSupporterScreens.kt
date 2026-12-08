@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.space
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppContentColors
 
 import com.android.purebilibili.core.ui.components.AppSurface
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -434,7 +434,7 @@ private fun SpaceSupporterAvatar(url: String, size: androidx.compose.ui.unit.Dp)
             .crossfade(true)
             .build()
     }
-    AsyncImage(
+    PageAwareAsyncImage(
         model = request,
         contentDescription = null,
         contentScale = ContentScale.Crop,

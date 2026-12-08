@@ -237,6 +237,8 @@ internal data class DynamicCommentCacheSnapshot(
  *
  * 生命周期与 ViewModel 一致，不落盘；退出动态详情不清空，这样「返回再进」仍能秒出。
  */
+private const val DYNAMIC_COMMENT_CACHE_MAX_REPLIES = 80
+
 internal class DynamicCommentCache(private val maxEntries: Int = 12) {
 
     private val entries = LinkedHashMap<String, DynamicCommentCacheSnapshot>()
@@ -257,9 +259,17 @@ internal class DynamicCommentCache(private val maxEntries: Int = 12) {
         snapshot: DynamicCommentCacheSnapshot,
     ) {
         if (dynamicId.isBlank() || snapshot.replies.isEmpty()) return
+        val bounded = if (snapshot.replies.size > DYNAMIC_COMMENT_CACHE_MAX_REPLIES) {
+            snapshot.copy(
+                replies = snapshot.replies.take(DYNAMIC_COMMENT_CACHE_MAX_REPLIES),
+                isEnd = false,
+            )
+        } else {
+            snapshot
+        }
         val key = keyOf(dynamicId, sortModeApiMode)
         entries.remove(key)
-        entries[key] = snapshot
+        entries[key] = bounded
         while (entries.size > maxEntries) {
             val oldestKey = entries.keys.firstOrNull() ?: break
             entries.remove(oldestKey)

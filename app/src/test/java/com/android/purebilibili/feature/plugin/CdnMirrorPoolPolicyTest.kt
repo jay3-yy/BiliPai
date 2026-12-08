@@ -307,5 +307,118 @@ class CdnMirrorPoolPolicyTest {
                 alternateHostBps = 500_000L,
             )
         )
+        // 海外高 RTT（450ms 中位 TTFB -> 1350ms 才触发 stall hedge），950ms 不误触发
+        assertFalse(
+            shouldHedgePiece(
+                elapsedMs = 1_000L,
+                sinceLastProgressMs = 950L,
+                receivedBytes = 0,
+                pieceLength = 131_072,
+                bufferMs = 5_000L,
+                sessionConnectionBps = 0L,
+                alternateHostBps = 0L,
+                medianFirstByteMs = 450L,
+            )
+        )
+        assertTrue(
+            shouldHedgePiece(
+                elapsedMs = 1_500L,
+                sinceLastProgressMs = 1_400L,
+                receivedBytes = 0,
+                pieceLength = 131_072,
+                bufferMs = 5_000L,
+                sessionConnectionBps = 0L,
+                alternateHostBps = 0L,
+                medianFirstByteMs = 450L,
+            )
+        )
+    }
+
+    @Test
+    fun `auto adaptive mirror pool selects hybrid pool overseas and keeps signed routes in mainland`() {
+        val overseasOrigin = "https://upos-sz-mirroraliov.bilivideo.com/upgcxcode/1/video.m4s?sig=1"
+        val overseasPool = buildParallelMirrorUrls(listOf(overseasOrigin), CdnParallelMirrorMode.AUTO_ADAPTIVE)
+        assertTrue(overseasPool.any { it.contains("upos-sz-mirrorcf1ov.bilivideo.com") })
+        assertTrue(overseasPool.any { it.contains("upos-sz-mirrorali.bilivideo.com") })
+
+        val mainlandOrigin = "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/1/video.m4s?sig=2"
+        val mainlandPool = buildParallelMirrorUrls(listOf(mainlandOrigin), CdnParallelMirrorMode.AUTO_ADAPTIVE)
+        assertEquals(listOf(mainlandOrigin), mainlandPool)
+    }
+
+    @Test
+    fun `fallback probe timeout scales with median first-byte latency and host speed memory decays`() {
+        assertEquals(2_000L, resolveFallbackProbeTimeoutMs(0L))
+        assertEquals(1_200L, resolveFallbackProbeTimeoutMs(100L))
+        assertEquals(2_250L, resolveFallbackProbeTimeoutMs(450L))
+        assertEquals(3_000L, resolveFallbackProbeTimeoutMs(900L))
+
+        val now = 1_000_000_000L
+        val fresh = CdnHostSpeedRecord(ewmaBps = 8_000_000L, updatedAtMs = now - 60_000L)
+        assertEquals(8_000_000L, resolveDecayedHostSpeedBps(fresh, now))
+        val oneHalfLife = CdnHostSpeedRecord(ewmaBps = 8_000_000L, updatedAtMs = now - CDN_HOST_SPEED_HALF_LIFE_MS)
+        assertEquals(4_000_000L, resolveDecayedHostSpeedBps(oneHalfLife, now))
+        val expired = CdnHostSpeedRecord(ewmaBps = 8_000_000L, updatedAtMs = now - CDN_HOST_SPEED_MEMORY_TTL_MS - 1L)
+        assertEquals(0L, resolveDecayedHostSpeedBps(expired, now))
+    }
+
+    @Test
+    fun `rebindAdaptiveDashSourceForCdnSelection deduplicates multi-BaseURL tags when backup becomes primary`() {
+        val origVideo = "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/1/1080.m4s?sig=v1"
+        val backupVideo = "https://upos-sz-mirroraliov.bilivideo.com/upgcxcode/1/1080.m4s?sig=v1"
+        val origAudio = "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/1/audio.m4s?sig=a1"
+
+        val v1080 = DashVideo(
+            id = 80,
+            baseUrl = origVideo,
+            backupUrl = listOf(backupVideo),
+            bandwidth = 4_000_000,
+            codecs = "avc1",
+            segmentBase = SegmentBase("0-900", "901-1200"),
+        )
+        val a = DashAudio(
+            id = 30280,
+            baseUrl = origAudio,
+            bandwidth = 320_000,
+            codecs = "mp4a.40.2",
+            segmentBase = SegmentBase("0-500", "501-800"),
+        )
+        val manifest = buildLocalDashManifest(60_000L, 1_500L, listOf(v1080), listOf(a))
+        val source = AdaptiveDashPlaybackSource(manifest, listOf(v1080), listOf(a), PlaybackQualityMode.AUTO)
+
+        val rebound = rebindAdaptiveDashSourceForCdnSelection(
+            source = source,
+            originalVideoUrl = origVideo,
+            originalAudioUrl = origAudio,
+            selectedVideoUrl = backupVideo,
+            selectedAudioUrl = origAudio,
+        )
+
+        assertNotNull(rebound)
+        val expectedTag = "<BaseURL>$backupVideo</BaseURL>"
+        val occurrences = Regex(Regex.escape(expectedTag)).findAll(rebound.manifest).count()
+        assertEquals(1, occurrences)
+        assertFalse(rebound.manifest.contains(origVideo))
+        assertTrue(rebound.videoTracks.single().backupUrl.orEmpty().none { it == backupVideo })
+    }
+
+    @Test
+    fun `buildCdnSpeedApplyComparison identifies fastest node and speedup ratio without mutating preference`() {
+        val results = listOf(
+            CdnSpeedResult(PlaybackCdnPreference.ALI_OV, bytesPerSecond = 20_000_000L, responseMs = 95L),
+            CdnSpeedResult(PlaybackCdnPreference.COS_OV, bytesPerSecond = 8_000_000L, responseMs = 180L),
+            CdnSpeedResult(PlaybackCdnPreference.AKAMAI, bytesPerSecond = null, responseMs = null),
+        )
+        val comparison = buildCdnSpeedApplyComparison(results, currentPreference = PlaybackCdnPreference.COS_OV)
+        assertNotNull(comparison)
+        assertEquals(PlaybackCdnPreference.ALI_OV, comparison.bestPreference)
+        assertEquals(20_000_000L, comparison.bestBytesPerSecond)
+        assertEquals(95L, comparison.bestResponseMs)
+        assertEquals(2.5, comparison.speedupRatio)
+
+        // 当用户已选中最快节点时，speedupRatio 为 null
+        val alreadyBest = buildCdnSpeedApplyComparison(results, currentPreference = PlaybackCdnPreference.ALI_OV)
+        assertNotNull(alreadyBest)
+        assertNull(alreadyBest.speedupRatio)
     }
 }

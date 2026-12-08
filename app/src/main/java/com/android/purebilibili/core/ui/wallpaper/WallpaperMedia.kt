@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui.wallpaper
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import android.graphics.drawable.Animatable
 import android.net.Uri
 import android.view.LayoutInflater
@@ -29,7 +30,6 @@ import com.android.purebilibili.feature.video.state.withCompactPreviewLoadContro
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil3.asDrawable
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.android.purebilibili.R
@@ -164,7 +164,7 @@ internal fun WallpaperMedia(
                     current?.stop()
                 }
             }
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = imageModel,
                 contentDescription = null,
                 contentScale = if (transformProvider == null) ContentScale.Crop else ContentScale.Fit,

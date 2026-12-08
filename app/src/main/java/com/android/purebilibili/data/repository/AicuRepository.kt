@@ -45,6 +45,7 @@ internal fun buildAicuClient(): OkHttpClient = OkHttpClient.Builder()
     .readTimeout(45, TimeUnit.SECONDS)
     .callTimeout(10, TimeUnit.MINUTES)
     .build()
+    .also { com.android.purebilibili.core.network.NetworkModule.registerIdleConnectionPool(it.connectionPool) }
 
 internal fun buildAicuQueryUrl(query: AicuQuery, ticket: String): HttpUrl {
     val (start, end) = query.filter.timestamps()

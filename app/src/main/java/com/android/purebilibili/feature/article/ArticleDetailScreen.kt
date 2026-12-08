@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.article
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppContentColors
@@ -75,7 +76,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.ImmersiveAppScaffold as AppScaffold
 import com.android.purebilibili.core.ui.AppSurfaceTokens
@@ -421,7 +421,7 @@ private fun ArticleAuthorByline(
                     .clickable(enabled = target != null, role = Role.Button, onClick = avatar.onClick),
                 contentAlignment = Alignment.Center,
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = article.authorFace,
                     contentDescription = article.authorName,
                     modifier = Modifier.size(42.dp).clip(CircleShape),
@@ -724,7 +724,7 @@ private fun ArticleDetailContent(
             ) {
                 if (!article.bannerUrl.isNullOrBlank()) {
                     item {
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             colorFilter = rememberContentImageDimFilter(),
                             model = article.bannerUrl,
                             contentDescription = article.title,
@@ -937,7 +937,7 @@ private fun ArticleDetailContent(
                                 width = block.width,
                                 height = block.height
                             )
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 colorFilter = rememberContentImageDimFilter(),
                                 model = block.url,
                                 contentDescription = "${article.title}-$index",

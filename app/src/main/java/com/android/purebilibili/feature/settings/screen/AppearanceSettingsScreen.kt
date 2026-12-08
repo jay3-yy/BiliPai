@@ -84,7 +84,6 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.SettingsIconGlyphs
 import com.android.purebilibili.core.store.ThemeModeRoleOverrides
 import com.android.purebilibili.core.store.ThemeRoleOverrides
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.theme.deleteStoredAppFont
 import com.android.purebilibili.core.theme.AppFontWeightPreset
 import com.android.purebilibili.core.theme.importAppFontFromUri
@@ -1613,7 +1612,7 @@ fun AppearanceSettingsContent(
                             } else {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     splashRandomPoolPreview.previewUris.forEach { previewUri ->
-                                        AsyncImage(
+                                        PageAwareAsyncImage(
                                             model = coil3.request.ImageRequest.Builder(context)
                                                 .data(previewUri)
                                                 .crossfade(true)
@@ -1678,7 +1677,7 @@ fun AppearanceSettingsContent(
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
                                 ) {
                                     if (hasSplashWallpaper) {
-                                        AsyncImage(
+                                        PageAwareAsyncImage(
                                             model = coil3.request.ImageRequest.Builder(context)
                                                 .data(splashWallpaperUri)
                                                 .crossfade(true)

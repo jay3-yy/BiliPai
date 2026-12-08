@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.space
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -10,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.data.repository.SpaceShopProduct
 import com.android.purebilibili.data.repository.shopWebUrl
@@ -41,7 +41,7 @@ internal fun SpaceShopCard(product: SpaceShopProduct, onWebClick: (String, Strin
         modifier.then(container.modifier).clip(RoundedCornerShape(6.dp))
             .clickable(enabled = target != null, onClick = container.onClick),
     ) {
-        AsyncImage(model = product.cover, contentDescription = product.title,
+        PageAwareAsyncImage(model = product.cover, contentDescription = product.title,
             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             AppText(product.title, maxLines = 2, overflow = TextOverflow.Ellipsis)

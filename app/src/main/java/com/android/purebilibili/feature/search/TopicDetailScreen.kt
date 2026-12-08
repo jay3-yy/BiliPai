@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.search
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.app.StatusBarScrollableContent
 
@@ -57,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.ui.ImmersiveAppScaffold as AppScaffold
@@ -474,6 +474,7 @@ private fun TopicParticipateButton(
             useNeutralLiquidContainer = true,
             drawShellLens = true,
             shellLensIntensity = resolveFloatingDockGeometryScale(52f),
+            captureShellForContent = false,
         ) {
             Row(
                 modifier = Modifier
@@ -569,7 +570,7 @@ private fun TopicHeaderCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(Modifier.fillMaxWidth().heightIn(min = 160.dp).aspectRatio(1125f / 720f)) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = R.drawable.bili_topic_header,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -630,7 +631,7 @@ private fun TopicHeaderCard(
                             .crossfade(true)
                             .build()
                     }
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = creatorAvatarRequest,
                         contentDescription = creatorName,
                         modifier = Modifier

@@ -257,16 +257,21 @@ object CacheUtils {
                 CacheClearTarget.NETWORK -> {
                     com.android.purebilibili.core.network.NetworkModule.okHttpClient.cache?.evictAll()
                     PlaybackMediaCache.clear(context).getOrThrow()
+                    com.android.purebilibili.feature.plugin.CdnHostSpeedMemory.clear(context)
+                    com.android.purebilibili.feature.live.LiveCdnHealthStore.clear(context)
                     Logger.d(TAG, " Network cache cleared")
                 }
 
                 CacheClearTarget.TEMP_FILES_AND_LOGS -> {
                     val excludePatterns = buildList {
                         if (CacheClearTarget.IMAGE_PREVIEW !in targets) add("image_cache")
+                        add("cronet_quic_storage")
                         if (CacheClearTarget.NETWORK !in targets) {
                             add("okhttp")
                             add("http_cache")
                             add("playback_media_cache")
+                            add("cdn_host_speed_memory.json")
+                            add("live_cdn_host_memory.json")
                         }
                     }
                     context.cacheDir?.let { cacheDir ->
@@ -317,12 +322,14 @@ object CacheUtils {
         try {
             com.android.purebilibili.core.network.NetworkModule.okHttpClient.cache?.evictAll()
             PlaybackMediaCache.clear(context)
+            com.android.purebilibili.feature.plugin.CdnHostSpeedMemory.clear(context)
+            com.android.purebilibili.feature.live.LiveCdnHealthStore.clear(context)
         } catch (_: Exception) {}
         emit(ClearProgress(70, localizedString(R.string.w17_cache_clr_net_ok, "网络缓存已清除")))
         
         // 文件缓存
         emit(ClearProgress(80, localizedString(R.string.w17_cache_clr_tmp, "正在清除临时文件...")))
-        context.cacheDir?.let { clearDirContentsSelective(it, listOf("image_cache", "okhttp", "playback_media_cache")) }
+        context.cacheDir?.let { clearDirContentsSelective(it, listOf("image_cache", "okhttp", "playback_media_cache", "cronet_quic_storage")) }
         context.externalCacheDir?.let { clearDirContents(it) }
         emit(ClearProgress(90, localizedString(R.string.w17_cache_clr_tmp_ok, "临时文件已清除")))
         

@@ -58,7 +58,7 @@ fun AppLiquidAwareSearchField(
     presentation: AppSearchFieldPresentation = AppSearchFieldPresentation.STANDARD,
     compactHeight: Dp = Dp.Unspecified,
     inheritPopupGlass: Boolean = false,
-    captureShellForContent: Boolean = true,
+    captureShellForContent: Boolean = false,
 ) {
     val liquidHeight = if (compactHeight.isSpecified && compactHeight > 0.dp) {
         compactHeight

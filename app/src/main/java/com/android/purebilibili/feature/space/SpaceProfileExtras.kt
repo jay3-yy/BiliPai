@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.space
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
@@ -21,7 +22,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
@@ -109,7 +109,7 @@ internal fun SpaceProfileDialogs(
                                         .size(120, 120)
                                         .build()
                                 }
-                                AsyncImage(
+                                PageAwareAsyncImage(
                                     model = avatarRequest,
                                     contentDescription = stringResource(R.string.w14_avatar_cd),
                                     contentScale = ContentScale.Crop,

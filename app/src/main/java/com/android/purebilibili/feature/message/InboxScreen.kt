@@ -1,6 +1,7 @@
 // 私信收件箱页面
 package com.android.purebilibili.feature.message
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.app.rememberStatusBarLazyListState
@@ -23,7 +24,6 @@ import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.foundation.background
 import com.android.purebilibili.core.ui.components.appCombinedClickable
 import androidx.activity.compose.BackHandler
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -67,7 +67,6 @@ import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.feature.message.MessageAppScaffold as AppScaffold
 import com.android.purebilibili.core.ui.AppTopBar
 import com.android.purebilibili.core.ui.rememberAppSemanticVisualPolicy
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.AdaptivePullToRefreshBox
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppDropdownMenu
@@ -113,10 +112,14 @@ fun InboxScreen(
     val accountIdentity by com.android.purebilibili.core.store.TokenManager.accountIdentity.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var lastForegroundSnapshot by remember(accountIdentity) { mutableStateOf(ForegroundMessageSync.snapshot.value) }
     LaunchedEffect(lifecycle, viewModel, accountIdentity) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             ForegroundMessageSync.snapshot.collect { snapshot ->
-                if (snapshot != null) viewModel.refreshFromForeground(snapshot)
+                if (snapshot != null && snapshot !== lastForegroundSnapshot) {
+                    lastForegroundSnapshot = snapshot
+                    viewModel.refreshFromForeground(snapshot)
+                }
             }
         }
     }
@@ -134,11 +137,6 @@ fun InboxScreen(
     val webThemeQuery = if (AppSurfaceTokens.surface().luminance() < 0.5f) "native.theme=2&night=1" else "native.theme=1&night=0"
     val disabledLikesFlow = remember(context) { MessageCenterPreferences.disabledLikes(context) }
     val disabledLikes by disabledLikesFlow.collectAsStateWithLifecycle(initialValue = false)
-    var hasResumed by remember(accountIdentity) { mutableStateOf(false) }
-    LifecycleResumeEffect(accountIdentity) {
-        if (hasResumed) viewModel.refresh() else hasResumed = true
-        onPauseOrDispose {}
-    }
     val rawUiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uiState = rawUiState.takeIf { it.accountIdentity == accountIdentity }
         ?: InboxUiState(accountIdentity = accountIdentity)
@@ -149,7 +147,7 @@ fun InboxScreen(
     if (auxiliaryPages.isNotEmpty()) {
         MessageAuxiliaryPage(
             page = auxiliaryPages.last(),
-            onBack = { auxiliaryPages = auxiliaryPages.dropLast(1); if (auxiliaryPages.isEmpty()) viewModel.refresh() },
+            onBack = { auxiliaryPages = auxiliaryPages.dropLast(1) },
             onPage = { next -> auxiliaryPages = if (next.startsWith("contacts:") && auxiliaryPages.last().startsWith("contacts:")) auxiliaryPages.dropLast(1) + next else auxiliaryPages + next },
             onOpenLink = onOpenLink,
             modifier = Modifier.fillMaxSize(),
@@ -723,7 +721,7 @@ internal fun SessionListItem(
         Box {
             Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 val hasPendant = pendantUrl.isNotBlank()
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = displayAvatar,
                     contentDescription = stringResource(R.string.pm_msg_avatar),
                     modifier = Modifier
@@ -734,7 +732,7 @@ internal fun SessionListItem(
                     contentScale = ContentScale.Crop
                 )
                 if (hasPendant) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = pendantUrl,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),

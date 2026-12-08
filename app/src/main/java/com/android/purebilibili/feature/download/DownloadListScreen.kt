@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.download
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.core.util.responsiveContentWidth
@@ -67,7 +68,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.ImmersiveAppScaffold as AppScaffold
 import com.android.purebilibili.core.ui.AppTopBar
@@ -1828,7 +1828,7 @@ internal fun DownloadTaskItem(
                             .build()
                     }
                 }
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = coverSource,
                     contentDescription = task.title,
                     contentScale = ContentScale.Crop,

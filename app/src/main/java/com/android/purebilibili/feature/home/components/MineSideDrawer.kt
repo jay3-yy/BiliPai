@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.components
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
@@ -33,7 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.rememberAppBookmarkIcon
 import com.android.purebilibili.core.ui.rememberAppChevronForwardIcon
 import com.android.purebilibili.core.ui.rememberAppDownloadIcon
@@ -204,7 +204,7 @@ fun MineSideDrawer(
                 .fillMaxSize()
         ) {
             if (hasSkinBackground) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = File(requireNotNull(skinBackgroundImagePath)),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
@@ -222,7 +222,7 @@ fun MineSideDrawer(
                 )
             }
             if (!skinBottomTrimImagePath.isNullOrBlank()) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = File(skinBottomTrimImagePath),
                     contentDescription = null,
                     contentScale = ContentScale.FillWidth,
@@ -297,7 +297,7 @@ fun MineSideDrawer(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 头像 (尺寸再次微调，适应更窄的栏宽)
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = user.face,
                         contentDescription = stringResource(R.string.home_user_avatar),
                         modifier = Modifier

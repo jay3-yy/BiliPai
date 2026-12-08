@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.plugin.skin.InstalledUiSkinPackage
 import com.android.purebilibili.core.plugin.skin.UiSkinManifest
 import com.android.purebilibili.core.plugin.skin.UiSkinState
@@ -294,7 +294,7 @@ private fun PreviewExtendedSurfaces(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = File(profilePath),
                     contentDescription = localizedString(R.string.w16a_skin_slot_prof_bg, "个人页背景"),
                     contentScale = ContentScale.Crop,
@@ -317,7 +317,7 @@ private fun PreviewExtendedSurfaces(
                     .background(layers.topAtmosphereTint.copy(alpha = 0.28f)),
             ) {
                 layers.sideBackgroundImagePath?.let { path ->
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = File(path),
                         contentDescription = localizedString(R.string.w16a_skin_slot_rail_bg, "侧栏背景"),
                         contentScale = ContentScale.Crop,
@@ -328,7 +328,7 @@ private fun PreviewExtendedSurfaces(
         }
         Spacer(modifier = Modifier.weight(1f))
         layers.publishIconImagePath?.let { path ->
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = File(path),
                 contentDescription = localizedString(R.string.w16b_skin_prev_pub_btn, "中位发布图标"),
                 contentScale = ContentScale.Fit,
@@ -357,7 +357,7 @@ private fun PreviewTopAtmosphere(
     Box(modifier = modifier) {
         val atmospherePath = layers.topAtmosphereImagePath ?: layers.topTabBackgroundImagePath
         if (!atmospherePath.isNullOrBlank()) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = File(atmospherePath),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -540,7 +540,7 @@ private fun PreviewFloatingOrDockedBar(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     if (!iconPath.isNullOrBlank()) {
-                        AsyncImage(
+                        PageAwareAsyncImage(
                             model = File(iconPath),
                             contentDescription = label,
                             contentScale = ContentScale.Fit,

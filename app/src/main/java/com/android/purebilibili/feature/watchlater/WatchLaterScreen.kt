@@ -282,8 +282,27 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
     private var loadGeneration = 0L
     private val accountRequests = AccountScopedRequests(viewModelScope)
     private var needsAccountReload = false
+    private var backgroundTrimJob: kotlinx.coroutines.Job? = null
+
+    private val backgroundMemoryTrimListener =
+        object : com.android.purebilibili.core.lifecycle.BackgroundManager.BackgroundStateListener {
+            override fun onEnterBackground() {
+                backgroundTrimJob?.cancel()
+                backgroundTrimJob = viewModelScope.launch {
+                    kotlinx.coroutines.delay(com.android.purebilibili.core.lifecycle.DEEP_BACKGROUND_TRIM_DELAY_MS)
+                    if (!com.android.purebilibili.core.lifecycle.BackgroundManager.isInBackground) return@launch
+                    tabCache.clear()
+                }
+            }
+
+            override fun onEnterForeground() {
+                backgroundTrimJob?.cancel()
+                backgroundTrimJob = null
+            }
+        }
 
     init {
+        com.android.purebilibili.core.lifecycle.BackgroundManager.addListener(backgroundMemoryTrimListener)
         accountRequests.observe {
             loadGeneration++
             tabCache.clear()
@@ -292,6 +311,12 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
             if (isPageActive) loadData()
         }
         observeWatchLaterRefresh()
+    }
+
+    override fun onCleared() {
+        com.android.purebilibili.core.lifecycle.BackgroundManager.removeListener(backgroundMemoryTrimListener)
+        backgroundTrimJob?.cancel()
+        super.onCleared()
     }
 
     private fun observeWatchLaterRefresh() {

@@ -198,6 +198,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage as AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -4100,7 +4101,7 @@ private fun SpaceHeader(
                             enabled = avatarPreviewEnabled && !avatarHidden,
                         ) { onAvatarClick(avatarRect.value) }
                 ) {
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = ImageRequest.Builder(context)
                             .data(if (displayAvatar.startsWith("file://") || displayAvatar.startsWith("content://")) displayAvatar else FormatUtils.buildSizedImageUrl(displayAvatar, width = 320, height = 320))
                             .memoryCacheKey(resolveImagePreviewPlaceholderCacheKey(displayAvatar) ?: displayAvatar)
@@ -4774,7 +4775,7 @@ private fun SpaceSupporterAvatarStack(avatarUrls: List<String>) {
                     .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(FormatUtils.buildSizedImageUrl(url, width = 72, height = 72))
                         .crossfade(true)
@@ -5042,7 +5043,7 @@ private fun SpaceHomeVideoCard(
                 .clip(coverShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 dimInDarkTheme = true,
                 model = stationaryCoverRequest,
                 contentDescription = null,
@@ -5277,7 +5278,7 @@ private fun SpaceAggregateMediaCard(
                 .clip(coverShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 dimInDarkTheme = true,
                 model = stationaryCoverRequest,
                 contentDescription = null,
@@ -5336,7 +5337,7 @@ private fun SpaceAggregatePosterCard(
                     .crossfade(true)
                     .build()
             }
-            AsyncImage(
+            PageAwareAsyncImage(
                 dimInDarkTheme = true,
                 model = coverRequest,
                 contentDescription = null,
@@ -5382,7 +5383,7 @@ private fun SpaceTopVideoCard(
         publishTime = video.reason.ifBlank { com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, video.pubdate) },
         play = video.stat.view,
         secondaryCount = video.stat.danmaku,
-        statusLabels = listOfNotNull(rememberSponsorFeedBadgeLabel(video.bvid)),
+        statusLabels = video.statusLabels + listOfNotNull(rememberSponsorFeedBadgeLabel(video.bvid)),
         badgeLabel = stringResource(R.string.pm_msg_pinned_badge),
         showTrailingMore = false,
         onClick = onClick,
@@ -5664,7 +5665,7 @@ private fun SpaceArchiveListItemRow(
                     coverBoundsRef.value = coordinates
                 },
         coverContent = {
-            AsyncImage(
+            PageAwareAsyncImage(
                 dimInDarkTheme = true,
                 model = stationaryCoverRequest,
                 contentDescription = null,
@@ -5787,7 +5788,7 @@ private fun SpaceAudioListItem(
                     .crossfade(true)
                     .build()
             }
-            AsyncImage(
+            PageAwareAsyncImage(
                 dimInDarkTheme = true,
                 model = coverRequest,
                 contentDescription = null,
@@ -5886,7 +5887,7 @@ private fun SpaceArticleListItem(
                             .crossfade(true)
                             .build()
                     }
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         dimInDarkTheme = true,
                         model = imageRequest,
                         contentDescription = null,
@@ -5990,7 +5991,7 @@ private fun SpaceBangumiCard(
                     .crossfade(true)
                     .build()
             }
-            AsyncImage(
+            PageAwareAsyncImage(
                 dimInDarkTheme = true,
                 model = coverRequest,
                 contentDescription = null,
@@ -6052,7 +6053,7 @@ private fun SpaceCheeseCard(
                         .crossfade(true)
                         .build()
                 }
-                AsyncImage(
+                PageAwareAsyncImage(
                     dimInDarkTheme = true,
                     model = coverRequest,
                     contentDescription = null,
@@ -6220,7 +6221,7 @@ private fun SpaceCollectionSummaryCard(
                         .crossfade(true)
                         .build()
                 }
-                AsyncImage(
+                PageAwareAsyncImage(
                     dimInDarkTheme = true,
                     model = coverRequest,
                     contentDescription = null,
@@ -6297,7 +6298,7 @@ private fun SpaceCollectionWithPreviewCard(
                             .crossfade(true)
                             .build()
                     }
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         dimInDarkTheme = true,
                         model = coverRequest,
                         contentDescription = null,
@@ -6348,7 +6349,7 @@ private fun SpaceCollectionWithPreviewCard(
                                 .build()
                         }
                         Column(modifier = Modifier.width(112.dp)) {
-                            AsyncImage(
+                            PageAwareAsyncImage(
                                 dimInDarkTheme = true,
                                 model = previewRequest,
                                 contentDescription = null,
@@ -6615,7 +6616,7 @@ private fun SpaceHeaderBanner(
         val pagerState = rememberSpaceBannerPager(skinBackgroundPaths.size, sharedPage, pageActive, onPageChange)
         Box(modifier = modifier) {
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(skinBackgroundPaths[page])
                         .crossfade(true)
@@ -6666,7 +6667,7 @@ private fun SpaceHeaderBanner(
             ) { page ->
                 val item = topImages[page]
                 val alignment = resolveSpaceBannerAlignment(item.dy)
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(item.header)
                         .memoryCacheKey(resolveImagePreviewPlaceholderCacheKey(item.header) ?: item.header)
@@ -6705,7 +6706,7 @@ private fun SpaceHeaderBanner(
         LaunchedEffect(item.header) { onCurrentBannerUrlChange(item.header) }
         val alignment = resolveSpaceBannerAlignment(item.dy)
         Box(modifier = modifier) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(item.header)
                     .memoryCacheKey(resolveImagePreviewPlaceholderCacheKey(item.header) ?: item.header)
@@ -6729,7 +6730,7 @@ private fun SpaceHeaderBanner(
         }
     } else if (fallbackTopPhotoUrl.isNotBlank()) {
         LaunchedEffect(fallbackTopPhotoUrl) { onCurrentBannerUrlChange(fallbackTopPhotoUrl) }
-        AsyncImage(
+        PageAwareAsyncImage(
             model = ImageRequest.Builder(context)
                 .data(fallbackTopPhotoUrl)
                 .memoryCacheKey(
@@ -6840,7 +6841,7 @@ private fun SpaceFollowedUpSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             displayUsers.forEach { user ->
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = FormatUtils.buildSizedImageUrl(user.face, 64, 64),
                     contentDescription = null,
                     modifier = Modifier

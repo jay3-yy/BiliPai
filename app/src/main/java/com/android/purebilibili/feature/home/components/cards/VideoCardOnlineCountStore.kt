@@ -160,6 +160,13 @@ internal class VideoCardOnlineCountStore(
         }
     }
 
+    fun trimForBackground() {
+        cache.clear()
+        for (key in states.keys) {
+            removeUnsubscribedState(key)
+        }
+    }
+
     private fun removeUnsubscribedState(key: String, protectedKey: String? = null) {
         if (key == protectedKey || owners.containsKey(key) || inFlight.containsKey(key)) return
         val flow = states[key] ?: return
@@ -169,7 +176,11 @@ internal class VideoCardOnlineCountStore(
     }
 }
 
+@Volatile
+private var onlineCountStoreInitialized = false
+
 private val defaultVideoCardOnlineCountStore by lazy {
+    onlineCountStoreInitialized = true
     VideoCardOnlineCountStore(
         fetchOnlineCount = { bvid, cid ->
             val response = NetworkModule.api.getOnlineCount(bvid = bvid, cid = cid)
@@ -180,6 +191,12 @@ private val defaultVideoCardOnlineCountStore by lazy {
             }
         }
     )
+}
+
+internal fun trimVideoCardOnlineCountStoreForBackground() {
+    if (onlineCountStoreInitialized) {
+        defaultVideoCardOnlineCountStore.trimForBackground()
+    }
 }
 
 @Composable
