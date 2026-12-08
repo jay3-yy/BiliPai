@@ -90,6 +90,11 @@ internal fun splitAdaptiveCdnPieces(
     }
 }
 
+/** 根据当前网络中位首包耗时自适应调整降级测速超时，避免海外跨洋链路误判超时。 */
+internal fun resolveFallbackProbeTimeoutMs(medianFirstByteMs: Long): Long =
+    if (medianFirstByteMs <= 0L) 2_000L
+    else maxOf(1_200L, (medianFirstByteMs * 5L).coerceAtMost(3_000L))
+
 internal fun shouldHedgePiece(
     elapsedMs: Long,
     sinceLastProgressMs: Long,
@@ -98,10 +103,13 @@ internal fun shouldHedgePiece(
     bufferMs: Long,
     sessionConnectionBps: Long,
     alternateHostBps: Long,
+    medianFirstByteMs: Long = 0L,
 ): Boolean {
     if (pieceLength <= 0 || receivedBytes >= pieceLength) return false
-    if (sinceLastProgressMs >= 900L) return true
-    if (bufferMs >= 15_000L || elapsedMs < 1_200L) return false
+    val stallThresholdMs = maxOf(900L, (medianFirstByteMs * 3L).coerceAtMost(2_400L))
+    if (sinceLastProgressMs >= stallThresholdMs) return true
+    val minElapsedMs = maxOf(1_200L, (medianFirstByteMs * 4L).coerceAtMost(3_000L))
+    if (bufferMs >= 15_000L || elapsedMs < minElapsedMs) return false
     val currentRateBps = receivedBytes.toLong() * 1_000L / elapsedMs.coerceAtLeast(1L)
     if (alternateHostBps > 0L && alternateHostBps * 10L > currentRateBps * 15L) return true
     if (sessionConnectionBps > 0L && currentRateBps * 10L < sessionConnectionBps * 6L) return true

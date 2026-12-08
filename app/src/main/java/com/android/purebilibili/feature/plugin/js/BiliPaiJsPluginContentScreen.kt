@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.plugin.js
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.feature.home.rememberFeedGridColumnPreference
 import com.android.purebilibili.feature.home.effectiveGridColumnCountForWindow
 import com.android.purebilibili.feature.home.effectiveGridColumnCountCompact
@@ -63,7 +64,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import com.android.purebilibili.plugin.sdk.PluginCapability
 import com.android.purebilibili.core.plugin.js.BiliPaiJsLayouts
 import com.android.purebilibili.core.plugin.js.BiliPaiJsMediaItem
@@ -684,7 +684,7 @@ private fun BiliPaiJsPosterCard(
                     modifier = Modifier.fillMaxSize()
                 )
                 imageUrl?.let { url ->
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = url,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
@@ -835,7 +835,7 @@ private fun BiliPaiJsMediaItemRow(
                         state = PluginMediaImageState.LOADING,
                         modifier = Modifier.fillMaxSize()
                     )
-                    AsyncImage(
+                    PageAwareAsyncImage(
                         model = imageUrl,
                         contentDescription = null,
                         modifier = Modifier

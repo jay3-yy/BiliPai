@@ -2,8 +2,11 @@ package com.android.purebilibili.core.lifecycle
 
 import android.content.ComponentCallbacks2
 
-/** 后台仍留少量热图片，较小的前台预算继续沿用。 */
-internal const val BACKGROUND_IMAGE_CACHE_MAX_BYTES = 32L * 1024 * 1024
+/** 后台仅保留首屏少量热图片，降低被 Cached Apps Freezer 冻结前的驻留体积。 */
+internal const val BACKGROUND_IMAGE_CACHE_MAX_BYTES = 12L * 1024 * 1024
+
+/** 在 Android Cached Apps Freezer 典型冻结窗口（5~10s）前完成深度回收，同时避开 2~3s 短切回。 */
+internal const val DEEP_BACKGROUND_TRIM_DELAY_MS = 5_000L
 
 /**
  * 封面代表色表只存 Color 对象（128 条约几 KB），砍到 16 条省不下任何可观内存，
@@ -60,12 +63,12 @@ internal fun resolveBackgroundMemoryTrimPlan(level: Int): BackgroundMemoryTrimPl
             releaseIdleNetworkConnections = true
         )
 
-        // 进程已进入后台候选区：Android 14+ 后台裁剪收敛至 TRIM_MEMORY_BACKGROUND，
+        // 进程已进入后台候选区：保留原 level 供策略匹配与诊断统计，
         // 此时用户不可见界面，直接释放可重建资源并允许闲置播放器执行 stop 释放（后台音频仍受保护）。
         ComponentCallbacks2.TRIM_MEMORY_BACKGROUND,
         ComponentCallbacks2.TRIM_MEMORY_MODERATE,
         ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> BackgroundMemoryTrimPlan(
-            imageCacheTrimLevel = ComponentCallbacks2.TRIM_MEMORY_BACKGROUND,
+            imageCacheTrimLevel = level,
             clearImageMemoryCache = true,
             notifyPlayerHeavyOptimization = true,
             requestIdlePlaybackRelease = true,

@@ -63,6 +63,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow<LoginState>(LoginState.Loading)
     val state = _state.asStateFlow()
 
+    private val _captchaRequest = MutableStateFlow<CaptchaRequest?>(null)
+    internal val captchaRequest = _captchaRequest.asStateFlow()
+
+    internal fun setCaptchaRequest(request: CaptchaRequest?) {
+        _captchaRequest.value = request
+    }
+
     private val _phoneRegions = MutableStateFlow(resolveFallbackPhoneRegions())
     val phoneRegions = _phoneRegions.asStateFlow()
 

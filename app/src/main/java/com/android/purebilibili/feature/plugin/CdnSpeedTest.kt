@@ -33,6 +33,43 @@ internal data class CdnSpeedResult(
     val host: String? = preference.host,
 )
 
+internal data class CdnSpeedApplyComparison(
+    val bestPreference: PlaybackCdnPreference,
+    val bestBytesPerSecond: Long,
+    val bestResponseMs: Long?,
+    val currentPreference: PlaybackCdnPreference,
+    val currentBytesPerSecond: Long?,
+) {
+    /** 实测最快节点相对当前所选节点的速率倍率；无法对比或当前已不慢于最快节点时为 null。 */
+    val speedupRatio: Double?
+        get() {
+            val current = currentBytesPerSecond ?: return null
+            if (current <= 0L || bestBytesPerSecond <= current) return null
+            return bestBytesPerSecond.toDouble() / current.toDouble()
+        }
+}
+
+internal fun buildCdnSpeedApplyComparison(
+    results: List<CdnSpeedResult>,
+    currentPreference: PlaybackCdnPreference,
+): CdnSpeedApplyComparison? {
+    val best = results
+        .filter { it.bytesPerSecond != null && it.bytesPerSecond > 0L }
+        .maxByOrNull { it.bytesPerSecond ?: 0L }
+        ?: return null
+    val currentSpeed = results
+        .firstOrNull { it.preference == currentPreference }
+        ?.bytesPerSecond
+        ?.takeIf { it > 0L }
+    return CdnSpeedApplyComparison(
+        bestPreference = best.preference,
+        bestBytesPerSecond = best.bytesPerSecond!!,
+        bestResponseMs = best.responseMs,
+        currentPreference = currentPreference,
+        currentBytesPerSecond = currentSpeed,
+    )
+}
+
 internal enum class CdnResultSort(private val defaultLabel: String, val labelRes: Int) {
     FASTEST("从快到慢", R.string.w15_cdn_sort_fastest),
     MOST_USED("最常用", R.string.w15_cdn_sort_used);
@@ -97,9 +134,13 @@ internal object CdnSpeedTest {
     }
 
     fun recommendedPreference(): PlaybackCdnPreference? {
-        if (report.value == null) return null
         val context = NetworkModule.appContext ?: return null
-        return currentResults(context)?.firstOrNull()?.takeIf { it.bytesPerSecond != null }?.preference
+        if (report.value != null) {
+            currentResults(context)?.firstOrNull()?.takeIf { it.bytesPerSecond != null }?.preference?.let {
+                return it
+            }
+        }
+        return CdnHostSpeedMemory.recommendedPreference(context)
     }
 
     fun observeResults(context: Context) = callbackFlow<Network?> {
@@ -186,7 +227,15 @@ internal object CdnSpeedTest {
                 val measured = readExactCdnRange(client, url, range) { bytes, elapsedMs ->
                     trySend(current.copy(downloaded = bytes, bytesPerSecond = bytes * 1_000L / elapsedMs))
                 }
-                CdnSpeedResult(preference, measured.bytes.size * 1_000L / measured.elapsedMs, measured.firstByteMs, host)
+                val speedBps = measured.bytes.size * 1_000L / measured.elapsedMs
+                CdnHostSpeedMemory.recordSample(
+                    context = context,
+                    host = host,
+                    speedBps = speedBps,
+                    transferredBytes = measured.bytes.size.toLong(),
+                    firstByteMs = measured.firstByteMs,
+                )
+                CdnSpeedResult(preference, speedBps, measured.firstByteMs, host)
             } catch (_: IOException) {
                 CdnSpeedResult(preference, null, null, host)
             }

@@ -48,12 +48,15 @@ internal fun CdnTransferPanel(
     onAvoid: (String) -> Unit,
     onRestore: () -> Unit,
     parallelUnavailableReason: String? = null,
+    accelerationMode: CdnAccelerationMode = state.accelerationMode,
+    onAccelerationModeChange: ((CdnAccelerationMode) -> Unit)? = null,
     mirrorMode: CdnParallelMirrorMode = state.mirrorMode,
     concurrencyPreset: CdnConcurrencyPreset = state.concurrencyPreset,
     allowCellular: Boolean = state.allowCellular,
     onMirrorModeChange: ((CdnParallelMirrorMode) -> Unit)? = null,
     onConcurrencyPresetChange: ((CdnConcurrencyPreset) -> Unit)? = null,
     onAllowCellularChange: ((Boolean) -> Unit)? = null,
+    compactMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var expandedHost by remember { mutableStateOf<String?>(null) }
@@ -95,47 +98,62 @@ internal fun CdnTransferPanel(
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText()
             )
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    AppText(stringResource(R.string.w15_cdn_parallel_dl), style = MaterialTheme.typography.bodyMedium)
-                    AppText(
-                        if (experimentalRewriteEnabled) {
-                            parallelUnavailableReason ?: stringResource(R.string.w15_cdn_disable_rewrite_first)
-                        } else {
-                            val networkScope = stringResource(if (allowCellular) R.string.w15_cdn_net_wifi_cell else R.string.w15_cdn_net_wifi_only)
-                            val threadDesc = if (concurrencyPreset.isAuto) {
-                                stringResource(R.string.w15_cdn_auto_ladder_fmt, concurrencyPreset.maxConnections)
+            val accelerationEnabled = accelerationMode != CdnAccelerationMode.OFF || parallelEnabled
+            if (onAccelerationModeChange != null && !experimentalRewriteEnabled) {
+                AppText(stringResource(R.string.w15_cdn_accel_mode_title), style = MaterialTheme.typography.bodyMedium)
+                AppSegmentedControl(
+                    options = remember {
+                        CdnAccelerationMode.entries.map { AppSegmentOption(it, it.label) }
+                    },
+                    selectedValue = accelerationMode,
+                    modifier = Modifier.fillMaxWidth(),
+                    onSelectionChange = onAccelerationModeChange,
+                )
+                AppText(
+                    accelerationMode.description,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppContentColors.secondaryText(),
+                )
+            } else {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        AppText(stringResource(R.string.w15_cdn_parallel_dl), style = MaterialTheme.typography.bodyMedium)
+                        AppText(
+                            if (experimentalRewriteEnabled) {
+                                parallelUnavailableReason ?: stringResource(R.string.w15_cdn_disable_rewrite_first)
                             } else {
-                                stringResource(R.string.w15_cdn_max_chunks_fmt, concurrencyPreset.maxConnections)
-                            }
-                            stringResource(R.string.w15_cdn_parallel_summary_fmt, networkScope, mirrorMode.label, threadDesc)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AppContentColors.secondaryText()
+                                val networkScope = stringResource(if (allowCellular) R.string.w15_cdn_net_wifi_cell else R.string.w15_cdn_net_wifi_only)
+                                val threadDesc = if (concurrencyPreset.isAuto) {
+                                    stringResource(R.string.w15_cdn_auto_ladder_fmt, concurrencyPreset.maxConnections)
+                                } else {
+                                    stringResource(R.string.w15_cdn_max_chunks_fmt, concurrencyPreset.maxConnections)
+                                }
+                                stringResource(R.string.w15_cdn_parallel_summary_fmt, networkScope, mirrorMode.label, threadDesc)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppContentColors.secondaryText()
+                        )
+                    }
+                    AppSwitch(
+                        checked = parallelEnabled,
+                        enabled = !experimentalRewriteEnabled,
+                        onCheckedChange = onParallelChange,
+                        modifier = Modifier.semantics { stateDescription = localizedString(if (parallelEnabled) R.string.w15_cdn_parallel_on else R.string.w15_cdn_parallel_off, if (parallelEnabled) "并发下载已开启" else "并发下载已关闭") }
                     )
                 }
-                AppSwitch(
-                    checked = parallelEnabled,
-                    enabled = !experimentalRewriteEnabled,
-                    onCheckedChange = onParallelChange,
-                    modifier = Modifier.semantics { stateDescription = localizedString(if (parallelEnabled) R.string.w15_cdn_parallel_on else R.string.w15_cdn_parallel_off, if (parallelEnabled) "并发下载已开启" else "并发下载已关闭") }
-                )
             }
-            if (parallelEnabled && !experimentalRewriteEnabled) {
+            if (!compactMode && accelerationEnabled && !experimentalRewriteEnabled) {
                 if (onMirrorModeChange != null) {
-                    AppText(stringResource(R.string.w15_cdn_multinode_mode), style = MaterialTheme.typography.bodyMedium)
-                    AppSegmentedControl(
+                    com.android.purebilibili.feature.settings.SettingsSingleChoicePreference(
+                        title = stringResource(R.string.w15_cdn_multinode_mode),
+                        subtitle = mirrorMode.description,
                         options = remember {
-                            CdnParallelMirrorMode.entries.map { AppSegmentOption(it, it.label) }
+                            CdnParallelMirrorMode.entries.map {
+                                AppSegmentOption(it, it.label, description = it.description)
+                            }
                         },
                         selectedValue = mirrorMode,
-                        modifier = Modifier.fillMaxWidth(),
                         onSelectionChange = onMirrorModeChange,
-                    )
-                    AppText(
-                        mirrorMode.description,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AppContentColors.secondaryText(),
                     )
                 }
                 if (onConcurrencyPresetChange != null) {
@@ -175,9 +193,11 @@ internal fun CdnTransferPanel(
                     }
                 }
             }
+            val ttfbSuffix = state.medianFirstByteMs.takeIf { it > 0L }?.let { " · TTFB ${it}ms" }.orEmpty()
             AppText(
                 stringResource(R.string.w15_cdn_stats_line_fmt, cdnBytes(state.networkBytes), state.rescueCount, state.resumedCount, state.fallbackCount) +
-                    if (state.bannedHostCount > 0) stringResource(R.string.w15_cdn_banned_nodes_fmt, state.bannedHostCount) else "",
+                    (if (state.bannedHostCount > 0) stringResource(R.string.w15_cdn_banned_nodes_fmt, state.bannedHostCount) else "") +
+                    ttfbSuffix,
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText()
             )

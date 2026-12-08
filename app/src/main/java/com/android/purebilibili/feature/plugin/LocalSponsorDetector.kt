@@ -96,6 +96,10 @@ internal object LocalSponsorVideoContextCache {
     ): LocalSponsorVideoContext? = synchronized(cache) {
         cache[VideoKey(bvid, cid, account)]
     }
+
+    fun clear() {
+        synchronized(cache) { cache.clear() }
+    }
 }
 
 // ICU treats [ followed by : as the start of a Unicode property set.
@@ -814,6 +818,7 @@ object LocalSponsorDetector {
 
     fun clearCache() {
         synchronized(cache) { cache.clear() }
+        LocalSponsorVideoContextCache.clear()
     }
 
     suspend fun resolveLocalSegments(

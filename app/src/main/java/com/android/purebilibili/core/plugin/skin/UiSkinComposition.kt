@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.plugin.skin
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -10,7 +11,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -93,7 +93,7 @@ fun UiSkinAnimatedAsset(
             modifier = modifier.size(size).then(animationGate.modifier),
         )
     } else {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = File(path),
             contentDescription = contentDescription,
             contentScale = ContentScale.Fit,

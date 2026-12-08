@@ -160,6 +160,31 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
 
+        <provider
+            android:name=".feature.web.WebHostBridgeProvider"
+            android:authorities="${applicationId}.web-host"
+            android:exported="false" />
+
+        <activity
+            android:name=".feature.login.CaptchaWebActivity"
+            android:process=":web"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
+            android:name=".feature.web.IsolatedWebBrowserActivity"
+            android:process=":web"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <activity
+            android:name=".feature.web.IsolatedWebSheetActivity"
+            android:process=":web"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@style/Theme.BiliPai.Web.Sheet" />
+
         <!-- Explicit component entry for gesture tools, regardless of their launch action. -->
         <activity
             android:name=".feature.search.SearchActivity"
@@ -1392,6 +1417,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="@string/w18_fgs_msg_notify_subtype" />
         </service>
+
+        <service
+            android:name=".core.plugin.web.WebSandboxService"
+            android:process=":web"
+            android:exported="false" />
         <receiver
             android:name=".feature.message.notification.MessageNotificationBootReceiver"
             android:exported="true">

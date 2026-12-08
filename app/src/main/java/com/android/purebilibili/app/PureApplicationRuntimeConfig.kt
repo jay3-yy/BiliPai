@@ -30,7 +30,7 @@ internal object PureApplicationRuntimeConfig {
             memoryClassMb.coerceAtLeast(1).toLong() * 1024 * 1024 * resolveImageMemoryCachePercent()
         ).toLong()
         // App cache budgets, not Android 17's process limits. Leave room for video and danmaku.
-        val absoluteLimit = (if (isLowRamDevice) 32L else 96L) * 1024 * 1024
+        val absoluteLimit = (if (isLowRamDevice) 24L else 64L) * 1024 * 1024
         return minOf(proportionalBudget, absoluteLimit)
     }
 

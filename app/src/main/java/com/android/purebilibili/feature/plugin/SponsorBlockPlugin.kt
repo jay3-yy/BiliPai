@@ -51,7 +51,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.content.FileProvider
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.plugin.BuiltinPlugin
 import com.android.purebilibili.core.plugin.SponsorBlockSessionApi
@@ -1814,7 +1813,7 @@ private fun SponsorBlockRecordRow(record: SponsorBlockSkipRecord) {
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = ImageRequest.Builder(context)
                 .data(FormatUtils.fixImageUrl(record.videoCoverUrl))
                 .crossfade(true)
@@ -1843,7 +1842,7 @@ private fun SponsorBlockRecordRow(record: SponsorBlockSkipRecord) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(FormatUtils.fixImageUrl(record.upFaceUrl))
                         .crossfade(true)

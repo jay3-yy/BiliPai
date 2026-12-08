@@ -9,7 +9,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.UriHandler
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.android.purebilibili.feature.web.WebViewScreen
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
@@ -28,7 +31,6 @@ import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import dev.chrisbanes.haze.HazeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,11 +41,13 @@ class WebViewScreenUiRegressionTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun webContentNeverEntersTopBarBlurCaptureAcrossStylesAndGlassModes() {
+    fun isolatedBrowserReturnsToItsSourceAcrossStylesAndGlassModes() {
         val style = mutableStateOf(AppUiStyle.MATERIAL3)
         val glass = mutableStateOf(false)
         val handle = AdaptiveScaffoldHazeHandle(HazeState(), mutableStateOf(true))
         var captureRequests = 0
+        var browserVisible by mutableStateOf(false)
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         lateinit var rootView: View
         composeRule.setContent {
             val view = LocalView.current
@@ -60,8 +64,10 @@ class WebViewScreenUiRegressionTest {
                 },
             ) {
                 MaterialTheme {
-                    // Exercise a real system WebView without depending on a remote page.
-                    WebViewScreen(url = "about:blank", onBack = {})
+                    Button(onClick = { browserVisible = true }) { Text("Open isolated page") }
+                    if (browserVisible) {
+                        WebViewScreen("about:blank", title = "Isolated page", onBack = { browserVisible = false })
+                    }
                 }
             }
         }
@@ -71,9 +77,15 @@ class WebViewScreenUiRegressionTest {
                     style.value = uiStyle
                     glass.value = glassEnabled
                 }
-                composeRule.waitForIdle()
+                composeRule.onNodeWithText("Open isolated page").performClick()
+                try {
+                    requireNotNull(awaitWebTestNode(automation, "Isolated page"))
+                } finally {
+                    sendWebTestBack(automation)
+                }
+                composeRule.waitUntil(10_000) { !browserVisible }
                 composeRule.runOnIdle {
-                    assertTrue(containsWebView(rootView))
+                    assertFalse(containsWebView(rootView))
                     assertEquals(0, captureRequests)
                 }
             }

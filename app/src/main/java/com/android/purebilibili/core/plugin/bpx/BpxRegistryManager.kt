@@ -36,6 +36,7 @@ object BpxRegistryManager {
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .build()
+            .also { NetworkModule.registerIdleConnectionPool(it.connectionPool) }
     }
 
     fun getSubscribedUrls(context: Context): List<String> {

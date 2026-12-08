@@ -6,7 +6,9 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
 
 import com.android.purebilibili.core.ui.components.appSearchElasticPress
-import androidx.activity.compose.LocalActivity
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.rememberScrollState
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import androidx.compose.foundation.Image
@@ -111,10 +113,9 @@ internal fun resolveQrLoginReason(): String {
     return localizedString(R.string.w14_login_tv_recommended_reason, "推荐使用 TV 扫码登录，可获得更完整的播放登录态并解锁高画质播放能力。")
 }
 
-private sealed interface CaptchaRequest {
+internal sealed interface CaptchaRequest {
     data class Sms(val phone: String, val countryCid: Int) : CaptchaRequest
     data class Password(val phone: String, val password: String) : CaptchaRequest
-    data object RiskSms : CaptchaRequest
 }
 
 @Composable
@@ -127,9 +128,8 @@ fun LoginScreen(
     val phoneRegions by viewModel.phoneRegions.collectAsStateWithLifecycle()
     var selectedMethod by rememberSaveable { mutableStateOf(LoginMethod.TV_QR) }
     var transferVisible by rememberSaveable { mutableStateOf(false) }
-    var captchaRequest by remember { mutableStateOf<CaptchaRequest?>(null) }
-    var captchaManager by remember { mutableStateOf<CaptchaManager?>(null) }
-    val activity = LocalActivity.current
+    val captchaRequest by viewModel.captchaRequest.collectAsStateWithLifecycle()
+    var launchedChallenge by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
 
     LaunchedEffect(state) {
@@ -141,7 +141,8 @@ fun LoginScreen(
             selectedMethod = LoginMethod.TV_QR
             return@LaunchedEffect
         }
-        captchaRequest = null
+        if (launchedChallenge != null) return@LaunchedEffect
+        viewModel.setCaptchaRequest(null)
         viewModel.stopPolling()
         if (selectedMethod == LoginMethod.TV_QR) {
             viewModel.loadTvQrCode()
@@ -153,66 +154,60 @@ fun LoginScreen(
         }
     }
 
-    LaunchedEffect(state, captchaRequest, activity) {
-        val hostActivity = activity ?: return@LaunchedEffect
-
-        // Password-login risk flow uses safecenter/captcha/pre (RiskCaptchaReady).
-        val riskReady = state as? LoginState.RiskCaptchaReady
-        if (riskReady != null) {
-            captchaManager?.destroy()
-            captchaManager = CaptchaManager(hostActivity).also { manager ->
-                manager.startCaptcha(
-                    gt = riskReady.gt,
-                    challenge = riskReady.challenge,
-                    onSuccess = { validate, seccode, challenge ->
-                        viewModel.sendRiskSmsCode(validate, seccode, challenge)
-                    },
-                    onFailed = { error ->
-                        viewModel.showLoginError(error)
-                    },
-                    onCancel = {
-                        viewModel.showLoginError(context.getString(R.string.login_risk_captcha_canceled))
-                    }
-                )
+    val captchaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val activeChallenge = launchedChallenge
+        launchedChallenge = null
+        val currentState = viewModel.state.value
+        val risk = currentState as? LoginState.RiskCaptchaReady
+        val login = currentState as? LoginState.CaptchaReady
+        val request = viewModel.captchaRequest.value
+        val expected = risk?.challenge ?: login?.captchaData?.geetest?.challenge
+        if (activeChallenge == null) return@rememberLauncherForActivityResult
+        if (activeChallenge != expected || (risk == null && request == null)) {
+            if (currentState == LoginState.Loading && request == null) {
+                viewModel.showLoginError(context.getString(R.string.login_captcha_canceled))
             }
-            return@LaunchedEffect
+            return@rememberLauncherForActivityResult
         }
-
-        val request = captchaRequest ?: return@LaunchedEffect
-        val captchaData = (state as? LoginState.CaptchaReady)?.captchaData ?: return@LaunchedEffect
-        captchaManager?.destroy()
-        captchaManager = CaptchaManager(hostActivity).also { manager ->
-            manager.startCaptcha(
-                gt = captchaData.geetest?.gt.orEmpty(),
-                challenge = captchaData.geetest?.challenge.orEmpty(),
-                onSuccess = { validate, seccode, challenge ->
-                    viewModel.saveCaptchaResult(validate, seccode, challenge)
-                    when (request) {
-                        is CaptchaRequest.Sms -> viewModel.sendSmsCode(
-                            phone = request.phone,
-                            countryCode = request.countryCid,
-                        )
-                        is CaptchaRequest.Password -> viewModel.loginByPassword(request.phone, request.password)
-                        CaptchaRequest.RiskSms -> viewModel.sendRiskSmsCode(validate, seccode, challenge)
-                    }
-                },
-                onFailed = { error ->
-                    captchaRequest = null
-                    viewModel.showLoginError(error)
-                },
-                onCancel = {
-                    captchaRequest = null
-                    viewModel.showLoginError(context.getString(R.string.login_captcha_canceled))
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            val validate = data.getStringExtra(CaptchaWebActivity.KEY_VALIDATE).orEmpty()
+            val seccode = data.getStringExtra(CaptchaWebActivity.KEY_SECCODE).orEmpty()
+            val challenge = data.getStringExtra(CaptchaWebActivity.KEY_CHALLENGE).orEmpty()
+            if (risk != null) {
+                viewModel.sendRiskSmsCode(validate, seccode, challenge)
+            } else {
+                viewModel.saveCaptchaResult(validate, seccode, challenge)
+                viewModel.setCaptchaRequest(null)
+                when (request) {
+                    is CaptchaRequest.Sms -> viewModel.sendSmsCode(request.phone, request.countryCid)
+                    is CaptchaRequest.Password -> viewModel.loginByPassword(request.phone, request.password)
+                    null -> Unit
                 }
-            )
+            }
+        } else {
+            viewModel.setCaptchaRequest(null)
+            val message = data?.getStringExtra(CaptchaWebActivity.KEY_ERROR)
+                ?: context.getString(if (risk != null) R.string.login_risk_captcha_canceled else R.string.login_captcha_canceled)
+            viewModel.showLoginError(message)
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            captchaManager?.destroy()
-            viewModel.stopPolling()
+    val riskCaptcha = state as? LoginState.RiskCaptchaReady
+    val loginCaptcha = (state as? LoginState.CaptchaReady)?.captchaData?.geetest
+    val gt = riskCaptcha?.gt ?: loginCaptcha?.gt
+    val challenge = riskCaptcha?.challenge ?: loginCaptcha?.challenge
+    LaunchedEffect(gt, challenge, captchaRequest) {
+        if (launchedChallenge == null && (riskCaptcha != null || captchaRequest != null) &&
+            gt != null && challenge != null
+        ) {
+            launchedChallenge = challenge
+            captchaLauncher.launch(CaptchaWebActivity.intent(context, gt, challenge))
         }
+    }
+
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.stopPolling() }
     }
 
     LoginPage(
@@ -223,12 +218,12 @@ fun LoginScreen(
         onClose = onClose,
         onRefreshQr = viewModel::loadTvQrCode,
         onRequestSms = { phone, countryCid ->
-            captchaRequest = CaptchaRequest.Sms(phone = phone, countryCid = countryCid)
+            viewModel.setCaptchaRequest(CaptchaRequest.Sms(phone = phone, countryCid = countryCid))
             viewModel.beginSmsCodeRequest(phone = phone, countryCode = countryCid)
         },
         onSubmitSms = viewModel::loginBySms,
         onRequestPassword = { phone, password ->
-            captchaRequest = CaptchaRequest.Password(phone, password)
+            viewModel.setCaptchaRequest(CaptchaRequest.Password(phone, password))
             viewModel.beginPasswordLogin(phone, password)
         },
         onImportCookie = viewModel::loginByCookie,

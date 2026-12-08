@@ -28,10 +28,11 @@ internal suspend fun measurePlaybackCdnFallback(
     client: OkHttpClient,
     candidates: List<Pair<PlaybackCdnCandidate, String>>,
     range: CdnByteRange,
+    timeoutMs: Long = resolveFallbackProbeTimeoutMs(CdnTransferRuntime.medianFirstByteMs()),
 ): PlaybackCdnCandidate? = coroutineScope {
     candidates.map { (candidate, url) ->
         async {
-            withTimeoutOrNull(1_200L) {
+            withTimeoutOrNull(timeoutMs) {
                 try {
                     candidate to readExactCdnRange(client, url, range).elapsedMs
                 } catch (_: IOException) {

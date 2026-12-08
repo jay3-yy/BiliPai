@@ -4,15 +4,21 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.core.plugin.web.SandboxHttpCalls
+import com.android.purebilibili.core.plugin.web.WebSandboxClient
+import com.android.purebilibili.feature.web.WebViewProcessTimerBudget
 import com.android.purebilibili.plugin.sdk.PluginCapability
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.builtins.ListSerializer
@@ -188,8 +194,28 @@ class BiliPaiJsRuntime(
         const val DANMAKU_CACHE_MODULE_ID = "__danmaku__"
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     private suspend fun runScript(
+        pluginId: String,
+        script: String,
+        expression: String
+    ): String = try {
+        WebSandboxClient.runJsPlugin(
+            context = appContext,
+            pluginId = pluginId,
+            storageRootPath = storageRoot.absolutePath,
+            script = script,
+            expression = expression,
+            timeoutMs = timeoutMillis,
+        )
+    } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+        currentCoroutineContext().ensureActive()
+        throw IllegalStateException(
+            localizedString(R.string.w17_js_exec_timeout_fmt, "执行超时（${timeoutMillis / 1000} 秒）：数据源未在时限内返回，请检查网络或数据源地址是否可达", timeoutMillis / 1000)
+        )
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    internal suspend fun runScriptLocally(
         pluginId: String,
         script: String,
         expression: String
@@ -203,44 +229,56 @@ class BiliPaiJsRuntime(
                 val result = CompletableDeferred<String>()
                 val webView = WebView(appContext)
                 val callbacks = CallbackBridge(result)
-                webView.settings.javaScriptEnabled = true
-                webView.settings.domStorageEnabled = false
-                webView.settings.allowFileAccess = false
-                webView.settings.allowContentAccess = false
-                webView.settings.databaseEnabled = false
-                webView.settings.setGeolocationEnabled(false)
-                webView.addJavascriptInterface(callbacks, "BiliPaiNative")
-                webView.addJavascriptInterface(HttpBridge(), "BiliPaiHttpNative")
-                webView.addJavascriptInterface(storageBridge, "BiliPaiStorageNative")
-                webView.addJavascriptInterface(LogBridge(pluginId), "BiliPaiLogNative")
-                webView.webViewClient = object : WebViewClient() {
-                    override fun onPageFinished(view: WebView, url: String?) {
-                        view.evaluateJavascript(buildExecutionScript(callId, script, expression), null)
-                    }
-                }
-                webView.loadDataWithBaseURL(
-                    "https://plugins.bilipai.local/",
-                    "<!doctype html><html><head><meta charset=\"utf-8\"></head><body></body></html>",
-                    "text/html",
-                    "UTF-8",
-                    null
-                )
+                val httpBridge = HttpBridge()
+                var rendererGone = false
+                WebViewProcessTimerBudget.activate(callId, webView)
                 try {
+                    webView.settings.javaScriptEnabled = true
+                    webView.settings.domStorageEnabled = false
+                    webView.settings.allowFileAccess = false
+                    webView.settings.allowContentAccess = false
+                    webView.settings.databaseEnabled = false
+                    webView.settings.setGeolocationEnabled(false)
+                    webView.addJavascriptInterface(callbacks, "BiliPaiNative")
+                    webView.addJavascriptInterface(httpBridge, "BiliPaiHttpNative")
+                    webView.addJavascriptInterface(storageBridge, "BiliPaiStorageNative")
+                    webView.addJavascriptInterface(LogBridge(pluginId), "BiliPaiLogNative")
+                    webView.webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView, url: String?) {
+                            view.evaluateJavascript(buildExecutionScript(callId, script, expression), null)
+                        }
+
+                        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                            rendererGone = true
+                            WebViewProcessTimerBudget.discard(callId)
+                            result.completeExceptionally(IllegalStateException("Plugin WebView renderer exited"))
+                            return true
+                        }
+                    }
+                    webView.loadDataWithBaseURL(
+                        "https://plugins.bilipai.local/",
+                        "<!doctype html><html><head><meta charset=\"utf-8\"></head><body></body></html>",
+                        "text/html",
+                        "UTF-8",
+                        null
+                    )
                     result.await()
                 } finally {
-                    webView.stopLoading()
-                    webView.clearCache(false)
-                    webView.removeJavascriptInterface("BiliPaiNative")
-                    webView.removeJavascriptInterface("BiliPaiHttpNative")
-                    webView.removeJavascriptInterface("BiliPaiStorageNative")
-                    webView.removeJavascriptInterface("BiliPaiLogNative")
+                    WebViewProcessTimerBudget.deactivate(callId)
+                    httpBridge.cancel()
+                    if (!rendererGone) {
+                        webView.stopLoading()
+                        webView.removeJavascriptInterface("BiliPaiNative")
+                        webView.removeJavascriptInterface("BiliPaiHttpNative")
+                        webView.removeJavascriptInterface("BiliPaiStorageNative")
+                        webView.removeJavascriptInterface("BiliPaiLogNative")
+                    }
                     webView.destroy()
                 }
             }
         }
-    } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
-        // 手势层面整次调用作废，转换成用户可读的失败原因。
-        @Suppress("NAME_SHADOWING")
+    } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+        currentCoroutineContext().ensureActive()
         throw IllegalStateException(
             localizedString(R.string.w17_js_exec_timeout_fmt, "执行超时（${timeoutMillis / 1000} 秒）：数据源未在时限内返回，请检查网络或数据源地址是否可达", timeoutMillis / 1000)
         )
@@ -267,6 +305,10 @@ class BiliPaiJsRuntime(
     }
 
     private inner class HttpBridge {
+        private val calls = SandboxHttpCalls()
+
+        fun cancel() = calls.cancel()
+
         @JavascriptInterface
         fun get(url: String, headersJson: String): String {
             val request = Request.Builder()
@@ -296,9 +338,9 @@ class BiliPaiJsRuntime(
             }
         }
 
-        private fun executeRequest(request: Request): String {
-            NetworkModule.okHttpClient.newCall(request).execute().use { response ->
-                return json.encodeToString(
+        private fun executeRequest(request: Request): String =
+            calls.execute(NetworkModule.okHttpClient.newCall(request)) { response ->
+                json.encodeToString(
                     HttpResponse.serializer(),
                     HttpResponse(
                         code = response.code,
@@ -307,7 +349,6 @@ class BiliPaiJsRuntime(
                     )
                 )
             }
-        }
 
         private fun parseHeaders(headersJson: String): okhttp3.Headers {
             val map = runCatching {

@@ -35,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.plugin.BuiltinPlugin
 import com.android.purebilibili.plugin.sdk.FeedKind
@@ -976,7 +975,7 @@ private fun AdFilterRecordCard(
             .padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = ImageRequest.Builder(context)
                 .data(FormatUtils.fixImageUrl(record.videoCoverUrl))
                 .crossfade(true)
@@ -1005,7 +1004,7 @@ private fun AdFilterRecordCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                AsyncImage(
+                PageAwareAsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(FormatUtils.fixImageUrl(upFaceUrl))
                         .crossfade(true)
@@ -1119,7 +1118,7 @@ private fun AdFilterListItemAvatar(
 ) {
     val context = LocalContext.current
     if (faceUrl.isNotBlank()) {
-        AsyncImage(
+        PageAwareAsyncImage(
             model = ImageRequest.Builder(context)
                 .data(FormatUtils.fixImageUrl(faceUrl))
                 .crossfade(true)

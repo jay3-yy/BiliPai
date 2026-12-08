@@ -148,6 +148,12 @@ internal object SponsorFeedBadgeStore {
         }
         return label
     }
+
+    fun clearCache() {
+        synchronized(cache) {
+            cache.clear()
+        }
+    }
 }
 
 /**

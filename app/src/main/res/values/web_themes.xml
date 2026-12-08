@@ -6,4 +6,9 @@
     <style name="Theme.BiliPai.Web.Dark" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:isLightTheme">false</item>
     </style>
+    <style name="Theme.BiliPai.Web.Sheet" parent="android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
 </resources>

@@ -1,9 +1,12 @@
 package com.android.purebilibili.feature.login
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import coil3.request.crossfade
 import com.android.purebilibili.R
 
-import androidx.activity.compose.LocalActivity
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -50,7 +53,6 @@ import com.android.purebilibili.core.ui.components.AppDropdownMenu
 import com.android.purebilibili.core.ui.components.AppDropdownMenuItem
 import com.android.purebilibili.core.ui.components.appGlassMenuSource
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,7 +83,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.ui.LoadingAnimation
 import com.android.purebilibili.core.ui.SuccessAnimation
@@ -359,7 +360,7 @@ fun BrandingHeader(isSmall: Boolean = false) {
             color = palette.segmentSelected,
             border = BorderStroke(1.dp, palette.segmentBorder)
         ) {
-            AsyncImage(
+            PageAwareAsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(com.android.purebilibili.R.mipmap.ic_launcher_3d)
                     .crossfade(true)
@@ -606,7 +607,6 @@ fun PhoneLoginContent(
     state: LoginState,
     viewModel: LoginViewModel
 ) {
-    val activity = LocalActivity.current
     val palette = rememberLoginPalette()
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -614,7 +614,7 @@ fun PhoneLoginContent(
     var phoneNumber by rememberSaveable { mutableStateOf("") }
     var smsCode by rememberSaveable { mutableStateOf("") }
     var selectedRegionCid by rememberSaveable { mutableIntStateOf(DEFAULT_PHONE_REGION_CID) }
-    var captchaManager by remember { mutableStateOf<CaptchaManager?>(null) }
+    var launchedChallenge by rememberSaveable { mutableStateOf<String?>(null) }
     var regionMenuExpanded by remember { mutableStateOf(false) }
     val regionMenuSource = com.android.purebilibili.core.ui.components.rememberAppGlassMenuSource()
     val phoneRegions = remember { resolveSupportedPhoneRegions() }
@@ -623,13 +623,27 @@ fun PhoneLoginContent(
     }
     val phoneEligible = isPhoneEligibleForCaptcha(phoneNumber, selectedRegion)
 
-    DisposableEffect(Unit) {
-        onDispose { captchaManager?.destroy() }
-    }
-
-    val captchaReady = state is LoginState.CaptchaReady
-    val captchaData = (state as? LoginState.CaptchaReady)?.captchaData
+    val context = LocalContext.current
+    val captchaData = (state as? LoginState.CaptchaReady)?.captchaData?.geetest
     val showCodeInput = state is LoginState.SmsSent || smsCode.isNotEmpty()
+
+    val captchaLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val previous = launchedChallenge
+        launchedChallenge = null
+        if (previous == null || previous != captchaData?.challenge) return@rememberLauncherForActivityResult
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            viewModel.saveCaptchaResult(
+                data.getStringExtra(CaptchaWebActivity.KEY_VALIDATE).orEmpty(),
+                data.getStringExtra(CaptchaWebActivity.KEY_SECCODE).orEmpty(),
+                data.getStringExtra(CaptchaWebActivity.KEY_CHALLENGE).orEmpty(),
+            )
+            viewModel.sendSmsCode(phoneNumber, resolveSmsApiCid(selectedRegion))
+        } else {
+            viewModel.showLoginError(data?.getStringExtra(CaptchaWebActivity.KEY_ERROR)
+                ?: context.getString(R.string.login_captcha_canceled))
+        }
+    }
 
     LaunchedEffect(selectedRegionCid) {
         if (phoneNumber.length > selectedRegion.maxDigits) {
@@ -637,23 +651,12 @@ fun PhoneLoginContent(
         }
     }
 
-    LaunchedEffect(captchaReady, captchaData, phoneNumber, selectedRegionCid) {
-        if (captchaReady && captchaData != null && activity != null && phoneEligible) {
-            captchaManager = CaptchaManager(activity)
-            captchaManager?.startCaptcha(
-                gt = captchaData.geetest?.gt ?: "",
-                challenge = captchaData.geetest?.challenge ?: "",
-                onSuccess = { validate, seccode, challenge ->
-                    viewModel.saveCaptchaResult(validate, seccode, challenge)
-                    viewModel.sendSmsCode(
-                        phone = phoneNumber,
-                        countryCode = resolveSmsApiCid(selectedRegion)
-                    )
-                },
-                onFailed = { error ->
-                    android.util.Log.e("PhoneLogin", "Captcha failed: $error")
-                }
-            )
+    LaunchedEffect(captchaData, phoneEligible) {
+        val gt = captchaData?.gt
+        val challenge = captchaData?.challenge
+        if (launchedChallenge == null && phoneEligible && gt != null && challenge != null) {
+            launchedChallenge = challenge
+            captchaLauncher.launch(CaptchaWebActivity.intent(context, gt, challenge))
         }
     }
 

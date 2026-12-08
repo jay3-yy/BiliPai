@@ -1,6 +1,7 @@
 // 文件路径: app/src/main/java/com/android/purebilibili/MainActivity.kt
 package com.android.purebilibili
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
@@ -92,7 +93,6 @@ import androidx.media3.ui.PlayerView
 import androidx.metrics.performance.JankStats
 import androidx.window.layout.WindowMetrics
 import androidx.window.layout.WindowMetricsCalculator
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.store.SettingsManager
 import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
@@ -2310,7 +2310,7 @@ class MainActivity : AppCompatActivity() {
                         ) {
                             when (splashWallpaperLayout) {
                                 SplashWallpaperLayout.FULL_CROP -> {
-                                    AsyncImage(
+                                    PageAwareAsyncImage(
                                         model = splashUri,
                                         contentDescription = "Splash Wallpaper",
                                         alignment = BiasAlignment(0f, splashAlignmentBias),
@@ -2320,7 +2320,7 @@ class MainActivity : AppCompatActivity() {
                                 }
 
                                 SplashWallpaperLayout.POSTER_CARD_BLUR_BG -> {
-                                    AsyncImage(
+                                    PageAwareAsyncImage(
                                         model = splashUri,
                                         contentDescription = null,
                                         alignment = BiasAlignment(0f, splashAlignmentBias),
@@ -2356,7 +2356,7 @@ class MainActivity : AppCompatActivity() {
                                                 shape = RoundedCornerShape(posterCardCornerRadius),
                                             )
                                     ) {
-                                        AsyncImage(
+                                        PageAwareAsyncImage(
                                             model = splashUri,
                                             contentDescription = "Splash Wallpaper Poster",
                                             alignment = BiasAlignment(0f, splashAlignmentBias),

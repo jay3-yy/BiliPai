@@ -12,12 +12,14 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebSettings
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.feature.web.WebViewProcessTimerBudget
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -43,17 +45,10 @@ class CaptchaManager(private val activity: Activity) {
     private var webView: WebView? = null
     private var dialog: Dialog? = null
     private var geetestConfigCall: Call? = null
-    
-    /**
-     * 初始化并启动极验验证
-     * @param gt 极验 ID (从 B站 API 获取)
-     * @param challenge 极验 challenge (从 B站 API 获取)
-     * @param onSuccess 验证成功回调，返回 validate 和 seccode
-     * @param onFailed 验证失败回调
-     * @param onCancel 用户取消回调
-     */
+    private val timerOwner = Any()
+
     @SuppressLint("SetJavaScriptEnabled")
-    fun startCaptcha(
+    internal fun startCaptchaInCurrentProcess(
         gt: String,
         challenge: String,
         onSuccess: (validate: String, seccode: String, challenge: String) -> Unit,
@@ -81,6 +76,15 @@ class CaptchaManager(private val activity: Activity) {
                 setBackgroundColor(Color.TRANSPARENT)
                 
                 webViewClient = object : WebViewClient() {
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                        WebViewProcessTimerBudget.discard(timerOwner)
+                        releaseWebView(rendererGone = true)
+                        dialog?.dismiss()
+                        onFailed(localizedString(R.string.w15_web_render_err, "网页渲染已停止"))
+                        return true
+                    }
+
+
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
                         Logger.d(TAG, "Captcha page loaded")
@@ -123,10 +127,7 @@ class CaptchaManager(private val activity: Activity) {
                 setOnDismissListener {
                     geetestConfigCall?.cancel()
                     geetestConfigCall = null
-                    webView?.stopLoading()
-                    webView?.clearCache(false)
-                    webView?.destroy()
-                    webView = null
+                    releaseWebView()
                     dialog = null
                 }
             }
@@ -375,17 +376,35 @@ class CaptchaManager(private val activity: Activity) {
         }
     }
     
-    /**
-     * 销毁资源
-     */
+    fun pause() { webView?.onPause() }
+
+    fun resume() { webView?.onResume() }
+
+    fun activateTimers() {
+        webView?.let { WebViewProcessTimerBudget.activate(timerOwner, it) }
+    }
+
+    fun deactivateTimers() {
+        WebViewProcessTimerBudget.deactivate(timerOwner)
+    }
+
     fun destroy() {
+        deactivateTimers()
         geetestConfigCall?.cancel()
         geetestConfigCall = null
         dialog?.dismiss()
-        webView?.destroy()
-        webView = null
         dialog = null
+        releaseWebView()
     }
+
+    private fun releaseWebView(rendererGone: Boolean = false) {
+        val view = webView ?: return
+        webView = null
+        (view.parent as? ViewGroup)?.removeView(view)
+        if (!rendererGone) view.stopLoading()
+        view.destroy()
+    }
+
 }
 
 /**

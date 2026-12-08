@@ -55,6 +55,7 @@ object JsonPluginManager {
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .build()
+            .also { NetworkModule.registerIdleConnectionPool(it.connectionPool) }
     }
     private lateinit var appContext: Context
 

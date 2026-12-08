@@ -11,7 +11,11 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 
 /** RSS, extracted articles and their images never inherit an authenticated client. */
-internal val publicContentHttpClient: OkHttpClient by lazy { createPublicContentHttpClient() }
+internal val publicContentHttpClient: OkHttpClient by lazy {
+    createPublicContentHttpClient().also {
+        com.android.purebilibili.core.network.NetworkModule.registerIdleConnectionPool(it.connectionPool)
+    }
+}
 
 internal fun createPublicContentHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .dns(buildAppDns())

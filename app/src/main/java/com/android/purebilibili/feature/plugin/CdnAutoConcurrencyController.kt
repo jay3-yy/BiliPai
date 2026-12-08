@@ -23,7 +23,7 @@ internal class CdnAutoConcurrencyController(
     private var trial: Trial? = null
     private val resting = mutableMapOf<Int, Rest>()
     private val buckets = ArrayDeque<Bucket>()
-    private var lastReason: String = localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, "稳态")))))))
+    private var lastReason: String = localizedString(R.string.w15_cdn_steady, "稳态")
 
     @Synchronized
     fun onNewSession(maxCap: Int) {
@@ -36,7 +36,7 @@ internal class CdnAutoConcurrencyController(
             changedAtMs = now
             startupUntilMs = now + STARTUP_MAX_MS
             trial = null
-            lastReason = localizedString(R.string.w15_cdn_startup_boost, localizedString(R.string.w15_cdn_startup_boost, localizedString(R.string.w15_cdn_startup_boost, localizedString(R.string.w15_cdn_startup_boost, localizedString(R.string.w15_cdn_startup_boost, localizedString(R.string.w15_cdn_startup_boost, localizedString(R.string.w15_cdn_startup_boost, "起播加速")))))))
+            lastReason = localizedString(R.string.w15_cdn_startup_boost, "起播加速")
         } else {
             startupBaseLevel = null
             startupUntilMs = 0L
@@ -60,7 +60,7 @@ internal class CdnAutoConcurrencyController(
     fun onFirstByteSlow(firstByteMs: Long, saturated: Boolean, maxCap: Int) {
         if (!saturated || firstByteMs < SLOW_FIRST_BYTE_MS) return
         val now = nowMs()
-        maybeStepUp(now = now, maxCap = maxCap, reason = localizedString(R.string.w15_cdn_slow_ttfb, localizedString(R.string.w15_cdn_slow_ttfb, localizedString(R.string.w15_cdn_slow_ttfb, localizedString(R.string.w15_cdn_slow_ttfb, localizedString(R.string.w15_cdn_slow_ttfb, localizedString(R.string.w15_cdn_slow_ttfb, localizedString(R.string.w15_cdn_slow_ttfb, "首包较慢"))))))))
+        maybeStepUp(now = now, maxCap = maxCap, reason = localizedString(R.string.w15_cdn_slow_ttfb, "首包较慢"))
     }
 
     @Synchronized
@@ -84,7 +84,7 @@ internal class CdnAutoConcurrencyController(
             if (level > base && trial == null) {
                 level = base.coerceAtMost(maxIdx)
                 changedAtMs = now
-                lastReason = localizedString(R.string.w15_cdn_startup_done, localizedString(R.string.w15_cdn_startup_done, localizedString(R.string.w15_cdn_startup_done, localizedString(R.string.w15_cdn_startup_done, localizedString(R.string.w15_cdn_startup_done, localizedString(R.string.w15_cdn_startup_done, localizedString(R.string.w15_cdn_startup_done, "起播结束")))))))
+                lastReason = localizedString(R.string.w15_cdn_startup_done, "起播结束")
             }
         }
 
@@ -96,9 +96,9 @@ internal class CdnAutoConcurrencyController(
                 resting[level] = Rest(untilMs = now + SOFT_REST_MS, hard = false)
                 level = currentTrial.fromLevel.coerceAtMost(maxIdx)
                 changedAtMs = now
-                lastReason = localizedString(R.string.w15_cdn_gain_fallback, localizedString(R.string.w15_cdn_gain_fallback, localizedString(R.string.w15_cdn_gain_fallback, localizedString(R.string.w15_cdn_gain_fallback, localizedString(R.string.w15_cdn_gain_fallback, localizedString(R.string.w15_cdn_gain_fallback, localizedString(R.string.w15_cdn_gain_fallback, "增益不足回退")))))))
+                lastReason = localizedString(R.string.w15_cdn_gain_fallback, "增益不足回退")
             } else {
-                lastReason = localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, "稳态")))))))
+                lastReason = localizedString(R.string.w15_cdn_steady, "稳态")
             }
             return
         }
@@ -106,7 +106,7 @@ internal class CdnAutoConcurrencyController(
         val bps = windowThroughputBps(now)
         val underBitrate = bitrateBps > 0L && bps > 0L && bps * 8L < bitrateBps && saturated
         if (bufferMs < LOW_BUFFER_MS || underBitrate) {
-            maybeStepUp(now = now, maxCap = maxCap, reason = if (bufferMs < LOW_BUFFER_MS) localizedString(R.string.w15_cdn_low_buf_ramp, localizedString(R.string.w15_cdn_low_buf_ramp, localizedString(R.string.w15_cdn_low_buf_ramp, localizedString(R.string.w15_cdn_low_buf_ramp, localizedString(R.string.w15_cdn_low_buf_ramp, localizedString(R.string.w15_cdn_low_buf_ramp, localizedString(R.string.w15_cdn_low_buf_ramp, "低缓冲爬坡"))))))) else localizedString(R.string.w15_cdn_bw_ramp, localizedString(R.string.w15_cdn_bw_ramp, localizedString(R.string.w15_cdn_bw_ramp, localizedString(R.string.w15_cdn_bw_ramp, localizedString(R.string.w15_cdn_bw_ramp, localizedString(R.string.w15_cdn_bw_ramp, localizedString(R.string.w15_cdn_bw_ramp, "带宽不足爬坡"))))))))
+            maybeStepUp(now = now, maxCap = maxCap, reason = if (bufferMs < LOW_BUFFER_MS) localizedString(R.string.w15_cdn_low_buf_ramp, "低缓冲爬坡") else localizedString(R.string.w15_cdn_bw_ramp, "带宽不足爬坡"))
         }
     }
 
@@ -123,7 +123,7 @@ internal class CdnAutoConcurrencyController(
             level = nextLevel
             changedAtMs = now
         }
-        lastReason = localizedString(R.string.w15_cdn_ratelimit_back, localizedString(R.string.w15_cdn_ratelimit_back, localizedString(R.string.w15_cdn_ratelimit_back, localizedString(R.string.w15_cdn_ratelimit_back, localizedString(R.string.w15_cdn_ratelimit_back, localizedString(R.string.w15_cdn_ratelimit_back, localizedString(R.string.w15_cdn_ratelimit_back, "限流回退")))))))
+        lastReason = localizedString(R.string.w15_cdn_ratelimit_back, "限流回退")
     }
 
     @Synchronized
@@ -145,9 +145,9 @@ internal class CdnAutoConcurrencyController(
                 else -> clampedCap
             }
             val reason = when {
-                isInHardPushback(now) -> localizedString(R.string.w15_cdn_ratelimit_prot, localizedString(R.string.w15_cdn_ratelimit_prot, localizedString(R.string.w15_cdn_ratelimit_prot, localizedString(R.string.w15_cdn_ratelimit_prot, localizedString(R.string.w15_cdn_ratelimit_prot, localizedString(R.string.w15_cdn_ratelimit_prot, localizedString(R.string.w15_cdn_ratelimit_prot, "限流保护")))))))
-                bufferMs >= HIGH_BUFFER_MS -> localizedString(R.string.w15_cdn_buf_plenty, localizedString(R.string.w15_cdn_buf_plenty, localizedString(R.string.w15_cdn_buf_plenty, localizedString(R.string.w15_cdn_buf_plenty, localizedString(R.string.w15_cdn_buf_plenty, localizedString(R.string.w15_cdn_buf_plenty, localizedString(R.string.w15_cdn_buf_plenty, "缓冲充足")))))))
-                else -> localizedString(R.string.w15_cdn_fixed_threads, localizedString(R.string.w15_cdn_fixed_threads, localizedString(R.string.w15_cdn_fixed_threads, localizedString(R.string.w15_cdn_fixed_threads, localizedString(R.string.w15_cdn_fixed_threads, localizedString(R.string.w15_cdn_fixed_threads, localizedString(R.string.w15_cdn_fixed_threads, "固定线程")))))))
+                isInHardPushback(now) -> localizedString(R.string.w15_cdn_ratelimit_prot, "限流保护")
+                bufferMs >= HIGH_BUFFER_MS -> localizedString(R.string.w15_cdn_buf_plenty, "缓冲充足")
+                else -> localizedString(R.string.w15_cdn_fixed_threads, "固定线程")
             }
             return fixed to reason
         }
@@ -160,8 +160,8 @@ internal class CdnAutoConcurrencyController(
             else -> currentThreads
         }
         val reason = when {
-            isInHardPushback(now) -> localizedString(R.string.w15_cdn_ratelimit_back, localizedString(R.string.w15_cdn_ratelimit_back, localizedString(R.string.w15_cdn_ratelimit_back, localizedString(R.string.w15_cdn_ratelimit_back, localizedString(R.string.w15_cdn_ratelimit_back, localizedString(R.string.w15_cdn_ratelimit_back, localizedString(R.string.w15_cdn_ratelimit_back, "限流回退")))))))
-            bufferMs >= HIGH_BUFFER_MS && startupBaseLevel == null -> localizedString(R.string.w15_cdn_buf_plenty, localizedString(R.string.w15_cdn_buf_plenty, localizedString(R.string.w15_cdn_buf_plenty, localizedString(R.string.w15_cdn_buf_plenty, localizedString(R.string.w15_cdn_buf_plenty, localizedString(R.string.w15_cdn_buf_plenty, localizedString(R.string.w15_cdn_buf_plenty, "缓冲充足")))))))
+            isInHardPushback(now) -> localizedString(R.string.w15_cdn_ratelimit_back, "限流回退")
+            bufferMs >= HIGH_BUFFER_MS && startupBaseLevel == null -> localizedString(R.string.w15_cdn_buf_plenty, "缓冲充足")
             else -> lastReason
         }
         return effective.coerceAtLeast(1) to reason
@@ -179,7 +179,7 @@ internal class CdnAutoConcurrencyController(
         trial = null
         resting.clear()
         buckets.clear()
-        lastReason = localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, localizedString(R.string.w15_cdn_steady, "稳态")))))))
+        lastReason = localizedString(R.string.w15_cdn_steady, "稳态")
     }
 
     private fun maybeStepUp(now: Long, maxCap: Int, reason: String) {

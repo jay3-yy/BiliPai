@@ -18,10 +18,13 @@ import coil3.request.maxBitmapSize
  */
 internal object PublicContentImageLoader {
     private const val FEED_MEMORY_CACHE_MAX_BYTES = 16L * 1024 * 1024
+    private const val FEED_BACKGROUND_MEMORY_CACHE_MAX_BYTES = 4L * 1024 * 1024
     private const val LINK_PREVIEW_MEMORY_CACHE_MAX_BYTES = 8L * 1024 * 1024
+    private const val LINK_PREVIEW_BACKGROUND_MEMORY_CACHE_MAX_BYTES = 2L * 1024 * 1024
 
     @Volatile private var instance: ImageLoader? = null
     @Volatile private var previewInstance: ImageLoader? = null
+    @Volatile private var isInBackground: Boolean = false
 
     fun forLinkPreview(context: Context): ImageLoader = previewInstance ?: synchronized(this) {
         previewInstance ?: ImageLoader.Builder(context.applicationContext)
@@ -30,7 +33,10 @@ internal object PublicContentImageLoader {
             }
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizeBytes(LINK_PREVIEW_MEMORY_CACHE_MAX_BYTES)
+                    .maxSizeBytes(
+                        if (isInBackground) LINK_PREVIEW_BACKGROUND_MEMORY_CACHE_MAX_BYTES
+                        else LINK_PREVIEW_MEMORY_CACHE_MAX_BYTES
+                    )
                     .build()
             }
             .diskCache(null)
@@ -48,7 +54,10 @@ internal object PublicContentImageLoader {
             }
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizeBytes(FEED_MEMORY_CACHE_MAX_BYTES)
+                    .maxSizeBytes(
+                        if (isInBackground) FEED_BACKGROUND_MEMORY_CACHE_MAX_BYTES
+                        else FEED_MEMORY_CACHE_MAX_BYTES
+                    )
                     .build()
             }
             .diskCache {
@@ -57,8 +66,26 @@ internal object PublicContentImageLoader {
                     .maxSizeBytes(30L * 1024 * 1024)
                     .build()
             }
-            .maxBitmapSize(coil3.size.Size(4608, 4608))
+            .maxBitmapSize(coil3.size.Size(2560, 2560))
             .build().also { instance = it }
+    }
+
+    fun background() {
+        isInBackground = true
+        instance?.memoryCache?.apply {
+            maxSize = FEED_BACKGROUND_MEMORY_CACHE_MAX_BYTES
+            trimToSize(maxSize)
+        }
+        previewInstance?.memoryCache?.apply {
+            maxSize = LINK_PREVIEW_BACKGROUND_MEMORY_CACHE_MAX_BYTES
+            trimToSize(maxSize)
+        }
+    }
+
+    fun foreground() {
+        isInBackground = false
+        instance?.memoryCache?.maxSize = FEED_MEMORY_CACHE_MAX_BYTES
+        previewInstance?.memoryCache?.maxSize = LINK_PREVIEW_MEMORY_CACHE_MAX_BYTES
     }
 
     fun trimMemory(clear: Boolean) {

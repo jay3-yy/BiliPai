@@ -140,7 +140,10 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
 
     override suspend fun onEnable() {
         val context = PluginManager.getContext()
-        cache = withContext(Dispatchers.IO) { CdnRegionPluginStore.read(context) }
+        cache = withContext(Dispatchers.IO) {
+            CdnHostSpeedMemory.preloadSync(context)
+            CdnRegionPluginStore.read(context)
+        }
         running = true
         CdnTransferRuntime.configure(buildParallelConfig(running, cache))
         compiledCustomRules = compileCdnCustomRules(cache.customRules)
@@ -302,6 +305,9 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
         val host = hostFromCdnUrl(url)
         if (host.isBlank()) return
         val now = System.currentTimeMillis()
+        if (event == CdnHealthEvent.BUFFERING || event == CdnHealthEvent.FIRST_FRAME_TIMEOUT) {
+            CdnTransferRuntime.recordPlaybackStall()
+        }
         val current = cache
         if (!current.experimentalRewriteEnabled) {
             updateSignedHealth(currentNetwork, host) { recordCdnHealthEvent(it, event, now) }
@@ -320,7 +326,16 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
     override fun canUseParallelDownload(): Boolean = running && !cache.experimentalRewriteEnabled
 
     override suspend fun setParallelDownloadEnabled(enabled: Boolean) {
-        updateParallelCache { it.copy(parallelDownloadEnabled = enabled) }
+        setAccelerationMode(if (enabled) CdnAccelerationMode.ALWAYS else CdnAccelerationMode.OFF)
+    }
+
+    override suspend fun setAccelerationMode(mode: CdnAccelerationMode) {
+        updateParallelCache {
+            it.copy(
+                parallelDownloadEnabled = mode != CdnAccelerationMode.OFF,
+                accelerationMode = mode.storageValue,
+            )
+        }
     }
 
     override fun currentParallelConfig(): CdnParallelConfig = buildParallelConfig(running, cache)
@@ -345,10 +360,25 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
     }
 
     private fun buildParallelConfig(active: Boolean, snapshot: CdnRegionPluginCache): CdnParallelConfig {
+        val rawMode = CdnAccelerationMode.fromStorageValue(
+            value = snapshot.accelerationMode.takeIf { it.isNotBlank() },
+            legacyParallelEnabled = snapshot.parallelDownloadEnabled,
+        )
+        val effectiveMode = if (snapshot.experimentalRewriteEnabled) CdnAccelerationMode.OFF else rawMode
+        val effectiveMirror = if (
+            snapshot.accelerationMode.isBlank() &&
+            !snapshot.parallelDownloadEnabled &&
+            snapshot.parallelMirrorMode == CdnParallelMirrorMode.SAFE_SIGNED.storageValue
+        ) {
+            CdnParallelMirrorMode.AUTO_ADAPTIVE
+        } else {
+            CdnParallelMirrorMode.fromStorageValue(snapshot.parallelMirrorMode)
+        }
         return CdnParallelConfig(
             active = active,
-            parallel = snapshot.parallelDownloadEnabled && !snapshot.experimentalRewriteEnabled,
-            mirrorMode = CdnParallelMirrorMode.fromStorageValue(snapshot.parallelMirrorMode),
+            parallel = effectiveMode != CdnAccelerationMode.OFF,
+            accelerationMode = effectiveMode,
+            mirrorMode = effectiveMirror,
             concurrencyPreset = CdnConcurrencyPreset.fromStorageValue(snapshot.parallelConcurrency),
             allowCellular = snapshot.parallelAllowCellular,
             customHosts = snapshot.parallelCustomHosts,
@@ -425,6 +455,10 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                 color = AppContentColors.secondaryText()
             )
             Spacer(modifier = Modifier.height(10.dp))
+            val accelerationMode = CdnAccelerationMode.fromStorageValue(
+                value = snapshot.accelerationMode.takeIf { it.isNotBlank() },
+                legacyParallelEnabled = snapshot.parallelDownloadEnabled,
+            )
             val mirrorMode = CdnParallelMirrorMode.fromStorageValue(snapshot.parallelMirrorMode)
             val concurrencyPreset = CdnConcurrencyPreset.fromStorageValue(snapshot.parallelConcurrency)
             CdnTransferPanel(
@@ -432,10 +466,25 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                 diagnostics = liveDiagnostics,
                 checking = checkingPlayback,
                 canCheck = activeCandidates.isNotEmpty(),
-                parallelEnabled = snapshot.parallelDownloadEnabled,
+                parallelEnabled = accelerationMode != CdnAccelerationMode.OFF,
+                accelerationMode = accelerationMode,
+                onAccelerationModeChange = { mode ->
+                    val next = snapshot.copy(
+                        parallelDownloadEnabled = mode != CdnAccelerationMode.OFF,
+                        accelerationMode = mode.storageValue,
+                    )
+                    snapshot = next
+                    cache = next
+                    CdnTransferRuntime.configure(buildParallelConfig(running, next))
+                    scope.launch { CdnRegionPluginStore.write(context, next) }
+                },
                 experimentalRewriteEnabled = snapshot.experimentalRewriteEnabled,
                 onParallelChange = { enabled ->
-                    val next = snapshot.copy(parallelDownloadEnabled = enabled)
+                    val mode = if (enabled) CdnAccelerationMode.ALWAYS else CdnAccelerationMode.OFF
+                    val next = snapshot.copy(
+                        parallelDownloadEnabled = enabled,
+                        accelerationMode = mode.storageValue,
+                    )
                     snapshot = next
                     cache = next
                     CdnTransferRuntime.configure(buildParallelConfig(running, next))
@@ -482,7 +531,7 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                 onRestore = CdnTransferRuntime::restoreRoutes,
                 modifier = Modifier.fillMaxWidth()
             )
-            if (snapshot.parallelDownloadEnabled &&
+            if (accelerationMode != CdnAccelerationMode.OFF &&
                 !snapshot.experimentalRewriteEnabled &&
                 mirrorMode == CdnParallelMirrorMode.CUSTOM_HOSTS
             ) {
@@ -937,7 +986,7 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
             val response = NetworkModule.api.getIpZone()
             val data = response.data
             if (response.code != 0 || data == null) {
-                error(response.message.ifBlank { localizedString(R.string.w15_cdn_ip_api_err_fmt, localizedString(R.string.w15_cdn_ip_api_err_fmt, localizedString(R.string.w15_cdn_ip_api_err_fmt, localizedString(R.string.w15_cdn_ip_api_err_fmt, localizedString(R.string.w15_cdn_ip_api_err_fmt, localizedString(R.string.w15_cdn_ip_api_err_fmt, "IP 属地接口返回 code=${response.code}", response.code), response.code), response.code), response.code), response.code), response.code) })
+                error(response.message.ifBlank { localizedString(R.string.w15_cdn_ip_api_err_fmt, "IP 属地接口返回 code=${response.code}", response.code) })
             }
 
             val location = IpLocationSnapshot(
@@ -994,8 +1043,9 @@ internal data class CdnRegionPluginCache(
     val strictCustomCdn: Boolean = false,
     val prefetchEnabled: Boolean = false,
     val parallelDownloadEnabled: Boolean = false,
+    val accelerationMode: String = "",
     val experimentalRewriteEnabled: Boolean = false,
-    val parallelMirrorMode: String = CdnParallelMirrorMode.SAFE_SIGNED.storageValue,
+    val parallelMirrorMode: String = CdnParallelMirrorMode.AUTO_ADAPTIVE.storageValue,
     val parallelConcurrency: Int = CdnConcurrencyPreset.CONSERVATIVE.storageValue,
     val parallelAllowCellular: Boolean = false,
     val parallelCustomHosts: List<String> = emptyList()
