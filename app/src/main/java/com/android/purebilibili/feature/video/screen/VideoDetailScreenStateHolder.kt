@@ -1,6 +1,7 @@
 // 文件路径: feature/video/screen/VideoDetailScreen.kt
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.R
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -256,10 +257,13 @@ import com.android.purebilibili.feature.video.player.PlaylistItem
 import com.android.purebilibili.feature.video.player.PlaylistManager
 import com.android.purebilibili.feature.video.player.PlaylistUiState
 import com.android.purebilibili.feature.video.player.ExternalPlaylistSource
+import com.android.purebilibili.feature.video.player.buildPipPlaybackRemoteActions
 import com.android.purebilibili.core.ui.performance.TrackJankStateFlag
 import com.android.purebilibili.feature.video.ui.overlay.PlayerProgress
 import com.android.purebilibili.feature.video.ui.overlay.InlineVideoStatusBarBackdrop
 import com.android.purebilibili.feature.video.ui.overlay.InlineStatusBarImage
+import com.android.purebilibili.feature.video.ui.components.LocalPlayerPipEntryAction
+import com.android.purebilibili.feature.video.ui.components.PlayerPipEntryAction
 import com.android.purebilibili.feature.video.ui.overlay.rememberInlineVideoStatusBarState
 import com.android.purebilibili.feature.video.ui.overlay.rememberVideoDetailOpeningCoverImage
 import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
@@ -271,6 +275,7 @@ import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.homeCoverDecodePolicy
 import com.android.purebilibili.core.util.applyPlayerRequestedOrientation
 import com.android.purebilibili.core.util.layoutHinges
+import com.android.purebilibili.core.util.resolveSafeAndroidPipRational
 import com.android.purebilibili.core.util.resolvePlayerWindowOrientationPolicy
 
 import coil3.compose.AsyncImage
@@ -2266,12 +2271,9 @@ internal fun VideoDetailScreenStateHolder(
     )
     val danmakuManager = playbackEventState.danmakuManager
 
-    //  [PiP修复] 当视频播放器位置更新时，同步更新PiP参数
-    //  [修复] 只有支持系统 PiP 的模式才启用自动进入 PiP
-    val pipModeEnabled = remember {
-        com.android.purebilibili.core.store.SettingsManager.getMiniPlayerModeSync(context)
-            .supportsSystemPip
-    }
+    // 按钮语义与自动进入 PiP 共用同一份入口策略，避免模式切换后两处结论不一致。
+    val pipEntryAction = LocalPlayerPipEntryAction.current
+    val pipModeEnabled = pipEntryAction == PlayerPipEntryAction.SystemPip
     // Card entrance motion is independent of action feedback (and defaults off).
     val isReducedActionMotion = com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion()
 
@@ -3429,12 +3431,14 @@ internal fun VideoDetailScreenStateHolder(
     }
 
     // 📲 小窗模式（手机/平板统一逻辑）
+    // 横屏退出可能恢复进入详情前的竖屏/未指定方向，跨方向飞入的源/目标不在同一坐标系，
+    // 直接落位比让位移动画跨窗口更可靠；明确以横屏进入的入口继续使用原有动效。
     val miniMotionAllowed by rememberUpdatedState(
         isVisible && isScreenActive && !isInPipMode && !isReducedActionMotion &&
+            !(isLandscape && !isLandscapeRequestedOrientation(entryRequestedOrientation)) &&
             com.android.purebilibili.core.ui.LocalAppThemeConfig.current.uiEntranceAnimationEnabled,
     )
-    val handlePipClick = {
-        // 使用 MiniPlayerManager 进入应用内小窗模式
+    fun enterInAppMini() {
         miniPlayerManager?.let { manager ->
             // 用户显式点击「小窗」是明确的小窗意图，理应优先于「退出时停止播放」：
             // 那个设置约束的是普通返回/离开页面，不该把小窗请求改写成退出——
@@ -3474,6 +3478,65 @@ internal fun VideoDetailScreenStateHolder(
             // 如果 miniPlayerManager 不存在，直接返回
             com.android.purebilibili.core.util.Logger.w("VideoDetailScreen", "⚠️ miniPlayerManager 为 null，无法进入小窗")
             onBack()
+        }
+    }
+
+    fun enterSystemPip() {
+        val hostActivity = activity ?: return
+        if (hostActivity.isInPictureInPictureMode) return
+        if (!hostActivity.packageManager.hasSystemFeature(
+                android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE
+            )
+        ) {
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_unsupported))
+            return
+        }
+
+        val player = playerState.player
+        val mini = miniPlayerManager ?: MiniPlayerManager.getInstance(context)
+        try {
+            val params = android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(
+                    resolveSafeAndroidPipRational(
+                        videoWidth = player.videoSize.width,
+                        videoHeight = player.videoSize.height,
+                    )
+                )
+                .setActions(buildPipPlaybackRemoteActions(context, player))
+                .apply {
+                    videoPlayerBounds.value?.takeUnless { it.isEmpty }?.let(::setSourceRectHint)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        setAutoEnterEnabled(player.isPlaying && mini.shouldEnterPip())
+                        setSeamlessResizeEnabled(true)
+                    }
+                }
+                .build()
+
+            com.android.purebilibili.core.util.AnalyticsHelper.logPictureInPicture(
+                videoId = currentBvid,
+                action = "enter_system_pip",
+            )
+            mini.updatePlaybackRoutePipRequest(true)
+            if (!hostActivity.enterPictureInPictureMode(params)) {
+                mini.updatePlaybackRoutePipRequest(false)
+                AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_temp_unavail))
+            }
+        } catch (_: IllegalStateException) {
+            mini.updatePlaybackRoutePipRequest(false)
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_temp_unavail))
+        } catch (_: IllegalArgumentException) {
+            mini.updatePlaybackRoutePipRequest(false)
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_params_unsupported))
+        } catch (_: SecurityException) {
+            mini.updatePlaybackRoutePipRequest(false)
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_temp_unavail))
+        }
+    }
+
+    val handlePipClick = {
+        when (pipEntryAction) {
+            PlayerPipEntryAction.SystemPip -> enterSystemPip()
+            PlayerPipEntryAction.InAppMini -> enterInAppMini()
         }
     }
 

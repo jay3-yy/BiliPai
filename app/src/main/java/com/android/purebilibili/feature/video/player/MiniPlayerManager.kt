@@ -118,9 +118,9 @@ internal fun shouldShowInAppMiniPlayerByPolicy(
     stopPlaybackOnExit: Boolean,
     forcedByUser: Boolean = false,
 ): Boolean {
-    if (stopPlaybackOnExit) return false
+    if (stopPlaybackOnExit && !forcedByUser) return false
     // forcedByUser：用户点了播放器上的小窗按钮。那是显式意图，不该被
-    // 「小窗播放模式 = 关闭」的设置挡住，否则按钮点下去什么都不发生。
+    // 「小窗播放模式 = 关闭」或「离开时停止」挡住，否则按钮点下去什么都不发生。
     return (mode.supportsInAppMiniPlayer || forcedByUser) && isActive && !isNavigatingToVideo
 }
 

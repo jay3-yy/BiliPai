@@ -124,6 +124,8 @@ import com.android.purebilibili.core.plugin.skin.parseUiSkinColor
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.feature.video.ui.components.localizedDisplayName
+import com.android.purebilibili.feature.video.ui.components.LocalPlayerPipEntryAction
+import com.android.purebilibili.feature.video.ui.components.PlayerPipEntryAction
 
 /**
  * Bottom Control Bar Component
@@ -518,6 +520,10 @@ fun BottomControlBar(
     currentChapterProvider: () -> String? = { currentChapter },
 ) {
     val liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
+    val pipActionLabel = stringResource(
+        if (LocalPlayerPipEntryAction.current == PlayerPipEntryAction.SystemPip) R.string.w9v_entry_pip
+        else R.string.w9v_entry_mini_player
+    )
     val subtitleTrackAvailable = subtitleControlState.trackAvailable
     val subtitlePrimaryAvailable = subtitleControlState.primaryAvailable
     val subtitleSecondaryAvailable = subtitleControlState.secondaryAvailable
@@ -1259,7 +1265,7 @@ fun BottomControlBar(
 
                             if (isFullscreen && !liquidGlassEnabled && uiLayoutWidthDp >= 840) {
                                 LandscapeDockTextAction(
-                                    text = stringResource(R.string.w9v_entry_pip),
+                                    text = pipActionLabel,
                                     fontSp = layoutPolicy.actionTextFontSp,
                                     onClick = onPipClick,
                                 )
@@ -1334,7 +1340,7 @@ fun BottomControlBar(
                                                 },
                                             ) else null,
                                             if (liquidGlassEnabled) AppWindowAction(
-                                                label = stringResource(R.string.w9v_entry_pip),
+                                                label = pipActionLabel,
                                                 onClick = {
                                                     showMoreActionsPanel = false
                                                     onPipClick()

@@ -338,6 +338,7 @@ internal fun VideoSettingsPanel(
     onReport: (() -> Unit)? = null,
     onCast: (() -> Unit)? = null,
     onEnterPip: (() -> Unit)? = null,
+    enterPipLabel: String? = null,
     onShare: (() -> Unit)? = null,
     playbackOrderLabel: String = stringResource(R.string.w9v_order_sequential_default),
     playbackOrderOptions: List<String> = emptyList(),
@@ -1071,7 +1072,11 @@ internal fun VideoSettingsPanel(
                 item { PlayerSettingsRow(stringResource(R.string.w9v_back)) { page = "main" } }
                 item {
                     onCast?.let { action -> PlayerSettingsRow(stringResource(R.string.w9v_entry_cast)) { dismissWithAction(action) } }
-                    onEnterPip?.let { action -> PlayerSettingsRow(stringResource(R.string.w9v_entry_pip)) { dismissWithAction(action) } }
+                    onEnterPip?.let { action ->
+                        PlayerSettingsRow(enterPipLabel ?: stringResource(R.string.w9v_entry_pip)) {
+                            dismissWithAction(action)
+                        }
+                    }
                     onShare?.let { action -> PlayerSettingsRow(stringResource(R.string.w9v_share)) { dismissWithAction(action) } }
                 }
             val groups = VideoControlCenterGroups(this, controlCenterMotion)

@@ -344,6 +344,7 @@
     <string name="w9v_entry_portrait_play">竖屏播放</string>
     <string name="w9v_entry_cast">投屏</string>
     <string name="w9v_entry_pip">画中画</string>
+    <string name="w9v_entry_mini_player">小窗</string>
     <string name="w9v_entry_audio_only">听音频</string>
     <string name="w9v_entry_lock">锁定屏幕</string>
     <string name="w9v_entry_screenshot">截图</string>

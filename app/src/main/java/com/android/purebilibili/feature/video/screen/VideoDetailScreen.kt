@@ -1,19 +1,26 @@
 package com.android.purebilibili.feature.video.screen
 
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.exoplayer.ExoPlayer
 import com.android.purebilibili.core.lifecycle.PendingResource
+import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
 import com.android.purebilibili.data.model.response.BgmInfo
 import com.android.purebilibili.feature.video.LocalVideoDetailEntryCover
 import com.android.purebilibili.feature.video.VideoDetailEntryCover
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.state.shouldReuseMiniPlayerAtEntry
+import com.android.purebilibili.feature.video.ui.components.LocalPlayerPipEntryAction
+import com.android.purebilibili.feature.video.ui.components.resolvePlayerPipEntryAction
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackViewModel
 
 /**
@@ -70,6 +77,21 @@ internal fun VideoDetailScreen(
     preparedPlayer: PendingResource<ExoPlayer>? = null,
 ) {
     val context = LocalContext.current
+    val miniPlayerMode by remember(context) {
+        SettingsManager.getMiniPlayerMode(context)
+    }.collectAsStateWithLifecycle(
+        initialValue = remember(context) { SettingsManager.getMiniPlayerModeSync(context) }
+    )
+    val systemPipSupported = remember(context) {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    }
+    val pipEntryAction = remember(miniPlayerMode, systemPipSupported) {
+        resolvePlayerPipEntryAction(
+            mode = miniPlayerMode,
+            systemPipSupported = systemPipSupported,
+        )
+    }
     val reuseAtEntry = remember(context, bvid, cid) {
         val manager = miniPlayerManager ?: MiniPlayerManager.getInstance(context)
         shouldReuseMiniPlayerAtEntry(
@@ -114,6 +136,7 @@ internal fun VideoDetailScreen(
     val visualWorkAllowed = LocalVisualWorkAllowed.current && isVisible && !keepLoadedContentForBackPreview
     CompositionLocalProvider(
         LocalVideoDetailEntryCover provides entryCover,
+        LocalPlayerPipEntryAction provides pipEntryAction,
         LocalVisualWorkAllowed provides visualWorkAllowed,
     ) {
         ProvideVideoUiWork(viewModel) {

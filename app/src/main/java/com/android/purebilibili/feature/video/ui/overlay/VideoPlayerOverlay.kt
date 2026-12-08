@@ -90,6 +90,8 @@ import com.android.purebilibili.feature.video.ui.components.FullscreenTopShortcu
 import com.android.purebilibili.feature.video.ui.components.PLAYER_MENU_EDITOR_TITLE
 import com.android.purebilibili.feature.video.ui.components.PlayerMenuAction
 import com.android.purebilibili.feature.video.ui.components.PlayerMenuEditorPanel
+import com.android.purebilibili.feature.video.ui.components.LocalPlayerPipEntryAction
+import com.android.purebilibili.feature.video.ui.components.PlayerPipEntryAction
 import com.android.purebilibili.feature.video.ui.components.PortraitMoreMenuEntry
 import com.android.purebilibili.feature.video.ui.components.localizedTitle as localizedMenuEntryTitle
 import com.android.purebilibili.feature.video.ui.components.playerMenuToggleValue
@@ -608,6 +610,10 @@ private fun VideoPlayerOverlayContent(
     val pbpRidgeSamples = state.pbpRidgeSamples
     val onPortraitFullscreen = actions.onPortraitFullscreen
     val onPipClick = actions.onPipClick
+    val pipActionLabel = stringResource(
+        if (LocalPlayerPipEntryAction.current == PlayerPipEntryAction.SystemPip) R.string.w9v_entry_pip
+        else R.string.w9v_entry_mini_player
+    )
     val onSeekStart = actions.onSeekStart
     val onSeekDragStart = actions.onSeekDragStart
     val onSeekDragUpdate = actions.onSeekDragUpdate
@@ -2859,6 +2865,7 @@ private fun VideoPlayerOverlayContent(
                     onShowPlaybackInfo = onShowPlaybackInfo,
                     onCast = onCastClickAction,
                     onEnterPip = onPipClick,
+                    enterPipLabel = pipActionLabel,
                     onShare = { onShare?.invoke() ?: openVideoShareSheet() },
                     playerVolume = menuSession.playerVolume,
                     onPlayerVolumeChange = menuSession.onPlayerVolumeChange,

@@ -344,6 +344,7 @@
     <string name="w9v_entry_portrait_play">直螢幕播放</string>
     <string name="w9v_entry_cast">投屏</string>
     <string name="w9v_entry_pip">子母畫面</string>
+    <string name="w9v_entry_mini_player">小窗</string>
     <string name="w9v_entry_audio_only">聽音訊</string>
     <string name="w9v_entry_lock">鎖定螢幕</string>
     <string name="w9v_entry_screenshot">截圖</string>

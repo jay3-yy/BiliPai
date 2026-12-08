@@ -344,6 +344,7 @@
     <string name="w9v_entry_portrait_play">Portrait</string>
     <string name="w9v_entry_cast">Cast</string>
     <string name="w9v_entry_pip">PiP</string>
+    <string name="w9v_entry_mini_player">Mini Player</string>
     <string name="w9v_entry_audio_only">Audio only</string>
     <string name="w9v_entry_lock">Lock screen</string>
     <string name="w9v_entry_screenshot">Screenshot</string>

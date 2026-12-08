@@ -81,6 +81,28 @@ class BackgroundPlaybackPolicyTest {
     }
 
     @Test
+    fun explicitMiniPlayerEntryOverridesStopOnExit() {
+        assertTrue(
+            shouldShowInAppMiniPlayerByPolicy(
+                mode = SettingsManager.MiniPlayerMode.OFF,
+                isActive = true,
+                isNavigatingToVideo = false,
+                stopPlaybackOnExit = true,
+                forcedByUser = true,
+            )
+        )
+        assertFalse(
+            shouldShowInAppMiniPlayerByPolicy(
+                mode = SettingsManager.MiniPlayerMode.OFF,
+                isActive = true,
+                isNavigatingToVideo = false,
+                stopPlaybackOnExit = true,
+                forcedByUser = false,
+            )
+        )
+    }
+
+    @Test
     fun stopOnExitDisablesSystemPip() {
         assertFalse(
             shouldEnterPipByPolicy(

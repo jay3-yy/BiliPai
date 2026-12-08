@@ -144,7 +144,13 @@ internal fun PlayerMenuEntry.localizedTitle(): String {
                 PortraitMoreMenuEntry.AI_SUMMARY -> com.android.purebilibili.R.string.w9v_entry_ai_summary
                 PortraitMoreMenuEntry.LANDSCAPE -> com.android.purebilibili.R.string.w9v_entry_landscape
                 PortraitMoreMenuEntry.CAST -> com.android.purebilibili.R.string.w9v_entry_cast
-                PortraitMoreMenuEntry.PIP -> com.android.purebilibili.R.string.w9v_entry_pip
+                PortraitMoreMenuEntry.PIP -> if (
+                    LocalPlayerPipEntryAction.current == PlayerPipEntryAction.SystemPip
+                ) {
+                    com.android.purebilibili.R.string.w9v_entry_pip
+                } else {
+                    com.android.purebilibili.R.string.w9v_entry_mini_player
+                }
                 PortraitMoreMenuEntry.AUDIO_ONLY -> com.android.purebilibili.R.string.w9v_entry_audio_only
                 PortraitMoreMenuEntry.LOCK -> com.android.purebilibili.R.string.w9v_entry_lock
                 PortraitMoreMenuEntry.SCREENSHOT -> com.android.purebilibili.R.string.w9v_entry_screenshot

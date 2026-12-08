@@ -71,6 +71,8 @@ import com.android.purebilibili.core.ui.components.VideoOnlineCountLabel
 import com.android.purebilibili.feature.video.ui.components.PiliPlusDanmakuGlyph
 import com.android.purebilibili.feature.video.ui.components.PiliPlusDanmakuSettingsIcon
 import com.android.purebilibili.feature.video.ui.components.PiliPlusDanmakuSendIcon
+import com.android.purebilibili.feature.video.ui.components.LocalPlayerPipEntryAction
+import com.android.purebilibili.feature.video.ui.components.PlayerPipEntryAction
 import com.android.purebilibili.feature.video.ui.feedback.likeBurstAnchor
 import kotlinx.coroutines.delay
 import java.util.Date
@@ -172,6 +174,16 @@ fun TopControlBar(
     fun showTopItem(item: com.android.purebilibili.core.store.FullscreenTopBarItem): Boolean =
         !isFullscreen || isPortrait || item in visibleTopBarItems
     val context = LocalContext.current
+    val pipEntryAction = LocalPlayerPipEntryAction.current
+    val pipButtonLabel = stringResource(
+        if (pipEntryAction == PlayerPipEntryAction.SystemPip) R.string.w9v_entry_pip
+        else R.string.w9v_entry_mini_player
+    )
+    val pipButtonIcon = if (pipEntryAction == PlayerPipEntryAction.SystemPip) {
+        Icons.Outlined.PictureInPicture
+    } else {
+        Icons.Outlined.PictureInPictureAlt
+    }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val hostStarted = lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
@@ -449,7 +461,7 @@ fun TopControlBar(
                         if (!simplifiedPortrait && showPipButton && onPipClick != null &&
                             showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.PIP)
                         ) {
-                            HeaderIcon(Icons.Outlined.PictureInPicture, stringResource(R.string.w9v_entry_pip), onPipClick)
+                            HeaderIcon(pipButtonIcon, pipButtonLabel, onPipClick)
                         }
                         if (!simplifiedPortrait) extraActions?.invoke()
                         if (onMoreClick != null) {
