@@ -1398,6 +1398,42 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         description = localizedString(R.string.release655_hl_cards_stability_d, "统一视频卡片圆角、角标与骨架屏细节，提升首页、搜索、收藏、分区及稍后再看等列表键值稳定性。"),
         icon = UpdateHighlightIcon.WIDGETS,
     ),
+    UpdateHighlight(
+        id = "support_author_polish_656",
+        introducedVersionCode = 656,
+        title = localizedString(R.string.release653_hl_support_author_t, "支持作者继续打磨应用"),
+        description = localizedString(R.string.release653_hl_support_author_d, "如果 BiliPai 对你有帮助，欢迎在赞赏页面支持作者继续打磨应用体验。"),
+        action = UpdateHighlightAction.OPEN_DONATE,
+        badge = localizedString(R.string.release653_hl_support_author_badge, "赞赏支持"),
+        actionLabel = localizedString(R.string.release653_hl_support_author_action, "支持作者"),
+        icon = UpdateHighlightIcon.FAVORITE,
+    ),
+    UpdateHighlight(
+        id = "phone_landscape_orientation_policy_656",
+        introducedVersionCode = 656,
+        title = localizedString(R.string.release656_hl_landscape_policy_t, "手机全局横屏 UI 与方向策略"),
+        description = localizedString(R.string.release656_hl_landscape_policy_d, "手机端视频与番剧详情页支持横屏双栏展示，外观设置新增「应用方向策略（自动 / 跟随系统 / 锁定横屏）」，关闭系统自动旋转也能一键锁定全局横屏。"),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        badge = localizedString(R.string.release656_hl_landscape_badge, "全局横屏"),
+        actionLabel = localizedString(R.string.release655_hl_appearance_action, "外观设置"),
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "hide_global_status_bar_656",
+        introducedVersionCode = 656,
+        title = localizedString(R.string.release656_hl_hide_status_bar_t, "应用内全局隐藏系统状态栏"),
+        description = localizedString(R.string.release656_hl_hide_status_bar_d, "外观设置新增「隐藏系统状态栏」开关，隐藏顶部状态栏的同时保留竖屏挖孔安全避让，从顶部下滑可临时查看。"),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        actionLabel = localizedString(R.string.release655_hl_appearance_action, "外观设置"),
+        icon = UpdateHighlightIcon.TOGGLE_SWITCH,
+    ),
+    UpdateHighlight(
+        id = "episode_list_rebound_656",
+        introducedVersionCode = 656,
+        title = localizedString(R.string.release656_hl_episode_rebound_t, "合集与分 P 列表边界回弹动效"),
+        description = localizedString(R.string.release656_hl_episode_rebound_d, "点击合集与分 P 列表中的回顶、回底快速定位按钮后，增加边界弹簧回弹反馈。"),
+        icon = UpdateHighlightIcon.CHAPTER_SEGMENTS,
+    ),
 )
 
 internal data class UpdateHighlightHistory(

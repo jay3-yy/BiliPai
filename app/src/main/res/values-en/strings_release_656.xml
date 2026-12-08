@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release656_hl_landscape_policy_t">Phone Landscape UI &amp; Orientation Policy</string>
+    <string name="release656_hl_landscape_policy_d">Supports two-pane landscape detail UI on phones for videos and bangumi, plus a new App Orientation Policy (Auto / Follow system / Lock landscape) in Appearance settings.</string>
+    <string name="release656_hl_landscape_badge">Landscape UI</string>
+    <string name="release656_hl_hide_status_bar_t">Global Status Bar Hiding</string>
+    <string name="release656_hl_hide_status_bar_d">Adds a Hide System Status Bar toggle in Appearance settings with portrait camera-cutout clearance; swipe down from the top edge to reveal temporarily.</string>
+    <string name="release656_hl_episode_rebound_t">Episode List Boundary Rebound</string>
+    <string name="release656_hl_episode_rebound_d">Adds a subtle spring boundary rebound when tapping jump-to-top or jump-to-bottom in collection and multi-part episode lists.</string>
+</resources>
