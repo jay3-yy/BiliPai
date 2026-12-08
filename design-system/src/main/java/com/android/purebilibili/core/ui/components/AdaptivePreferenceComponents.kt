@@ -510,7 +510,7 @@ fun rememberAdaptivePreferenceIconTint(
 fun rememberAdaptivePreferenceIconContentColor(
     containerColor: Color,
 ): Color {
-    if (useColorfulPreferenceIcons()) return Color.White
+    if (useColorfulPreferenceIcons()) return rememberColorfulPreferenceGlyphColor(containerColor)
     val colorScheme = MaterialTheme.colorScheme
     val iconStyle = rememberResolvedAppIconStyle()
     val lineIconColor = com.android.purebilibili.core.ui.LocalAppLineIconColor.current
@@ -719,7 +719,7 @@ internal fun AdaptiveSwitchPreferenceContent(
     val iconStyle = rememberResolvedAppIconStyle()
     val effectiveIconTint = rememberAdaptivePreferenceIconContainerColor(iconTint, colorKey = title)
     val filledIconContentColor = rememberAdaptivePreferenceIconContentColor(effectiveIconTint)
-    val iconContentColor = if (useColorfulPreferenceIcons()) Color.White else resolveAdaptivePreferenceIconGlyphColor(
+    val iconContentColor = if (useColorfulPreferenceIcons()) filledIconContentColor else resolveAdaptivePreferenceIconGlyphColor(
         treatment = iconTreatment,
         iconStyle = iconStyle,
         containerContentColor = filledIconContentColor,
@@ -893,7 +893,7 @@ fun AdaptiveSliderPreferenceRenderer(
     val iconStyle = rememberResolvedAppIconStyle()
     val effectiveIconTint = rememberAdaptivePreferenceIconContainerColor(iconTint, colorKey = title)
     val filledIconContentColor = rememberAdaptivePreferenceIconContentColor(effectiveIconTint)
-    val iconContentColor = if (useColorfulPreferenceIcons()) Color.White else resolveAdaptivePreferenceIconGlyphColor(
+    val iconContentColor = if (useColorfulPreferenceIcons()) filledIconContentColor else resolveAdaptivePreferenceIconGlyphColor(
         treatment = iconTreatment,
         iconStyle = iconStyle,
         containerContentColor = filledIconContentColor,
@@ -1105,7 +1105,7 @@ internal fun AdaptivePreferenceContent(
     val iconStyle = rememberResolvedAppIconStyle()
     val effectiveIconTint = rememberAdaptivePreferenceIconContainerColor(iconTint, colorKey = title)
     val filledIconContentColor = rememberAdaptivePreferenceIconContentColor(effectiveIconTint)
-    val iconContentColor = if (useColorfulPreferenceIcons()) Color.White else resolveAdaptivePreferenceIconGlyphColor(
+    val iconContentColor = if (useColorfulPreferenceIcons()) filledIconContentColor else resolveAdaptivePreferenceIconGlyphColor(
         treatment = iconTreatment,
         iconStyle = iconStyle,
         containerContentColor = filledIconContentColor,
@@ -1595,7 +1595,7 @@ fun AdaptivePreferenceGridItemRenderer(
     val iconStyle = rememberResolvedAppIconStyle()
     val effectiveIconTint = rememberAdaptivePreferenceIconContainerColor(iconTint, colorKey = title)
     val filledIconContentColor = rememberAdaptivePreferenceIconContentColor(effectiveIconTint)
-    val iconContentColor = if (useColorfulPreferenceIcons()) Color.White else resolveAdaptivePreferenceIconGlyphColor(
+    val iconContentColor = if (useColorfulPreferenceIcons()) filledIconContentColor else resolveAdaptivePreferenceIconGlyphColor(
         treatment = iconTreatment,
         iconStyle = iconStyle,
         containerContentColor = filledIconContentColor,

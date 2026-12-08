@@ -163,7 +163,7 @@ object BiliGrpcClient {
             .post(body)
             .header("content-type", "application/grpc")
             .header("grpc-encoding", "gzip")
-            .header("gzip-accept-encoding", "gzip,identity")
+            .header("grpc-accept-encoding", "gzip,identity")
             .header("user-agent", profile.userAgent)
             .header("bili-http-engine", "cronet")
             .header("x-bili-trace-id", TRACE_ID)

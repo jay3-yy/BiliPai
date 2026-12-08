@@ -75,4 +75,33 @@ class VideoStatusLabelsTest {
         ).toVideoItem()
         assertEquals(listOf("独家"), pgc.statusLabels)
     }
+
+    @Test
+    fun relatedFavoriteHistoryAndTopSpaceVideosExposeChargingExclusiveLabel() {
+        val related = json.decodeFromString<RelatedVideo>(
+            """{"aid":1,"bvid":"BV1related","is_upower_exclusive":true}""",
+        )
+        assertEquals(listOf("充电专属"), related.statusLabels)
+        assertEquals(listOf("充电专属"), related.toVideoItem().statusLabels)
+
+        val favorite = json.decodeFromString<FavoriteData>(
+            """{"id":2,"bvid":"BV1fav","elec_arc_type":1}""",
+        ).toVideoItem()
+        assertEquals(listOf("充电专属"), favorite.statusLabels)
+
+        val history = json.decodeFromString<HistoryData>(
+            """{"title":"t","badge":"充电","history":{"bvid":"BV1his","business":"archive"}}""",
+        ).toVideoItem()
+        assertEquals(listOf("充电专属"), history.statusLabels)
+
+        val search = json.decodeFromString<SearchVideoItem>(
+            """{"bvid":"BV1search","is_charging_arc":1}""",
+        ).toVideoItem()
+        assertEquals(listOf("充电专属"), search.statusLabels)
+
+        val topArc = json.decodeFromString<SpaceTopArcData>(
+            """{"bvid":"BV1top","is_upower_exclusive_with_qa":true}""",
+        )
+        assertEquals(listOf("充电专属"), topArc.statusLabels)
+    }
 }

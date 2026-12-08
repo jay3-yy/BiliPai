@@ -48,6 +48,8 @@ class PlaybackHttpDataSourcePolicyTest {
             ),
         )
         assertTrue(canUsePlaybackHttp3("https", "media.bilivideo.cn", DataSpec.HTTP_METHOD_GET, emptySet()))
+        assertTrue(canUsePlaybackHttp3("https", "media.bilivideo.net", DataSpec.HTTP_METHOD_GET, emptySet()))
+        assertTrue(canUsePlaybackHttp3("https", "upos-hz-mirrorakam.akamaized.net", DataSpec.HTTP_METHOD_GET, emptySet()))
         assertFalse(canUsePlaybackHttp3("https", "bilivideo.com.example.org", DataSpec.HTTP_METHOD_GET, emptySet()))
         assertFalse(canUsePlaybackHttp3("https", "api.bilibili.com", DataSpec.HTTP_METHOD_GET, emptySet()))
         assertFalse(canUsePlaybackHttp3("http", "media.bilivideo.com", DataSpec.HTTP_METHOD_GET, emptySet()))

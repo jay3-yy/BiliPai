@@ -22,6 +22,8 @@ data class AppHttpProxySettings(
     val routeMode: ProxyRouteMode = ProxyRouteMode.GLOBAL,
     /** 分流模式的域名规则，每条形如 "aicu.cc"；后缀匹配其子域。 */
     val proxiedDomains: List<String> = emptyList(),
+    /** 全局代理模式下是否同步代理视频/音频媒体流；默认直连以防消耗代理流量或触发限速。 */
+    val proxyMediaEnabled: Boolean = false,
 )
 
 fun parseProxyPort(portText: String): Int? {
@@ -99,6 +101,41 @@ fun selectAppHttpProxies(
     }
 }
 
+/**
+ * 媒体流代理路由：
+ * - 未开启应用代理时始终返回 [Proxy.NO_PROXY]，避免继承设备残留的不可用回环代理阻断播放。
+ * - SPLIT 模式：若媒体域名显式命中 [AppHttpProxySettings.proxiedDomains]，走应用代理并保留直连兜底；否则直连。
+ * - GLOBAL 模式：仅在开启 [AppHttpProxySettings.proxyMediaEnabled] 时走应用代理，默认直连。
+ */
+fun selectPlaybackHttpProxies(
+    settings: AppHttpProxySettings,
+    host: String?,
+): List<Proxy> {
+    val custom = resolveAppHttpProxyOrNull(settings) ?: return listOf(Proxy.NO_PROXY)
+    return when (settings.routeMode) {
+        ProxyRouteMode.SPLIT -> {
+            if (matchesProxyDomain(settings.proxiedDomains, host)) {
+                listOf(custom, Proxy.NO_PROXY)
+            } else {
+                listOf(Proxy.NO_PROXY)
+            }
+        }
+        ProxyRouteMode.GLOBAL -> {
+            if (settings.proxyMediaEnabled) listOf(custom) else listOf(Proxy.NO_PROXY)
+        }
+    }
+}
+
+fun shouldUseAppHttpProxy(
+    settings: AppHttpProxySettings,
+    host: String?,
+): Boolean = selectAppHttpProxies(settings, listOf(Proxy.NO_PROXY), host).firstOrNull() != Proxy.NO_PROXY
+
+fun shouldUsePlaybackProxy(
+    settings: AppHttpProxySettings,
+    host: String?,
+): Boolean = selectPlaybackHttpProxies(settings, host).firstOrNull() != Proxy.NO_PROXY
+
 fun formatAppHttpProxyEndpoint(settings: AppHttpProxySettings): String {
     val host = settings.host.trim()
     val port = parseProxyPort(settings.portText)
@@ -113,7 +150,13 @@ fun formatAppHttpProxySummary(settings: AppHttpProxySettings): String {
     val endpoint = formatAppHttpProxyEndpoint(settings)
     return if (settings.enabled) {
         when (settings.routeMode) {
-            ProxyRouteMode.GLOBAL -> "已开启 · $endpoint"
+            ProxyRouteMode.GLOBAL -> {
+                if (settings.proxyMediaEnabled) {
+                    "已开启（含媒体流） · $endpoint"
+                } else {
+                    "已开启 · $endpoint"
+                }
+            }
             ProxyRouteMode.SPLIT -> "已开启（仅指定域名） · $endpoint"
         }
     } else {

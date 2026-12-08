@@ -36,10 +36,11 @@ class ResponseCompressionInterceptorTest {
     }
 
     @Test
-    fun preservesExplicitIdentityAndRangeRequests() {
+    fun preservesExplicitIdentityRangeAndGrpcRequests() {
         val requests = listOf(
             Request.Builder().header("Accept-Encoding", "identity"),
             Request.Builder().header("Range", "bytes=0-23"),
+            Request.Builder().header("Content-Type", "application/grpc"),
         )
         for (request in requests) {
             val original = request.url("https://example.test/content").build()

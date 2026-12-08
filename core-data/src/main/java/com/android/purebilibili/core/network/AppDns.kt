@@ -3,6 +3,9 @@ package com.android.purebilibili.core.network
 import android.os.Build
 import android.os.SystemClock
 import com.android.purebilibili.core.network.policy.resolveHardcodedDnsFallback
+import com.android.purebilibili.core.network.policy.shouldBypassDohForHost
+import com.android.purebilibili.core.store.AppDohStore
+import com.android.purebilibili.core.store.NetworkProxyStore
 import okhttp3.Dns
 import okhttp3.DnsCache
 import okhttp3.android.AndroidDns
@@ -130,32 +133,66 @@ private fun getOrCreateAndroidDnsCache(): DnsCache {
 fun clearAppDnsCache() {
     sharedAppDnsCache.clear()
     sharedAndroidDnsCache?.evictAll()
+    AppDohResolver.resetCircuitBreaker()
 }
 
 /**
  * Android 17 needs HTTPS DNS records as well as addresses to negotiate ECH.
- * Return AndroidDns itself: wrapping only lookup() drops its metadata-aware newCall().
- * It uses the system resolver and honors the platform's domain encryption policy;
- * effective ECH also depends on the DNS records and remote TLS server.
+ * When switching between system DNS and in-app DoH at runtime, delegate both lookup() and
+ * metadata-aware newCall() so system mode keeps AndroidDns ECH support while DoH toggles take
+ * effect on subsequent lookups for already-created OkHttp clients.
  * Debug configurations with explicit IP fallback keep their existing resolver.
  */
-fun buildAppDns(allowHardcodedIpFallback: Boolean = false): Dns {
+fun buildAppDns(
+    allowHardcodedIpFallback: Boolean = false,
+    isPlaybackMedia: Boolean = false,
+): Dns {
+    val cachedAppDns = buildCachedAppDns(
+        cache = sharedAppDnsCache,
+        allowHardcodedIpFallback = allowHardcodedIpFallback,
+        dohLookup = { host ->
+            val dohSettings = AppDohStore.getSync()
+            if (shouldBypassDohForHost(host, dohSettings, NetworkProxyStore.getSync(), isPlaybackMedia)) {
+                null
+            } else {
+                AppDohResolver.resolve(host, dohSettings)
+            }
+        },
+    )
     if (Build.VERSION.SDK_INT >= 37 && !allowHardcodedIpFallback) {
-        return AndroidDns(
+        val systemMetadataDns = AndroidDns(
             dnsCache = getOrCreateAndroidDnsCache(),
             includeServiceMetadata = true,
         )
+        return buildSwitchingAppDns(
+            useSystemMetadataDns = { !AppDohStore.getSync().isActive },
+            systemMetadataDns = systemMetadataDns,
+            cachedAppDns = cachedAppDns,
+        )
     }
-    return buildCachedAppDns(
-        cache = sharedAppDnsCache,
-        allowHardcodedIpFallback = allowHardcodedIpFallback,
-    )
+    return cachedAppDns
+}
+
+internal fun buildSwitchingAppDns(
+    useSystemMetadataDns: () -> Boolean,
+    systemMetadataDns: Dns,
+    cachedAppDns: Dns,
+): Dns = object : Dns {
+    private fun activeDelegate(): Dns =
+        if (useSystemMetadataDns()) systemMetadataDns else cachedAppDns
+
+    override fun lookup(hostname: String): List<InetAddress> =
+        activeDelegate().lookup(hostname)
+
+    override fun newCall(request: Dns.Request): Dns.Call =
+        activeDelegate().newCall(request)
 }
 
 internal fun buildCachedAppDns(
     cache: AppDnsCache,
     allowHardcodedIpFallback: Boolean = false,
     systemLookup: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
+    dohLookup: (String) -> List<InetAddress>? = { null },
 ): Dns {
     data class InFlightKey(val generation: Long, val host: String)
 
@@ -181,9 +218,11 @@ internal fun buildCachedAppDns(
         }
         try {
             val resolved = try {
-                systemLookup(hostname).also { addresses ->
+                val dohAddresses = dohLookup(hostname)?.takeIf { it.isNotEmpty() }
+                (dohAddresses ?: systemLookup(hostname)).also { addresses ->
                     if (cache.put(normalizedHost, addresses, generation)) {
-                        CoreDataLog.d("ApiClient", "DNS resolved: $hostname -> $addresses")
+                        val via = if (dohAddresses != null) "DoH" else "System"
+                        CoreDataLog.d("ApiClient", "DNS resolved ($via): $hostname -> $addresses")
                     }
                 }
             } catch (error: UnknownHostException) {

@@ -318,94 +318,91 @@ object AppIcons {
      * 🪙 硬币图标 - 圆形硬币 + 中心"币"字
      */
     val BiliCoin: ImageVector
-        get() {
-            if (_biliCoin != null) return _biliCoin!!
-            _biliCoin = ImageVector.Builder(
-                name = "BiliCoin",
-                defaultWidth = 24.0.dp,
-                defaultHeight = 24.0.dp,
-                viewportWidth = 24.0f,
-                viewportHeight = 24.0f
-            ).apply {
-                // 外圈 (硬币边缘)
-                path(
-                    fill = null,
-                    stroke = SolidColor(Color(0xFF000000)),
-                    strokeLineWidth = 2f,
-                    strokeLineCap = StrokeCap.Round,
-                    strokeLineJoin = StrokeJoin.Round,
-                    pathFillType = PathFillType.NonZero
-                ) {
-                    moveTo(12f, 2f)
-                    arcTo(10f, 10f, 0f, true, true, 12f, 22f)
-                    arcTo(10f, 10f, 0f, true, true, 12f, 2f)
-                    close()
-                }
-                // 币字 - 上横
-                path(
-                    fill = null,
-                    stroke = SolidColor(Color(0xFF000000)),
-                    strokeLineWidth = 1.8f,
-                    strokeLineCap = StrokeCap.Round,
-                    strokeLineJoin = StrokeJoin.Round,
-                    pathFillType = PathFillType.NonZero
-                ) {
-                    moveTo(8f, 8f)
-                    lineTo(16f, 8f)
-                }
-                // 币字 - 中竖
-                path(
-                    fill = null,
-                    stroke = SolidColor(Color(0xFF000000)),
-                    strokeLineWidth = 1.8f,
-                    strokeLineCap = StrokeCap.Round,
-                    strokeLineJoin = StrokeJoin.Round,
-                    pathFillType = PathFillType.NonZero
-                ) {
-                    moveTo(12f, 6f)
-                    lineTo(12f, 18f)
-                }
-                // 币字 - 下横
-                path(
-                    fill = null,
-                    stroke = SolidColor(Color(0xFF000000)),
-                    strokeLineWidth = 1.8f,
-                    strokeLineCap = StrokeCap.Round,
-                    strokeLineJoin = StrokeJoin.Round,
-                    pathFillType = PathFillType.NonZero
-                ) {
-                    moveTo(8f, 12f)
-                    lineTo(16f, 12f)
-                }
-                // 币字 - 左撇
-                path(
-                    fill = null,
-                    stroke = SolidColor(Color(0xFF000000)),
-                    strokeLineWidth = 1.8f,
-                    strokeLineCap = StrokeCap.Round,
-                    strokeLineJoin = StrokeJoin.Round,
-                    pathFillType = PathFillType.NonZero
-                ) {
-                    moveTo(8f, 12f)
-                    lineTo(7f, 16f)
-                }
-                // 币字 - 右捺
-                path(
-                    fill = null,
-                    stroke = SolidColor(Color(0xFF000000)),
-                    strokeLineWidth = 1.8f,
-                    strokeLineCap = StrokeCap.Round,
-                    strokeLineJoin = StrokeJoin.Round,
-                    pathFillType = PathFillType.NonZero
-                ) {
-                    moveTo(16f, 12f)
-                    lineTo(17f, 16f)
-                }
-            }.build()
-            return _biliCoin!!
-        }
+        get() = _biliCoin ?: buildBiliCoinVector(
+            name = "BiliCoin",
+            radius = 9.5f,
+            outerStrokeWidth = 1.85f,
+            innerStrokeWidth = 1.65f,
+        ).also { _biliCoin = it }
+
+    val BiliCoinPhosphor: ImageVector
+        get() = _biliCoinPhosphor ?: buildBiliCoinVector(
+            name = "BiliCoinPhosphor",
+            radius = 9.0f,
+            outerStrokeWidth = 1.5f,
+            innerStrokeWidth = 1.45f,
+        ).also { _biliCoinPhosphor = it }
+
     private var _biliCoin: ImageVector? = null
+    private var _biliCoinPhosphor: ImageVector? = null
 }
+
+private fun buildBiliCoinVector(
+    name: String,
+    radius: Float,
+    outerStrokeWidth: Float,
+    innerStrokeWidth: Float,
+): ImageVector = ImageVector.Builder(
+    name = name,
+    defaultWidth = 24.0.dp,
+    defaultHeight = 24.0.dp,
+    viewportWidth = 24.0f,
+    viewportHeight = 24.0f,
+).apply {
+    // 外圈 (硬币边缘)
+    path(
+        fill = null,
+        stroke = SolidColor(Color(0xFF000000)),
+        strokeLineWidth = outerStrokeWidth,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+        pathFillType = PathFillType.NonZero,
+    ) {
+        moveTo(12f, 12f - radius)
+        arcTo(radius, radius, 0f, true, true, 12f, 12f + radius)
+        arcTo(radius, radius, 0f, true, true, 12f, 12f - radius)
+        close()
+    }
+    // 币字 - 顶部斜撇
+    path(
+        fill = null,
+        stroke = SolidColor(Color(0xFF000000)),
+        strokeLineWidth = innerStrokeWidth,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+        pathFillType = PathFillType.NonZero,
+    ) {
+        moveTo(15.6f, 7.0f)
+        quadTo(12.2f, 7.9f, 8.4f, 8.4f)
+    }
+    // 币字 - 中竖
+    path(
+        fill = null,
+        stroke = SolidColor(Color(0xFF000000)),
+        strokeLineWidth = innerStrokeWidth,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+        pathFillType = PathFillType.NonZero,
+    ) {
+        moveTo(12.0f, 7.9f)
+        lineTo(12.0f, 17.5f)
+    }
+    // 币字 - 巾部（左竖、横折、右竖微钩）
+    path(
+        fill = null,
+        stroke = SolidColor(Color(0xFF000000)),
+        strokeLineWidth = innerStrokeWidth,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+        pathFillType = PathFillType.NonZero,
+    ) {
+        moveTo(8.5f, 15.6f)
+        lineTo(8.5f, 11.2f)
+        lineTo(15.5f, 11.2f)
+        lineTo(15.5f, 14.8f)
+        quadTo(15.5f, 15.8f, 14.2f, 15.7f)
+    }
+}.build()
 
 /**
  * 可选的全局 Phosphor 字形映射：给定标准化图标键与填充态（如 "ThumbUp" + filled=true），
@@ -628,7 +625,11 @@ fun rememberAppWatchLaterIcon(): ImageVector =
     rememberAppPhosphorIconOrNull("WatchLater") ?: resolveAppWatchLaterIcon(currentAppSemanticIconFamily())
 
 @Composable
-fun rememberAppCoinIcon(): ImageVector = resolveAppCoinIcon(currentAppSemanticIconFamily())
+fun rememberAppCoinIcon(): ImageVector = if (LocalAppPhosphorDrawableResolver.current != null) {
+    AppIcons.BiliCoinPhosphor
+} else {
+    resolveAppCoinIcon(currentAppSemanticIconFamily())
+}
 
 @Composable
 fun rememberAppLinkIcon(): ImageVector =

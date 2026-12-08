@@ -94,4 +94,30 @@ class NetworkProxyPolicyTest {
         val proxies = selectAppHttpProxies(globalSettings, listOf(Proxy.NO_PROXY), host = "aicu.cc")
         assertEquals(listOf(proxy), proxies)
     }
+
+    @Test
+    fun `playback proxy stays direct by default in global mode and respects explicit media opt-in`() {
+        val mediaHost = "upos-sz-mirroraliov.bilivideo.com"
+        assertEquals(listOf(Proxy.NO_PROXY), selectPlaybackHttpProxies(globalSettings, mediaHost))
+        assertFalse(shouldUsePlaybackProxy(globalSettings, mediaHost))
+
+        val globalWithMedia = globalSettings.copy(proxyMediaEnabled = true)
+        assertEquals(listOf(proxy), selectPlaybackHttpProxies(globalWithMedia, mediaHost))
+        assertTrue(shouldUsePlaybackProxy(globalWithMedia, mediaHost))
+    }
+
+    @Test
+    fun `split proxy routes matched media host through proxy while leaving unmatched media direct`() {
+        val splitMedia = splitSettings.copy(proxiedDomains = listOf("aicu.cc", "bilivideo.com"))
+        assertEquals(
+            listOf(proxy, Proxy.NO_PROXY),
+            selectPlaybackHttpProxies(splitMedia, "upos-sz-mirroraliov.bilivideo.com"),
+        )
+        assertTrue(shouldUsePlaybackProxy(splitMedia, "upos-sz-mirroraliov.bilivideo.com"))
+        assertEquals(
+            listOf(Proxy.NO_PROXY),
+            selectPlaybackHttpProxies(splitMedia, "upos-hz-mirrorakam.akamaized.net"),
+        )
+        assertFalse(shouldUsePlaybackProxy(splitMedia, "upos-hz-mirrorakam.akamaized.net"))
+    }
 }

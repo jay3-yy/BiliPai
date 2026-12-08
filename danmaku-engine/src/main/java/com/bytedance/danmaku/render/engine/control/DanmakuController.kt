@@ -113,6 +113,7 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
             renderClock.reset()
             mDataManager.onStop()
             mRenderEngine.clear(LAYER_TYPE_UNDEFINE)
+            mRenderEngine.trimCachePool()
         }
         mDanmakuView.cancelDanmakuFrames()
         mDanmakuView.postInvalidateCompat()

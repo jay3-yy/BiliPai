@@ -6,6 +6,7 @@ import com.android.purebilibili.core.network.policy.ProxyRouteMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Sync-readable HTTP proxy prefs for OkHttp [ProxySelector].
@@ -18,6 +19,7 @@ object NetworkProxyStore {
     private const val KEY_PORT = "port"
     private const val KEY_ROUTE_MODE = "route_mode"
     private const val KEY_PROXIED_DOMAINS = "proxied_domains"
+    private const val KEY_PROXY_MEDIA_ENABLED = "proxy_media_enabled"
 
     @Volatile
     private var cached: AppHttpProxySettings = AppHttpProxySettings()
@@ -26,8 +28,11 @@ object NetworkProxyStore {
     private var initialized: Boolean = false
 
     private val mutableSettings = MutableStateFlow(AppHttpProxySettings())
+    private val proxyRevision = AtomicLong(0L)
 
     val settings: StateFlow<AppHttpProxySettings> = mutableSettings.asStateFlow()
+
+    fun revision(): Long = proxyRevision.get()
 
     fun init(context: Context) {
         if (initialized) return
@@ -60,9 +65,12 @@ object NetworkProxyStore {
             .putString(KEY_PORT, normalized.portText)
             .putString(KEY_ROUTE_MODE, normalized.routeMode.name)
             .putStringSet(KEY_PROXIED_DOMAINS, normalized.proxiedDomains.toSet())
+            .putBoolean(KEY_PROXY_MEDIA_ENABLED, normalized.proxyMediaEnabled)
             .apply()
         cached = normalized
         mutableSettings.value = normalized
+        proxyRevision.incrementAndGet()
+        com.android.purebilibili.core.network.NetworkModule.onProxySettingsChanged()
     }
 
     private fun load(context: Context): AppHttpProxySettings {
@@ -79,6 +87,7 @@ object NetworkProxyStore {
                 .map { it.trim().lowercase() }
                 .filter { it.isNotEmpty() }
                 .sorted(),
+            proxyMediaEnabled = prefs.getBoolean(KEY_PROXY_MEDIA_ENABLED, false),
         )
     }
 }

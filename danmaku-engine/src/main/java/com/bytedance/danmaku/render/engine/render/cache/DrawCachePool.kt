@@ -60,4 +60,14 @@ class DrawCachePool : IDrawCachePool {
         }
         pool.release(item.apply { recycle() })
     }
+
+    override fun clear() {
+        for (index in 0 until mCachedPool.size()) {
+            val pool = mCachedPool.valueAt(index)
+            while (pool.acquire() != null) {
+                // Drain cached DrawItems so recycled RenderNode/Paint references can be collected.
+            }
+        }
+        mCachedPool.clear()
+    }
 }

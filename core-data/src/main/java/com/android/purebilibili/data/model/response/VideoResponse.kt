@@ -342,80 +342,19 @@ private fun DashAudio.isHiResAudioTrack(): Boolean {
 }
 
 /**
- * 判断是否是 PCDN 节点。
- *
- * PCDN 由用户设备互相供给带宽，画质与稳定性都不如常规 CDN，不少用户会在路由器或
- * 防火墙里直接屏蔽它。屏蔽后如果只认 `baseUrl`，下载和播放都会直接失败。
- *
- * 判定口径与 app 模块的 `CdnOptimizationPolicy.isRiskyCdnHost` 对齐，覆盖这些形态：
- *  - `*.mcdn.bilivideo.(com|cn|net)`（域名形态的 mcdn）
- *  - 裸 IP 主机（mcdn 常见的另一种形态，如 `175.12.94.20:8080`）
- *  - 常规镜像域名但带 `os=mcdn` 参数（upos-*-mirror*?os=mcdn）
- *  - 已废弃的 `szbdyd.com` 线路
- *  - 其它带 pcdn / gotcha 字样的主机
+ * 判断是否是 PCDN / 高风险节点，统一委托 `:network-core` 的 [com.android.purebilibili.core.network.cdn.CdnUrlClassifier]。
  */
-internal fun isPcdnUrl(url: String): Boolean {
-    val uri = runCatching { URI(url) }.getOrNull()
-    val host = (uri?.host ?: url.substringAfter("://", "").substringBefore("/").substringBefore(":")).lowercase()
-    if (host.contains("mcdn") || host.contains("pcdn") || host.contains("gotcha")) return true
-    if (uri?.rawQuery.orEmpty().split('&').any { it == "os=mcdn" }) return true
-    // 已知的第三方 PCDN 域名（B 站会动态下发，逐个补齐）
-    if (pcdnHostSuffixes.any { host == it || host.endsWith(".$it") }) return true
-    if (host.matches(Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}$"))) return true
-    // 常规镜像也可能下发 :8082/:4483 的 bcache 地址；这些端口在部分网络不可达。
-    return uri?.port?.let { it != -1 && it != 80 && it != 443 } == true
-}
+internal fun isPcdnUrl(url: String): Boolean =
+    com.android.purebilibili.core.network.cdn.CdnUrlClassifier.isRiskyUrl(url)
+
+fun isAkamaiCdnHost(host: String): Boolean =
+    com.android.purebilibili.core.network.cdn.CdnUrlClassifier.isAkamaiHost(host)
 
 /**
- * 已知的第三方 PCDN 域名后缀。
- *
- * B 站下发的地址里除 mcdn/gotcha 之外还有一批独立域名，同样属于 PCDN，
- * 这里按后缀兜底匹配。
+ * 选线：优先常规 CDN，全部候选都是 PCDN 时按被动推断区域替换 host 或回退 TF 代理。
  */
-private val pcdnHostSuffixes = listOf(
-    "szbdyd.com",
-    "mountaintoys.cn",
-    "qrstuvwxyzab.com",
-    "zhenidc.cn",
-)
-
-fun isAkamaiCdnHost(host: String): Boolean {
-    val domain = host.trimEnd('.')
-    return domain.equals("akamaized.net", ignoreCase = true) ||
-        domain.endsWith(".akamaized.net", ignoreCase = true)
-}
-
-/**
- * 选线：优先常规 CDN，全部候选都是 PCDN 时替换 host 兜底。
- *
- * 顺序保持稳定：按 baseUrl → backupUrl 的原始顺序挑第一个非 PCDN 的地址。
- * 普通媒体路径可换到常规 CDN；仅剩可代理的 MCDN 资源时走 TF。Akamai 使用原始地址。
- */
-fun preferredBiliMediaUrl(baseUrl: String, backupUrl: List<String>?): String {
-    val candidates = (listOf(baseUrl) + backupUrl.orEmpty()).filter { it.isNotBlank() }
-    candidates.firstOrNull { !isPcdnUrl(it) }?.let { return it }
-
-    val tfProxyUrl = candidates.asReversed().firstNotNullOfOrNull(::biliMcdnTfProxyUrl)
-    val pcdnUrl = if (tfProxyUrl != null) {
-        candidates.lastOrNull { url ->
-            val uri = runCatching { URI(url) }.getOrNull()
-            uri?.rawPath.orEmpty().startsWith("/upgcxcode/") && !isAkamaiCdnHost(uri?.host.orEmpty())
-        } ?: return tfProxyUrl
-    } else {
-        candidates.firstOrNull() ?: return ""
-    }
-    if (isAkamaiCdnHost(runCatching { URI(pcdnUrl).host.orEmpty() }.getOrDefault(""))) return pcdnUrl
-    val path = pcdnUrl.substringAfter("://", "").substringAfter("/", "")
-    if (path.isEmpty()) return pcdnUrl
-    // /v1/resource 是 PCDN/BCache 专用路径，换 host 也不能保证可用。
-    if (path.startsWith("v1/resource")) return pcdnUrl
-    return "https://${fallbackCdnHosts.first()}/$path"
-}
-
-/** 全 PCDN 时用来替换 host 的常规 CDN 线路。 */
-private val fallbackCdnHosts = listOf(
-    "upos-sz-mirrorali.bilivideo.com",
-    "upos-sz-mirrorcos.bilivideo.com",
-    "upos-sz-mirrorhw.bilivideo.com",
-    "upos-sz-mirroraliov.bilivideo.com",
-)
+fun preferredBiliMediaUrl(baseUrl: String, backupUrl: List<String>?): String =
+    com.android.purebilibili.core.network.cdn.CdnUrlClassifier.selectPreferredMediaUrl(
+        baseUrl = baseUrl,
+        backupUrls = backupUrl,
+    )

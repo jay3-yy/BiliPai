@@ -114,7 +114,23 @@ data class FavoriteData(
     val fav_time: Long = 0,
     val upper: Upper? = null,
     val cnt_info: CntInfo? = null,
-    val ugc: FavoriteUgc? = null
+    val ugc: FavoriteUgc? = null,
+    val rights: VideoRights? = null,
+    @SerialName("is_charging_arc")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isChargingArc: Boolean = false,
+    @SerialName("is_upower_exclusive")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusive: Boolean = false,
+    @SerialName("is_upower_exclusive_with_qa")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusiveWithQa: Boolean = false,
+    @SerialName("elec_arc_type")
+    @Serializable(with = FlexibleIntSerializer::class)
+    val elecArcType: Int = 0,
+    @SerialName("charging_pay") val chargingPay: WatchLaterChargingPay? = null,
+    @SerialName("pgc_label") val pgcLabel: String? = null,
+    val badges: List<VideoContentBadge> = emptyList()
 ) {
     /** 历史卡时间行可用的时间戳（秒）；view_at 缺失时回退到 fav_time。 */
     fun resolveDisplayTimeSeconds(): Long = resolveFavoriteDisplayTimeSeconds(view_at, fav_time)
@@ -162,6 +178,14 @@ data class FavoriteData(
             duration = duration,
             progress = progress,
             view_at = view_at,
+            rights = rights,
+            isChargingArc = isChargingArc,
+            isUpowerExclusive = isUpowerExclusive,
+            isUpowerExclusiveWithQa = isUpowerExclusiveWithQa,
+            elecArcType = elecArcType,
+            chargingPay = chargingPay,
+            pgcLabel = pgcLabel,
+            badges = badges,
             isVertical = resolveFavoriteVideoVertical(
                 dimension = ugc?.dimension,
                 coverUrl = cover
@@ -221,6 +245,18 @@ data class WatchLaterItem(
     @SerialName("is_pgc") val isPgc: Boolean? = null,
     @SerialName("pgc_label") val pgcLabel: String? = null,
     @SerialName("is_pugv") val isPugv: Boolean? = null,
+    @SerialName("is_charging_arc")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isChargingArc: Boolean = false,
+    @SerialName("is_upower_exclusive")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusive: Boolean = false,
+    @SerialName("is_upower_exclusive_with_qa")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusiveWithQa: Boolean = false,
+    @SerialName("elec_arc_type")
+    @Serializable(with = FlexibleIntSerializer::class)
+    val elecArcType: Int = 0,
     @SerialName("charging_pay") val chargingPay: WatchLaterChargingPay? = null,
     val rights: WatchLaterRights? = null,
 )
@@ -230,6 +266,10 @@ data class WatchLaterChargingPay(val level: Int? = null)
 
 @Serializable
 data class WatchLaterRights(
+    val pay: Int? = null,
+    @SerialName("arc_pay") val arcPay: Int? = null,
+    @SerialName("ugc_pay") val ugcPay: Int? = null,
+    @SerialName("ugc_pay_preview") val ugcPayPreview: Int? = null,
     @SerialName("is_cooperation") val isCooperation: Int? = null,
     @SerialName("is_stein_gate") val isSteinGate: Int? = null,
 )

@@ -21,21 +21,36 @@ import androidx.compose.ui.layout.onGloballyPositioned
 @Stable
 class AppGlassMenuSource internal constructor(
     internal val enabled: Boolean,
-    internal val layer: GraphicsLayer,
+    internal val layer: GraphicsLayer?,
 ) {
     internal var bounds by mutableStateOf<Rect?>(null)
     val anchorBounds: Rect? get() = bounds
     internal var visible by mutableStateOf(true)
     internal var press: AppSingleChoicePopupPress? = null
-    val isAvailable: Boolean get() = enabled && bounds?.isEmpty == false && !layer.isReleased
+    val isAvailable: Boolean get() = enabled && bounds?.isEmpty == false && layer?.isReleased == false
 }
 
 @Composable
 fun rememberAppGlassMenuSource(): AppGlassMenuSource {
     val enabled = appGlassMenuAvailable()
-    val layer = rememberGraphicsLayer()
+    val layer = if (enabled) rememberGraphicsLayer() else null
     val source = remember(enabled, layer) { AppGlassMenuSource(enabled, layer) }
-    DisposableEffect(source) { onDispose { source.press?.cancel(); source.press = null; source.bounds = null; source.visible = true } }
+    DisposableEffect(source) {
+        onDispose {
+            source.press?.cancel()
+            source.press = null
+            source.bounds = null
+            source.visible = true
+            val l = source.layer
+            if (l != null && !l.isReleased && (l.size.width > 1 || l.size.height > 1)) {
+                l.record(
+                    density = androidx.compose.ui.unit.Density(1f),
+                    layoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+                    size = androidx.compose.ui.unit.IntSize(1, 1),
+                ) {}
+            }
+        }
+    }
     return source
 }
 
@@ -64,8 +79,13 @@ fun Modifier.appGlassMenuSource(
         Modifier.then(pressModifier)
             .onGloballyPositioned { source.bounds = it.boundsInWindow() }
             .drawWithContent {
-                source.layer.record { this@drawWithContent.drawContent() }
-                if (source.visible) drawLayer(source.layer)
+                val targetLayer = source.layer
+                if (targetLayer == null) {
+                    if (source.visible) drawContent()
+                } else {
+                    targetLayer.record { this@drawWithContent.drawContent() }
+                    if (source.visible) drawLayer(targetLayer)
+                }
             }
     }
 }

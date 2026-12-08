@@ -232,6 +232,15 @@ data class VideoItem(
     @SerialName("is_charging_arc")
     @Serializable(with = FlexibleBooleanSerializer::class)
     val isChargingArc: Boolean = false,
+    @SerialName("is_upower_exclusive")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusive: Boolean = false,
+    @SerialName("is_upower_exclusive_with_qa")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusiveWithQa: Boolean = false,
+    @SerialName("elec_arc_type")
+    @Serializable(with = FlexibleIntSerializer::class)
+    val elecArcType: Int = 0,
     @SerialName("charging_pay")
     val chargingPay: WatchLaterChargingPay? = null,
     @SerialName("pgc_label")
@@ -248,7 +257,8 @@ data class VideoItem(
             cooperation = isCooperation,
             interactive = isSteins || rights?.isSteinGate == 1,
             course = isLessonVideo || contentType == "ketang",
-            charging = isChargingArc || chargingPay?.level != null ||
+            charging = isChargingArc || isUpowerExclusive || isUpowerExclusiveWithQa ||
+                elecArcType == 1 || chargingPay?.level != null ||
                 (rights?.ugcPay ?: 0) > 0 || (rights?.ugcPayPreview ?: 0) > 0,
             paid = (rights?.pay ?: 0) > 0 || (rights?.arcPay ?: 0) > 0,
             serverLabels = listOfNotNull(pgcLabel) + badges.map { it.text } +
@@ -401,6 +411,15 @@ data class RecommendItem(
     @SerialName("is_charging_arc")
     @Serializable(with = FlexibleBooleanSerializer::class)
     val isChargingArc: Boolean = false,
+    @SerialName("is_upower_exclusive")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusive: Boolean = false,
+    @SerialName("is_upower_exclusive_with_qa")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusiveWithQa: Boolean = false,
+    @SerialName("elec_arc_type")
+    @Serializable(with = FlexibleIntSerializer::class)
+    val elecArcType: Int = 0,
     @SerialName("is_union_video")
     @Serializable(with = FlexibleIntSerializer::class)
     val isUnionVideo: Int = 0,
@@ -452,6 +471,9 @@ data class RecommendItem(
             isSteins = isSteins,
             isLessonVideo = isLessonVideo,
             isChargingArc = isChargingArc,
+            isUpowerExclusive = isUpowerExclusive,
+            isUpowerExclusiveWithQa = isUpowerExclusiveWithQa,
+            elecArcType = elecArcType,
             isUnionVideo = isUnionVideo,
             cooperation = cooperation,
             rights = rights, chargingPay = chargingPay, pgcLabel = pgcLabel, badges = badges
@@ -503,6 +525,18 @@ data class PopularItem(
     val owner: Owner = Owner(),
     val stat: PopularStat = PopularStat(),
     val rights: VideoRights? = null,
+    @SerialName("is_charging_arc")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isChargingArc: Boolean = false,
+    @SerialName("is_upower_exclusive")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusive: Boolean = false,
+    @SerialName("is_upower_exclusive_with_qa")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusiveWithQa: Boolean = false,
+    @SerialName("elec_arc_type")
+    @Serializable(with = FlexibleIntSerializer::class)
+    val elecArcType: Int = 0,
     @SerialName("charging_pay") val chargingPay: WatchLaterChargingPay? = null,
     @SerialName("pgc_label") val pgcLabel: String? = null,
     val badges: List<VideoContentBadge> = emptyList()
@@ -530,6 +564,10 @@ data class PopularItem(
             tname = tname,
             duration = duration,
             pubdate = pubdate,
+            isChargingArc = isChargingArc,
+            isUpowerExclusive = isUpowerExclusive,
+            isUpowerExclusiveWithQa = isUpowerExclusiveWithQa,
+            elecArcType = elecArcType,
             rights = rights, chargingPay = chargingPay, pgcLabel = pgcLabel, badges = badges
         )
     }
@@ -653,6 +691,18 @@ data class DynamicRegionItem(
     val pubdate: Long = 0,
     val owner: Owner = Owner(),
     val stat: DynamicRegionStat = DynamicRegionStat(),
+    @SerialName("is_charging_arc")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isChargingArc: Boolean = false,
+    @SerialName("is_upower_exclusive")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusive: Boolean = false,
+    @SerialName("is_upower_exclusive_with_qa")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusiveWithQa: Boolean = false,
+    @SerialName("elec_arc_type")
+    @Serializable(with = FlexibleIntSerializer::class)
+    val elecArcType: Int = 0,
     @SerialName("charging_pay") val chargingPay: WatchLaterChargingPay? = null,
     @SerialName("pgc_label") val pgcLabel: String? = null,
     val badges: List<VideoContentBadge> = emptyList(),
@@ -680,6 +730,10 @@ data class DynamicRegionItem(
             tname = tname,
             duration = duration,
             pubdate = pubdate,
+            isChargingArc = isChargingArc,
+            isUpowerExclusive = isUpowerExclusive,
+            isUpowerExclusiveWithQa = isUpowerExclusiveWithQa,
+            elecArcType = elecArcType,
             rights = rights, chargingPay = chargingPay, pgcLabel = pgcLabel, badges = badges
         )
     }
@@ -769,6 +823,15 @@ data class MobileFeedItem(
     @SerialName("is_charging_arc")
     @Serializable(with = FlexibleBooleanSerializer::class)
     val isChargingArc: Boolean = false,
+    @SerialName("is_upower_exclusive")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusive: Boolean = false,
+    @SerialName("is_upower_exclusive_with_qa")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusiveWithQa: Boolean = false,
+    @SerialName("elec_arc_type")
+    @Serializable(with = FlexibleIntSerializer::class)
+    val elecArcType: Int = 0,
     @SerialName("is_union_video")
     @Serializable(with = FlexibleIntSerializer::class)
     val isUnionVideo: Int = 0,
@@ -842,6 +905,9 @@ data class MobileFeedItem(
             isSteins = isSteins,
             isLessonVideo = isLessonVideo,
             isChargingArc = isChargingArc,
+            isUpowerExclusive = isUpowerExclusive,
+            isUpowerExclusiveWithQa = isUpowerExclusiveWithQa,
+            elecArcType = elecArcType,
             isUnionVideo = isUnionVideo,
             cooperation = cooperation,
             rights = rights,

@@ -229,6 +229,10 @@ class RenderEngine(private val mController: DanmakuController) : ITouchDelegate 
         }
     }
 
+    fun trimCachePool() {
+        mDrawCachePool.clear()
+    }
+
     private fun wrapData(layer: IRenderLayer, data: DanmakuData): DrawItem<DanmakuData> {
         return mDrawCachePool.acquire(data.drawType).apply {
             layerZIndex = layer.getLayerZIndex()

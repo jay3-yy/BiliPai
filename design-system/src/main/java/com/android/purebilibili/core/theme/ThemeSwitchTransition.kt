@@ -187,6 +187,16 @@ fun ThemeSwitchSnapshotHost(
                     ) {
                         captureLayer.toImageBitmap()
                     } else null
+                    // 静态位图生成后立即归还全屏录制层，避免离屏 DisplayList 长驻显存。
+                    if (!captureLayer.isReleased &&
+                        (captureLayer.size.width > 1 || captureLayer.size.height > 1)
+                    ) {
+                        captureLayer.record(
+                            density = androidx.compose.ui.unit.Density(1f),
+                            layoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+                            size = IntSize(1, 1),
+                        ) {}
+                    }
 
                     if (bitmap == null) {
                         committed = true
@@ -247,6 +257,15 @@ fun ThemeSwitchSnapshotHost(
             captureReady?.cancel()
             captureReady = null
             controller.isTransitionActive = false
+            if (!captureLayer.isReleased &&
+                (captureLayer.size.width > 1 || captureLayer.size.height > 1)
+            ) {
+                captureLayer.record(
+                    density = androidx.compose.ui.unit.Density(1f),
+                    layoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+                    size = IntSize(1, 1),
+                ) {}
+            }
         }
     }
 

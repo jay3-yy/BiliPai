@@ -20,7 +20,10 @@ import com.android.purebilibili.core.network.PlaybackTransportRecovery
 import com.android.purebilibili.core.network.PlaybackTransportRecoveryDiagnostics
 import com.android.purebilibili.core.network.PlaybackTransportRecoveryFailure
 import com.android.purebilibili.core.network.PlaybackTransportTrace
+import com.android.purebilibili.core.network.cdn.CdnNodeCatalog
 import com.android.purebilibili.core.network.policy.shouldEnableTrustAllCertificates
+import com.android.purebilibili.core.network.policy.shouldUsePlaybackProxy
+import com.android.purebilibili.core.store.AppDohStore
 import com.android.purebilibili.core.store.NetworkProxyStore
 import com.android.purebilibili.data.repository.videoPlaybackAccountScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +33,7 @@ import org.chromium.net.CronetProvider
 import org.chromium.net.NetworkException
 import org.chromium.net.UrlRequest
 import okhttp3.Call
+import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -53,8 +57,10 @@ object PlaybackHttpDataSourceFactory {
         val useOnlyOkHttp = headers.keys.any(::isPlaybackCredentialHeader) ||
             shouldEnableTrustAllCertificates(CoreNetworkRuntime.config.debug)
         val cronetHeaders by lazy { HttpDataSource.RequestProperties().apply { set(headers) } }
-        fun createOkHttpTransport(): PlaybackTransport {
-            val trace = PlaybackTransportTrace(proxy = "DIRECT")
+        fun createOkHttpTransport(host: String?): PlaybackTransport {
+            val proxySettings = NetworkProxyStore.getSync()
+            val proxyLabel = if (shouldUsePlaybackProxy(proxySettings, host)) "APP_PROXY" else "DIRECT"
+            val trace = PlaybackTransportTrace(proxy = proxyLabel)
             val client = NetworkModule.playbackOkHttpClient
             val factory = OkHttpDataSource.Factory(Call.Factory { request ->
                 client.newCall(request.newBuilder().tag(PlaybackTransportTrace::class.java, trace).build())
@@ -65,22 +71,24 @@ object PlaybackHttpDataSourceFactory {
             PlaybackTransportDataSource { request ->
                 // 在 Media3 的加载线程判定当前代理并按需初始化网络引擎。
                 val context = NetworkModule.appContext
+                val host = request.uri.host
                 val useCronet = !useOnlyOkHttp && context != null &&
                     canUsePlaybackHttp3(
                         scheme = request.uri.scheme,
-                        host = request.uri.host,
+                        host = host,
                         method = request.httpMethod,
                         headerNames = request.httpRequestHeaders.keys,
                     ) &&
                     request.uri.userInfo == null &&
-                    !NetworkProxyStore.getSync().enabled &&
+                    !AppDohStore.getSync().isActive &&
+                    !shouldUsePlaybackProxy(NetworkProxyStore.getSync(), host) &&
                     context.getSystemService(ConnectivityManager::class.java)?.defaultProxy == null
                 val cronet = if (useCronet) engine else null
                 if (cronet == null) {
-                    createOkHttpTransport()
+                    createOkHttpTransport(host)
                 } else {
                     val source = Http3ReportingDataSource(cronet, cronetHeaders)
-                    PlaybackTransport(source, source::transportInfo, fallback = ::createOkHttpTransport)
+                    PlaybackTransport(source, source::transportInfo, fallback = { createOkHttpTransport(host) })
                 }
             }
         }
@@ -129,11 +137,23 @@ object PlaybackHttpDataSourceFactory {
             val provider = CronetProvider.getAllProviders(context).firstOrNull {
                 it.name == CronetProvider.PROVIDER_NAME_APP_PACKAGED && it.isEnabled
             } ?: return null
-            return provider.createBuilder()
+            val builder = provider.createBuilder()
                 .enableHttp2(true)
                 .enableQuic(true)
-                .enableHttpCache(CronetEngine.Builder.HTTP_CACHE_DISABLED, 0L)
-                .build()
+            val quicStorageDir = File(context.cacheDir, "cronet_quic_storage")
+            val hasStorage = quicStorageDir.exists() || quicStorageDir.mkdirs()
+            if (hasStorage) {
+                // 仅持久化 QUIC ServerInfo / Alt-Svc / 0-RTT token，不缓存 HTTP 媒体响应体，避免与 SimpleCache 重复占盘。
+                builder
+                    .setStoragePath(quicStorageDir.absolutePath)
+                    .enableHttpCache(CronetEngine.Builder.HTTP_CACHE_DISK_NO_HTTP, 2L * 1024L * 1024L)
+            } else {
+                builder.enableHttpCache(CronetEngine.Builder.HTTP_CACHE_DISABLED, 0L)
+            }
+            CdnNodeCatalog.http3HintHosts.forEach { host ->
+                builder.addQuicHint(host, 443, 443)
+            }
+            return builder.build()
         } catch (error: IllegalStateException) {
             CoreDataLog.w(TAG, "Bundled playback transport unavailable", error)
         } catch (error: UnsatisfiedLinkError) {
@@ -155,7 +175,9 @@ internal fun canUsePlaybackHttp3(
     if (!"https".equals(scheme, ignoreCase = true) || method != DataSpec.HTTP_METHOD_GET) return false
     val cdnHost = host?.lowercase() ?: return false
     return (cdnHost == "bilivideo.com" || cdnHost.endsWith(".bilivideo.com") ||
-        cdnHost == "bilivideo.cn" || cdnHost.endsWith(".bilivideo.cn")) &&
+        cdnHost == "bilivideo.cn" || cdnHost.endsWith(".bilivideo.cn") ||
+        cdnHost == "bilivideo.net" || cdnHost.endsWith(".bilivideo.net") ||
+        cdnHost == "akamaized.net" || cdnHost.endsWith(".akamaized.net")) &&
         headerNames.none(::isPlaybackCredentialHeader)
 }
 

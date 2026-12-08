@@ -3288,13 +3288,16 @@ object NetworkModule {
         "api.bilibili.com",
         "i0.hdslb.com",
         "i1.hdslb.com",
+        "i2.hdslb.com",
         "app.bilibili.com",
+        "api.live.bilibili.com",
     )
 
     fun init(context: Context, config: CoreNetworkConfig = CoreNetworkConfig()) {
         CoreNetworkRuntime.config = config
         appContext = context.applicationContext
         com.android.purebilibili.core.store.NetworkProxyStore.init(context.applicationContext)
+        com.android.purebilibili.core.store.AppDohStore.init(context.applicationContext)
         com.android.purebilibili.core.store.GithubMirrorStore.init(context.applicationContext)
         registerDnsInvalidationOnNetworkChange(context.applicationContext)
     }
@@ -3385,13 +3388,49 @@ object NetworkModule {
         runCatching { if (dir.exists()) dir.deleteRecursively() }
     }
 
+    private val extraConnectionPools =
+        java.util.concurrent.CopyOnWriteArrayList<java.lang.ref.WeakReference<okhttp3.ConnectionPool>>()
+
+    /** 注册独立 OkHttpClient 的连接池，统一跟随后台压力驱逐空闲连接而不提前触发懒初始化。 */
+    fun registerIdleConnectionPool(pool: okhttp3.ConnectionPool) {
+        if (pool === sharedConnectionPool) return
+        extraConnectionPools.removeAll { it.get() == null || it.get() === pool }
+        extraConnectionPools.add(java.lang.ref.WeakReference(pool))
+    }
+
     /**
      * 后台或内存整理时主动释放空闲的 TCP / TLS 连接与底层 Socket 缓冲区。
      */
     fun evictIdleConnections() {
         clearAppDnsCache()
         runCatching {
-            okHttpClient.connectionPool.evictAll()
+            sharedConnectionPool.evictAll()
+        }
+        val stale = mutableListOf<java.lang.ref.WeakReference<okhttp3.ConnectionPool>>()
+        for (ref in extraConnectionPools) {
+            val pool = ref.get()
+            if (pool == null) {
+                stale += ref
+            } else {
+                runCatching { pool.evictAll() }
+            }
+        }
+        if (stale.isNotEmpty()) {
+            extraConnectionPools.removeAll(stale.toSet())
+        }
+    }
+
+    /**
+     * 代理配置变更后清 DNS 缓存、驱逐共享连接池空闲连接并轮换媒体客户端的 ProxySelector 实例，
+     * 避免新媒体请求复用变更前已建立的同域名连接而绕过新的 ProxySelector 选路。
+     */
+    fun onProxySettingsChanged() {
+        clearAppDnsCache()
+        runCatching {
+            sharedConnectionPool.evictAll()
+        }
+        synchronized(playbackClientLock) {
+            cachedPlaybackOkHttpClient = null
         }
     }
 
@@ -3542,11 +3581,34 @@ object NetworkModule {
         }
     }
 
+    fun buildPlaybackProxySelector(): java.net.ProxySelector {
+        return object : java.net.ProxySelector() {
+            override fun select(uri: java.net.URI?): List<Proxy> {
+                val settings = com.android.purebilibili.core.store.NetworkProxyStore.getSync()
+                return com.android.purebilibili.core.network.policy.selectPlaybackHttpProxies(
+                    settings = settings,
+                    host = uri?.host,
+                )
+            }
+
+            override fun connectFailed(
+                uri: java.net.URI?,
+                sa: java.net.SocketAddress?,
+                ioe: java.io.IOException?,
+            ) {
+                com.android.purebilibili.core.network.CoreDataLog.w(
+                    "ApiClient",
+                    "Playback proxy connect failed uri=$uri sa=$sa: ${ioe?.message}"
+                )
+            }
+        }
+    }
+
     fun buildPlaybackOkHttpClient(sharedClient: OkHttpClient): OkHttpClient {
         return sharedClient.newBuilder()
-            // Media playback should not inherit device-local proxy apps that may expose
-            // an unavailable loopback port and break streaming with ECONNREFUSED.
-            .proxy(Proxy.NO_PROXY)
+            // 默认不继承系统回环代理防 ECONNREFUSED，同时尊重用户显式配置的媒体分流/全局媒体代理与媒体 DoH 避让。
+            .dns(buildAppDns(allowHardcodedIpFallback = false, isPlaybackMedia = true))
+            .proxySelector(buildPlaybackProxySelector())
             .build()
     }
 
@@ -3561,7 +3623,10 @@ object NetworkModule {
         keepAliveDuration = 5,
         timeUnit = java.util.concurrent.TimeUnit.MINUTES
     )
-    private val sharedDispatcher = okhttp3.Dispatcher()
+    private val sharedDispatcher = okhttp3.Dispatcher().apply {
+        maxRequests = 64
+        maxRequestsPerHost = 16
+    }
 
     @Volatile
     private var okHttpClientInitialized = false
@@ -3572,6 +3637,7 @@ object NetworkModule {
             .eventListenerFactory { NetworkFailureEventListener() }
             .addInterceptor(ResponseCompressionInterceptor)
             .protocols(resolveSharedNetworkProtocols())
+            .fastFallback(true)
             .proxySelector(buildAppProxySelector())
             //  [新增] 超时配置，提高网络稳定性
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
@@ -3826,9 +3892,17 @@ object NetworkModule {
             .also { okHttpClientInitialized = true }
     }
 
-    val playbackOkHttpClient: OkHttpClient by lazy {
-        buildPlaybackOkHttpClient(okHttpClient)
-    }
+    private val playbackClientLock = Any()
+
+    @Volatile
+    private var cachedPlaybackOkHttpClient: OkHttpClient? = null
+
+    val playbackOkHttpClient: OkHttpClient
+        get() = cachedPlaybackOkHttpClient ?: synchronized(playbackClientLock) {
+            cachedPlaybackOkHttpClient ?: buildPlaybackOkHttpClient(okHttpClient).also {
+                cachedPlaybackOkHttpClient = it
+            }
+        }
     
     //  [新增] Guest OkHttpClient - 不带登录凭证，用于风控时的降级
     // 当登录用户遭遇风控 (-351) 时，可以尝试以游客身份获取视频
@@ -3839,6 +3913,7 @@ object NetworkModule {
             // Guest requests use the same platform ECH support without debug IP fallback.
             .dns(buildAppDns(allowHardcodedIpFallback = false))
             .protocols(resolveSharedNetworkProtocols())
+            .fastFallback(true)
             .proxySelector(buildAppProxySelector())
             .connectionPool(sharedConnectionPool)
             .dispatcher(sharedDispatcher)

@@ -27,4 +27,6 @@ interface IDrawCachePool {
 
     fun release(item: DrawItem<DanmakuData>)
 
+    fun clear() {}
+
 }

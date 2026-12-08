@@ -1619,6 +1619,12 @@ data class ArchiveMajor(
     val badge: DynamicMajorBadge? = null,
     @SerialName("is_charging_arc")
     val isChargingArc: Boolean = false,
+    @SerialName("is_upower_exclusive")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusive: Boolean = false,
+    @SerialName("is_upower_exclusive_with_qa")
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val isUpowerExclusiveWithQa: Boolean = false,
     @SerialName("elec_arc_type")
     val elecArcType: Int = 0,
     @SerialName("is_ugcpay")

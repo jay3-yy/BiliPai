@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.player.dash
 
+import com.android.purebilibili.core.network.cdn.CdnUrlClassifier
 import com.android.purebilibili.data.model.response.DashAudio
 import com.android.purebilibili.data.model.response.DashVideo
 import com.android.purebilibili.data.model.response.SegmentBase
@@ -16,7 +17,7 @@ fun buildLocalDashManifest(
         append('\n')
         append(
             """
-            <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" mediaPresentationDuration="${durationMs.toIsoDuration()}" minBufferTime="${minBufferTimeMs.toIsoDuration()}">
+            <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" xmlns:dvb="urn:dvb:dash:dash-extensions:2014-1" type="static" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" mediaPresentationDuration="${durationMs.toIsoDuration()}" minBufferTime="${minBufferTimeMs.toIsoDuration()}">
               <Period>
             """.trimIndent()
         )
@@ -49,7 +50,7 @@ private fun StringBuilder.appendRepresentation(track: DashVideo) {
         """      <Representation id="${track.id}" bandwidth="${track.bandwidth}" codecs="${track.codecs.escapeXml()}" width="${track.width}" height="${track.height}" frameRate="${track.frameRate.escapeXml()}">"""
     )
     append('\n')
-    append("        <BaseURL>${track.getValidUrl().escapeXml()}</BaseURL>\n")
+    appendBaseUrls(track.getValidUrl(), track.baseUrl, track.backupUrl)
     appendSegmentBase(track.segmentBase)
     append("      </Representation>\n")
 }
@@ -59,9 +60,29 @@ private fun StringBuilder.appendRepresentation(track: DashAudio) {
         """      <Representation id="${track.id}" bandwidth="${track.bandwidth}" codecs="${track.codecs.escapeXml()}">"""
     )
     append('\n')
-    append("        <BaseURL>${track.getValidUrl().escapeXml()}</BaseURL>\n")
+    appendBaseUrls(track.getValidUrl(), track.baseUrl, track.backupUrl)
     appendSegmentBase(track.segmentBase)
     append("      </Representation>\n")
+}
+
+private fun StringBuilder.appendBaseUrls(
+    primaryUrl: String,
+    baseUrl: String,
+    backupUrls: List<String>?,
+) {
+    val urls = CdnUrlClassifier.collectOrderedDashBaseUrls(
+        primaryUrl = primaryUrl,
+        baseUrl = baseUrl,
+        backupUrls = backupUrls,
+    ).ifEmpty { listOf(primaryUrl) }
+    if (urls.size == 1) {
+        append("        <BaseURL>${urls.first().escapeXml()}</BaseURL>\n")
+        return
+    }
+    urls.forEachIndexed { index, url ->
+        append("""        <BaseURL dvb:priority="${index + 1}">${url.escapeXml()}</BaseURL>""")
+        append('\n')
+    }
 }
 
 private fun StringBuilder.appendSegmentBase(segmentBase: SegmentBase?) {

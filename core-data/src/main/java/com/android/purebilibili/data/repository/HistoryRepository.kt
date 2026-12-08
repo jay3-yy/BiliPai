@@ -73,6 +73,9 @@ object HistoryRepository {
                 val account = com.android.purebilibili.core.network.purposeAccount(com.android.purebilibili.core.store.AccountPurpose.WATCH_HISTORY)
                 val session = account?.let(com.android.purebilibili.core.network.AccountCookieSession::from)
                     ?: com.android.purebilibili.core.network.AccountCookieSession.main()
+                if (session.sessData.isBlank()) {
+                    return@withContext Result.success(com.android.purebilibili.data.model.response.PlayerInfoData())
+                }
                 val normalizedBvid = bvid.trim()
                 val key = PlaybackHistoryKey(session.storageKey, normalizedBvid, cid)
                 playbackHistoryRequests.getOrLoad(key) {
