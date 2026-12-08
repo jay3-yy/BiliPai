@@ -249,6 +249,7 @@ fun AnimationSettingsContent(
             initialValue = com.android.purebilibili.core.ui.foldable.FoldableUnfoldFoldMode.AUTO
         )
     var showFoldableDiagnosticsSheet by remember { mutableStateOf(false) }
+    var showCardTransitionMotionDialog by remember { mutableStateOf(false) }
     val globalDragFeedbackEnabled by remember(context) { SettingsManager.getGlobalDragFeedbackEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = themeConfiguration.globalDragFeedbackEnabled)
     val externalDragShareEnabled by remember(context) { SettingsManager.getExternalDragShareEnabled(context) }
@@ -265,6 +266,7 @@ fun AnimationSettingsContent(
     val appNavigationSettings = rememberSettingsNavigationConfiguration()
     val transitionWindowConfiguration = LocalConfiguration.current
     val transitionMethod = homeConfiguration.cardTransitionMethod
+    val cardTransitionMotionConfig = homeConfiguration.cardTransitionMotionConfig
     val videoTransitionCapability = remember(context, transitionWindowConfiguration, transitionMethod, state.cardTransitionEnabled) {
         SystemVideoCardTransition.deviceCapability(context.findHostActivity(), transitionMethod)
     }
@@ -289,6 +291,11 @@ fun AnimationSettingsContent(
             stringResource(cardTransitionMethodLabel(last)),
         )
     } ?: transitionMethodStatus
+    val cardTransitionMotionSubtitle = when {
+        systemReduceMotion -> stringResource(R.string.animation_card_transition_source_reduced_motion)
+        !state.cardTransitionEnabled -> stringResource(R.string.animation_card_transition_method_disabled)
+        else -> formatCardTransitionMotionSummary(context, cardTransitionMotionConfig)
+    }
     val transitionBlurDescription = stringResource(
         when {
             !videoTransitionCapability.available -> R.string.animation_transition_blur_summary
@@ -794,6 +801,22 @@ fun AnimationSettingsContent(
                                 onSelectionChange = { method ->
                                     scope.launch { SettingsManager.setCardTransitionMethod(context, method) }
                                 },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
+                        AppPreferenceDivider()
+
+                        SettingsItemAnchor(CARD_TRANSITION_MOTION_SETTING_ID) {
+                            AppPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.CARD_TRANSITION_MOTION),
+                                title = stringResource(R.string.animation_card_transition_motion_title),
+                                subtitle = cardTransitionMotionSubtitle,
+                                onClick = if (state.cardTransitionEnabled) {
+                                    { showCardTransitionMotionDialog = true }
+                                } else {
+                                    null
+                                },
+                                showChevron = state.cardTransitionEnabled,
                                 iconTint = AppContentColors.secondaryText(),
                             )
                         }
@@ -1428,6 +1451,20 @@ fun AnimationSettingsContent(
     if (showFoldableDiagnosticsSheet) {
         FoldableUnfoldDiagnosticsSheet(
             onDismiss = { showFoldableDiagnosticsSheet = false },
+        )
+    }
+
+    if (showCardTransitionMotionDialog) {
+        CardTransitionMotionDialog(
+            initialConfig = cardTransitionMotionConfig,
+            usesSystemWindow = videoTransitionCapability.usesSystemWindow,
+            onDismiss = { showCardTransitionMotionDialog = false },
+            onConfirm = { updated ->
+                showCardTransitionMotionDialog = false
+                scope.launch {
+                    SettingsManager.setCardTransitionMotionConfig(context, updated)
+                }
+            },
         )
     }
 }

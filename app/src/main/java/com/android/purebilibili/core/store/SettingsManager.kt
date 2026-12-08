@@ -109,1821 +109,6 @@ import com.android.purebilibili.core.util.localizedString
 // 声明 DataStore 扩展属性
 internal val Context.settingsDataStore by preferencesDataStore(name = "settings_prefs")
 
-internal const val DEFAULT_CRASH_TRACKING_ENABLED = true
-internal const val DEFAULT_ANALYTICS_ENABLED = true
-internal const val DEFAULT_QUALITY_SWITCH_FAILURE_DIALOG_ENABLED = true
-internal const val DEFAULT_QUALITY_SWITCH_FAILURE_DIALOG_ONCE_ENABLED = false
-internal const val DEFAULT_DASH_SEGMENT_REQUESTS_ENABLED = false
-
-internal fun resolveDefaultPlayerDiagnosticLoggingEnabled(isDebugBuild: Boolean): Boolean {
-    return !isDebugBuild
-}
-
-internal val DEFAULT_PLAYER_DIAGNOSTIC_LOGGING_ENABLED: Boolean =
-    resolveDefaultPlayerDiagnosticLoggingEnabled(BuildConfig.DEBUG)
-
-/**
- *  首页设置合并类 - 减少 HomeScreen 重组次数
- * 将多个独立的设置流合并为单一流，避免每个设置变化都触发重组
- */
-enum class LiquidGlassStyle(val value: Int) {
-    CLASSIC(0),      // BiliPai's Wavy Ripple
-    SUKISU(1),       // SukiSU floating bottom bar glass
-    IOS26(2);        // iOS26-like layered liquid glass
-
-    companion object {
-        fun fromValue(value: Int): LiquidGlassStyle = entries.find { it.value == value } ?: CLASSIC
-    }
-}
-
-enum class LiquidGlassMode(val value: Int, private val defaultLabel: String) {
-    CLEAR(0, "通透玻璃"),
-    BALANCED(1, "平衡"),
-    FROSTED(2, "柔和磨砂");
-    val label: String
-        get() = when (this) {
-            CLEAR -> R.string.w17_sm_lg_clear
-            BALANCED -> R.string.w15_eye_preset_balanced
-            FROSTED -> R.string.w17_sm_lg_frost
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): LiquidGlassMode = entries.find { it.value == value } ?: BALANCED
-    }
-}
-
-internal const val CLASSIC_FROSTED_GLASS_PROGRESS = 0.85f
-
-// 「清晰」预设锁定的材质进度：通透端玻璃，选中预设时随参数一并提交。
-internal const val READABLE_GLASS_PRESET_PROGRESS = 0.17561252f
-
-// 「均衡」预设锁定的材质进度：中点材质对应迁移前底栏玻璃的原始配方
-// （blur 4dp、底色 alpha 0.4、vibrancy 1.5、lens 24/24、色散 0.56、形变 1x）。
-internal const val BALANCED_GLASS_PRESET_PROGRESS = 0.5f
-
-enum class LiquidGlassAdvancedPreset(val value: Int, private val defaultLabel: String) {
-    READABLE(0, "清晰"),
-    BALANCED(1, "均衡"),
-    PRISM(2, "棱镜"),
-    CUSTOM(3, "自定"),
-    CLASSIC_FROSTED(4, "经典磨砂");
-    val label: String
-        get() = when (this) {
-            READABLE -> R.string.w17_clear
-            BALANCED -> R.string.home_settings_card_width_balanced
-            PRISM -> R.string.w17_lg_prism
-            CUSTOM -> R.string.animation_speed_custom
-            CLASSIC_FROSTED -> R.string.w17_lg_classic_frost
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): LiquidGlassAdvancedPreset =
-            entries.find { it.value == value } ?: BALANCED
-    }
-}
-
-data class LiquidGlassAdvancedSettings(
-    val preset: LiquidGlassAdvancedPreset = LiquidGlassAdvancedPreset.BALANCED,
-    val progressiveBlurRadius: Float = 0.40f,
-    val progressiveBlurExtent: Float = 1.0f,
-    val progressiveBlurCurve: Float = 0.55f,
-    val contentReadability: Float = 0.62f,
-    val chromaticAberration: Float = 0.56f,
-    val contentDistortion: Float = 0.45f,
-)
-
-internal fun normalizeLiquidGlassAdvancedValue(value: Float, fallback: Float): Float =
-    if (value.isFinite()) value.coerceIn(0f, 1f) else fallback
-
-internal fun resolveLiquidGlassAdvancedPreset(
-    preset: LiquidGlassAdvancedPreset,
-): LiquidGlassAdvancedSettings = when (preset) {
-    LiquidGlassAdvancedPreset.READABLE -> LiquidGlassAdvancedSettings(
-        preset = preset,
-        // 采用用户确认的通透玻璃配置：通透端材质叠加均衡系高级参数。
-        progressiveBlurRadius = 0.40173537f,
-        progressiveBlurExtent = 0.99956614f,
-        progressiveBlurCurve = 0.5504339f,
-        contentReadability = 0.62043387f,
-        chromaticAberration = 0.56173533f,
-        contentDistortion = 0.4523861f,
-    )
-    LiquidGlassAdvancedPreset.BALANCED -> LiquidGlassAdvancedSettings(
-        preset = preset,
-        progressiveBlurRadius = 0.40f,
-        progressiveBlurExtent = 1.0f,
-        progressiveBlurCurve = 0.55f,
-        contentReadability = 0.62f,
-        chromaticAberration = 0.56f,
-        contentDistortion = 0.45f,
-    )
-    LiquidGlassAdvancedPreset.PRISM -> LiquidGlassAdvancedSettings(
-        preset = preset,
-        progressiveBlurRadius = 0.8f,
-        progressiveBlurExtent = 0.9f,
-        progressiveBlurCurve = 0.65f,
-        contentReadability = 0.72f,
-        chromaticAberration = 0.96f,
-        contentDistortion = 1f,
-    )
-    LiquidGlassAdvancedPreset.CLASSIC_FROSTED -> LiquidGlassAdvancedSettings(
-        preset = preset,
-        progressiveBlurRadius = 0.55f,
-        progressiveBlurExtent = 1f,
-        progressiveBlurCurve = 0.5f,
-        contentReadability = 0.65f,
-        chromaticAberration = 0f,
-        contentDistortion = 0f,
-    )
-    LiquidGlassAdvancedPreset.CUSTOM -> LiquidGlassAdvancedSettings(preset = preset)
-}
-
-internal fun resolveLiquidGlassAdvancedSettings(
-    presetValue: Int?,
-    progressiveBlurRadius: Float? = null,
-    progressiveBlurExtent: Float? = null,
-    progressiveBlurCurve: Float? = null,
-    contentReadability: Float?,
-    chromaticAberration: Float?,
-    contentDistortion: Float?,
-): LiquidGlassAdvancedSettings {
-    val preset = presetValue
-        ?.let(LiquidGlassAdvancedPreset::fromValue)
-        ?: LiquidGlassAdvancedPreset.BALANCED
-    val defaults = resolveLiquidGlassAdvancedPreset(preset)
-    if (preset != LiquidGlassAdvancedPreset.CUSTOM) return defaults
-    return defaults.copy(
-        progressiveBlurRadius = normalizeLiquidGlassAdvancedValue(
-            progressiveBlurRadius ?: defaults.progressiveBlurRadius,
-            defaults.progressiveBlurRadius,
-        ),
-        progressiveBlurExtent = normalizeLiquidGlassAdvancedValue(
-            progressiveBlurExtent ?: defaults.progressiveBlurExtent,
-            defaults.progressiveBlurExtent,
-        ),
-        progressiveBlurCurve = normalizeLiquidGlassAdvancedValue(
-            progressiveBlurCurve ?: defaults.progressiveBlurCurve,
-            defaults.progressiveBlurCurve,
-        ),
-        contentReadability = normalizeLiquidGlassAdvancedValue(
-            contentReadability ?: defaults.contentReadability,
-            defaults.contentReadability,
-        ),
-        chromaticAberration = normalizeLiquidGlassAdvancedValue(
-            chromaticAberration ?: defaults.chromaticAberration,
-            defaults.chromaticAberration,
-        ),
-        contentDistortion = normalizeLiquidGlassAdvancedValue(
-            contentDistortion ?: defaults.contentDistortion,
-            defaults.contentDistortion,
-        ),
-    )
-}
-
-internal fun resolveLegacyLiquidGlassMode(style: LiquidGlassStyle): LiquidGlassMode = when (style) {
-    LiquidGlassStyle.IOS26 -> LiquidGlassMode.CLEAR
-    LiquidGlassStyle.CLASSIC -> LiquidGlassMode.BALANCED
-    LiquidGlassStyle.SUKISU -> LiquidGlassMode.BALANCED
-}
-
-internal fun resolveDefaultLiquidGlassStrength(mode: LiquidGlassMode): Float = when (mode) {
-    LiquidGlassMode.CLEAR -> 0.42f
-    LiquidGlassMode.BALANCED -> 0.52f
-    LiquidGlassMode.FROSTED -> 0.62f
-}
-
-internal fun normalizeLiquidGlassStrength(value: Float): Float =
-    if (value.isFinite()) value.coerceIn(0f, 1f) else 0.52f
-
-internal fun normalizeLiquidGlassProgress(value: Float): Float =
-    if (value.isFinite()) value.coerceIn(0f, 1f) else 0.5f
-
-/** 长按倍速提示整体缩放（0.8×–1.5×，默认 1.0×）。 */
-internal const val LONG_PRESS_SPEED_HINT_SCALE_MIN = 0.8f
-internal const val LONG_PRESS_SPEED_HINT_SCALE_MAX = 1.5f
-internal const val LONG_PRESS_SPEED_HINT_DEFAULT_SCALE = 1.0f
-internal const val LONG_PRESS_SPEED_HINT_ALPHA_MIN = 0.3f
-internal const val LONG_PRESS_SPEED_HINT_ALPHA_MAX = 1.0f
-internal const val LONG_PRESS_SPEED_HINT_DEFAULT_ALPHA = 0.5f
-internal const val LONG_PRESS_SPEED_HINT_STEP = 0.05f
-
-internal fun normalizeLongPressSpeedHintScale(value: Float): Float =
-    if (!value.isFinite()) LONG_PRESS_SPEED_HINT_DEFAULT_SCALE
-    else value.coerceIn(LONG_PRESS_SPEED_HINT_SCALE_MIN, LONG_PRESS_SPEED_HINT_SCALE_MAX)
-
-/** 长按倍速提示背景/内容透明度（0.3–1.0，默认 0.5）。 */
-internal fun normalizeLongPressSpeedHintAlpha(value: Float): Float =
-    if (!value.isFinite()) LONG_PRESS_SPEED_HINT_DEFAULT_ALPHA
-    else value.coerceIn(LONG_PRESS_SPEED_HINT_ALPHA_MIN, LONG_PRESS_SPEED_HINT_ALPHA_MAX)
-
-internal fun resolveLegacyLiquidGlassProgress(
-    mode: LiquidGlassMode,
-    strength: Float
-): Float {
-    val normalizedStrength = normalizeLiquidGlassStrength(strength)
-    val (start, end) = when (mode) {
-        LiquidGlassMode.CLEAR -> 0f to 0.32f
-        LiquidGlassMode.BALANCED -> 0.34f to 0.66f
-        LiquidGlassMode.FROSTED -> 0.68f to 1f
-    }
-    return normalizeLiquidGlassProgress(start + (end - start) * normalizedStrength)
-}
-
-internal fun resolveLegacyLiquidGlassProgress(style: LiquidGlassStyle): Float {
-    val mode = resolveLegacyLiquidGlassMode(style)
-    return resolveLegacyLiquidGlassProgress(
-        mode = mode,
-        strength = resolveDefaultLiquidGlassStrength(mode)
-    )
-}
-
-/** Prefer the v2 continuous value, falling back to the complete legacy material selection. */
-internal fun resolveStoredLiquidGlassProgress(
-    progress: Float?,
-    legacyModeValue: Int?,
-    legacyStrength: Float?,
-    legacyStyleValue: Int?,
-): Float {
-    progress?.let { return normalizeLiquidGlassProgress(it) }
-    val legacyStyle = LiquidGlassStyle.fromValue(
-        legacyStyleValue ?: LiquidGlassStyle.SUKISU.value
-    )
-    val mode = legacyModeValue
-        ?.let(LiquidGlassMode::fromValue)
-        ?: resolveLegacyLiquidGlassMode(legacyStyle)
-    val strength = normalizeLiquidGlassStrength(
-        legacyStrength ?: resolveDefaultLiquidGlassStrength(mode)
-    )
-    return resolveLegacyLiquidGlassProgress(mode, strength)
-}
-
-internal fun resolveLiquidGlassModeFromProgress(progress: Float): LiquidGlassMode {
-    val normalizedProgress = normalizeLiquidGlassProgress(progress)
-    return when {
-        normalizedProgress < 0.34f -> LiquidGlassMode.CLEAR
-        normalizedProgress < 0.68f -> LiquidGlassMode.BALANCED
-        else -> LiquidGlassMode.FROSTED
-    }
-}
-
-internal fun resolveLiquidGlassStrengthFromProgress(progress: Float): Float {
-    val normalizedProgress = normalizeLiquidGlassProgress(progress)
-    val mode = resolveLiquidGlassModeFromProgress(normalizedProgress)
-    val (start, end) = when (mode) {
-        LiquidGlassMode.CLEAR -> 0f to 0.32f
-        LiquidGlassMode.BALANCED -> 0.34f to 0.66f
-        LiquidGlassMode.FROSTED -> 0.68f to 1f
-    }
-    return normalizeLiquidGlassStrength(
-        if (end <= start) {
-            0f
-        } else {
-            (normalizedProgress - start) / (end - start)
-        }
-    )
-}
-
-internal fun resolveLegacyLiquidGlassStyleFromProgress(progress: Float): LiquidGlassStyle {
-    return when (resolveLiquidGlassModeFromProgress(progress)) {
-        LiquidGlassMode.CLEAR -> LiquidGlassStyle.IOS26
-        LiquidGlassMode.BALANCED -> LiquidGlassStyle.CLASSIC
-        LiquidGlassMode.FROSTED -> LiquidGlassStyle.SUKISU
-    }
-}
-
-enum class HomeHeaderBlurMode(val value: Int, private val defaultLabel: String) {
-    FOLLOW_PRESET(0, "跟随预设"),
-    ALWAYS_ON(1, "始终开启"),
-    ALWAYS_OFF(2, "始终关闭");
-    val label: String
-        get() = when (this) {
-            FOLLOW_PRESET -> R.string.appearance_option_follow_preset
-            ALWAYS_ON -> R.string.pb_data_saver_always
-            ALWAYS_OFF -> R.string.w17_always_off
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): HomeHeaderBlurMode {
-            return entries.find { it.value == value } ?: FOLLOW_PRESET
-        }
-    }
-}
-
-internal fun resolveHomeHeaderBlurEnabled(
-    mode: HomeHeaderBlurMode,
-): Boolean {
-    return when (mode) {
-        HomeHeaderBlurMode.FOLLOW_PRESET -> true
-        HomeHeaderBlurMode.ALWAYS_ON -> true
-        HomeHeaderBlurMode.ALWAYS_OFF -> false
-    }
-}
-
-internal fun resolveHomeHeaderBlurModePreference(
-    rawMode: Int?,
-    legacyEnabled: Boolean?
-): HomeHeaderBlurMode {
-    return if (rawMode != null) {
-        HomeHeaderBlurMode.fromValue(rawMode)
-    } else if (legacyEnabled != true) {
-        HomeHeaderBlurMode.ALWAYS_OFF
-    } else {
-        HomeHeaderBlurMode.FOLLOW_PRESET
-    }
-}
-
-enum class PlaybackCompletionBehavior(val value: Int, private val defaultLabel: String) {
-    CONTINUE_CURRENT_LOGIC(0, "自动连播"),
-    STOP_AFTER_CURRENT(1, "播完暂停"),
-    PLAY_IN_ORDER(2, "顺序播放"),
-    REPEAT_ONE(3, "单个循环"),
-    LOOP_PLAYLIST(4, "列表循环");
-    val label: String
-        get() = when (this) {
-            CONTINUE_CURRENT_LOGIC -> R.string.w9v_auto_play_next
-            STOP_AFTER_CURRENT -> R.string.w17_pb_comp_pause
-            PLAY_IN_ORDER -> R.string.w10v_play_mode_seq
-            REPEAT_ONE -> R.string.pb_comp_repeat_one
-            LOOP_PLAYLIST -> R.string.pb_comp_loop_list
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): PlaybackCompletionBehavior {
-            return entries.find { it.value == value } ?: CONTINUE_CURRENT_LOGIC
-        }
-    }
-}
-
-enum class PortraitPlayerCollapseMode(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
-    OFF(0, "关闭", "浏览简介或评论时保持播放器大小"),
-    INTRO_ONLY(1, "竖屏", "竖屏视频评论区或简介上滑时缩小播放器"),
-    COMMENT_ONLY(2, "横屏", "仅横屏视频详情页滚动时缩小播放器"),
-    BOTH(3, "全部", "横屏和竖屏视频均可随浏览缩小"),
-    PAUSED_ONLY(4, "暂停时", "视频暂停后，上滑评论隐藏视频，上滑简介缩小播放器");
-    val label: String
-        get() = when (this) {
-            OFF -> R.string.w15_off
-            INTRO_ONLY -> R.string.w10v_portrait
-            COMMENT_ONLY -> R.string.w10v_landscape
-            BOTH -> R.string.w12_all
-            PAUSED_ONLY -> R.string.pb_opt_collapse_paused
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val description: String
-        get() = when (this) {
-            OFF -> R.string.pb_collapse_preview_off
-            INTRO_ONLY -> R.string.pb_enum_collapse_desc_intro
-            COMMENT_ONLY -> R.string.pb_enum_collapse_desc_comment
-            BOTH -> R.string.pb_enum_collapse_desc_both
-            PAUSED_ONLY -> R.string.pb_enum_collapse_desc_paused
-            else -> null
-        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
-
-    val enablesPortraitVideo: Boolean
-        get() = this == INTRO_ONLY || this == BOTH || this == PAUSED_ONLY
-
-    val enablesLandscapeVideo: Boolean
-        get() = this == COMMENT_ONLY || this == BOTH || this == PAUSED_ONLY
-
-    fun enablesVideoOrientation(isVerticalVideo: Boolean): Boolean {
-        return if (isVerticalVideo) enablesPortraitVideo else enablesLandscapeVideo
-    }
-
-    val enablesIntro: Boolean
-        get() = this != OFF
-
-    val enablesComment: Boolean
-        get() = this != OFF
-
-    companion object {
-        fun fromValue(value: Int): PortraitPlayerCollapseMode {
-            return entries.find { it.value == value } ?: OFF
-        }
-
-        fun fromLegacySwipeHide(enabled: Boolean): PortraitPlayerCollapseMode {
-            return if (enabled) INTRO_ONLY else OFF
-        }
-    }
-}
-
-enum class FullscreenMode(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
-    AUTO(0, "自动", "按视频方向自动切换全屏方向"),
-    NONE(1, "不改方向", "保持当前方向，进入全屏"),
-    VERTICAL(2, "竖屏", "进入全屏时保持竖屏"),
-    HORIZONTAL(3, "横屏", "进入全屏时切换到横屏");
-    val label: String
-        get() = when (this) {
-            AUTO -> R.string.w12_auto
-            NONE -> R.string.w17_keep_orientation
-            VERTICAL -> R.string.w10v_portrait
-            HORIZONTAL -> R.string.w10v_landscape
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val description: String
-        get() = when (this) {
-            AUTO -> R.string.pb_opt_fs_desc_auto
-            NONE -> R.string.pb_opt_fs_desc_none
-            VERTICAL -> R.string.pb_opt_fs_desc_vertical
-            HORIZONTAL -> R.string.pb_opt_fs_desc_horizontal
-            else -> null
-        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
-
-    companion object {
-        fun fromValue(value: Int): FullscreenMode {
-            return when (value) {
-                // 兼容历史配置：已下线的模式统一回收为 AUTO，避免老用户进入无感知分支。
-                4, 5 -> AUTO
-                else -> entries.find { it.value == value } ?: AUTO
-            }
-        }
-    }
-}
-
-enum class FullscreenAspectRatio(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
-    FIT(0, "自动", "完整显示画面，尽量不裁切"),
-    FILL(1, "裁剪", "填满屏幕，可能裁切边缘"),
-    RATIO_16_9(2, "16:9", "优先按 16:9 展示画面"),
-    RATIO_4_3(3, "4:3", "优先按 4:3 展示画面"),
-    STRETCH(4, "拉伸", "铺满屏幕，可能导致画面变形"),
-    FIT_WIDTH(5, "等宽", "保持源比例与播放器等宽"),
-    FIT_HEIGHT(6, "等高", "保持源比例与播放器等高"),
-    ORIGINAL(7, "原始", "按视频原始像素尺寸居中展示"),
-    SCALE_DOWN(8, "限制", "仅缩小超过播放器的画面，不放大小画面");
-    val label: String
-        get() = when (this) {
-            FIT -> R.string.w12_auto
-            FILL -> R.string.w10v_aspect_fill
-            STRETCH -> R.string.w10v_aspect_stretch
-            FIT_WIDTH -> R.string.w10v_aspect_fit_width
-            FIT_HEIGHT -> R.string.w10v_aspect_fit_height
-            ORIGINAL -> R.string.w15_cdn_src_origin
-            SCALE_DOWN -> R.string.w10v_aspect_scale_down
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val description: String
-        get() = when (this) {
-            FIT -> R.string.pb_opt_ratio_desc_fit
-            FILL -> R.string.pb_opt_ratio_desc_fill
-            RATIO_16_9 -> R.string.pb_opt_ratio_desc_16_9
-            RATIO_4_3 -> R.string.pb_opt_ratio_desc_4_3
-            STRETCH -> R.string.pb_opt_ratio_desc_stretch
-            FIT_WIDTH -> R.string.w17_ar_fit_width_d
-            FIT_HEIGHT -> R.string.w17_ar_fit_height_d
-            ORIGINAL -> R.string.w17_ar_orig_d
-            SCALE_DOWN -> R.string.w17_ar_inside_d
-            else -> null
-        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
-
-    companion object {
-        fun fromValue(value: Int): FullscreenAspectRatio {
-            return entries.find { it.value == value } ?: FIT
-        }
-    }
-}
-
-/** 章节可视层的展示方式；隐藏时仍保留章节列表入口。 */
-enum class ChapterDisplayMode(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
-    HIDDEN(0, "彻底隐藏", "隐藏章节分段条和当前章节标题，仍可打开章节列表"),
-    WITH_CONTROLS(1, "随控制栏显示", "仅在控制栏展开时显示章节，收起后不遮挡画面字幕"),
-    PERSISTENT(2, "底部常驻", "横屏全屏收起控制栏后仍显示章节条，可能遮挡视频自带字幕");
-    val label: String
-        get() = when (this) {
-            HIDDEN -> R.string.pb_enum_chapter_hidden_label
-            WITH_CONTROLS -> R.string.pb_enum_chapter_controls_label
-            PERSISTENT -> R.string.pb_enum_chapter_persistent_label
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val description: String
-        get() = when (this) {
-            HIDDEN -> R.string.pb_enum_chapter_hidden_desc
-            WITH_CONTROLS -> R.string.pb_enum_chapter_controls_desc
-            PERSISTENT -> R.string.pb_enum_chapter_persistent_desc
-            else -> null
-        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
-
-    companion object {
-        fun fromValue(value: Int): ChapterDisplayMode =
-            entries.find { it.value == value } ?: WITH_CONTROLS
-    }
-}
-
-enum class BottomProgressBehavior(
-    val value: Int,
-    private val defaultLabel: String,
-    private val defaultDescription: String
-) {
-    ALWAYS_SHOW(0, "始终展示", "控件隐藏时始终显示底部细进度条"),
-    ALWAYS_HIDE(1, "始终隐藏", "不显示底部细进度条"),
-    ONLY_SHOW_FULLSCREEN(2, "仅全屏时展示", "仅横屏全屏且控件隐藏时显示"),
-    ONLY_HIDE_FULLSCREEN(3, "仅全屏时隐藏", "非全屏且控件隐藏时显示");
-    val label: String
-        get() = when (this) {
-            ALWAYS_SHOW -> R.string.pb_bottom_prog_always_show
-            ALWAYS_HIDE -> R.string.pb_bottom_prog_always_hide
-            ONLY_SHOW_FULLSCREEN -> R.string.w17_show_fs_only
-            ONLY_HIDE_FULLSCREEN -> R.string.w17_hide_fs_only
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val description: String
-        get() = when (this) {
-            ALWAYS_SHOW -> R.string.pb_enum_bottom_prog_show_desc
-            ALWAYS_HIDE -> R.string.pb_enum_bottom_prog_hide_desc
-            ONLY_SHOW_FULLSCREEN -> R.string.pb_enum_bottom_prog_fs_show_desc
-            ONLY_HIDE_FULLSCREEN -> R.string.pb_enum_bottom_prog_fs_hide_desc
-            else -> null
-        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
-
-    companion object {
-        fun fromValue(value: Int): BottomProgressBehavior {
-            return entries.find { it.value == value } ?: ALWAYS_HIDE
-        }
-    }
-}
-
-
-enum class PlayerProgressPlacement(
-    val value: Int,
-    private val defaultLabel: String
-) {
-    ABOVE_CONTROLS(0, "控制栏上方"),
-    BOTTOM_EDGE(1, "视频最底部");
-    val label: String
-        get() = when (this) {
-            ABOVE_CONTROLS -> R.string.w17_prog_above_ctrl
-            BOTTOM_EDGE -> R.string.w17_prog_bottom_edge
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): PlayerProgressPlacement {
-            return entries.find { it.value == value } ?: ABOVE_CONTROLS
-        }
-    }
-}
-
-data class PlayerControlVisibilitySettings(
-    val showCastButton: Boolean = true,
-    val showFollowButton: Boolean = true,
-    /** 紧凑播放器控件：隐藏顶栏分享并收紧顶底栏间距。默认经典布局。 */
-    val compactPlayerChrome: Boolean = false
-)
-
-internal fun normalizeDanmakuDisplayArea(value: Float): Float {
-    return if (value.isFinite()) value.coerceIn(0.1f, 1f) else 0.5f
-}
-
-internal fun normalizeDanmakuFontScale(value: Float): Float =
-    if (value.isFinite()) value.coerceIn(0.5f, 2.5f) else 1f
-
-internal const val DEFAULT_HOME_REFRESH_COUNT = 20
-internal const val MIN_HOME_REFRESH_COUNT = 10
-internal const val MAX_HOME_REFRESH_COUNT = 30
-
-internal fun normalizeHomeRefreshCount(count: Int): Int {
-    return count.coerceIn(MIN_HOME_REFRESH_COUNT, MAX_HOME_REFRESH_COUNT)
-}
-
-enum class HomeFeedCardWidthPreset(
-    val value: Int,
-    private val defaultLabel: String,
-    val minCardWidthDp: Int?
-) {
-    AUTO(0, "自动", null),
-    COMPACT(1, "紧凑", 160),
-    BALANCED(2, "均衡", 200),
-    WIDE(3, "宽卡片", 260),
-    ULTRA_WIDE(4, "超宽", 320);
-    val label: String
-        get() = when (this) {
-            AUTO -> R.string.w12_auto
-            COMPACT -> R.string.pb_opt_tag_compact
-            BALANCED -> R.string.home_settings_card_width_balanced
-            WIDE -> R.string.w17_wide_card
-            ULTRA_WIDE -> R.string.pb_opt_width_ultra_wide
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): HomeFeedCardWidthPreset =
-            entries.find { it.value == value } ?: AUTO
-    }
-}
-
-/**
- * 视频卡封面框三档：
- * - [CURRENT] 16:9：完整容纳封面
- * - [OFFICIAL] 4:3：较高的框，等比铺满
- * - [BILIPAI] 16:10：介于两者之间，居中铺满
- */
-enum class HomeFeedCardStyle(val value: Int, private val defaultLabel: String, private val defaultSubtitle: String) {
-    CURRENT(0, "16:9", "等比完整显示，比例不同时留边"),
-    OFFICIAL(1, "4:3", "等比铺满封面框，比例不同时居中裁切"),
-    BILIPAI(2, "16:10", "封面比例介于 16:9 与 4:3 之间，居中铺满");
-    val label: String get() = defaultLabel
-    val subtitle: String
-        get() = when (this) {
-            CURRENT -> R.string.home_settings_card_ratio_current
-            OFFICIAL -> R.string.home_settings_card_ratio_official
-            BILIPAI -> R.string.w17_card_style_cover_d
-            else -> null
-        }?.let { localizedString(it, defaultSubtitle) } ?: defaultSubtitle
-
-    companion object {
-        fun fromValue(value: Int): HomeFeedCardStyle =
-            entries.find { it.value == value } ?: CURRENT
-    }
-}
-
-enum class HomeDurationStyle(val value: Int, private val defaultLabel: String) {
-    OUTSIDE_COVER(0, "封面外"),
-    OVERLAY_TEXT_ONLY(1, "封面内无底色"),
-    HIDDEN(2, "隐藏");
-    val label: String
-        get() = when (this) {
-            OUTSIDE_COVER -> R.string.appearance_home_duration_outside
-            OVERLAY_TEXT_ONLY -> R.string.appearance_home_duration_overlay
-            HIDDEN -> R.string.w11_hide
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): HomeDurationStyle =
-            entries.find { it.value == value } ?: OUTSIDE_COVER
-    }
-}
-
-/**
- * 首页/列表视频卡片标签（播放量、时长、信息区）表面效果。
- * 轻模糊在滚动时会降级为软玻璃，避免列表掉帧。
- */
-enum class HomeCardBadgeEffectMode(
-    val value: Int,
-    private val defaultLabel: String,
-    private val defaultSubtitle: String
-) {
-    OFF(0, "关闭", "纯文字标签，性能最好"),
-    SOFT_GLASS(1, "软玻璃", "半透明描边拟态，无实时采样"),
-    LIGHT_BLUR(2, "实时模糊", "开发中，请勿使用：Haze 采样壁纸/背景");
-    val label: String
-        get() = when (this) {
-            OFF -> R.string.w15_off
-            SOFT_GLASS -> R.string.w17_soft_glass
-            LIGHT_BLUR -> R.string.w17_realtime_blur
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val subtitle: String
-        get() = when (this) {
-            OFF -> R.string.w17_badge_plain_d
-            SOFT_GLASS -> R.string.w17_soft_glass_d
-            LIGHT_BLUR -> R.string.w17_dev_haze_bg_d
-            else -> null
-        }?.let { localizedString(it, defaultSubtitle) } ?: defaultSubtitle
-
-    companion object {
-        fun fromValue(value: Int): HomeCardBadgeEffectMode =
-            entries.find { it.value == value } ?: SOFT_GLASS
-    }
-}
-
-/**
- * Card info strip (title + UP under cover) glass — independent of cover badge pills.
- * Realtime blur (Haze) and realtime liquid glass (LayerBackdrop) are separate modes.
- */
-enum class HomeCardInfoGlassMode(
-    val value: Int,
-    private val defaultLabel: String,
-    private val defaultSubtitle: String
-) {
-    OFF(0, "关闭", "实色/轻 tint，性能最好（推荐）"),
-    REALTIME_BLUR(1, "实时模糊", "开发中，请勿使用：Haze 采样壁纸磨砂"),
-    REALTIME_LIQUID_GLASS(2, "实时液态玻璃", "开发中，请勿使用：折射液态玻璃"),
-    BLUR_AND_LIQUID(3, "模糊+液态", "开发中，请勿使用：Haze + 液态叠加");
-    val label: String
-        get() = when (this) {
-            OFF -> R.string.w15_off
-            REALTIME_BLUR -> R.string.w17_realtime_blur
-            REALTIME_LIQUID_GLASS -> R.string.w17_realtime_lg
-            BLUR_AND_LIQUID -> R.string.w17_blur_plus_lg
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val subtitle: String
-        get() = when (this) {
-            OFF -> R.string.w17_solid_tint_d
-            REALTIME_BLUR -> R.string.w17_dev_haze_frost_d
-            REALTIME_LIQUID_GLASS -> R.string.w17_dev_lg_d
-            BLUR_AND_LIQUID -> R.string.w17_dev_blur_lg_d
-            else -> null
-        }?.let { localizedString(it, defaultSubtitle) } ?: defaultSubtitle
-
-    val usesRealtimeBlur: Boolean
-        get() = this == REALTIME_BLUR || this == BLUR_AND_LIQUID
-
-    val usesRealtimeLiquidGlass: Boolean
-        get() = this == REALTIME_LIQUID_GLASS || this == BLUR_AND_LIQUID
-
-    companion object {
-        fun fromValue(value: Int): HomeCardInfoGlassMode =
-            entries.find { it.value == value } ?: OFF
-    }
-}
-
-enum class BottomBarLiquidGlassPreset(
-    val value: Int,
-    private val defaultLabel: String,
-    private val defaultDescription: String
-) {
-    BILIPAI_TUNED(
-        0,
-        "BiliPai 调校",
-        "保留当前多层折射、色散和指示器动效"
-    ),
-    IOS26_REFINED(
-        1,
-        "iOS 26 玻璃",
-        "厚边折射 + 顶光高亮环，无色散，沿用 BiliPai 指示器滑动与配色"
-    );
-    val label: String
-        get() = when (this) {
-            BILIPAI_TUNED -> R.string.w17_lg_pres_bilipai
-            IOS26_REFINED -> R.string.w17_lg_pres_ios26
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val description: String
-        get() = when (this) {
-            BILIPAI_TUNED -> R.string.w17_lg_pres_bilipai_d
-            IOS26_REFINED -> R.string.w17_lg_pres_ios26_d
-            else -> null
-        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
-
-    companion object {
-        fun fromValue(value: Int): BottomBarLiquidGlassPreset =
-            entries.find { it.value == value } ?: BILIPAI_TUNED
-    }
-}
-
-enum class CardRemovalDissolveMode {
-    STANDARD,
-    QUICK,
-    OFF,
-}
-
-// 设置流加载前使用相同的轻量视觉默认值，避免首帧短暂启用模糊或卡片展开。
-enum class CardTransitionMethod(val storageValue: String) {
-    AUTO("auto"),
-    OFFICIAL("official"),
-    OPLUS_LEGACY("oplus_legacy"),
-    VIVO_ONESHOT("vivo_oneshot"),
-    XIAOMI_ROUNDED("xiaomi_rounded"),
-    ANDROID_SHARED("android_shared"),
-    STANDARD("standard");
-
-    companion object {
-        fun fromStorageValue(value: String?): CardTransitionMethod =
-            entries.firstOrNull { it.storageValue == value } ?: AUTO
-    }
-}
-
-data class HomeSettings(
-    val displayMode: Int = 0,              // 展示模式 (0=网格, 1=故事卡片)
-    val isBottomBarFloating: Boolean = false,
-    val navigationIconCrossScaleEnabled: Boolean = true,
-    val bottomBarLabelMode: Int = 0,       // (0=图标+文字, 1=仅图标, 2=仅文字)
-    val topTabLabelMode: Int = 2,          // (0=图标+文字, 1=仅图标, 2=仅文字)
-    val partitionSideRailOnRight: Boolean = false,
-    val hideTopTabs: Boolean = false,
-    val homeTopRightAction: HomeTopRightAction = HomeTopRightAction.SETTINGS,
-    val homeAvatarDrawerEnabled: Boolean = false,
-    val homeTopTabSwipeDrawerEnabled: Boolean = true,
-    val homeTopLayoutOrder: HomeTopLayoutOrder = HomeTopLayoutOrder.SEARCH_THEN_TABS,
-    val isHeaderBlurEnabled: Boolean = false,
-    val headerBlurMode: HomeHeaderBlurMode = HomeHeaderBlurMode.ALWAYS_OFF,
-    val isBottomBarBlurEnabled: Boolean = false,
-    val isTopBarLiquidGlassEnabled: Boolean = false,
-    val isHomeSearchLiquidGlassEnabled: Boolean = false,
-    val isBottomBarLiquidGlassEnabled: Boolean = false,
-    val bottomBarLiquidGlassPreset: BottomBarLiquidGlassPreset =
-        BottomBarLiquidGlassPreset.BILIPAI_TUNED,
-    val isBottomBarSearchEnabled: Boolean = false,
-    val bottomBarSearchInsideDock: Boolean = false,
-    val keepHomeTopSearchWithBottomSearch: Boolean = false,
-    val listScopedSearchEnabled: Boolean = false,
-    val linkedDockMergeOnScrollEnabled: Boolean = true,
-    val bottomBarScrollCompactEnabled: Boolean = true,
-    val bottomBarSearchAutoExpandMode: BottomBarSearchAutoExpandMode =
-        BottomBarSearchAutoExpandMode.EXPAND_AT_HOME_TOP,
-    val bottomBarSearchLayoutMode: BottomBarSearchLayoutMode =
-        BottomBarSearchLayoutMode.FULL_DOCK,
-    val androidNativeLiquidGlassEnabled: Boolean = false,
-    val liquidGlassScenes: com.android.purebilibili.core.ui.AppLiquidGlassSettings = com.android.purebilibili.core.ui.AppLiquidGlassSettings(),
-    val liquidGlassStyle: LiquidGlassStyle = LiquidGlassStyle.CLASSIC, // [New]
-    val liquidGlassMode: LiquidGlassMode = LiquidGlassMode.BALANCED,
-    val liquidGlassStrength: Float = 0.52f,
-    val liquidGlassProgress: Float = 0.5f,
-    val liquidGlassReadabilityMode: LiquidGlassReadabilityMode =
-        LiquidGlassReadabilityMode.STABLE,
-    val liquidGlassAdvancedSettings: LiquidGlassAdvancedSettings = LiquidGlassAdvancedSettings(),
-    val homeHeaderCollapseMode: HomeHeaderCollapseMode = HomeHeaderCollapseMode.BOTH,
-    val homeBarHideType: HomeBarHideType = HomeBarHideType.SYNC,
-    val commonListHeaderCollapseMode: CommonListHeaderCollapseMode =
-        CommonListHeaderCollapseMode.SHOW_AT_TOP_ONLY,
-    val isHeaderCollapseEnabled: Boolean = true,
-    val showPgcTimeline: Boolean = true,
-    val gridColumnCount: Int = 0, // 宽屏横屏列数 (0=自动, 1-7=固定)
-    val gridColumnCountCompact: Int = 0, // [New] 窄屏（折叠屏外屏/手机竖屏）独立列数记忆 (0=自动)
-    val gridColumnCountWidePortrait: Int = gridColumnCount,
-    val gridColumnCustomizationEnabled: Boolean = true,
-    val gridColumnsSharedAcrossPages: Boolean = true,
-    val pinchToChangeGridColumnsEnabled: Boolean = true, // [新增] 双指缩放切换网格列数
-    val homeFeedCardWidthPreset: HomeFeedCardWidthPreset = HomeFeedCardWidthPreset.AUTO,
-    val homeFeedCardStyle: HomeFeedCardStyle = HomeFeedCardStyle.CURRENT,
-    val homeHeroCarouselEnabled: Boolean = false,
-    val homeHeroCarouselAutoplayEnabled: Boolean = false,
-    val homeRefreshTipVisible: Boolean = true, // 推荐流刷新后在旧内容分界处显示提示
-    val homeRefreshCount: Int = DEFAULT_HOME_REFRESH_COUNT,
-    val refreshLocatorButtonVisible: Boolean = true,
-    val refreshLocatorDurationSeconds: Int = 3, // 0 表示不自动收起
-    val refreshLocatorPositionX: Float = 1f,
-    val refreshLocatorPositionY: Float = 1f,
-    val homeRefreshUndoVisible: Boolean = true, // 刷新后的撤销按钮默认开启，防止手滑丢失想看的视频
-    val cardAnimationEnabled: Boolean = false,    //  卡片进场动画（默认关闭）
-    val cardTransitionEnabled: Boolean = false,   // 卡片展开过渡按需开启
-    val cardTransitionMethod: CardTransitionMethod = CardTransitionMethod.AUTO,
-    val cardRemovalDissolveMode: CardRemovalDissolveMode = CardRemovalDissolveMode.STANDARD,
-    // [Retired] 旧的首页 feed「智能流畅优先」，固定关闭。
-    // 运行时视觉守卫是另一套机制，见 [runtimeVisualGuardEnabled]。
-    val smartVisualGuardEnabled: Boolean = false,
-    // 运行时视觉守卫：连续掉帧时自动降级毛玻璃/液态玻璃/景深。
-    // 影响面覆盖全 App 视觉，必须保留 kill switch——某机型 JankStats 读数异常时可关闭。
-    val runtimeVisualGuardEnabled: Boolean = true,
-    val compactVideoStatsOnCover: Boolean = false, // 播放/弹幕位于信息区，不叠加在封面上
-    val lowQualityHomeCoverInDataSaver: Boolean = false, // 省流量时首页封面使用低清晰度
-    // 卡片标签 / 信息区玻璃效果已下线，保留字段仅为兼容旧数据结构。
-    val showHomeCoverGlassBadges: Boolean = false,
-    val showHomeInfoGlassBadges: Boolean = false,
-    val homeCardBadgeEffectMode: HomeCardBadgeEffectMode = HomeCardBadgeEffectMode.OFF,
-    val homeCardInfoGlassMode: HomeCardInfoGlassMode = HomeCardInfoGlassMode.OFF,
-    val homeWallpaperEffectMode: HomeWallpaperEffectMode = HomeWallpaperEffectMode.OFF,
-    val homeWallpaperEffectScope: HomeWallpaperEffectScope = HomeWallpaperEffectScope.DEFAULT,
-    val showHomeUpBadges: Boolean = false, // 首页和相关推荐 UP 主标识显示(默认关闭,设置后全局生效)
-    val showHomeUpAvatars: Boolean = false, // 首页视频卡片 UP 主头像显示(默认关闭,设置后全局生效)
-    val showHomePublishTime: Boolean = true, // 首页视频卡片发布时间（默认显示，可关闭）
-    val showFullVideoCardContent: Boolean = false, // 视频卡片标题完整展示(默认关闭,设置后全局生效)
-    val videoCardLongPressActionEnabled: Boolean = false, // 长按视频卡片快捷操作与预览（默认关闭）
-    val videoCardOpenUpSpace: Boolean = true,
-    val homeCardDynamicTintEnabled: Boolean = false, // 卡片动态取色
-    val homeCardFixedBlurEnabled: Boolean = false,
-    val homeCardFrostedGlassEnabled: Boolean = false, // 卡片毛玻璃
-    val homeDurationStyle: HomeDurationStyle = HomeDurationStyle.OUTSIDE_COVER,
-    val easterEggEnabled: Boolean = false, // 下拉刷新趣味提示开关
-    //  [修复] 默认值改为 true，避免在 Flow 加载实际值之前错误触发弹窗
-    // 当 Flow 加载完成后，如果实际值是 false，LaunchedEffect 会再次触发并显示弹窗
-    val crashTrackingConsentShown: Boolean = true
-) {
-    fun isGlassSceneEnabled(scene: com.android.purebilibili.core.ui.AppLiquidGlassScene): Boolean =
-        androidNativeLiquidGlassEnabled && liquidGlassScenes.isEnabled(scene)
-
-    val bottomDockGlassEnabled: Boolean get() = isGlassSceneEnabled(com.android.purebilibili.core.ui.AppLiquidGlassScene.BOTTOM_DOCK)
-    val homeTopGlassEnabled: Boolean get() = isGlassSceneEnabled(com.android.purebilibili.core.ui.AppLiquidGlassScene.HOME_TOP_BAR)
-    val homeSearchGlassEnabled: Boolean get() = isGlassSceneEnabled(com.android.purebilibili.core.ui.AppLiquidGlassScene.HOME_SEARCH)
-    val commentBarGlassEnabled: Boolean get() = isGlassSceneEnabled(com.android.purebilibili.core.ui.AppLiquidGlassScene.COMMENT_BAR)
-    val otherGlassEnabled: Boolean get() = isGlassSceneEnabled(com.android.purebilibili.core.ui.AppLiquidGlassScene.OTHER_COMPONENTS)
-    val playerGlassEnabled: Boolean get() = isGlassSceneEnabled(com.android.purebilibili.core.ui.AppLiquidGlassScene.PLAYER_CONTROLS)
-    val popupGlassEnabled: Boolean get() = isGlassSceneEnabled(com.android.purebilibili.core.ui.AppLiquidGlassScene.MENUS_DIALOGS)
-    val nowPlayingGlassEnabled: Boolean get() = isGlassSceneEnabled(com.android.purebilibili.core.ui.AppLiquidGlassScene.NOW_PLAYING)
-    val isLiquidGlassEnabled: Boolean get() = otherGlassEnabled
-}
-
-enum class HomeCardBackgroundMode {
-    OFF,
-    FOLLOW_IMAGE,
-    FIXED_BLUR;
-
-    companion object {
-        fun fromSettings(dynamicTint: Boolean, fixedBlur: Boolean): HomeCardBackgroundMode = when {
-            fixedBlur -> FIXED_BLUR
-            dynamicTint -> FOLLOW_IMAGE
-            else -> OFF
-        }
-    }
-}
-
-internal fun resolveHomeCardFrostedGlassEnabled(
-    storedValue: Boolean?,
-    legacyCombinedValue: Boolean?,
-): Boolean = storedValue ?: legacyCombinedValue ?: false
-
-enum class SettingsIconGlyphs {
-    ORIGINAL,
-    PHOSPHOR_GLOBAL,
-    PHOSPHOR;
-
-    val usesGlobalPhosphor: Boolean
-        get() = this == PHOSPHOR_GLOBAL
-
-    companion object {
-        fun fromStorageValue(value: String?): SettingsIconGlyphs = when (value) {
-            PHOSPHOR_GLOBAL.name -> PHOSPHOR_GLOBAL
-            PHOSPHOR.name -> PHOSPHOR
-            else -> ORIGINAL
-        }
-    }
-}
-
-data class AppThemeSettings(
-    val uiStyle: AppUiStyle = AppUiStyle.MATERIAL3,
-    val themeMode: AppThemeMode = AppThemeMode.FOLLOW_SYSTEM,
-    val darkThemeSchedule: DarkThemeSchedule = DarkThemeSchedule(),
-    val darkThemeStyle: DarkThemeStyle = DarkThemeStyle.DEFAULT,
-    val appLanguage: AppLanguage = AppLanguage.FOLLOW_SYSTEM,
-    val md3ColorSource: Md3ColorSource = Md3ColorSource.FOLLOW_WALLPAPER,
-    val md3CustomColorHex: String = "#007AFF",
-    val themeRoleOverrides: ThemeRoleOverrides = ThemeRoleOverrides(),
-    val wallpaperPaletteOverrides: WallpaperPaletteOverrides = WallpaperPaletteOverrides(),
-    val seedPaletteStyle: SeedPaletteStyle = SeedPaletteStyle.Standard,
-    val colorStyle: PaletteStyle = PaletteStyle.TonalSpot,
-    val colorSpec: ColorSpec.SpecVersion = ColorSpec.SpecVersion.SPEC_2025,
-    val colorContrast: Contrast = Contrast.Default,
-    val themeColorIndex: Int = 0,
-    val appFontSizePreset: AppFontSizePreset = AppFontSizePreset.DEFAULT,
-    val appFontWeightPreset: AppFontWeightPreset = AppFontWeightPreset.FOLLOW_THEME,
-    val appFontFileName: String = "",
-    val appUiScalePreset: AppUiScalePreset = AppUiScalePreset.STANDARD,
-    val appDpiOverridePercent: Int = 0,
-    val appGestureScreenshotEnabled: Boolean = false,
-    val appScreenshotGestureMode: AppScreenshotGestureMode =
-        AppScreenshotGestureMode.TOP_RIGHT_TWO_FINGER_LONG_PRESS,
-    val appScreenshotCaptureMode: AppScreenshotCaptureMode =
-        AppScreenshotCaptureMode.FULL_WINDOW,
-    val appScreenshotWatermarkEnabled: Boolean = false,
-    val globalScreenshotShareOverlayEnabled: Boolean = true,
-    val appIconStyle: AppIconStyle = AppIconStyle.AUTO,
-    val appLineIconColor: Int? = null,
-    val appListItemStyle: AppListItemStyle = AppListItemStyle.AUTO,
-    val singleChoicePresentation: AppSingleChoicePresentation =
-        AppSingleChoicePresentation.WINDOW_POPUP,
-    val settingsIconGlyphs: SettingsIconGlyphs = SettingsIconGlyphs.ORIGINAL,
-    val themeSwitchTransitionStyle: com.android.purebilibili.core.theme.ThemeSwitchTransitionStyle =
-        com.android.purebilibili.core.theme.ThemeSwitchTransitionStyle.RADIAL_REVEAL,
-)
-
-data class ThemeModeRoleOverrides(
-    val backgroundHex: String,
-    val primaryTextHex: String,
-    val secondaryTextHex: String,
-    val controlAccentHex: String
-)
-
-data class ThemeRoleOverrides(
-    val enabled: Boolean = false,
-    val light: ThemeModeRoleOverrides = ThemeModeRoleOverrides(
-        backgroundHex = "#FFFDF8",
-        primaryTextHex = "#1C1B1F",
-        secondaryTextHex = "#49454F",
-        controlAccentHex = "#0061A4"
-    ),
-    val dark: ThemeModeRoleOverrides = ThemeModeRoleOverrides(
-        backgroundHex = "#121212",
-        primaryTextHex = "#E6E1E5",
-        secondaryTextHex = "#CAC4D0",
-        controlAccentHex = "#9ECAFF"
-    )
-)
-
-enum class BottomBarSearchAutoExpandMode(val value: Int, private val defaultLabel: String) {
-    EXPAND_WHEN_SCROLLING_DOWN(0, "下滑展开"),
-    EXPAND_AT_HOME_TOP(1, "顶部展开"),
-    DISABLED(2, "不自动展开");
-    val label: String
-        get() = when (this) {
-            EXPAND_WHEN_SCROLLING_DOWN -> R.string.w17_srch_expand_pull
-            EXPAND_AT_HOME_TOP -> R.string.w17_srch_expand_top
-            DISABLED -> R.string.w17_srch_no_auto
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): BottomBarSearchAutoExpandMode =
-            entries.find { it.value == value } ?: EXPAND_AT_HOME_TOP
-    }
-}
-
-enum class BottomBarSearchLayoutMode(val value: Int, private val defaultLabel: String) {
-    FULL_DOCK(0, "完整底栏"),
-    HOME_AND_SEARCH(1, "首页与搜索");
-    val label: String
-        get() = when (this) {
-            FULL_DOCK -> R.string.w17_bar_layout_full
-            HOME_AND_SEARCH -> R.string.w17_bar_layout_min
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): BottomBarSearchLayoutMode =
-            entries.find { it.value == value } ?: FULL_DOCK
-    }
-}
-
-enum class HomeWallpaperEffectMode(val value: Int, private val defaultLabel: String) {
-    OFF(0, "关闭"),
-    SOFT_BLUR(1, "轻微模糊"),
-    ORIGINAL(2, "原图"),
-    STRONG_BLUR(3, "强模糊");
-    val label: String
-        get() = when (this) {
-            OFF -> R.string.w15_off
-            SOFT_BLUR -> R.string.w17_blur_subtle
-            ORIGINAL -> R.string.appearance_wallpaper_effect_original
-            STRONG_BLUR -> R.string.appearance_wallpaper_effect_strong
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): HomeWallpaperEffectMode =
-            entries.find { it.value == value } ?: SOFT_BLUR
-    }
-}
-
-enum class HomeWallpaperEffectScope(val value: Int, private val defaultLabel: String) {
-    HOME_ONLY(0, "仅首页"),
-    GLOBAL(1, "全局页面");
-    val label: String
-        get() = when (this) {
-            HOME_ONLY -> R.string.appearance_wallpaper_scope_home
-            GLOBAL -> R.string.appearance_wallpaper_scope_global
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        val DEFAULT = GLOBAL
-
-        fun fromValue(value: Int): HomeWallpaperEffectScope =
-            entries.find { it.value == value } ?: DEFAULT
-    }
-}
-
-enum class HomeTopRightAction(val value: Int, private val defaultLabel: String) {
-    SETTINGS(0, "设置"),
-    INBOX(1, "消息");
-    val label: String
-        get() = when (this) {
-            SETTINGS -> R.string.settings_title
-            INBOX -> R.string.w14_msg_title
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): HomeTopRightAction =
-            entries.find { it.value == value } ?: SETTINGS
-    }
-}
-
-enum class HomeTopLayoutOrder(val value: Int, private val defaultLabel: String) {
-    SEARCH_THEN_TABS(0, "搜索在上"),
-    TABS_THEN_SEARCH(1, "标签在上");
-    val label: String
-        get() = when (this) {
-            SEARCH_THEN_TABS -> R.string.w17_hdr_order_search_top
-            TABS_THEN_SEARCH -> R.string.w17_hdr_order_tabs_top
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): HomeTopLayoutOrder =
-            entries.find { it.value == value } ?: SEARCH_THEN_TABS
-    }
-}
-
-enum class HomeHeaderCollapseMode(
-    val value: Int,
-    private val defaultLabel: String,
-    private val defaultDescription: String,
-    val collapseSearch: Boolean,
-    val collapseTabs: Boolean
-) {
-    SEARCH_ONLY(0, "仅搜索", "浏览下方内容时只收起搜索框", true, false),
-    TABS_ONLY(1, "仅标签", "浏览下方内容时只收起分类栏", false, true),
-    BOTH(2, "都收起", "浏览下方内容时，搜索框和分类栏都收起", true, true),
-    OFF(3, "始终显示", "搜索框和分类栏始终显示", false, false),
-    SHOW_AT_TOP_ONLY(4, "仅回顶显示", "浏览下方内容时收起搜索框和分类栏，仅回到列表顶部时恢复", true, true);
-    val label: String
-        get() = when (this) {
-            SEARCH_ONLY -> R.string.w17_hdr_col_search
-            TABS_ONLY -> R.string.w17_hdr_col_tabs
-            BOTH -> R.string.w17_hdr_col_both
-            OFF -> R.string.pb_insight_always
-            SHOW_AT_TOP_ONLY -> R.string.appearance_header_top_only
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val description: String
-        get() = when (this) {
-            SEARCH_ONLY -> R.string.w17_hdr_col_search_d
-            TABS_ONLY -> R.string.w17_hdr_col_tabs_d
-            BOTH -> R.string.w17_hdr_col_both_d
-            OFF -> R.string.w17_hdr_col_none_d
-            SHOW_AT_TOP_ONLY -> R.string.w17_hdr_col_both_top_d
-            else -> null
-        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
-
-    val hasAnyCollapse: Boolean
-        get() = collapseSearch || collapseTabs
-
-    val hideTopBar: Boolean
-        get() = collapseSearch
-
-    companion object {
-        fun fromValue(value: Int): HomeHeaderCollapseMode =
-            entries.find { it.value == value } ?: BOTH
-
-        fun fromLegacyBoolean(value: Boolean): HomeHeaderCollapseMode =
-            if (value) BOTH else OFF
-    }
-}
-
-enum class HomeBarHideType(
-    val value: Int,
-    private val defaultLabel: String,
-    private val defaultDescription: String
-) {
-    SYNC(0, "同步", "顶栏高度跟随手指滑动，向上滑动收起、反向下拉展开"),
-    INSTANT(1, "即时", "识别滑动方向后，顶栏整段收起或展开");
-    val label: String
-        get() = when (this) {
-            SYNC -> R.string.w17_hdr_anim_sync
-            INSTANT -> R.string.w17_hdr_anim_snap
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val description: String
-        get() = when (this) {
-            SYNC -> R.string.w17_hdr_anim_sync_d
-            INSTANT -> R.string.w17_hdr_anim_snap_d
-            else -> null
-        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
-
-    companion object {
-        fun fromValue(value: Int): HomeBarHideType =
-            entries.find { it.value == value } ?: SYNC
-    }
-}
-
-enum class CommonListHeaderCollapseMode(
-    val value: Int,
-    private val defaultLabel: String,
-    private val defaultDescription: String
-) {
-    ALWAYS_VISIBLE(0, "始终显示", "历史记录和收藏夹等通用列表的顶部栏保持展开"),
-    SHOW_ON_REVERSE_SCROLL(1, "上滑时显示", "向下浏览时折叠，反向上滑时恢复"),
-    SHOW_AT_TOP_ONLY(2, "仅回顶显示", "向下浏览时折叠，仅回到列表顶部时恢复");
-    val label: String
-        get() = when (this) {
-            ALWAYS_VISIBLE -> R.string.pb_insight_always
-            SHOW_ON_REVERSE_SCROLL -> R.string.appearance_header_reverse_scroll
-            SHOW_AT_TOP_ONLY -> R.string.appearance_header_top_only
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val description: String
-        get() = when (this) {
-            ALWAYS_VISIBLE -> R.string.w17_sm_common_hdr_exp
-            SHOW_ON_REVERSE_SCROLL -> R.string.w17_sm_hdr_scroll_up
-            SHOW_AT_TOP_ONLY -> R.string.w17_sm_hdr_scroll_top
-            else -> null
-        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
-
-    companion object {
-        fun fromValue(value: Int): CommonListHeaderCollapseMode =
-            entries.find { it.value == value } ?: SHOW_AT_TOP_ONLY
-    }
-}
-
-internal fun resolveHomeHeaderCollapseModeForTopBarHide(
-    hideTopBar: Boolean
-): HomeHeaderCollapseMode {
-    return if (hideTopBar) HomeHeaderCollapseMode.BOTH else HomeHeaderCollapseMode.OFF
-}
-
-@Suppress("UNUSED_PARAMETER")
-internal fun resolveHomeHeaderCollapseModeForTopTabs(
-    currentMode: HomeHeaderCollapseMode,
-    collapseTabs: Boolean
-): HomeHeaderCollapseMode {
-    return resolveHomeHeaderCollapseModeForTopBarHide(currentMode.hideTopBar)
-}
-
-@Suppress("UNUSED_PARAMETER")
-internal fun resolveHomeHeaderCollapseModeForSearch(
-    currentMode: HomeHeaderCollapseMode,
-    collapseSearch: Boolean
-): HomeHeaderCollapseMode {
-    return resolveHomeHeaderCollapseModeForTopBarHide(collapseSearch)
-}
-
-internal fun resolveUiPresetPreferenceValue(rawValue: Int?): UiPreset {
-    return UiPreset.fromValue(rawValue ?: UiPreset.MD3.value)
-}
-
-internal fun resolveAndroidNativeVariantPreferenceValue(rawValue: Int?): AndroidNativeVariant {
-    return AndroidNativeVariant.fromValue(rawValue ?: AndroidNativeVariant.MATERIAL3.value)
-}
-
-enum class DanmakuPanelWidthMode(val value: Int, private val defaultLabel: String, val widthFraction: Float) {
-    FULL(0, "全宽", 1f),
-    HALF(1, "半屏", 0.5f),
-    THIRD(2, "1/3 屏", 1f / 3f);
-    val label: String
-        get() = when (this) {
-            FULL -> R.string.w17_sm_full_width
-            HALF -> R.string.vp_dm_area_half
-            THIRD -> R.string.w17_sm_one_third
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): DanmakuPanelWidthMode =
-            entries.find { it.value == value } ?: THIRD
-    }
-}
-
-enum class PortraitDanmakuDisplayAreaMode(
-    val value: Int,
-    private val defaultLabel: String,
-    private val defaultDescription: String,
-) {
-    VIDEO_VIEWPORT(0, "视频画面", "仅在视频画面内显示，按显示区域比例排布"),
-    SCREEN_TOP(1, "视频上方", "横屏视频优先铺满上方留白区，不受显示区域比例压缩"),
-    FULL_SCREEN(2, "全屏", "覆盖整个竖屏区域，按显示区域比例排布");
-    val label: String
-        get() = when (this) {
-            VIDEO_VIEWPORT -> R.string.w17_sm_dm_area_vid
-            SCREEN_TOP -> R.string.w17_sm_dm_area_top
-            FULL_SCREEN -> R.string.w9v_fs_enter
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val description: String
-        get() = when (this) {
-            VIDEO_VIEWPORT -> R.string.w17_sm_dm_area_vid_d
-            SCREEN_TOP -> R.string.w17_sm_dm_area_top_d
-            FULL_SCREEN -> R.string.w17_sm_dm_area_full_d
-            else -> null
-        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
-
-    companion object {
-        fun fromValue(value: Int): PortraitDanmakuDisplayAreaMode =
-            entries.find { it.value == value } ?: SCREEN_TOP
-    }
-}
-
-enum class TabletCommentPanelWidthPreset(
-    val value: Int,
-    private val defaultLabel: String
-) {
-    COMPACT(0, "窄"),
-    STANDARD(1, "标准"),
-    WIDE(2, "宽"),
-    ULTRA_WIDE(3, "超宽");
-    val label: String
-        get() = when (this) {
-            COMPACT -> R.string.pb_opt_width_compact
-            STANDARD -> R.string.w15_tw_curve_std
-            WIDE -> R.string.pb_opt_width_wide
-            ULTRA_WIDE -> R.string.pb_opt_width_ultra_wide
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): TabletCommentPanelWidthPreset =
-            entries.find { it.value == value } ?: STANDARD
-    }
-}
-
-enum class TabletSecondaryDefaultTab(val value: Int, private val defaultLabel: String) {
-    COMMENTS(0, "评论"),
-    RELATED(1, "推荐");
-    val label: String
-        get() = when (this) {
-            COMMENTS -> R.string.w9v_comment
-            RELATED -> R.string.bottom_nav_home
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromValue(value: Int): TabletSecondaryDefaultTab =
-            entries.find { it.value == value } ?: RELATED
-    }
-}
-
-internal fun normalizeDanmakuFullscreenPanelWidthMode(
-    mode: DanmakuPanelWidthMode
-): DanmakuPanelWidthMode = DanmakuPanelWidthMode.THIRD
-
-enum class DanmakuSettingsScope(
-    val keyPrefix: String,
-    val badgeLabel: String,
-    private val defaultSubtitle: String
-) {
-    PORTRAIT(
-        keyPrefix = "portrait",
-        badgeLabel = "非全屏专用",
-        defaultSubtitle = "弹幕开关、智能遮罩、行距和区域与全屏同步，字号及其余样式独立"
-    ),
-    LANDSCAPE(
-        keyPrefix = "landscape",
-        badgeLabel = "全屏专用",
-        defaultSubtitle = "弹幕开关、智能遮罩、行距和区域与非全屏同步，字号及其余样式独立"
-    );
-    val subtitle: String
-        get() = when (this) {
-            PORTRAIT -> R.string.w17_sm_dm_scope_nonfs_d
-            LANDSCAPE -> R.string.w17_sm_dm_scope_fs_d
-            else -> null
-        }?.let { localizedString(it, defaultSubtitle) } ?: defaultSubtitle
-}
-
-internal fun resolveDanmakuSettingsScope(isLandscape: Boolean): DanmakuSettingsScope {
-    return if (isLandscape) DanmakuSettingsScope.LANDSCAPE else DanmakuSettingsScope.PORTRAIT
-}
-
-data class DanmakuSettings(
-    val tapInteractionEnabled: Boolean = true,
-    val enabled: Boolean = true,
-    val opacity: Float = DANMAKU_DEFAULT_OPACITY,
-    val fontScale: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_FONT_SCALE,
-    val speed: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_SPEED,
-    val displayArea: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_DISPLAY_AREA,
-    val fontWeight: Int = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_FONT_WEIGHT,
-    val strokeWidth: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_STROKE_WIDTH,
-    val textColor: Int = 0, // 0=保持原色；非 0=统一覆盖弹幕颜色并关闭渐变
-    val lineHeight: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_LINE_HEIGHT,
-    val scrollDurationSeconds: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_SCROLL_DURATION_SECONDS,
-    val staticDurationSeconds: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_STATIC_DURATION_SECONDS,
-    val scrollFixedVelocity: Boolean = false,
-    val staticDanmakuToScroll: Boolean = false,
-    val massiveMode: Boolean = false,
-    val mergeDuplicates: Boolean = true,
-    val duplicateMergeWindowMs: Int = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_DUPLICATE_MERGE_WINDOW_MS,
-    val duplicateMergeCountThreshold: Int = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_DUPLICATE_MERGE_COUNT_THRESHOLD,
-    val duplicateSuppressThreshold: Int = 0,
-    val allowScroll: Boolean = true,
-    val allowTop: Boolean = true,
-    val allowBottom: Boolean = true,
-    val allowColorful: Boolean = true,
-    val allowSpecial: Boolean = true,
-    val weightFilterLevel: Int = 0,
-    val hideInteractiveCommands: Boolean = false,
-    val blockAttentionCommands: Boolean = false,
-    val smartOcclusion: Boolean = false,
-    val portraitDisplayAreaMode: PortraitDanmakuDisplayAreaMode =
-        PortraitDanmakuDisplayAreaMode.SCREEN_TOP,
-    val fullscreenPanelWidthMode: DanmakuPanelWidthMode = DanmakuPanelWidthMode.THIRD,
-    val blockRulesRaw: String = "",
-    val blockRules: List<String> = emptyList()
-)
-
-data class AppNavigationSettings(
-    val bottomBarVisibilityMode: SettingsManager.BottomBarVisibilityMode = SettingsManager.BottomBarVisibilityMode.ALWAYS_VISIBLE,
-    val orderedVisibleTabIds: List<String> = listOf("HOME", "DYNAMIC", "HISTORY", "LISTEN_VIDEO", "PROFILE"),
-    val bottomBarItemColors: Map<String, Int> = emptyMap(),
-    val bottomBarItemLabels: Map<String, String> = emptyMap(),
-    val tabletUseSidebar: Boolean = false,
-    val sidebarExpanded: Boolean = true,
-    val sidebarAccountSwitcherEnabled: Boolean = true,
-    val predictiveBackEnabled: Boolean = true,
-    val predictiveBackAnimationStyle: String = "miuix",
-    val predictiveBackExitDirection: String = "always_right",
-    val miuixTransitionBlurEnabled: Boolean = true,
-    val miuixPredictiveBackMaxProgressPercent: Int = 100,
-    val settingsContainerMorphEnabled: Boolean = true,
-    val liquidIndicatorWobbleEnabled: Boolean = true,
-    val liquidIndicatorDynamicLengthEnabled: Boolean = true,
-    // 编辑器保留原始配置，不能用运行时过滤后的可见项或生效策略反写用户选择。
-    val bottomBarOrder: List<String> = listOf("HOME", "DYNAMIC", "HISTORY", "LISTEN_VIDEO", "PROFILE"),
-    val bottomBarVisibleTabs: Set<String> = setOf("HOME", "DYNAMIC", "HISTORY", "LISTEN_VIDEO", "PROFILE"),
-    val savedBottomBarVisibilityMode: SettingsManager.BottomBarVisibilityMode = bottomBarVisibilityMode,
-    val phoneDockPlacement: com.android.purebilibili.core.store.navigation.PhoneDockPlacement =
-        com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Horizontal,
-    val sidebarPlacement: com.android.purebilibili.core.store.navigation.SidebarPlacement =
-        com.android.purebilibili.core.store.navigation.SidebarPlacement.Left,
-    val startupBottomTabId: String = "",
-)
-
-internal data class BottomTabMigrationResult(
-    val order: List<String>,
-    val visible: Set<String>,
-    val markComplete: Boolean
-)
-
-internal fun resolveListenVideoBottomTabMigration(
-    order: List<String>,
-    visible: Set<String>,
-    migrationComplete: Boolean
-): BottomTabMigrationResult {
-    if (migrationComplete) {
-        return BottomTabMigrationResult(order, visible, markComplete = false)
-    }
-    if ("LISTEN_VIDEO" in order || "LISTEN_VIDEO" in visible || visible.size >= 5) {
-        return BottomTabMigrationResult(order, visible, markComplete = true)
-    }
-    val insertionIndex = order.indexOf("PROFILE").takeIf { it >= 0 } ?: order.size
-    val migratedOrder = order.toMutableList().apply {
-        add(insertionIndex, "LISTEN_VIDEO")
-    }
-    return BottomTabMigrationResult(
-        order = migratedOrder,
-        visible = visible + "LISTEN_VIDEO",
-        markComplete = true
-    )
-}
-
-data class HomeTopTabSettings(
-    val orderIds: List<String> = listOf("RECOMMEND", "FOLLOW", "POPULAR", "LIVE", "GAME"),
-    val visibleIds: Set<String> = setOf("RECOMMEND", "FOLLOW", "POPULAR", "LIVE", "GAME"),
-    val hideTopTabs: Boolean = false
-)
-
-/**
- * 自动退出全屏策略。
- * - [OFF]：不自动退
- * - [CURRENT_PART]：当前分P/单视频结束就退（旧「开」语义中的激进行为）
- * - [ALL_PARTS]：还有下一段可连播时保持全屏，全部播完再退（默认）
- */
-enum class AutoExitFullscreenMode(val value: Int, private val defaultLabel: String, private val defaultSubtitle: String) {
-    OFF(0, "关闭", "播放结束不自动退出全屏"),
-    CURRENT_PART(1, "当前分P结束", "每个分P/视频播完就退出全屏"),
-    ALL_PARTS(2, "全部连播结束", "合集/分P/列表全部播完再退出全屏");
-    val label: String
-        get() = when (this) {
-            OFF -> R.string.w15_off
-            CURRENT_PART -> R.string.pb_enum_auto_exit_cur_label
-            ALL_PARTS -> R.string.pb_enum_auto_exit_all_label
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val subtitle: String
-        get() = when (this) {
-            OFF -> R.string.pb_enum_auto_exit_off_sub
-            CURRENT_PART -> R.string.pb_enum_auto_exit_cur_sub
-            ALL_PARTS -> R.string.pb_enum_auto_exit_all_sub
-            else -> null
-        }?.let { localizedString(it, defaultSubtitle) } ?: defaultSubtitle
-
-    companion object {
-        fun fromValue(value: Int): AutoExitFullscreenMode =
-            entries.find { it.value == value } ?: ALL_PARTS
-
-        /** 兼容旧布尔：true→全部结束再退，false→关闭 */
-        fun fromLegacyEnabled(enabled: Boolean): AutoExitFullscreenMode =
-            if (enabled) ALL_PARTS else OFF
-    }
-}
-
-internal fun resolveAutoExitFullscreenMode(
-    modeValue: Int?,
-    legacyEnabled: Boolean?,
-): AutoExitFullscreenMode {
-    if (modeValue != null) return AutoExitFullscreenMode.fromValue(modeValue)
-    return AutoExitFullscreenMode.fromLegacyEnabled(legacyEnabled ?: true)
-}
-
-enum class LongPressSpeedSlideMode(
-    val storageValue: String,
-    private val defaultLabel: String,
-) {
-    OFF("off", "关闭"),
-    PRESETS("presets", "档位换挡"),
-    CONTINUOUS("continuous", "无极调速");
-    val label: String
-        get() = when (this) {
-            OFF -> R.string.w15_off
-            PRESETS -> R.string.w10v_slide_stepped
-            CONTINUOUS -> R.string.pb_enum_slide_mode_continuous
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-
-    companion object {
-        fun fromStorageValue(
-            raw: String?,
-            legacyEnabled: Boolean = true,
-        ): LongPressSpeedSlideMode {
-            entries.firstOrNull { it.storageValue == raw }?.let { return it }
-            return if (legacyEnabled) PRESETS else OFF
-        }
-    }
-}
-
-data class PlayerInteractionSettings(
-    val gestureSensitivity: Float = 1.0f,
-    val doubleTapLikeEnabled: Boolean = true,
-    val doubleTapSeekEnabled: Boolean = false,
-    val portraitSwipeToFullscreenEnabled: Boolean = true,
-    val centerSwipeToFullscreenEnabled: Boolean = true,
-    val slideVolumeBrightnessEnabled: Boolean = true,
-    val setSystemBrightnessEnabled: Boolean = false,
-    val pipNoDanmakuEnabled: Boolean = false,
-    val seekForwardSeconds: Int = 10,
-    val seekBackwardSeconds: Int = 10,
-    val fullscreenSwipeSeekEnabled: Boolean = true,
-    val swipeSeekSeconds: Int = 30,
-    val fullscreenGestureReverse: Boolean = false,
-    val hideVideoPageStatusBar: Boolean = false,
-    /** 动态环境光开启后，是否在竖屏全屏上下留白显示光晕；保留原存储键与默认值。 */
-    val portraitLetterboxAmbientHaze: Boolean = true,
-    val tabletCommentPanelWidthPreset: TabletCommentPanelWidthPreset =
-        TabletCommentPanelWidthPreset.STANDARD,
-    val autoEnterFullscreenEnabled: Boolean = false,
-    val autoExitFullscreenEnabled: Boolean = true,
-    /**
-     * 自动退出全屏粒度。旧布尔 [autoExitFullscreenEnabled]=true 映射为 [ALL_PARTS]，
-     * 避免连播下一P 时被 STATE_ENDED 踢回竖屏。
-     */
-    val autoExitFullscreenMode: AutoExitFullscreenMode = AutoExitFullscreenMode.ALL_PARTS,
-    val fixedFullscreenAspectRatio: FullscreenAspectRatio = FullscreenAspectRatio.FIT,
-    val subtitleAutoPreference: SubtitleAutoPreference = SubtitleAutoPreference.OFF,
-    val longPressSpeed: Float = 2.0f,
-    val longPressSpeedLockEnabled: Boolean = false,
-    val longPressSpeedLockFeedbackEnabled: Boolean = true,
-    val longPressSpeedLockHintShown: Boolean = false,
-    /**
-     * 长按倍速浮层是否显示关闭（×）按钮。默认 false（始终隐藏），
-     * 不在设置页暴露，避免第二指点 × 打断长按加速。
-     */
-    val longPressSpeedHintCloseEnabled: Boolean = false,
-    val longPressSpeedHintHidden: Boolean = false,
-    val longPressSpeedHintScale: Float = 1.0f,
-    val longPressSpeedHintAlpha: Float = 0.5f,
-    val subtitleVerticalOffsetFraction: Float = 0.0f,
-    /** Vertical offset for portrait immersive / story subtitles (independent of landscape). */
-    val subtitlePortraitVerticalOffsetFraction: Float = 0.0f,
-    /** Prevent player gestures from accidentally moving subtitle overlays. */
-    val subtitlePositionLocked: Boolean = true,
-    val twoFingerVerticalSpeedEnabled: Boolean = false,
-    val twoFingerHorizontalSpeedEnabled: Boolean = false,
-    val hiResLongPressCompatHintShown: Boolean = false,
-    val directPortraitStoryEntry: Boolean = false,
-    val launchToPortraitFeedOnStartup: Boolean = false,
-    val longPressSpeedSlideAdjustEnabled: Boolean = true,
-    val longPressSpeedSlideMode: LongPressSpeedSlideMode = LongPressSpeedSlideMode.PRESETS,
-    val doubleTapJumpAheadEnabled: Boolean = true,
-    val progressFineScrubbingEnabled: Boolean = true,
-    val progressSnapAndOriginCancelEnabled: Boolean = true,
-    val progressRelativeDragEnabled: Boolean = false,
-    val fullscreenSwipeUpMoreEnabled: Boolean = true,
-    val endScreenNextCountdownEnabled: Boolean = true,
-    val endScreenNextPromptMode: EndScreenNextPromptMode = EndScreenNextPromptMode.BOTTOM_RIGHT_COUNTDOWN,
-    val pinchZoomSnapAndBadgeEnabled: Boolean = true,
-    val twoFingerChapterSkipEnabled: Boolean = true,
-    val portraitSwipeDownMinimizeEnabled: Boolean = true
-)
-
-private sealed interface ShareablePreferenceDefinition {
-    val entryDefinition: SettingsShareEntryDefinition
-
-    fun read(preferences: Preferences): JsonElement?
-
-    fun write(preferences: MutablePreferences, value: JsonElement): Boolean
-}
-
-private class BooleanShareablePreferenceDefinition(
-    private val key: Preferences.Key<Boolean>,
-    section: SettingsShareSection
-) : ShareablePreferenceDefinition {
-    override val entryDefinition = SettingsShareEntryDefinition(
-        storageKey = key.name,
-        section = section
-    )
-
-    override fun read(preferences: Preferences): JsonElement? {
-        return preferences[key]?.let(::JsonPrimitive)
-    }
-
-    override fun write(preferences: MutablePreferences, value: JsonElement): Boolean {
-        val parsed = value.jsonPrimitive.booleanOrNull ?: return false
-        preferences[key] = parsed
-        return true
-    }
-}
-
-private class IntShareablePreferenceDefinition(
-    private val key: Preferences.Key<Int>,
-    section: SettingsShareSection
-) : ShareablePreferenceDefinition {
-    override val entryDefinition = SettingsShareEntryDefinition(
-        storageKey = key.name,
-        section = section
-    )
-
-    override fun read(preferences: Preferences): JsonElement? {
-        return preferences[key]?.let(::JsonPrimitive)
-    }
-
-    override fun write(preferences: MutablePreferences, value: JsonElement): Boolean {
-        val parsed = value.jsonPrimitive.intOrNull ?: return false
-        preferences[key] = parsed
-        return true
-    }
-}
-
-private class FloatShareablePreferenceDefinition(
-    private val key: Preferences.Key<Float>,
-    section: SettingsShareSection
-) : ShareablePreferenceDefinition {
-    override val entryDefinition = SettingsShareEntryDefinition(
-        storageKey = key.name,
-        section = section
-    )
-
-    override fun read(preferences: Preferences): JsonElement? {
-        return preferences[key]?.let(::JsonPrimitive)
-    }
-
-    override fun write(preferences: MutablePreferences, value: JsonElement): Boolean {
-        val parsed = value.jsonPrimitive.content.toFloatOrNull() ?: return false
-        preferences[key] = parsed
-        return true
-    }
-}
-
-private class StringShareablePreferenceDefinition(
-    private val key: Preferences.Key<String>,
-    section: SettingsShareSection
-) : ShareablePreferenceDefinition {
-    override val entryDefinition = SettingsShareEntryDefinition(
-        storageKey = key.name,
-        section = section
-    )
-
-    override fun read(preferences: Preferences): JsonElement? {
-        return preferences[key]?.let(::JsonPrimitive)
-    }
-
-    override fun write(preferences: MutablePreferences, value: JsonElement): Boolean {
-        preferences[key] = value.jsonPrimitive.content
-        return true
-    }
-}
-
-internal fun mapHomeSettingsFromPreferences(preferences: Preferences): HomeSettings {
-    return SettingsManager.mapHomeSettingsFromPreferences(preferences)
-}
-
-internal fun mapAppThemeSettingsFromPreferences(preferences: Preferences): AppThemeSettings {
-    return SettingsManager.mapAppThemeSettingsFromPreferences(preferences)
-}
-
-internal fun mapDanmakuSettingsFromPreferences(
-    preferences: Preferences,
-    scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-): DanmakuSettings {
-    return SettingsManager.mapDanmakuSettingsFromPreferences(preferences, scope)
-}
-
-internal fun mapAppNavigationSettingsFromPreferences(
-    preferences: Preferences,
-    defaultTabletUseSidebar: Boolean = false
-): AppNavigationSettings {
-    return SettingsManager.mapAppNavigationSettingsFromPreferences(
-        preferences = preferences,
-        defaultTabletUseSidebar = defaultTabletUseSidebar
-    )
-}
-
-/**
- * 平板导航首启默认值：按设备类型预设（平板默认侧栏，手机默认底栏）。
- * 与 [SettingsManager.getHorizontalAdaptationEnabled] 的 isTablet 预设机制一致。
- */
-internal fun defaultTabletUseSidebar(isTabletDevice: Boolean): Boolean = isTabletDevice
-
-internal fun mapHomeTopTabSettingsFromPreferences(preferences: Preferences): HomeTopTabSettings {
-    return SettingsManager.mapHomeTopTabSettingsFromPreferences(preferences)
-}
-
-internal fun mapPlayerInteractionSettingsFromPreferences(
-    preferences: Preferences
-): PlayerInteractionSettings {
-    return SettingsManager.mapPlayerInteractionSettingsFromPreferences(preferences)
-}
-
-internal fun decodeCollectionSubscriptionIds(rawValue: String?): Set<String> {
-    return rawValue
-        ?.split(",")
-        ?.map { it.trim() }
-        ?.filter { it.isNotBlank() }
-        ?.toSet()
-        ?: emptySet()
-}
-
-internal fun encodeCollectionSubscriptionIds(collectionIds: Set<String>): String {
-    return collectionIds
-        .filter { it.isNotBlank() }
-        .sorted()
-        .joinToString(",")
-}
-
-internal fun toggleCollectionSubscription(
-    subscribedCollectionIds: Set<String>,
-    collectionId: Long
-): Set<String> {
-    val normalizedId = collectionId.takeIf { it > 0L }?.toString() ?: return subscribedCollectionIds
-    return if (normalizedId in subscribedCollectionIds) {
-        subscribedCollectionIds - normalizedId
-    } else {
-        subscribedCollectionIds + normalizedId
-    }
-}
-
-internal fun setCollectionSubscription(
-    subscribedCollectionIds: Set<String>,
-    collectionId: Long,
-    subscribed: Boolean
-): Set<String> {
-    val normalizedId = collectionId.takeIf { it > 0L }?.toString() ?: return subscribedCollectionIds
-    return if (subscribed) {
-        subscribedCollectionIds + normalizedId
-    } else {
-        subscribedCollectionIds - normalizedId
-    }
-}
-
-internal fun buildAccountScopedCollectionSubscriptionKey(
-    accountMid: Long?,
-    collectionId: Long,
-): String? {
-    val validMid = accountMid?.takeIf { it > 0L } ?: return null
-    val validCollectionId = collectionId.takeIf { it > 0L } ?: return null
-    return "${validMid}_$validCollectionId"
-}
-
-internal fun resolveAccountCollectionSubscriptionState(
-    subscribedIds: Set<String>,
-    knownIds: Set<String>,
-    accountMid: Long?,
-    collectionId: Long,
-): Boolean? {
-    val key = buildAccountScopedCollectionSubscriptionKey(accountMid, collectionId) ?: return null
-    return when {
-        key in subscribedIds -> true
-        key in knownIds -> false
-        else -> null
-    }
-}
-
-internal fun toggleAccountCollectionSubscription(
-    subscribedCollectionIds: Set<String>,
-    accountMid: Long?,
-    collectionId: Long,
-): Set<String> {
-    val key = buildAccountScopedCollectionSubscriptionKey(accountMid, collectionId)
-        ?: return subscribedCollectionIds
-    return if (key in subscribedCollectionIds) {
-        subscribedCollectionIds - key
-    } else {
-        subscribedCollectionIds + key
-    }
-}
-
-internal fun setAccountCollectionSubscription(
-    subscribedCollectionIds: Set<String>,
-    accountMid: Long?,
-    collectionId: Long,
-    subscribed: Boolean,
-): Set<String> {
-    val key = buildAccountScopedCollectionSubscriptionKey(accountMid, collectionId)
-        ?: return subscribedCollectionIds
-    return if (subscribed) {
-        subscribedCollectionIds + key
-    } else {
-        subscribedCollectionIds - key
-    }
-}
-
-internal fun decodeCollectionSortPreferences(rawValue: String?): Map<Long, CollectionSortMode> {
-    if (rawValue.isNullOrBlank()) return emptyMap()
-    return runCatching {
-        Json.parseToJsonElement(rawValue).jsonObject.entries.mapNotNull { (key, value) ->
-            val collectionId = key.toLongOrNull() ?: return@mapNotNull null
-            val sortMode = runCatching {
-                CollectionSortMode.valueOf(value.jsonPrimitive.content)
-            }.getOrNull() ?: return@mapNotNull null
-            collectionId to sortMode
-        }.toMap()
-    }.getOrDefault(emptyMap())
-}
-
-internal fun encodeCollectionSortPreferences(
-    preferences: Map<Long, CollectionSortMode>
-): String {
-    if (preferences.isEmpty()) return "{}"
-    return preferences.entries
-        .sortedBy { it.key }
-        .joinToString(
-            separator = ",",
-            prefix = "{",
-            postfix = "}"
-        ) { entry ->
-            "\"${entry.key}\":\"${entry.value.name}\""
-        }
-}
-
 object SettingsManager {
     const val DEFAULT_AUTO_CACHE_CLEAR_THRESHOLD_GB = 5
     enum class AutoCacheClearInterval(val days: Int, private val defaultLabel: String) {
@@ -1939,60 +124,58 @@ object SettingsManager {
         }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 }
     // 键定义
-    private val KEY_SHOW_DETAIL_RELATED_VIDEOS = booleanPreferencesKey("show_detail_related_videos")
-    private val KEY_NEXT_WATCH_HINT_ENABLED = booleanPreferencesKey("next_watch_hint_enabled")
-    private val KEY_END_SCREEN_NEXT_PROMPT_MODE = intPreferencesKey("end_screen_next_prompt_mode")
-    private val KEY_COMPLETION_KEEPSAKE_PROMPT_ENABLED =
+    internal val KEY_SHOW_DETAIL_RELATED_VIDEOS = booleanPreferencesKey("show_detail_related_videos")
+    internal val KEY_NEXT_WATCH_HINT_ENABLED = booleanPreferencesKey("next_watch_hint_enabled")
+    internal val KEY_END_SCREEN_NEXT_PROMPT_MODE = intPreferencesKey("end_screen_next_prompt_mode")
+    internal val KEY_COMPLETION_KEEPSAKE_PROMPT_ENABLED =
         booleanPreferencesKey("completion_keepsake_prompt_enabled")
-    private val KEY_AUTO_PLAY = booleanPreferencesKey("auto_play")
-    private val KEY_PLAYBACK_COMPLETION_BEHAVIOR = intPreferencesKey("playback_completion_behavior")
-    private val KEY_HW_DECODE = booleanPreferencesKey("hw_decode")
-    private val KEY_THEME_MODE = intPreferencesKey("theme_mode_v2")
-    private val KEY_DARK_SCHEDULE_ENABLED = booleanPreferencesKey("dark_theme_schedule_enabled")
-    private val KEY_DARK_SCHEDULE_START = intPreferencesKey("dark_theme_schedule_start_minute")
-    private val KEY_DARK_SCHEDULE_END = intPreferencesKey("dark_theme_schedule_end_minute")
-    private val KEY_DARK_THEME_STYLE = intPreferencesKey("dark_theme_style_v1")
-    private val KEY_APP_LANGUAGE = intPreferencesKey("app_language_v1")
+    internal val KEY_AUTO_PLAY = booleanPreferencesKey("auto_play")
+    internal val KEY_PLAYBACK_COMPLETION_BEHAVIOR = intPreferencesKey("playback_completion_behavior")
+    internal val KEY_HW_DECODE = booleanPreferencesKey("hw_decode")
+    internal val KEY_THEME_MODE = intPreferencesKey("theme_mode_v2")
+    internal val KEY_DARK_SCHEDULE_ENABLED = booleanPreferencesKey("dark_theme_schedule_enabled")
+    internal val KEY_DARK_SCHEDULE_START = intPreferencesKey("dark_theme_schedule_start_minute")
+    internal val KEY_DARK_SCHEDULE_END = intPreferencesKey("dark_theme_schedule_end_minute")
+    internal val KEY_DARK_THEME_STYLE = intPreferencesKey("dark_theme_style_v1")
+    internal val KEY_APP_LANGUAGE = intPreferencesKey("app_language_v1")
     private val KEY_UI_PRESET = intPreferencesKey("ui_preset")
     private val KEY_ANDROID_NATIVE_VARIANT = intPreferencesKey("android_native_variant_v1")
-    private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
-    private val KEY_MD3_COLOR_SOURCE = stringPreferencesKey("md3_color_source")
-    private val KEY_MD3_CUSTOM_COLOR_HEX = stringPreferencesKey("md3_custom_color_hex")
-    private val KEY_THEME_ROLE_OVERRIDES_ENABLED =
+    internal val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+    internal val KEY_MD3_COLOR_SOURCE = stringPreferencesKey("md3_color_source")
+    internal val KEY_MD3_CUSTOM_COLOR_HEX = stringPreferencesKey("md3_custom_color_hex")
+    internal val KEY_THEME_ROLE_OVERRIDES_ENABLED =
         booleanPreferencesKey("theme_role_overrides_enabled")
-    private val KEY_THEME_LIGHT_BACKGROUND = stringPreferencesKey("theme_light_background")
-    private val KEY_THEME_LIGHT_PRIMARY_TEXT = stringPreferencesKey("theme_light_primary_text")
-    private val KEY_THEME_LIGHT_SECONDARY_TEXT = stringPreferencesKey("theme_light_secondary_text")
-    private val KEY_THEME_LIGHT_CONTROL_ACCENT = stringPreferencesKey("theme_light_control_accent")
-    private val KEY_THEME_DARK_BACKGROUND = stringPreferencesKey("theme_dark_background")
-    private val KEY_THEME_DARK_PRIMARY_TEXT = stringPreferencesKey("theme_dark_primary_text")
-    private val KEY_THEME_DARK_SECONDARY_TEXT = stringPreferencesKey("theme_dark_secondary_text")
-    private val KEY_THEME_DARK_CONTROL_ACCENT = stringPreferencesKey("theme_dark_control_accent")
-    private val KEY_SEED_PALETTE_STYLE = stringPreferencesKey("seed_palette_style")
-    private val KEY_THEME_COLOR_STYLE = stringPreferencesKey("theme_color_style")
-    private val KEY_THEME_COLOR_SPEC = stringPreferencesKey("theme_color_spec")
-    private val KEY_THEME_COLOR_CONTRAST = stringPreferencesKey("theme_color_contrast")
-    private val KEY_SINGLE_CHOICE_PRESENTATION =
+    internal val KEY_THEME_LIGHT_BACKGROUND = stringPreferencesKey("theme_light_background")
+    internal val KEY_THEME_LIGHT_PRIMARY_TEXT = stringPreferencesKey("theme_light_primary_text")
+    internal val KEY_THEME_LIGHT_SECONDARY_TEXT = stringPreferencesKey("theme_light_secondary_text")
+    internal val KEY_THEME_LIGHT_CONTROL_ACCENT = stringPreferencesKey("theme_light_control_accent")
+    internal val KEY_THEME_DARK_BACKGROUND = stringPreferencesKey("theme_dark_background")
+    internal val KEY_THEME_DARK_PRIMARY_TEXT = stringPreferencesKey("theme_dark_primary_text")
+    internal val KEY_THEME_DARK_SECONDARY_TEXT = stringPreferencesKey("theme_dark_secondary_text")
+    internal val KEY_THEME_DARK_CONTROL_ACCENT = stringPreferencesKey("theme_dark_control_accent")
+    internal val KEY_SEED_PALETTE_STYLE = stringPreferencesKey("seed_palette_style")
+    internal val KEY_THEME_COLOR_STYLE = stringPreferencesKey("theme_color_style")
+    internal val KEY_THEME_COLOR_SPEC = stringPreferencesKey("theme_color_spec")
+    internal val KEY_THEME_COLOR_CONTRAST = stringPreferencesKey("theme_color_contrast")
+    internal val KEY_SINGLE_CHOICE_PRESENTATION =
         stringPreferencesKey("single_choice_presentation")
-    private val KEY_THEME_SWITCH_TRANSITION_STYLE =
+    internal val KEY_THEME_SWITCH_TRANSITION_STYLE =
         stringPreferencesKey("theme_switch_transition_style_v1")
-    private val KEY_BG_PLAY = booleanPreferencesKey("bg_play")
+    internal val KEY_BG_PLAY = booleanPreferencesKey("bg_play")
     //  [新增] 触感反馈 (默认开启)
-    private val KEY_LIQUID_GLASS_SCENES_DISABLED = intPreferencesKey("liquid_glass_scenes_disabled")
-    private val KEY_HAPTIC_SCENES_DISABLED = intPreferencesKey("haptic_scenes_disabled")
-    private val KEY_HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
-    private val KEY_HAPTIC_TEXTURE = stringPreferencesKey("haptic_texture")
-    private val KEY_GLOBAL_TEXT_TAP_COPY_ENABLED =
+    internal val KEY_LIQUID_GLASS_SCENES_DISABLED = intPreferencesKey("liquid_glass_scenes_disabled")
+    internal val KEY_HAPTIC_SCENES_DISABLED = intPreferencesKey("haptic_scenes_disabled")
+    internal val KEY_HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
+    internal val KEY_HAPTIC_TEXTURE = stringPreferencesKey("haptic_texture")
+    internal val KEY_GLOBAL_TEXT_TAP_COPY_ENABLED =
         booleanPreferencesKey("global_text_tap_copy_enabled")
     // 「上次看到第 N P」提示开关（默认开启）
     private val KEY_SHOW_CONTINUE_PART_NOTICE = booleanPreferencesKey("show_continue_part_notice")
     //  [新增] 手势灵敏度和主题色
-    private val KEY_GESTURE_SENSITIVITY = floatPreferencesKey("gesture_sensitivity")
-    private val KEY_SLIDE_VOLUME_BRIGHTNESS_ENABLED = booleanPreferencesKey("slide_volume_brightness_enabled")
-    private val KEY_SET_SYSTEM_BRIGHTNESS = booleanPreferencesKey("set_system_brightness")
-    private val KEY_PIP_NO_DANMAKU = booleanPreferencesKey("pip_no_danmaku")
-    // 已下线的「同步弹幕设置到账号」历史键，仅用于启动时清理旧持久化数据
-    private val KEY_LEGACY_DANMAKU_CLOUD_SYNC_ENABLED = booleanPreferencesKey("danmaku_cloud_sync_enabled")
+    internal val KEY_GESTURE_SENSITIVITY = floatPreferencesKey("gesture_sensitivity")
+    internal val KEY_SLIDE_VOLUME_BRIGHTNESS_ENABLED = booleanPreferencesKey("slide_volume_brightness_enabled")
+    internal val KEY_SET_SYSTEM_BRIGHTNESS = booleanPreferencesKey("set_system_brightness")
+    internal val KEY_PIP_NO_DANMAKU = booleanPreferencesKey("pip_no_danmaku")
     private val KEY_SHOW_PLAYER_CAST_BUTTON = booleanPreferencesKey("show_player_cast_button")
     private val KEY_SHOW_VIDEO_FOLLOW_BUTTON = booleanPreferencesKey("show_video_follow_button")
     private val KEY_PLAYER_PROGRESS_PLACEMENT = intPreferencesKey("player_progress_placement")
@@ -2001,22 +184,22 @@ object SettingsManager {
     private val KEY_SEARCH_DISCOVER_SECTION_ENABLED = booleanPreferencesKey("search_discover_section_enabled")
     private val KEY_SEARCH_SUGGESTIONS_ENABLED = booleanPreferencesKey("search_suggestions_enabled")
     //  [新增] 双击跳转秒数 (可分开设置快进和后退)
-    private val KEY_DOUBLE_TAP_SEEK_ENABLED = booleanPreferencesKey("double_tap_seek_enabled")
-    private val KEY_SEEK_FORWARD_SECONDS = intPreferencesKey("seek_forward_seconds")
+    internal val KEY_DOUBLE_TAP_SEEK_ENABLED = booleanPreferencesKey("double_tap_seek_enabled")
+    internal val KEY_SEEK_FORWARD_SECONDS = intPreferencesKey("seek_forward_seconds")
     private val KEY_LIVE_QUALITY = intPreferencesKey("live_quality")
-    private val KEY_LIVE_CDN_HOST = stringPreferencesKey("live_cdn_host")
-    private val KEY_LIVE_WIFI_QUALITY = intPreferencesKey("live_wifi_quality")
-    private val KEY_LIVE_MOBILE_QUALITY = intPreferencesKey("live_mobile_quality")
-    private val KEY_LIVE_SUPER_CHAT_ENABLED = booleanPreferencesKey("live_super_chat_enabled")
+    internal val KEY_LIVE_CDN_HOST = stringPreferencesKey("live_cdn_host")
+    internal val KEY_LIVE_WIFI_QUALITY = intPreferencesKey("live_wifi_quality")
+    internal val KEY_LIVE_MOBILE_QUALITY = intPreferencesKey("live_mobile_quality")
+    internal val KEY_LIVE_SUPER_CHAT_ENABLED = booleanPreferencesKey("live_super_chat_enabled")
     private val KEY_LIVE_PREFERRED_STREAM = stringPreferencesKey("live_preferred_stream")
-    private val KEY_SEEK_BACKWARD_SECONDS = intPreferencesKey("seek_backward_seconds")
+    internal val KEY_SEEK_BACKWARD_SECONDS = intPreferencesKey("seek_backward_seconds")
     private val KEY_LONG_PRESS_SPEED_HINT_CLOSE_ENABLED =
         booleanPreferencesKey("long_press_speed_hint_close_enabled")
-    private val KEY_LONG_PRESS_SPEED_HINT_HIDDEN =
+    internal val KEY_LONG_PRESS_SPEED_HINT_HIDDEN =
         booleanPreferencesKey("long_press_speed_hint_hidden")
-    private val KEY_LONG_PRESS_SPEED_LOCK_ENABLED =
+    internal val KEY_LONG_PRESS_SPEED_LOCK_ENABLED =
         booleanPreferencesKey("long_press_speed_lock_enabled")
-    private val KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED =
+    internal val KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED =
         booleanPreferencesKey("long_press_speed_lock_feedback_enabled")
     private val KEY_LONG_PRESS_SPEED_LOCK_HINT_SHOWN =
         booleanPreferencesKey("long_press_speed_lock_hint_shown")
@@ -2030,17 +213,17 @@ object SettingsManager {
         booleanPreferencesKey("two_finger_horizontal_speed_enabled")
     private val KEY_HI_RES_LONG_PRESS_COMPAT_HINT_SHOWN =
         booleanPreferencesKey("hi_res_long_press_compat_hint_shown")
-    private val KEY_SUBTITLE_VERTICAL_OFFSET_FRACTION =
+    internal val KEY_SUBTITLE_VERTICAL_OFFSET_FRACTION =
         floatPreferencesKey("subtitle_vertical_offset_fraction")
-    private val KEY_SUBTITLE_PORTRAIT_VERTICAL_OFFSET_FRACTION =
+    internal val KEY_SUBTITLE_PORTRAIT_VERTICAL_OFFSET_FRACTION =
         floatPreferencesKey("subtitle_portrait_vertical_offset_fraction")
-    private val KEY_SUBTITLE_POSITION_LOCKED =
+    internal val KEY_SUBTITLE_POSITION_LOCKED =
         booleanPreferencesKey("subtitle_position_locked")
     //  [新增] 默认播放速度/记忆上次播放速度
-    private val KEY_DEFAULT_PLAYBACK_SPEED = floatPreferencesKey("default_playback_speed")
-    private val KEY_REMEMBER_LAST_PLAYBACK_SPEED = booleanPreferencesKey("remember_last_playback_speed")
+    internal val KEY_DEFAULT_PLAYBACK_SPEED = floatPreferencesKey("default_playback_speed")
+    internal val KEY_REMEMBER_LAST_PLAYBACK_SPEED = booleanPreferencesKey("remember_last_playback_speed")
     private val KEY_LAST_PLAYBACK_SPEED = floatPreferencesKey("last_playback_speed")
-    private val KEY_THEME_COLOR_INDEX = intPreferencesKey("theme_color_index")
+    internal val KEY_THEME_COLOR_INDEX = intPreferencesKey("theme_color_index")
     private val KEY_APP_FONT_SIZE_PRESET = intPreferencesKey("app_font_size_preset")
 private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_APP_FONT_FILE_NAME = stringPreferencesKey("app_font_file_name")
@@ -2048,33 +231,33 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_APP_UI_SCALE_PRESET = intPreferencesKey("app_ui_scale_preset")
     private val KEY_APP_DPI_OVERRIDE_PERCENT = intPreferencesKey("app_dpi_override_percent")
     //  [新增] 应用图标 Key (Blue, Red, Green...)
-    private val KEY_APP_ICON = androidx.datastore.preferences.core.stringPreferencesKey("app_icon_key")
-    private val KEY_APP_ICON_DARK_OVERRIDE_ENABLED = booleanPreferencesKey("app_icon_dark_override_enabled")
-    private val KEY_APP_ICON_DARK = stringPreferencesKey("app_icon_dark_key")
-    private val KEY_APP_ICON_APPEARANCE = intPreferencesKey("app_icon_appearance")
-    private val KEY_APP_ICON_STYLE = stringPreferencesKey("app_icon_style")
-    private val KEY_SETTINGS_ICON_GLYPHS = stringPreferencesKey("settings_icon_glyphs")
-    private val KEY_APP_LINE_ICON_COLOR = intPreferencesKey("app_line_icon_color")
-    private val KEY_APP_LIST_ITEM_STYLE = stringPreferencesKey("app_list_item_style")
+    internal val KEY_APP_ICON = androidx.datastore.preferences.core.stringPreferencesKey("app_icon_key")
+    internal val KEY_APP_ICON_DARK_OVERRIDE_ENABLED = booleanPreferencesKey("app_icon_dark_override_enabled")
+    internal val KEY_APP_ICON_DARK = stringPreferencesKey("app_icon_dark_key")
+    internal val KEY_APP_ICON_APPEARANCE = intPreferencesKey("app_icon_appearance")
+    internal val KEY_APP_ICON_STYLE = stringPreferencesKey("app_icon_style")
+    internal val KEY_SETTINGS_ICON_GLYPHS = stringPreferencesKey("settings_icon_glyphs")
+    internal val KEY_APP_LINE_ICON_COLOR = intPreferencesKey("app_line_icon_color")
+    internal val KEY_APP_LIST_ITEM_STYLE = stringPreferencesKey("app_list_item_style")
     //  [新增] 底部栏样式 (true=悬浮, false=贴底)
-    private val KEY_BOTTOM_BAR_FLOATING = booleanPreferencesKey("bottom_bar_floating")
-    private val KEY_NAVIGATION_ICON_CROSS_SCALE_ENABLED =
+    internal val KEY_BOTTOM_BAR_FLOATING = booleanPreferencesKey("bottom_bar_floating")
+    internal val KEY_NAVIGATION_ICON_CROSS_SCALE_ENABLED =
         booleanPreferencesKey("navigation_icon_cross_scale_enabled")
     //  [新增] 底栏显示模式 (0=图标+文字, 1=仅图标, 2=仅文字)
-    private val KEY_BOTTOM_BAR_LABEL_MODE = intPreferencesKey("bottom_bar_label_mode")
+    internal val KEY_BOTTOM_BAR_LABEL_MODE = intPreferencesKey("bottom_bar_label_mode")
     //  [新增] 顶部标签显示模式 (0=图标+文字, 1=仅图标, 2=仅文字)
-    private val KEY_TOP_TAB_LABEL_MODE = intPreferencesKey("top_tab_label_mode")
-    private val KEY_PARTITION_SIDE_RAIL_ON_RIGHT = booleanPreferencesKey("partition_side_rail_on_right")
-    private val KEY_HIDE_TOP_TABS = booleanPreferencesKey("hide_top_tabs")
-    private val KEY_HOME_TOP_RIGHT_ACTION = intPreferencesKey("home_top_right_action")
-    private val KEY_HOME_AVATAR_DRAWER_ENABLED = booleanPreferencesKey("home_avatar_drawer_enabled")
-    private val KEY_HOME_TOP_TAB_SWIPE_DRAWER_ENABLED = booleanPreferencesKey("home_top_tab_swipe_drawer_enabled")
+    internal val KEY_TOP_TAB_LABEL_MODE = intPreferencesKey("top_tab_label_mode")
+    internal val KEY_PARTITION_SIDE_RAIL_ON_RIGHT = booleanPreferencesKey("partition_side_rail_on_right")
+    internal val KEY_HIDE_TOP_TABS = booleanPreferencesKey("hide_top_tabs")
+    internal val KEY_HOME_TOP_RIGHT_ACTION = intPreferencesKey("home_top_right_action")
+    internal val KEY_HOME_AVATAR_DRAWER_ENABLED = booleanPreferencesKey("home_avatar_drawer_enabled")
+    internal val KEY_HOME_TOP_TAB_SWIPE_DRAWER_ENABLED = booleanPreferencesKey("home_top_tab_swipe_drawer_enabled")
     //  [新增] 顶部标签自定义 - 顺序和可见性
-    private val KEY_TOP_TAB_ORDER = stringPreferencesKey("top_tab_order")
-    private val KEY_TOP_TAB_VISIBLE_TABS = stringPreferencesKey("top_tab_visible_tabs")
+    internal val KEY_TOP_TAB_ORDER = stringPreferencesKey("top_tab_order")
+    internal val KEY_TOP_TAB_VISIBLE_TABS = stringPreferencesKey("top_tab_visible_tabs")
     //  搜索结果页分类栏顺序（SearchType.value 逗号分隔）
     private val KEY_SEARCH_FILTER_TAB_ORDER = stringPreferencesKey("search_filter_tab_order")
-    private val KEY_DYNAMIC_TAB_VISIBLE_TABS = stringPreferencesKey("dynamic_tab_visible_tabs")
+    internal val KEY_DYNAMIC_TAB_VISIBLE_TABS = stringPreferencesKey("dynamic_tab_visible_tabs")
     private val KEY_DYNAMIC_TAB_ORDER = stringPreferencesKey("dynamic_tab_order")
     private val KEY_LOUDNESS_NORMALIZATION_ENABLED = booleanPreferencesKey("loudness_normalization_enabled")
     private val KEY_SLEEP_TIMER_FADE_OUT_ENABLED = booleanPreferencesKey("sleep_timer_fade_out_enabled")
@@ -2083,10 +266,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_FOCUS_VIEWING_HIDE_STATS_ENABLED = booleanPreferencesKey("focus_viewing_hide_stats_enabled")
     private val KEY_AUDIO_SPECTRUM_ENABLED = booleanPreferencesKey("audio_spectrum_enabled")
     private val KEY_STARTUP_AUTO_PLAY_ENABLED = booleanPreferencesKey("startup_auto_play_enabled")
-    private val KEY_DYNAMIC_IMAGE_PREVIEW_TEXT_VISIBLE =
+    internal val KEY_DYNAMIC_IMAGE_PREVIEW_TEXT_VISIBLE =
         booleanPreferencesKey("dynamic_image_preview_text_visible")
     private val KEY_DYNAMIC_DETAIL_IMAGE_LAYOUT = intPreferencesKey("dynamic_detail_image_layout")
-    private val KEY_DYNAMIC_TOP_BAR_COLLAPSE_ON_SCROLL =
+    internal val KEY_DYNAMIC_TOP_BAR_COLLAPSE_ON_SCROLL =
         booleanPreferencesKey("dynamic_top_bar_collapse_on_scroll")
     private val KEY_DYNAMIC_TOP_ACTIONS_COLLAPSED =
         booleanPreferencesKey("dynamic_top_actions_collapsed")
@@ -2140,81 +323,92 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private const val DEFAULT_DYNAMIC_TAB_VISIBLE = "all,video,pgc,article"
     private const val DEFAULT_DYNAMIC_TAB_ORDER = "all,video,pgc,article"
     //  [新增] 模糊效果开关
-    private val KEY_HEADER_BLUR_ENABLED = booleanPreferencesKey("header_blur_enabled")
+    internal val KEY_HEADER_BLUR_ENABLED = booleanPreferencesKey("header_blur_enabled")
     private val KEY_HOME_HEADER_BLUR_MODE = intPreferencesKey("home_header_blur_mode")
-    private val KEY_HEADER_COLLAPSE_ENABLED = booleanPreferencesKey("header_collapse_enabled")
-    private val KEY_HOME_HEADER_COLLAPSE_MODE = intPreferencesKey("home_header_collapse_mode")
+    internal val KEY_HEADER_COLLAPSE_ENABLED = booleanPreferencesKey("header_collapse_enabled")
+    internal val KEY_HOME_HEADER_COLLAPSE_MODE = intPreferencesKey("home_header_collapse_mode")
     private val KEY_HOME_BAR_HIDE_TYPE = intPreferencesKey("home_bar_hide_type")
-    private val KEY_SHOW_PGC_TIMELINE = booleanPreferencesKey("show_pgc_timeline")
-    private val KEY_COMMON_LIST_HEADER_COLLAPSE_MODE =
+    internal val KEY_SHOW_PGC_TIMELINE = booleanPreferencesKey("show_pgc_timeline")
+    internal val KEY_COMMON_LIST_HEADER_COLLAPSE_MODE =
         intPreferencesKey("common_list_header_collapse_mode")
-    private val KEY_HOME_TOP_LAYOUT_ORDER = intPreferencesKey("home_top_layout_order")
-    private val KEY_BOTTOM_BAR_BLUR_ENABLED = booleanPreferencesKey("bottom_bar_blur_enabled")
-    private val KEY_TOP_BAR_LIQUID_GLASS_ENABLED = booleanPreferencesKey("top_bar_liquid_glass_enabled")
-    private val KEY_HOME_SEARCH_LIQUID_GLASS_ENABLED =
+    internal val KEY_HOME_TOP_LAYOUT_ORDER = intPreferencesKey("home_top_layout_order")
+    internal val KEY_BOTTOM_BAR_BLUR_ENABLED = booleanPreferencesKey("bottom_bar_blur_enabled")
+    internal val KEY_TOP_BAR_LIQUID_GLASS_ENABLED = booleanPreferencesKey("top_bar_liquid_glass_enabled")
+    internal val KEY_HOME_SEARCH_LIQUID_GLASS_ENABLED =
         booleanPreferencesKey("home_search_liquid_glass_enabled")
-    private val KEY_BOTTOM_BAR_LIQUID_GLASS_ENABLED = booleanPreferencesKey("bottom_bar_liquid_glass_enabled")
+    internal val KEY_BOTTOM_BAR_LIQUID_GLASS_ENABLED = booleanPreferencesKey("bottom_bar_liquid_glass_enabled")
     private val KEY_BOTTOM_BAR_SEARCH_ENABLED = booleanPreferencesKey("bottom_bar_search_enabled")
     // internal 供纯单测校验偏好键的默认值与读写映射，不对外暴露 UI。
     internal val KEY_BOTTOM_BAR_SEARCH_PANEL_ENABLED =
         booleanPreferencesKey("bottom_bar_search_panel_enabled")
-    private val KEY_BOTTOM_BAR_SEARCH_INSIDE_DOCK = booleanPreferencesKey("bottom_bar_search_inside_dock")
+    internal val KEY_BOTTOM_BAR_SEARCH_INSIDE_DOCK = booleanPreferencesKey("bottom_bar_search_inside_dock")
     private val KEY_KEEP_HOME_TOP_SEARCH = booleanPreferencesKey("keep_home_top_search_with_bottom_search")
-    private val KEY_BOTTOM_BAR_SCROLL_COMPACT_ENABLED = booleanPreferencesKey("bottom_bar_scroll_compact_enabled")
+    internal val KEY_BOTTOM_BAR_SCROLL_COMPACT_ENABLED = booleanPreferencesKey("bottom_bar_scroll_compact_enabled")
     private val KEY_LINKED_DOCK_MERGE_ON_SCROLL_ENABLED =
         booleanPreferencesKey("linked_dock_merge_on_scroll_enabled")
     private val KEY_LIST_SCOPED_SEARCH_ENABLED = booleanPreferencesKey("list_scoped_search_enabled")
     private val KEY_BOTTOM_BAR_SEARCH_AUTO_EXPAND_MODE =
         intPreferencesKey("bottom_bar_search_auto_expand_mode")
-    private val KEY_BOTTOM_BAR_SEARCH_LAYOUT_MODE =
+    internal val KEY_BOTTOM_BAR_SEARCH_LAYOUT_MODE =
         intPreferencesKey("bottom_bar_search_layout_mode")
-    private val KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED =
+    internal val KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED =
         booleanPreferencesKey("android_native_liquid_glass_enabled")
-    private val KEY_LIQUID_CONTROLS_USE_THEME_COLOR = booleanPreferencesKey("liquid_controls_use_theme_color")
+    internal val KEY_LIQUID_CONTROLS_USE_THEME_COLOR = booleanPreferencesKey("liquid_controls_use_theme_color")
     private val KEY_LIQUID_SWITCH_THUMB_MODE = stringPreferencesKey("liquid_switch_thumb_mode")
     private val KEY_LEGACY_ANDROID_NATIVE_TOP_TAB_LIQUID_GLASS_ENABLED =
         booleanPreferencesKey("android_native_top_tab_liquid_glass_enabled")
     //  Legacy shared Liquid Glass toggle, kept as migration fallback.
-    private val KEY_LIQUID_GLASS_ENABLED = booleanPreferencesKey("liquid_glass_enabled")
+    internal val KEY_LIQUID_GLASS_ENABLED = booleanPreferencesKey("liquid_glass_enabled")
     
     // MOVED KEY_LIQUID_GLASS_STYLE down to where enum is defined to avoid forward reference issues if Kotlin 
     // but better to keep keys together. 
     // For simplicity, I will use getLiquidGlassStyle() helper in the flow below.
 
     //  [新增] 模糊强度 (ULTRA_THIN, THIN, THICK)
-    private val KEY_BLUR_INTENSITY = stringPreferencesKey("blur_intensity")
+    internal val KEY_BLUR_INTENSITY = stringPreferencesKey("blur_intensity")
     //  [合并] 首页展示模式 (0=Grid, 1=Story, 2=Glass)
-    private val KEY_DISPLAY_MODE = intPreferencesKey("display_mode")
+    internal val KEY_DISPLAY_MODE = intPreferencesKey("display_mode")
     // 屏幕显示模式：0 表示交还系统自动选择，其余值对应 Display.Mode.modeId。
     private val KEY_SCREEN_DISPLAY_MODE_ID = intPreferencesKey("screen_display_mode_id")
     //  [新增] 网格列数 (0=Auto)
-    private val KEY_GRID_COLUMN_COUNT = intPreferencesKey("grid_column_count")
-    private val KEY_GRID_COLUMN_COUNT_WIDE_PORTRAIT = intPreferencesKey("grid_column_count_wide_portrait")
+    internal val KEY_GRID_COLUMN_COUNT = intPreferencesKey("grid_column_count")
+    internal val KEY_GRID_COLUMN_COUNT_WIDE_PORTRAIT = intPreferencesKey("grid_column_count_wide_portrait")
     //  [新增] 窄屏（折叠屏外屏/手机竖屏）独立列数记忆，与宽屏（内屏/平板）的
     //  KEY_GRID_COLUMN_COUNT 互不影响；0=Auto（外屏自动解析为 2 列）。
-    private val KEY_GRID_COLUMN_COUNT_COMPACT = intPreferencesKey("grid_column_count_compact")
-    private val KEY_GRID_COLUMN_CUSTOMIZATION_ENABLED =
+    internal val KEY_GRID_COLUMN_COUNT_COMPACT = intPreferencesKey("grid_column_count_compact")
+    internal val KEY_GRID_COLUMN_CUSTOMIZATION_ENABLED =
         booleanPreferencesKey("grid_column_customization_enabled")
-    private val KEY_GRID_COLUMNS_SHARED_ACROSS_PAGES =
+    internal val KEY_GRID_COLUMNS_SHARED_ACROSS_PAGES =
         booleanPreferencesKey("grid_columns_shared_across_pages")
-    private val KEY_PINCH_TO_CHANGE_GRID_COLUMNS_ENABLED =
+    internal val KEY_PINCH_TO_CHANGE_GRID_COLUMNS_ENABLED =
         booleanPreferencesKey("pinch_to_change_grid_columns_enabled")
-    private val KEY_HOME_FEED_CARD_WIDTH_PRESET =
+    internal val KEY_HOME_FEED_CARD_WIDTH_PRESET =
         intPreferencesKey("home_feed_card_width_preset")
-    private val KEY_HOME_FEED_CARD_STYLE = intPreferencesKey("home_feed_card_style")
-    private val KEY_HOME_HERO_CAROUSEL_ENABLED =
+    internal val KEY_HOME_FEED_CARD_STYLE = intPreferencesKey("home_feed_card_style")
+    internal val KEY_HOME_HERO_CAROUSEL_ENABLED =
         booleanPreferencesKey("home_hero_carousel_enabled")
-    private val KEY_HOME_HERO_CAROUSEL_AUTOPLAY_ENABLED =
+    internal val KEY_HOME_HERO_CAROUSEL_AUTOPLAY_ENABLED =
         booleanPreferencesKey("home_hero_carousel_autoplay_enabled")
     //  [新增] 卡片动画开关
-    private val KEY_CARD_ANIMATION_ENABLED = booleanPreferencesKey("card_animation_enabled")
+    internal val KEY_CARD_ANIMATION_ENABLED = booleanPreferencesKey("card_animation_enabled")
     //  [新增] 卡片过渡动画开关
-    private val KEY_CARD_TRANSITION_ENABLED = booleanPreferencesKey("card_transition_enabled")
+    internal val KEY_CARD_TRANSITION_ENABLED = booleanPreferencesKey("card_transition_enabled")
     private val KEY_CARD_TRANSITION_METHOD = stringPreferencesKey("card_transition_method")
-    private val KEY_CARD_REMOVAL_DISSOLVE_ENABLED = booleanPreferencesKey("card_removal_dissolve_enabled")
-    private val KEY_CARD_REMOVAL_DISSOLVE_QUICK = booleanPreferencesKey("card_removal_dissolve_quick")
+    internal val KEY_CARD_TRANSITION_MOTION_PRESET = stringPreferencesKey("card_transition_motion_preset")
+    internal val KEY_CARD_TRANSITION_MOTION_CURVE = stringPreferencesKey("card_transition_motion_curve")
+    internal val KEY_CARD_TRANSITION_MOTION_DURATION_MS = intPreferencesKey("card_transition_motion_duration_ms")
+    internal val KEY_CARD_TRANSITION_MOTION_RETURN_RATIO = floatPreferencesKey("card_transition_motion_return_ratio")
+    internal val KEY_CARD_TRANSITION_MOTION_BEZIER_X1 = floatPreferencesKey("card_transition_motion_bezier_x1")
+    internal val KEY_CARD_TRANSITION_MOTION_BEZIER_Y1 = floatPreferencesKey("card_transition_motion_bezier_y1")
+    internal val KEY_CARD_TRANSITION_MOTION_BEZIER_X2 = floatPreferencesKey("card_transition_motion_bezier_x2")
+    internal val KEY_CARD_TRANSITION_MOTION_BEZIER_Y2 = floatPreferencesKey("card_transition_motion_bezier_y2")
+    internal val KEY_CARD_TRANSITION_MOTION_BLUR_RHYTHM = stringPreferencesKey("card_transition_motion_blur_rhythm")
+    internal val KEY_CARD_TRANSITION_MOTION_LARGE_SCREEN_SCALING = booleanPreferencesKey("card_transition_motion_large_screen_scaling")
+    internal val KEY_CARD_TRANSITION_SAVED_PRESETS = stringPreferencesKey("card_transition_saved_presets")
+    internal val KEY_CARD_REMOVAL_DISSOLVE_ENABLED = booleanPreferencesKey("card_removal_dissolve_enabled")
+    internal val KEY_CARD_REMOVAL_DISSOLVE_QUICK = booleanPreferencesKey("card_removal_dissolve_quick")
     // 实时画面转场：SDR 用 TextureView 一镜到底；HDR 仍 SurfaceView（不降画质），morph 走封面
-    private val KEY_LIVE_SURFACE_CARD_TRANSITION_ENABLED =
+    internal val KEY_LIVE_SURFACE_CARD_TRANSITION_ENABLED =
         booleanPreferencesKey("live_surface_card_transition_enabled")
     // 聊天区 SC 页面和全屏 SC 浮层分别设置，默认开启。
     private val KEY_LIVE_SUPER_CHAT_PANEL_ENABLED = booleanPreferencesKey("live_super_chat_panel_enabled")
@@ -2222,7 +416,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("live_super_chat_flash_enabled")
     private val KEY_LIVE_DANMAKU_ENABLED = booleanPreferencesKey("live_danmaku_enabled")
     private val KEY_LIVE_AUTO_WEAR_MEDAL = booleanPreferencesKey("live_auto_wear_medal")
-    private val KEY_LIVE_AUTO_MINI_PLAYER_ENABLED = booleanPreferencesKey("live_auto_mini_player_enabled")
+    internal val KEY_LIVE_AUTO_MINI_PLAYER_ENABLED = booleanPreferencesKey("live_auto_mini_player_enabled")
     private val KEY_LIVE_SUPER_CHAT_PERSISTENT =
         booleanPreferencesKey("live_super_chat_persistent")
     private val KEY_LIVE_SUPER_CHAT_MAX_WIDTH_DP =
@@ -2233,127 +427,116 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("live_portrait_expand_enabled")
     private val KEY_LIVE_KEYBOARD_CONTROLS_ENABLED =
         booleanPreferencesKey("live_keyboard_controls_enabled")
-    private val KEY_VIDEO_TRANSITION_REALTIME_BLUR_ENABLED =
+    internal val KEY_VIDEO_TRANSITION_REALTIME_BLUR_ENABLED =
         booleanPreferencesKey("video_transition_realtime_blur_enabled")
     //  [新增] 界面入场动画 master 开关(全 App 统一入场动效),默认开启
-    private val KEY_GLOBAL_DRAG_FEEDBACK_ENABLED = booleanPreferencesKey("global_drag_feedback_enabled")
-    private val KEY_EXTERNAL_DRAG_SHARE_ENABLED = booleanPreferencesKey("external_drag_share_enabled")
-    private val KEY_STATUS_PILL_ENABLED = booleanPreferencesKey("status_pill_enabled")
-    private val KEY_MODAL_SHEET_DEPTH_ENABLED = booleanPreferencesKey("modal_sheet_depth_enabled")
-    private val KEY_INTERACTIVE_IME_SCROLL_ENABLED = booleanPreferencesKey("interactive_ime_scroll_enabled")
-    private val KEY_SEEK_PREVIEW_PENDULUM_ENABLED = booleanPreferencesKey("seek_preview_pendulum_enabled")
-    private val KEY_UI_ENTRANCE_ANIMATION_ENABLED =
+    internal val KEY_GLOBAL_DRAG_FEEDBACK_ENABLED = booleanPreferencesKey("global_drag_feedback_enabled")
+    internal val KEY_EXTERNAL_DRAG_SHARE_ENABLED = booleanPreferencesKey("external_drag_share_enabled")
+    internal val KEY_STATUS_PILL_ENABLED = booleanPreferencesKey("status_pill_enabled")
+    internal val KEY_MODAL_SHEET_DEPTH_ENABLED = booleanPreferencesKey("modal_sheet_depth_enabled")
+    internal val KEY_INTERACTIVE_IME_SCROLL_ENABLED = booleanPreferencesKey("interactive_ime_scroll_enabled")
+    internal val KEY_SEEK_PREVIEW_PENDULUM_ENABLED = booleanPreferencesKey("seek_preview_pendulum_enabled")
+    internal val KEY_UI_ENTRANCE_ANIMATION_ENABLED =
         booleanPreferencesKey("ui_entrance_animation_enabled")
-    private val KEY_FOLDABLE_UNFOLD_EFFECT_ENABLED =
+    internal val KEY_FOLDABLE_UNFOLD_EFFECT_ENABLED =
         booleanPreferencesKey("foldable_unfold_effect_enabled")
-    private val KEY_FOLDABLE_UNFOLD_EFFECT_INTENSITY =
+    internal val KEY_FOLDABLE_UNFOLD_EFFECT_INTENSITY =
         stringPreferencesKey("foldable_unfold_effect_intensity")
-    private val KEY_FOLDABLE_UNFOLD_EFFECT_MODE =
+    internal val KEY_FOLDABLE_UNFOLD_EFFECT_MODE =
         stringPreferencesKey("foldable_unfold_effect_mode")
-    private val KEY_FOLDABLE_LEARNED_SWAP_DEGREES =
-        floatPreferencesKey("foldable_learned_swap_degrees")
-    private val KEY_FOLDABLE_LEARNED_SWAP_SAMPLES =
-        intPreferencesKey("foldable_learned_swap_samples")
-    private val KEY_FOLDABLE_SPLITS_LONG =
-        booleanPreferencesKey("foldable_splits_long")
-    private val KEY_FOLDABLE_FORM_FACTOR =
-        stringPreferencesKey("foldable_form_factor")
-    private val KEY_FOLDABLE_IMU_PHYSICAL_SIDE =
-        intPreferencesKey("foldable_imu_physical_side")
     // [New] 运行时视觉降级守卫开关
     private val KEY_SMART_VISUAL_GUARD_ENABLED = booleanPreferencesKey("smart_visual_guard_enabled")
     // 新 key：旧 key 的 false 是「已下线」的产物，不应被迁移成「用户主动关闭」。
     private val KEY_RUNTIME_VISUAL_GUARD_ENABLED =
         booleanPreferencesKey("runtime_visual_guard_enabled")
     //  [新增] 视频卡片统计信息贴封面开关
-    private val KEY_COMPACT_VIDEO_STATS_ON_COVER = booleanPreferencesKey("compact_video_stats_on_cover")
+    internal val KEY_COMPACT_VIDEO_STATS_ON_COVER = booleanPreferencesKey("compact_video_stats_on_cover")
     private val KEY_LOW_QUALITY_HOME_COVER_IN_DATA_SAVER =
         booleanPreferencesKey("low_quality_home_cover_in_data_saver")
     private val KEY_HOME_COVER_GLASS_BADGES_VISIBLE = booleanPreferencesKey("home_cover_glass_badges_visible")
     private val KEY_HOME_INFO_GLASS_BADGES_VISIBLE = booleanPreferencesKey("home_info_glass_badges_visible")
     private val KEY_HOME_CARD_BADGE_EFFECT_MODE = intPreferencesKey("home_card_badge_effect_mode")
     private val KEY_HOME_CARD_INFO_GLASS_MODE = intPreferencesKey("home_card_info_glass_mode")
-    private val KEY_HOME_WALLPAPER_URI = stringPreferencesKey("home_wallpaper_uri")
-    private val KEY_HOME_WALLPAPER_SCALE_MOBILE = floatPreferencesKey("home_wallpaper_scale_mobile")
-    private val KEY_HOME_WALLPAPER_OFFSET_X_MOBILE = floatPreferencesKey("home_wallpaper_offset_x_mobile")
-    private val KEY_HOME_WALLPAPER_OFFSET_Y_MOBILE = floatPreferencesKey("home_wallpaper_offset_y_mobile")
-    private val KEY_HOME_WALLPAPER_SCALE_TABLET = floatPreferencesKey("home_wallpaper_scale_tablet")
-    private val KEY_HOME_WALLPAPER_OFFSET_X_TABLET = floatPreferencesKey("home_wallpaper_offset_x_tablet")
-    private val KEY_HOME_WALLPAPER_OFFSET_Y_TABLET = floatPreferencesKey("home_wallpaper_offset_y_tablet")
-    private val KEY_HOME_WALLPAPER_EFFECT_MODE = intPreferencesKey("home_wallpaper_effect_mode")
-    private val KEY_HOME_WALLPAPER_EFFECT_SCOPE = intPreferencesKey("home_wallpaper_effect_scope")
-    private val KEY_HOME_UP_BADGES_VISIBLE = booleanPreferencesKey("home_up_badges_visible")
-    private val KEY_HOME_REFRESH_TIP_VISIBLE = booleanPreferencesKey("home_refresh_tip_visible")
-    private val KEY_REFRESH_LOCATOR_BUTTON_VISIBLE = booleanPreferencesKey("refresh_locator_button_visible")
-    private val KEY_REFRESH_LOCATOR_DURATION = intPreferencesKey("refresh_locator_duration_seconds")
+    internal val KEY_HOME_WALLPAPER_URI = stringPreferencesKey("home_wallpaper_uri")
+    internal val KEY_HOME_WALLPAPER_SCALE_MOBILE = floatPreferencesKey("home_wallpaper_scale_mobile")
+    internal val KEY_HOME_WALLPAPER_OFFSET_X_MOBILE = floatPreferencesKey("home_wallpaper_offset_x_mobile")
+    internal val KEY_HOME_WALLPAPER_OFFSET_Y_MOBILE = floatPreferencesKey("home_wallpaper_offset_y_mobile")
+    internal val KEY_HOME_WALLPAPER_SCALE_TABLET = floatPreferencesKey("home_wallpaper_scale_tablet")
+    internal val KEY_HOME_WALLPAPER_OFFSET_X_TABLET = floatPreferencesKey("home_wallpaper_offset_x_tablet")
+    internal val KEY_HOME_WALLPAPER_OFFSET_Y_TABLET = floatPreferencesKey("home_wallpaper_offset_y_tablet")
+    internal val KEY_HOME_WALLPAPER_EFFECT_MODE = intPreferencesKey("home_wallpaper_effect_mode")
+    internal val KEY_HOME_WALLPAPER_EFFECT_SCOPE = intPreferencesKey("home_wallpaper_effect_scope")
+    internal val KEY_HOME_UP_BADGES_VISIBLE = booleanPreferencesKey("home_up_badges_visible")
+    internal val KEY_HOME_REFRESH_TIP_VISIBLE = booleanPreferencesKey("home_refresh_tip_visible")
+    internal val KEY_REFRESH_LOCATOR_BUTTON_VISIBLE = booleanPreferencesKey("refresh_locator_button_visible")
+    internal val KEY_REFRESH_LOCATOR_DURATION = intPreferencesKey("refresh_locator_duration_seconds")
     private val KEY_REFRESH_LOCATOR_POSITION_X = floatPreferencesKey("refresh_locator_position_x")
     private val KEY_REFRESH_LOCATOR_POSITION_Y = floatPreferencesKey("refresh_locator_position_y")
-    private val KEY_HOME_REFRESH_UNDO_VISIBLE = booleanPreferencesKey("home_refresh_undo_visible")
-    private val KEY_HOME_UP_AVATARS_VISIBLE = booleanPreferencesKey("home_up_avatars_visible")
-    private val KEY_HOME_PUBLISH_TIME_VISIBLE = booleanPreferencesKey("home_publish_time_visible")
-    private val KEY_FULL_VIDEO_CARD_CONTENT_VISIBLE =
+    internal val KEY_HOME_REFRESH_UNDO_VISIBLE = booleanPreferencesKey("home_refresh_undo_visible")
+    internal val KEY_HOME_UP_AVATARS_VISIBLE = booleanPreferencesKey("home_up_avatars_visible")
+    internal val KEY_HOME_PUBLISH_TIME_VISIBLE = booleanPreferencesKey("home_publish_time_visible")
+    internal val KEY_FULL_VIDEO_CARD_CONTENT_VISIBLE =
         booleanPreferencesKey("full_video_card_content_visible")
-    private val KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED =
+    internal val KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED =
         booleanPreferencesKey("video_card_long_press_action_enabled")
-    private val KEY_VIDEO_CARD_OPEN_UP_SPACE = booleanPreferencesKey("video_card_open_up_space")
+    internal val KEY_VIDEO_CARD_OPEN_UP_SPACE = booleanPreferencesKey("video_card_open_up_space")
     private val KEY_HOME_CARD_DYNAMIC_TINT_ENABLED =
         booleanPreferencesKey("home_card_dynamic_tint_enabled")
     private val KEY_HOME_CARD_FIXED_BLUR_ENABLED =
         booleanPreferencesKey("home_card_fixed_blur_enabled")
     private val KEY_HOME_CARD_FROSTED_GLASS_ENABLED =
         booleanPreferencesKey("home_card_frosted_glass_enabled")
-    private val KEY_HOME_VIDEO_DURATION_BADGES_VISIBLE =
+    internal val KEY_HOME_VIDEO_DURATION_BADGES_VISIBLE =
         booleanPreferencesKey("home_video_duration_badges_visible")
-    private val KEY_HOME_DURATION_STYLE = intPreferencesKey("home_duration_style")
+    internal val KEY_HOME_DURATION_STYLE = intPreferencesKey("home_duration_style")
     //  [合并] 崩溃追踪同意弹窗
     private val KEY_CRASH_TRACKING_CONSENT_SHOWN = booleanPreferencesKey("crash_tracking_consent_shown")
-    private val KEY_LIQUID_GLASS_MODE = intPreferencesKey("liquid_glass_mode")
-    private val KEY_LIQUID_GLASS_STRENGTH = floatPreferencesKey("liquid_glass_strength")
+    internal val KEY_LIQUID_GLASS_MODE = intPreferencesKey("liquid_glass_mode")
+    internal val KEY_LIQUID_GLASS_STRENGTH = floatPreferencesKey("liquid_glass_strength")
     // V2 stores the continuous material position; reads migrate the complete legacy selection
     // when this key is absent so upgrades preserve the user's clear/balanced/frosted intent.
-    private val KEY_LIQUID_GLASS_PROGRESS = floatPreferencesKey("liquid_glass_material_progress_v2")
+    internal val KEY_LIQUID_GLASS_PROGRESS = floatPreferencesKey("liquid_glass_material_progress_v2")
     private val KEY_LIQUID_GLASS_PREVIEW_IMAGE_URI =
         stringPreferencesKey("liquid_glass_preview_image_uri")
-    private val KEY_LIQUID_GLASS_ADVANCED_PRESET =
+    internal val KEY_LIQUID_GLASS_ADVANCED_PRESET =
         intPreferencesKey("liquid_glass_advanced_preset")
-    private val KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_RADIUS =
+    internal val KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_RADIUS =
         floatPreferencesKey("liquid_glass_progressive_blur_radius")
-    private val KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_EXTENT =
+    internal val KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_EXTENT =
         floatPreferencesKey("liquid_glass_progressive_blur_extent")
-    private val KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_CURVE =
+    internal val KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_CURVE =
         floatPreferencesKey("liquid_glass_progressive_blur_curve")
-    private val KEY_LIQUID_GLASS_CONTENT_READABILITY =
+    internal val KEY_LIQUID_GLASS_CONTENT_READABILITY =
         floatPreferencesKey("liquid_glass_content_readability")
-    private val KEY_LIQUID_GLASS_CHROMATIC_ABERRATION =
+    internal val KEY_LIQUID_GLASS_CHROMATIC_ABERRATION =
         floatPreferencesKey("liquid_glass_chromatic_aberration")
-    private val KEY_LIQUID_GLASS_CONTENT_DISTORTION =
+    internal val KEY_LIQUID_GLASS_CONTENT_DISTORTION =
         floatPreferencesKey("liquid_glass_content_distortion")
     private val KEY_PROGRESSIVE_TOP_BLUR_ENABLED =
         booleanPreferencesKey("progressive_top_blur_enabled")
     private val KEY_PROGRESSIVE_TOP_FADE_ENABLED =
         booleanPreferencesKey("progressive_top_fade_enabled")
     //  [新增] 底栏自定义 - 顺序和可见性
-    private val KEY_BOTTOM_BAR_ORDER = stringPreferencesKey("bottom_bar_order")  // 逗号分隔的项目顺序
-    private val KEY_BOTTOM_BAR_VISIBLE_TABS = stringPreferencesKey("bottom_bar_visible_tabs")  // 逗号分隔的可见项目
-    private val KEY_BOTTOM_BAR_ITEM_COLORS = stringPreferencesKey("bottom_bar_item_colors")  //  格式: HOME:0,DYNAMIC:1,...
+    internal val KEY_BOTTOM_BAR_ORDER = stringPreferencesKey("bottom_bar_order")  // 逗号分隔的项目顺序
+    internal val KEY_BOTTOM_BAR_VISIBLE_TABS = stringPreferencesKey("bottom_bar_visible_tabs")  // 逗号分隔的可见项目
+    internal val KEY_BOTTOM_BAR_ITEM_COLORS = stringPreferencesKey("bottom_bar_item_colors")  //  格式: HOME:0,DYNAMIC:1,...
     private const val DEFAULT_BOTTOM_BAR_ORDER = "HOME,DYNAMIC,HISTORY,LISTEN_VIDEO,PROFILE"
     private const val DEFAULT_BOTTOM_BAR_VISIBLE_TABS = "HOME,DYNAMIC,HISTORY,LISTEN_VIDEO,PROFILE"
     // 评论默认排序（2=最新,3=最热）
-    private val KEY_COMMENT_DEFAULT_SORT_MODE = intPreferencesKey("comment_default_sort_mode")
-    private val KEY_COMMENT_FRAUD_DETECTION_ENABLED =
+    internal val KEY_COMMENT_DEFAULT_SORT_MODE = intPreferencesKey("comment_default_sort_mode")
+    internal val KEY_COMMENT_FRAUD_DETECTION_ENABLED =
         booleanPreferencesKey("comment_fraud_detection_enabled")
     private val KEY_AUTO_CACHE_CLEAR_INTERVAL = intPreferencesKey("auto_cache_clear_interval_days")
     private val KEY_AUTO_CACHE_CLEAR_THRESHOLD_GB = intPreferencesKey("auto_cache_clear_threshold_gb")
-    private val KEY_LAST_AUTO_CACHE_CLEAR_AT = longPreferencesKey("last_auto_cache_clear_at")
-    private val KEY_COMMENT_AVATAR_PUSH_ENABLED =
+    internal val KEY_COMMENT_AVATAR_PUSH_ENABLED =
         booleanPreferencesKey("comment_avatar_push_enabled")
-    private val KEY_COMMENT_MEMBER_DECORATIONS_ENABLED =
+    internal val KEY_COMMENT_MEMBER_DECORATIONS_ENABLED =
         booleanPreferencesKey("comment_member_decorations_enabled")
     private val KEY_SUB_REPLY_PREVIEW_LIKES_ENABLED =
         booleanPreferencesKey("sub_reply_preview_likes_enabled")
-    private val KEY_COMMENT_IP_LOCATION_ENABLED = booleanPreferencesKey("comment_ip_location_enabled")
-    private val KEY_COMMENT_SEX_ENABLED = booleanPreferencesKey("comment_sex_enabled")
-    private val KEY_DETAILED_COMMENT_TIME_ENABLED =
+    internal val KEY_COMMENT_IP_LOCATION_ENABLED = booleanPreferencesKey("comment_ip_location_enabled")
+    internal val KEY_COMMENT_SEX_ENABLED = booleanPreferencesKey("comment_sex_enabled")
+    internal val KEY_DETAILED_COMMENT_TIME_ENABLED =
         booleanPreferencesKey("detailed_comment_time_enabled")
     private val KEY_COMMENT_REPLY_PREVIEW_VISIBLE =
         booleanPreferencesKey("comment_reply_preview_visible")
@@ -2361,41 +544,41 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("comment_hide_search_keywords")
 
     /** 偏好的调用方作用域之外落盘专用；进程存续期即作用域生命期。 */
-    private val preferenceWriteScope =
+    internal val preferenceWriteScope =
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private val KEY_SUB_REPLY_THREADED_ENABLED = booleanPreferencesKey("sub_reply_threaded_enabled")
     private val KEY_SUB_REPLY_LOADED_COUNT_ENABLED =
         booleanPreferencesKey("sub_reply_loaded_count_enabled")
-    private val KEY_IMAGE_PREVIEW_LONG_PRESS_SAVE_ENABLED =
+    internal val KEY_IMAGE_PREVIEW_LONG_PRESS_SAVE_ENABLED =
         booleanPreferencesKey("image_preview_long_press_save_enabled")
-    private val KEY_IMAGE_PREVIEW_3D_PAGE_ENABLED =
+    internal val KEY_IMAGE_PREVIEW_3D_PAGE_ENABLED =
         booleanPreferencesKey("image_preview_3d_page_enabled")
     //  [新增] 离开播放页后停止播放（优先于小窗/画中画模式）
-    private val KEY_STOP_PLAYBACK_ON_EXIT = booleanPreferencesKey("stop_playback_on_exit")
-    private val KEY_BACKGROUND_PLAYBACK_ENABLED = booleanPreferencesKey("background_playback_enabled")
-    private val KEY_SUPER_ISLAND_MEDIA_SHARE_ENABLED = booleanPreferencesKey("super_island_media_share_enabled")
-    private val KEY_AUDIO_FOCUS_ENABLED = booleanPreferencesKey("audio_focus_enabled")
-    private val KEY_AUDIO_MODE_AUTO_PIP_ENABLED = booleanPreferencesKey("audio_mode_auto_pip_enabled")
+    internal val KEY_STOP_PLAYBACK_ON_EXIT = booleanPreferencesKey("stop_playback_on_exit")
+    internal val KEY_BACKGROUND_PLAYBACK_ENABLED = booleanPreferencesKey("background_playback_enabled")
+    internal val KEY_SUPER_ISLAND_MEDIA_SHARE_ENABLED = booleanPreferencesKey("super_island_media_share_enabled")
+    internal val KEY_AUDIO_FOCUS_ENABLED = booleanPreferencesKey("audio_focus_enabled")
+    internal val KEY_AUDIO_MODE_AUTO_PIP_ENABLED = booleanPreferencesKey("audio_mode_auto_pip_enabled")
     private val KEY_AUDIO_NOW_PLAYING_BAR_ENABLED = booleanPreferencesKey("audio_now_playing_bar_enabled")
-    private val KEY_AUDIO_NOW_PLAYING_BAR_DELETE_BUTTON = booleanPreferencesKey("audio_now_playing_bar_delete_button")
+    internal val KEY_AUDIO_NOW_PLAYING_BAR_DELETE_BUTTON = booleanPreferencesKey("audio_now_playing_bar_delete_button")
     private val KEY_AUDIO_NOW_PLAYING_BAR_IMMERSIVE_ENABLED =
         booleanPreferencesKey("audio_now_playing_bar_immersive_enabled")
-    private val KEY_AUDIO_NOW_PLAYING_BAR_OPENS_AUDIO_MODE =
+    internal val KEY_AUDIO_NOW_PLAYING_BAR_OPENS_AUDIO_MODE =
         booleanPreferencesKey("audio_now_playing_bar_opens_audio_mode")
-    private val KEY_MUSIC_LYRICS_UI_STYLE = intPreferencesKey("music_lyrics_ui_style")
-    private val KEY_MUSIC_PLAYER_UI_STYLE = intPreferencesKey("music_player_ui_style")
-    private val KEY_VIDEO_AI_SUMMARY_ENTRY_ENABLED = booleanPreferencesKey("video_ai_summary_entry_enabled")
-    private val KEY_VIDEO_NOTE_ENABLED = booleanPreferencesKey("video_note_enabled")
-    private val KEY_VIDEO_NOTE_DEFAULT_COLLAPSED = booleanPreferencesKey("video_note_default_collapsed")
-    private val KEY_VIDEO_INFO_DEFAULT_EXPANDED = booleanPreferencesKey("video_info_default_expanded")
-    private val KEY_VIDEO_ARGUE_MSG_SHOWN = booleanPreferencesKey("video_argue_msg_shown")
-    private val KEY_VIDEO_TAG_SIZE_PRESET = intPreferencesKey("video_tag_size_preset")
+    internal val KEY_MUSIC_LYRICS_UI_STYLE = intPreferencesKey("music_lyrics_ui_style")
+    internal val KEY_MUSIC_PLAYER_UI_STYLE = intPreferencesKey("music_player_ui_style")
+    internal val KEY_VIDEO_AI_SUMMARY_ENTRY_ENABLED = booleanPreferencesKey("video_ai_summary_entry_enabled")
+    internal val KEY_VIDEO_NOTE_ENABLED = booleanPreferencesKey("video_note_enabled")
+    internal val KEY_VIDEO_NOTE_DEFAULT_COLLAPSED = booleanPreferencesKey("video_note_default_collapsed")
+    internal val KEY_VIDEO_INFO_DEFAULT_EXPANDED = booleanPreferencesKey("video_info_default_expanded")
+    internal val KEY_VIDEO_ARGUE_MSG_SHOWN = booleanPreferencesKey("video_argue_msg_shown")
+    internal val KEY_VIDEO_TAG_SIZE_PRESET = intPreferencesKey("video_tag_size_preset")
     private val KEY_VIDEO_DETAIL_BGM_VISIBLE = booleanPreferencesKey("video_detail_bgm_visible")
-    private val KEY_VIDEO_DETAIL_CHROME_SCROLL_HIDE_ENABLED =
+    internal val KEY_VIDEO_DETAIL_CHROME_SCROLL_HIDE_ENABLED =
         booleanPreferencesKey("video_detail_chrome_scroll_hide_enabled")
-    private const val VIDEO_NOTE_CACHE_PREFS = "video_note_settings"
-    private const val CACHE_KEY_VIDEO_NOTE_ENABLED = "video_note_enabled"
-    private const val CACHE_KEY_VIDEO_NOTE_DEFAULT_COLLAPSED = "video_note_default_collapsed"
+    internal const val VIDEO_NOTE_CACHE_PREFS = "video_note_settings"
+    internal const val CACHE_KEY_VIDEO_NOTE_ENABLED = "video_note_enabled"
+    internal const val CACHE_KEY_VIDEO_NOTE_DEFAULT_COLLAPSED = "video_note_default_collapsed"
     private const val PLAYBACK_SPEED_CACHE_PREFS = "playback_speed_cache"
     private const val CACHE_KEY_DEFAULT_PLAYBACK_SPEED = "default_speed"
     private const val CACHE_KEY_REMEMBER_LAST_SPEED = "remember_last_speed"
@@ -2533,6 +716,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             cardAnimationEnabled = preferences[KEY_CARD_ANIMATION_ENABLED] ?: false,
             cardTransitionEnabled = preferences[KEY_CARD_TRANSITION_ENABLED] ?: false,
             cardTransitionMethod = CardTransitionMethod.fromStorageValue(preferences[KEY_CARD_TRANSITION_METHOD]),
+            cardTransitionMotionConfig = readCardTransitionMotionConfig(preferences),
             cardRemovalDissolveMode = readCardRemovalDissolveMode(preferences),
             smartVisualGuardEnabled = false,
             runtimeVisualGuardEnabled =
@@ -2747,12 +931,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     // --- Auto Play on Enter (Click to Play) ---
-    private val KEY_CLICK_TO_PLAY = booleanPreferencesKey("click_to_play")
-    private val KEY_RESUME_PLAYBACK_PROMPT_ENABLED = booleanPreferencesKey("resume_playback_prompt_enabled")
-    private val KEY_SPACE_PLAYED_VIDEO_LOCATE_PROMPT_ENABLED =
+    internal val KEY_CLICK_TO_PLAY = booleanPreferencesKey("click_to_play")
+    internal val KEY_RESUME_PLAYBACK_PROMPT_ENABLED = booleanPreferencesKey("resume_playback_prompt_enabled")
+    internal val KEY_SPACE_PLAYED_VIDEO_LOCATE_PROMPT_ENABLED =
         booleanPreferencesKey("space_played_video_locate_prompt_enabled")
-    private const val RESUME_PROMPT_CACHE_PREFS = "resume_prompt_cache"
-    private const val CACHE_KEY_RESUME_PROMPT_ENABLED = "resume_prompt_enabled"
+    internal const val RESUME_PROMPT_CACHE_PREFS = "resume_prompt_cache"
+    internal const val CACHE_KEY_RESUME_PROMPT_ENABLED = "resume_prompt_enabled"
     private const val CACHE_KEY_RESUME_PROMPT_SHOWN = "resume_prompt_shown"
     private const val HI_RES_LONG_PRESS_HINT_CACHE_PREFS = "hi_res_long_press_hint_cache"
     private const val CACHE_KEY_HI_RES_LONG_PRESS_HINT_SHOWN = "hi_res_long_press_hint_shown"
@@ -2837,8 +1021,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     // --- Auto Play Next ---
-    private val KEY_RESILIENT_VIDEO_BUFFER = booleanPreferencesKey("resilient_video_buffer")
-    private const val CACHE_KEY_RESILIENT_VIDEO_BUFFER = "resilient_video_buffer"
+    internal val KEY_RESILIENT_VIDEO_BUFFER = booleanPreferencesKey("resilient_video_buffer")
+    internal const val CACHE_KEY_RESILIENT_VIDEO_BUFFER = "resilient_video_buffer"
 
     fun getResilientVideoBuffer(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { it[KEY_RESILIENT_VIDEO_BUFFER] ?: false }
@@ -2860,32 +1044,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.getSharedPreferences("auto_play_cache", Context.MODE_PRIVATE)
             .getBoolean(CACHE_KEY_RESILIENT_VIDEO_BUFFER, false)
 
-    private val KEY_WEAK_NETWORK_DEGRADE_PROMPT_ENABLED =
+    internal val KEY_WEAK_NETWORK_DEGRADE_PROMPT_ENABLED =
         booleanPreferencesKey("weak_network_degrade_prompt_enabled")
-    private val KEY_WEAK_NETWORK_PROMPT_STRICTNESS =
-        intPreferencesKey("weak_network_prompt_strictness")
-    private val KEY_WEAK_NETWORK_PROMPT_CONSECUTIVE_NEGATIVE =
-        intPreferencesKey("weak_network_prompt_consecutive_negative")
-    private val KEY_WEAK_NETWORK_PROMPT_ACCEPTED_COUNT =
-        intPreferencesKey("weak_network_prompt_accepted_count")
-    private val KEY_WEAK_NETWORK_PROMPT_DISMISSED_COUNT =
-        intPreferencesKey("weak_network_prompt_dismissed_count")
-    private val KEY_WEAK_NETWORK_PROMPT_IGNORED_COUNT =
-        intPreferencesKey("weak_network_prompt_ignored_count")
-    private val KEY_WEAK_NETWORK_PROMPT_COOLDOWN_UNTIL =
-        longPreferencesKey("weak_network_prompt_cooldown_until")
-    private val KEY_WEAK_NETWORK_PROMPT_MOBILE_STRICTNESS =
-        intPreferencesKey("weak_network_prompt_mobile_strictness")
-    private val KEY_WEAK_NETWORK_PROMPT_MOBILE_CONSECUTIVE_NEGATIVE =
-        intPreferencesKey("weak_network_prompt_mobile_consecutive_negative")
-    private val KEY_WEAK_NETWORK_PROMPT_MOBILE_ACCEPTED_COUNT =
-        intPreferencesKey("weak_network_prompt_mobile_accepted_count")
-    private val KEY_WEAK_NETWORK_PROMPT_MOBILE_DISMISSED_COUNT =
-        intPreferencesKey("weak_network_prompt_mobile_dismissed_count")
-    private val KEY_WEAK_NETWORK_PROMPT_MOBILE_IGNORED_COUNT =
-        intPreferencesKey("weak_network_prompt_mobile_ignored_count")
-    private val KEY_WEAK_NETWORK_PROMPT_MOBILE_COOLDOWN_UNTIL =
-        longPreferencesKey("weak_network_prompt_mobile_cooldown_until")
 
     fun getWeakNetworkDegradePromptEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
@@ -2894,108 +1054,26 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setWeakNetworkDegradePromptEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { prefs ->
             prefs[KEY_WEAK_NETWORK_DEGRADE_PROMPT_ENABLED] = enabled
-            if (enabled) {
-                prefs[KEY_WEAK_NETWORK_PROMPT_COOLDOWN_UNTIL] = 0L
-                prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_COOLDOWN_UNTIL] = 0L
-            }
+        }
+        if (enabled) {
+            RuntimeStateStore.clearWeakNetworkPromptCooldowns(context)
         }
     }
 
     internal fun getWeakNetworkAdaptiveLearningState(
         context: Context,
     ): Flow<com.android.purebilibili.feature.video.ui.overlay.WeakNetworkAdaptiveState> =
-        context.settingsDataStore.data.map { prefs ->
-            com.android.purebilibili.feature.video.ui.overlay.WeakNetworkAdaptiveState(
-                wifi = com.android.purebilibili.feature.video.ui.overlay.WeakNetworkLearningState(
-                    strictnessScore = prefs[KEY_WEAK_NETWORK_PROMPT_STRICTNESS] ?: 0,
-                    consecutiveNegativeCount = prefs[KEY_WEAK_NETWORK_PROMPT_CONSECUTIVE_NEGATIVE] ?: 0,
-                    acceptedCount = prefs[KEY_WEAK_NETWORK_PROMPT_ACCEPTED_COUNT] ?: 0,
-                    dismissedCount = prefs[KEY_WEAK_NETWORK_PROMPT_DISMISSED_COUNT] ?: 0,
-                    ignoredCount = prefs[KEY_WEAK_NETWORK_PROMPT_IGNORED_COUNT] ?: 0,
-                    cooldownUntilEpochMs = prefs[KEY_WEAK_NETWORK_PROMPT_COOLDOWN_UNTIL] ?: 0L,
-                ),
-                cellular = com.android.purebilibili.feature.video.ui.overlay.WeakNetworkLearningState(
-                    strictnessScore = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_STRICTNESS] ?: 0,
-                    consecutiveNegativeCount = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_CONSECUTIVE_NEGATIVE] ?: 0,
-                    acceptedCount = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_ACCEPTED_COUNT] ?: 0,
-                    dismissedCount = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_DISMISSED_COUNT] ?: 0,
-                    ignoredCount = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_IGNORED_COUNT] ?: 0,
-                    cooldownUntilEpochMs = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_COOLDOWN_UNTIL] ?: 0L,
-                ),
-            )
-        }.distinctUntilChanged()
+        RuntimeStateStore.getWeakNetworkAdaptiveLearningState(context)
 
     internal suspend fun recordWeakNetworkPromptOutcome(
         context: Context,
         bucket: com.android.purebilibili.feature.video.ui.overlay.WeakNetworkBucket,
         outcome: com.android.purebilibili.feature.video.ui.overlay.WeakNetworkPromptOutcome,
         nowEpochMs: Long = System.currentTimeMillis(),
-    ) {
-        context.settingsDataStore.edit { prefs ->
-            when (bucket) {
-                com.android.purebilibili.feature.video.ui.overlay.WeakNetworkBucket.WIFI -> {
-                    val current = com.android.purebilibili.feature.video.ui.overlay.WeakNetworkLearningState(
-                        strictnessScore = prefs[KEY_WEAK_NETWORK_PROMPT_STRICTNESS] ?: 0,
-                        consecutiveNegativeCount = prefs[KEY_WEAK_NETWORK_PROMPT_CONSECUTIVE_NEGATIVE] ?: 0,
-                        acceptedCount = prefs[KEY_WEAK_NETWORK_PROMPT_ACCEPTED_COUNT] ?: 0,
-                        dismissedCount = prefs[KEY_WEAK_NETWORK_PROMPT_DISMISSED_COUNT] ?: 0,
-                        ignoredCount = prefs[KEY_WEAK_NETWORK_PROMPT_IGNORED_COUNT] ?: 0,
-                        cooldownUntilEpochMs = prefs[KEY_WEAK_NETWORK_PROMPT_COOLDOWN_UNTIL] ?: 0L,
-                    )
-                    val updated = com.android.purebilibili.feature.video.ui.overlay.recordWeakNetworkPromptOutcome(
-                        state = current,
-                        outcome = outcome,
-                        nowEpochMs = nowEpochMs,
-                    )
-                    prefs[KEY_WEAK_NETWORK_PROMPT_STRICTNESS] = updated.strictnessScore
-                    prefs[KEY_WEAK_NETWORK_PROMPT_CONSECUTIVE_NEGATIVE] = updated.consecutiveNegativeCount
-                    prefs[KEY_WEAK_NETWORK_PROMPT_ACCEPTED_COUNT] = updated.acceptedCount
-                    prefs[KEY_WEAK_NETWORK_PROMPT_DISMISSED_COUNT] = updated.dismissedCount
-                    prefs[KEY_WEAK_NETWORK_PROMPT_IGNORED_COUNT] = updated.ignoredCount
-                    prefs[KEY_WEAK_NETWORK_PROMPT_COOLDOWN_UNTIL] = updated.cooldownUntilEpochMs
-                }
+    ) = RuntimeStateStore.recordWeakNetworkPromptOutcome(context, bucket, outcome, nowEpochMs)
 
-                com.android.purebilibili.feature.video.ui.overlay.WeakNetworkBucket.CELLULAR -> {
-                    val current = com.android.purebilibili.feature.video.ui.overlay.WeakNetworkLearningState(
-                        strictnessScore = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_STRICTNESS] ?: 0,
-                        consecutiveNegativeCount = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_CONSECUTIVE_NEGATIVE] ?: 0,
-                        acceptedCount = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_ACCEPTED_COUNT] ?: 0,
-                        dismissedCount = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_DISMISSED_COUNT] ?: 0,
-                        ignoredCount = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_IGNORED_COUNT] ?: 0,
-                        cooldownUntilEpochMs = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_COOLDOWN_UNTIL] ?: 0L,
-                    )
-                    val updated = com.android.purebilibili.feature.video.ui.overlay.recordWeakNetworkPromptOutcome(
-                        state = current,
-                        outcome = outcome,
-                        nowEpochMs = nowEpochMs,
-                    )
-                    prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_STRICTNESS] = updated.strictnessScore
-                    prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_CONSECUTIVE_NEGATIVE] = updated.consecutiveNegativeCount
-                    prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_ACCEPTED_COUNT] = updated.acceptedCount
-                    prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_DISMISSED_COUNT] = updated.dismissedCount
-                    prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_IGNORED_COUNT] = updated.ignoredCount
-                    prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_COOLDOWN_UNTIL] = updated.cooldownUntilEpochMs
-                }
-            }
-        }
-    }
-
-    suspend fun resetWeakNetworkPromptLearning(context: Context) {
-        context.settingsDataStore.edit { prefs ->
-            prefs.remove(KEY_WEAK_NETWORK_PROMPT_STRICTNESS)
-            prefs.remove(KEY_WEAK_NETWORK_PROMPT_CONSECUTIVE_NEGATIVE)
-            prefs.remove(KEY_WEAK_NETWORK_PROMPT_ACCEPTED_COUNT)
-            prefs.remove(KEY_WEAK_NETWORK_PROMPT_DISMISSED_COUNT)
-            prefs.remove(KEY_WEAK_NETWORK_PROMPT_IGNORED_COUNT)
-            prefs.remove(KEY_WEAK_NETWORK_PROMPT_COOLDOWN_UNTIL)
-            prefs.remove(KEY_WEAK_NETWORK_PROMPT_MOBILE_STRICTNESS)
-            prefs.remove(KEY_WEAK_NETWORK_PROMPT_MOBILE_CONSECUTIVE_NEGATIVE)
-            prefs.remove(KEY_WEAK_NETWORK_PROMPT_MOBILE_ACCEPTED_COUNT)
-            prefs.remove(KEY_WEAK_NETWORK_PROMPT_MOBILE_DISMISSED_COUNT)
-            prefs.remove(KEY_WEAK_NETWORK_PROMPT_MOBILE_IGNORED_COUNT)
-            prefs.remove(KEY_WEAK_NETWORK_PROMPT_MOBILE_COOLDOWN_UNTIL)
-        }
-    }
+    suspend fun resetWeakNetworkPromptLearning(context: Context) =
+        RuntimeStateStore.resetWeakNetworkPromptLearning(context)
 
     private val KEY_EXTERNAL_PLAYLIST_AUTO_CONTINUE =
         booleanPreferencesKey("external_playlist_auto_continue")
@@ -3623,7 +1701,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun applyMd3CustomColor(context: Context, hex: String) = setMd3CustomColorHex(context, hex)
 
     fun getWallpaperPaletteOverrides(context: Context): Flow<WallpaperPaletteOverrides> =
-        context.settingsDataStore.data.map(::readWallpaperPaletteOverrides)
+        context.settingsDataStore.data
+            .map(::readWallpaperPaletteOverrides)
+            .distinctUntilChanged()
 
     suspend fun setWallpaperPaletteColor(
         context: Context,
@@ -4468,6 +2548,82 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.edit { it[KEY_CARD_TRANSITION_METHOD] = method.storageValue }
     }
 
+    internal fun readCardTransitionMotionConfig(preferences: Preferences): CardTransitionMotionConfig {
+        val preset = CardTransitionMotionPreset.fromStorageValue(preferences[KEY_CARD_TRANSITION_MOTION_PRESET])
+        val blurRhythm = CardTransitionBlurRhythm.fromStorageValue(preferences[KEY_CARD_TRANSITION_MOTION_BLUR_RHYTHM])
+        val largeScreenScaling = preferences[KEY_CARD_TRANSITION_MOTION_LARGE_SCREEN_SCALING] ?: true
+        if (preset != CardTransitionMotionPreset.CUSTOM) {
+            return CardTransitionMotionConfig.forPreset(preset).copy(
+                blurRhythm = blurRhythm,
+                largeScreenDurationScalingEnabled = largeScreenScaling,
+            ).normalized()
+        }
+        val defaults = CardTransitionMotionConfig.Standard
+        return CardTransitionMotionConfig(
+            preset = CardTransitionMotionPreset.CUSTOM,
+            curve = CardTransitionCurve.fromStorageValue(preferences[KEY_CARD_TRANSITION_MOTION_CURVE]),
+            durationMillis = preferences[KEY_CARD_TRANSITION_MOTION_DURATION_MS] ?: defaults.durationMillis,
+            returnDurationRatio = preferences[KEY_CARD_TRANSITION_MOTION_RETURN_RATIO] ?: defaults.returnDurationRatio,
+            bezierX1 = preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_X1] ?: defaults.bezierX1,
+            bezierY1 = preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_Y1] ?: defaults.bezierY1,
+            bezierX2 = preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_X2] ?: defaults.bezierX2,
+            bezierY2 = preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_Y2] ?: defaults.bezierY2,
+            blurRhythm = blurRhythm,
+            largeScreenDurationScalingEnabled = largeScreenScaling,
+        ).normalized()
+    }
+
+    fun getCardTransitionMotionConfig(context: Context): Flow<CardTransitionMotionConfig> = context.settingsDataStore.data
+        .map(::readCardTransitionMotionConfig)
+        .distinctUntilChanged()
+
+    suspend fun setCardTransitionMotionConfig(context: Context, config: CardTransitionMotionConfig) {
+        val safe = config.normalized()
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_CARD_TRANSITION_MOTION_PRESET] = safe.preset.storageValue
+            preferences[KEY_CARD_TRANSITION_MOTION_CURVE] = safe.curve.storageValue
+            preferences[KEY_CARD_TRANSITION_MOTION_DURATION_MS] = safe.durationMillis
+            preferences[KEY_CARD_TRANSITION_MOTION_RETURN_RATIO] = safe.returnDurationRatio
+            preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_X1] = safe.bezierX1
+            preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_Y1] = safe.bezierY1
+            preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_X2] = safe.bezierX2
+            preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_Y2] = safe.bezierY2
+            preferences[KEY_CARD_TRANSITION_MOTION_BLUR_RHYTHM] = safe.blurRhythm.storageValue
+            preferences[KEY_CARD_TRANSITION_MOTION_LARGE_SCREEN_SCALING] = safe.largeScreenDurationScalingEnabled
+        }
+    }
+
+    fun getSavedCardTransitionPresets(context: Context): Flow<List<SavedCardTransitionPreset>> =
+        context.settingsDataStore.data
+            .map { preferences ->
+                CardTransitionPresetCodec.decodeSavedList(preferences[KEY_CARD_TRANSITION_SAVED_PRESETS])
+            }
+            .distinctUntilChanged()
+
+    suspend fun saveCardTransitionPreset(context: Context, preset: SavedCardTransitionPreset) {
+        val safeName = CardTransitionPresetCodec.sanitizeName(preset.name)
+        if (safeName.isEmpty()) return
+        val normalized = preset.copy(
+            id = preset.id.ifBlank { java.util.UUID.randomUUID().toString() },
+            name = safeName,
+            config = preset.config.normalized(),
+        )
+        context.settingsDataStore.edit { preferences ->
+            val current = CardTransitionPresetCodec.decodeSavedList(preferences[KEY_CARD_TRANSITION_SAVED_PRESETS])
+            val updated = (listOf(normalized) + current.filterNot { it.id == normalized.id || it.name == normalized.name })
+                .take(CardTransitionPresetCodec.MAX_SAVED_PRESETS)
+            preferences[KEY_CARD_TRANSITION_SAVED_PRESETS] = CardTransitionPresetCodec.encodeSavedList(updated)
+        }
+    }
+
+    suspend fun deleteCardTransitionPreset(context: Context, presetId: String) {
+        context.settingsDataStore.edit { preferences ->
+            val current = CardTransitionPresetCodec.decodeSavedList(preferences[KEY_CARD_TRANSITION_SAVED_PRESETS])
+            val updated = current.filterNot { it.id == presetId }
+            preferences[KEY_CARD_TRANSITION_SAVED_PRESETS] = CardTransitionPresetCodec.encodeSavedList(updated)
+        }
+    }
+
     private fun readCardRemovalDissolveMode(preferences: Preferences): CardRemovalDissolveMode = when {
         preferences[KEY_CARD_REMOVAL_DISSOLVE_ENABLED] == false -> CardRemovalDissolveMode.OFF
         preferences[KEY_CARD_REMOVAL_DISSOLVE_QUICK] == true -> CardRemovalDissolveMode.QUICK
@@ -4721,39 +2877,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     internal fun getFoldableLearnedHingeProfile(
         context: Context,
     ): Flow<com.android.purebilibili.core.ui.foldable.FoldableLearnedHingeProfile> =
-        context.settingsDataStore.data
-            .map { preferences ->
-                com.android.purebilibili.core.ui.foldable.FoldableLearnedHingeProfile(
-                    swapHingeDegrees = preferences[KEY_FOLDABLE_LEARNED_SWAP_DEGREES]
-                        ?: com.android.purebilibili.core.ui.foldable.FOLDABLE_UNFOLD_DEFAULT_SWAP_DEGREES,
-                    swapSamples = preferences[KEY_FOLDABLE_LEARNED_SWAP_SAMPLES] ?: 0,
-                    foldSplitsLong = preferences[KEY_FOLDABLE_SPLITS_LONG],
-                    formFactor = com.android.purebilibili.core.ui.foldable.FoldableFormFactor.fromStorageValue(
-                        preferences[KEY_FOLDABLE_FORM_FACTOR]
-                    ),
-                    imuPhysicalSide = (preferences[KEY_FOLDABLE_IMU_PHYSICAL_SIDE] ?: 0).coerceIn(-1, 1),
-                )
-            }
-            .distinctUntilChanged()
+        RuntimeStateStore.getFoldableLearnedHingeProfile(context)
 
     internal suspend fun saveFoldableLearnedHingeProfile(
         context: Context,
         profile: com.android.purebilibili.core.ui.foldable.FoldableLearnedHingeProfile,
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_FOLDABLE_LEARNED_SWAP_DEGREES] = profile.swapHingeDegrees
-            preferences[KEY_FOLDABLE_LEARNED_SWAP_SAMPLES] = profile.swapSamples
-            profile.foldSplitsLong?.let { splitsLong ->
-                preferences[KEY_FOLDABLE_SPLITS_LONG] = splitsLong
-            }
-            if (profile.formFactor != com.android.purebilibili.core.ui.foldable.FoldableFormFactor.UNKNOWN) {
-                preferences[KEY_FOLDABLE_FORM_FACTOR] = profile.formFactor.storageValue
-            }
-            if (profile.imuPhysicalSide != 0) {
-                preferences[KEY_FOLDABLE_IMU_PHYSICAL_SIDE] = profile.imuPhysicalSide.coerceIn(-1, 1)
-            }
-        }
-    }
+    ) = RuntimeStateStore.saveFoldableLearnedHingeProfile(context, profile)
 
     fun getSmartVisualGuardEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { false }
@@ -5420,6 +3549,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getSearchSuggestionsEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map(::resolveSearchSuggestionsEnabled)
+        .distinctUntilChanged()
 
     suspend fun setSearchSuggestionsEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -5429,6 +3559,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getSearchDiscoverSectionEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map(::resolveSearchDiscoverSectionEnabled)
+        .distinctUntilChanged()
 
     suspend fun setSearchDiscoverSectionEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -5696,14 +3827,20 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         stringPreferencesKey("live_favorite_tags_$accountMid")
     } else KEY_LIVE_FAVORITE_TAGS
 
-    fun getLiveFavoriteTags(context: Context, accountMid: Long? = null): Flow<List<LiveFavoriteTagEntry>> = context.settingsDataStore.data.map { prefs ->
-        val raw = prefs[liveFavoriteTagsKey(accountMid)].orEmpty()
-        if (raw.isBlank()) {
-            emptyList()
-        } else {
-            runCatching { Json.decodeFromString<List<LiveFavoriteTagEntry>>(raw) }.getOrDefault(emptyList())
-        }
-    }.distinctUntilChanged()
+    fun getLiveFavoriteTags(context: Context, accountMid: Long? = null): Flow<List<LiveFavoriteTagEntry>> {
+        val key = liveFavoriteTagsKey(accountMid)
+        return context.settingsDataStore.data
+            .map { prefs -> prefs[key].orEmpty() }
+            .distinctUntilChanged()
+            .map { raw ->
+                if (raw.isBlank()) {
+                    emptyList()
+                } else {
+                    runCatching { Json.decodeFromString<List<LiveFavoriteTagEntry>>(raw) }.getOrDefault(emptyList())
+                }
+            }
+            .distinctUntilChanged()
+    }
 
     suspend fun setLiveFavoriteTags(context: Context, tags: List<LiveFavoriteTagEntry>, accountMid: Long? = null) {
         val normalized = tags
@@ -5888,7 +4025,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     //  [New] --- Liquid Glass Effect ---
 
-    private val KEY_LIQUID_GLASS_STYLE = intPreferencesKey("liquid_glass_style")
+    internal val KEY_LIQUID_GLASS_STYLE = intPreferencesKey("liquid_glass_style")
 
     fun getLiquidGlassEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences ->
@@ -5963,6 +4100,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getBottomBarSearchPanelEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map(::resolveBottomBarSearchPanelEnabled)
+        .distinctUntilChanged()
 
     suspend fun setBottomBarSearchPanelEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -6315,1174 +4453,156 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         }
     }
     
-    // ==========  弹幕设置 ==========
-    
-    private const val DANMAKU_DEFAULTS_VERSION = 6
+    // ==========  弹幕设置（委托 DanmakuSettingsStore） ==========
     // v4: restore navigation icon cross-scale as the default without resetting other visual choices.
     private const val HOME_VISUAL_DEFAULTS_VERSION = 4
-    private const val DEFAULT_DANMAKU_OPACITY = DANMAKU_DEFAULT_OPACITY
-    private const val DEFAULT_DANMAKU_FONT_SCALE =
-        com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_FONT_SCALE
-    private const val DEFAULT_DANMAKU_SPEED =
-        com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_SPEED
-    private const val DEFAULT_DANMAKU_AREA =
-        com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_DISPLAY_AREA
-    private const val DEFAULT_DANMAKU_FONT_WEIGHT =
-        com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_FONT_WEIGHT
-    private const val DEFAULT_DANMAKU_STROKE_WIDTH =
-        com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_STROKE_WIDTH
-    private const val DEFAULT_DANMAKU_LINE_HEIGHT =
-        com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_LINE_HEIGHT
-    private const val DEFAULT_DANMAKU_SCROLL_DURATION_SECONDS =
-        com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_SCROLL_DURATION_SECONDS
-    private const val DEFAULT_DANMAKU_STATIC_DURATION_SECONDS =
-        com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_STATIC_DURATION_SECONDS
-    private const val DEFAULT_DANMAKU_DUPLICATE_MERGE_WINDOW_MS =
-        com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_DUPLICATE_MERGE_WINDOW_MS
-    private const val DEFAULT_DANMAKU_DUPLICATE_MERGE_COUNT_THRESHOLD =
-        com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_DUPLICATE_MERGE_COUNT_THRESHOLD
-
-    private fun normalizeDanmakuFontWeight(value: Int?): Int {
-        return (value ?: DEFAULT_DANMAKU_FONT_WEIGHT).coerceIn(1, 9)
-    }
-
-    private fun normalizeDanmakuStrokeWidth(value: Float?): Float {
-        val raw = value ?: DEFAULT_DANMAKU_STROKE_WIDTH
-        if (!raw.isFinite()) return DEFAULT_DANMAKU_STROKE_WIDTH
-        return raw.coerceIn(0f, 5f)
-    }
-
-    private fun normalizeDanmakuTextColor(value: Int?): Int {
-        return if (value == null || value == 0) 0 else (value or 0xFF000000.toInt())
-    }
-
-    private fun normalizeDanmakuLineHeight(value: Float?): Float {
-        val raw = value ?: DEFAULT_DANMAKU_LINE_HEIGHT
-        if (!raw.isFinite()) return DEFAULT_DANMAKU_LINE_HEIGHT
-        return raw.coerceIn(1.0f, 3.0f)
-    }
-
-    private fun normalizeDanmakuScrollDurationSeconds(value: Float?): Float {
-        val raw = value ?: DEFAULT_DANMAKU_SCROLL_DURATION_SECONDS
-        if (!raw.isFinite()) return DEFAULT_DANMAKU_SCROLL_DURATION_SECONDS
-        return raw.coerceIn(1.0f, 50.0f)
-    }
-
-    private fun normalizeDanmakuStaticDurationSeconds(value: Float?): Float {
-        val raw = value ?: DEFAULT_DANMAKU_STATIC_DURATION_SECONDS
-        if (!raw.isFinite()) return DEFAULT_DANMAKU_STATIC_DURATION_SECONDS
-        return raw.coerceIn(1.0f, 50.0f)
-    }
-
-    private fun normalizeDanmakuDuplicateMergeWindowMs(value: Int?): Int {
-        val raw = value ?: DEFAULT_DANMAKU_DUPLICATE_MERGE_WINDOW_MS
-        return raw.coerceIn(1_000, 15_000)
-    }
-
-    private fun normalizeDanmakuDuplicateMergeCountThreshold(value: Int?): Int {
-        val raw = value ?: DEFAULT_DANMAKU_DUPLICATE_MERGE_COUNT_THRESHOLD
-        return raw.coerceIn(2, 10)
-    }
-
-    private fun buildScopedDanmakuKeyName(
-        scope: DanmakuSettingsScope,
-        suffix: String
-    ): String {
-        // Keep the existing fullscreen values authoritative across playback modes.
-        val shared = suffix == "enabled" ||
-            suffix == "line_height" || suffix == "area"
-        val prefix = if (shared) DanmakuSettingsScope.LANDSCAPE.keyPrefix else scope.keyPrefix
-        return "danmaku_${prefix}_$suffix"
-    }
-    
-    private val KEY_DANMAKU_ENABLED = booleanPreferencesKey("danmaku_enabled")
-    private val KEY_DANMAKU_OPACITY = floatPreferencesKey("danmaku_opacity")
-    private val KEY_DANMAKU_FONT_SCALE = floatPreferencesKey("danmaku_font_scale")
-    private val KEY_DANMAKU_SPEED = floatPreferencesKey("danmaku_speed")
-    private val KEY_DANMAKU_AREA = floatPreferencesKey("danmaku_area")
-    private val KEY_DANMAKU_FONT_WEIGHT = intPreferencesKey("danmaku_font_weight")
-    private val KEY_DANMAKU_STROKE_WIDTH = floatPreferencesKey("danmaku_stroke_width")
-    private val KEY_DANMAKU_TEXT_COLOR = intPreferencesKey("danmaku_text_color")
-    private val KEY_DANMAKU_LINE_HEIGHT = floatPreferencesKey("danmaku_line_height")
-    private val KEY_DANMAKU_SCROLL_DURATION_SECONDS =
-        floatPreferencesKey("danmaku_scroll_duration_seconds")
-    private val KEY_DANMAKU_STATIC_DURATION_SECONDS =
-        floatPreferencesKey("danmaku_static_duration_seconds")
-    private val KEY_DANMAKU_SCROLL_FIXED_VELOCITY =
-        booleanPreferencesKey("danmaku_scroll_fixed_velocity")
-    private val KEY_DANMAKU_STATIC_TO_SCROLL =
-        booleanPreferencesKey("danmaku_static_to_scroll")
-    private val KEY_DANMAKU_MASSIVE_MODE = booleanPreferencesKey("danmaku_massive_mode")
-    private val KEY_DANMAKU_ALLOW_SCROLL = booleanPreferencesKey("danmaku_allow_scroll")
-    private val KEY_DANMAKU_ALLOW_TOP = booleanPreferencesKey("danmaku_allow_top")
-    private val KEY_DANMAKU_ALLOW_BOTTOM = booleanPreferencesKey("danmaku_allow_bottom")
-    private val KEY_DANMAKU_ALLOW_COLORFUL = booleanPreferencesKey("danmaku_allow_colorful")
-    private val KEY_DANMAKU_ALLOW_SPECIAL = booleanPreferencesKey("danmaku_allow_special")
-    private val KEY_DANMAKU_TAP_INTERACTION_ENABLED = booleanPreferencesKey("danmaku_tap_interaction_enabled")
-    private val KEY_DANMAKU_BLOCK_ATTENTION_COMMANDS =
-        booleanPreferencesKey("danmaku_block_attention_commands")
-    private val KEY_DANMAKU_SMART_OCCLUSION = booleanPreferencesKey("danmaku_smart_occlusion")
-    private val KEY_DANMAKU_WEIGHT_FILTER_LEVEL = intPreferencesKey("danmaku_weight_filter_level")
-    private val KEY_DANMAKU_FULLSCREEN_PANEL_WIDTH_MODE =
-        intPreferencesKey("danmaku_fullscreen_panel_width_mode")
-    private val KEY_DANMAKU_BLOCK_RULES = stringPreferencesKey("danmaku_block_rules")
-    private val KEY_DANMAKU_MERGE_DUPLICATES = booleanPreferencesKey("danmaku_merge_duplicates")
-    private val KEY_DANMAKU_DUPLICATE_MERGE_WINDOW_MS =
-        intPreferencesKey("danmaku_duplicate_merge_window_ms")
-    private val KEY_DANMAKU_DUPLICATE_MERGE_COUNT_THRESHOLD =
-        intPreferencesKey("danmaku_duplicate_merge_count_threshold")
-    private val KEY_DANMAKU_SEND_COLOR = intPreferencesKey("danmaku_send_color")
-    private val KEY_DANMAKU_SEND_MODE = intPreferencesKey("danmaku_send_mode")
-    private val KEY_DANMAKU_SEND_FONT_SIZE = intPreferencesKey("danmaku_send_font_size")
-    private val KEY_DANMAKU_DEFAULTS_VERSION = intPreferencesKey("danmaku_defaults_version")
     private val KEY_HOME_VISUAL_DEFAULTS_VERSION = intPreferencesKey("home_visual_defaults_version")
 
-    private fun keyDanmakuEnabled(scope: DanmakuSettingsScope) =
-        booleanPreferencesKey(buildScopedDanmakuKeyName(scope, "enabled"))
-    private fun keyDanmakuOpacity(scope: DanmakuSettingsScope) =
-        floatPreferencesKey(buildScopedDanmakuKeyName(scope, "opacity"))
-    private fun keyDanmakuFontScale(scope: DanmakuSettingsScope) =
-        floatPreferencesKey(buildScopedDanmakuKeyName(scope, "font_scale"))
-    private fun keyDanmakuSpeed(scope: DanmakuSettingsScope) =
-        floatPreferencesKey(buildScopedDanmakuKeyName(scope, "speed"))
-    private fun keyDanmakuArea(scope: DanmakuSettingsScope) =
-        floatPreferencesKey(buildScopedDanmakuKeyName(scope, "area"))
-    private fun keyDanmakuPortraitDisplayAreaMode() =
-        intPreferencesKey(
-            buildScopedDanmakuKeyName(DanmakuSettingsScope.PORTRAIT, "display_area_mode")
-        )
-    private fun keyDanmakuFontWeight(scope: DanmakuSettingsScope) =
-        intPreferencesKey(buildScopedDanmakuKeyName(scope, "font_weight"))
-    private fun keyDanmakuStrokeWidth(scope: DanmakuSettingsScope) =
-        floatPreferencesKey(buildScopedDanmakuKeyName(scope, "stroke_width"))
-    private fun keyDanmakuTextColor(scope: DanmakuSettingsScope) =
-        intPreferencesKey(buildScopedDanmakuKeyName(scope, "text_color"))
-    private fun keyDanmakuLineHeight(scope: DanmakuSettingsScope) =
-        floatPreferencesKey(buildScopedDanmakuKeyName(scope, "line_height"))
-    private fun keyDanmakuScrollDurationSeconds(scope: DanmakuSettingsScope) =
-        floatPreferencesKey(buildScopedDanmakuKeyName(scope, "scroll_duration_seconds"))
-    private fun keyDanmakuLegacyPortraitEnabled() =
-        booleanPreferencesKey("danmaku_portrait_enabled")
-    private fun keyDanmakuLegacyPortraitLineHeight() =
-        floatPreferencesKey("danmaku_portrait_line_height")
-    private fun keyDanmakuLegacyPortraitArea() =
-        floatPreferencesKey("danmaku_portrait_area")
-
-    private fun <T> readSharedDanmakuPreference(
-        preferences: Preferences,
-        scopeKey: Preferences.Key<T>,
-        legacyPortraitKey: Preferences.Key<T>,
-        legacyKey: Preferences.Key<T>,
-        defaultValue: T
-    ): T {
-        return preferences[scopeKey]
-            ?: preferences[legacyPortraitKey]
-            ?: preferences[legacyKey]
-            ?: defaultValue
-    }
-
-    private fun oppositeDanmakuScope(scope: DanmakuSettingsScope): DanmakuSettingsScope =
-        if (scope == DanmakuSettingsScope.PORTRAIT) DanmakuSettingsScope.LANDSCAPE
-        else DanmakuSettingsScope.PORTRAIT
-
-    private fun readDanmakuOpacity(preferences: Preferences, scope: DanmakuSettingsScope): Float =
-        normalizeDanmakuOpacity(
-            preferences[keyDanmakuOpacity(scope)]
-                ?: preferences[keyDanmakuOpacity(oppositeDanmakuScope(scope))]
-                ?: preferences[KEY_DANMAKU_OPACITY]
-        )
-
-    private fun readDanmakuFontScale(preferences: Preferences, scope: DanmakuSettingsScope): Float =
-        normalizeDanmakuFontScale(
-            preferences[keyDanmakuFontScale(scope)]
-                ?: preferences[keyDanmakuFontScale(oppositeDanmakuScope(scope))]
-                ?: preferences[KEY_DANMAKU_FONT_SCALE]
-                ?: DEFAULT_DANMAKU_FONT_SCALE
-        )
-
-    internal fun updateDanmakuFontScalePreferences(
-        preferences: MutablePreferences,
-        value: Float,
-        scope: DanmakuSettingsScope,
-    ) {
-        // Old installs may only have a shared/fullscreen value. Freeze the other
-        // orientation's effective value before changing this one, in the same edit.
-        val oppositeScope = oppositeDanmakuScope(scope)
-        val oppositeKey = keyDanmakuFontScale(oppositeScope)
-        if (preferences[oppositeKey] == null) {
-            preferences[oppositeKey] = readDanmakuFontScale(preferences, oppositeScope)
-        }
-        preferences[keyDanmakuFontScale(scope)] = normalizeDanmakuFontScale(value)
-    }
-
-    private fun keyDanmakuStaticDurationSeconds(scope: DanmakuSettingsScope) =
-        floatPreferencesKey(buildScopedDanmakuKeyName(scope, "static_duration_seconds"))
-    private fun keyDanmakuScrollFixedVelocity(scope: DanmakuSettingsScope) =
-        booleanPreferencesKey(buildScopedDanmakuKeyName(scope, "scroll_fixed_velocity"))
-    private fun keyDanmakuStaticToScroll(scope: DanmakuSettingsScope) =
-        booleanPreferencesKey(buildScopedDanmakuKeyName(scope, "static_to_scroll"))
-    private fun keyDanmakuMassiveMode(scope: DanmakuSettingsScope) =
-        booleanPreferencesKey(buildScopedDanmakuKeyName(scope, "massive_mode"))
-    private fun keyDanmakuAllowScroll(scope: DanmakuSettingsScope) =
-        booleanPreferencesKey(buildScopedDanmakuKeyName(scope, "allow_scroll"))
-    private fun keyDanmakuAllowTop(scope: DanmakuSettingsScope) =
-        booleanPreferencesKey(buildScopedDanmakuKeyName(scope, "allow_top"))
-    private fun keyDanmakuAllowBottom(scope: DanmakuSettingsScope) =
-        booleanPreferencesKey(buildScopedDanmakuKeyName(scope, "allow_bottom"))
-    private fun keyDanmakuAllowColorful(scope: DanmakuSettingsScope) =
-        booleanPreferencesKey(buildScopedDanmakuKeyName(scope, "allow_colorful"))
-    private fun keyDanmakuAllowSpecial(scope: DanmakuSettingsScope) =
-        booleanPreferencesKey(buildScopedDanmakuKeyName(scope, "allow_special"))
-
-    private fun keyDanmakuSmartOcclusion(scope: DanmakuSettingsScope) =
-        booleanPreferencesKey(buildScopedDanmakuKeyName(scope, "smart_occlusion"))
-
-    private fun readDanmakuSmartOcclusion(preferences: Preferences): Boolean {
-        val shared = preferences[KEY_DANMAKU_SMART_OCCLUSION] ?: false
-        val nonFullscreen = preferences[keyDanmakuSmartOcclusion(DanmakuSettingsScope.PORTRAIT)]
-        val fullscreen = preferences[keyDanmakuSmartOcclusion(DanmakuSettingsScope.LANDSCAPE)]
-        // Preserve an existing opt-in when merging the two former playback profiles.
-        return (nonFullscreen ?: shared) || (fullscreen ?: shared)
-    }
-
-    private fun keyDanmakuBlockRules(scope: DanmakuSettingsScope) =
-        stringPreferencesKey(buildScopedDanmakuKeyName(scope, "block_rules"))
-    private fun keyDanmakuMergeDuplicates(scope: DanmakuSettingsScope) =
-        booleanPreferencesKey(buildScopedDanmakuKeyName(scope, "merge_duplicates"))
-    private fun keyDanmakuDuplicateMergeWindowMs(scope: DanmakuSettingsScope) =
-        intPreferencesKey(buildScopedDanmakuKeyName(scope, "duplicate_merge_window_ms"))
-    private fun keyDanmakuDuplicateMergeCountThreshold(scope: DanmakuSettingsScope) =
-        intPreferencesKey(buildScopedDanmakuKeyName(scope, "duplicate_merge_count_threshold"))
-
-    private fun <T> readScopedDanmakuPreference(
-        preferences: Preferences,
-        scopeKey: Preferences.Key<T>,
-        legacyKey: Preferences.Key<T>,
-        defaultValue: T
-    ): T {
-        return preferences[scopeKey] ?: preferences[legacyKey] ?: defaultValue
-    }
-
-    internal fun mapDanmakuSettingsFromPreferences(
-        preferences: Preferences,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): DanmakuSettings {
-        val blockRulesRaw = readScopedDanmakuPreference(
-            preferences = preferences,
-            scopeKey = keyDanmakuBlockRules(scope),
-            legacyKey = KEY_DANMAKU_BLOCK_RULES,
-            defaultValue = ""
-        )
-        return DanmakuSettings(
-            enabled = readSharedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuEnabled(scope),
-                legacyPortraitKey = keyDanmakuLegacyPortraitEnabled(),
-                legacyKey = KEY_DANMAKU_ENABLED,
-                defaultValue = true
-            ),
-            opacity = readDanmakuOpacity(preferences, scope),
-            fontScale = readDanmakuFontScale(preferences, scope),
-            speed = readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuSpeed(scope),
-                legacyKey = KEY_DANMAKU_SPEED,
-                defaultValue = DEFAULT_DANMAKU_SPEED
-            ),
-            displayArea = normalizeDanmakuDisplayArea(
-                readSharedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuArea(scope),
-                    legacyPortraitKey = keyDanmakuLegacyPortraitArea(),
-                    legacyKey = KEY_DANMAKU_AREA,
-                    defaultValue = DEFAULT_DANMAKU_AREA
-                )
-            ),
-            fontWeight = normalizeDanmakuFontWeight(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuFontWeight(scope),
-                    legacyKey = KEY_DANMAKU_FONT_WEIGHT,
-                    defaultValue = DEFAULT_DANMAKU_FONT_WEIGHT
-                )
-            ),
-            strokeWidth = normalizeDanmakuStrokeWidth(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuStrokeWidth(scope),
-                    legacyKey = KEY_DANMAKU_STROKE_WIDTH,
-                    defaultValue = DEFAULT_DANMAKU_STROKE_WIDTH
-                )
-            ),
-            textColor = normalizeDanmakuTextColor(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuTextColor(scope),
-                    legacyKey = KEY_DANMAKU_TEXT_COLOR,
-                    defaultValue = 0
-                )
-            ),
-            lineHeight = normalizeDanmakuLineHeight(
-                readSharedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuLineHeight(scope),
-                    legacyPortraitKey = keyDanmakuLegacyPortraitLineHeight(),
-                    legacyKey = KEY_DANMAKU_LINE_HEIGHT,
-                    defaultValue = DEFAULT_DANMAKU_LINE_HEIGHT
-                )
-            ),
-            scrollDurationSeconds = normalizeDanmakuScrollDurationSeconds(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuScrollDurationSeconds(scope),
-                    legacyKey = KEY_DANMAKU_SCROLL_DURATION_SECONDS,
-                    defaultValue = DEFAULT_DANMAKU_SCROLL_DURATION_SECONDS
-                )
-            ),
-            staticDurationSeconds = normalizeDanmakuStaticDurationSeconds(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuStaticDurationSeconds(scope),
-                    legacyKey = KEY_DANMAKU_STATIC_DURATION_SECONDS,
-                    defaultValue = DEFAULT_DANMAKU_STATIC_DURATION_SECONDS
-                )
-            ),
-            scrollFixedVelocity = readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuScrollFixedVelocity(scope),
-                legacyKey = KEY_DANMAKU_SCROLL_FIXED_VELOCITY,
-                defaultValue = false
-            ),
-            staticDanmakuToScroll = readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuStaticToScroll(scope),
-                legacyKey = KEY_DANMAKU_STATIC_TO_SCROLL,
-                defaultValue = false
-            ),
-            massiveMode = readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuMassiveMode(scope),
-                legacyKey = KEY_DANMAKU_MASSIVE_MODE,
-                defaultValue = false
-            ),
-            mergeDuplicates = readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuMergeDuplicates(scope),
-                legacyKey = KEY_DANMAKU_MERGE_DUPLICATES,
-                defaultValue = true
-            ),
-            duplicateMergeWindowMs = normalizeDanmakuDuplicateMergeWindowMs(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuDuplicateMergeWindowMs(scope),
-                    legacyKey = KEY_DANMAKU_DUPLICATE_MERGE_WINDOW_MS,
-                    defaultValue = DEFAULT_DANMAKU_DUPLICATE_MERGE_WINDOW_MS
-                )
-            ),
-            duplicateMergeCountThreshold = normalizeDanmakuDuplicateMergeCountThreshold(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuDuplicateMergeCountThreshold(scope),
-                    legacyKey = KEY_DANMAKU_DUPLICATE_MERGE_COUNT_THRESHOLD,
-                    defaultValue = DEFAULT_DANMAKU_DUPLICATE_MERGE_COUNT_THRESHOLD
-                )
-            ),
-            duplicateSuppressThreshold = (preferences[KEY_DANMAKU_DUPLICATE_SUPPRESS_THRESHOLD] ?: 0).coerceIn(0, 20),
-            allowScroll = readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuAllowScroll(scope),
-                legacyKey = KEY_DANMAKU_ALLOW_SCROLL,
-                defaultValue = true
-            ),
-            allowTop = readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuAllowTop(scope),
-                legacyKey = KEY_DANMAKU_ALLOW_TOP,
-                defaultValue = true
-            ),
-            allowBottom = readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuAllowBottom(scope),
-                legacyKey = KEY_DANMAKU_ALLOW_BOTTOM,
-                defaultValue = true
-            ),
-            allowColorful = readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuAllowColorful(scope),
-                legacyKey = KEY_DANMAKU_ALLOW_COLORFUL,
-                defaultValue = true
-            ),
-            allowSpecial = readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuAllowSpecial(scope),
-                legacyKey = KEY_DANMAKU_ALLOW_SPECIAL,
-                defaultValue = true
-            ),
-            weightFilterLevel = (preferences[KEY_DANMAKU_WEIGHT_FILTER_LEVEL] ?: 0).coerceIn(0, 11),
-            tapInteractionEnabled = preferences[KEY_DANMAKU_TAP_INTERACTION_ENABLED] ?: true,
-            hideInteractiveCommands = preferences[KEY_DANMAKU_BLOCK_ATTENTION_COMMANDS] ?: false,
-            blockAttentionCommands = preferences[KEY_DANMAKU_BLOCK_ATTENTION_COMMANDS] ?: false,
-            smartOcclusion = readDanmakuSmartOcclusion(preferences),
-            // Profiles distinguish inline/fullscreen; this option is still portrait-only
-            // at the renderer, so preserve it for portrait fullscreen's shared profile.
-            portraitDisplayAreaMode = PortraitDanmakuDisplayAreaMode.fromValue(
-                preferences[keyDanmakuPortraitDisplayAreaMode()]
-                    ?: PortraitDanmakuDisplayAreaMode.SCREEN_TOP.value
-            ),
-            fullscreenPanelWidthMode = normalizeDanmakuFullscreenPanelWidthMode(
-                DanmakuPanelWidthMode.fromValue(
-                    preferences[KEY_DANMAKU_FULLSCREEN_PANEL_WIDTH_MODE]
-                        ?: DanmakuPanelWidthMode.THIRD.value
-                )
-            ),
-            blockRulesRaw = blockRulesRaw,
-            blockRules = parseDanmakuBlockRules(blockRulesRaw)
-        )
-    }
-
-    fun getDanmakuSettings(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<DanmakuSettings> {
-        return context.settingsDataStore.data
-            .map { preferences -> mapDanmakuSettingsFromPreferences(preferences, scope) }
-            .distinctUntilChanged()
-    }
-    
-    // --- 弹幕开关 ---
-    fun getDanmakuEnabled(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences ->
-            readSharedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuEnabled(scope),
-                legacyPortraitKey = keyDanmakuLegacyPortraitEnabled(),
-                legacyKey = KEY_DANMAKU_ENABLED,
-                defaultValue = true
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuEnabled(
-        context: Context,
-        value: Boolean,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuEnabled(scope)] = value
-        }
-    }
-    
-    // 未单独设置的播放模式沿用另一模式的不透明度。
-    fun getDanmakuOpacity(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Float> = context.settingsDataStore.data
-        .map { preferences -> readDanmakuOpacity(preferences, scope) }.distinctUntilChanged()
-
-    suspend fun setDanmakuOpacity(
-        context: Context,
-        value: Float,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuOpacity(scope)] = normalizeDanmakuOpacity(value)
-        }
-    }
-
-    /** 提交滑块后立即入队，切换播放器宿主时继续完成写入。 */
-    internal fun saveDanmakuOpacity(context: Context, value: Float, scope: DanmakuSettingsScope) {
-        val appContext = context.applicationContext
-        preferenceWriteScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            setDanmakuOpacity(appContext, value, scope)
-        }
-    }
-    
-    // --- 弹幕字体大小 (0.3 ~ 2.0, 默认 1.0) ---
-    fun getDanmakuFontScale(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Float> = context.settingsDataStore.data
-        .map { preferences ->
-            readDanmakuFontScale(preferences, scope)
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuFontScale(
-        context: Context,
-        value: Float,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            updateDanmakuFontScalePreferences(preferences, value, scope)
-        }
-    }
-    
-    // --- 弹幕速度 (0.5 ~ 3.0, 默认 1.0 适中) ---
-    fun getDanmakuSpeed(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Float> = context.settingsDataStore.data
-        .map { preferences ->
-            readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuSpeed(scope),
-                legacyKey = KEY_DANMAKU_SPEED,
-                defaultValue = DEFAULT_DANMAKU_SPEED
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuSpeed(
-        context: Context,
-        value: Float,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuSpeed(scope)] = value.coerceIn(0.5f, 3.0f)
-        }
-    }
-    
-    // --- 弹幕显示区域 (1/8 至全屏，每档增加 1/8，默认 0.5) ---
-    fun getDanmakuArea(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Float> = context.settingsDataStore.data
-        .map { preferences ->
-            normalizeDanmakuDisplayArea(
-                readSharedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuArea(scope),
-                    legacyPortraitKey = keyDanmakuLegacyPortraitArea(),
-                    legacyKey = KEY_DANMAKU_AREA,
-                    defaultValue = DEFAULT_DANMAKU_AREA
-                )
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuArea(
-        context: Context,
-        value: Float,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuArea(scope)] = normalizeDanmakuDisplayArea(value)
-        }
-    }
-
-    suspend fun setPortraitDanmakuDisplayAreaMode(
-        context: Context,
-        value: PortraitDanmakuDisplayAreaMode
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuPortraitDisplayAreaMode()] = value.value
-        }
-    }
-
-    fun getDanmakuFontWeight(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Int> = context.settingsDataStore.data
-        .map { preferences ->
-            normalizeDanmakuFontWeight(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuFontWeight(scope),
-                    legacyKey = KEY_DANMAKU_FONT_WEIGHT,
-                    defaultValue = DEFAULT_DANMAKU_FONT_WEIGHT
-                )
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuFontWeight(
-        context: Context,
-        value: Int,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuFontWeight(scope)] = normalizeDanmakuFontWeight(value)
-        }
-    }
-
-    fun getDanmakuStrokeWidth(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Float> = context.settingsDataStore.data
-        .map { preferences ->
-            normalizeDanmakuStrokeWidth(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuStrokeWidth(scope),
-                    legacyKey = KEY_DANMAKU_STROKE_WIDTH,
-                    defaultValue = DEFAULT_DANMAKU_STROKE_WIDTH
-                )
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuStrokeWidth(
-        context: Context,
-        value: Float,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuStrokeWidth(scope)] = normalizeDanmakuStrokeWidth(value)
-        }
-    }
-
-    fun getDanmakuTextColor(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Int> = context.settingsDataStore.data
-        .map { preferences ->
-            normalizeDanmakuTextColor(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuTextColor(scope),
-                    legacyKey = KEY_DANMAKU_TEXT_COLOR,
-                    defaultValue = 0
-                )
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuTextColor(
-        context: Context,
-        value: Int,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuTextColor(scope)] = normalizeDanmakuTextColor(value)
-        }
-    }
-
-    fun getDanmakuLineHeight(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Float> = context.settingsDataStore.data
-        .map { preferences ->
-            normalizeDanmakuLineHeight(
-                readSharedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuLineHeight(scope),
-                    legacyPortraitKey = keyDanmakuLegacyPortraitLineHeight(),
-                    legacyKey = KEY_DANMAKU_LINE_HEIGHT,
-                    defaultValue = DEFAULT_DANMAKU_LINE_HEIGHT
-                )
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuLineHeight(
-        context: Context,
-        value: Float,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuLineHeight(scope)] = normalizeDanmakuLineHeight(value)
-        }
-    }
-
-    fun getDanmakuScrollDurationSeconds(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Float> = context.settingsDataStore.data
-        .map { preferences ->
-            normalizeDanmakuScrollDurationSeconds(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuScrollDurationSeconds(scope),
-                    legacyKey = KEY_DANMAKU_SCROLL_DURATION_SECONDS,
-                    defaultValue = DEFAULT_DANMAKU_SCROLL_DURATION_SECONDS
-                )
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuScrollDurationSeconds(
-        context: Context,
-        value: Float,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuScrollDurationSeconds(scope)] =
-                normalizeDanmakuScrollDurationSeconds(value)
-        }
-    }
-
-    fun getDanmakuStaticDurationSeconds(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Float> = context.settingsDataStore.data
-        .map { preferences ->
-            normalizeDanmakuStaticDurationSeconds(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuStaticDurationSeconds(scope),
-                    legacyKey = KEY_DANMAKU_STATIC_DURATION_SECONDS,
-                    defaultValue = DEFAULT_DANMAKU_STATIC_DURATION_SECONDS
-                )
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuStaticDurationSeconds(
-        context: Context,
-        value: Float,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuStaticDurationSeconds(scope)] =
-                normalizeDanmakuStaticDurationSeconds(value)
-        }
-    }
-
-    fun getDanmakuScrollFixedVelocity(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences ->
-            readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuScrollFixedVelocity(scope),
-                legacyKey = KEY_DANMAKU_SCROLL_FIXED_VELOCITY,
-                defaultValue = false
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuScrollFixedVelocity(
-        context: Context,
-        value: Boolean,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuScrollFixedVelocity(scope)] = value
-        }
-    }
-
-    fun getDanmakuStaticToScroll(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences ->
-            readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuStaticToScroll(scope),
-                legacyKey = KEY_DANMAKU_STATIC_TO_SCROLL,
-                defaultValue = false
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuStaticToScroll(
-        context: Context,
-        value: Boolean,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuStaticToScroll(scope)] = value
-        }
-    }
-
-    fun getDanmakuMassiveMode(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences ->
-            readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuMassiveMode(scope),
-                legacyKey = KEY_DANMAKU_MASSIVE_MODE,
-                defaultValue = false
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuMassiveMode(
-        context: Context,
-        value: Boolean,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuMassiveMode(scope)] = value
-        }
-    }
-
-    // --- 弹幕类型过滤 (true=显示/不屏蔽) ---
-    fun getDanmakuAllowScroll(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences ->
-            readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuAllowScroll(scope),
-                legacyKey = KEY_DANMAKU_ALLOW_SCROLL,
-                defaultValue = true
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuAllowScroll(
-        context: Context,
-        value: Boolean,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuAllowScroll(scope)] = value
-        }
-    }
-
-    // --- 弹幕智能云屏蔽等级 (0=关闭, 1~10) ---
+    internal fun updateDanmakuFontScalePreferences( preferences: MutablePreferences, value: Float, scope: DanmakuSettingsScope, ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.updateDanmakuFontScalePreferences(preferences, value, scope)
+    internal fun mapDanmakuSettingsFromPreferences( preferences: Preferences, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): DanmakuSettings =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.mapDanmakuSettingsFromPreferences(preferences, scope)
+    fun getDanmakuSettings( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<DanmakuSettings> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuSettings(context, scope)
+    fun getDanmakuEnabled( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Boolean> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuEnabled(context, scope)
+    suspend fun setDanmakuEnabled( context: Context, value: Boolean, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuEnabled(context, value, scope)
+    fun getDanmakuOpacity( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Float> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuOpacity(context, scope)
+    suspend fun setDanmakuOpacity( context: Context, value: Float, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuOpacity(context, value, scope)
+    internal fun saveDanmakuOpacity(context: Context, value: Float, scope: DanmakuSettingsScope) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.saveDanmakuOpacity(context, value, scope)
+    fun getDanmakuFontScale( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Float> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuFontScale(context, scope)
+    suspend fun setDanmakuFontScale( context: Context, value: Float, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuFontScale(context, value, scope)
+    fun getDanmakuSpeed( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Float> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuSpeed(context, scope)
+    suspend fun setDanmakuSpeed( context: Context, value: Float, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuSpeed(context, value, scope)
+    fun getDanmakuArea( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Float> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuArea(context, scope)
+    suspend fun setDanmakuArea( context: Context, value: Float, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuArea(context, value, scope)
+    suspend fun setPortraitDanmakuDisplayAreaMode( context: Context, value: PortraitDanmakuDisplayAreaMode ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setPortraitDanmakuDisplayAreaMode(context, value)
+    fun getDanmakuFontWeight( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Int> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuFontWeight(context, scope)
+    suspend fun setDanmakuFontWeight( context: Context, value: Int, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuFontWeight(context, value, scope)
+    fun getDanmakuStrokeWidth( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Float> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuStrokeWidth(context, scope)
+    suspend fun setDanmakuStrokeWidth( context: Context, value: Float, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuStrokeWidth(context, value, scope)
+    fun getDanmakuTextColor( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Int> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuTextColor(context, scope)
+    suspend fun setDanmakuTextColor( context: Context, value: Int, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuTextColor(context, value, scope)
+    fun getDanmakuLineHeight( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Float> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuLineHeight(context, scope)
+    suspend fun setDanmakuLineHeight( context: Context, value: Float, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuLineHeight(context, value, scope)
+    fun getDanmakuScrollDurationSeconds( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Float> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuScrollDurationSeconds(context, scope)
+    suspend fun setDanmakuScrollDurationSeconds( context: Context, value: Float, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuScrollDurationSeconds(context, value, scope)
+    fun getDanmakuStaticDurationSeconds( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Float> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuStaticDurationSeconds(context, scope)
+    suspend fun setDanmakuStaticDurationSeconds( context: Context, value: Float, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuStaticDurationSeconds(context, value, scope)
+    fun getDanmakuScrollFixedVelocity( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Boolean> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuScrollFixedVelocity(context, scope)
+    suspend fun setDanmakuScrollFixedVelocity( context: Context, value: Boolean, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuScrollFixedVelocity(context, value, scope)
+    fun getDanmakuStaticToScroll( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Boolean> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuStaticToScroll(context, scope)
+    suspend fun setDanmakuStaticToScroll( context: Context, value: Boolean, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuStaticToScroll(context, value, scope)
+    fun getDanmakuMassiveMode( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Boolean> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuMassiveMode(context, scope)
+    suspend fun setDanmakuMassiveMode( context: Context, value: Boolean, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuMassiveMode(context, value, scope)
+    fun getDanmakuAllowScroll( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Boolean> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuAllowScroll(context, scope)
+    suspend fun setDanmakuAllowScroll( context: Context, value: Boolean, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuAllowScroll(context, value, scope)
     fun getDanmakuWeightFilterLevel(context: Context): Flow<Int> =
-        context.settingsDataStore.data.map { preferences ->
-            (preferences[KEY_DANMAKU_WEIGHT_FILTER_LEVEL] ?: 0).coerceIn(0, 11)
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuWeightFilterLevel(context: Context, value: Int) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_DANMAKU_WEIGHT_FILTER_LEVEL] = value.coerceIn(0, 11)
-        }
-    }
-
-    fun getDanmakuAllowTop(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences ->
-            readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuAllowTop(scope),
-                legacyKey = KEY_DANMAKU_ALLOW_TOP,
-                defaultValue = true
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuAllowTop(
-        context: Context,
-        value: Boolean,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuAllowTop(scope)] = value
-        }
-    }
-
-    fun getDanmakuAllowBottom(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences ->
-            readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuAllowBottom(scope),
-                legacyKey = KEY_DANMAKU_ALLOW_BOTTOM,
-                defaultValue = true
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuAllowBottom(
-        context: Context,
-        value: Boolean,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuAllowBottom(scope)] = value
-        }
-    }
-
-    fun getDanmakuAllowColorful(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences ->
-            readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuAllowColorful(scope),
-                legacyKey = KEY_DANMAKU_ALLOW_COLORFUL,
-                defaultValue = true
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuAllowColorful(
-        context: Context,
-        value: Boolean,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuAllowColorful(scope)] = value
-        }
-    }
-
-    fun getDanmakuAllowSpecial(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences ->
-            readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuAllowSpecial(scope),
-                legacyKey = KEY_DANMAKU_ALLOW_SPECIAL,
-                defaultValue = true
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuAllowSpecial(
-        context: Context,
-        value: Boolean,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuAllowSpecial(scope)] = value
-        }
-    }
-
-    fun getDanmakuTapInteractionEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { it[KEY_DANMAKU_TAP_INTERACTION_ENABLED] ?: true }
-        .distinctUntilChanged()
-
-    suspend fun setDanmakuTapInteractionEnabled(context: Context, enabled: Boolean) {
-        context.settingsDataStore.edit { it[KEY_DANMAKU_TAP_INTERACTION_ENABLED] = enabled }
-    }
-
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuWeightFilterLevel(context)
+    suspend fun setDanmakuWeightFilterLevel(context: Context, value: Int) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuWeightFilterLevel(context, value)
+    fun getDanmakuAllowTop( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Boolean> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuAllowTop(context, scope)
+    suspend fun setDanmakuAllowTop( context: Context, value: Boolean, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuAllowTop(context, value, scope)
+    fun getDanmakuAllowBottom( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Boolean> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuAllowBottom(context, scope)
+    suspend fun setDanmakuAllowBottom( context: Context, value: Boolean, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuAllowBottom(context, value, scope)
+    fun getDanmakuAllowColorful( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Boolean> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuAllowColorful(context, scope)
+    suspend fun setDanmakuAllowColorful( context: Context, value: Boolean, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuAllowColorful(context, value, scope)
+    fun getDanmakuAllowSpecial( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Boolean> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuAllowSpecial(context, scope)
+    suspend fun setDanmakuAllowSpecial( context: Context, value: Boolean, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuAllowSpecial(context, value, scope)
+    fun getDanmakuTapInteractionEnabled(context: Context): Flow<Boolean> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuTapInteractionEnabled(context)
+    suspend fun setDanmakuTapInteractionEnabled(context: Context, enabled: Boolean) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuTapInteractionEnabled(context, enabled)
     fun getDanmakuHideInteractiveCommands(context: Context): Flow<Boolean> =
-        context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_DANMAKU_BLOCK_ATTENTION_COMMANDS] ?: false }
-            .distinctUntilChanged()
-
-    suspend fun setDanmakuHideInteractiveCommands(context: Context, value: Boolean) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_DANMAKU_BLOCK_ATTENTION_COMMANDS] = value
-        }
-    }
-
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuHideInteractiveCommands(context)
+    suspend fun setDanmakuHideInteractiveCommands(context: Context, value: Boolean) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuHideInteractiveCommands(context, value)
     fun getDanmakuBlockAttentionCommands(context: Context): Flow<Boolean> =
-        getDanmakuHideInteractiveCommands(context)
-
-    suspend fun setDanmakuBlockAttentionCommands(context: Context, value: Boolean) {
-        setDanmakuHideInteractiveCommands(context, value)
-    }
-
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuBlockAttentionCommands(context)
+    suspend fun setDanmakuBlockAttentionCommands(context: Context, value: Boolean) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuBlockAttentionCommands(context, value)
     fun getDanmakuSmartOcclusion(context: Context): Flow<Boolean> =
-        context.settingsDataStore.data.map(::readDanmakuSmartOcclusion).distinctUntilChanged()
-
-    suspend fun setDanmakuSmartOcclusion(
-        context: Context,
-        value: Boolean
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_DANMAKU_SMART_OCCLUSION] = value
-            preferences.remove(keyDanmakuSmartOcclusion(DanmakuSettingsScope.PORTRAIT))
-            preferences.remove(keyDanmakuSmartOcclusion(DanmakuSettingsScope.LANDSCAPE))
-        }
-    }
-
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuSmartOcclusion(context)
+    suspend fun setDanmakuSmartOcclusion( context: Context, value: Boolean ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuSmartOcclusion(context, value)
     fun getDanmakuFullscreenPanelWidthMode(context: Context): Flow<DanmakuPanelWidthMode> =
-        context.settingsDataStore.data.map { preferences ->
-            normalizeDanmakuFullscreenPanelWidthMode(
-                DanmakuPanelWidthMode.fromValue(
-                    preferences[KEY_DANMAKU_FULLSCREEN_PANEL_WIDTH_MODE]
-                        ?: DanmakuPanelWidthMode.THIRD.value
-                )
-            )
-        }.distinctUntilChanged()
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuFullscreenPanelWidthMode(context)
+    suspend fun setDanmakuFullscreenPanelWidthMode( context: Context, value: DanmakuPanelWidthMode ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuFullscreenPanelWidthMode(context, value)
+    fun getDanmakuBlockRulesRaw( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<String> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuBlockRulesRaw(context, scope)
+    fun getDanmakuBlockRules( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<List<String>> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuBlockRules(context, scope)
+    suspend fun setDanmakuBlockRulesRaw( context: Context, value: String, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuBlockRulesRaw(context, value, scope)
+    fun getDanmakuSendColor(context: Context): Flow<Int> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuSendColor(context)
+    suspend fun setDanmakuSendColor(context: Context, value: Int) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuSendColor(context, value)
+    fun getDanmakuSendMode(context: Context): Flow<Int> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuSendMode(context)
+    suspend fun setDanmakuSendMode(context: Context, value: Int) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuSendMode(context, value)
+    fun getDanmakuSendFontSize(context: Context): Flow<Int> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuSendFontSize(context)
+    suspend fun setDanmakuSendFontSize(context: Context, value: Int) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuSendFontSize(context, value)
+    fun getDanmakuMergeDuplicates( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Boolean> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuMergeDuplicates(context, scope)
+    suspend fun setDanmakuMergeDuplicates( context: Context, value: Boolean, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuMergeDuplicates(context, value, scope)
+    fun getDanmakuDuplicateMergeWindowMs( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Int> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuDuplicateMergeWindowMs(context, scope)
+    suspend fun setDanmakuDuplicateMergeWindowMs( context: Context, value: Int, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuDuplicateMergeWindowMs(context, value, scope)
+    fun getDanmakuDuplicateMergeCountThreshold( context: Context, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ): Flow<Int> =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuDuplicateMergeCountThreshold(context, scope)
+    suspend fun setDanmakuDuplicateMergeCountThreshold( context: Context, value: Int, scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT ) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuDuplicateMergeCountThreshold(context, value, scope)
+    internal fun removeLegacyDanmakuCloudSyncPreference( preferences: MutablePreferences ): Boolean =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.removeLegacyDanmakuCloudSyncPreference(preferences)
+    suspend fun forceDanmakuDefaults(context: Context) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.forceDanmakuDefaults(context)
 
-    suspend fun setDanmakuFullscreenPanelWidthMode(
-        context: Context,
-        value: DanmakuPanelWidthMode
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_DANMAKU_FULLSCREEN_PANEL_WIDTH_MODE] =
-                normalizeDanmakuFullscreenPanelWidthMode(value).value
-        }
-    }
-
-    fun getDanmakuBlockRulesRaw(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<String> = context.settingsDataStore.data
-        .map { preferences ->
-            readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuBlockRules(scope),
-                legacyKey = KEY_DANMAKU_BLOCK_RULES,
-                defaultValue = ""
-            )
-        }.distinctUntilChanged()
-
-    fun getDanmakuBlockRules(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<List<String>> = context.settingsDataStore.data
-        .map { preferences ->
-            parseDanmakuBlockRules(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuBlockRules(scope),
-                    legacyKey = KEY_DANMAKU_BLOCK_RULES,
-                    defaultValue = ""
-                )
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuBlockRulesRaw(
-        context: Context,
-        value: String,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        val trailingNewlines = value.takeLastWhile { it == '\n' || it == '\r' }
-        val parsed = parseDanmakuBlockRules(value)
-        val normalized = if (parsed.isEmpty()) {
-            if (value.isBlank()) "" else value
-        } else {
-            parsed.joinToString(separator = "\n") + trailingNewlines
-        }
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuBlockRules(scope)] = normalized
-        }
-    }
-
-    fun getDanmakuSendColor(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_DANMAKU_SEND_COLOR] ?: 16777215 }.distinctUntilChanged()
-
-    suspend fun setDanmakuSendColor(context: Context, value: Int) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_DANMAKU_SEND_COLOR] = value
-        }
-    }
-
-    fun getDanmakuSendMode(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_DANMAKU_SEND_MODE] ?: 1 }.distinctUntilChanged()
-
-    suspend fun setDanmakuSendMode(context: Context, value: Int) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_DANMAKU_SEND_MODE] = value
-        }
-    }
-
-    fun getDanmakuSendFontSize(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_DANMAKU_SEND_FONT_SIZE] ?: 25 }.distinctUntilChanged()
-
-    suspend fun setDanmakuSendFontSize(context: Context, value: Int) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_DANMAKU_SEND_FONT_SIZE] = value
-        }
-    }
-    
-    // --- 弹幕合并重复 (默认开启) ---
-    fun getDanmakuMergeDuplicates(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences ->
-            readScopedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuMergeDuplicates(scope),
-                legacyKey = KEY_DANMAKU_MERGE_DUPLICATES,
-                defaultValue = true
-            )
-        }.distinctUntilChanged()
-        
-    suspend fun setDanmakuMergeDuplicates(
-        context: Context,
-        value: Boolean,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences -> 
-            preferences[keyDanmakuMergeDuplicates(scope)] = value
-        }
-    }
-
-    fun getDanmakuDuplicateMergeWindowMs(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Int> = context.settingsDataStore.data
-        .map { preferences ->
-            normalizeDanmakuDuplicateMergeWindowMs(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuDuplicateMergeWindowMs(scope),
-                    legacyKey = KEY_DANMAKU_DUPLICATE_MERGE_WINDOW_MS,
-                    defaultValue = DEFAULT_DANMAKU_DUPLICATE_MERGE_WINDOW_MS
-                )
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuDuplicateMergeWindowMs(
-        context: Context,
-        value: Int,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuDuplicateMergeWindowMs(scope)] =
-                normalizeDanmakuDuplicateMergeWindowMs(value)
-        }
-    }
-
-    fun getDanmakuDuplicateMergeCountThreshold(
-        context: Context,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ): Flow<Int> = context.settingsDataStore.data
-        .map { preferences ->
-            normalizeDanmakuDuplicateMergeCountThreshold(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuDuplicateMergeCountThreshold(scope),
-                    legacyKey = KEY_DANMAKU_DUPLICATE_MERGE_COUNT_THRESHOLD,
-                    defaultValue = DEFAULT_DANMAKU_DUPLICATE_MERGE_COUNT_THRESHOLD
-                )
-            )
-        }.distinctUntilChanged()
-
-    suspend fun setDanmakuDuplicateMergeCountThreshold(
-        context: Context,
-        value: Int,
-        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[keyDanmakuDuplicateMergeCountThreshold(scope)] =
-                normalizeDanmakuDuplicateMergeCountThreshold(value)
-        }
-    }
-    
-    internal fun removeLegacyDanmakuCloudSyncPreference(
-        preferences: MutablePreferences
-    ): Boolean {
-        if (!preferences.contains(KEY_LEGACY_DANMAKU_CLOUD_SYNC_ENABLED)) return false
-        preferences.remove(KEY_LEGACY_DANMAKU_CLOUD_SYNC_ENABLED)
-        return true
-    }
-
-    // 强制更新弹幕默认值（覆盖已有设置，版本升级时触发一次），并清理已下线的历史弹幕云同步键
-    suspend fun forceDanmakuDefaults(context: Context) {
-        val snapshot = context.settingsDataStore.data.first()
-        val needsDefaultsMigration =
-            (snapshot[KEY_DANMAKU_DEFAULTS_VERSION] ?: 0) < DANMAKU_DEFAULTS_VERSION
-        val hasLegacyCloudSyncKey = snapshot.contains(KEY_LEGACY_DANMAKU_CLOUD_SYNC_ENABLED)
-        if (!needsDefaultsMigration && !hasLegacyCloudSyncKey) return
-        context.settingsDataStore.edit { preferences ->
-            removeLegacyDanmakuCloudSyncPreference(preferences)
-            val currentVersion = preferences[KEY_DANMAKU_DEFAULTS_VERSION] ?: 0
-            if (currentVersion < DANMAKU_DEFAULTS_VERSION) {
-                preferences[KEY_DANMAKU_OPACITY] = DEFAULT_DANMAKU_OPACITY
-                preferences[KEY_DANMAKU_FONT_SCALE] = DEFAULT_DANMAKU_FONT_SCALE
-                preferences[KEY_DANMAKU_SPEED] = DEFAULT_DANMAKU_SPEED
-                preferences[KEY_DANMAKU_AREA] = DEFAULT_DANMAKU_AREA
-                preferences[KEY_DANMAKU_FONT_WEIGHT] = DEFAULT_DANMAKU_FONT_WEIGHT
-                preferences[KEY_DANMAKU_STROKE_WIDTH] = DEFAULT_DANMAKU_STROKE_WIDTH
-                preferences[KEY_DANMAKU_LINE_HEIGHT] = DEFAULT_DANMAKU_LINE_HEIGHT
-                preferences[KEY_DANMAKU_SCROLL_DURATION_SECONDS] =
-                    DEFAULT_DANMAKU_SCROLL_DURATION_SECONDS
-                preferences[KEY_DANMAKU_STATIC_DURATION_SECONDS] =
-                    DEFAULT_DANMAKU_STATIC_DURATION_SECONDS
-                preferences[KEY_DANMAKU_SCROLL_FIXED_VELOCITY] = false
-                preferences[KEY_DANMAKU_STATIC_TO_SCROLL] = false
-                preferences[KEY_DANMAKU_MASSIVE_MODE] = false
-                preferences[KEY_DANMAKU_DUPLICATE_MERGE_WINDOW_MS] =
-                    DEFAULT_DANMAKU_DUPLICATE_MERGE_WINDOW_MS
-                preferences[KEY_DANMAKU_DUPLICATE_MERGE_COUNT_THRESHOLD] =
-                    DEFAULT_DANMAKU_DUPLICATE_MERGE_COUNT_THRESHOLD
-                preferences[KEY_DANMAKU_ALLOW_SCROLL] = true
-                preferences[KEY_DANMAKU_ALLOW_TOP] = true
-                preferences[KEY_DANMAKU_ALLOW_BOTTOM] = true
-                preferences[KEY_DANMAKU_ALLOW_COLORFUL] = true
-                preferences[KEY_DANMAKU_ALLOW_SPECIAL] = true
-                preferences[KEY_DANMAKU_SMART_OCCLUSION] = false
-                preferences[KEY_DANMAKU_DEFAULTS_VERSION] = DANMAKU_DEFAULTS_VERSION
-            }
-        }
-    }
 
     /**
      * 启动时一次性迁移首页视觉默认值（仅在版本未迁移时覆盖）。
@@ -7490,6 +4610,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * 并覆盖底栏项目，确保“推荐”（HOME）恢复为第一项。版本标记写入后不再重复覆盖。
      */
     suspend fun ensureHomeVisualDefaults(context: Context) {
+        if ((context.settingsDataStore.data.first()[KEY_HOME_VISUAL_DEFAULTS_VERSION] ?: 0) >= HOME_VISUAL_DEFAULTS_VERSION) {
+            return
+        }
         context.settingsDataStore.edit { preferences ->
             val currentVersion = preferences[KEY_HOME_VISUAL_DEFAULTS_VERSION] ?: 0
             if (currentVersion < HOME_VISUAL_DEFAULTS_VERSION) {
@@ -7518,10 +4641,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // ==========  推荐流 API 类型 ==========
     
-    private val KEY_FEED_API_TYPE = intPreferencesKey("feed_api_type")
-    private val KEY_FEED_SOURCES = stringPreferencesKey("feed_sources")
-    private val KEY_INCREMENTAL_TIMELINE_REFRESH = booleanPreferencesKey("incremental_timeline_refresh")
-    private val KEY_HOME_REFRESH_COUNT = intPreferencesKey("home_refresh_count")
+    internal val KEY_FEED_API_TYPE = intPreferencesKey("feed_api_type")
+    internal val KEY_FEED_SOURCES = stringPreferencesKey("feed_sources")
+    internal val KEY_INCREMENTAL_TIMELINE_REFRESH = booleanPreferencesKey("incremental_timeline_refresh")
+    internal val KEY_HOME_REFRESH_COUNT = intPreferencesKey("home_refresh_count")
     
     /**
      *  推荐流 API 类型（旧版三选一兼容层）
@@ -7692,7 +4815,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_AUTO_1080P = booleanPreferencesKey("exp_auto_1080p")
     private val KEY_AUTO_SKIP_OP_ED = booleanPreferencesKey("exp_auto_skip_op_ed")
     private val KEY_PREFETCH_VIDEO = booleanPreferencesKey("exp_prefetch_video")
-    private val KEY_DOUBLE_TAP_LIKE = booleanPreferencesKey("exp_double_tap_like")
+    internal val KEY_DOUBLE_TAP_LIKE = booleanPreferencesKey("exp_double_tap_like")
     
     // --- 已登录用户默认 1080P ---
     fun getAuto1080p(context: Context): Flow<Boolean> = context.settingsDataStore.data
@@ -7728,8 +4851,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // ========== 📱 竖屏全屏设置 ==========
     
-    private val KEY_PORTRAIT_FULLSCREEN_ENABLED = booleanPreferencesKey("portrait_fullscreen_enabled")
-    private val KEY_AUTO_PORTRAIT_FULLSCREEN = booleanPreferencesKey("auto_portrait_fullscreen")
+    internal val KEY_PORTRAIT_FULLSCREEN_ENABLED = booleanPreferencesKey("portrait_fullscreen_enabled")
+    internal val KEY_AUTO_PORTRAIT_FULLSCREEN = booleanPreferencesKey("auto_portrait_fullscreen")
     private val KEY_LAUNCH_TO_PORTRAIT_FEED_ON_STARTUP = booleanPreferencesKey("launch_to_portrait_feed_on_startup")
     private val KEY_PORTRAIT_ONLY_VERTICAL_RECOMMENDATIONS =
         booleanPreferencesKey("portrait_only_vertical_recommendations")
@@ -7737,7 +4860,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private var cachedPortraitOnlyVerticalRecommendations: Boolean? = null
     private const val PORTRAIT_STARTUP_CACHE_PREFS = "portrait_startup_cache"
     private const val CACHE_KEY_LAUNCH_TO_PORTRAIT_FEED = "enabled"
-    private val KEY_VERTICAL_VIDEO_RATIO = floatPreferencesKey("vertical_video_ratio")
+    internal val KEY_VERTICAL_VIDEO_RATIO = floatPreferencesKey("vertical_video_ratio")
     @Volatile
     private var cachedVerticalVideoRatio: Float = 1.0f
     
@@ -7908,7 +5031,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // ========== 🔄 自动旋转设置 ==========
     
-    private val KEY_AUTO_ROTATE_ENABLED = booleanPreferencesKey("auto_rotate_enabled")
+    internal val KEY_AUTO_ROTATE_ENABLED = booleanPreferencesKey("auto_rotate_enabled")
     
     // --- 自动横竖屏切换 (跟随手机传感器方向，默认关闭) ---
     fun getAutoRotateEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
@@ -7938,13 +5061,13 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // ========== 🌐 网络感知画质设置 ==========
     
-    private val KEY_WIFI_QUALITY = intPreferencesKey("wifi_default_quality")
+    internal val KEY_WIFI_QUALITY = intPreferencesKey("wifi_default_quality")
 
-    private val KEY_MOBILE_QUALITY = intPreferencesKey("mobile_default_quality")
+    internal val KEY_MOBILE_QUALITY = intPreferencesKey("mobile_default_quality")
     //  [New] Video Codec & Audio Quality
-    private val KEY_VIDEO_CODEC = stringPreferencesKey("video_codec_preference")
-    private val KEY_VIDEO_SECOND_CODEC = stringPreferencesKey("video_second_codec_preference")
-    private val KEY_AUDIO_QUALITY = intPreferencesKey("audio_quality_preference")
+    internal val KEY_VIDEO_CODEC = stringPreferencesKey("video_codec_preference")
+    internal val KEY_VIDEO_SECOND_CODEC = stringPreferencesKey("video_second_codec_preference")
+    internal val KEY_AUDIO_QUALITY = intPreferencesKey("audio_quality_preference")
     private val KEY_SUBSCRIBED_COLLECTION_IDS = stringPreferencesKey("subscribed_collection_ids")
     private val KEY_KNOWN_COLLECTION_SUBSCRIPTION_IDS = stringPreferencesKey("known_collection_subscription_ids")
     private val KEY_COLLECTION_SORT_PREFERENCES = stringPreferencesKey("collection_sort_preferences")
@@ -8091,7 +5214,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
     
     // --- 🚀 自动最高画质 (开启后忽略上方设置，始终选择最高可用画质) ---
-    private val KEY_AUTO_HIGHEST_QUALITY = booleanPreferencesKey("auto_highest_quality")
+    internal val KEY_AUTO_HIGHEST_QUALITY = booleanPreferencesKey("auto_highest_quality")
     
     fun getAutoHighestQuality(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_AUTO_HIGHEST_QUALITY] ?: false }.distinctUntilChanged()  // 默认关闭
@@ -8223,13 +5346,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     suspend fun getLastAutoCacheClearAt(context: Context): Long =
-        context.settingsDataStore.data.first()[KEY_LAST_AUTO_CACHE_CLEAR_AT] ?: 0L
+        RuntimeStateStore.getLastAutoCacheClearAt(context)
 
-    suspend fun setLastAutoCacheClearAt(context: Context, timestamp: Long) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_LAST_AUTO_CACHE_CLEAR_AT] = timestamp.coerceAtLeast(0L)
-        }
-    }
+    suspend fun setLastAutoCacheClearAt(context: Context, timestamp: Long) =
+        RuntimeStateStore.setLastAutoCacheClearAt(context, timestamp)
 
     fun getCommentAvatarPushEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
@@ -8359,6 +5479,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         val showFullscreenActionItems: Boolean = true,
         val showOnlineCount: Boolean = false,
         val chapterDisplayMode: ChapterDisplayMode = ChapterDisplayMode.WITH_CONTROLS,
+        val chapterBarPosition: ChapterBarPosition = ChapterBarPosition.BOTTOM,
         val bottomProgressBehavior: BottomProgressBehavior = BottomProgressBehavior.ALWAYS_HIDE,
         val playerControlVisibility: PlayerControlVisibilitySettings = PlayerControlVisibilitySettings(),
         val progressPlacement: PlayerProgressPlacement = PlayerProgressPlacement.ABOVE_CONTROLS,
@@ -8383,6 +5504,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     chapterDisplayMode = ChapterDisplayMode.fromValue(
                         preferences[KEY_CHAPTER_DISPLAY_MODE] ?: ChapterDisplayMode.WITH_CONTROLS.value
                     ),
+                    chapterBarPosition = ChapterBarPosition.BOTTOM,
                     bottomProgressBehavior = BottomProgressBehavior.fromValue(
                         preferences[KEY_BOTTOM_PROGRESS_BEHAVIOR] ?: BottomProgressBehavior.ALWAYS_HIDE.value
                     ),
@@ -8596,8 +5718,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // ==========  空降助手 (SponsorBlock) ==========
     
-    private val KEY_SPONSOR_BLOCK_ENABLED = booleanPreferencesKey("sponsor_block_enabled")
-    private val KEY_SPONSOR_BLOCK_AUTO_SKIP = booleanPreferencesKey("sponsor_block_auto_skip")
+    internal val KEY_SPONSOR_BLOCK_ENABLED = booleanPreferencesKey("sponsor_block_enabled")
+    internal val KEY_SPONSOR_BLOCK_AUTO_SKIP = booleanPreferencesKey("sponsor_block_auto_skip")
     
     // --- 空降助手开关 ---
     fun getSponsorBlockEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
@@ -8642,7 +5764,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         return telemetryPreferences(context.settingsDataStore.data.first())
     }
 
-    private fun telemetryPreferences(preferences: Preferences): TelemetryPreferences =
+    internal fun telemetryPreferences(preferences: Preferences): TelemetryPreferences =
         TelemetryPreferences(
             crashTrackingEnabled = preferences[KEY_CRASH_TRACKING_ENABLED] ?: DEFAULT_CRASH_TRACKING_ENABLED,
             analyticsEnabled = preferences[KEY_ANALYTICS_ENABLED] ?: DEFAULT_ANALYTICS_ENABLED,
@@ -8822,7 +5944,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
     
     // Search-only recording preference. Global privacy still overrides this choice.
-    private val KEY_SEARCH_HISTORY_RECORDING_ENABLED = booleanPreferencesKey("search_history_recording_enabled")
+    internal val KEY_SEARCH_HISTORY_RECORDING_ENABLED = booleanPreferencesKey("search_history_recording_enabled")
 
     fun getSearchHistoryRecordingEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { it[KEY_SEARCH_HISTORY_RECORDING_ENABLED] ?: true }.distinctUntilChanged()
@@ -8855,7 +5977,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // ==========  小窗播放模式 ==========
     
-    private val KEY_MINI_PLAYER_MODE = intPreferencesKey("mini_player_mode")
+    internal val KEY_MINI_PLAYER_MODE = intPreferencesKey("mini_player_mode")
     
     /**
      *  小窗播放模式
@@ -9417,7 +6539,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // ==========  底栏显示模式 ==========
     
-    private val KEY_BOTTOM_BAR_VISIBILITY_MODE = intPreferencesKey("bottom_bar_visibility_mode")
+    internal val KEY_BOTTOM_BAR_VISIBILITY_MODE = intPreferencesKey("bottom_bar_visibility_mode")
     
     /**
      *  底栏显示模式
@@ -9654,7 +6776,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // ========== 📉 省流量模式 ==========
     
-    private val KEY_DATA_SAVER_MODE = intPreferencesKey("data_saver_mode")
+    internal val KEY_DATA_SAVER_MODE = intPreferencesKey("data_saver_mode")
     
     /**
      *  省流量模式
@@ -9813,28 +6935,28 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // ==========  播放器设置 ==========
     
-    private val KEY_SWIPE_HIDE_PLAYER = booleanPreferencesKey("swipe_hide_player")
-    private val KEY_PORTRAIT_PLAYER_COLLAPSE_MODE = intPreferencesKey("portrait_player_collapse_mode")
+    internal val KEY_SWIPE_HIDE_PLAYER = booleanPreferencesKey("swipe_hide_player")
+    internal val KEY_PORTRAIT_PLAYER_COLLAPSE_MODE = intPreferencesKey("portrait_player_collapse_mode")
     /** Auto-pause when the detail player is swipe-collapsed; default on. */
-    private val KEY_PAUSE_ON_PLAYER_COLLAPSE = booleanPreferencesKey("pause_on_player_collapse")
-    private val KEY_PORTRAIT_SWIPE_TO_FULLSCREEN = booleanPreferencesKey("portrait_swipe_to_fullscreen")
-    private val KEY_CENTER_SWIPE_TO_FULLSCREEN = booleanPreferencesKey("center_swipe_to_fullscreen")
-    private val KEY_FULLSCREEN_SWIPE_SEEK_ENABLED = booleanPreferencesKey("fullscreen_swipe_seek_enabled")
-    private val KEY_SWIPE_SEEK_SECONDS = intPreferencesKey("swipe_seek_seconds")
-    private val KEY_FULLSCREEN_GESTURE_REVERSE = booleanPreferencesKey("fullscreen_gesture_reverse")
-    private val KEY_HIDE_VIDEO_PAGE_STATUS_BAR = booleanPreferencesKey("hide_video_page_status_bar")
+    internal val KEY_PAUSE_ON_PLAYER_COLLAPSE = booleanPreferencesKey("pause_on_player_collapse")
+    internal val KEY_PORTRAIT_SWIPE_TO_FULLSCREEN = booleanPreferencesKey("portrait_swipe_to_fullscreen")
+    internal val KEY_CENTER_SWIPE_TO_FULLSCREEN = booleanPreferencesKey("center_swipe_to_fullscreen")
+    internal val KEY_FULLSCREEN_SWIPE_SEEK_ENABLED = booleanPreferencesKey("fullscreen_swipe_seek_enabled")
+    internal val KEY_SWIPE_SEEK_SECONDS = intPreferencesKey("swipe_seek_seconds")
+    internal val KEY_FULLSCREEN_GESTURE_REVERSE = booleanPreferencesKey("fullscreen_gesture_reverse")
+    internal val KEY_HIDE_VIDEO_PAGE_STATUS_BAR = booleanPreferencesKey("hide_video_page_status_bar")
     private val KEY_PORTRAIT_LETTERBOX_AMBIENT_HAZE =
         booleanPreferencesKey("portrait_letterbox_ambient_haze")
-    private val KEY_TABLET_COMMENT_PANEL_WIDTH_PRESET =
+    internal val KEY_TABLET_COMMENT_PANEL_WIDTH_PRESET =
         intPreferencesKey("tablet_comment_panel_width_preset")
-    private val KEY_TABLET_SECONDARY_DEFAULT_TAB = intPreferencesKey("tablet_secondary_default_tab")
-    private val KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED =
+    internal val KEY_TABLET_SECONDARY_DEFAULT_TAB = intPreferencesKey("tablet_secondary_default_tab")
+    internal val KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED =
         booleanPreferencesKey("tablet_secondary_danmaku_actions_enabled")
-    private val KEY_AUTO_ENTER_FULLSCREEN = booleanPreferencesKey("auto_enter_fullscreen")
-    private val KEY_AUTO_EXIT_FULLSCREEN = booleanPreferencesKey("auto_exit_fullscreen")
+    internal val KEY_AUTO_ENTER_FULLSCREEN = booleanPreferencesKey("auto_enter_fullscreen")
+    internal val KEY_AUTO_EXIT_FULLSCREEN = booleanPreferencesKey("auto_exit_fullscreen")
     private val KEY_AUTO_EXIT_FULLSCREEN_MODE = intPreferencesKey("auto_exit_fullscreen_mode")
-    private val KEY_SHOW_FULLSCREEN_LOCK_BUTTON = booleanPreferencesKey("show_fullscreen_lock_button")
-    private val KEY_SHOW_FULLSCREEN_SCREENSHOT_BUTTON = booleanPreferencesKey("show_fullscreen_screenshot_button")
+    internal val KEY_SHOW_FULLSCREEN_LOCK_BUTTON = booleanPreferencesKey("show_fullscreen_lock_button")
+    internal val KEY_SHOW_FULLSCREEN_SCREENSHOT_BUTTON = booleanPreferencesKey("show_fullscreen_screenshot_button")
     private val KEY_APP_GESTURE_SCREENSHOT_ENABLED =
         booleanPreferencesKey("app_gesture_screenshot_enabled")
     private val KEY_APP_SCREENSHOT_GESTURE_MODE =
@@ -9845,37 +6967,37 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("app_screenshot_watermark_enabled")
     private val KEY_GLOBAL_SCREENSHOT_SHARE_OVERLAY_ENABLED =
         booleanPreferencesKey("global_screenshot_share_overlay_enabled")
-    private val KEY_SHOW_FULLSCREEN_BATTERY_LEVEL = booleanPreferencesKey("show_fullscreen_battery_level")
-    private val KEY_SHOW_FULLSCREEN_TIME = booleanPreferencesKey("show_fullscreen_time")
-    private val KEY_SHOW_FULLSCREEN_ACTION_ITEMS = booleanPreferencesKey("show_fullscreen_action_items")
-    private val KEY_LONG_PRESS_SPEED_SLIDE_ADJUST_ENABLED =
+    internal val KEY_SHOW_FULLSCREEN_BATTERY_LEVEL = booleanPreferencesKey("show_fullscreen_battery_level")
+    internal val KEY_SHOW_FULLSCREEN_TIME = booleanPreferencesKey("show_fullscreen_time")
+    internal val KEY_SHOW_FULLSCREEN_ACTION_ITEMS = booleanPreferencesKey("show_fullscreen_action_items")
+    internal val KEY_LONG_PRESS_SPEED_SLIDE_ADJUST_ENABLED =
         booleanPreferencesKey("long_press_speed_slide_adjust_enabled")
     private val KEY_LONG_PRESS_SPEED_SLIDE_MODE =
         stringPreferencesKey("long_press_speed_slide_mode")
-    private val KEY_DOUBLE_TAP_JUMP_AHEAD_ENABLED =
+    internal val KEY_DOUBLE_TAP_JUMP_AHEAD_ENABLED =
         booleanPreferencesKey("double_tap_jump_ahead_enabled")
-    private val KEY_PROGRESS_FINE_SCRUBBING_ENABLED =
+    internal val KEY_PROGRESS_FINE_SCRUBBING_ENABLED =
         booleanPreferencesKey("progress_fine_scrubbing_enabled")
-    private val KEY_PROGRESS_SNAP_AND_ORIGIN_CANCEL_ENABLED =
+    internal val KEY_PROGRESS_SNAP_AND_ORIGIN_CANCEL_ENABLED =
         booleanPreferencesKey("progress_snap_and_origin_cancel_enabled")
-    private val KEY_PROGRESS_RELATIVE_DRAG_ENABLED =
+    internal val KEY_PROGRESS_RELATIVE_DRAG_ENABLED =
         booleanPreferencesKey("progress_relative_drag_enabled")
-    private val KEY_FULLSCREEN_SWIPE_UP_MORE_ENABLED =
+    internal val KEY_FULLSCREEN_SWIPE_UP_MORE_ENABLED =
         booleanPreferencesKey("fullscreen_swipe_up_more_enabled")
-    private val KEY_END_SCREEN_NEXT_COUNTDOWN_ENABLED =
+    internal val KEY_END_SCREEN_NEXT_COUNTDOWN_ENABLED =
         booleanPreferencesKey("end_screen_next_countdown_enabled")
-    private val KEY_PINCH_ZOOM_SNAP_AND_BADGE_ENABLED =
+    internal val KEY_PINCH_ZOOM_SNAP_AND_BADGE_ENABLED =
         booleanPreferencesKey("pinch_zoom_snap_and_badge_enabled")
-    private val KEY_TWO_FINGER_CHAPTER_SKIP_ENABLED =
+    internal val KEY_TWO_FINGER_CHAPTER_SKIP_ENABLED =
         booleanPreferencesKey("two_finger_chapter_skip_enabled")
-    private val KEY_PORTRAIT_SWIPE_DOWN_MINIMIZE_ENABLED =
+    internal val KEY_PORTRAIT_SWIPE_DOWN_MINIMIZE_ENABLED =
         booleanPreferencesKey("portrait_swipe_down_minimize_enabled")
-    private val KEY_SHOW_CARD_ONLINE_COUNT = booleanPreferencesKey("show_card_online_count")
-    private val KEY_SHOW_ONLINE_COUNT = booleanPreferencesKey("show_online_count")
-    private val KEY_SHOW_VIDEO_DETAIL_COMMENT_COUNT =
+    internal val KEY_SHOW_CARD_ONLINE_COUNT = booleanPreferencesKey("show_card_online_count")
+    internal val KEY_SHOW_ONLINE_COUNT = booleanPreferencesKey("show_online_count")
+    internal val KEY_SHOW_VIDEO_DETAIL_COMMENT_COUNT =
         booleanPreferencesKey("show_video_detail_comment_count")
-    private val KEY_SHOW_PROFILE_EDIT_BUTTON = booleanPreferencesKey("show_profile_edit_button")
-    private val KEY_COMMENT_COLLAPSED_REPLY_PREVIEW_LIMIT =
+    internal val KEY_SHOW_PROFILE_EDIT_BUTTON = booleanPreferencesKey("show_profile_edit_button")
+    internal val KEY_COMMENT_COLLAPSED_REPLY_PREVIEW_LIMIT =
         intPreferencesKey("comment_collapsed_reply_preview_limit")
     private val KEY_PLAYER_DIAGNOSTIC_LOGGING_ENABLED =
         booleanPreferencesKey("player_diagnostic_logging_enabled")
@@ -9888,17 +7010,18 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("quality_switch_failure_dialog_once_enabled")
     private val KEY_QUALITY_SWITCH_FAILURE_DIALOG_SHOWN =
         booleanPreferencesKey("quality_switch_failure_dialog_shown")
-    private val KEY_SUBTITLE_AUTO_PREFERENCE = intPreferencesKey("subtitle_auto_preference")
-    private val KEY_CHAPTER_DISPLAY_MODE = intPreferencesKey("chapter_display_mode")
-    private val KEY_BOTTOM_PROGRESS_BEHAVIOR = intPreferencesKey("bottom_progress_behavior")
-    private val KEY_PROGRESS_PEAK_DANMAKU_ENABLED =
+    internal val KEY_SUBTITLE_AUTO_PREFERENCE = intPreferencesKey("subtitle_auto_preference")
+    internal val KEY_CHAPTER_DISPLAY_MODE = intPreferencesKey("chapter_display_mode")
+    internal val KEY_CHAPTER_BAR_POSITION = intPreferencesKey("chapter_bar_position")
+    internal val KEY_BOTTOM_PROGRESS_BEHAVIOR = intPreferencesKey("bottom_progress_behavior")
+    internal val KEY_PROGRESS_PEAK_DANMAKU_ENABLED =
         booleanPreferencesKey("progress_peak_danmaku_enabled")
     private val KEY_DANMAKU_HOT_BAR_ENABLED =
         booleanPreferencesKey("danmaku_hot_bar_enabled")
-    private val KEY_HORIZONTAL_ADAPTATION = booleanPreferencesKey("horizontal_adaptation_enabled")
-    private val KEY_LANDSCAPE_BACK_COMMENTS = booleanPreferencesKey("landscape_back_shows_comments")
-    private val KEY_FULLSCREEN_MODE = intPreferencesKey("fullscreen_mode")
-    private val KEY_FULLSCREEN_ASPECT_RATIO = intPreferencesKey("fullscreen_aspect_ratio")
+    internal val KEY_HORIZONTAL_ADAPTATION = booleanPreferencesKey("horizontal_adaptation_enabled")
+    internal val KEY_LANDSCAPE_BACK_COMMENTS = booleanPreferencesKey("landscape_back_shows_comments")
+    internal val KEY_FULLSCREEN_MODE = intPreferencesKey("fullscreen_mode")
+    internal val KEY_FULLSCREEN_ASPECT_RATIO = intPreferencesKey("fullscreen_aspect_ratio")
     const val DEFAULT_COMMENT_COLLAPSED_REPLY_PREVIEW_LIMIT = 3
 
     fun normalizeCommentCollapsedReplyPreviewLimit(value: Int): Int = value.coerceIn(1, 10)
@@ -10098,17 +7221,11 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         }
     }
 
-    private val KEY_DANMAKU_DUPLICATE_SUPPRESS_THRESHOLD = intPreferencesKey("danmaku_duplicate_suppress_threshold")
-
     fun getDanmakuDuplicateSuppressThreshold(context: Context): Flow<Int> =
-        context.settingsDataStore.data
-            .map { preferences -> (preferences[KEY_DANMAKU_DUPLICATE_SUPPRESS_THRESHOLD] ?: 0).coerceIn(0, 20) }.distinctUntilChanged()
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.getDanmakuDuplicateSuppressThreshold(context)
 
-    suspend fun setDanmakuDuplicateSuppressThreshold(context: Context, threshold: Int) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_DANMAKU_DUPLICATE_SUPPRESS_THRESHOLD] = threshold.coerceIn(0, 20)
-        }
-    }
+    suspend fun setDanmakuDuplicateSuppressThreshold(context: Context, threshold: Int) =
+        com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore.setDanmakuDuplicateSuppressThreshold(context, threshold)
 
     private val KEY_TABLET_THEATER_MODE_ENABLED = booleanPreferencesKey("tablet_theater_mode_enabled")
     private val KEY_PHONE_THEATER_MODE_ENABLED = booleanPreferencesKey("phone_theater_mode_enabled")
@@ -10598,6 +7715,15 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         }
     }
 
+    fun getChapterBarPosition(context: Context): Flow<ChapterBarPosition> =
+        kotlinx.coroutines.flow.flowOf(ChapterBarPosition.BOTTOM)
+
+    suspend fun setChapterBarPosition(context: Context, position: ChapterBarPosition) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_CHAPTER_BAR_POSITION] = position.value
+        }
+    }
+
     fun getBottomProgressBehavior(context: Context): Flow<BottomProgressBehavior> =
         context.settingsDataStore.data.map { preferences ->
             BottomProgressBehavior.fromValue(
@@ -10693,8 +7819,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // ========== 📱 平板导航模式 ==========
     
-    private val KEY_TABLET_NAVIGATION_MODE = booleanPreferencesKey("tablet_use_sidebar")
-    private val KEY_VIDEO_COMPANION_ENABLED = booleanPreferencesKey("video_companion_enabled")
+    internal val KEY_TABLET_NAVIGATION_MODE = booleanPreferencesKey("tablet_use_sidebar")
+    internal val KEY_VIDEO_COMPANION_ENABLED = booleanPreferencesKey("video_companion_enabled")
 
     fun getVideoCompanionEnabled(context: Context): Flow<Boolean> =
         NavigationSettingsStore.getVideoCompanionEnabled(context)
@@ -10707,13 +7833,13 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     suspend fun setVideoCompanionSplitFraction(context: Context, fraction: Float) =
         NavigationSettingsStore.setVideoCompanionSplitFraction(context, fraction)
-    private val KEY_SIDEBAR_EXPANDED = booleanPreferencesKey("sidebar_expanded")
-    private val KEY_SIDEBAR_ACCOUNT_SWITCHER_ENABLED =
+    internal val KEY_SIDEBAR_EXPANDED = booleanPreferencesKey("sidebar_expanded")
+    internal val KEY_SIDEBAR_ACCOUNT_SWITCHER_ENABLED =
         booleanPreferencesKey("sidebar_account_switcher_enabled")
     private val KEY_PREDICTIVE_BACK_ENABLED = booleanPreferencesKey("predictive_back_enabled")
     private val KEY_PREDICTIVE_BACK_ANIMATION_STYLE = stringPreferencesKey("predictive_back_animation_style")
     private val KEY_PREDICTIVE_BACK_EXIT_DIRECTION = stringPreferencesKey("predictive_back_exit_direction")
-    private val KEY_MIUIX_TRANSITION_BLUR_ENABLED =
+    internal val KEY_MIUIX_TRANSITION_BLUR_ENABLED =
         booleanPreferencesKey("miuix_transition_blur_enabled")
     
     /**
@@ -10893,7 +8019,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // ========== [问题3] 动态页布局方向 ==========
     
-    private val KEY_DYNAMIC_PAGE_LAYOUT_DIRECTION = intPreferencesKey("dynamic_page_layout_direction")
+    internal val KEY_DYNAMIC_PAGE_LAYOUT_DIRECTION = intPreferencesKey("dynamic_page_layout_direction")
     
     /**
      *  动态页布局方向
@@ -11082,763 +8208,25 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         )
     }
 
-    private val shareableSettingDefinitions: List<ShareablePreferenceDefinition> by lazy {
-        listOf(
-            StringShareablePreferenceDefinition(KEY_THEME_SELECTION, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(AboutAppearanceStore.modeKey, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(AboutAppearanceStore.topColorKey, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(AboutAppearanceStore.bottomColorKey, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(AboutAppearanceStore.glowColorKey, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_THEME_MODE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_DARK_SCHEDULE_ENABLED, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_DARK_SCHEDULE_START, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_DARK_SCHEDULE_END, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_DARK_THEME_STYLE, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_APP_LANGUAGE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_DYNAMIC_COLOR, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_MD3_COLOR_SOURCE, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_MD3_CUSTOM_COLOR_HEX, SettingsShareSection.APPEARANCE),
-            *wallpaperPalettePreferenceKeys.values.map {
-                StringShareablePreferenceDefinition(it, SettingsShareSection.APPEARANCE)
-            }.toTypedArray(),
-            BooleanShareablePreferenceDefinition(KEY_THEME_ROLE_OVERRIDES_ENABLED, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_THEME_LIGHT_BACKGROUND, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_THEME_LIGHT_PRIMARY_TEXT, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_THEME_LIGHT_SECONDARY_TEXT, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_THEME_LIGHT_CONTROL_ACCENT, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_THEME_DARK_BACKGROUND, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_THEME_DARK_PRIMARY_TEXT, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_THEME_DARK_SECONDARY_TEXT, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_THEME_DARK_CONTROL_ACCENT, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_SEED_PALETTE_STYLE, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_THEME_COLOR_STYLE, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_THEME_COLOR_SPEC, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_THEME_COLOR_CONTRAST, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(
-                KEY_SINGLE_CHOICE_PRESENTATION,
-                SettingsShareSection.APPEARANCE,
-            ),
-            StringShareablePreferenceDefinition(
-                KEY_THEME_SWITCH_TRANSITION_STYLE,
-                SettingsShareSection.APPEARANCE,
-            ),
-            IntShareablePreferenceDefinition(KEY_THEME_COLOR_INDEX, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_APP_ICON, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_APP_ICON_DARK_OVERRIDE_ENABLED, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_APP_ICON_DARK, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_APP_ICON_APPEARANCE, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_APP_ICON_STYLE, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_APP_LINE_ICON_COLOR, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_APP_LIST_ITEM_STYLE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_BOTTOM_BAR_FLOATING, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(
-                com.android.purebilibili.core.store.navigation.phoneDockPlacementPreferencesKey,
-                SettingsShareSection.APPEARANCE,
-            ),
-            BooleanShareablePreferenceDefinition(
-                KEY_NAVIGATION_ICON_CROSS_SCALE_ENABLED,
-                SettingsShareSection.APPEARANCE,
-            ),
-            IntShareablePreferenceDefinition(KEY_BOTTOM_BAR_LABEL_MODE, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_TOP_TAB_LABEL_MODE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_PARTITION_SIDE_RAIL_ON_RIGHT, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_HIDE_TOP_TABS, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_HOME_TOP_RIGHT_ACTION, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_HOME_AVATAR_DRAWER_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_HOME_TOP_TAB_SWIPE_DRAWER_ENABLED, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_TOP_TAB_ORDER, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_TOP_TAB_VISIBLE_TABS, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_DYNAMIC_TAB_VISIBLE_TABS, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_HEADER_BLUR_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_BOTTOM_BAR_BLUR_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(
-                KEY_TOP_BAR_LIQUID_GLASS_ENABLED,
-                SettingsShareSection.APPEARANCE,
-            ),
-            BooleanShareablePreferenceDefinition(
-                KEY_HOME_SEARCH_LIQUID_GLASS_ENABLED,
-                SettingsShareSection.APPEARANCE,
-            ),
-            BooleanShareablePreferenceDefinition(KEY_BOTTOM_BAR_LIQUID_GLASS_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_LIQUID_CONTROLS_USE_THEME_COLOR, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_BOTTOM_BAR_SEARCH_LAYOUT_MODE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(
-                KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED,
-                SettingsShareSection.APPEARANCE
-            ),
-            IntShareablePreferenceDefinition(KEY_LIQUID_GLASS_SCENES_DISABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_LIQUID_GLASS_ENABLED, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_LIQUID_GLASS_STYLE, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_LIQUID_GLASS_MODE, SettingsShareSection.APPEARANCE),
-            FloatShareablePreferenceDefinition(
-                KEY_LIQUID_GLASS_STRENGTH,
-                SettingsShareSection.APPEARANCE,
-            ),
-            FloatShareablePreferenceDefinition(
-                KEY_LIQUID_GLASS_PROGRESS,
-                SettingsShareSection.APPEARANCE,
-            ),
-            IntShareablePreferenceDefinition(
-                KEY_LIQUID_GLASS_ADVANCED_PRESET,
-                SettingsShareSection.APPEARANCE,
-            ),
-            FloatShareablePreferenceDefinition(
-                KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_RADIUS,
-                SettingsShareSection.APPEARANCE,
-            ),
-            FloatShareablePreferenceDefinition(
-                KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_EXTENT,
-                SettingsShareSection.APPEARANCE,
-            ),
-            FloatShareablePreferenceDefinition(
-                KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_CURVE,
-                SettingsShareSection.APPEARANCE,
-            ),
-            IntShareablePreferenceDefinition(
-                liquidGlassReadabilityModePreferencesKey,
-                SettingsShareSection.APPEARANCE,
-            ),
-            IntShareablePreferenceDefinition(glassPopupPalettePreferencesKey, SettingsShareSection.APPEARANCE),
-            FloatShareablePreferenceDefinition(
-                KEY_LIQUID_GLASS_CONTENT_READABILITY,
-                SettingsShareSection.APPEARANCE,
-            ),
-            FloatShareablePreferenceDefinition(
-                KEY_LIQUID_GLASS_CHROMATIC_ABERRATION,
-                SettingsShareSection.APPEARANCE,
-            ),
-            FloatShareablePreferenceDefinition(
-                KEY_LIQUID_GLASS_CONTENT_DISTORTION,
-                SettingsShareSection.APPEARANCE,
-            ),
-            StringShareablePreferenceDefinition(KEY_BLUR_INTENSITY, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_DISPLAY_MODE, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_GRID_COLUMN_COUNT, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_GRID_COLUMN_COUNT_COMPACT, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_GRID_COLUMN_COUNT_WIDE_PORTRAIT, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_GRID_COLUMN_CUSTOMIZATION_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_GRID_COLUMNS_SHARED_ACROSS_PAGES, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(
-                KEY_PINCH_TO_CHANGE_GRID_COLUMNS_ENABLED,
-                SettingsShareSection.APPEARANCE
-            ),
-            IntShareablePreferenceDefinition(
-                KEY_HOME_FEED_CARD_WIDTH_PRESET,
-                SettingsShareSection.APPEARANCE
-            ),
-            IntShareablePreferenceDefinition(KEY_HOME_FEED_CARD_STYLE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_HOME_HERO_CAROUSEL_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_HOME_HERO_CAROUSEL_AUTOPLAY_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_CARD_ANIMATION_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(SkeletonSettingsStore.breathingKey, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_UI_ENTRANCE_ANIMATION_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_FOLDABLE_UNFOLD_EFFECT_ENABLED, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_FOLDABLE_UNFOLD_EFFECT_INTENSITY, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_FOLDABLE_UNFOLD_EFFECT_MODE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_GLOBAL_DRAG_FEEDBACK_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_EXTERNAL_DRAG_SHARE_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_STATUS_PILL_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_MODAL_SHEET_DEPTH_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_INTERACTIVE_IME_SCROLL_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_SEEK_PREVIEW_PENDULUM_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(
-                com.android.purebilibili.core.store.navigation.liquidIndicatorDynamicLengthPreferencesKey,
-                SettingsShareSection.APPEARANCE,
-            ),
-            BooleanShareablePreferenceDefinition(
-                com.android.purebilibili.core.store.navigation.liquidIndicatorWobblePreferencesKey,
-                SettingsShareSection.APPEARANCE,
-            ),
-            BooleanShareablePreferenceDefinition(KEY_CARD_TRANSITION_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_CARD_REMOVAL_DISSOLVE_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_CARD_REMOVAL_DISSOLVE_QUICK, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_LIVE_SURFACE_CARD_TRANSITION_ENABLED, SettingsShareSection.APPEARANCE),
+    // ========== 分享/备份设置注册表（委托 SettingsShareRegistry） ==========
+    fun getShareableSettingsEntryDefinitions(): List<SettingsShareEntryDefinition> =
+        SettingsShareRegistry.getShareableSettingsEntryDefinitions()
 
-            BooleanShareablePreferenceDefinition(
-                KEY_VIDEO_TRANSITION_REALTIME_BLUR_ENABLED,
-                SettingsShareSection.APPEARANCE
-            ),
-            BooleanShareablePreferenceDefinition(
-                KEY_MIUIX_TRANSITION_BLUR_ENABLED,
-                SettingsShareSection.APPEARANCE,
-            ),
-            IntShareablePreferenceDefinition(
-                miuixPredictiveBackMaxProgressPercentPreferencesKey,
-                SettingsShareSection.APPEARANCE,
-            ),
+    fun getLiquidGlassShareableSettingsEntryDefinitions(): List<SettingsShareEntryDefinition> =
+        SettingsShareRegistry.getLiquidGlassShareableSettingsEntryDefinitions()
 
+    suspend fun exportShareableSettingsSnapshot(context: Context): Map<String, JsonElement> =
+        SettingsShareRegistry.exportShareableSettingsSnapshot(context)
 
-            BooleanShareablePreferenceDefinition(KEY_COMPACT_VIDEO_STATS_ON_COVER, SettingsShareSection.APPEARANCE),
-            StringShareablePreferenceDefinition(KEY_HOME_WALLPAPER_URI, SettingsShareSection.APPEARANCE),
-            FloatShareablePreferenceDefinition(KEY_HOME_WALLPAPER_SCALE_MOBILE, SettingsShareSection.APPEARANCE),
-            FloatShareablePreferenceDefinition(KEY_HOME_WALLPAPER_OFFSET_X_MOBILE, SettingsShareSection.APPEARANCE),
-            FloatShareablePreferenceDefinition(KEY_HOME_WALLPAPER_OFFSET_Y_MOBILE, SettingsShareSection.APPEARANCE),
-            FloatShareablePreferenceDefinition(KEY_HOME_WALLPAPER_SCALE_TABLET, SettingsShareSection.APPEARANCE),
-            FloatShareablePreferenceDefinition(KEY_HOME_WALLPAPER_OFFSET_X_TABLET, SettingsShareSection.APPEARANCE),
-            FloatShareablePreferenceDefinition(KEY_HOME_WALLPAPER_OFFSET_Y_TABLET, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_HOME_WALLPAPER_EFFECT_MODE, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_HOME_WALLPAPER_EFFECT_SCOPE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_HOME_UP_BADGES_VISIBLE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(ContentDisplayPreferences.rememberPlayerAdjustmentsKey, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(ContentDisplayPreferences.rotationSensitivityKey, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(ContentDisplayPreferences.playerControlsTimeoutKey, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(ContentDisplayPreferences.dynamicVisibilityCheckKey, SettingsShareSection.NAVIGATION),
-            IntShareablePreferenceDefinition(ContentDisplayPreferences.listQualityKey, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(ContentDisplayPreferences.previewQualityKey, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(ContentDisplayPreferences.darkDimKey, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(ContentDisplayPreferences.springKey, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(ContentDisplayPreferences.keepRecommendKey, SettingsShareSection.NAVIGATION),
-            IntShareablePreferenceDefinition(ContentDisplayPreferences.homeBackgroundAutoRefreshMinutesKey, SettingsShareSection.NAVIGATION),
-            BooleanShareablePreferenceDefinition(KEY_HOME_REFRESH_TIP_VISIBLE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_REFRESH_LOCATOR_BUTTON_VISIBLE, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_REFRESH_LOCATOR_DURATION, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_HOME_REFRESH_UNDO_VISIBLE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_HOME_UP_AVATARS_VISIBLE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_HOME_PUBLISH_TIME_VISIBLE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_FULL_VIDEO_CARD_CONTENT_VISIBLE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_VIDEO_CARD_OPEN_UP_SPACE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_HOME_VIDEO_DURATION_BADGES_VISIBLE, SettingsShareSection.APPEARANCE),
-            IntShareablePreferenceDefinition(KEY_HOME_DURATION_STYLE, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_SHOW_PROFILE_EDIT_BUTTON, SettingsShareSection.APPEARANCE),
-
-            IntShareablePreferenceDefinition(KEY_LIVE_WIFI_QUALITY, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_LIVE_MOBILE_QUALITY, SettingsShareSection.PLAYBACK),
-            StringShareablePreferenceDefinition(KEY_LIVE_CDN_HOST, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_LIVE_SUPER_CHAT_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_LIVE_AUTO_MINI_PLAYER_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_SHOW_DETAIL_RELATED_VIDEOS, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_NEXT_WATCH_HINT_ENABLED, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_END_SCREEN_NEXT_PROMPT_MODE, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(
-                KEY_COMPLETION_KEEPSAKE_PROMPT_ENABLED,
-                SettingsShareSection.PLAYBACK,
-            ),
-            BooleanShareablePreferenceDefinition(KEY_AUTO_PLAY, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_RESILIENT_VIDEO_BUFFER, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_WEAK_NETWORK_DEGRADE_PROMPT_ENABLED, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_PLAYBACK_COMPLETION_BEHAVIOR, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_HW_DECODE, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_BG_PLAY, SettingsShareSection.PLAYBACK),
-            FloatShareablePreferenceDefinition(KEY_DEFAULT_PLAYBACK_SPEED, SettingsShareSection.PLAYBACK),
-            StringShareablePreferenceDefinition(playbackSpeedOptionsPreferenceKey, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_REMEMBER_LAST_PLAYBACK_SPEED, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_COMMENT_DEFAULT_SORT_MODE, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_COMMENT_FRAUD_DETECTION_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_COMMENT_AVATAR_PUSH_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_COMMENT_MEMBER_DECORATIONS_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_COMMENT_IP_LOCATION_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_COMMENT_SEX_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_DETAILED_COMMENT_TIME_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_IMAGE_PREVIEW_LONG_PRESS_SAVE_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_IMAGE_PREVIEW_3D_PAGE_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_STOP_PLAYBACK_ON_EXIT, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_BACKGROUND_PLAYBACK_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_SUPER_ISLAND_MEDIA_SHARE_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_AUDIO_FOCUS_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_AUDIO_NOW_PLAYING_BAR_DELETE_BUTTON, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(
-                KEY_AUDIO_NOW_PLAYING_BAR_OPENS_AUDIO_MODE,
-                SettingsShareSection.PLAYBACK,
-            ),
-            IntShareablePreferenceDefinition(KEY_MUSIC_PLAYER_UI_STYLE, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_MUSIC_LYRICS_UI_STYLE, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_VIDEO_AI_SUMMARY_ENTRY_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_VIDEO_NOTE_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_VIDEO_NOTE_DEFAULT_COLLAPSED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_VIDEO_INFO_DEFAULT_EXPANDED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_VIDEO_ARGUE_MSG_SHOWN, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_VIDEO_TAG_SIZE_PRESET, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(
-                KEY_VIDEO_DETAIL_CHROME_SCROLL_HIDE_ENABLED,
-                SettingsShareSection.PLAYBACK,
-            ),
-            BooleanShareablePreferenceDefinition(KEY_CLICK_TO_PLAY, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_RESUME_PLAYBACK_PROMPT_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(
-                KEY_SPACE_PLAYED_VIDEO_LOCATE_PROMPT_ENABLED,
-                SettingsShareSection.PLAYBACK
-            ),
-            BooleanShareablePreferenceDefinition(KEY_AUTO_ROTATE_ENABLED, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_WIFI_QUALITY, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_MOBILE_QUALITY, SettingsShareSection.PLAYBACK),
-            StringShareablePreferenceDefinition(KEY_VIDEO_CODEC, SettingsShareSection.PLAYBACK),
-            StringShareablePreferenceDefinition(KEY_VIDEO_SECOND_CODEC, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_AUDIO_QUALITY, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(defaultAudioQualityPreferenceKey, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_AUTO_HIGHEST_QUALITY, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_SPONSOR_BLOCK_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_SPONSOR_BLOCK_AUTO_SKIP, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_DATA_SAVER_MODE, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_PORTRAIT_FULLSCREEN_ENABLED, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_AUTO_PORTRAIT_FULLSCREEN, SettingsShareSection.PLAYBACK),
-            FloatShareablePreferenceDefinition(KEY_VERTICAL_VIDEO_RATIO, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_FULLSCREEN_MODE, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_FULLSCREEN_ASPECT_RATIO, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_SUBTITLE_AUTO_PREFERENCE, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_CHAPTER_DISPLAY_MODE, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_BOTTOM_PROGRESS_BEHAVIOR, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(
-                KEY_PROGRESS_PEAK_DANMAKU_ENABLED,
-                SettingsShareSection.PLAYBACK,
-            ),
-            BooleanShareablePreferenceDefinition(KEY_HORIZONTAL_ADAPTATION, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_LANDSCAPE_BACK_COMMENTS, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(KEY_HIDE_VIDEO_PAGE_STATUS_BAR, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_TABLET_COMMENT_PANEL_WIDTH_PRESET, SettingsShareSection.PLAYBACK),
-            IntShareablePreferenceDefinition(KEY_TABLET_SECONDARY_DEFAULT_TAB, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(
-                KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED,
-                SettingsShareSection.PLAYBACK,
-            ),
-            BooleanShareablePreferenceDefinition(KEY_SHOW_CARD_ONLINE_COUNT, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_SHOW_ONLINE_COUNT, SettingsShareSection.PLAYBACK),
-            BooleanShareablePreferenceDefinition(
-                KEY_SHOW_VIDEO_DETAIL_COMMENT_COUNT,
-                SettingsShareSection.PLAYBACK,
-            ),
-            IntShareablePreferenceDefinition(KEY_COMMENT_COLLAPSED_REPLY_PREVIEW_LIMIT, SettingsShareSection.PLAYBACK),
-
-            BooleanShareablePreferenceDefinition(KEY_HAPTIC_FEEDBACK_ENABLED, SettingsShareSection.GESTURE),
-            IntShareablePreferenceDefinition(KEY_HAPTIC_SCENES_DISABLED, SettingsShareSection.GESTURE),
-            StringShareablePreferenceDefinition(KEY_HAPTIC_TEXTURE, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(
-                KEY_GLOBAL_TEXT_TAP_COPY_ENABLED,
-                SettingsShareSection.GESTURE,
-            ),
-            FloatShareablePreferenceDefinition(KEY_GESTURE_SENSITIVITY, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_SLIDE_VOLUME_BRIGHTNESS_ENABLED, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_SET_SYSTEM_BRIGHTNESS, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_DOUBLE_TAP_SEEK_ENABLED, SettingsShareSection.GESTURE),
-            IntShareablePreferenceDefinition(KEY_SEEK_FORWARD_SECONDS, SettingsShareSection.GESTURE),
-            IntShareablePreferenceDefinition(KEY_SEEK_BACKWARD_SECONDS, SettingsShareSection.GESTURE),
-            FloatShareablePreferenceDefinition(longPressSpeedPreferenceKey, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_LONG_PRESS_SPEED_LOCK_ENABLED, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(
-                KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED,
-                SettingsShareSection.GESTURE,
-            ),
-            BooleanShareablePreferenceDefinition(KEY_LONG_PRESS_SPEED_HINT_HIDDEN, SettingsShareSection.GESTURE),
-            FloatShareablePreferenceDefinition(
-                KEY_SUBTITLE_VERTICAL_OFFSET_FRACTION,
-                SettingsShareSection.GESTURE
-            ),
-            FloatShareablePreferenceDefinition(
-                KEY_SUBTITLE_PORTRAIT_VERTICAL_OFFSET_FRACTION,
-                SettingsShareSection.GESTURE
-            ),
-            BooleanShareablePreferenceDefinition(
-                KEY_SUBTITLE_POSITION_LOCKED,
-                SettingsShareSection.GESTURE
-            ),
-            BooleanShareablePreferenceDefinition(KEY_PIP_NO_DANMAKU, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_DOUBLE_TAP_LIKE, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_SWIPE_HIDE_PLAYER, SettingsShareSection.GESTURE),
-            IntShareablePreferenceDefinition(KEY_PORTRAIT_PLAYER_COLLAPSE_MODE, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_PAUSE_ON_PLAYER_COLLAPSE, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_PORTRAIT_SWIPE_TO_FULLSCREEN, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_CENTER_SWIPE_TO_FULLSCREEN, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_FULLSCREEN_SWIPE_SEEK_ENABLED, SettingsShareSection.GESTURE),
-            IntShareablePreferenceDefinition(KEY_SWIPE_SEEK_SECONDS, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_FULLSCREEN_GESTURE_REVERSE, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_AUTO_ENTER_FULLSCREEN, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_AUTO_EXIT_FULLSCREEN, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_SHOW_FULLSCREEN_LOCK_BUTTON, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_SHOW_FULLSCREEN_SCREENSHOT_BUTTON, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_SHOW_FULLSCREEN_BATTERY_LEVEL, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_SHOW_FULLSCREEN_TIME, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_SHOW_FULLSCREEN_ACTION_ITEMS, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_LONG_PRESS_SPEED_SLIDE_ADJUST_ENABLED, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_DOUBLE_TAP_JUMP_AHEAD_ENABLED, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_PROGRESS_FINE_SCRUBBING_ENABLED, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_PROGRESS_SNAP_AND_ORIGIN_CANCEL_ENABLED, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_PROGRESS_RELATIVE_DRAG_ENABLED, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_FULLSCREEN_SWIPE_UP_MORE_ENABLED, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_END_SCREEN_NEXT_COUNTDOWN_ENABLED, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_PINCH_ZOOM_SNAP_AND_BADGE_ENABLED, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_TWO_FINGER_CHAPTER_SKIP_ENABLED, SettingsShareSection.GESTURE),
-            BooleanShareablePreferenceDefinition(KEY_PORTRAIT_SWIPE_DOWN_MINIMIZE_ENABLED, SettingsShareSection.GESTURE),
-
-            BooleanShareablePreferenceDefinition(KEY_DANMAKU_ENABLED, SettingsShareSection.DANMAKU),
-            FloatShareablePreferenceDefinition(KEY_DANMAKU_OPACITY, SettingsShareSection.DANMAKU),
-            FloatShareablePreferenceDefinition(KEY_DANMAKU_FONT_SCALE, SettingsShareSection.DANMAKU),
-            FloatShareablePreferenceDefinition(KEY_DANMAKU_SPEED, SettingsShareSection.DANMAKU),
-            FloatShareablePreferenceDefinition(KEY_DANMAKU_AREA, SettingsShareSection.DANMAKU),
-            IntShareablePreferenceDefinition(KEY_DANMAKU_FONT_WEIGHT, SettingsShareSection.DANMAKU),
-            FloatShareablePreferenceDefinition(KEY_DANMAKU_STROKE_WIDTH, SettingsShareSection.DANMAKU),
-            FloatShareablePreferenceDefinition(KEY_DANMAKU_LINE_HEIGHT, SettingsShareSection.DANMAKU),
-            FloatShareablePreferenceDefinition(
-                KEY_DANMAKU_SCROLL_DURATION_SECONDS,
-                SettingsShareSection.DANMAKU
-            ),
-            FloatShareablePreferenceDefinition(
-                KEY_DANMAKU_STATIC_DURATION_SECONDS,
-                SettingsShareSection.DANMAKU
-            ),
-            BooleanShareablePreferenceDefinition(
-                KEY_DANMAKU_SCROLL_FIXED_VELOCITY,
-                SettingsShareSection.DANMAKU
-            ),
-            BooleanShareablePreferenceDefinition(
-                KEY_DANMAKU_STATIC_TO_SCROLL,
-                SettingsShareSection.DANMAKU
-            ),
-            BooleanShareablePreferenceDefinition(KEY_DANMAKU_MASSIVE_MODE, SettingsShareSection.DANMAKU),
-            BooleanShareablePreferenceDefinition(KEY_DANMAKU_ALLOW_SCROLL, SettingsShareSection.DANMAKU),
-            BooleanShareablePreferenceDefinition(KEY_DANMAKU_ALLOW_TOP, SettingsShareSection.DANMAKU),
-            BooleanShareablePreferenceDefinition(KEY_DANMAKU_ALLOW_BOTTOM, SettingsShareSection.DANMAKU),
-            BooleanShareablePreferenceDefinition(KEY_DANMAKU_ALLOW_COLORFUL, SettingsShareSection.DANMAKU),
-            BooleanShareablePreferenceDefinition(KEY_DANMAKU_ALLOW_SPECIAL, SettingsShareSection.DANMAKU),
-            BooleanShareablePreferenceDefinition(KEY_DANMAKU_TAP_INTERACTION_ENABLED, SettingsShareSection.DANMAKU),
-            BooleanShareablePreferenceDefinition(KEY_DANMAKU_BLOCK_ATTENTION_COMMANDS, SettingsShareSection.DANMAKU),
-            BooleanShareablePreferenceDefinition(KEY_DANMAKU_SMART_OCCLUSION, SettingsShareSection.DANMAKU),
-            StringShareablePreferenceDefinition(KEY_DANMAKU_BLOCK_RULES, SettingsShareSection.DANMAKU),
-            BooleanShareablePreferenceDefinition(KEY_DANMAKU_MERGE_DUPLICATES, SettingsShareSection.DANMAKU),
-            IntShareablePreferenceDefinition(KEY_DANMAKU_DUPLICATE_MERGE_WINDOW_MS, SettingsShareSection.DANMAKU),
-            IntShareablePreferenceDefinition(
-                KEY_DANMAKU_DUPLICATE_MERGE_COUNT_THRESHOLD,
-                SettingsShareSection.DANMAKU
-            ),
-
-            StringShareablePreferenceDefinition(KEY_BOTTOM_BAR_ORDER, SettingsShareSection.NAVIGATION),
-            StringShareablePreferenceDefinition(KEY_BOTTOM_BAR_VISIBLE_TABS, SettingsShareSection.NAVIGATION),
-            StringShareablePreferenceDefinition(KEY_BOTTOM_BAR_ITEM_COLORS, SettingsShareSection.NAVIGATION),
-            IntShareablePreferenceDefinition(KEY_BOTTOM_BAR_VISIBILITY_MODE, SettingsShareSection.NAVIGATION),
-            IntShareablePreferenceDefinition(KEY_HOME_TOP_LAYOUT_ORDER, SettingsShareSection.NAVIGATION),
-            IntShareablePreferenceDefinition(KEY_HOME_HEADER_COLLAPSE_MODE, SettingsShareSection.NAVIGATION),
-            IntShareablePreferenceDefinition(
-                KEY_COMMON_LIST_HEADER_COLLAPSE_MODE,
-                SettingsShareSection.NAVIGATION
-            ),
-            BooleanShareablePreferenceDefinition(KEY_HEADER_COLLAPSE_ENABLED, SettingsShareSection.NAVIGATION),
-            BooleanShareablePreferenceDefinition(KEY_BOTTOM_BAR_SCROLL_COMPACT_ENABLED, SettingsShareSection.NAVIGATION),
-            BooleanShareablePreferenceDefinition(KEY_BOTTOM_BAR_SEARCH_INSIDE_DOCK, SettingsShareSection.NAVIGATION),
-            BooleanShareablePreferenceDefinition(KEY_SHOW_PGC_TIMELINE, SettingsShareSection.NAVIGATION),
-            BooleanShareablePreferenceDefinition(KEY_TABLET_NAVIGATION_MODE, SettingsShareSection.NAVIGATION),
-            BooleanShareablePreferenceDefinition(KEY_VIDEO_COMPANION_ENABLED, SettingsShareSection.NAVIGATION),
-            BooleanShareablePreferenceDefinition(KEY_SIDEBAR_EXPANDED, SettingsShareSection.NAVIGATION),
-            BooleanShareablePreferenceDefinition(
-                KEY_SIDEBAR_ACCOUNT_SWITCHER_ENABLED,
-                SettingsShareSection.NAVIGATION
-            ),
-            IntShareablePreferenceDefinition(KEY_DYNAMIC_PAGE_LAYOUT_DIRECTION, SettingsShareSection.NAVIGATION),
-            IntShareablePreferenceDefinition(KEY_FEED_API_TYPE, SettingsShareSection.NAVIGATION),
-            StringShareablePreferenceDefinition(KEY_FEED_SOURCES, SettingsShareSection.NAVIGATION),
-            IntShareablePreferenceDefinition(KEY_HOME_REFRESH_COUNT, SettingsShareSection.NAVIGATION),
-            BooleanShareablePreferenceDefinition(KEY_INCREMENTAL_TIMELINE_REFRESH, SettingsShareSection.NAVIGATION),
-            BooleanShareablePreferenceDefinition(
-                KEY_DYNAMIC_IMAGE_PREVIEW_TEXT_VISIBLE,
-                SettingsShareSection.NAVIGATION
-            ),
-            BooleanShareablePreferenceDefinition(dynamicUpListVisiblePreferencesKey, SettingsShareSection.NAVIGATION),
-            BooleanShareablePreferenceDefinition(
-                dynamicCommentPreviewVisiblePreferencesKey,
-                SettingsShareSection.NAVIGATION
-            ),
-            BooleanShareablePreferenceDefinition(
-                KEY_DYNAMIC_TOP_BAR_COLLAPSE_ON_SCROLL,
-                SettingsShareSection.NAVIGATION
-            ),
-        )
-    }
-
-    fun getShareableSettingsEntryDefinitions(): List<SettingsShareEntryDefinition> {
-        return shareableSettingDefinitions.map { it.entryDefinition }
-    }
-
-    private val liquidGlassShareableStorageKeys: Set<String> by lazy {
-        setOf(
-            KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED.name,
-            KEY_LIQUID_GLASS_SCENES_DISABLED.name,
-            KEY_LIQUID_CONTROLS_USE_THEME_COLOR.name,
-            KEY_LIQUID_GLASS_ENABLED.name,
-            KEY_TOP_BAR_LIQUID_GLASS_ENABLED.name,
-            KEY_HOME_SEARCH_LIQUID_GLASS_ENABLED.name,
-            KEY_BOTTOM_BAR_LIQUID_GLASS_ENABLED.name,
-            KEY_LIQUID_GLASS_STYLE.name,
-            KEY_LIQUID_GLASS_MODE.name,
-            KEY_LIQUID_GLASS_STRENGTH.name,
-            KEY_LIQUID_GLASS_PROGRESS.name,
-            KEY_LIQUID_GLASS_ADVANCED_PRESET.name,
-            KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_RADIUS.name,
-            KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_EXTENT.name,
-            KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_CURVE.name,
-            liquidGlassReadabilityModePreferencesKey.name,
-            glassPopupPalettePreferencesKey.name,
-            KEY_LIQUID_GLASS_CONTENT_READABILITY.name,
-            KEY_LIQUID_GLASS_CHROMATIC_ABERRATION.name,
-            KEY_LIQUID_GLASS_CONTENT_DISTORTION.name,
-        )
-    }
-
-    fun getLiquidGlassShareableSettingsEntryDefinitions(): List<SettingsShareEntryDefinition> {
-        return getShareableSettingsEntryDefinitions().filter { definition ->
-            definition.storageKey in liquidGlassShareableStorageKeys
-        }
-    }
-
-    suspend fun exportShareableSettingsSnapshot(context: Context): Map<String, JsonElement> {
-        val preferences = context.settingsDataStore.data.first()
-        return linkedMapOf<String, JsonElement>().apply {
-            shareableSettingDefinitions.forEach { definition ->
-                definition.read(preferences)?.let { value ->
-                    put(definition.entryDefinition.storageKey, value)
-                }
-            }
-        }
-    }
-
-    suspend fun exportLiquidGlassShareableSettingsSnapshot(
-        context: Context,
-    ): Map<String, JsonElement> {
-        val preferences = context.settingsDataStore.data.first()
-        val legacyEnabled = preferences[KEY_LIQUID_GLASS_ENABLED] ?: false
-        val topBarEnabled = preferences[KEY_TOP_BAR_LIQUID_GLASS_ENABLED] ?: false
-        val homeSearchEnabled = preferences[KEY_HOME_SEARCH_LIQUID_GLASS_ENABLED]
-            ?: topBarEnabled
-        val bottomBarEnabled = preferences[KEY_BOTTOM_BAR_LIQUID_GLASS_ENABLED]
-            ?: legacyEnabled
-        val progress = resolveStoredLiquidGlassProgress(
-            progress = preferences[KEY_LIQUID_GLASS_PROGRESS],
-            legacyModeValue = preferences[KEY_LIQUID_GLASS_MODE],
-            legacyStrength = preferences[KEY_LIQUID_GLASS_STRENGTH],
-            legacyStyleValue = preferences[KEY_LIQUID_GLASS_STYLE],
-        )
-        val advancedSettings = resolveLiquidGlassAdvancedSettings(
-            presetValue = preferences[KEY_LIQUID_GLASS_ADVANCED_PRESET],
-            progressiveBlurRadius = preferences[KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_RADIUS],
-            progressiveBlurExtent = preferences[KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_EXTENT],
-            progressiveBlurCurve = preferences[KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_CURVE],
-            contentReadability = preferences[KEY_LIQUID_GLASS_CONTENT_READABILITY],
-            chromaticAberration = preferences[KEY_LIQUID_GLASS_CHROMATIC_ABERRATION],
-            contentDistortion = preferences[KEY_LIQUID_GLASS_CONTENT_DISTORTION],
-        )
-        return linkedMapOf(
-            KEY_LIQUID_CONTROLS_USE_THEME_COLOR.name to JsonPrimitive(
-                preferences[KEY_LIQUID_CONTROLS_USE_THEME_COLOR] ?: false
-            ),
-            KEY_LIQUID_GLASS_SCENES_DISABLED.name to JsonPrimitive(preferences[KEY_LIQUID_GLASS_SCENES_DISABLED] ?: 0),
-            KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED.name to JsonPrimitive(
-                preferences[KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED] ?: true
-            ),
-            KEY_LIQUID_GLASS_ENABLED.name to JsonPrimitive(bottomBarEnabled),
-            KEY_TOP_BAR_LIQUID_GLASS_ENABLED.name to JsonPrimitive(topBarEnabled),
-            KEY_HOME_SEARCH_LIQUID_GLASS_ENABLED.name to JsonPrimitive(homeSearchEnabled),
-            KEY_BOTTOM_BAR_LIQUID_GLASS_ENABLED.name to JsonPrimitive(bottomBarEnabled),
-            KEY_LIQUID_GLASS_STYLE.name to JsonPrimitive(
-                resolveLegacyLiquidGlassStyleFromProgress(progress).value
-            ),
-            KEY_LIQUID_GLASS_MODE.name to JsonPrimitive(
-                resolveLiquidGlassModeFromProgress(progress).value
-            ),
-            KEY_LIQUID_GLASS_STRENGTH.name to JsonPrimitive(
-                resolveLiquidGlassStrengthFromProgress(progress)
-            ),
-            KEY_LIQUID_GLASS_PROGRESS.name to JsonPrimitive(progress),
-            KEY_LIQUID_GLASS_ADVANCED_PRESET.name to JsonPrimitive(
-                advancedSettings.preset.value
-            ),
-            KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_RADIUS.name to JsonPrimitive(
-                advancedSettings.progressiveBlurRadius
-            ),
-            KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_EXTENT.name to JsonPrimitive(
-                advancedSettings.progressiveBlurExtent
-            ),
-            KEY_LIQUID_GLASS_PROGRESSIVE_BLUR_CURVE.name to JsonPrimitive(
-                advancedSettings.progressiveBlurCurve
-            ),
-            glassPopupPalettePreferencesKey.name to JsonPrimitive(preferences[glassPopupPalettePreferencesKey] ?: 0),
-            liquidGlassReadabilityModePreferencesKey.name to JsonPrimitive(
-                preferences[liquidGlassReadabilityModePreferencesKey]
-                    ?: LiquidGlassReadabilityMode.STABLE.value
-            ),
-            KEY_LIQUID_GLASS_CONTENT_READABILITY.name to JsonPrimitive(
-                advancedSettings.contentReadability
-            ),
-            KEY_LIQUID_GLASS_CHROMATIC_ABERRATION.name to JsonPrimitive(
-                advancedSettings.chromaticAberration
-            ),
-            KEY_LIQUID_GLASS_CONTENT_DISTORTION.name to JsonPrimitive(
-                advancedSettings.contentDistortion
-            ),
-        )
-    }
+    suspend fun exportLiquidGlassShareableSettingsSnapshot(context: Context): Map<String, JsonElement> =
+        SettingsShareRegistry.exportLiquidGlassShareableSettingsSnapshot(context)
 
     suspend fun applyShareableSettingsSnapshot(
         context: Context,
         settings: Map<String, JsonElement>
-    ): SettingsShareApplyResult {
-        val definitionsByKey = shareableSettingDefinitions.associateBy { it.entryDefinition.storageKey }
-        val appliedKeys = mutableListOf<String>()
-        val skippedKeys = mutableListOf<String>()
-        val playbackSpeedKeys = setOf(
-            KEY_DEFAULT_PLAYBACK_SPEED.name,
-            KEY_REMEMBER_LAST_PLAYBACK_SPEED.name,
-            longPressSpeedPreferenceKey.name,
-            playbackSpeedOptionsPreferenceKey.name
-        )
-        var playbackSpeedChanged = false
+    ): SettingsShareApplyResult =
+        SettingsShareRegistry.applyShareableSettingsSnapshot(context, settings)
 
-        val updated = context.settingsDataStore.edit { preferences ->
-            settings.forEach { (key, value) ->
-                val definition = definitionsByKey[key]
-                when {
-                    definition == null -> skippedKeys += key
-                    definition.write(preferences, value) -> {
-                        appliedKeys += key
-                        if (key in playbackSpeedKeys) playbackSpeedChanged = true
-                    }
-                    else -> skippedKeys += key
-                }
-            }
-            if (playbackSpeedChanged) {
-                PlayerSettingsStore.reconcilePlaybackSpeedSelections(preferences)
-            }
-            when {
-                KEY_END_SCREEN_NEXT_PROMPT_MODE.name in appliedKeys -> {
-                    val mode = EndScreenNextPromptMode.fromValue(
-                        preferences[KEY_END_SCREEN_NEXT_PROMPT_MODE] ?: EndScreenNextPromptMode.BOTTOM_RIGHT_COUNTDOWN.value
-                    )
-                    preferences[KEY_END_SCREEN_NEXT_PROMPT_MODE] = mode.value
-                    val legacyFlags = resolveLegacyEndScreenPromptFlags(mode)
-                    preferences[KEY_NEXT_WATCH_HINT_ENABLED] = legacyFlags.nextWatchHintEnabled
-                    preferences[KEY_END_SCREEN_NEXT_COUNTDOWN_ENABLED] = legacyFlags.endScreenNextCountdownEnabled
-                }
-                KEY_NEXT_WATCH_HINT_ENABLED.name in appliedKeys ||
-                    KEY_END_SCREEN_NEXT_COUNTDOWN_ENABLED.name in appliedKeys -> {
-                    val migratedMode = resolveEndScreenNextPromptMode(
-                        storedModeValue = null,
-                        legacyNextWatchHintEnabled = preferences[KEY_NEXT_WATCH_HINT_ENABLED],
-                        legacyEndScreenCountdownEnabled = preferences[KEY_END_SCREEN_NEXT_COUNTDOWN_ENABLED],
-                    )
-                    preferences[KEY_END_SCREEN_NEXT_PROMPT_MODE] = migratedMode.value
-                    val legacyFlags = resolveLegacyEndScreenPromptFlags(migratedMode)
-                    preferences[KEY_NEXT_WATCH_HINT_ENABLED] = legacyFlags.nextWatchHintEnabled
-                    preferences[KEY_END_SCREEN_NEXT_COUNTDOWN_ENABLED] = legacyFlags.endScreenNextCountdownEnabled
-                }
-            }
-            when {
-                KEY_FEED_SOURCES.name in appliedKeys -> {
-                    val resolved = decodeFeedSources(preferences[KEY_FEED_SOURCES])
-                    preferences[KEY_FEED_SOURCES] = encodeFeedSources(resolved)
-                    preferences[KEY_FEED_API_TYPE] = deriveLegacyFeedApiType(resolved).value
-                }
-                KEY_FEED_API_TYPE.name in appliedKeys -> {
-                    val legacy = FeedApiType.fromValue(preferences[KEY_FEED_API_TYPE] ?: FeedApiType.WEB.value)
-                    val resolved = resolveFeedSourcesFromLegacyType(legacy)
-                    preferences[KEY_FEED_SOURCES] = encodeFeedSources(resolved)
-                    preferences[KEY_FEED_API_TYPE] = deriveLegacyFeedApiType(resolved).value
-                }
-            }
-        }
-        ContentDisplayPreferences.syncRememberPlayerAdjustments(updated)
-        if (playbackSpeedChanged) {
-            PlayerSettingsStore.syncPlaybackSpeedCache(context, updated)
-        }
-        syncSettingsCaches(context, updated, appliedKeys.toSet())
-
-        return SettingsShareApplyResult(
-            appliedKeys = appliedKeys.distinct().sorted(),
-            skippedKeys = skippedKeys.distinct().sorted()
-        )
-    }
-
-    internal suspend fun reconcileRestoredSettings(context: Context) {
-        val preferences = context.settingsDataStore.data.first()
-        syncSettingsCaches(context, preferences, appliedKeys = null)
-        ContentDisplayPreferences.syncRememberPlayerAdjustments(preferences)
-        PlayerSettingsStore.syncPlaybackSpeedCache(context, preferences)
-        val telemetry = telemetryPreferences(preferences)
-        context.getSharedPreferences("privacy_mode", Context.MODE_PRIVATE).edit()
-            .putBoolean("enabled", telemetry.privacyModeEnabled)
-            .putBoolean("search_history_recording_enabled", preferences[KEY_SEARCH_HISTORY_RECORDING_ENABLED] ?: true)
-            .apply()
-        context.getSharedPreferences("crash_tracking", Context.MODE_PRIVATE).edit()
-            .putBoolean("enabled", telemetry.crashTrackingEnabled).apply()
-        context.getSharedPreferences("analytics_tracking", Context.MODE_PRIVATE).edit()
-            .putBoolean("enabled", telemetry.analyticsEnabled).apply()
-        val agreementAccepted = com.android.purebilibili.feature.agreement.UserAgreementStore.isAccepted(context)
-        withContext(Dispatchers.Main.immediate) {
-            val crashEnabled = com.android.purebilibili.feature.agreement.shouldEnableStartupTelemetry(
-                agreementAccepted, telemetry.crashTrackingEnabled,
-            )
-            com.android.purebilibili.core.util.CrashReporter.setEnabled(crashEnabled)
-            com.android.purebilibili.core.performance.Android17Diagnostics.updateEnabled(context, crashEnabled)
-            com.android.purebilibili.core.util.AnalyticsHelper.setEnabled(
-                com.android.purebilibili.feature.agreement.shouldEnableStartupTelemetry(
-                    agreementAccepted, telemetry.analyticsEnabled,
-                ),
-            )
-            com.android.purebilibili.feature.tile.IncognitoModeTileService.requestListeningState(context)
-        }
-    }
-
-    private fun syncSettingsCaches(context: Context, preferences: Preferences, appliedKeys: Set<String>?) {
-        fun <T> imported(key: Preferences.Key<T>, default: T): T? =
-            if (appliedKeys == null || key.name in appliedKeys) preferences[key] ?: default else null
-
-        context.getSharedPreferences("quality_settings", Context.MODE_PRIVATE).edit().apply {
-            imported(KEY_WIFI_QUALITY, 80)?.let { putInt("wifi_quality", it) }
-            imported(KEY_MOBILE_QUALITY, 64)?.let { putInt("mobile_quality", it) }
-            imported(KEY_VIDEO_CODEC, "hev1")?.let { putString("video_codec", it) }
-            imported(KEY_VIDEO_SECOND_CODEC, "avc1")?.let { putString("video_second_codec", it) }
-            imported(KEY_AUDIO_QUALITY, -1)?.let { putInt("audio_quality", it) }
-            imported(defaultAudioQualityPreferenceKey, com.android.purebilibili.core.store.player.DEFAULT_AUDIO_QUALITY_FOLLOW_LAST)
-                ?.let { putInt("default_audio_quality", it) }
-            imported(KEY_AUTO_HIGHEST_QUALITY, false)?.let { putBoolean("auto_highest_quality", it) }
-        }.apply()
-        context.getSharedPreferences("mini_player", Context.MODE_PRIVATE).edit().apply {
-            imported(KEY_MINI_PLAYER_MODE, MiniPlayerMode.OFF.value)?.let { putInt("mode", it) }
-            imported(KEY_STOP_PLAYBACK_ON_EXIT, false)?.let { putBoolean("stop_playback_on_exit", it) }
-            imported(KEY_BACKGROUND_PLAYBACK_ENABLED, true)?.let { putBoolean("background_playback_enabled", it) }
-            imported(KEY_AUDIO_FOCUS_ENABLED, true)?.let { putBoolean("audio_focus_enabled", it) }
-            imported(KEY_AUDIO_MODE_AUTO_PIP_ENABLED, false)?.let { putBoolean("audio_mode_auto_pip_enabled", it) }
-        }.apply()
-        context.getSharedPreferences("auto_play_cache", Context.MODE_PRIVATE).edit().apply {
-            imported(KEY_CLICK_TO_PLAY, true)?.let { putBoolean("click_to_play_enabled", it) }
-            imported(KEY_RESILIENT_VIDEO_BUFFER, false)?.let { putBoolean(CACHE_KEY_RESILIENT_VIDEO_BUFFER, it) }
-        }.apply()
-        context.getSharedPreferences("theme_cache", Context.MODE_PRIVATE).edit().apply {
-            imported(KEY_THEME_MODE, AppThemeMode.FOLLOW_SYSTEM.value)?.let { putInt("theme_mode", it) }
-            imported(KEY_DARK_THEME_STYLE, DarkThemeStyle.DEFAULT.value)?.let { putInt("dark_theme_style", it) }
-            imported(KEY_DARK_SCHEDULE_ENABLED, false)?.let { putBoolean("dark_theme_schedule_enabled", it) }
-            imported(KEY_DARK_SCHEDULE_START, 22 * 60)?.let { putInt("dark_theme_schedule_start_minute", it) }
-            imported(KEY_DARK_SCHEDULE_END, 7 * 60)?.let { putInt("dark_theme_schedule_end_minute", it) }
-            imported(KEY_APP_LANGUAGE, AppLanguage.FOLLOW_SYSTEM.value)?.let { putInt("app_language", it) }
-            imported(KEY_APP_ICON_STYLE, resolveAppIconStylePreference(null).name)?.let { putString("app_icon_style", it) }
-            imported(KEY_APP_LIST_ITEM_STYLE, resolveAppListItemStylePreference(null).name)?.let { putString("app_list_item_style", it) }
-            imported(KEY_SETTINGS_ICON_GLYPHS, SettingsIconGlyphs.fromStorageValue(null).name)?.let { putString(KEY_SETTINGS_ICON_GLYPHS.name, it) }
-        }.apply()
-        imported(KEY_DATA_SAVER_MODE, DataSaverMode.MOBILE_ONLY.value)?.let {
-            context.getSharedPreferences("data_saver", Context.MODE_PRIVATE).edit().putInt("mode", it).apply()
-        }
-        imported(KEY_HW_DECODE, true)?.let { PlayerSettingsCache.setHwDecodeEnabled(context, it) }
-        imported(KEY_RESUME_PLAYBACK_PROMPT_ENABLED, true)?.let {
-            context.getSharedPreferences(RESUME_PROMPT_CACHE_PREFS, Context.MODE_PRIVATE).edit()
-                .putBoolean(CACHE_KEY_RESUME_PROMPT_ENABLED, it).apply()
-        }
-        context.getSharedPreferences(VIDEO_NOTE_CACHE_PREFS, Context.MODE_PRIVATE).edit().apply {
-            imported(KEY_VIDEO_NOTE_ENABLED, true)?.let { putBoolean(CACHE_KEY_VIDEO_NOTE_ENABLED, it) }
-            imported(KEY_VIDEO_NOTE_DEFAULT_COLLAPSED, true)?.let { putBoolean(CACHE_KEY_VIDEO_NOTE_DEFAULT_COLLAPSED, it) }
-        }.apply()
-        if (appliedKeys == null ||
-            KEY_FEED_SOURCES.name in appliedKeys ||
-            KEY_FEED_API_TYPE.name in appliedKeys ||
-            KEY_HOME_REFRESH_COUNT.name in appliedKeys
-        ) {
-            val legacy = preferences[KEY_FEED_API_TYPE]?.let(FeedApiType::fromValue)
-            val resolvedSources = decodeFeedSources(preferences[KEY_FEED_SOURCES], legacy)
-            val encodedSources = encodeFeedSources(resolvedSources)
-            val derivedLegacy = deriveLegacyFeedApiType(resolvedSources)
-            context.getSharedPreferences("feed_api", Context.MODE_PRIVATE).edit().apply {
-                if (appliedKeys == null || KEY_FEED_SOURCES.name in appliedKeys || KEY_FEED_API_TYPE.name in appliedKeys) {
-                    putString("sources", encodedSources)
-                    putInt("type", derivedLegacy.value)
-                }
-                imported(KEY_HOME_REFRESH_COUNT, DEFAULT_HOME_REFRESH_COUNT)?.let {
-                    putInt("home_refresh_count", normalizeHomeRefreshCount(it))
-                }
-            }.apply()
-        }
-    }
+    internal suspend fun reconcileRestoredSettings(context: Context) =
+        SettingsShareRegistry.reconcileRestoredSettings(context)
 }

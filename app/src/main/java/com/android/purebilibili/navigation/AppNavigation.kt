@@ -349,131 +349,6 @@ import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
-// 定义路由参数结构
-object VideoRoute {
-    const val base = "video"
-    const val route = "$base/{bvid}?cid={cid}&cover={cover}&startAudio={startAudio}&autoPortrait={autoPortrait}&fullscreen={fullscreen}&resumePositionMs={resumePositionMs}&commentRootRpid={commentRootRpid}&commentTargetRpid={commentTargetRpid}&initialVertical={initialVertical}&directPortraitEntry={directPortraitEntry}&title={title}&linkStartPositionMs={linkStartPositionMs}&suppressPortraitAutoEnter={suppressPortraitAutoEnter}"
-
-    internal fun resolveVideoRoutePath(
-        bvid: String,
-        cid: Long,
-        encodedCover: String,
-        startAudio: Boolean,
-        autoPortrait: Boolean,
-        fullscreen: Boolean = false,
-        resumePositionMs: Long = 0L,
-        commentRootRpid: Long = 0L,
-        commentTargetRpid: Long = 0L,
-        initialVertical: Boolean = false,
-        directPortraitEntry: Boolean = false,
-        title: String = "",
-        linkStartPositionMs: Long? = null,
-        suppressPortraitAutoEnter: Boolean = false,
-    ): String {
-        val initialVerticalQuery = if (initialVertical) "&initialVertical=true" else ""
-        val directPortraitQuery = if (directPortraitEntry) "&directPortraitEntry=true" else ""
-        val titleQuery = if (title.isNotBlank()) "&title=${Uri.encode(title)}" else ""
-        val linkStartQuery = linkStartPositionMs?.let { "&linkStartPositionMs=$it" }.orEmpty()
-        val suppressPortraitQuery = if (suppressPortraitAutoEnter) "&suppressPortraitAutoEnter=true" else ""
-        return "$base/$bvid?cid=$cid&cover=$encodedCover&startAudio=$startAudio&autoPortrait=$autoPortrait&fullscreen=$fullscreen&resumePositionMs=${resumePositionMs.coerceAtLeast(0L)}&commentRootRpid=${commentRootRpid.coerceAtLeast(0L)}&commentTargetRpid=${commentTargetRpid.coerceAtLeast(0L)}$initialVerticalQuery$directPortraitQuery$titleQuery$linkStartQuery$suppressPortraitQuery"
-    }
-
-    // 构建 helper
-    fun createRoute(
-        bvid: String,
-        cid: Long,
-        coverUrl: String,
-        startAudio: Boolean = false,
-        autoPortrait: Boolean = false,
-        fullscreen: Boolean = false,
-        resumePositionMs: Long = 0L,
-        commentRootRpid: Long = 0L,
-        commentTargetRpid: Long = 0L,
-        initialVertical: Boolean = false,
-        directPortraitEntry: Boolean = false,
-        title: String = "",
-        linkStartPositionMs: Long? = null,
-        suppressPortraitAutoEnter: Boolean = false,
-    ): String {
-        val encodedCover = Uri.encode(coverUrl)
-        return resolveVideoRoutePath(
-            bvid = bvid,
-            cid = cid,
-            encodedCover = encodedCover,
-            startAudio = startAudio,
-            autoPortrait = autoPortrait,
-            fullscreen = fullscreen,
-            resumePositionMs = resumePositionMs,
-            commentRootRpid = commentRootRpid,
-            commentTargetRpid = commentTargetRpid,
-            initialVertical = initialVertical,
-            directPortraitEntry = directPortraitEntry,
-            title = title,
-            linkStartPositionMs = linkStartPositionMs,
-            suppressPortraitAutoEnter = suppressPortraitAutoEnter,
-        )
-    }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
-internal fun shouldAutoEnterPortraitForStandardVideoNavigation(): Boolean = false
-
-private const val ESPORTS_MATCH_HOME = "https://www.bilibili.com/h5/match/data/home"
-
-/** 隐藏官方赛事页自带的导航栏；暗色模式同时传递网页主题参数。 */
-internal fun buildEsportsMatchHomeUrl(dark: Boolean): String =
-    "$ESPORTS_MATCH_HOME?navhide=1&native.theme=${if (dark) 2 else 1}&night=${if (dark) 1 else 0}" +
-        if (dark) "&live_night=1" else ""
-
-internal fun resolveStandardVideoRoute(
-    bvid: String,
-    cid: Long,
-    coverUrl: String,
-    startAudio: Boolean = false,
-    autoPortrait: Boolean = shouldAutoEnterPortraitForStandardVideoNavigation(),
-    fullscreen: Boolean = false,
-    resumePositionMs: Long = 0L,
-    commentRootRpid: Long = 0L,
-    commentTargetRpid: Long = 0L,
-    initialVertical: Boolean = false,
-    directPortraitEntry: Boolean = false,
-    title: String = "",
-): String {
-    val encodedCover = URLEncoder.encode(coverUrl, StandardCharsets.UTF_8.toString())
-    return VideoRoute.resolveVideoRoutePath(
-        bvid = bvid,
-        cid = cid,
-        encodedCover = encodedCover,
-        startAudio = startAudio,
-        autoPortrait = autoPortrait,
-        fullscreen = fullscreen,
-        resumePositionMs = resumePositionMs,
-        commentRootRpid = commentRootRpid,
-        commentTargetRpid = commentTargetRpid,
-        initialVertical = initialVertical,
-        directPortraitEntry = directPortraitEntry,
-        title = title,
-    )
-}
-
-private fun BiliPaiNavKey.toPrivacyNavigationTarget(): PrivacyNavigationTarget {
-    return when (this) {
-        is BiliPaiNavKey.SeasonSeriesDetail -> PrivacyNavigationTarget(
-            routeBase = routeBase,
-            seasonSeriesType = type
-        )
-        is BiliPaiNavKey.Unknown -> PrivacyNavigationTarget(
-            routeBase = route.substringBefore("?")
-        )
-        else -> PrivacyNavigationTarget(routeBase = routeBase)
-    }
-}
-
 // @OptIn(ExperimentalMaterial3WindowSizeClassApi::class) (Removed)
 // 转场时钟卡住多久后强制当作空闲，避免整页后台工作被永久挡掉。
 private const val CARD_TRANSITION_STUCK_TIMEOUT_MS = 1_500L
@@ -752,7 +627,9 @@ fun AppNavigation(
     ) ?: return
     val recoveredNavigation = memoryRecovery.snapshot?.navigation
 
-    val videoSharedTransitionSpeedSettings = remember { VideoSharedTransitionSpeedSettings() }
+    val videoSharedTransitionSpeedSettings = remember(homeSettings.cardTransitionMotionConfig) {
+        VideoSharedTransitionSpeedSettings.fromMotionConfig(homeSettings.cardTransitionMotionConfig)
+    }
     val windowSizeClass = LocalWindowSizeClass.current
     val appWindowAdaptiveInfo = LocalAppWindowAdaptiveInfo.current
     val videoTransitionAdaptiveInfo = remember(windowSizeClass, appWindowAdaptiveInfo) {
@@ -5517,18 +5394,6 @@ fun AppNavigation(
                 }
 
                 @Composable
-                fun RenderAicuQueryEntryContent(key: BiliPaiNavKey) {
-                    val aicuKey = key as BiliPaiNavKey.AicuQuery
-                    com.android.purebilibili.feature.aicu.AicuRoute(
-                        uid = aicuKey.uid.takeIf { it > 0 },
-                        initialCategory = com.android.purebilibili.data.model.response.AicuCategory.fromRoute(aicuKey.category),
-                        onBack = { performSystemBackAction() },
-                        onOpenTarget = { target -> pushNavigation3Key(target) },
-                        onOpenLink = ::openDynamicContentLinkInNavigation3,
-                    )
-                }
-
-                @Composable
                 fun RenderWatchLaterEntryContent(
                     key: BiliPaiNavKey,
                     isBottomPagerPageActive: Boolean,
@@ -5580,77 +5445,6 @@ fun AppNavigation(
                 }
 
                 @Composable
-                fun RenderAccountLedgerEntryContent(key: BiliPaiNavKey) {
-                    val ledgerKey = key as BiliPaiNavKey.AccountLedger
-                    com.android.purebilibili.feature.profile.AccountLedgerScreen(
-                        initialKind = ledgerKey.kind,
-                        onBack = { performSystemBackAction() },
-                    )
-                }
-
-                @Composable
-                fun RenderFollowingEntryContent(key: BiliPaiNavKey) {
-                    val followingKey = key as BiliPaiNavKey.Following
-                    if (followingKey.fans) {
-                        com.android.purebilibili.feature.following.FansListScreen(
-                            mid = followingKey.mid,
-                            onBack = { performSystemBackAction() },
-                            onUserClick = { userMid -> pushNavigation3Key(BiliPaiNavKey.Space(userMid)) },
-                            onFansClick = { userMid -> pushNavigation3Key(BiliPaiNavKey.Following(userMid, fans = true)) },
-                        )
-                    } else com.android.purebilibili.feature.following.FollowingListScreen(
-                        mid = followingKey.mid,
-                        onBack = { performSystemBackAction() },
-                        onFansClick = { userMid -> pushNavigation3Key(BiliPaiNavKey.Following(userMid, fans = true)) },
-                        onUserClick = { userMid -> pushNavigation3Key(BiliPaiNavKey.Space(userMid)) }
-                    )
-                }
-
-                @Composable
-                fun RenderUpowerRankEntryContent(key: BiliPaiNavKey) {
-                    val upowerRankKey = key as BiliPaiNavKey.UpowerRank
-                    com.android.purebilibili.feature.space.SpaceUpowerRankScreen(
-                        mid = upowerRankKey.mid,
-                        name = upowerRankKey.name,
-                        count = upowerRankKey.count,
-                        onBack = { performSystemBackAction() },
-                        onUserClick = { userMid -> pushNavigation3Key(BiliPaiNavKey.Space(userMid)) }
-                    )
-                }
-
-                @Composable
-                fun RenderMemberGuardEntryContent(key: BiliPaiNavKey) {
-                    val memberGuardKey = key as BiliPaiNavKey.MemberGuard
-                    com.android.purebilibili.feature.space.SpaceMemberGuardScreen(
-                        mid = memberGuardKey.mid,
-                        name = memberGuardKey.name,
-                        count = memberGuardKey.count,
-                        onBack = { performSystemBackAction() },
-                        onUserClick = { userMid -> pushNavigation3Key(BiliPaiNavKey.Space(userMid)) }
-                    )
-                }
-
-                @Composable
-                fun RenderDownloadListEntryContent(key: BiliPaiNavKey) {
-                    com.android.purebilibili.feature.download.DownloadListScreen(
-                        onBack = { performSystemBackAction() },
-                        onVideoClick = { bvid -> navigateToVideoInNavigation3(bvid, 0L, "") },
-                        onOfflineVideoClick = { taskId ->
-                            pushNavigation3Target(BiliPaiNavKey.OfflineVideoPlayer(taskId))
-                        }
-                    )
-                }
-
-                @Composable
-                fun RenderOfflineVideoPlayerEntryContent(key: BiliPaiNavKey) {
-                    val offlineVideoKey = key as BiliPaiNavKey.OfflineVideoPlayer
-                    com.android.purebilibili.feature.download.OfflineVideoPlayerScreen(
-                        taskId = offlineVideoKey.taskId,
-                        onBack = { performSystemBackAction() }
-                    )
-                }
-
-                @Composable
                 fun RenderLiveListEntryContent(key: BiliPaiNavKey, isBottomPagerPageActive: Boolean) {
                     val liveHeaderUser by homeViewModel.user.collectAsStateWithLifecycle()
                     com.android.purebilibili.feature.live.LiveListScreen(
@@ -5690,84 +5484,6 @@ fun AppNavigation(
                 }
 
                 @Composable
-                fun RenderLiveSearchEntryContent(key: BiliPaiNavKey) {
-                    com.android.purebilibili.feature.live.LiveSearchScreen(
-                        onBack = { performSystemBackAction() },
-                        onLiveClick = { roomId, title, uname ->
-                            navigateToSystemCardWindowOrPush(BiliPaiNavKey.Live(roomId = roomId.toString(), title = title, uname = uname))
-                        },
-                        onUserClick = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid)) }
-                    )
-                }
-
-                @Composable
-                fun RenderLiveAreaEntryContent(key: BiliPaiNavKey) {
-                    com.android.purebilibili.feature.live.LiveAreaScreen(
-                        onBack = { performSystemBackAction() },
-                        onAreaContainerClick = { target -> navigateToSystemCardWindowOrPush(target) },
-                        onAreaClick = { parentAreaId, areaId, title ->
-                            pushNavigation3Key(
-                                BiliPaiNavKey.LiveAreaDetail(
-                                    parentAreaId = parentAreaId,
-                                    areaId = areaId,
-                                    title = title
-                                )
-                            )
-                        }
-                    )
-                }
-
-                @Composable
-                fun RenderLiveAreaDetailEntryContent(key: BiliPaiNavKey) {
-                    val liveAreaDetailKey = key as BiliPaiNavKey.LiveAreaDetail
-                    com.android.purebilibili.feature.live.LiveAreaDetailScreen(
-                        parentAreaId = liveAreaDetailKey.parentAreaId,
-                        areaId = liveAreaDetailKey.areaId,
-                        title = liveAreaDetailKey.title,
-                        onSearchClick = { pushNavigation3Key(BiliPaiNavKey.LiveSearch) },
-                        onBack = { performSystemBackAction() },
-                        onAreaClick = { parentAreaId, areaId, title ->
-                            pushNavigation3Key(
-                                BiliPaiNavKey.LiveAreaDetail(
-                                    parentAreaId = parentAreaId,
-                                    areaId = areaId,
-                                    title = title
-                                )
-                            )
-                        },
-                        onLiveClick = { roomId, title, uname ->
-                            navigateToSystemCardWindowOrPush(BiliPaiNavKey.Live(roomId = roomId.toString(), title = title, uname = uname))
-                        }
-                    )
-                }
-
-                @Composable
-                fun RenderLiveMatchEntryContent(key: BiliPaiNavKey) {
-                    com.android.purebilibili.feature.live.LiveMatchScreen(
-                        onBack = { performSystemBackAction() },
-                        onLiveClick = { roomId, title, uname ->
-                            navigateToSystemCardWindowOrPush(BiliPaiNavKey.Live(roomId = roomId.toString(), title = title, uname = uname))
-                        },
-                        onVideoClick = { bvid -> pushNavigation3Key(BiliPaiNavKey.VideoDetail(bvid = bvid)) },
-                        onLoginClick = { pushNavigation3Key(BiliPaiNavKey.Login) },
-                        onCommentClick = { aid, root ->
-                            pushNavigation3Key(BiliPaiNavKey.CommentDetail(oid = aid, rootId = root, type = 1))
-                        },
-                        onEsportsHomeClick = { openEsportsDestination(esportsHomeKey) },
-                    )
-                }
-
-                @Composable
-                fun RenderLiveFollowingEntryContent(key: BiliPaiNavKey) {
-                    com.android.purebilibili.feature.live.LiveFollowingScreen(
-                        onBack = { performSystemBackAction() },
-                        onLiveClick = { roomId, title, uname ->
-                            navigateToSystemCardWindowOrPush(BiliPaiNavKey.Live(roomId = roomId.toString(), title = title, uname = uname))
-                        }
-                    )
-                }
-
-                @Composable
                 fun RenderInboxEntryContent(key: BiliPaiNavKey) {
                     com.android.purebilibili.feature.message.MessageCenterScreen(
                         onBack = { performSystemBackAction() },
@@ -5793,57 +5509,6 @@ fun AppNavigation(
                                     pushNavigation3Key(BiliPaiNavKey.SystemNotice)
                             }
                         },
-                        onNavigateToVideo = { bvid ->
-                            navigateToVideoInNavigation3(bvid, 0L, "")
-                        },
-                        onOpenBilibiliLink = ::openBilibiliLinkInNavigation3
-                    )
-                }
-
-                @Composable
-                fun RenderReplyMeEntryContent(key: BiliPaiNavKey) {
-                    com.android.purebilibili.feature.message.feed.ReplyMeScreen(
-                        onBack = { performSystemBackAction() },
-                        onOpenLink = ::openMessageLinkInNavigation3,
-                        onOpenSpace = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid)) }
-                    )
-                }
-
-                @Composable
-                fun RenderAtMeEntryContent(key: BiliPaiNavKey) {
-                    com.android.purebilibili.feature.message.feed.AtMeScreen(
-                        onBack = { performSystemBackAction() },
-                        onOpenLink = ::openMessageLinkInNavigation3,
-                        onOpenSpace = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid)) }
-                    )
-                }
-
-                @Composable
-                fun RenderLikeMeEntryContent(key: BiliPaiNavKey) {
-                    com.android.purebilibili.feature.message.feed.LikeMeScreen(
-                        onBack = { performSystemBackAction() },
-                        onOpenLink = ::openMessageLinkInNavigation3,
-                        onOpenSpace = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid)) }
-                    )
-                }
-
-                @Composable
-                fun RenderSystemNoticeEntryContent(key: BiliPaiNavKey) {
-                    com.android.purebilibili.feature.message.feed.SystemNoticeScreen(
-                        onBack = { performSystemBackAction() },
-                        onOpenLink = ::openMessageLinkInNavigation3
-                    )
-                }
-
-                @Composable
-                fun RenderChatEntryContent(key: BiliPaiNavKey) {
-                    val chatKey = key as BiliPaiNavKey.Chat
-                    com.android.purebilibili.feature.message.ChatScreen(
-                        talkerId = chatKey.talkerId,
-                        sessionType = chatKey.sessionType,
-                        userName = chatKey.userName.ifBlank { stringResource(R.string.w15_user_id_fmt, chatKey.talkerId) },
-                        userFace = chatKey.userFace,
-                        onBack = { performSystemBackAction() },
                         onNavigateToVideo = { bvid ->
                             navigateToVideoInNavigation3(bvid, 0L, "")
                         },
@@ -6105,49 +5770,6 @@ fun AppNavigation(
                 }
 
                 @Composable
-                fun RenderPartitionEntryContent(key: BiliPaiNavKey) {
-                    com.android.purebilibili.feature.partition.PartitionScreen(
-                        onBack = { performSystemBackAction() },
-                        onVideoClick = { bvid, cid, cover ->
-                            navigateToVideoInNavigation3(
-                                bvid = bvid,
-                                cid = cid,
-                                coverUrl = cover,
-                                sourceRoute = ScreenRoutes.Partition.route
-                            )
-                        },
-                        onBangumiSeasonClick = { seasonId ->
-                            navigateToSystemCardWindowOrPush(BiliPaiNavKey.BangumiDetail(seasonId = seasonId))
-                        },
-                        onBangumiClick = { initialType ->
-                            pushNavigation3Target(BiliPaiNavKey.Bangumi(initialType))
-                        }
-                    )
-                }
-
-                @Composable
-                fun RenderCategoryEntryContent(key: BiliPaiNavKey) {
-                    val categoryKey = key as BiliPaiNavKey.Category
-                    com.android.purebilibili.feature.category.CategoryScreen(
-                        tid = categoryKey.tid,
-                        name = categoryKey.name,
-                        onBack = { performSystemBackAction() },
-                        onVideoClick = { bvid, cid, cover, isVertical ->
-                            navigateToVideoInNavigation3(
-                                bvid = bvid,
-                                cid = cid,
-                                coverUrl = cover,
-                                initialVertical = isVertical,
-                                sourceRoute = categoryKey.toLegacyRoute()
-                            )
-                        },
-                        isReturningFromVideoDetail = navigation3ReturnSession.isReturningFromDetail,
-                        isQuickReturningFromVideoDetail =
-                            navigation3ReturnSession.isQuickReturnFromDetail
-                    )
-                }
-
-                @Composable
                 fun RenderSeasonSeriesDetailEntryContent(key: BiliPaiNavKey) {
                     val seasonSeriesKey = key as BiliPaiNavKey.SeasonSeriesDetail
                     val viewModel: com.android.purebilibili.feature.space.SeasonSeriesDetailViewModel =
@@ -6223,114 +5845,6 @@ fun AppNavigation(
                 }
 
                 @Composable
-                fun RenderBangumiEntryContent(key: BiliPaiNavKey) {
-                    val bangumiKey = key as BiliPaiNavKey.Bangumi
-                    com.android.purebilibili.feature.bangumi.BangumiScreen(
-                        onBack = { performSystemBackAction() },
-                        onBangumiClick = { seasonId ->
-                            navigateToSystemCardWindowOrPush(BiliPaiNavKey.BangumiDetail(seasonId = seasonId))
-                        },
-                        onOpenFavoritePgc = ::openFavoritePgc,
-                        onBangumiEpisodeClick = { seasonId, epId ->
-                            navigateToSystemCardWindowOrPush(
-                                BiliPaiNavKey.BangumiDetail(
-                                    seasonId = seasonId,
-                                    epId = epId
-                                )
-                            )
-                        },
-                        onPlayEpisode = { seasonId, episode ->
-                            navigateToSystemCardWindowOrPush(
-                                BiliPaiNavKey.BangumiPlayer(
-                                    seasonId = seasonId,
-                                    epId = episode.id,
-                                    preferredAid = episode.aid,
-                                    isCourse = episode.from == "pugv" ||
-                                        episode.playable || episode.episodeCanView,
-                                )
-                            )
-                        },
-                        onReviewsClick = { mediaId, title ->
-                            if (mediaId > 0L) {
-                                pushNavigation3Key(BiliPaiNavKey.BangumiReview(mediaId, title))
-                            }
-                        },
-                        onUserClick = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid)) },
-                        initialType = bangumiKey.initialType
-                    )
-                }
-
-                @Composable
-                fun RenderBangumiPlayerEntryContent(key: BiliPaiNavKey) {
-                    val playerKey = key as BiliPaiNavKey.BangumiPlayer
-                    com.android.purebilibili.feature.bangumi.BangumiPlayerScreen(
-                        seasonId = playerKey.seasonId,
-                        epId = playerKey.epId,
-                        resumePositionMs = playerKey.resumePositionMs,
-                        isCourse = playerKey.isCourse,
-                        preferredAid = playerKey.preferredAid,
-                        mediaId = playerKey.mediaId,
-                        onBack = { performSystemBackAction() },
-                        onNavigateToLogin = { pushNavigation3Key(BiliPaiNavKey.Login) },
-                        onUserClick = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid)) },
-                        onSeasonClick = { seasonId ->
-                            replaceNavigation3TopWithKey(BiliPaiNavKey.BangumiPlayer(seasonId = seasonId, epId = 0L))
-                        },
-                        onOpenBilibiliLink = ::openBilibiliLinkInNavigation3,
-                    )
-                }
-
-                @Composable
-                fun RenderWeeklySeriesEntryContent(key: BiliPaiNavKey) {
-                    val weeklyKey = key as BiliPaiNavKey.WeeklySeries
-                    com.android.purebilibili.feature.home.WeeklySeriesScreen(
-                        initialNumber = weeklyKey.number,
-                        onBack = { performSystemBackAction() },
-                        onVideoClick = { video, videos ->
-                            PlaylistManager.setExternalPlaylist(
-                                items = videos.map { item ->
-                                    com.android.purebilibili.feature.video.player.PlaylistItem(
-                                        bvid = item.bvid, cid = item.cid, title = item.title,
-                                        cover = item.pic, owner = item.owner.name,
-                                        ownerFace = item.owner.face, duration = item.duration.toLong()
-                                    )
-                                },
-                                startIndex = videos.indexOfFirst { it.bvid == video.bvid }.coerceAtLeast(0)
-                            )
-                            PlaylistManager.setPlayMode(com.android.purebilibili.feature.video.player.PlayMode.SEQUENTIAL)
-                            navigateToVideoInNavigation3(video.bvid, video.cid, video.pic)
-                        }
-                    )
-                }
-
-                @Composable
-                fun RenderBgmDetailEntryContent(key: BiliPaiNavKey) {
-                    val bgmKey = key as BiliPaiNavKey.BgmDetail
-                    com.android.purebilibili.feature.audio.bgm.BgmDetailScreen(
-                        musicId = bgmKey.musicId, aid = bgmKey.aid, cid = bgmKey.cid,
-                        showVideos = bgmKey.showVideos,
-                        onBack = { performSystemBackAction() },
-                        onVideosClick = { pushNavigation3Key(bgmKey.copy(showVideos = true)) },
-                        onVideoClick = { bvid, cid, cover -> navigateToVideoInNavigation3(bvid, cid, cover) },
-                        onUserClick = { pushNavigation3Key(BiliPaiNavKey.Space(it)) },
-                        onCommentClick = { oid, root, target, type ->
-                            pushNavigation3Key(BiliPaiNavKey.CommentDetail(oid, root, target, type))
-                        },
-                        onLinkClick = { url -> openBilibiliLinkInNavigation3(url) },
-                        onLogin = { pushNavigation3Key(BiliPaiNavKey.Login) },
-                    )
-                }
-
-                @Composable
-                fun RenderMusicDetailEntryContent(key: BiliPaiNavKey) {
-                    val musicKey = key as BiliPaiNavKey.MusicDetail
-                    com.android.purebilibili.feature.audio.screen.MusicDetailScreen(
-                        sid = musicKey.sid,
-                        onBack = { performSystemBackAction() }
-                    )
-                }
-
-                @Composable
                 fun RenderNativeMusicEntryContent(key: BiliPaiNavKey) {
                     val nativeMusicKey = key as BiliPaiNavKey.NativeMusic
                     com.android.purebilibili.feature.audio.screen.MusicDetailScreen(
@@ -6356,19 +5870,6 @@ fun AppNavigation(
                 }
 
                 @Composable
-                fun RenderSpaceWebVideosEntryContent(key: BiliPaiNavKey) {
-                    val videosKey = key as BiliPaiNavKey.SpaceWebVideos
-                    com.android.purebilibili.feature.space.SpaceWebVideosScreen(
-                        mid = videosKey.mid, ownerName = videosKey.ownerName,
-                        collectionType = videosKey.collectionType, collectionId = videosKey.collectionId,
-                        onBack = { performSystemBackAction() },
-                        onVideoClick = { video ->
-                            navigateToVideoInNavigation3(video.bvid, video.cid, video.pic, sourceRoute = videosKey.toLegacyRoute())
-                        },
-                    )
-                }
-
-                @Composable
                 fun RenderWebEntryContent(key: BiliPaiNavKey) {
                     val webKey = key as BiliPaiNavKey.Web
                     val isEsportsHome = webKey.url.substringBefore('?') == ESPORTS_MATCH_HOME
@@ -6389,18 +5890,17 @@ fun AppNavigation(
                         url = webKey.url,
                         title = webKey.title.ifEmpty { null },
                         mobileUserAgent = webKey.mobileUserAgent,
+                        active = navigation3BackStack.lastOrNull() == webKey,
+                        keepHistoryOnNativeLink = isEsportsHome,
                         onBack = { performSystemBackAction() },
-                        topBarActions = if (isEsportsHome) {
-                            {
-                                com.android.purebilibili.core.ui.components.AppTextButton(
-                                    onClick = { openEsportsDestination(BiliPaiNavKey.LiveMatch) },
-                                ) {
-                                    com.android.purebilibili.core.ui.components.AppText(stringResource(R.string.w15_nav_native_match))
-                                }
-                            }
+                        extraActionLabel = if (isEsportsHome) stringResource(R.string.w15_nav_native_match) else null,
+                        onExtraAction = if (isEsportsHome) {
+                            { openEsportsDestination(BiliPaiNavKey.LiveMatch) }
                         } else null,
                         onNativeLink = { url ->
-                            replaceNavigation3BackStack(popBiliPaiNavKey(navigation3BackStack))
+                            if (!isEsportsHome) {
+                                replaceNavigation3BackStack(popBiliPaiNavKey(navigation3BackStack))
+                            }
                             openBilibiliLinkInNavigation3(url)
                         },
                         onVideoClick = { bvid ->
@@ -6447,38 +5947,6 @@ fun AppNavigation(
                         onArticleCollectionClick = { id ->
                             replaceNavigation3TopWithKey(BiliPaiNavKey.ArticleCollection(id))
                         }
-                    )
-                }
-
-                @Composable
-                fun RenderMatchInfoEntryContent(key: BiliPaiNavKey) {
-                    val matchKey = key as BiliPaiNavKey.MatchInfo
-                    com.android.purebilibili.feature.matchinfo.MatchInfoScreen(
-                        cid = matchKey.cid,
-                        onBack = { performSystemBackAction() },
-                        onLiveClick = { roomId ->
-                            navigateToSystemCardWindowOrPush(BiliPaiNavKey.Live(roomId = roomId.toString()))
-                        },
-                        onVideoClick = { bvid ->
-                            pushNavigation3Key(BiliPaiNavKey.VideoDetail(bvid = bvid))
-                        },
-                        onOpenLink = { link -> openBilibiliLinkInNavigation3(link) },
-                        onUserClick = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid)) }
-                    )
-                }
-
-                @Composable
-                fun RenderCommentDetailEntryContent(key: BiliPaiNavKey) {
-                    val commentKey = key as BiliPaiNavKey.CommentDetail
-                    com.android.purebilibili.feature.comment.CommentDetailScreen(
-                        oid = commentKey.oid,
-                        rootId = commentKey.rootId,
-                        targetId = commentKey.targetId,
-                        type = commentKey.type,
-                        enterUri = commentKey.enterUri,
-                        onBack = { performSystemBackAction() },
-                        onOpenLink = ::openMessageLinkInNavigation3,
-                        onUserClick = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid)) }
                     )
                 }
 
@@ -6560,45 +6028,6 @@ fun AppNavigation(
                 }
 
                 @Composable
-                fun RenderLiveEntryContent(key: BiliPaiNavKey) {
-                    val liveKey = key as BiliPaiNavKey.Live
-                    val activity = context as? android.app.Activity
-                    // 从应用内小窗展开时恢复退出前的全屏方向；只在此处消费一次。
-                    val startFullscreen = remember(liveKey.roomId) {
-                        miniPlayerManager?.consumeLiveRestoreFullscreen(
-                            liveKey.roomId.toLongOrNull() ?: 0L
-                        ) == true
-                    }
-                    DisposableEffect(liveKey.roomId, miniPlayerManager) {
-                        onDispose {
-                            val isChangingConfigurations = activity?.isChangingConfigurations == true
-                            val manager = miniPlayerManager
-                            // 只清理当前直播会话；已转入小窗的播放器继续由管理器持有。
-                            if (shouldStopLivePlaybackOnRouteDispose(isChangingConfigurations) &&
-                                manager?.isLiveMode == true &&
-                                manager.currentRoomId == liveKey.roomId.toLongOrNull() &&
-                                !manager.isMiniMode
-                            ) {
-                                manager.markLeavingByNavigation(forceStop = true)
-                            }
-                        }
-                    }
-
-                    com.android.purebilibili.feature.live.LivePlayerScreen(
-                        roomId = liveKey.roomId,
-                        title = liveKey.title,
-                        uname = liveKey.uname,
-                        siteId = liveKey.siteId,
-                        startFullscreen = startFullscreen,
-                        onBack = { performSystemBackAction() },
-                        onUserClick = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid)) },
-                        onOpenWeb = { url -> pushNavigation3Key(BiliPaiNavKey.Web(url, context.getString(R.string.w15_live_room), mobileUserAgent = true)) },
-                        onSearchSelectedText = ::pushSearchRouteInNavigation3,
-                        onOpenSelectedVideo = { target -> openBilibiliNativeTargetInNavigation3(target) },
-                    )
-                }
-
-                @Composable
                 fun RenderBangumiDetailEntryContent(key: BiliPaiNavKey) {
                     RenderBangumiDestination(
                         key as BiliPaiNavKey.BangumiDetail,
@@ -6607,20 +6036,48 @@ fun AppNavigation(
                     )
                 }
 
-                @Composable
-                fun RenderBangumiReviewEntryContent(key: BiliPaiNavKey) {
-                    val reviewKey = key as BiliPaiNavKey.BangumiReview
-                    com.android.purebilibili.feature.bangumi.BangumiReviewScreen(
-                        mediaId = reviewKey.mediaId,
-                        title = reviewKey.title,
+                val latestSecondaryNavActions = rememberUpdatedState(
+                    AppSecondaryNavActions(
                         onBack = { performSystemBackAction() },
-                        onOpenWeb = { url, webTitle ->
-                            pushNavigation3Key(BiliPaiNavKey.Web(url = url, title = webTitle))
+                        onPushKey = { pushNavigation3Key(it) },
+                        onPushTarget = { pushNavigation3Target(it) },
+                        onReplaceTop = { replaceNavigation3TopWithKey(it) },
+                        onNavigateToSystemCardWindowOrPush = { navigateToSystemCardWindowOrPush(it) },
+                        onNavigateToVideo = { bvid, cid, coverUrl, initialVertical, sourceRoute ->
+                            navigateToVideoInNavigation3(
+                                bvid = bvid,
+                                cid = cid,
+                                coverUrl = coverUrl,
+                                initialVertical = initialVertical,
+                                sourceRoute = sourceRoute,
+                            )
                         },
-                        onUserClick = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid = mid)) },
-                        onOpenArticle = { articleId, title ->
-                            pushNavigation3Key(BiliPaiNavKey.ArticleDetail(articleId = articleId, title = title))
+                        onOpenBilibiliLink = ::openBilibiliLinkInNavigation3,
+                        onOpenMessageLink = ::openMessageLinkInNavigation3,
+                        onOpenDynamicLink = ::openDynamicContentLinkInNavigation3,
+                        onPushSearch = ::pushSearchRouteInNavigation3,
+                        onOpenNativeTarget = { target -> openBilibiliNativeTargetInNavigation3(target) },
+                        onOpenFavoritePgc = ::openFavoritePgc,
+                        onOpenEsportsHome = { openEsportsDestination(esportsHomeKey) },
+                    )
+                )
+                val secondaryNavActions = remember {
+                    AppSecondaryNavActions(
+                        onBack = { latestSecondaryNavActions.value.onBack() },
+                        onPushKey = { latestSecondaryNavActions.value.onPushKey(it) },
+                        onPushTarget = { latestSecondaryNavActions.value.onPushTarget(it) },
+                        onReplaceTop = { latestSecondaryNavActions.value.onReplaceTop(it) },
+                        onNavigateToSystemCardWindowOrPush = { latestSecondaryNavActions.value.onNavigateToSystemCardWindowOrPush(it) },
+                        onNavigateToVideo = { bvid, cid, coverUrl, initialVertical, sourceRoute ->
+                            latestSecondaryNavActions.value.onNavigateToVideo(bvid, cid, coverUrl, initialVertical, sourceRoute)
                         },
+                        onOpenBilibiliLink = { latestSecondaryNavActions.value.onOpenBilibiliLink(it) },
+                        onOpenMessageLink = { latestSecondaryNavActions.value.onOpenMessageLink(it) },
+                        onOpenDynamicLink = { latestSecondaryNavActions.value.onOpenDynamicLink(it) },
+                        onPushSearch = { latestSecondaryNavActions.value.onPushSearch(it) },
+                        onOpenNativeTarget = { latestSecondaryNavActions.value.onOpenNativeTarget(it) },
+                        onOpenFavoritePgc = { latestSecondaryNavActions.value.onOpenFavoritePgc(it) },
+                        onOpenEsportsHome = { latestSecondaryNavActions.value.onOpenEsportsHome() },
                     )
                 }
 
@@ -6750,35 +6207,45 @@ fun AppNavigation(
                             RenderHomeEntryContent(key, isBottomPagerPageActive, isBottomPagerPageVisibleDuringNavigation)
                         BiliPaiNavEntryContentRole.LISTEN_VIDEO ->
                             RenderListenVideoEntryContent(key)
-                        BiliPaiNavEntryContentRole.PERSONAL_RECAP -> {
-                            com.android.purebilibili.feature.list.PersonalRecapScreen(
-                                onBack = { performSystemBackAction() },
-                                onUpClick = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid)) },
-                                onShowAllUps = { window, stats ->
-                                    pushNavigation3Key(
-                                        BiliPaiNavKey.PersonalRecapUps(
-                                            window = window,
-                                            stats = stats.copy(watchTimestampsMs = emptyList()),
-                                        )
-                                    )
-                                },
-                                onVideoClick = { bvid, cid, coverUrl ->
-                                    navigateToVideoInNavigation3(bvid, cid, coverUrl)
-                                },
-                                onBangumiClick = { seasonId ->
-                                    navigateToSystemCardWindowOrPush(BiliPaiNavKey.BangumiDetail(seasonId = seasonId))
-                                },
+                        BiliPaiNavEntryContentRole.PERSONAL_RECAP,
+                        BiliPaiNavEntryContentRole.PERSONAL_RECAP_UPS,
+                        BiliPaiNavEntryContentRole.AICU_QUERY,
+                        BiliPaiNavEntryContentRole.ACCOUNT_LEDGER,
+                        BiliPaiNavEntryContentRole.FOLLOWING,
+                        BiliPaiNavEntryContentRole.UPOWER_RANK,
+                        BiliPaiNavEntryContentRole.MEMBER_GUARD,
+                        BiliPaiNavEntryContentRole.DOWNLOAD_LIST,
+                        BiliPaiNavEntryContentRole.OFFLINE_VIDEO_PLAYER,
+                        BiliPaiNavEntryContentRole.LIVE_SEARCH,
+                        BiliPaiNavEntryContentRole.LIVE_AREA,
+                        BiliPaiNavEntryContentRole.LIVE_AREA_DETAIL,
+                        BiliPaiNavEntryContentRole.LIVE_MATCH,
+                        BiliPaiNavEntryContentRole.LIVE_FOLLOWING,
+                        BiliPaiNavEntryContentRole.REPLY_ME,
+                        BiliPaiNavEntryContentRole.AT_ME,
+                        BiliPaiNavEntryContentRole.LIKE_ME,
+                        BiliPaiNavEntryContentRole.SYSTEM_NOTICE,
+                        BiliPaiNavEntryContentRole.CHAT,
+                        BiliPaiNavEntryContentRole.PARTITION,
+                        BiliPaiNavEntryContentRole.CATEGORY,
+                        BiliPaiNavEntryContentRole.BANGUMI,
+                        BiliPaiNavEntryContentRole.BANGUMI_PLAYER,
+                        BiliPaiNavEntryContentRole.WEEKLY_SERIES,
+                        BiliPaiNavEntryContentRole.BGM_DETAIL,
+                        BiliPaiNavEntryContentRole.MUSIC_DETAIL,
+                        BiliPaiNavEntryContentRole.SPACE_WEB_VIDEOS,
+                        BiliPaiNavEntryContentRole.MATCH_INFO,
+                        BiliPaiNavEntryContentRole.COMMENT_DETAIL,
+                        BiliPaiNavEntryContentRole.LIVE,
+                        BiliPaiNavEntryContentRole.BANGUMI_REVIEW ->
+                            RenderAppSecondaryNavigationDestination(
+                                key = key,
+                                role = contentRole,
+                                context = context,
+                                miniPlayerManager = miniPlayerManager,
+                                returnSession = navigation3ReturnSession,
+                                actions = secondaryNavActions,
                             )
-                        }
-                        BiliPaiNavEntryContentRole.PERSONAL_RECAP_UPS -> {
-                            val recapKey = key as BiliPaiNavKey.PersonalRecapUps
-                            com.android.purebilibili.feature.list.PersonalRecapUpsScreen(
-                                window = recapKey.window,
-                                stats = recapKey.stats,
-                                onBack = { performSystemBackAction() },
-                                onUpClick = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid)) },
-                            )
-                        }
                         BiliPaiNavEntryContentRole.HISTORY ->
                             RenderHistoryEntryContent(key, isBottomPagerPageActive, isBottomPagerHosted)
                         BiliPaiNavEntryContentRole.DYNAMIC ->
@@ -6839,46 +6306,12 @@ fun AppNavigation(
                                     navigateToVideoInNavigation3(bvid, cid, coverUrl)
                                 },
                             )
-                        BiliPaiNavEntryContentRole.AICU_QUERY ->
-                            RenderAicuQueryEntryContent(key)
                         BiliPaiNavEntryContentRole.WATCH_LATER ->
                             RenderWatchLaterEntryContent(key, isBottomPagerPageActive, isBottomPagerHosted)
-                        BiliPaiNavEntryContentRole.ACCOUNT_LEDGER ->
-                            RenderAccountLedgerEntryContent(key)
-                        BiliPaiNavEntryContentRole.FOLLOWING ->
-                            RenderFollowingEntryContent(key)
-                        BiliPaiNavEntryContentRole.UPOWER_RANK ->
-                            RenderUpowerRankEntryContent(key)
-                        BiliPaiNavEntryContentRole.MEMBER_GUARD ->
-                            RenderMemberGuardEntryContent(key)
-                        BiliPaiNavEntryContentRole.DOWNLOAD_LIST ->
-                            RenderDownloadListEntryContent(key)
-                        BiliPaiNavEntryContentRole.OFFLINE_VIDEO_PLAYER ->
-                            RenderOfflineVideoPlayerEntryContent(key)
                         BiliPaiNavEntryContentRole.LIVE_LIST ->
                             RenderLiveListEntryContent(key, isBottomPagerPageActive)
-                        BiliPaiNavEntryContentRole.LIVE_SEARCH ->
-                            RenderLiveSearchEntryContent(key)
-                        BiliPaiNavEntryContentRole.LIVE_AREA ->
-                            RenderLiveAreaEntryContent(key)
-                        BiliPaiNavEntryContentRole.LIVE_AREA_DETAIL ->
-                            RenderLiveAreaDetailEntryContent(key)
-                        BiliPaiNavEntryContentRole.LIVE_MATCH ->
-                            RenderLiveMatchEntryContent(key)
-                        BiliPaiNavEntryContentRole.LIVE_FOLLOWING ->
-                            RenderLiveFollowingEntryContent(key)
                         BiliPaiNavEntryContentRole.INBOX ->
                             RenderInboxEntryContent(key)
-                        BiliPaiNavEntryContentRole.REPLY_ME ->
-                            RenderReplyMeEntryContent(key)
-                        BiliPaiNavEntryContentRole.AT_ME ->
-                            RenderAtMeEntryContent(key)
-                        BiliPaiNavEntryContentRole.LIKE_ME ->
-                            RenderLikeMeEntryContent(key)
-                        BiliPaiNavEntryContentRole.SYSTEM_NOTICE ->
-                            RenderSystemNoticeEntryContent(key)
-                        BiliPaiNavEntryContentRole.CHAT ->
-                            RenderChatEntryContent(key)
                         BiliPaiNavEntryContentRole.FAVORITE ->
                             RenderFavoriteEntryContent(key, isBottomPagerPageActive, isBottomPagerHosted)
                         BiliPaiNavEntryContentRole.SUBSCRIPTIONS ->
@@ -6902,46 +6335,22 @@ fun AppNavigation(
                             )
                         BiliPaiNavEntryContentRole.AUDIO_MODE ->
                             RenderAudioModeEntryContent(key)
-                        BiliPaiNavEntryContentRole.PARTITION ->
-                            RenderPartitionEntryContent(key)
-                        BiliPaiNavEntryContentRole.CATEGORY ->
-                            RenderCategoryEntryContent(key)
                         BiliPaiNavEntryContentRole.SEASON_SERIES_DETAIL ->
                             RenderSeasonSeriesDetailEntryContent(key)
-                        BiliPaiNavEntryContentRole.BANGUMI ->
-                            RenderBangumiEntryContent(key)
-                        BiliPaiNavEntryContentRole.BANGUMI_PLAYER ->
-                            RenderBangumiPlayerEntryContent(key)
-                        BiliPaiNavEntryContentRole.WEEKLY_SERIES ->
-                            RenderWeeklySeriesEntryContent(key)
-                        BiliPaiNavEntryContentRole.BGM_DETAIL ->
-                            RenderBgmDetailEntryContent(key)
-                        BiliPaiNavEntryContentRole.MUSIC_DETAIL ->
-                            RenderMusicDetailEntryContent(key)
                         BiliPaiNavEntryContentRole.NATIVE_MUSIC ->
                             RenderNativeMusicEntryContent(key)
                         BiliPaiNavEntryContentRole.SPACE ->
                             RenderSpaceEntryContent(key)
-                        BiliPaiNavEntryContentRole.SPACE_WEB_VIDEOS ->
-                            RenderSpaceWebVideosEntryContent(key)
                         BiliPaiNavEntryContentRole.WEB ->
                             RenderWebEntryContent(key)
-                        BiliPaiNavEntryContentRole.MATCH_INFO ->
-                            RenderMatchInfoEntryContent(key)
-                        BiliPaiNavEntryContentRole.COMMENT_DETAIL ->
-                            RenderCommentDetailEntryContent(key)
                         BiliPaiNavEntryContentRole.DYNAMIC_DETAIL ->
                             RenderDynamicDetailEntryContent(key)
                         BiliPaiNavEntryContentRole.ARTICLE_COLLECTION ->
                             RenderArticleCollectionEntryContent(key)
                         BiliPaiNavEntryContentRole.ARTICLE_DETAIL ->
                             RenderArticleDetailEntryContent(key)
-                        BiliPaiNavEntryContentRole.LIVE ->
-                            RenderLiveEntryContent(key)
                         BiliPaiNavEntryContentRole.BANGUMI_DETAIL ->
                             RenderBangumiDetailEntryContent(key)
-                        BiliPaiNavEntryContentRole.BANGUMI_REVIEW ->
-                            RenderBangumiReviewEntryContent(key)
                     }
                 }
 

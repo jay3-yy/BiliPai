@@ -190,6 +190,7 @@ internal fun BiliPaiNavDisplayHost(
     val hostBounds = if (constraints.hasBoundedWidth && constraints.hasBoundedHeight) {
         Rect(0f, 0f, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
     } else null
+    val speedSettings = LocalVideoSharedTransitionSpeedSettings.current
     // Resolve geometry once in host-local px. Never independently retime individual layers.
     val heroMotion = remember(
         sourceMetadata.sourceBounds,
@@ -198,6 +199,7 @@ internal fun BiliPaiNavDisplayHost(
         videoSharedTransitionDurationMillis,
         reduceMotion,
         videoTransitionAdaptiveInfo,
+        speedSettings.motionConfig,
     ) {
         resolveVideoHeroMotionSpec(
             baseDurationMillis = videoSharedTransitionDurationMillis,
@@ -206,10 +208,11 @@ internal fun BiliPaiNavDisplayHost(
             density = density,
             reducedMotion = reduceMotion,
             adaptiveInfo = videoTransitionAdaptiveInfo,
+            motionConfig = speedSettings.motionConfig,
         )
     }
-    val videoCardMorphSprings = remember(heroMotion.springResponseScale) {
-        VideoCardMorphSprings.forResponseScale(heroMotion.springResponseScale)
+    val videoCardMorphSprings = remember(heroMotion) {
+        VideoCardMorphSprings.forHeroMotionSpec(heroMotion)
     }
     val latestVideoCardMorphSprings by rememberUpdatedState(videoCardMorphSprings)
     val application = context.applicationContext as Application
@@ -221,9 +224,11 @@ internal fun BiliPaiNavDisplayHost(
             if (decision.forceLowBlurBudget) MotionTier.Reduced else decision.effectiveMotionTier
         }
     }
-    val speedSettings = LocalVideoSharedTransitionSpeedSettings.current
     val diagnosticConfiguration by rememberUpdatedState(
-        "speed=${speedSettings.speed} custom_duration=${speedSettings.customDurationMillis} " +
+        "preset=${speedSettings.motionConfig.preset.storageValue} " +
+            "curve=${speedSettings.motionConfig.curve.storageValue} " +
+            "duration=${speedSettings.motionConfig.durationMillis} " +
+            "return_ratio=${speedSettings.motionConfig.returnDurationRatio} " +
             "realtime_blur=$videoTransitionRealtimeBlurEnabled " +
             "predictive_style=$predictiveBackAnimationStyle reduced_motion=$reduceMotion",
     )
@@ -326,7 +331,7 @@ internal fun BiliPaiNavDisplayHost(
     val availableLiveContainerTransitions = remember(
         liveContainerSnapshot, videoSharedTransitionDurationMillis,
         videoTransitionRealtimeBlurEnabled, navBlurMotionTierProvider,
-        videoTransitionAdaptiveInfo, hostBounds, density,
+        videoTransitionAdaptiveInfo, hostBounds, density, speedSettings.motionConfig,
     ) {
         liveContainerSnapshot.mapValues { (target, source) ->
             val articleTarget = target is BiliPaiNavKey.ArticleDetail || target is BiliPaiNavKey.DynamicDetail
@@ -337,6 +342,7 @@ internal fun BiliPaiNavDisplayHost(
                 sourceBounds = source.bounds,
                 targetBounds = hostBounds,
                 density = density,
+                largeScreenScalingEnabled = speedSettings.motionConfig.largeScreenDurationScalingEnabled,
             )
             SettingsContainerTransition(
                 source = source,
@@ -358,6 +364,7 @@ internal fun BiliPaiNavDisplayHost(
                 isLightBackground = { liveContainerIsLightBackground.value },
                 blurMotionTierProvider = navBlurMotionTierProvider,
                 springResponseScale = containerResponseScale,
+                motionConfig = speedSettings.motionConfig,
                 windowCornerRadiiProvider = { hostWindowCornerRadii ?: WindowCornerRadii() },
                 adaptiveInfo = videoTransitionAdaptiveInfo,
             )
@@ -1167,6 +1174,7 @@ internal fun BiliPaiNavDisplayHost(
             realtimeBlurEnabledProvider = { effectiveVideoCardBlurEnabled },
             sourceBoundsProvider = { sourceMetadata.sourceBounds },
             maskProgressProvider = { videoCardClock.maskProgress() },
+            blurRadiusScaleProvider = { speedSettings.motionConfig.blurRhythm.blurRadiusScale },
             wallpaperBackdropVisible = globalWallpaperVisible,
         )
         // content / onOpenCardContainer 是上游每次重组都会新建的 lambda 实例，直接放进

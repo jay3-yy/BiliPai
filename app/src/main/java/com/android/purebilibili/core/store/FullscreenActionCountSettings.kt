@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
@@ -29,11 +30,13 @@ object FullscreenActionCountSettings {
     val TITLE: String get() = localizedString(R.string.w17_fs_action_cnts, "全屏互动数量")
 
     fun getVisibleCounts(context: Context): Flow<Set<FullscreenActionCount>> =
-        context.settingsDataStore.data.map { preferences ->
-            FullscreenActionCount.entries.filterTo(mutableSetOf()) {
-                preferences[booleanPreferencesKey(it.preferenceName)] ?: true
+        context.settingsDataStore.data
+            .map { preferences ->
+                FullscreenActionCount.entries.filterTo(mutableSetOf()) {
+                    preferences[booleanPreferencesKey(it.preferenceName)] ?: true
+                }
             }
-        }
+            .distinctUntilChanged()
 
     suspend fun setVisible(context: Context, count: FullscreenActionCount, visible: Boolean) {
         context.settingsDataStore.edit { it[booleanPreferencesKey(count.preferenceName)] = visible }

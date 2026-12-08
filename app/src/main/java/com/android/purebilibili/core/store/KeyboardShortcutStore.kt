@@ -10,6 +10,7 @@ import com.android.purebilibili.core.ui.adaptive.decodeCustomShortcutOverrides
 import com.android.purebilibili.core.ui.adaptive.encodeCustomShortcutOverrides
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
@@ -27,7 +28,10 @@ object KeyboardShortcutStore {
 
     fun observe(context: Context): Flow<CustomShortcutOverrides> =
         context.settingsDataStore.data
-            .map { prefs -> decodeCustomShortcutOverrides(prefs[key]) }
+            .map { prefs -> prefs[key] }
+            .distinctUntilChanged()
+            .map(::decodeCustomShortcutOverrides)
+            .distinctUntilChanged()
             .onEach { decoded -> snapshot.value = decoded }
 
     suspend fun saveBinding(

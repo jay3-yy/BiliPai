@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 
 const val DEFAULT_BACK_TO_TOP_BUTTON_ENABLED = true
 const val DEFAULT_BACK_TO_TOP_OFFSET_X_DP = 0f
@@ -29,6 +31,7 @@ object BackToTopSettingsStore {
         .map { preferences ->
             preferences[enabledKey] ?: DEFAULT_BACK_TO_TOP_BUTTON_ENABLED
         }
+        .distinctUntilChanged()
 
     suspend fun setEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -36,18 +39,18 @@ object BackToTopSettingsStore {
         }
     }
 
-    fun getCustomOffsetDp(context: Context): Flow<Pair<Float, Float>> = context.settingsDataStore.data
+    fun getCustomOffsetDp(context: Context): Flow<Pair<Float, Float>> = context.runtimeStateDataStore.data
         .map { preferences ->
             val x = preferences[offsetXDpKey] ?: DEFAULT_BACK_TO_TOP_OFFSET_X_DP
             val y = preferences[offsetYDpKey] ?: DEFAULT_BACK_TO_TOP_OFFSET_Y_DP
-            val offset = Pair(x, y)
-            cachedOffset = offset
-            offset
+            Pair(x, y)
         }
+        .distinctUntilChanged()
+        .onEach { offset -> cachedOffset = offset }
 
     suspend fun setCustomOffsetDp(context: Context, offsetXDp: Float, offsetYDp: Float) {
         cachedOffset = Pair(offsetXDp, offsetYDp)
-        context.settingsDataStore.edit { preferences ->
+        context.runtimeStateDataStore.edit { preferences ->
             preferences[offsetXDpKey] = offsetXDp
             preferences[offsetYDpKey] = offsetYDp
         }
@@ -55,7 +58,7 @@ object BackToTopSettingsStore {
 
     suspend fun resetCustomOffset(context: Context) {
         cachedOffset = Pair(DEFAULT_BACK_TO_TOP_OFFSET_X_DP, DEFAULT_BACK_TO_TOP_OFFSET_Y_DP)
-        context.settingsDataStore.edit { preferences ->
+        context.runtimeStateDataStore.edit { preferences ->
             preferences.remove(offsetXDpKey)
             preferences.remove(offsetYDpKey)
         }

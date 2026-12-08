@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -55,7 +56,11 @@ object PlayHistoryStore {
 
     fun lastSession(context: Context): Flow<PlayLastSession?> {
         val key = lastSessionKey(currentAccountMid())
-        return context.settingsDataStore.data.map { prefs -> decodeSession(prefs[key]) }
+        return context.runtimeStateDataStore.data
+            .map { prefs -> prefs[key] }
+            .distinctUntilChanged()
+            .map(::decodeSession)
+            .distinctUntilChanged()
     }
 
     suspend fun record(context: Context, entry: PlayHistoryEntry) {
@@ -66,7 +71,7 @@ object PlayHistoryStore {
     suspend fun saveLastSession(context: Context, session: PlayLastSession) {
         if (SettingsManager.isPrivacyModeEnabledSync(context)) return
         val key = lastSessionKey(currentAccountMid())
-        context.settingsDataStore.edit { prefs ->
+        context.runtimeStateDataStore.edit { prefs ->
             prefs[key] = json.encodeToString(session)
         }
     }

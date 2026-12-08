@@ -9,6 +9,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.geometry.Rect
+import com.android.purebilibili.core.store.CardTransitionCurve
+import com.android.purebilibili.core.store.CardTransitionMotionConfig
 import com.android.purebilibili.core.ui.adaptive.AdaptiveFoldPosture
 import com.android.purebilibili.core.ui.adaptive.MotionTier
 import com.android.purebilibili.core.ui.adaptive.resolveDeviceUiProfileSpec
@@ -53,20 +55,70 @@ private val VIDEO_CARD_SPATIAL_EASING: Easing =
 private val VIDEO_CARD_RETURN_SPATIAL_EASING: Easing =
     CubicBezierEasing(0.24f, 0.60f, 0.58f, 1f)
 
+private val VIDEO_CARD_ELEGANT_ENTER_EASING: Easing =
+    CubicBezierEasing(0.22f, 0.14f, 0.18f, 1f)
+private val VIDEO_CARD_ELEGANT_RETURN_EASING: Easing =
+    CubicBezierEasing(0.22f, 0.20f, 0.26f, 1f)
+private val VIDEO_CARD_SNAPPY_ENTER_EASING: Easing =
+    CubicBezierEasing(0.18f, 0.78f, 0.24f, 1f)
+private val VIDEO_CARD_SNAPPY_RETURN_EASING: Easing =
+    CubicBezierEasing(0.20f, 0.76f, 0.42f, 1f)
+private val VIDEO_CARD_FLUID_ENTER_EASING: Easing =
+    CubicBezierEasing(0.16f, 0.86f, 0.22f, 1f)
+private val VIDEO_CARD_FLUID_RETURN_EASING: Easing =
+    CubicBezierEasing(0.18f, 0.82f, 0.34f, 1f)
+
+internal fun resolveCardTransitionEnterEasing(config: CardTransitionMotionConfig): Easing {
+    val safe = config.normalized()
+    return when (safe.curve) {
+        CardTransitionCurve.STANDARD -> VIDEO_CARD_SPATIAL_EASING
+        CardTransitionCurve.ELEGANT -> VIDEO_CARD_ELEGANT_ENTER_EASING
+        CardTransitionCurve.SNAPPY -> VIDEO_CARD_SNAPPY_ENTER_EASING
+        CardTransitionCurve.FLUID -> VIDEO_CARD_FLUID_ENTER_EASING
+        CardTransitionCurve.LINEAR -> LinearEasing
+        CardTransitionCurve.CUSTOM_BEZIER -> CubicBezierEasing(
+            safe.bezierX1, safe.bezierY1, safe.bezierX2, safe.bezierY2,
+        )
+    }
+}
+
+internal fun resolveCardTransitionReturnEasing(config: CardTransitionMotionConfig): Easing {
+    val safe = config.normalized()
+    return when (safe.curve) {
+        CardTransitionCurve.STANDARD -> VIDEO_CARD_RETURN_SPATIAL_EASING
+        CardTransitionCurve.ELEGANT -> VIDEO_CARD_ELEGANT_RETURN_EASING
+        CardTransitionCurve.SNAPPY -> VIDEO_CARD_SNAPPY_RETURN_EASING
+        CardTransitionCurve.FLUID -> VIDEO_CARD_FLUID_RETURN_EASING
+        CardTransitionCurve.LINEAR -> LinearEasing
+        CardTransitionCurve.CUSTOM_BEZIER -> CubicBezierEasing(
+            safe.bezierX1, safe.bezierY1, safe.bezierX2, safe.bezierY2,
+        )
+    }
+}
+
 internal data class VideoHeroMotionSpec(
     val enterDurationMillis: Int,
     val returnDurationMillis: Int,
     val cancelDurationMillis: Int,
     val reducedMotion: Boolean = false,
     val springResponseScale: Float = 1f,
+    val returnSpringResponseScale: Float = springResponseScale,
+    val motionConfig: CardTransitionMotionConfig = CardTransitionMotionConfig.Standard,
 ) {
-    val enterSpatialSpec: Easing get() = VIDEO_CARD_SPATIAL_EASING
+    val enterSpatialSpec: Easing get() =
+        if (reducedMotion) VIDEO_CARD_SPATIAL_EASING else resolveCardTransitionEnterEasing(motionConfig)
     // The driver itself must NOT overshoot: Miuix unloads an entry at relativeDepth <= -1.
     // Do not add a flying-layer landing pulse; it drifts off the frozen card bounds.
     val returnSpatialSpec: Easing get() =
-        if (reducedMotion) VIDEO_CARD_SPATIAL_EASING else VIDEO_CARD_RETURN_SPATIAL_EASING
+        if (reducedMotion) VIDEO_CARD_SPATIAL_EASING else resolveCardTransitionReturnEasing(motionConfig)
     // 取消恢复与自动返回分开，调落位节奏不改变恢复到详情的手感。
-    val cancelSpatialSpec: Easing get() = VIDEO_CARD_SPATIAL_EASING
+    val cancelSpatialSpec: Easing get() =
+        if (reducedMotion) VIDEO_CARD_SPATIAL_EASING else resolveCardTransitionEnterEasing(motionConfig)
+    val usesExplicitCurveTween: Boolean get() =
+        !reducedMotion && (
+            motionConfig.curve == CardTransitionCurve.LINEAR ||
+                motionConfig.curve == CardTransitionCurve.CUSTOM_BEZIER
+            )
     val predictiveSeekSpec: Easing get() = LinearEasing
     val effectsEasing: Easing get() = LinearEasing // progress is already eased by the owner
     val handoffTimeline get() = VideoCardTransitionVisualTimeline
@@ -91,32 +143,61 @@ internal fun resolveVideoHeroMotionSpec(
     density: Float = 1f,
     reducedMotion: Boolean = false,
     adaptiveInfo: VideoTransitionAdaptiveInfo = VideoTransitionAdaptiveInfo(),
+    motionConfig: CardTransitionMotionConfig = CardTransitionMotionConfig.Standard,
 ): VideoHeroMotionSpec {
+    val safeConfig = motionConfig.normalized()
     val deviceResponseScale = resolveVideoCardMorphResponseScale(
         adaptiveInfo = adaptiveInfo,
         sourceBounds = sourceBounds,
         targetBounds = targetBounds,
         density = density,
+        largeScreenScalingEnabled = safeConfig.largeScreenDurationScalingEnabled,
     )
-    if (baseDurationMillis <= 0) return VideoHeroMotionSpec(0, 0, 0, reducedMotion, deviceResponseScale)
+    if (baseDurationMillis <= 0) {
+        return VideoHeroMotionSpec(
+            enterDurationMillis = 0,
+            returnDurationMillis = 0,
+            cancelDurationMillis = 0,
+            reducedMotion = reducedMotion,
+            springResponseScale = deviceResponseScale,
+            returnSpringResponseScale = deviceResponseScale,
+            motionConfig = safeConfig,
+        )
+    }
     if (reducedMotion) {
         val duration = VideoCardTransitionVisualTimeline.REDUCED_MOTION_DURATION_MILLIS
-        return VideoHeroMotionSpec(duration, duration, duration, true, 1f)
+        return VideoHeroMotionSpec(duration, duration, duration, true, 1f, 1f, safeConfig)
     }
     // 将用户过渡速度/自定义时长按当前设备标准档归一化后乘入弹簧 response，避免与大屏/折叠系数重复缩放。
     val standardDurationForDevice = resolveVideoSharedTransitionDurationMillis(
-        speedSettings = VideoSharedTransitionSpeedSettings(VideoSharedTransitionSpeed.STANDARD),
+        speedSettings = VideoSharedTransitionSpeedSettings(
+            speed = VideoSharedTransitionSpeed.STANDARD,
+            motionConfig = CardTransitionMotionConfig.Standard.copy(
+                largeScreenDurationScalingEnabled = safeConfig.largeScreenDurationScalingEnabled,
+            ),
+        ),
         adaptiveInfo = adaptiveInfo,
     ).coerceAtLeast(1)
     val speedScale = (baseDurationMillis.toFloat() / standardDurationForDevice.toFloat())
-        .coerceIn(0.65f, 2.20f)
-    val responseScale = (deviceResponseScale * speedScale).coerceIn(0.65f, 2.20f)
+        .coerceIn(0.65f, 2.50f)
+    val responseScale = (deviceResponseScale * speedScale).coerceIn(0.65f, 2.50f)
     val enter = (baseDurationMillis * resolveVideoSharedTransitionGeometryRatio(
         sourceBounds, targetBounds, density,
-    )).roundToInt()
-    val returning = (enter * VideoHeroMotionTokens.RETURN_RATIO).roundToInt()
+    )).roundToInt().coerceAtMost(1050)
+    val returnRatio = safeConfig.returnDurationRatio
+    val returning = (enter * returnRatio).roundToInt()
         .coerceAtLeast(VideoHeroMotionTokens.RETURN_MIN_MS)
-    return VideoHeroMotionSpec(enter, returning, returning, reducedMotion = false, springResponseScale = responseScale)
+    val returnRatioFactor = (returnRatio / VideoHeroMotionTokens.RETURN_RATIO).coerceIn(0.75f, 1.45f)
+    val returnResponseScale = (responseScale * returnRatioFactor).coerceIn(0.60f, 2.60f)
+    return VideoHeroMotionSpec(
+        enterDurationMillis = enter,
+        returnDurationMillis = returning,
+        cancelDurationMillis = returning,
+        reducedMotion = false,
+        springResponseScale = responseScale,
+        returnSpringResponseScale = returnResponseScale,
+        motionConfig = safeConfig,
+    )
 }
 
 internal fun resolveVideoCardMorphResponseScale(
@@ -124,14 +205,8 @@ internal fun resolveVideoCardMorphResponseScale(
     sourceBounds: Rect? = null,
     targetBounds: Rect? = null,
     density: Float = 1f,
+    largeScreenScalingEnabled: Boolean = true,
 ): Float {
-    val widthBase = when (adaptiveInfo.widthSizeClass) {
-        com.android.purebilibili.core.util.WindowWidthSizeClass.Compact -> 1.0f
-        com.android.purebilibili.core.util.WindowWidthSizeClass.Medium -> 1.06f
-        com.android.purebilibili.core.util.WindowWidthSizeClass.Expanded -> 1.10f
-        com.android.purebilibili.core.util.WindowWidthSizeClass.Large -> 1.14f
-        com.android.purebilibili.core.util.WindowWidthSizeClass.ExtraLarge -> 1.18f
-    }
     val deviceProfile = resolveDeviceUiProfileSpec(
         widthClass = adaptiveInfo.widthSizeClass.toAdaptiveWidthClass(),
         foldPosture = adaptiveInfo.foldPosture,
@@ -139,8 +214,15 @@ internal fun resolveVideoCardMorphResponseScale(
     if (deviceProfile.motionTier == MotionTier.Reduced) {
         return 0.94f
     }
-    if (adaptiveInfo.widthSizeClass == com.android.purebilibili.core.util.WindowWidthSizeClass.Compact) {
+    if (!largeScreenScalingEnabled || adaptiveInfo.widthSizeClass == com.android.purebilibili.core.util.WindowWidthSizeClass.Compact) {
         return 1f
+    }
+    val widthBase = when (adaptiveInfo.widthSizeClass) {
+        com.android.purebilibili.core.util.WindowWidthSizeClass.Compact -> 1.0f
+        com.android.purebilibili.core.util.WindowWidthSizeClass.Medium -> 1.06f
+        com.android.purebilibili.core.util.WindowWidthSizeClass.Expanded -> 1.10f
+        com.android.purebilibili.core.util.WindowWidthSizeClass.Large -> 1.14f
+        com.android.purebilibili.core.util.WindowWidthSizeClass.ExtraLarge -> 1.18f
     }
     val travelNudge = if (
         sourceBounds != null && targetBounds != null &&
@@ -307,8 +389,28 @@ enum class VideoSharedTransitionSpeed(val value: Int, private val defaultLabel: 
 
 internal data class VideoSharedTransitionSpeedSettings(
     val speed: VideoSharedTransitionSpeed = VideoSharedTransitionSpeed.STANDARD,
-    val customDurationMillis: Int = VIDEO_SHARED_TRANSITION_CUSTOM_DEFAULT_MILLIS
-)
+    val customDurationMillis: Int = VIDEO_SHARED_TRANSITION_CUSTOM_DEFAULT_MILLIS,
+    val motionConfig: CardTransitionMotionConfig = CardTransitionMotionConfig.Standard,
+) {
+    companion object {
+        fun fromMotionConfig(config: CardTransitionMotionConfig): VideoSharedTransitionSpeedSettings {
+            val safe = config.normalized()
+            return if (safe.isDefaultStandard) {
+                VideoSharedTransitionSpeedSettings(
+                    speed = VideoSharedTransitionSpeed.STANDARD,
+                    customDurationMillis = safe.durationMillis,
+                    motionConfig = safe,
+                )
+            } else {
+                VideoSharedTransitionSpeedSettings(
+                    speed = VideoSharedTransitionSpeed.CUSTOM,
+                    customDurationMillis = safe.durationMillis,
+                    motionConfig = safe,
+                )
+            }
+        }
+    }
+}
 
 internal data class VideoSharedTransitionOwnership(
     val useCoverSharedBounds: Boolean,
@@ -328,7 +430,8 @@ internal data class VideoSharedTransitionMotionSpec(
     val returnSpatialDampingRatio: Float,
     val spatialStiffness: Float,
     val enterAlphaEasing: Easing,
-    val returnAlphaEasing: Easing
+    val returnAlphaEasing: Easing,
+    val motionConfig: CardTransitionMotionConfig = CardTransitionMotionConfig.Standard,
 )
 
 internal enum class VideoSharedTransitionDirection {
@@ -435,7 +538,9 @@ internal fun resolveVideoSharedTransitionDurationMillis(
         VideoSharedTransitionSpeed.CUSTOM ->
             normalizeVideoSharedTransitionCustomDurationMillis(speedSettings.customDurationMillis)
     }
-    val widthFactor = when (adaptiveInfo.widthSizeClass) {
+    val widthFactor = if (!speedSettings.motionConfig.largeScreenDurationScalingEnabled) {
+        1.0f
+    } else when (adaptiveInfo.widthSizeClass) {
         com.android.purebilibili.core.util.WindowWidthSizeClass.Compact -> 1.0f
         com.android.purebilibili.core.util.WindowWidthSizeClass.Medium -> 1.1f
         com.android.purebilibili.core.util.WindowWidthSizeClass.Expanded -> 1.15f
@@ -702,6 +807,9 @@ internal fun resolveVideoCardSharedTransitionMotionSpec(
         )
     }
     val durationMillis = resolveVideoSharedTransitionDurationMillis(speedSettings, adaptiveInfo)
+    val safeMotionConfig = speedSettings.motionConfig.normalized()
+    val enterEasing = resolveCardTransitionEnterEasing(safeMotionConfig)
+    val returnEasing = resolveCardTransitionReturnEasing(safeMotionConfig)
 
     return VideoSharedTransitionMotionSpec(
         enabled = true,
@@ -718,8 +826,9 @@ internal fun resolveVideoCardSharedTransitionMotionSpec(
         enterSpatialDampingRatio = VIDEO_CARD_HERO_ENTER_SPRING_DAMPING_RATIO,
         returnSpatialDampingRatio = VIDEO_CARD_RETURN_SPRING_DAMPING_RATIO,
         spatialStiffness = resolveVideoSharedTransitionSpatialStiffness(durationMillis),
-        enterAlphaEasing = VIDEO_CARD_ALPHA_EASING,
-        returnAlphaEasing = VIDEO_CARD_ALPHA_EASING
+        enterAlphaEasing = enterEasing,
+        returnAlphaEasing = returnEasing,
+        motionConfig = safeMotionConfig,
     )
 }
 
@@ -733,6 +842,9 @@ internal fun resolveVideoMetadataSharedTransitionMotionSpec(
     } else {
         0
     }
+    val safeMotionConfig = speedSettings.motionConfig.normalized()
+    val enterEasing = resolveCardTransitionEnterEasing(safeMotionConfig)
+    val returnEasing = resolveCardTransitionReturnEasing(safeMotionConfig)
     return VideoSharedTransitionMotionSpec(
         enabled = transitionEnabled,
         durationMillis = durationMillis,
@@ -748,8 +860,9 @@ internal fun resolveVideoMetadataSharedTransitionMotionSpec(
         enterSpatialDampingRatio = VIDEO_CARD_HERO_ENTER_SPRING_DAMPING_RATIO,
         returnSpatialDampingRatio = VIDEO_CARD_RETURN_SPRING_DAMPING_RATIO,
         spatialStiffness = resolveVideoSharedTransitionSpatialStiffness(durationMillis),
-        enterAlphaEasing = VIDEO_CARD_ALPHA_EASING,
-        returnAlphaEasing = VIDEO_CARD_ALPHA_EASING
+        enterAlphaEasing = enterEasing,
+        returnAlphaEasing = returnEasing,
+        motionConfig = safeMotionConfig,
     )
 }
 
@@ -806,8 +919,9 @@ internal fun videoSharedElementReturnMorphEasing(): Easing = LinearEasing
 internal fun videoSharedElementReturnTweenSpec(
     durationMillis: Int,
     interactive: Boolean = true,
+    motionConfig: CardTransitionMotionConfig = CardTransitionMotionConfig.Standard,
 ): FiniteAnimationSpec<Rect> {
-    val hero = resolveVideoHeroMotionSpec(durationMillis)
+    val hero = resolveVideoHeroMotionSpec(durationMillis, motionConfig = motionConfig)
     return tween(
         durationMillis = if (interactive) {
             videoSharedElementReturnMorphDurationMillis(durationMillis)
@@ -830,7 +944,7 @@ internal fun videoSharedElementBoundsTransformSpec(
     // Legacy sharedBounds callers use seekable AVS; the Miuix path does not mount them.
     interactive: Boolean = true,
 ): FiniteAnimationSpec<Rect> {
-    val hero = resolveVideoHeroMotionSpec(durationMillis)
+    val hero = resolveVideoHeroMotionSpec(durationMillis, motionConfig = motion.motionConfig)
     return when (resolveVideoSharedTransitionDirection(initialBounds, targetBounds)) {
         VideoSharedTransitionDirection.ENTER -> tween(
             durationMillis = hero.enterDurationMillis,
@@ -839,6 +953,7 @@ internal fun videoSharedElementBoundsTransformSpec(
         VideoSharedTransitionDirection.RETURN -> videoSharedElementReturnTweenSpec(
             durationMillis = durationMillis,
             interactive = interactive,
+            motionConfig = motion.motionConfig,
         )
     }
 }
@@ -849,13 +964,15 @@ internal fun videoMetadataSharedElementBoundsTransformSpec(
     targetBounds: Rect
 ): FiniteAnimationSpec<Rect> {
     val durationMillis = resolveVideoMetadataSharedBoundsDurationMillis(motion)
+    val hero = resolveVideoHeroMotionSpec(durationMillis, motionConfig = motion.motionConfig)
     return when (resolveVideoSharedTransitionDirection(initialBounds, targetBounds)) {
         VideoSharedTransitionDirection.ENTER -> tween(
             durationMillis = durationMillis,
-            easing = resolveVideoCardSharedTransitionSpatialEasing(),
+            easing = hero.enterSpatialSpec,
         )
         VideoSharedTransitionDirection.RETURN -> videoSharedElementReturnTweenSpec(
             durationMillis = durationMillis,
+            motionConfig = motion.motionConfig,
         )
     }
 }

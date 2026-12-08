@@ -693,14 +693,22 @@ internal fun resolveVideoHeroNavMotion(
         cancel = NavSettleSpec.Tween(spec.cancelDurationMillis, spec.cancelSpatialSpec),
         programmatic = NavSettleSpec.Tween(spec.enterDurationMillis, spec.enterSpatialSpec),
     )
-    val springs = VideoCardMorphSprings.forResponseScale(spec.springResponseScale)
+    val springs = VideoCardMorphSprings.forHeroMotionSpec(spec)
     fun androidx.compose.animation.core.SpringSpec<Float>.nav() = NavSettleSpec.Spring(
         dampingRatio = dampingRatio, stiffness = stiffness, visibilityThreshold = .001f,
     )
+    val programmaticSpec = if (spec.usesExplicitCurveTween) {
+        NavSettleSpec.Tween(
+            durationMillis = if (returning) spec.returnDurationMillis else spec.enterDurationMillis,
+            easing = if (returning) spec.returnSpatialSpec else spec.enterSpatialSpec,
+        )
+    } else {
+        (if (returning) springs.returnLifetime else springs.enterLifetime).nav()
+    }
     return NavMotion(
         commit = springs.returnLifetime.nav(),
         cancel = springs.enterLifetime.nav(),
-        programmatic = (if (returning) springs.returnLifetime else springs.enterLifetime).nav(),
+        programmatic = programmaticSpec,
     )
 }
 

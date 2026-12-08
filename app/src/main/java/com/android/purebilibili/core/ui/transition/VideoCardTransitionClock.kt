@@ -363,8 +363,12 @@ internal data class VideoCardTransitionTimelineSpec(
     val returnEasing: Easing,
 ) {
     companion object {
-        fun fromDurationMillis(durationMillis: Int): VideoCardTransitionTimelineSpec {
-            val hero = resolveVideoHeroMotionSpec(durationMillis)
+        fun fromDurationMillis(
+            durationMillis: Int,
+            motionConfig: com.android.purebilibili.core.store.CardTransitionMotionConfig =
+                com.android.purebilibili.core.store.CardTransitionMotionConfig.Standard,
+        ): VideoCardTransitionTimelineSpec {
+            val hero = resolveVideoHeroMotionSpec(durationMillis, motionConfig = motionConfig)
             return VideoCardTransitionTimelineSpec(
                 durationMillis = hero.enterDurationMillis,
                 enterEasing = hero.enterSpatialSpec,
@@ -374,8 +378,12 @@ internal data class VideoCardTransitionTimelineSpec(
     }
 }
 
-internal fun resolveVideoCardTimelineSpec(durationMillis: Int): VideoCardTransitionTimelineSpec =
-    VideoCardTransitionTimelineSpec.fromDurationMillis(durationMillis)
+internal fun resolveVideoCardTimelineSpec(
+    durationMillis: Int,
+    motionConfig: com.android.purebilibili.core.store.CardTransitionMotionConfig =
+        com.android.purebilibili.core.store.CardTransitionMotionConfig.Standard,
+): VideoCardTransitionTimelineSpec =
+    VideoCardTransitionTimelineSpec.fromDurationMillis(durationMillis, motionConfig)
 
 /**
  * 是否应采用 shared morph 回灌作为 depth 主源。

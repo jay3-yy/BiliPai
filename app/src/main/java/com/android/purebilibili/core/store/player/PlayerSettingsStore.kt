@@ -18,7 +18,6 @@ import com.android.purebilibili.core.store.normalizePlaybackSpeed as normalizePl
 import com.android.purebilibili.core.store.editSettingsAndCommitPrefs
 import com.android.purebilibili.core.store.settingsDataStore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -108,7 +107,9 @@ object PlayerSettingsStore {
         )
 
     fun getPlaybackSpeedOptions(context: Context): Flow<List<Float>> =
-        context.settingsDataStore.data.map(::playbackSpeedOptions)
+        context.settingsDataStore.data
+            .map(::playbackSpeedOptions)
+            .distinctUntilChanged()
 
     suspend fun addPlaybackSpeedOption(context: Context, speed: Float) {
         updatePlaybackSpeedOptions(context) { options -> options + speed }
@@ -143,9 +144,11 @@ object PlayerSettingsStore {
     }
 
     fun getLongPressSpeed(context: Context): Flow<Float> =
-        context.settingsDataStore.data.map { preferences ->
-            normalizeLongPressSpeed(preferences[longPressSpeedPreferenceKey] ?: DEFAULT_LONG_PRESS_SPEED)
-        }
+        context.settingsDataStore.data
+            .map { preferences ->
+                normalizeLongPressSpeed(preferences[longPressSpeedPreferenceKey] ?: DEFAULT_LONG_PRESS_SPEED)
+            }
+            .distinctUntilChanged()
 
     suspend fun setLongPressSpeed(context: Context, speed: Float) {
         context.settingsDataStore.edit { preferences ->
@@ -159,6 +162,7 @@ object PlayerSettingsStore {
                 preferences[keyDefaultPlaybackSpeed] ?: 1f, playbackSpeedOptions(preferences)
             )
         }
+        .distinctUntilChanged()
 
     suspend fun setDefaultPlaybackSpeed(context: Context, speed: Float) {
         val preferences = context.settingsDataStore.edit { values ->
@@ -185,6 +189,7 @@ object PlayerSettingsStore {
 
     fun getRememberLastPlaybackSpeed(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[keyRememberLastPlaybackSpeed] ?: false }
+        .distinctUntilChanged()
 
     suspend fun setRememberLastPlaybackSpeed(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -202,6 +207,7 @@ object PlayerSettingsStore {
                 preferences[keyLastPlaybackSpeed] ?: 1f, playbackSpeedOptions(preferences)
             )
         }
+        .distinctUntilChanged()
 
     suspend fun setLastPlaybackSpeed(context: Context, speed: Float) {
         val preferences = context.settingsDataStore.edit { values ->
@@ -210,17 +216,16 @@ object PlayerSettingsStore {
         syncPlaybackSpeedCache(context, preferences)
     }
 
-    fun getPreferredPlaybackSpeed(context: Context): Flow<Float> = combine(
-        getDefaultPlaybackSpeed(context),
-        getRememberLastPlaybackSpeed(context),
-        getLastPlaybackSpeed(context)
-    ) { defaultSpeed, rememberLast, lastSpeed ->
-        resolvePreferredPlaybackSpeed(
-            defaultSpeed = defaultSpeed,
-            rememberLastSpeed = rememberLast,
-            lastSpeed = lastSpeed
-        )
-    }
+    fun getPreferredPlaybackSpeed(context: Context): Flow<Float> = context.settingsDataStore.data
+        .map { preferences ->
+            val options = playbackSpeedOptions(preferences)
+            resolvePreferredPlaybackSpeed(
+                defaultSpeed = nearestPlaybackSpeed(preferences[keyDefaultPlaybackSpeed] ?: 1f, options),
+                rememberLastSpeed = preferences[keyRememberLastPlaybackSpeed] ?: false,
+                lastSpeed = nearestPlaybackSpeed(preferences[keyLastPlaybackSpeed] ?: 1f, options),
+            )
+        }
+        .distinctUntilChanged()
 
     fun getPreferredPlaybackSpeedSync(context: Context): Float {
         val prefs = context.getSharedPreferences(playbackSpeedCachePrefs, Context.MODE_PRIVATE)
@@ -238,6 +243,7 @@ object PlayerSettingsStore {
         .map { preferences ->
             normalizePlayerVolume(preferences[keyPreferredPlayerVolume] ?: 1.0f)
         }
+        .distinctUntilChanged()
 
     suspend fun setPreferredPlayerVolume(context: Context, volume: Float) {
         val normalized = normalizePlayerVolume(volume)
@@ -261,6 +267,7 @@ object PlayerSettingsStore {
         .map { preferences ->
             preferences[defaultAudioQualityPreferenceKey] ?: DEFAULT_AUDIO_QUALITY_FOLLOW_LAST
         }
+        .distinctUntilChanged()
 
     suspend fun setDefaultAudioQuality(context: Context, value: Int) {
         editSettingsAndCommitPrefs(
@@ -282,14 +289,17 @@ object PlayerSettingsStore {
     }
 
     fun getPlayerInsightMode(context: Context): Flow<PlayerInsightMode> = context.settingsDataStore.data
-        .map { preferences ->
+        .map { preferences -> preferences[keyPlayerInsightMode] }
+        .distinctUntilChanged()
+        .map { storedMode ->
             val legacyPreferences = context.getSharedPreferences(legacyAppPrefs, Context.MODE_PRIVATE)
             resolvePlayerInsightMode(
-                storedMode = preferences[keyPlayerInsightMode],
+                storedMode = storedMode,
                 legacyPreferencePresent = legacyPreferences.contains(legacyShowStatsKey),
                 legacyStatsEnabled = legacyPreferences.getBoolean(legacyShowStatsKey, false)
             )
         }
+        .distinctUntilChanged()
 
     suspend fun setPlayerInsightMode(context: Context, mode: PlayerInsightMode) {
         context.settingsDataStore.edit { preferences ->

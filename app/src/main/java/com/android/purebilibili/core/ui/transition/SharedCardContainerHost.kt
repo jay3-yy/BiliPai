@@ -85,6 +85,28 @@ internal fun sharedCardContainerBounds(
     visibilityScope: AnimatedVisibilityScope? = LocalAnimatedVisibilityScope.current,
 ): Modifier {
     if (sharedScope == null || visibilityScope == null) return modifier
+    val motionConfig = LocalVideoSharedTransitionSpeedSettings.current.motionConfig
+    val containerDurationMs = if (motionConfig.isDefaultStandard) {
+        SHARED_CARD_CONTAINER_DURATION_MS
+    } else {
+        motionConfig.durationMillis
+    }
+    val containerEnterEasing = if (motionConfig.isDefaultStandard) {
+        AppMotionEasing.M1Standard
+    } else {
+        resolveCardTransitionEnterEasing(motionConfig)
+    }
+    val containerReturnEasing = if (motionConfig.isDefaultStandard) {
+        AppMotionEasing.M1Standard
+    } else {
+        resolveCardTransitionReturnEasing(motionConfig)
+    }
+    val containerReturnDurationMs = if (motionConfig.isDefaultStandard) {
+        SHARED_CARD_CONTAINER_DURATION_MS
+    } else {
+        (motionConfig.durationMillis * motionConfig.returnDurationRatio).toInt()
+            .coerceAtLeast(VideoHeroMotionTokens.RETURN_MIN_MS)
+    }
     return with(sharedScope) {
         modifier.sharedBounds(
             sharedContentState = rememberSharedContentState(key),
@@ -93,7 +115,12 @@ internal fun sharedCardContainerBounds(
             // both full pages translucent throughout the entire bounds animation.
             enter = fadeIn(tween(170, delayMillis = 70, easing = AppMotionEasing.M1Standard)),
             exit = fadeOut(tween(100, easing = AppMotionEasing.M1Standard)),
-            boundsTransform = { _, _ -> tween(SHARED_CARD_CONTAINER_DURATION_MS, easing = AppMotionEasing.M1Standard) },
+            boundsTransform = { initialBounds, targetBounds ->
+                when (resolveVideoSharedTransitionDirection(initialBounds, targetBounds)) {
+                    VideoSharedTransitionDirection.ENTER -> tween(containerDurationMs, easing = containerEnterEasing)
+                    VideoSharedTransitionDirection.RETURN -> tween(containerReturnDurationMs, easing = containerReturnEasing)
+                }
+            },
             // Cards and detail pages have very different aspect ratios. Stretching the whole
             // subtree to the animated bounds distorts avatars, posters and glyphs on both sides.
             // Fill the moving container without stretching glyphs or shrinking a complete
@@ -116,7 +143,22 @@ internal fun <T : Any> SharedCardContainerHost(
     val scope = rememberCoroutineScope()
     val savedHub = rememberSaveableStateHolder()
     val reduceMotion = rememberSystemReduceMotion()
-    val duration = if (reduceMotion) 0 else SHARED_CARD_CONTAINER_DURATION_MS
+    val motionConfig = LocalVideoSharedTransitionSpeedSettings.current.motionConfig
+    val duration = if (reduceMotion) {
+        0
+    } else if (motionConfig.isDefaultStandard) {
+        SHARED_CARD_CONTAINER_DURATION_MS
+    } else {
+        motionConfig.durationMillis
+    }
+    val closeDuration = if (reduceMotion) {
+        0
+    } else if (motionConfig.isDefaultStandard) {
+        SHARED_CARD_CONTAINER_DURATION_MS
+    } else {
+        (motionConfig.durationMillis * motionConfig.returnDurationRatio).toInt()
+            .coerceAtLeast(VideoHeroMotionTokens.RETURN_MIN_MS)
+    }
     var opened by rememberSaveable(stateSaver = saver) {
         mutableStateOf<T?>(null)
     }
@@ -134,7 +176,7 @@ internal fun <T : Any> SharedCardContainerHost(
     val closeDetail: () -> Unit = {
         val opToken = ++sessionToken[0]
         scope.launch {
-            transitionState.animateTo(null, tween(duration, easing = LinearEasing))
+            transitionState.animateTo(null, tween(closeDuration, easing = LinearEasing))
             if (sessionToken[0] == opToken) opened = null
         }
     }

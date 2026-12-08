@@ -11,6 +11,46 @@ internal fun resolveInitialBiliPaiBackStack(
     return listOf(BiliPaiNavKey.MainHost)
 }
 
+/** 栈内最多同时保留的重型详情页数（VideoDetail / Space / DynamicDetail 等），超出时裁剪最旧的中间页以释放 ViewModelStore。 */
+internal const val MAX_RETAINED_HEAVY_DETAIL_ENTRIES = 6
+
+private fun BiliPaiNavKey.isHeavyRetainedDetailKey(): Boolean = when (this) {
+    is BiliPaiNavKey.VideoDetail,
+    is BiliPaiNavKey.Space,
+    is BiliPaiNavKey.DynamicDetail,
+    is BiliPaiNavKey.BangumiDetail,
+    is BiliPaiNavKey.BangumiPlayer,
+    is BiliPaiNavKey.Live,
+    is BiliPaiNavKey.ArticleDetail,
+    is BiliPaiNavKey.TopicDetail -> true
+    else -> false
+}
+
+internal fun pruneExcessHeavyNavEntries(
+    stack: List<BiliPaiNavKey>,
+    maxHeavyEntries: Int = MAX_RETAINED_HEAVY_DETAIL_ENTRIES,
+): List<BiliPaiNavKey> {
+    if (maxHeavyEntries <= 0 || stack.size <= maxHeavyEntries + 1) return stack
+    var heavyCount = 0
+    for (index in 1 until stack.size) {
+        if (stack[index].isHeavyRetainedDetailKey()) heavyCount++
+    }
+    if (heavyCount <= maxHeavyEntries) return stack
+    val result = stack.toMutableList()
+    var excess = heavyCount - maxHeavyEntries
+    var index = 1
+    // 保留根条目（index 0）和栈顶两层（当前页与上一页），优先淘汰最旧的中间重型详情页。
+    while (excess > 0 && index < result.size - 2) {
+        if (result[index].isHeavyRetainedDetailKey()) {
+            result.removeAt(index)
+            excess--
+        } else {
+            index++
+        }
+    }
+    return result
+}
+
 internal fun pushBiliPaiNavKey(
     currentStack: List<BiliPaiNavKey>,
     key: BiliPaiNavKey
@@ -25,7 +65,7 @@ internal fun pushBiliPaiNavKey(
         // returns to its existing instance instead of producing [Search, VideoDetail, Search].
         base.take(existingIndex + 1)
     } else {
-        base + key
+        pruneExcessHeavyNavEntries(base + key)
     }
 }
 

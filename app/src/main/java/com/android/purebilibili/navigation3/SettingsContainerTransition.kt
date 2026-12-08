@@ -56,6 +56,8 @@ internal class SettingsContainerTransition(
     private val springResponseScale: Float = 1f,
     private val windowCornerRadiiProvider: () -> WindowCornerRadii = { WindowCornerRadii() },
     private val adaptiveInfo: VideoTransitionAdaptiveInfo = VideoTransitionAdaptiveInfo(),
+    private val motionConfig: com.android.purebilibili.core.store.CardTransitionMotionConfig =
+        com.android.purebilibili.core.store.CardTransitionMotionConfig.Standard,
 ) : NavTransition {
     // 按页面 scope 持有，避免同一转场同时处理来源页与目标页时共享可变 Path。
     private class DrawingResources {
@@ -108,6 +110,7 @@ internal class SettingsContainerTransition(
         .resolveVideoHeroMotionSpec(
             baseDurationMillis = durationMillis,
             adaptiveInfo = adaptiveInfo,
+            motionConfig = motionConfig,
         )
         .let { base ->
             // 保留用户在 durationMillis 中设置的过渡速度倍率，同时叠加大屏行程微调。

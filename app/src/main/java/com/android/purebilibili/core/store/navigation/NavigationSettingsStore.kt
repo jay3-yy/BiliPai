@@ -310,6 +310,7 @@ object NavigationSettingsStore {
     fun getSettingsContainerMorphEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
             .map { preferences -> preferences[keySettingsContainerMorphEnabled] ?: true }
+            .distinctUntilChanged()
 
     suspend fun setSettingsContainerMorphEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -321,6 +322,7 @@ object NavigationSettingsStore {
     fun getFullScreenSwipeBackEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
             .map { preferences -> preferences[keyFullScreenSwipeBackEnabled] ?: false }
+            .distinctUntilChanged()
 
     suspend fun setFullScreenSwipeBackEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->

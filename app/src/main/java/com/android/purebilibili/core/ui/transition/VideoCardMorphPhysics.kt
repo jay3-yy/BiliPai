@@ -1,9 +1,14 @@
 package com.android.purebilibili.core.ui.transition
 
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
+import com.android.purebilibili.core.store.CardTransitionBlurRhythm
+import com.android.purebilibili.core.store.CardTransitionCurve
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
 import kotlin.math.abs
 import kotlin.math.exp
@@ -22,6 +27,12 @@ internal data class VideoCardMorphSpringSet(
     val closeMask: SpringSpec<Float>,
     val enterLifetime: SpringSpec<Float>,
     val returnLifetime: SpringSpec<Float>,
+    val openCurveTween: TweenSpec<Float>? = null,
+    val closeCurveTween: TweenSpec<Float>? = null,
+    val openEffectsTween: TweenSpec<Float>? = null,
+    val openMaskTween: TweenSpec<Float>? = null,
+    val closeEffectsTween: TweenSpec<Float>? = null,
+    val closeMaskTween: TweenSpec<Float>? = null,
 )
 
 /** 参数集中在视频开合范围内，不改变其他页面及原生控件的运动。 */
@@ -62,25 +73,117 @@ internal object VideoCardMorphSprings {
 
     /** 响应缩放同时覆盖大屏适配与用户过渡速度档位；手机标准档 1.0 直接复用单例。 */
     fun forResponseScale(responseScale: Float): VideoCardMorphSpringSet {
-        val scale = if (responseScale.isFinite()) responseScale.coerceIn(0.65f, 2.20f) else 1f
+        val scale = if (responseScale.isFinite()) responseScale.coerceIn(0.65f, 2.50f) else 1f
         if (abs(scale - 1f) < 0.001f) return default
-        val scaledOpenSize = spec(1.04f, .250f * scale)
-        val scaledClosePosition = spec(1f, .275f * scale)
+        return buildSpringSet(
+            openScale = scale,
+            closeScale = scale,
+            curve = CardTransitionCurve.STANDARD,
+        )
+    }
+
+    /** 按用户一镜到底预设、曲线、时长、返回比例与散焦节奏生成属性动画集。 */
+    fun forHeroMotionSpec(hero: VideoHeroMotionSpec): VideoCardMorphSpringSet {
+        val openScale = if (hero.springResponseScale.isFinite()) hero.springResponseScale.coerceIn(0.65f, 2.50f) else 1f
+        val closeScale = if (hero.returnSpringResponseScale.isFinite()) hero.returnSpringResponseScale.coerceIn(0.60f, 2.60f) else openScale
+        val curve = hero.motionConfig.curve
+        val blurRhythm = hero.motionConfig.blurRhythm
+        if (
+            curve == CardTransitionCurve.STANDARD &&
+            blurRhythm == CardTransitionBlurRhythm.FOLLOW_PRESET &&
+            abs(openScale - 1f) < 0.001f &&
+            abs(closeScale - 1f) < 0.001f
+        ) {
+            return default
+        }
+        val base = buildSpringSet(
+            openScale = openScale,
+            closeScale = closeScale,
+            curve = curve,
+            blurRhythm = blurRhythm,
+        )
+        if (!hero.usesExplicitCurveTween) return base
+        val enterMs = hero.enterDurationMillis.coerceAtLeast(1)
+        val returnMs = hero.returnDurationMillis.coerceAtLeast(1)
+        val effectsFactor = blurRhythm.effectsResponseScale
+        val maskFactor = blurRhythm.maskResponseScale
+        return base.copy(
+            openCurveTween = tween(
+                durationMillis = enterMs,
+                easing = hero.enterSpatialSpec,
+            ),
+            closeCurveTween = tween(
+                durationMillis = returnMs,
+                easing = hero.returnSpatialSpec,
+            ),
+            // 显式曲线模式下仍保持“压暗先于模糊、返回先清模糊再落位”的光学层次，与卡片主时长及散焦节奏同源缩放。
+            openEffectsTween = tween(
+                durationMillis = (enterMs * 0.92f * effectsFactor).toInt().coerceAtLeast(1),
+                easing = hero.enterSpatialSpec,
+            ),
+            openMaskTween = tween(
+                durationMillis = (enterMs * 0.55f * maskFactor).toInt().coerceAtLeast(1),
+                easing = hero.enterSpatialSpec,
+            ),
+            closeEffectsTween = tween(
+                durationMillis = (returnMs * 0.62f * effectsFactor).toInt().coerceAtLeast(1),
+                easing = hero.returnSpatialSpec,
+            ),
+            closeMaskTween = tween(
+                durationMillis = (returnMs * 0.72f * maskFactor).toInt().coerceAtLeast(1),
+                easing = hero.returnSpatialSpec,
+            ),
+        )
+    }
+
+    private fun buildSpringSet(
+        openScale: Float,
+        closeScale: Float,
+        curve: CardTransitionCurve,
+        blurRhythm: CardTransitionBlurRhythm = CardTransitionBlurRhythm.FOLLOW_PRESET,
+    ): VideoCardMorphSpringSet {
+        val (openPosDamp, openPosResp, openSizeDamp, openSizeResp) = when (curve) {
+            CardTransitionCurve.ELEGANT -> Quad(1.12f, .235f, 1.14f, .265f)
+            CardTransitionCurve.SNAPPY -> Quad(1.00f, .195f, 1.00f, .220f)
+            CardTransitionCurve.FLUID -> Quad(1.00f, .200f, 1.02f, .260f)
+            CardTransitionCurve.STANDARD,
+            CardTransitionCurve.LINEAR,
+            CardTransitionCurve.CUSTOM_BEZIER -> Quad(1.02f, .215f, 1.04f, .250f)
+        }
+        val (closePosDamp, closePosResp, closeSizeDamp, closeSizeResp) = when (curve) {
+            CardTransitionCurve.ELEGANT -> Quad(1.08f, .285f, 1.08f, .260f)
+            CardTransitionCurve.SNAPPY -> Quad(1.00f, .240f, 1.00f, .218f)
+            CardTransitionCurve.FLUID -> Quad(1.00f, .280f, 1.00f, .238f)
+            CardTransitionCurve.STANDARD,
+            CardTransitionCurve.LINEAR,
+            CardTransitionCurve.CUSTOM_BEZIER -> Quad(1.00f, .275f, 1.00f, .248f)
+        }
+        val effectsDamp = when {
+            blurRhythm == CardTransitionBlurRhythm.GENTLE -> 1.08f
+            curve == CardTransitionCurve.ELEGANT -> 1.06f
+            else -> 1f
+        }
+        val effectsFactor = blurRhythm.effectsResponseScale
+        val maskFactor = blurRhythm.maskResponseScale
+        val scaledOpenSize = spec(openSizeDamp, openSizeResp * openScale)
+        val scaledClosePosition = spec(closePosDamp, closePosResp * closeScale)
         return VideoCardMorphSpringSet(
-            openPosition = spec(1.02f, .215f * scale),
+            openPosition = spec(openPosDamp, openPosResp * openScale),
             openSize = scaledOpenSize,
-            openCorner = spec(1f, .175f * scale),
-            openEffects = spec(1f, .24f * scale),
-            openMask = spec(1f, .12f * scale),
+            openCorner = spec(1f, .175f * openScale),
+            openEffects = spec(effectsDamp, .24f * openScale * effectsFactor),
+            openMask = spec(1f, .12f * openScale * maskFactor),
             closePosition = scaledClosePosition,
-            closeSize = spec(1f, .248f * scale),
-            closeCorner = spec(1f, .19f * scale),
-            closeEffects = spec(1f, .15f * scale),
-            closeMask = spec(1f, .17f * scale),
+            closeSize = spec(closeSizeDamp, closeSizeResp * closeScale),
+            closeCorner = spec(1f, .19f * closeScale),
+            closeEffects = spec(effectsDamp, .15f * closeScale * effectsFactor),
+            closeMask = spec(1f, .17f * closeScale * maskFactor),
             enterLifetime = scaledOpenSize,
             returnLifetime = scaledClosePosition,
         )
     }
+
+    private data class Quad(val a: Float, val b: Float, val c: Float, val d: Float)
 
     private fun spec(damping: Float, response: Float): SpringSpec<Float> =
         AppMotionTokens.folmeSpringSpec<Float>(damping, response).let {
@@ -111,10 +214,10 @@ internal class VideoCardMorphPhysics {
         private var hasGestureVelocity = false
         private var animation: TargetBasedAnimation<Float, AnimationVector1D>? = null
 
-        fun retarget(target: Float, spec: SpringSpec<Float>, initialVelocityOverride: Float = Float.NaN) {
+        fun retarget(target: Float, spec: AnimationSpec<Float>, initialVelocityOverride: Float = Float.NaN) {
             val rawVelocity = if (initialVelocityOverride.isFinite()) initialVelocityOverride else velocity
             // 关闭提交时对临界阻尼施加与导航驱动一致的防过冲速度下限，防止属性提前越过 0 被硬裁断。
-            val seededVelocity = if (target <= 0f && spec.dampingRatio >= 1f && rawVelocity < 0f) {
+            val seededVelocity = if (spec is SpringSpec<Float> && target <= 0f && spec.dampingRatio >= 1f && rawVelocity < 0f) {
                 val floor = -sqrt(spec.stiffness) * value.coerceAtLeast(0f)
                 rawVelocity.coerceAtLeast(floor)
             } else {
@@ -206,8 +309,9 @@ internal class VideoCardMorphPhysics {
                 activeSettlement = settlement
                 val opening = targetDepth > 0f
                 // 手势松手切入 settle 且导航驱动给出了非零平滑速度时，转换为 depth 轴速度（正 pop → 负 depth）。
+                val fromGesture = wasGestureActive
                 val handoffVelocity = if (
-                    wasGestureActive &&
+                    fromGesture &&
                     releaseVelocity.isFinite() &&
                     abs(releaseVelocity) > 0.001f
                 ) {
@@ -216,11 +320,26 @@ internal class VideoCardMorphPhysics {
                     Float.NaN
                 }
                 wasGestureActive = false
-                position.retarget(targetDepth, if (opening) springs.openPosition else springs.closePosition, handoffVelocity)
-                size.retarget(targetDepth, if (opening) springs.openSize else springs.closeSize, handoffVelocity)
-                corner.retarget(targetDepth, if (opening) springs.openCorner else springs.closeCorner, handoffVelocity)
-                effects.retarget(targetDepth, if (opening) springs.openEffects else springs.closeEffects, handoffVelocity)
-                mask.retarget(targetDepth, if (opening) springs.openMask else springs.closeMask, handoffVelocity)
+                val explicitTween = if (!fromGesture) {
+                    if (opening) springs.openCurveTween else springs.closeCurveTween
+                } else {
+                    null
+                }
+                if (explicitTween != null) {
+                    val effectsTween = (if (opening) springs.openEffectsTween else springs.closeEffectsTween) ?: explicitTween
+                    val maskTween = (if (opening) springs.openMaskTween else springs.closeMaskTween) ?: explicitTween
+                    position.retarget(targetDepth, explicitTween, Float.NaN)
+                    size.retarget(targetDepth, explicitTween, Float.NaN)
+                    corner.retarget(targetDepth, explicitTween, Float.NaN)
+                    effects.retarget(targetDepth, effectsTween, Float.NaN)
+                    mask.retarget(targetDepth, maskTween, Float.NaN)
+                } else {
+                    position.retarget(targetDepth, if (opening) springs.openPosition else springs.closePosition, handoffVelocity)
+                    size.retarget(targetDepth, if (opening) springs.openSize else springs.closeSize, handoffVelocity)
+                    corner.retarget(targetDepth, if (opening) springs.openCorner else springs.closeCorner, handoffVelocity)
+                    effects.retarget(targetDepth, if (opening) springs.openEffects else springs.closeEffects, handoffVelocity)
+                    mask.retarget(targetDepth, if (opening) springs.openMask else springs.closeMask, handoffVelocity)
+                }
             }
             position.sample(elapsedNanos)
             size.sample(elapsedNanos)
