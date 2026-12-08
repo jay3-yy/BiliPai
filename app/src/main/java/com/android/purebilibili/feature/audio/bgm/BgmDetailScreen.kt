@@ -434,28 +434,35 @@ private fun BgmVideos(detail: BgmDetailData, videos: List<BgmRecommendVideo>, on
                 ((contentWidth + spacing) / (160.dp.roundToPx() + spacing)).coerceAtLeast(1)
             }
             val alignRows = columns > 1 && !LocalFullVideoCardContentVisible.current
-            val videoKeys = remember(videos) {
-                com.android.purebilibili.feature.list.resolveCommonListRenderKeys(videos.map { "${it.bvid}:${it.cid}" })
-            }
-            val alignedRows = remember(alignRows, videos.size, columns) {
-                if (alignRows) {
-                    com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(videos.size, columns)
-                } else emptyList()
-            }
+            val bgmCardWidthDp = ((maxWidth.value - 24f - 12f * (columns - 1).coerceAtLeast(0)) / columns.coerceAtLeast(1)).coerceAtLeast(120f)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                val videoKeys = com.android.purebilibili.feature.list.resolveCommonListRenderKeys(videos.map { "${it.bvid}:${it.cid}" })
+                val alignedRows = if (alignRows) {
+                    com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(videos.size, columns)
+                } else emptyList()
                 val renderVideo: @Composable (Int, Modifier) -> Unit = { index, cardModifier ->
                     val video = videos[index]
                     Column(modifier = cardModifier) {
-                        ElegantVideoCard(video = VideoItem(id = video.aid.takeIf { it > 0 } ?: video.cid,
-                            aid = video.aid, bvid = video.bvid, cid = video.cid, title = video.title, pic = video.cover,
-                            owner = Owner(mid = video.mid, name = video.upNickName), stat = Stat(view = video.play, danmaku = video.danmu), duration = video.duration),
-                            index = index, animationEnabled = false, glassEnabled = false, blurEnabled = false,
-                            onClick = { _, _ -> onVideoClick(video.bvid, video.cid, video.cover) })
+                        ElegantVideoCard(
+                            video = VideoItem(id = video.aid.takeIf { it > 0 } ?: video.cid,
+                                aid = video.aid, bvid = video.bvid, cid = video.cid, title = video.title, pic = video.cover,
+                                owner = Owner(mid = video.mid, name = video.upNickName), stat = Stat(view = video.play, danmaku = video.danmu), duration = video.duration),
+                            index = index,
+                            animationEnabled = false,
+                            glassEnabled = false,
+                            blurEnabled = false,
+                            compactCornerFooter = true,
+                            bottomAlignedMetadata = alignRows,
+                            singleColumn = columns == 1,
+                            cardWidthDp = bgmCardWidthDp,
+                            modifier = if (alignRows) Modifier.weight(1f, fill = true) else Modifier,
+                            onClick = { _, _ -> onVideoClick(video.bvid, video.cid, video.cover) },
+                        )
                         val labels = remember(video.labelList, video.label) {
                             (video.labelList.map { it.name } + video.label).filter { it.isNotBlank() }.joinToString(" · ")
                         }

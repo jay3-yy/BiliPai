@@ -784,7 +784,6 @@ fun DownloadListScreen(
             val columns = resolveVideoListColumns(listLayout.singleColumn, maxWidth.value)
             val alignRows = columns > 1 && !com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current
             val playbackMotionGroup = rememberNavigationControlMotionGroup()
-            val entryKeys = remember(displayEntries) { displayEntries.map { it.key } }
             val allVisibleSelected = visibleCompletedTaskIds.isNotEmpty() &&
                 visibleCompletedTaskIds.all { it in selectedCompletedIds }
             val resumeTask = recentResumeTask?.takeIf { it.id in completedTaskIds }
@@ -809,6 +808,7 @@ fun DownloadListScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val entryKeys = displayEntries.map { it.key }
                 if (selectionMode) {
                     item(
                         key = "batch_management",

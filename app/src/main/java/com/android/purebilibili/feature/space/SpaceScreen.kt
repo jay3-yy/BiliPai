@@ -1677,11 +1677,6 @@ private fun SpaceContent(
         }
     }
     val shopPage = shopResult?.getOrNull()
-    val shopProductKeys = remember(shopPage?.products) {
-        com.android.purebilibili.feature.list.resolveCommonListRenderKeys(shopPage?.products.orEmpty().map { product ->
-            product.url.ifBlank { "${product.title}:${product.cover}" }
-        })
-    }
     val hasCheeseContent = state.hasCheeseTab || state.cheeseItems.isNotEmpty()
     val displayedMainTabs = remember(state.mainTabs, showMemberShop, selectedMainTab, hasCheeseContent) {
         resolveSpaceDisplayedMainTabs(
@@ -3581,6 +3576,11 @@ private fun SpaceContent(
                         }
                     }
                 } else {
+                    val shopProductKeys = com.android.purebilibili.feature.list.resolveCommonListRenderKeys(
+                        page.products.map { product ->
+                            product.url.ifBlank { "${product.title}:${product.cover}" }
+                        },
+                    )
                     items(
                         count = page.products.size,
                         key = { index -> "shop_product_${shopProductKeys[index]}" },
@@ -5149,7 +5149,7 @@ private fun SpaceHomeVideoCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 AppText(
                     text = metadata,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = feedContentTypography().statistic,
                     color = AppContentColors.secondaryText(),
                     overflow = TextOverflow.Visible
                 )
@@ -5526,7 +5526,7 @@ private fun SpaceArchiveListItemRow(
     badgeLabel: String? = null,
     statusLabels: List<String> = emptyList(),
     isLocateHighlight: Boolean = false,
-    showTrailingMore: Boolean = true,
+    showTrailingMore: Boolean = false,
     onClick: () -> Unit,
     sharedTransitionKey: String? = null,
     sharedTransitionScope: SharedTransitionScope? = null,

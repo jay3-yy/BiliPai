@@ -42,8 +42,10 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.hazeSource
 import com.android.purebilibili.core.theme.AppUiStyle
@@ -310,6 +312,45 @@ fun AdaptiveScaffold(
     }
 }
 
+internal fun resolveGlassTopBarEdgeInsetDp(
+    hasGlassActionSurface: Boolean,
+    isNativeMiuix: Boolean,
+): Int {
+    if (!hasGlassActionSurface) return 0
+    // Miuix 顶栏图标槽默认 0dp 边距，MD3 TopAppBar 自带 4dp 水平边距；
+    // 仅在液态玻璃圆形按钮生效时补齐到统一 12dp 边缘留白，不改动原生关闭玻璃路径。
+    return if (isNativeMiuix) 12 else 8
+}
+
+private fun Modifier.nonEmptyHorizontalEdgeInset(
+    start: Dp = 0.dp,
+    end: Dp = 0.dp,
+): Modifier = if (start <= 0.dp && end <= 0.dp) {
+    this
+} else {
+    layout { measurable, constraints ->
+        val startPx = start.roundToPx()
+        val endPx = end.roundToPx()
+        val horizontalPx = startPx + endPx
+        val childConstraints = if (constraints.hasBoundedWidth) {
+            constraints.copy(
+                minWidth = (constraints.minWidth - horizontalPx).coerceAtLeast(0),
+                maxWidth = (constraints.maxWidth - horizontalPx).coerceAtLeast(0),
+            )
+        } else {
+            constraints
+        }
+        val placeable = measurable.measure(childConstraints)
+        if (placeable.width <= 0) {
+            layout(0, placeable.height) {}
+        } else {
+            layout(placeable.width + horizontalPx, placeable.height) {
+                placeable.placeRelative(startPx, 0)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdaptiveTopAppBar(
@@ -347,6 +388,12 @@ fun AdaptiveTopAppBar(
     } else {
         Modifier
     }
+    val hasGlassActionSurface = LocalAppThemeConfig.current.liquidGlassEnabled &&
+        com.android.purebilibili.core.ui.components.LocalAppTopBarIconDecorator.current != null
+    val glassEdgeInset = resolveGlassTopBarEdgeInsetDp(
+        hasGlassActionSurface = hasGlassActionSurface,
+        isNativeMiuix = rememberIsNativeMiuixEnabled(),
+    ).dp
     AppChromeOverflowHost(modifier = modifier.then(hazeModifier).then(scrollHairlineModifier)) {
         NativeAdaptiveTopAppBar(
             title = title,
@@ -360,20 +407,23 @@ fun AdaptiveTopAppBar(
                     top.yukonga.miuix.kmp.theme.LocalContentColor provides LocalContentColor.current,
                 ) {
                     AppChromeOverflowSlot {
-                        Box(Modifier.padding(end = 6.dp)) { navigationIcon() }
+                        Box(
+                            Modifier
+                                .nonEmptyHorizontalEdgeInset(start = glassEdgeInset)
+                                .padding(end = 6.dp)
+                        ) { navigationIcon() }
                     }
                 }
             },
             actions = {
                 AppChromeOverflowSlot {
-                    val hasGlassActionSurface = LocalAppThemeConfig.current.liquidGlassEnabled &&
-                        com.android.purebilibili.core.ui.components.LocalAppTopBarIconDecorator.current != null
                     CompositionLocalProvider(
                         com.android.purebilibili.core.ui.components.LocalAppTopBarIconDecorationEnabled provides true,
                         com.android.purebilibili.core.ui.components.LocalAppActionContentColor provides LocalContentColor.current,
                         top.yukonga.miuix.kmp.theme.LocalContentColor provides LocalContentColor.current,
                     ) {
                         Row(
+                            modifier = Modifier.nonEmptyHorizontalEdgeInset(end = glassEdgeInset),
                             horizontalArrangement = Arrangement.spacedBy(
                                 if (hasGlassActionSurface) 8.dp else 0.dp
                             ),

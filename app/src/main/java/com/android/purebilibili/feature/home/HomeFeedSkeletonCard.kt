@@ -63,10 +63,17 @@ internal fun HomeFeedSkeletonCard(
     compactCornerFooter: Boolean = false,
     storyStyle: Boolean = false,
     storyHorizontalPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    cardCornerRadiusDp: Int? = null,
 ) {
     val cardLevel = if (storyStyle) ContainerLevel.ProminentCard else ContainerLevel.Card
     val cardCornerRadius = AppShapes.containerCornerDp(cardLevel)
     val cardShape = AppShapes.container(cardLevel)
+    val effectiveCardCornerRadius = if (!storyStyle && cardCornerRadiusDp != null) cardCornerRadiusDp.dp else cardCornerRadius
+    val effectiveCardShape = if (!storyStyle && cardCornerRadiusDp != null) {
+        AppShapes.customContainer(effectiveCardCornerRadius)
+    } else {
+        cardShape
+    }
     val isDarkCardTheme = AppSurfaceTokens.chromeBackground().luminance() < 0.5f
     val infoSurfaceAppearance = remember(
         wallpaperTintEnabled,
@@ -83,11 +90,11 @@ internal fun HomeFeedSkeletonCard(
     }
     val blockBaseColor = AppContentColors.primaryText()
     // Same top-only cover and outer material-aware clip as VideoCard, even without wallpaper.
-    val coverShape = if (storyStyle) cardShape else remember(cardCornerRadius) {
-        resolveHomeSkeletonCoverShape(cardCornerRadius)
+    val coverShape = if (storyStyle) effectiveCardShape else remember(effectiveCardCornerRadius) {
+        resolveHomeSkeletonCoverShape(effectiveCardCornerRadius)
     }
-    val infoSurfaceShape = remember(cardCornerRadius) {
-        resolveHomeSkeletonInfoShape(cardCornerRadius)
+    val infoSurfaceShape = remember(effectiveCardCornerRadius) {
+        resolveHomeSkeletonInfoShape(effectiveCardCornerRadius)
     }
 
     Column(
@@ -95,7 +102,7 @@ internal fun HomeFeedSkeletonCard(
             .fillMaxWidth()
             .then(
                 if (storyStyle) Modifier.padding(horizontal = storyHorizontalPadding, vertical = 8.dp)
-                else Modifier.clip(cardShape)
+                else Modifier.clip(effectiveCardShape)
             )
     ) {
         Box(
@@ -171,34 +178,66 @@ internal fun HomeFeedSkeletonCard(
                     .fillMaxWidth()
                     .padding(end = if (storyStyle) 0.dp else 24.dp),
             ) {
-                if (storyStyle || !compactStatsOnCover) {
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                if (storyStyle) {
+                    if (!compactStatsOnCover || storyStyle) {
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
+                                stringResource(R.string.w11_skeleton_views), typography.statistic, blockColor,
+                            )
+                            com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
+                                "▤ 0000", typography.statistic, blockColor,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        if (com.android.purebilibili.core.ui.LocalUpBadgeVisibility.current.showAvatars) {
+                            HomeFeedSkeletonBlock(
+                                pulse, blockBaseColor, isDarkCardTheme,
+                                Modifier.size(24.dp), CircleShape,
+                            )
+                        }
                         com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
-                            stringResource(R.string.w11_skeleton_views), typography.statistic, blockColor,
-                        )
-                        com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
-                            "▤ 0000", typography.statistic, blockColor,
+                            stringResource(R.string.w11_skeleton_up), typography.author, blockColor,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                }
-                if (storyStyle) Spacer(Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (com.android.purebilibili.core.ui.LocalUpBadgeVisibility.current.showAvatars) {
-                        HomeFeedSkeletonBlock(
-                            pulse, blockBaseColor, isDarkCardTheme,
-                            Modifier.size(if (storyStyle) 24.dp else 18.dp), CircleShape,
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (com.android.purebilibili.core.ui.LocalUpBadgeVisibility.current.showAvatars) {
+                            HomeFeedSkeletonBlock(
+                                pulse, blockBaseColor, isDarkCardTheme,
+                                Modifier.size(18.dp), CircleShape,
+                            )
+                        }
+                        com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
+                            stringResource(R.string.w11_skeleton_up), typography.author, blockColor,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                    com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
-                        stringResource(R.string.w11_skeleton_up), typography.author, blockColor,
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (!compactStatsOnCover) {
+                        Spacer(Modifier.height(AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro))
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
+                                stringResource(R.string.w11_skeleton_views), typography.statistic, blockColor,
+                            )
+                            com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
+                                "▤ 0000", typography.statistic, blockColor,
+                            )
+                        }
+                    }
                 }
                 if (showPublishTime && !storyStyle) {
                     val footerSpacing = when {

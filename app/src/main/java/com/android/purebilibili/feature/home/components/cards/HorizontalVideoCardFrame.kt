@@ -48,10 +48,11 @@ internal fun HorizontalVideoCardFrame(
     fillInfoHeight: Boolean = compactPartition,
     plainHorizontal: Boolean = false,
     horizontalCoverMaxWidthDp: Float? = null,
+    coverShapeOverride: androidx.compose.ui.graphics.Shape? = null,
 ) {
     // 普通列表使用透明横卡；玻璃、MD3、Miuix 共用几何，紧凑分区保留独立布局。
     val plainRow = plainHorizontal && !compactPartition && !stacked
-    val coverShape = if (plainHorizontal && !compactPartition) {
+    val coverShape = coverShapeOverride ?: if (plainHorizontal && !compactPartition) {
         AppShapes.mediaCover(ContainerLevel.MediaCover)
     } else {
         AppShapes.mediaCover()

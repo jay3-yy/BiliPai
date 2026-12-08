@@ -77,16 +77,6 @@ private fun LiveMatchGradeContent(
     val teams = remember(state.data) {
         state.data?.let { data -> data.teams.ifEmpty { listOfNotNull(data.home, data.away) } }.orEmpty()
     }
-    val teamKeys = remember(teams) {
-        com.android.purebilibili.feature.list.resolveCommonListRenderKeys(teams.map { it.name })
-    }
-    val playerKeys = remember(teams) {
-        teams.map { team ->
-            com.android.purebilibili.feature.list.resolveCommonListRenderKeys(team.players.map { player ->
-                player.gradeId.ifBlank { player.playerId.takeIf { it > 0L }?.toString() ?: player.nickname }
-            })
-        }
-    }
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { AppText(stringResource(R.string.w12_match_grade_title_fmt, state.game)) },
@@ -112,6 +102,12 @@ private fun LiveMatchGradeContent(
                         state = rememberStatusBarLazyListState(overlay = true),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        val teamKeys = com.android.purebilibili.feature.list.resolveCommonListRenderKeys(teams.map { it.name })
+                        val playerKeys = teams.map { team ->
+                            com.android.purebilibili.feature.list.resolveCommonListRenderKeys(team.players.map { player ->
+                                player.gradeId.ifBlank { player.playerId.takeIf { it > 0L }?.toString() ?: player.nickname }
+                            })
+                        }
                         teams.forEachIndexed { index, team ->
                             val teamKey = teamKeys[index]
                             item(key = "team:$teamKey", contentType = "team_header") {

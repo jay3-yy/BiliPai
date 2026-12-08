@@ -137,18 +137,16 @@ private fun LiveMatchSeasonContent(
                     val standing = active?.point
                     val groups = remember(standing) { standing?.let(::liveMatchStandingGroups).orEmpty() }
                     val bracket = active?.knockout?.groups.orEmpty()
-                    val bracketKeys = remember(bracket) {
-                        com.android.purebilibili.feature.list.resolveCommonListRenderKeys(bracket.map { node ->
-                            val contestId = node.contestId.takeIf { it > 0 } ?: node.contest?.id
-                            contestId?.takeIf { it > 0 }?.let { "contest:$it" }
-                                ?: "pair:${node.stage}:${node.homeId}:${node.awayId}:${node.homeName}:${node.awayName}"
-                        })
-                    }
                     LazyColumn(
                         Modifier.fillMaxWidth(),
                         state = rememberStatusBarLazyListState(overlay = true),
                         contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        val bracketKeys = com.android.purebilibili.feature.list.resolveCommonListRenderKeys(bracket.map { node ->
+                            val contestId = node.contestId.takeIf { it > 0 } ?: node.contest?.id
+                            contestId?.takeIf { it > 0 }?.let { "contest:$it" }
+                                ?: "pair:${node.stage}:${node.homeId}:${node.awayId}:${node.homeName}:${node.awayName}"
+                        })
                         active?.series?.description?.takeIf { it.isNotBlank() }?.let { description -> item { AppText(description) } }
 
                         if (bracket.any { it.children.isNotEmpty() }) {

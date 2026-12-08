@@ -3414,6 +3414,7 @@ internal fun CommonListContent(
             // 收藏详情由网格独占同指长按拖选，避免子卡片预览/取消收藏长按抢走手势。
             val baseCommonListCardStyleConfig = remember(
                 columns,
+                alignRows,
                 cardMotionTier,
                 cardTransitionEnabled,
                 videoCardAppearance,
@@ -3431,9 +3432,12 @@ internal fun CommonListContent(
                     showInfoGlassBadges = videoCardAppearance.showInfoGlassBadges,
                     coverAspectRatio = cardLayout.coverAspectRatio,
                     compactMetadata = cardLayout.compactMetadata,
+                    compactCornerFooter = true,
+                    bottomAlignedMetadata = alignRows,
                     homeDurationStyle = homeDurationStyle,
                     showOnlineCount = showOnlineCount,
                     singleColumn = columns == 1,
+                    cardCornerRadiusDp = cardLayout.cardCornerOverrideDp,
                 )
             }
             // 其他列表保持原有长按开关和原生组件行为，不修改共享默认值。
@@ -3468,6 +3472,8 @@ internal fun CommonListContent(
                         onSelectionChange = { onFavoriteDragSelectionChange?.invoke(it) },
                     )
             ) LazyVerticalStaggeredGrid@{
+                val renderKeys = resolveCommonListRenderKeys(filteredItems.map(resolveHistoryItemKey))
+                val alignedRows = resolveCommonListAlignedRows(filteredItems, renderKeys, columns)
                 // 首屏骨架直接铺在内容网格里：与真实卡片共用同一个 gridState 与同一种
                 // contentPadding / 列数，数据到达时是 item 原地替换，网格本身不重建。
                 // （显式标签：LazyVerticalStaggeredGrid 是 AppLazyVerticalStaggeredGrid 的导入别名，避免隐式

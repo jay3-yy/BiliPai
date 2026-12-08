@@ -1715,11 +1715,6 @@ fun WatchLaterScreen(
                 val displayedItems = remember(state.items, state.sortOrder) {
         applyWatchLaterDisplaySort(state.items, state.sortOrder)
     }
-                val renderKeys = remember(displayedItems) {
-                    resolveCommonListRenderKeys(displayedItems.map { item ->
-                        "watch_later_video_${item.bvid.ifBlank { "id_${item.id}" }}"
-                    })
-                }
                 CompositionLocalProvider(
                     LocalVisualWorkAllowed provides (parentVisualWorkAllowed && pageActive && !filterPagerState.isScrollInProgress),
                     LocalPageImageLoadingAllowed provides (parentImageLoadingAllowed && isCurrentPage &&
@@ -1804,11 +1799,6 @@ fun WatchLaterScreen(
                                     val columns = pinchListColumns
                                     val showFullCardContent = com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current
                                     val alignRows = columns > 1 && !showFullCardContent
-                                    val alignedRows = remember(alignRows, displayedItems.size, columns) {
-                                        if (alignRows) {
-                                            com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(displayedItems.size, columns)
-                                        } else emptyList()
-                                    }
                                     AppLazyVerticalStaggeredGrid(
                                         state = gridState,
                                         columns = StaggeredGridCells.Fixed(columns),
@@ -1831,6 +1821,12 @@ fun WatchLaterScreen(
                                                 onGestureEnd = onPinchColumnsEnd,
                                             ),
                                     ) {
+                                        val renderKeys = resolveCommonListRenderKeys(displayedItems.map { item ->
+                                            "watch_later_video_${item.bvid.ifBlank { "id_${item.id}" }}"
+                                        })
+                                        val alignedRows = if (alignRows) {
+                                            com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(displayedItems.size, columns)
+                                        } else emptyList()
                                         val renderCard: @Composable (Int, Modifier) -> Unit = { index, cardModifier ->
                                             val item = displayedItems[index]
                                             Box(modifier = cardModifier) {
@@ -2268,12 +2264,14 @@ private fun WatchLaterVideoCard(
                 ),
                 verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall),
             ) {
-                AppText(
-                    text = item.owner.name,
-                    style = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography().author,
-                    color = AppContentColors.secondaryText(),
+                com.android.purebilibili.core.ui.components.UpBadgeName(
+                    name = item.owner.name,
+                    nameStyle = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography().author,
+                    nameColor = AppContentColors.secondaryText(),
+                    spacing = 2.dp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),

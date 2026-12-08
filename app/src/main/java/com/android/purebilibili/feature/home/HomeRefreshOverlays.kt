@@ -48,6 +48,7 @@ internal fun HomeRefreshDeltaTip(
     isBottomBarBlurEnabled: Boolean,
     backdrop: Backdrop?,
     liquidGlassTuning: LiquidGlassTuning,
+    extraTopPaddingPx: State<Int>? = null,
 ) {
     val refreshDeltaTipText = text.value
     var lastTipText by remember { mutableStateOf<String?>(null) }
@@ -63,6 +64,10 @@ internal fun HomeRefreshDeltaTip(
             blurEnabled = isHeaderBlurEnabled || isBottomBarBlurEnabled
         )
     }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val extraTopPadding = extraTopPaddingPx?.value?.takeIf { it > 0 }?.let { px ->
+        with(density) { px.toDp() } + AppSpacingTokens.Small
+    } ?: 0.dp
     AnimatedVisibility(
         visibleState = visibilityState,
         enter = fadeIn(animationSpec = tween(overlayMotionSpec.refreshTipEnterFadeDurationMillis)) + slideInVertically(
@@ -75,7 +80,7 @@ internal fun HomeRefreshDeltaTip(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = listTopPadding + AppSpacingTokens.Small)
+            .padding(top = listTopPadding + AppSpacingTokens.Small + extraTopPadding)
             .zIndex(90f)
     ) {
         Box(

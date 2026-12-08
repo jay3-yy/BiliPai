@@ -1158,15 +1158,12 @@ private fun LandingOwnerMetadata(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall),
     ) {
-        com.android.purebilibili.feature.home.components.cards.VideoRecommendationBadge(model.recommendationReason)
-        if (model.followed) {
-            AppText(
-                text = stringResource(R.string.w10v_followed),
-                style = contentTypography.coverBadge,
-                color = AppContentColors.accent(),
-                maxLines = 1,
-            )
-        }
+        com.android.purebilibili.feature.home.components.cards.VideoOwnerInlineBadges(
+            recommendationReason = model.recommendationReason,
+            followed = model.followed,
+            followedText = stringResource(R.string.w10v_followed),
+            textStyle = contentTypography.coverBadge,
+        )
         if (model.ownerName.isNotBlank()) {
             AppText(
                 text = model.ownerName,

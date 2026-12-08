@@ -876,9 +876,6 @@ private fun BangumiFollowContent(
 ) {
     val pageWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
     val selectionMode = state.isSelecting
-    val followKeys = remember(state.content.items) {
-        state.content.items.map(::resolveMyFollowItemBusinessKey)
-    }
     val scope = rememberCoroutineScope()
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -939,11 +936,6 @@ private fun BangumiFollowContent(
                             count to (cardWidth * 0.30f).coerceIn(88.dp, 112.dp)
                         }
                         val alignRows = columns > 1 && !com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current
-                        val alignedFollowRows = remember(alignRows, state.content.items.size, columns) {
-                            if (alignRows) {
-                                com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(state.content.items.size, columns)
-                            } else emptyList()
-                        }
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columns),
                             state = gridState,
@@ -960,6 +952,10 @@ private fun BangumiFollowContent(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            val followKeys = state.content.items.map(::resolveMyFollowItemBusinessKey)
+                            val alignedFollowRows = if (alignRows) {
+                                com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(state.content.items.size, columns)
+                            } else emptyList()
                             val renderFollow: @Composable (Int, Modifier) -> Unit = { index, cardModifier ->
                                 val item = state.content.items[index]
                                 FollowInfoCard(

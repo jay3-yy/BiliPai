@@ -431,19 +431,9 @@ fun RelatedVideoItem(
                             name = video.owner.name,
                             nameLeadingContent = if (isFollowed) {
                                 {
-                                    val followVisualPolicy = resolveVideoFollowVisualPolicy(
-                                        isFollowing = true,
-                                        darkTheme = true,
-                                    )
-                                    AppText(
+                                    com.android.purebilibili.feature.home.components.cards.VideoFollowedBadge(
                                         text = stringResource(R.string.w10v_followed),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Medium,
-                                        ),
-                                        color = when (followVisualPolicy.relatedBadgeTone) {
-                                            FollowBadgeTone.PRIMARY -> AppContentColors.accent()
-                                            null -> AppContentColors.secondaryText()
-                                        },
+                                        textStyle = contentTypography.coverBadge,
                                     )
                                 }
                             } else {

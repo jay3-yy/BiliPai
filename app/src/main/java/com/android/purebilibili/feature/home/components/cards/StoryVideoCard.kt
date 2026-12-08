@@ -170,6 +170,7 @@ internal fun StoryVideoCard(
     titleMinLines: Int = 1,
     titleMaxLines: Int = 2,
     showPublishTime: Boolean = false,
+    isFollowing: Boolean = false,
     upFollowerCount: Int? = null,
     upVideoCount: Int? = null,
     onDismiss: (() -> Unit)? = null,    //  [新增] 删除/过滤回调（长按触发）
@@ -205,6 +206,7 @@ internal fun StoryVideoCard(
             showPublishTime = showPublishTime,
         ),
         index = index,
+        isFollowing = isFollowing,
         upFollowerCount = upFollowerCount,
         upVideoCount = upVideoCount,
         onDismiss = onDismiss,
@@ -221,6 +223,7 @@ internal fun StoryVideoCard(
     video: VideoItem,
     styleConfig: StoryVideoCardStyleConfig,
     index: Int = 0,
+    isFollowing: Boolean = false,
     upFollowerCount: Int? = null,
     upVideoCount: Int? = null,
     onDismiss: (() -> Unit)? = null,
@@ -736,12 +739,13 @@ internal fun StoryVideoCard(
                         )
                     }
                 } else null,
-                nameLeadingContent = if (video.recommendationReason.isNotBlank() || video.isFollowed) {
+                nameLeadingContent = if (isFollowing || video.isFollowed || video.recommendationReason.isNotBlank()) {
                     {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            VideoRecommendationBadge(video.recommendationReason)
-                            if (video.isFollowed) VideoRecommendationBadge(stringResource(R.string.w8h_followed))
-                        }
+                        VideoOwnerInlineBadges(
+                            recommendationReason = video.recommendationReason,
+                            followed = isFollowing || video.isFollowed,
+                            textStyle = contentTypography.coverBadge,
+                        )
                     }
                 } else null,
                 nameStyle = contentTypography.author.copy(fontWeight = FontWeight.Medium),

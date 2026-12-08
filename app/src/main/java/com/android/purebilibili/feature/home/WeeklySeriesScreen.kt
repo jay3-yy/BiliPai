@@ -187,13 +187,9 @@ private fun WeeklySeriesContent(
                 nativeMiuix = com.android.purebilibili.core.ui.isMiuixNonGlassEnabled(),
             )
             val alignRows = gridColumns > 1 && !homeSettings.showFullVideoCardContent
-            val videoKeys = remember(state.videos) {
-                com.android.purebilibili.feature.list.resolveCommonListRenderKeys(state.videos.map { video ->
-                    "${video.bvid.ifBlank { video.id.toString() }}:${video.cid}"
-                })
-            }
-            val alignedRows = remember(alignRows, state.videos.size, gridColumns) {
-                if (alignRows) resolveHomeFeedAlignedRows(state.videos.size, gridColumns) else emptyList()
+            val weeklyCardWidthDp = remember(contentWidth, gridColumns, cardLayout) {
+                val totalSpacing = cardLayout.outerPaddingDp * 2f + cardLayout.itemSpacingDp * (gridColumns - 1).coerceAtLeast(0)
+                ((contentWidth.value - totalSpacing) / gridColumns.coerceAtLeast(1)).coerceAtLeast(120f)
             }
             val weeklyCardStyleConfig = remember(
                 cardLayout,
@@ -201,6 +197,9 @@ private fun WeeklySeriesContent(
                 homeSettings.homeDurationStyle,
                 homeSettings.showHomeUpBadges,
                 homeSettings.showHomeUpAvatars,
+                alignRows,
+                gridColumns,
+                weeklyCardWidthDp,
             ) {
                 com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
                     animationEnabled = false,
@@ -214,6 +213,11 @@ private fun WeeklySeriesContent(
                     compactMetadata = cardLayout.compactMetadata,
                     titleMinLines = cardLayout.titleMinLines,
                     titleMaxLines = cardLayout.titleMaxLines,
+                    compactCornerFooter = true,
+                    bottomAlignedMetadata = alignRows,
+                    singleColumn = gridColumns == 1,
+                    cardWidthDp = weeklyCardWidthDp,
+                    cardCornerRadiusDp = cardLayout.cardCornerOverrideDp,
                 )
             }
             when {
@@ -241,6 +245,10 @@ private fun WeeklySeriesContent(
                         .width(contentWidth)
                         .fillMaxHeight(),
                 ) {
+                    val videoKeys = com.android.purebilibili.feature.list.resolveCommonListRenderKeys(state.videos.map { video ->
+                        "${video.bvid.ifBlank { video.id.toString() }}:${video.cid}"
+                    })
+                    val alignedRows = if (alignRows) resolveHomeFeedAlignedRows(state.videos.size, gridColumns) else emptyList()
                     if (state.label.isNotBlank() || state.subject.isNotBlank()) {
                         item(key = "weekly_description", contentType = "weekly_description", span = { GridItemSpan(maxLineSpan) }) {
                             AppText(

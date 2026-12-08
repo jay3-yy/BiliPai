@@ -66,9 +66,6 @@ fun SearchTrendingScreen(
     viewModel: SearchTrendingViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val keywordKeys = remember(state.items) {
-        com.android.purebilibili.feature.list.resolveCommonListRenderKeys(state.items.map { it.keyword })
-    }
     val pullRefreshState = rememberPullToRefreshState()
 
     AppScaffold(
@@ -135,6 +132,9 @@ fun SearchTrendingScreen(
                     modifier = Modifier.fillMaxSize().responsiveContentWidth(),
                     contentPadding = PaddingValues(top = paddingValues.calculateTopPadding(), bottom = paddingValues.calculateBottomPadding() + 24.dp)
                 ) {
+                    val keywordKeys = com.android.purebilibili.feature.list.resolveCommonListRenderKeys(
+                        state.items.map { it.keyword },
+                    )
                     item(key = "trending_header", contentType = "trending_header") {
                         SearchTrendingHero()
                     }

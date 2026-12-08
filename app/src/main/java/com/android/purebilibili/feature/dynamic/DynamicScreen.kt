@@ -2036,6 +2036,7 @@ internal fun DynamicList(
         verticalItemSpacing = resolveDynamicTimelineVerticalSpacing(),
         modifier = Modifier.fillMaxSize()
     ) {
+        val dynamicGridKeys = filteredItems.map { "dynamic_${dynamicFeedItemKey(it)}" }
         if (isSelectedUserTabActive) {
             item(
                 key = "dynamic_selected_user_header",

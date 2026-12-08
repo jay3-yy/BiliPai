@@ -658,7 +658,9 @@ internal fun HomeCategoryPageContent(
             regularGridMetadata = gridState.regularLayout,
             compactCornerFooter = true,
             showOnlineCount = showOnlineCount,
+            singleColumn = gridColumns == 1,
             cardWidthDp = cardWidthDp,
+            cardCornerRadiusDp = cardLayout.cardCornerOverrideDp,
         )
     }
     val baseStoryCardStyleConfig = remember(
@@ -785,6 +787,7 @@ internal fun HomeCategoryPageContent(
                                 video = video,
                                 styleConfig = storyStyleConfig,
                                 index = index,
+                                isFollowing = video.owner.mid in followingMids && category != HomeCategory.FOLLOW,
                                 onUpClick = onUpClick.takeUnless { selecting },
                                 onDismiss = if (selecting) null else ({ onDismissVideo(video) }),
                                 onLongClick = if (isNativeNonVideoCard || selecting) null else longPressCallback?.let { cb -> { cb(video) } },
@@ -1174,6 +1177,7 @@ internal fun HomeCategoryPageContent(
             }
 
             if (visibleGridVideos.isNotEmpty()) {
+                val videoGridKeys = resolveHomeCategoryVideoGridKeys(visibleGridVideos)
                 val dividerIndex = alignedDividerIndex
                 fun addCards(startIndex: Int, endExclusive: Int) {
                     items(

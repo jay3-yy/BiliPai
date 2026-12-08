@@ -430,14 +430,6 @@ private fun PluginContent(
     val flattenedItems = remember(activeItems) { flattenMediaItems(activeItems) }
     val showPosters = isGridLayout && !inDetailView
     val columns = if (showPosters) gridColumns.coerceAtLeast(1) else 1
-    val posterKeys = remember(showPosters, flattenedItems) {
-        if (showPosters) flattenedItems.mapIndexed { index, item -> "js_grid_${index}_${item.id}" } else emptyList()
-    }
-    val posterRows = remember(showPosters, flattenedItems.size, columns) {
-        if (showPosters) {
-            com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(flattenedItems.size, columns)
-        } else emptyList()
-    }
     AppLazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(columns),
         modifier = modifier.homeFeedPinchZoom(
@@ -546,6 +538,8 @@ private fun PluginContent(
             }
         }
         if (showPosters) {
+            val posterKeys = flattenedItems.mapIndexed { index, item -> "js_grid_${index}_${item.id}" }
+            val posterRows = com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(flattenedItems.size, columns)
             posterRows.forEach { row ->
                 item(key = "js_poster_row_${posterKeys[row.first]}", contentType = "js_poster_row", span = StaggeredGridItemSpan.FullLine) {
                     com.android.purebilibili.feature.home.HomeAlignedVideoRow(

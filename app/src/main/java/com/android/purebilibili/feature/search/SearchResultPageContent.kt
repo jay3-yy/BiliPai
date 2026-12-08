@@ -508,10 +508,12 @@ internal fun SearchResultPageContent(
                         coverAspectRatio = searchGridCardLayout.coverAspectRatio,
                         compactMetadata = searchGridCardLayout.compactMetadata,
                         titleMinLines = 1,
+                        compactCornerFooter = true,
                         bottomAlignedMetadata = !showFullCardContent && effectiveSearchGridColumns > 1,
                         showOnlineCount = showOnlineCount,
                         singleColumn = effectiveSearchGridColumns == 1,
-                        cardWidthDp = searchCardWidthDp.takeIf { nativeMiuixGrid },
+                        cardWidthDp = searchCardWidthDp,
+                        cardCornerRadiusDp = searchGridCardLayout.cardCornerOverrideDp,
                     )
                 }
                 val videoGridModifier = Modifier
@@ -543,21 +545,6 @@ internal fun SearchResultPageContent(
                         }
                     )
                     .then(if (searchHazeEnabled) Modifier.hazeSourceCompat(state = hazeState) else Modifier)
-            val searchVideoKeys = remember(pageResultState.searchResults, targetSearchType) {
-                pageResultState.searchResults.mapIndexed { index, video ->
-                    resolveSearchResultLazyItemKey(targetSearchType, index, video.bvid, video.id)
-                }
-            }
-            val alignedSearchRows = remember(showFullCardContent, searchVideoKeys, effectiveSearchGridColumns) {
-                if (showFullCardContent || effectiveSearchGridColumns == 1) emptyList() else {
-                    com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(
-                        searchVideoKeys.size, effectiveSearchGridColumns,
-                    ).map { row ->
-                        val rowKey = row.joinToString(prefix = "search_video_row_", separator = "_") { searchVideoKeys[it] }
-                        rowKey to row
-                    }
-                }
-            }
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(effectiveSearchGridColumns),
                 state = activePageGridState,
@@ -566,6 +553,17 @@ internal fun SearchResultPageContent(
                 verticalItemSpacing = searchGridCardLayout.verticalItemSpacingDp.dp,
                 modifier = videoGridModifier
     ) {
+            val searchVideoKeys = pageResultState.searchResults.mapIndexed { index, video ->
+                resolveSearchResultLazyItemKey(targetSearchType, index, video.bvid, video.id)
+            }
+            val alignedSearchRows = if (showFullCardContent || effectiveSearchGridColumns == 1) emptyList() else {
+                com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(
+                    searchVideoKeys.size, effectiveSearchGridColumns,
+                ).map { row ->
+                    val rowKey = row.joinToString(prefix = "search_video_row_", separator = "_") { searchVideoKeys[it] }
+                    rowKey to row
+                }
+            }
             if (targetSearchType == SearchType.ALL) {
                 pageResultState.correctionTip?.let { tip ->
                     item(key = "all_correction_tip", contentType = "search_correction", span = StaggeredGridItemSpan.FullLine) {

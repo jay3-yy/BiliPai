@@ -167,6 +167,15 @@ object AppShapes {
         liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled,
     )
 
+    /** 显式覆盖半径时按当前材质返回连续曲率或圆角形状。 */
+    @Composable
+    fun customContainer(radius: Dp): Shape =
+        if (LocalAppUiStyle.current == AppUiStyle.MIUIX && !LocalAppThemeConfig.current.liquidGlassEnabled) {
+            MiuixContainerShape(radius)
+        } else {
+            RoundedCornerShape(radius)
+        }
+
     /** Uses the 12dp media role in Miuix and preserves each legacy shape in MD3. */
     @Composable
     fun mediaCover(

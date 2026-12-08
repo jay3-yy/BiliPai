@@ -11,6 +11,7 @@ internal data class HomeFeedCardLayout(
     val verticalItemSpacingDp: Int = itemSpacingDp,
     val storyCardHorizontalPaddingDp: Int,
     val density: HomeFeedCardDensityPolicy,
+    val cardCornerOverrideDp: Int? = null,
 ) {
     val compactMetadata: Boolean get() = density.compactMetadata
     val titleMinLines: Int get() = density.titleMinLines
@@ -49,6 +50,9 @@ internal fun resolveHomeFeedCoverAspectRatio(
     }
 }
 
+/** 4:3 官方紧凑比例下卡片采用克制的小圆角（8dp），减少对封面四角的裁切。 */
+internal const val HOME_FEED_OFFICIAL_CARD_CORNER_DP = 8
+
 internal fun resolveHomeFeedCardLayout(
     style: HomeFeedCardStyle,
     gridColumns: Int = 2,
@@ -78,5 +82,6 @@ internal fun resolveHomeFeedCardLayout(
             HomeFeedCardStyle.BILIPAI -> 8
         },
         density = density,
+        cardCornerOverrideDp = if (style == HomeFeedCardStyle.OFFICIAL) HOME_FEED_OFFICIAL_CARD_CORNER_DP else null,
     )
 }
