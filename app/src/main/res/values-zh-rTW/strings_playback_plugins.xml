@@ -149,7 +149,7 @@
     <string name="pb_page_decoder">影片解碼</string>
     <string name="pb_page_diagnostics">播放器診斷</string>
     <string name="pb_pip_perm_title">權限申請</string>
-    <string name="pb_pip_perm_message">偵測到未開啟「子母畫面」權限。請在設定中開啟該權限，否則無法使用小窗播放。</string>
+    <string name="pb_pip_perm_message">偵測到未開啟「子母畫面」權限。請在系統設定中開啟該權限，否則無法使用系統子母畫面。</string>
     <string name="pb_pip_perm_go_settings">前往設定</string>
     <string name="pb_pip_perm_later">暫不開啟</string>
     <string name="pb_section_decoder">影片解碼</string>

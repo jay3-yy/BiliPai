@@ -3,8 +3,10 @@ package com.android.purebilibili.feature.video.screen
 
 import com.android.purebilibili.R
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.core.ui.motion.continuityTween
 import com.android.purebilibili.core.ui.components.appElasticPress
@@ -274,7 +276,9 @@ import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.homeCoverDecodePolicy
 import com.android.purebilibili.core.util.applyPlayerRequestedOrientation
+import com.android.purebilibili.core.util.isPictureInPicturePermissionGranted
 import com.android.purebilibili.core.util.layoutHinges
+import com.android.purebilibili.core.util.openPictureInPictureSettings
 import com.android.purebilibili.core.util.resolveSafeAndroidPipRational
 import com.android.purebilibili.core.util.resolvePlayerWindowOrientationPolicy
 
@@ -1709,6 +1713,7 @@ internal fun VideoDetailScreenStateHolder(
     //  [PiP修复] 记录视频播放器在屏幕上的位置，用于PiP窗口只显示视频区域
     val videoPlayerBounds = remember { mutableStateOf<android.graphics.Rect?>(null) }
     val videoPlayerRootBottomPx = remember { mutableIntStateOf(0) }
+    var showPipPermissionDialog by rememberSaveable { mutableStateOf(false) }
     val returnMediaGeometry = remember(currentBvid) { VideoDetailReturnMediaGeometry() }
 
     // 📱 [优化] isPortraitFullscreen 和 isVerticalVideo 现在从 playerState 获取（见 playerState 定义后）
@@ -3481,6 +3486,14 @@ internal fun VideoDetailScreenStateHolder(
         }
     }
 
+    fun reportSystemPipEntryFailure() {
+        if (isPictureInPicturePermissionGranted(context)) {
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_temp_unavail))
+        } else {
+            showPipPermissionDialog = true
+        }
+    }
+
     fun enterSystemPip() {
         val hostActivity = activity ?: return
         if (hostActivity.isInPictureInPictureMode) return
@@ -3519,17 +3532,17 @@ internal fun VideoDetailScreenStateHolder(
             mini.updatePlaybackRoutePipRequest(true)
             if (!hostActivity.enterPictureInPictureMode(params)) {
                 mini.updatePlaybackRoutePipRequest(false)
-                AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_temp_unavail))
+                reportSystemPipEntryFailure()
             }
         } catch (_: IllegalStateException) {
             mini.updatePlaybackRoutePipRequest(false)
-            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_temp_unavail))
+            reportSystemPipEntryFailure()
         } catch (_: IllegalArgumentException) {
             mini.updatePlaybackRoutePipRequest(false)
             AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_params_unsupported))
         } catch (_: SecurityException) {
             mini.updatePlaybackRoutePipRequest(false)
-            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_temp_unavail))
+            reportSystemPipEntryFailure()
         }
     }
 
@@ -6238,6 +6251,41 @@ internal fun VideoDetailScreenStateHolder(
         .LocalMiuixVideoCardTransitionState.current
     val relatedVideoCardLayout = remember(homeSettings.homeFeedCardStyle) {
         com.android.purebilibili.feature.home.resolveHomeFeedCardLayout(homeSettings.homeFeedCardStyle)
+    }
+    if (showPipPermissionDialog) {
+        AppAlertDialog(
+            onDismissRequest = { showPipPermissionDialog = false },
+            title = {
+                AppText(
+                    context.getString(R.string.pb_pip_perm_title),
+                    color = AppContentColors.primaryText(),
+                )
+            },
+            text = {
+                AppText(
+                    context.getString(R.string.pb_pip_perm_message),
+                    color = AppContentColors.secondaryText(),
+                )
+            },
+            confirmButton = {
+                AppDialogAction(
+                    onClick = {
+                        showPipPermissionDialog = false
+                        openPictureInPictureSettings(context)
+                    }
+                ) {
+                    AppText(context.getString(R.string.pb_pip_perm_go_settings))
+                }
+            },
+            dismissButton = {
+                AppDialogAction(onClick = { showPipPermissionDialog = false }) {
+                    AppText(
+                        context.getString(R.string.pb_pip_perm_later),
+                        color = AppContentColors.secondaryText(),
+                    )
+                }
+            },
+        )
     }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalPlaybackResumeFeedback provides playbackEventState,

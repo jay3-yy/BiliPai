@@ -149,7 +149,7 @@
     <string name="pb_page_decoder">视频解码</string>
     <string name="pb_page_diagnostics">播放器诊断</string>
     <string name="pb_pip_perm_title">权限申请</string>
-    <string name="pb_pip_perm_message">检测到未开启「画中画」权限。请在设置中开启该权限，否则无法使用小窗播放。</string>
+    <string name="pb_pip_perm_message">检测到未开启「画中画」权限。请在系统设置中开启该权限，否则无法使用系统画中画。</string>
     <string name="pb_pip_perm_go_settings">去设置</string>
     <string name="pb_pip_perm_later">暂不开启</string>
     <string name="pb_section_decoder">视频解码</string>

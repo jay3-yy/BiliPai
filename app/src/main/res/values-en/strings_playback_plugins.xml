@@ -149,7 +149,7 @@
     <string name="pb_page_decoder">Video Decoding</string>
     <string name="pb_page_diagnostics">Player Diagnostics</string>
     <string name="pb_pip_perm_title">Permission Required</string>
-    <string name="pb_pip_perm_message">Picture-in-Picture permission is not granted. Enable it in Settings to use PiP playback.</string>
+    <string name="pb_pip_perm_message">Picture-in-Picture permission is not granted. Enable it in system Settings to use system PiP.</string>
     <string name="pb_pip_perm_go_settings">Go to Settings</string>
     <string name="pb_pip_perm_later">Not Now</string>
     <string name="pb_section_decoder">Video Decoding</string>

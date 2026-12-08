@@ -9,7 +9,6 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 
 import com.android.purebilibili.core.ui.components.AppSegmentOption
-import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -54,6 +53,8 @@ import com.android.purebilibili.core.store.DEFAULT_QUALITY_SWITCH_FAILURE_DIALOG
 import com.android.purebilibili.core.store.DEFAULT_QUALITY_SWITCH_FAILURE_DIALOG_ONCE_ENABLED
 import com.android.purebilibili.core.store.DEFAULT_PLAYBACK_SPEED_OPTIONS
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.util.isPictureInPicturePermissionGranted
+import com.android.purebilibili.core.util.openPictureInPictureSettings
 import com.android.purebilibili.core.store.LONG_PRESS_SPEED_HINT_ALPHA_MAX
 import com.android.purebilibili.core.store.LONG_PRESS_SPEED_HINT_ALPHA_MIN
 import com.android.purebilibili.core.store.LONG_PRESS_SPEED_HINT_SCALE_MAX
@@ -301,62 +302,10 @@ fun PlaybackSettingsContent(
         PlaybackCdnPreference.fromStorageValue(playbackCdnPreferenceValue)
     }
 
-    // ... [保留原有逻辑: checkPipPermission, gotoPipSettings] ...
-
-    // 检查画中画权限
-    fun checkPipPermission(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-        // 设备本身要支持画中画特性
-        if (!context.packageManager.hasSystemFeature(
-                android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE
-            )
-        ) return false
-        return try {
-            val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                appOps.unsafeCheckOpNoThrow(
-                    AppOpsManager.OPSTR_PICTURE_IN_PICTURE,
-                    context.applicationInfo.uid,
-                    context.packageName
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                appOps.checkOpNoThrow(
-                    AppOpsManager.OPSTR_PICTURE_IN_PICTURE,
-                    context.applicationInfo.uid,
-                    context.packageName
-                )
-            }
-            // MODE_DEFAULT 表示"跟随系统默认"，实际是允许的：部分 ROM（MIUI/澎湃等）
-            // 在用户授权后仍返回 MODE_DEFAULT，只认 MODE_ALLOWED 会误判成未授权，
-            // 导致设置里的小窗相关开关被禁用。
-            mode == AppOpsManager.MODE_ALLOWED || mode == AppOpsManager.MODE_DEFAULT
-        } catch (_: Exception) {
-            false
-        }
-    }
-
     if (page == PlaybackSettingsPage.PLAYBACK && modeControlsEnabled && miniPlayerMode.supportsSystemPip) {
         // 权限跟随页面前台生命周期，滚动回收画中画列表项时无需重新查询系统。
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-            pipPermissionGranted = checkPipPermission()
-        }
-    }
-
-    // 跳转到系统设置
-    fun gotoPipSettings() {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val intent = Intent(
-                    "android.settings.PICTURE_IN_PICTURE_SETTINGS",
-                    Uri.parse("package:${context.packageName}")
-                )
-                context.startActivity(intent)
-            }
-        } catch (e: Exception) {
-            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-            intent.data = Uri.parse("package:${context.packageName}")
-            context.startActivity(intent)
+            pipPermissionGranted = isPictureInPicturePermissionGranted(context)
         }
     }
 
@@ -369,7 +318,7 @@ fun PlaybackSettingsContent(
             confirmButton = {
                 com.android.purebilibili.core.ui.AppDialogAction(
                     onClick = {
-                        gotoPipSettings()
+                        openPictureInPictureSettings(context)
                         showPipPermissionDialog = false
                     }
                 ) { AppText(stringResource(R.string.pb_pip_perm_go_settings)) }
@@ -1110,7 +1059,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                     .setMiniPlayerMode(context, mode)
                             }
                             if (mode.supportsSystemPip &&
-                                !checkPipPermission()
+                                !isPictureInPicturePermissionGranted(context)
                             ) {
                                 showPipPermissionDialog = true
                             }
