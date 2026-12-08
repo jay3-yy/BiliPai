@@ -1,0 +1,15 @@
+<!-- App-authored: 4-point motion sparkle with tactile ripple arcs for animation and haptics settings. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M14.5,4Q15.5,8.5 20,9.5Q15.5,10.5 14.5,15Q13.5,10.5 9,9.5Q13.5,8.5 14.5,4Z M4.5,15A4.5,4.5 0 0,1 9,19.5 M4,11A9,9 0 0,1 13,20" />
+</vector>

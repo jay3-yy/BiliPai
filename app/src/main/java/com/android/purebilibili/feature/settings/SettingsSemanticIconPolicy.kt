@@ -29,7 +29,7 @@ internal enum class SettingsIconRole(
     ABOUT_SUPPORT(R.drawable.ic_settings_help_about_24),
     APPEARANCE(R.drawable.ms_palette_24, R.drawable.ph_paint_brush_broad_24),
     ABOUT_CARD_SHAPE(R.drawable.ic_settings_about_card_shape_24),
-    ANIMATION(R.drawable.ms_animation_24, R.drawable.ph_film_strip_24),
+    ANIMATION(R.drawable.ic_settings_animation_haptics_24),
     PLAYBACK(R.drawable.ms_play_circle_24, R.drawable.ph_play_circle_24),
     BOTTOM_BAR(R.drawable.ms_widgets_24, R.drawable.ph_square_half_bottom_24),
     PERMISSION(R.drawable.ms_security_24, R.drawable.ph_shield_check_24),
