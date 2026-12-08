@@ -7032,7 +7032,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     ): PortraitPlayerCollapseMode {
         return rawMode?.let(PortraitPlayerCollapseMode::fromValue)
             ?: legacySwipeHide?.let(PortraitPlayerCollapseMode::fromLegacySwipeHide)
-            ?: PortraitPlayerCollapseMode.INTRO_ONLY
+            ?: PortraitPlayerCollapseMode.PAUSED_ONLY
     }
 
     internal fun resolveSwipeHidePlayerEnabledPreference(

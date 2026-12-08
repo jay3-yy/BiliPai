@@ -4418,12 +4418,17 @@ internal fun VideoDetailScreenStateHolder(
                                 isCommentThreadVisible = subReplyVisible,
                                 isVerticalVideo = isVerticalVideo,
                             )
-                        val sharePausedPlayerCommentDrag = liquidGlassTabMotion &&
+                        // 拖动分配是手势语义，不随视觉样式（液态玻璃）变化；否则关闭玻璃时
+                        // 播放器会独占整段位移，评论区在播放器收完前一动不动。
+                        val sharePausedPlayerCommentDrag =
                             hidePausedPlayerForComments &&
                             selectedVideoContentTabIndex == 1 &&
                             !subReplyVisible
-                        val keepCommentRefreshHostDuringScroll = sharePausedPlayerCommentDrag &&
-                            rememberPresetPrimitiveRenderer() == PresetPrimitiveRenderer.MIUIX_BRIDGED
+                        // Miuix 在刷新开关切换时会移动列表节点：任何会让刷新宿主卸载的折叠
+                        // 都必须等滚动结束再切，否则拖动中的指针输入会被取消。
+                        val keepCommentRefreshHostDuringScroll =
+                            rememberPresetPrimitiveRenderer() ==
+                                PresetPrimitiveRenderer.MIUIX_BRIDGED
                         val inlinePortraitScrollEnabled = shouldEnableInlinePortraitScrollTransform(
                             collapseMode = portraitPlayerCollapseMode,
                             selectedTabIndex = selectedVideoContentTabIndex,
