@@ -122,8 +122,11 @@ fun PlayerEpisodeMenu(
     val initialIndex = if (sectionIndex == content.currentSectionIndex) currentIndex().coerceAtLeast(0) else 0
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
     val scope = rememberCoroutineScope()
+    val listReboundState = rememberEpisodeListReboundState()
     val scrollToTop: () -> Unit = {
-        if (listState.canScrollBackward) scope.launch { listState.animateScrollToTop() }
+        if (entries.isNotEmpty()) {
+            scope.launch { listReboundState.scrollToTopWithRebound(listState) }
+        }
     }
     val sortMotionEnabled = isEpisodeSortMotionEnabled()
     var previousReversed by remember(content, sectionIndex) { mutableStateOf(reversed) }
@@ -164,7 +167,11 @@ fun PlayerEpisodeMenu(
                     stringResource(if (isSubscribed) R.string.w9v_unsubscribe else R.string.w9v_subscribe)) { onSubscriptionChange(!isSubscribed) }
             }
             PanelAction(Icons.Default.VerticalAlignTop, stringResource(R.string.w9v_scroll_top), onClick = scrollToTop)
-            PanelAction(Icons.Default.VerticalAlignBottom, stringResource(R.string.w9v_scroll_bottom)) { scope.launch { if (entries.isNotEmpty()) listState.animateScrollToItem(entries.lastIndex) } }
+            PanelAction(Icons.Default.VerticalAlignBottom, stringResource(R.string.w9v_scroll_bottom)) {
+                if (entries.isNotEmpty()) {
+                    scope.launch { listReboundState.scrollToBottomWithRebound(listState, entries.lastIndex) }
+                }
+            }
             PanelAction(Icons.Default.MyLocation, stringResource(R.string.w9v_scroll_current)) {
                 if (content.currentSectionIndex >= 0) {
                     if (sectionIndex != content.currentSectionIndex) sectionIndex = content.currentSectionIndex
@@ -240,6 +247,7 @@ fun PlayerEpisodeMenu(
                 .weight(1f)
                 .clipToBounds()
                 .then(sortListTransitionModifier)
+                .then(listReboundState.modifier)
                 .appScrollBoundaryHaptics(listState),
             contentPadding = PaddingValues(top = 7.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),

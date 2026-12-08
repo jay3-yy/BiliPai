@@ -1,4 +1,4 @@
-<!-- App-authored: rounded page/device card flanked by haptic vibration & motion arcs for animation and haptics settings. -->
+<!-- App-authored: diagonal motion orb with two concentric trailing echo arcs for animation, haptics, and liquid glass settings. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -8,8 +8,8 @@
     <path
         android:fillColor="@android:color/transparent"
         android:strokeColor="@android:color/white"
-        android:strokeWidth="2"
+        android:strokeWidth="1.9"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M10,5H14A2,2 0 0,1 16,7V17A2,2 0 0,1 14,19H10A2,2 0 0,1 8,17V7A2,2 0 0,1 10,5Z M4.8,8.5Q2.9,12 4.8,15.5 M19.2,8.5Q21.1,12 19.2,15.5" />
+        android:pathData="M14.8,4.4A4.8,4.8 0 1,1 14.79,4.4Z M12.33,16.79A4.8,4.8 0 0,1 7.21,11.67 M8.53,19.55A4.8,4.8 0 0,1 4.45,15.47" />
 </vector>

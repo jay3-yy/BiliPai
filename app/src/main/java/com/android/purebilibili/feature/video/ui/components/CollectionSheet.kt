@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -182,6 +183,7 @@ fun CollectionSheet(
         direction = resolveCollectionSortTransitionDirection(sortMode),
         enabled = sortMotionEnabled,
     )
+    val listReboundState = rememberEpisodeListReboundState()
 
     fun scrollToEpisode(index: Int) {
         if (index < 0 || sortedEpisodes.isEmpty()) return
@@ -237,8 +239,18 @@ fun CollectionSheet(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 EpisodeListNavigationActions(
-                    onTopClick = { scrollToEpisode(0) },
-                    onBottomClick = { scrollToEpisode(sortedEpisodes.lastIndex) },
+                    onTopClick = {
+                        if (sortedEpisodes.isNotEmpty()) {
+                            scope.launch { listReboundState.scrollToTopWithRebound(listState) }
+                        }
+                    },
+                    onBottomClick = {
+                        if (sortedEpisodes.isNotEmpty()) {
+                            scope.launch {
+                                listReboundState.scrollToBottomWithRebound(listState, sortedEpisodes.lastIndex)
+                            }
+                        }
+                    },
                     onCurrentClick = { scrollToEpisode(currentIndex) },
                     hasItems = sortedEpisodes.isNotEmpty(),
                     hasCurrent = currentIndex >= 0,
@@ -405,7 +417,9 @@ fun CollectionSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .then(sortListTransitionModifier),
+                    .clipToBounds()
+                    .then(sortListTransitionModifier)
+                    .then(listReboundState.modifier),
                 contentPadding = PaddingValues(top = 7.dp, bottom = 16.dp)
             ) {
                 itemsIndexed(
