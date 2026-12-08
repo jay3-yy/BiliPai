@@ -1860,14 +1860,29 @@ internal fun HomeScreen(
     val refreshDeltaTipVisible by remember { derivedStateOf { refreshDeltaTipText.value != null } }
     val refreshDeltaTipVisibility = remember { MutableTransitionState(false) }
     refreshDeltaTipVisibility.targetState = refreshDeltaTipVisible
+    val sleepReminderBannerVisibleState = remember { mutableStateOf(false) }
+    val sleepReminderBannerHeightPxState = remember { mutableIntStateOf(0) }
+    val sleepReminderOverlayGlassEnabled = refreshOverlayGlassEnabled()
+    val sleepReminderNeedsBackdrop by remember(
+        sleepReminderOverlayGlassEnabled,
+        isTopLevelActive,
+        pageOnScreen,
+        homeFeedUnobscured,
+    ) {
+        derivedStateOf {
+            sleepReminderOverlayGlassEnabled &&
+                isTopLevelActive && pageOnScreen && homeFeedUnobscured &&
+                sleepReminderBannerVisibleState.value
+        }
+    }
     val refreshDeltaTipNeedsBackdrop = refreshOverlayGlassEnabled() &&
         isTopLevelActive && pageOnScreen && homeFeedUnobscured &&
         (refreshDeltaTipVisibility.currentState || refreshDeltaTipVisibility.targetState)
-    val mountHomeChromeBackdrop = shouldCaptureHomeChromeBackdrop || refreshDeltaTipNeedsBackdrop
+    val mountHomeChromeBackdrop = shouldCaptureHomeChromeBackdrop || refreshDeltaTipNeedsBackdrop || sleepReminderNeedsBackdrop
     val homeChromeRecordingAllowed = LocalChromeBackdropRecordingAllowed.current
     val recordHomeChromeBackdrop = mountHomeChromeBackdrop && homeChromeRecordingAllowed && (
         headerNeedsBackdrop || (drawerMounted && isLiquidGlassEnabled) || previewNeedsBackdrop ||
-            refreshDeltaTipNeedsBackdrop
+            refreshDeltaTipNeedsBackdrop || sleepReminderNeedsBackdrop
         )
     val rasterizeHomeChromeBackdrop by remember(
         isLiquidGlassEnabled, cardTransitionEnabled, systemReduceMotion,
@@ -2571,6 +2586,7 @@ internal fun HomeScreen(
                                               compactCornerFooter = displayMode != 1,
                                               storyStyle = displayMode == 1,
                                               storyHorizontalPadding = homeFeedCardLayout.storyCardHorizontalPaddingDp.dp,
+                                              cardCornerRadiusDp = homeFeedCardLayout.cardCornerOverrideDp,
                                           )
                                       }
                                   }
@@ -3001,6 +3017,19 @@ internal fun HomeScreen(
             }
         }
 
+        HomeSleepReminderHost(
+            visibleInChrome = isTopLevelActive && pageOnScreen && homeFeedUnobscured,
+            listTopPadding = listTopPadding,
+            isLiquidGlassEnabled = isLiquidGlassEnabled,
+            isHeaderBlurEnabled = isHeaderBlurEnabled,
+            isBottomBarBlurEnabled = isBottomBarBlurEnabled,
+            backdrop = homeMiuixBackdropSource?.takeIf { sleepReminderNeedsBackdrop && it.isReady }?.backdrop,
+            hazeState = readyHomeHaze.takeIf { headerUsesHomeHaze },
+            liquidGlassTuning = homeLiquidGlassTuning,
+            bannerVisibleState = sleepReminderBannerVisibleState,
+            bannerHeightPxState = sleepReminderBannerHeightPxState,
+        )
+
         HomeRefreshDeltaTip(
             text = refreshDeltaTipText,
             visibilityState = refreshDeltaTipVisibility,
@@ -3010,6 +3039,7 @@ internal fun HomeScreen(
             isBottomBarBlurEnabled = isBottomBarBlurEnabled,
             backdrop = homeMiuixBackdropSource?.takeIf { refreshDeltaTipNeedsBackdrop && it.isReady }?.backdrop,
             liquidGlassTuning = homeLiquidGlassTuning,
+            extraTopPaddingPx = sleepReminderBannerHeightPxState,
         )
 
         // [新增] 双指缩放切换网格列数 HUD 胶囊 (自适应 MD3 / MIUIX)

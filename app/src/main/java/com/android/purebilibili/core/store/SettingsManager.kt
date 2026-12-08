@@ -262,6 +262,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_LOUDNESS_NORMALIZATION_ENABLED = booleanPreferencesKey("loudness_normalization_enabled")
     private val KEY_SLEEP_TIMER_FADE_OUT_ENABLED = booleanPreferencesKey("sleep_timer_fade_out_enabled")
     private val KEY_SLEEP_TIMER_FADE_DURATION_SEC = intPreferencesKey("sleep_timer_fade_duration_sec")
+    private val KEY_SLEEP_REMINDER_ENABLED = booleanPreferencesKey("sleep_reminder_enabled")
+    private val KEY_SLEEP_REMINDER_BEDTIME_MINUTES = intPreferencesKey("sleep_reminder_bedtime_minutes")
+    private val KEY_SLEEP_REMINDER_DISMISSED_NIGHT = stringPreferencesKey("sleep_reminder_dismissed_night")
     private val KEY_SETTINGS_RECIPE_GUIDES_ENABLED = booleanPreferencesKey("settings_recipe_guides_enabled")
     private val KEY_FOCUS_VIEWING_HIDE_STATS_ENABLED = booleanPreferencesKey("focus_viewing_hide_stats_enabled")
     private val KEY_AUDIO_SPECTRUM_ENABLED = booleanPreferencesKey("audio_spectrum_enabled")
@@ -6214,6 +6217,34 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 com.android.purebilibili.feature.audio.player.SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC,
             )
         return com.android.purebilibili.feature.audio.player.normalizeSleepTimerFadeDurationSec(raw)
+    }
+
+    /** 首页深夜睡眠提醒配置。 */
+    fun getSleepReminderConfig(context: Context): Flow<com.android.purebilibili.feature.home.SleepReminderConfig> =
+        context.settingsDataStore.data.map { preferences ->
+            com.android.purebilibili.feature.home.SleepReminderConfig(
+                enabled = preferences[KEY_SLEEP_REMINDER_ENABLED] ?: true,
+                bedtimeMinutesOfDay = preferences[KEY_SLEEP_REMINDER_BEDTIME_MINUTES] ?: -1,
+                dismissedNightKey = preferences[KEY_SLEEP_REMINDER_DISMISSED_NIGHT].orEmpty(),
+            )
+        }.distinctUntilChanged()
+
+    suspend fun setSleepReminderEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_SLEEP_REMINDER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setSleepReminderBedtimeMinutes(context: Context, minutesOfDay: Int) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_SLEEP_REMINDER_BEDTIME_MINUTES] = minutesOfDay
+        }
+    }
+
+    suspend fun dismissSleepReminderForNight(context: Context, nightKey: String) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_SLEEP_REMINDER_DISMISSED_NIGHT] = nightKey
+        }
     }
 
     /** 设置页场景配方与隐藏手感引导卡片总开关（默认开启）。 */

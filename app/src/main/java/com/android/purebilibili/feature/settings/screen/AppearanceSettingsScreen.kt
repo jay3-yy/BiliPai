@@ -537,6 +537,14 @@ fun AppearanceSettingsContent(
     }
     val showProfileEditButton by remember(context) { SettingsManager.getShowProfileEditButton(context) }
         .collectAsStateWithLifecycle(initialValue = false)
+    val sleepReminderConfig = if (contentMode == AppearanceSettingsContentMode.HOME) {
+        remember(context) { SettingsManager.getSleepReminderConfig(context) }
+            .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.feature.home.SleepReminderConfig()).value
+    } else {
+        com.android.purebilibili.feature.home.SleepReminderConfig()
+    }
+    var showSleepReminderDialog by remember { mutableStateOf(false) }
+    var showSleepReminderPreview by remember { mutableStateOf(false) }
     val effectiveLiquidGlassEnabled = resolveHomeChromeLiquidGlassEnabled(
         userEnabled = homeConfiguration.otherGlassEnabled,
         sdkInt = Build.VERSION.SDK_INT,
@@ -2601,6 +2609,44 @@ fun AppearanceSettingsContent(
                                 iconTint = AppContentColors.secondaryText()
                             )
                         }
+
+                        AppPreferenceDivider(modifier = Modifier.padding(start = 16.dp))
+                        SettingsItemAnchor("appearance.sleep_reminder") {
+                            val effectiveMinutes = if (sleepReminderConfig.bedtimeMinutesOfDay >= 0) {
+                                sleepReminderConfig.bedtimeMinutesOfDay
+                            } else {
+                                22 * 60 + 30
+                            }
+                            val formattedTime = com.android.purebilibili.feature.home.formatSleepReminderTime(effectiveMinutes)
+                            val todayNightKey = remember(sleepReminderConfig.dismissedNightKey) {
+                                com.android.purebilibili.feature.home.resolveSleepReminderNightKey(java.time.LocalDateTime.now())
+                            }
+                            val isDismissedTonight = sleepReminderConfig.enabled &&
+                                sleepReminderConfig.dismissedNightKey == todayNightKey
+                            val subtitleText = if (!sleepReminderConfig.enabled) {
+                                context.getString(R.string.w8h_sleep_reminder_settings_off)
+                            } else {
+                                val base = context.getString(R.string.w8h_sleep_reminder_settings_on_fmt, formattedTime)
+                                if (isDismissedTonight) {
+                                    base + context.getString(R.string.w8h_sleep_reminder_settings_dismissed_suffix)
+                                } else {
+                                    base
+                                }
+                            }
+                            AppPreference(
+                                icon = rememberSettingsVector(R.drawable.ph_moon_stars_24, R.drawable.ms_dark_mode_24),
+                                title = settingItemTitle("appearance.sleep_reminder"),
+                                subtitle = subtitleText,
+                                value = if (sleepReminderConfig.enabled) {
+                                    formattedTime
+                                } else {
+                                    context.getString(R.string.w15_off)
+                                },
+                                showChevron = true,
+                                onClick = { showSleepReminderDialog = true },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
                     }
                 }
             }
@@ -2615,6 +2661,48 @@ fun AppearanceSettingsContent(
         }
 
     }
+    }
+
+    if (showSleepReminderDialog) {
+        val isDarkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme()
+        com.android.purebilibili.feature.home.HomeSleepReminderDialog(
+            config = sleepReminderConfig,
+            onDismissRequest = { showSleepReminderDialog = false },
+            onSave = { enabled, bedtimeMinutes ->
+                scope.launch {
+                    SettingsManager.setSleepReminderEnabled(context, enabled)
+                    SettingsManager.setSleepReminderBedtimeMinutes(context, bedtimeMinutes)
+                    if (enabled) {
+                        SettingsManager.dismissSleepReminderForNight(context, "")
+                    }
+                    showSleepReminderDialog = false
+                }
+            },
+            onDismissTonight = {},
+            showDismissTonightButton = false,
+            onPreviewBanner = {
+                showSleepReminderDialog = false
+                showSleepReminderPreview = true
+            },
+            onSwitchToDarkMode = if (!isDarkTheme) {
+                {
+                    scope.launch {
+                        SettingsManager.setThemeMode(context, AppThemeMode.DARK)
+                        AppStatusPillBus.showOrToast(
+                            context,
+                            context.getString(R.string.w8h_sleep_reminder_switched_dark_toast),
+                        )
+                    }
+                }
+            } else null,
+        )
+    }
+
+    if (showSleepReminderPreview) {
+        com.android.purebilibili.feature.home.HomeSleepReminderBannerPreviewDialog(
+            config = sleepReminderConfig,
+            onDismissRequest = { showSleepReminderPreview = false },
+        )
     }
 
     if (showMd3ColorPickerDialog) {

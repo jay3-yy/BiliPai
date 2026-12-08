@@ -141,6 +141,28 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
         target = SettingsSearchTarget.HOME_FEED,
     ),
     PlaybackSettingItem("appearance.show_profile_edit_button", localizedString(R.string.w16a_dir_edit_profile_btn, "编辑资料按钮"), SettingsRootCategory.HOME_RECOMMENDATION, "home_browsing", { context -> com.android.purebilibili.core.store.SettingsManager.getShowProfileEditButton(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.HOME_FEED),
+    PlaybackSettingItem(
+        "appearance.sleep_reminder",
+        localizedString(R.string.w8h_sleep_reminder_dialog_title, "夜间睡眠提醒"),
+        SettingsRootCategory.HOME_RECOMMENDATION,
+        "home_browsing",
+        { context ->
+            com.android.purebilibili.core.store.SettingsManager.getSleepReminderConfig(context).map { config ->
+                if (!config.enabled) {
+                    localizedString(R.string.w15_off, "关闭")
+                } else {
+                    val effectiveMinutes = if (config.bedtimeMinutesOfDay >= 0) {
+                        config.bedtimeMinutesOfDay
+                    } else {
+                        22 * 60 + 30
+                    }
+                    com.android.purebilibili.feature.home.formatSleepReminderTime(effectiveMinutes)
+                }
+            }
+        },
+        aliases = listOf("睡眠提醒", "深夜提醒", "早睡提醒", "作息时间", "休息提醒", "sleep reminder", "bedtime"),
+        target = SettingsSearchTarget.HOME_FEED,
+    ),
     PlaybackSettingItem("animation.global_drag_feedback_enabled", localizedString(R.string.animation_title_drag_feedback, "全局拖拽反馈"), SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SettingsManager.getGlobalDragFeedbackEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.ANIMATION, aliases = listOf("拖拽", "拖动形变", "弹性拖拽")),
     PlaybackSettingItem("animation.external_drag_share_enabled", localizedString(R.string.w16a_dir_ext_drag_share, "跨应用全局拖拽分享"), SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SettingsManager.getExternalDragShareEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.ANIMATION, aliases = listOf("拖拽分享", "中转站", "原子岛", "任意门", "分屏拖拽")),
     PlaybackSettingItem("animation.ui_entrance_animation_enabled", localizedString(R.string.animation_title_ui_entrance, "打开页面时淡入"), SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SettingsManager.getUiEntranceAnimationEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.ANIMATION),
