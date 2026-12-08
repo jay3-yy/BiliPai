@@ -3481,6 +3481,7 @@ private fun VideoPlayerSectionContent(
             anime4kInputSurfaceState = anime4kInputSurfaceState,
             shouldBindInlinePlayerView = shouldBindInlinePlayerView,
             shouldUseAnime4kPipeline = shouldUseAnime4kPipeline,
+            isFullscreen = isFullscreen,
             isInPipMode = isInPipMode,
             isPortraitFullscreen = isPortraitFullscreen,
         )

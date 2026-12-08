@@ -111,9 +111,10 @@ internal fun resolveSubtitleBottomOffsetPx(
 ): Int {
     val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: 1f
     fun dp(value: Int): Int = (value * safeDensity).roundToInt()
-    if (!isFullscreen && (!controlsVisible || positionLocked)) return dp(32)
     val safeInset = if (isFullscreen) navigationInsetPx.coerceAtLeast(0) else 0
-    val baseOffset = if (controlsVisible && !positionLocked) {
+    val baseOffset = if (!isFullscreen && (!controlsVisible || positionLocked)) {
+        dp(32)
+    } else if (controlsVisible && !positionLocked) {
         maxOf(safeInset + bottomControlsHeightPx.coerceAtLeast(0) + dp(8), dp(56))
     } else {
         maxOf(safeInset + dp(16), dp(24))
@@ -1755,6 +1756,26 @@ internal fun shouldRebindInlineSurfaceAfterPortraitFullscreenExit(
     hasPlayerView: Boolean,
 ): Boolean = wasPortraitFullscreen && !isPortraitFullscreen &&
     shouldBindInlinePlayerView && hasPlayerView
+
+/**
+ * 全屏与内联宿主切换后，是否需要为保留的 PlayerView 显式重绑 surface。
+ * 宽屏非分栏（横屏未启用大屏分栏、宽屏竖屏）走窗口内全屏且内联与全屏宿主均通过
+ * movableContentOf 原地迁移同一 AndroidView(PlayerView)：脱离旧宿主会触发
+ * surfaceDestroyed / onSurfaceTextureDestroyed 清空 ExoPlayer 输出，重新挂载后
+ * playerView.player 仍指向同一实例，AndroidView.update 直接赋值是 no-op。
+ */
+internal fun shouldRebindInlineSurfaceAfterFullscreenToggle(
+    wasFullscreen: Boolean,
+    isFullscreen: Boolean,
+    isPortraitFullscreen: Boolean,
+    isInPipMode: Boolean,
+    shouldBindInlinePlayerView: Boolean,
+    hasPlayerView: Boolean,
+): Boolean = wasFullscreen != isFullscreen &&
+    !isPortraitFullscreen &&
+    !isInPipMode &&
+    shouldBindInlinePlayerView &&
+    hasPlayerView
 
 internal fun shouldRecoverInlinePlayerAfterPredictiveBackCancel(
     recoveryGeneration: Int,

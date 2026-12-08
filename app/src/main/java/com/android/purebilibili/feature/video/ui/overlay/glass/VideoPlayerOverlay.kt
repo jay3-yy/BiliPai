@@ -1157,6 +1157,7 @@ private fun VideoPlayerOverlayContent(
 
     val progressSamplingActive = com.android.purebilibili.feature.video.ui.overlay
         .rememberPlayerProgressSamplingActive()
+    val chapterViewportIsLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     // 无任何可见进度消费者（控条隐藏且底条/常驻章节/缓冲/诊断均关闭）时停止周期轮询，仅待交互唤起。
     val hasVisibleProgressConsumer =
         (isVisible && !isScreenLocked && !danmakuComposerVisible) ||
@@ -1166,7 +1167,7 @@ private fun VideoPlayerOverlayContent(
                 behavior = bottomProgressBehavior,
             )) ||
             (chapterDisplayMode == ChapterDisplayMode.PERSISTENT &&
-                isFullscreen && (!isVisible || isScreenLocked) &&
+                (!isFullscreen || chapterViewportIsLandscape) && (!isVisible || isScreenLocked) &&
                 !danmakuComposerVisible && showViewPointMarkers && viewPoints.isNotEmpty()) ||
             showChapterList ||
             showInsightDetails ||
@@ -1456,10 +1457,9 @@ private fun VideoPlayerOverlayContent(
             )
         }
 
-        // 两条材质路径共用显示策略；仅显式选择常驻时在控制栏收起后保留章节。
-        val chapterViewportIsLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+        // 两条材质路径共用显示策略；仅显式选择常驻时在控制栏收起后保留章节（竖屏详情页与横屏全屏均适用，竖屏全屏除外）。
         if (chapterDisplayMode == ChapterDisplayMode.PERSISTENT &&
-            isFullscreen && chapterViewportIsLandscape && (!isVisible || isScreenLocked) &&
+            (!isFullscreen || chapterViewportIsLandscape) && (!isVisible || isScreenLocked) &&
             !danmakuComposerVisible && showViewPointMarkers && viewPoints.isNotEmpty()
         ) {
             com.android.purebilibili.feature.video.ui.overlay.OverlayPersistentChapterBar(
@@ -1476,7 +1476,11 @@ private fun VideoPlayerOverlayContent(
                     .landscapeEndDrawerPadding(endDrawerReservedWidthProvider),
                 barModifier = Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 20.dp),
+                    .padding(
+                        start = if (isFullscreen) 20.dp else 12.dp,
+                        end = if (isFullscreen) 20.dp else 12.dp,
+                        bottom = if (isFullscreen) 0.dp else 4.dp,
+                    ),
             )
         }
 

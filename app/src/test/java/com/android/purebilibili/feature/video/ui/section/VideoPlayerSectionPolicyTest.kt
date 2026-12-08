@@ -1617,6 +1617,17 @@ class VideoPlayerSectionPolicyTest {
                 density = density,
             ),
         )
+        assertEquals(
+            144,
+            resolveSubtitleBottomOffsetPx(
+                isFullscreen = false,
+                controlsVisible = false,
+                navigationInsetPx = 0,
+                bottomControlsHeightPx = 0,
+                density = density,
+                persistentBottomOverlayHeightPx = 120,
+            ),
+        )
     }
 
     @Test
@@ -2160,6 +2171,80 @@ class VideoPlayerSectionPolicyTest {
             shouldRebindInlineSurfaceAfterPortraitFullscreenExit(
                 wasPortraitFullscreen = true,
                 isPortraitFullscreen = false,
+                shouldBindInlinePlayerView = true,
+                hasPlayerView = false,
+            )
+        )
+    }
+
+    @Test
+    fun `fullscreen toggle triggers surface rebind only on active transition`() {
+        assertTrue(
+            shouldRebindInlineSurfaceAfterFullscreenToggle(
+                wasFullscreen = true,
+                isFullscreen = false,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+                shouldBindInlinePlayerView = true,
+                hasPlayerView = true,
+            )
+        )
+        assertTrue(
+            shouldRebindInlineSurfaceAfterFullscreenToggle(
+                wasFullscreen = false,
+                isFullscreen = true,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+                shouldBindInlinePlayerView = true,
+                hasPlayerView = true,
+            )
+        )
+        assertFalse(
+            shouldRebindInlineSurfaceAfterFullscreenToggle(
+                wasFullscreen = false,
+                isFullscreen = false,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+                shouldBindInlinePlayerView = true,
+                hasPlayerView = true,
+            )
+        )
+        assertFalse(
+            shouldRebindInlineSurfaceAfterFullscreenToggle(
+                wasFullscreen = true,
+                isFullscreen = false,
+                isPortraitFullscreen = true,
+                isInPipMode = false,
+                shouldBindInlinePlayerView = true,
+                hasPlayerView = true,
+            )
+        )
+        assertFalse(
+            shouldRebindInlineSurfaceAfterFullscreenToggle(
+                wasFullscreen = true,
+                isFullscreen = false,
+                isPortraitFullscreen = false,
+                isInPipMode = true,
+                shouldBindInlinePlayerView = true,
+                hasPlayerView = true,
+            )
+        )
+        assertFalse(
+            shouldRebindInlineSurfaceAfterFullscreenToggle(
+                wasFullscreen = true,
+                isFullscreen = false,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+                shouldBindInlinePlayerView = false,
+                hasPlayerView = true,
+            )
+        )
+        assertFalse(
+            shouldRebindInlineSurfaceAfterFullscreenToggle(
+                wasFullscreen = true,
+                isFullscreen = false,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
                 shouldBindInlinePlayerView = true,
                 hasPlayerView = false,
             )

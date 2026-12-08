@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
@@ -44,6 +45,7 @@ internal fun VideoPlayerOutputRebindEffects(
     anime4kInputSurfaceState: State<Surface?>,
     shouldBindInlinePlayerView: Boolean,
     shouldUseAnime4kPipeline: Boolean,
+    isFullscreen: Boolean,
     isInPipMode: Boolean,
     isPortraitFullscreen: Boolean,
 ) {
@@ -108,6 +110,65 @@ internal fun VideoPlayerOutputRebindEffects(
             Logger.d("VideoPlayerSection") {
                 "🎬 Portrait fullscreen exit: inline surface rebound without PlayerView rebuild"
             }
+        }
+    }
+
+    // 窗口内全屏（宽屏非分栏横/竖屏）通过 movableContentOf 原地迁移同一 PlayerView：
+    // 脱离旧宿主会清空 ExoPlayer 输出，重新挂载后 playerView.player 仍为同一引用导致 update 跳过。
+    // 待新宿主完成当前帧布局与挂载后再显式重绑 surface，避免退出/切换全屏后黑屏有声。
+    var wasFullscreenForSurfaceRebind by remember { mutableStateOf(isFullscreen) }
+    LaunchedEffect(
+        isFullscreen,
+        isPortraitFullscreen,
+        isInPipMode,
+        playerViewRef,
+        shouldBindInlinePlayerView,
+    ) {
+        val previousFullscreen = wasFullscreenForSurfaceRebind
+        if (previousFullscreen == isFullscreen) return@LaunchedEffect
+        val playerView = playerViewRef
+        if (playerView == null) {
+            if (!shouldBindInlinePlayerView || isPortraitFullscreen || isInPipMode) {
+                wasFullscreenForSurfaceRebind = isFullscreen
+            }
+            return@LaunchedEffect
+        }
+        if (!shouldRebindInlineSurfaceAfterFullscreenToggle(
+                wasFullscreen = previousFullscreen,
+                isFullscreen = isFullscreen,
+                isPortraitFullscreen = isPortraitFullscreen,
+                isInPipMode = isInPipMode,
+                shouldBindInlinePlayerView = shouldBindInlinePlayerView,
+                hasPlayerView = true,
+            )
+        ) {
+            wasFullscreenForSurfaceRebind = isFullscreen
+            return@LaunchedEffect
+        }
+        withFrameNanos { }
+        val activeView = playerViewState.value ?: return@LaunchedEffect
+        wasFullscreenForSurfaceRebind = isFullscreen
+        if (shouldUseAnime4kPipeline) {
+            videoOutputRouter.rebindDirectSurfaceIfNeeded()
+        } else {
+            rebindPlayerSurfaceIfNeeded(
+                playerView = activeView,
+                player = playerState.player,
+            )
+        }
+        val player = playerState.player
+        if (shouldKickPlaybackAfterSurfaceRecovery(
+                playWhenReady = player.playWhenReady,
+                isPlaying = player.isPlaying,
+                playbackState = player.playbackState,
+                hasPlaybackResumeIntent = player.playWhenReady,
+            )
+        ) {
+            player.play()
+        }
+        Logger.d("VideoPlayerSection") {
+            "🎬 Fullscreen transition surface rebind: $previousFullscreen -> $isFullscreen, " +
+                "surface=${activeView.videoSurfaceView?.javaClass?.simpleName}"
         }
     }
 

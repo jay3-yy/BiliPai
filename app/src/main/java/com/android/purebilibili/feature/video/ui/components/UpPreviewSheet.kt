@@ -375,16 +375,6 @@ fun UpPreviewSheet(
                     .asPaddingValues()
                     .calculateBottomPadding()
                 val alignVideos = !com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current
-                val videoKeys = remember(videos) {
-                    videos.mapIndexed { index, item ->
-                        resolveIndexedVideoLazyKey(namespace = "up_preview_video", index = index, bvid = item.bvid)
-                    }
-                }
-                val alignedRows = remember(alignVideos, videos.size) {
-                    if (alignVideos) {
-                        com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(videos.size, 2)
-                    } else emptyList()
-                }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     state = gridState,
@@ -401,6 +391,14 @@ fun UpPreviewSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // key 与行分组必须在这里按当前 videos 计算：该 lambda 由 LazyGrid 的派生状态
+                    // 执行，可能早于重组读到新的 videos，组合阶段缓存的旧 key 列表会与条目数错位。
+                    val videoKeys = videos.mapIndexed { index, item ->
+                        resolveIndexedVideoLazyKey(namespace = "up_preview_video", index = index, bvid = item.bvid)
+                    }
+                    val alignedRows = if (alignVideos) {
+                        com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(videos.size, 2)
+                    } else emptyList()
                     item(
                         key = "up_preview_header",
                         span = { GridItemSpan(maxLineSpan) },
@@ -465,6 +463,7 @@ fun UpPreviewSheet(
                                     item = video,
                                     modifier = cardModifier,
                                     colors = colors,
+                                    bottomAligned = alignVideos,
                                     onClick = {
                                         resolveUpPreviewVideoClickTarget(video.bvid)?.let {
                                             onVideoClick(it.first, it.second)
@@ -659,7 +658,9 @@ private fun UpPreviewVideoCard(
     colors: UpPreviewSheetSurfaceColors,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    bottomAligned: Boolean = false,
 ) {
+    val contentTypography = com.android.purebilibili.core.ui.feedContentTypography()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -720,17 +721,17 @@ private fun UpPreviewVideoCard(
         AppText(
             text = item.title,
             color = colors.titleColor,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
+            style = contentTypography.title,
             maxLines = videoCardTitleMaxLines(),
             overflow = videoCardTitleOverflow(),
         )
+        if (bottomAligned) Spacer(Modifier.weight(1f))
         if (item.createdAtSeconds > 0L) {
             Spacer(Modifier.height(2.dp))
             AppText(
                 text = formatUpPreviewRelativeDate(item.createdAtSeconds, LocalContext.current),
                 color = colors.supportingColor,
-                style = MaterialTheme.typography.labelSmall,
+                style = contentTypography.statistic,
                 maxLines = 1,
             )
         }
