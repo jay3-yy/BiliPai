@@ -232,7 +232,7 @@ internal const val SEARCH_INPUT_LINE_HEIGHT_SP = 20
 internal const val SEARCH_TOP_BAR_VERTICAL_PADDING_DP = 4
 
 internal fun resolveSearchTopBarVerticalPaddingDp(liquidGlassEnabled: Boolean, showResults: Boolean): Int =
-    if (liquidGlassEnabled && showResults) 0 else SEARCH_TOP_BAR_VERTICAL_PADDING_DP
+    SEARCH_TOP_BAR_VERTICAL_PADDING_DP
 
 internal fun resolveSearchTopBarRowMinHeightDp(
     inputHeightDp: Int,
@@ -247,7 +247,7 @@ internal fun resolveSearchInputHeightDp(
 
 @Composable
 internal fun searchInputTextStyle(): androidx.compose.ui.text.TextStyle =
-    if (com.android.purebilibili.core.ui.isMiuixNonGlassEnabled()) {
+    if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
         top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.main
     } else {
         MaterialTheme.typography.bodyLarge
@@ -257,8 +257,8 @@ internal fun searchInputTextStyle(): androidx.compose.ui.text.TextStyle =
 internal fun rememberSearchInputHeightDp(minHeightDp: Int): Int {
     val density = LocalDensity.current
     val fontSize = searchInputTextStyle().fontSize
-    // 原生输入框与搜索页占位使用同一高度，玻璃胶囊继续使用自己的尺寸。
-    val nativeMinimum = if (com.android.purebilibili.core.ui.isMiuixNonGlassEnabled()) {
+    // Miuix 下无论液态玻璃是否开启，统一使用同一输入框高度，避免切换材质导致顶栏跳变。
+    val nativeMinimum = if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
         top.yukonga.miuix.kmp.basic.SearchBarDefaults.InputFieldMinHeight.value.toInt()
     } else minHeightDp
     val minimum = maxOf(minHeightDp, nativeMinimum)
@@ -1969,18 +1969,11 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = contentTopPadding),
-                glassDropdownModifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = contentTopPadding + 6.dp)
-                    .padding(horizontal = searchLayoutPolicy.resultHorizontalPaddingDp.dp)
-                    .align(Alignment.TopCenter)
-                    .responsiveContentWidth(),
-                // 联想框开启液态玻璃时跟随搜索页的 OTHER_COMPONENTS 场景；关闭或未就绪时走原生全宽联想页。
+                // 联想页始终全宽覆盖；开启液态玻璃时保留液态玻璃背景材质。
                 glassEnabled = effectiveLiquidGlassEnabled,
                 backdrop = searchChromeBackdrop,
                 tuning = com.android.purebilibili.feature.home.components.LocalLiquidGlassRenderConfig.current.tuning,
                 darkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme(),
-                anchorBounds = searchInputBounds,
                 onDismiss = { viewModel.dismissSuggestions() },
             )
         }

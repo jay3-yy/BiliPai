@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -50,6 +51,7 @@ import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.OfficialVerifyAvatarBadge
+import com.android.purebilibili.core.ui.ProvideAppGlassPopupContentColors
 import com.android.purebilibili.core.ui.resolveOfficialVerifyBadge
 import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -63,8 +65,14 @@ import com.android.purebilibili.core.ui.components.UserLevelBadge
 import com.android.purebilibili.core.ui.components.appActionClickable
 import com.android.purebilibili.core.ui.components.glassMenuItem
 import com.android.purebilibili.core.ui.globalWallpaperAwareBackground
+import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
+import com.android.purebilibili.core.ui.popup.appGlassDrawerSurface
+import com.android.purebilibili.core.ui.popup.resolveAppGlassSurfaceColor
 import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.data.model.response.SearchSuggestBadge
+import com.android.purebilibili.feature.home.components.LiquidGlassTuning
+import com.android.purebilibili.feature.home.components.LocalLiquidGlassRenderConfig
+import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 
 /**
  * 官方客户端形态的全宽覆盖式搜索联想页：
@@ -81,6 +89,10 @@ internal fun SearchSuggestPage(
     onUpDirectClick: (SearchSuggestionUiModel) -> Unit,
     onPgcDirectClick: (SearchSuggestionUiModel) -> Unit,
     modifier: Modifier = Modifier,
+    glassEnabled: Boolean = false,
+    backdrop: MiuixBackdrop? = null,
+    tuning: LiquidGlassTuning? = null,
+    darkTheme: Boolean = false,
 ) {
     if (suggestions.isEmpty()) return
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -94,51 +106,94 @@ internal fun SearchSuggestPage(
             }
         }
     }
-    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val lowBlurBudgetForced = isLowBlurBudgetForced()
+    val surfaceMode = resolveSearchSuggestionSurfaceMode(
+        glassEnabled = glassEnabled,
+        hasBackdrop = backdrop != null,
+        sdkInt = android.os.Build.VERSION.SDK_INT,
+        lowBlurBudgetForced = lowBlurBudgetForced,
+    )
+    val glassActive = surfaceMode == SearchSuggestionSurfaceMode.LIQUID_GLASS
+    val resolvedTuning = tuning ?: LocalLiquidGlassRenderConfig.current.tuning
+    val surfaceColor = if (glassActive) {
+        resolveAppGlassSurfaceColor(
+            darkTheme = darkTheme,
+            lowBlurBudget = lowBlurBudgetForced,
+            interactivePanel = false,
+            mediaBackdrop = false,
+            tuning = resolvedTuning,
+        )
+    } else {
+        AppSurfaceTokens.surface()
+    }
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(
+        alpha = if (glassActive) 0.5f else 0.35f,
+    )
 
-    Box(
-        modifier = modifier
+    val containerModifier = if (glassActive && backdrop != null) {
+        modifier
+            .fillMaxSize()
+            .appGlassDrawerSurface(
+                backdrop = backdrop,
+                shape = RectangleShape,
+                darkTheme = darkTheme,
+                tuning = resolvedTuning,
+                forceLowBlurBudget = false,
+            )
+    } else {
+        modifier
             .fillMaxSize()
             .globalWallpaperAwareBackground()
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .responsiveContentWidth()
-                .nestedScroll(hideImeOnScroll)
-                .imePadding(),
-            contentPadding = PaddingValues(vertical = 4.dp),
-        ) {
-            itemsIndexed(
-                items = suggestions,
-                key = { index, item ->
-                    "${item.kind.name}:${item.uid ?: 0L}:${item.seasonId ?: 0L}:${item.keyword}:$index"
-                },
-                contentType = { _, item -> item.kind },
-            ) { index, item ->
-                when (item.kind) {
-                    SearchSuggestionKind.UP_DIRECT -> UpDirectSuggestionRow(
-                        item = item,
-                        onClick = { onUpDirectClick(item) },
-                    )
-                    SearchSuggestionKind.PGC_DIRECT -> PgcDirectSuggestionRow(
-                        item = item,
-                        onClick = { onPgcDirectClick(item) },
-                    )
-                    SearchSuggestionKind.KEYWORD,
-                    SearchSuggestionKind.FOLLOWED_UP -> KeywordSuggestionRow(
-                        item = item,
-                        onClick = { onKeywordClick(item.keyword) },
-                        onFillClick = { onFillQuery(item.keyword) },
-                    )
-                }
-                if (index != suggestions.lastIndex) {
-                    AppHorizontalDivider(
-                        modifier = Modifier.padding(start = 48.dp),
-                        color = dividerColor,
-                    )
+    }
+
+    Box(modifier = containerModifier) {
+        val listContent: @Composable () -> Unit = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .responsiveContentWidth()
+                    .nestedScroll(hideImeOnScroll)
+                    .imePadding(),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                itemsIndexed(
+                    items = suggestions,
+                    key = { index, item ->
+                        "${item.kind.name}:${item.uid ?: 0L}:${item.seasonId ?: 0L}:${item.keyword}:$index"
+                    },
+                    contentType = { _, item -> item.kind },
+                ) { index, item ->
+                    when (item.kind) {
+                        SearchSuggestionKind.UP_DIRECT -> UpDirectSuggestionRow(
+                            item = item,
+                            onClick = { onUpDirectClick(item) },
+                        )
+                        SearchSuggestionKind.PGC_DIRECT -> PgcDirectSuggestionRow(
+                            item = item,
+                            onClick = { onPgcDirectClick(item) },
+                        )
+                        SearchSuggestionKind.KEYWORD,
+                        SearchSuggestionKind.FOLLOWED_UP -> KeywordSuggestionRow(
+                            item = item,
+                            onClick = { onKeywordClick(item.keyword) },
+                            onFillClick = { onFillQuery(item.keyword) },
+                        )
+                    }
+                    if (index != suggestions.lastIndex) {
+                        AppHorizontalDivider(
+                            modifier = Modifier.padding(start = 48.dp),
+                            color = dividerColor,
+                        )
+                    }
                 }
             }
+        }
+        if (glassActive) {
+            ProvideAppGlassPopupContentColors(surfaceColor) {
+                listContent()
+            }
+        } else {
+            listContent()
         }
     }
 }

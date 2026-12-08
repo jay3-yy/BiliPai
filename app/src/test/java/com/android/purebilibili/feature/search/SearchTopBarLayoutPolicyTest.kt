@@ -27,14 +27,15 @@ class SearchTopBarLayoutPolicyTest {
     }
 
     @Test
-    fun stackedGlassResultsRemoveOnlyTheExtraVerticalPadding() {
+    fun stackedGlassResultsKeepConsistentVerticalPadding() {
         val resultPadding = resolveSearchTopBarVerticalPaddingDp(liquidGlassEnabled = true, showResults = true)
         val landingPadding = resolveSearchTopBarVerticalPaddingDp(liquidGlassEnabled = true, showResults = false)
         val nativePadding = resolveSearchTopBarVerticalPaddingDp(liquidGlassEnabled = false, showResults = true)
 
-        assertEquals(48, resolveSearchTopBarRowMinHeightDp(inputHeightDp = 40, verticalPaddingDp = resultPadding))
-        assertEquals(56, resolveSearchTopBarRowMinHeightDp(inputHeightDp = 56, verticalPaddingDp = resultPadding))
+        assertEquals(52, resolveSearchTopBarRowMinHeightDp(inputHeightDp = 40, verticalPaddingDp = resultPadding))
+        assertEquals(60, resolveSearchTopBarRowMinHeightDp(inputHeightDp = 56, verticalPaddingDp = resultPadding))
         assertEquals(52, resolveSearchTopBarRowMinHeightDp(inputHeightDp = 40, verticalPaddingDp = landingPadding))
+        assertEquals(landingPadding, resultPadding)
         assertEquals(landingPadding, nativePadding)
     }
 

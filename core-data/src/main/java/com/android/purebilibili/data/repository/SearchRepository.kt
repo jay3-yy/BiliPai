@@ -4,7 +4,9 @@ import com.android.purebilibili.core.network.AppSignUtils
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.network.WbiKeyManager
 import com.android.purebilibili.core.network.WbiUtils
+import com.android.purebilibili.core.network.grpc.BiliGrpcClient
 import com.android.purebilibili.core.network.grpc.SearchGrpcApi
+import com.android.purebilibili.core.store.AccountPurpose
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.HotItem
 import com.android.purebilibili.data.model.response.SearchDefaultData
@@ -329,6 +331,17 @@ object SearchRepository {
         }
     }
 
+    /** 仅当持有 App access_token 或处于未登录游客态时走 gRPC；仅有 SESSDATA 时走 Web WBI 以保留登录个性化。 */
+    private fun shouldPreferGrpcSearch(): Boolean {
+        val snapshot = runCatching {
+            BiliGrpcClient.snapshotAccountCredentials(
+                includeAccount = true,
+                accountPurpose = AccountPurpose.RECOMMENDATION,
+            )
+        }.getOrNull() ?: return true
+        return !snapshot.accessToken.isNullOrBlank() || snapshot.sessData.isNullOrBlank()
+    }
+
     /** 综合页优先走官方 App gRPC SearchAll（支持官方排序与游标分页），失败或 Web 独有排序自动回退 Web WBI。 */
     suspend fun searchAllPage(
         keyword: String,
@@ -345,7 +358,7 @@ object SearchRepository {
             order == SearchOrder.CLICK ||
             order == SearchOrder.PUBDATE ||
             order == SearchOrder.DM
-        if (grpcSupportedOrder && (page == 1 || !cursor.isNullOrBlank())) {
+        if (grpcSupportedOrder && shouldPreferGrpcSearch() && (page == 1 || !cursor.isNullOrBlank())) {
             try {
                 val grpc = SearchGrpcApi.searchAll(
                     keyword = keyword,
@@ -419,7 +432,7 @@ object SearchRepository {
         userType: SearchUserType = SearchUserType.ALL,
         cursor: String? = null,
     ): Result<Pair<List<SearchUpItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
-        if (page == 1 || !cursor.isNullOrBlank()) {
+        if (shouldPreferGrpcSearch() && (page == 1 || !cursor.isNullOrBlank())) {
             try {
                 val grpc = SearchGrpcApi.searchByType(
                     searchType = SearchType.UP,
@@ -570,7 +583,7 @@ object SearchRepository {
         page: Int = 1,
         cursor: String? = null,
     ): Result<Pair<List<com.android.purebilibili.data.model.response.BangumiSearchItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
-        if (page == 1 || !cursor.isNullOrBlank()) {
+        if (shouldPreferGrpcSearch() && (page == 1 || !cursor.isNullOrBlank())) {
             try {
                 val grpc = SearchGrpcApi.searchByType(
                     searchType = SearchType.BANGUMI,
@@ -644,7 +657,7 @@ object SearchRepository {
         page: Int = 1,
         cursor: String? = null,
     ): Result<Pair<List<com.android.purebilibili.data.model.response.BangumiSearchItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
-        if (page == 1 || !cursor.isNullOrBlank()) {
+        if (shouldPreferGrpcSearch() && (page == 1 || !cursor.isNullOrBlank())) {
             try {
                 val grpc = SearchGrpcApi.searchByType(
                     searchType = SearchType.MEDIA_FT,
@@ -721,7 +734,7 @@ object SearchRepository {
         order: SearchLiveOrder = SearchLiveOrder.ONLINE,
         cursor: String? = null,
     ): Result<Pair<List<LiveRoomSearchItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
-        if (order == SearchLiveOrder.ONLINE && (page == 1 || !cursor.isNullOrBlank())) {
+        if (order == SearchLiveOrder.ONLINE && shouldPreferGrpcSearch() && (page == 1 || !cursor.isNullOrBlank())) {
             try {
                 val grpc = SearchGrpcApi.searchByType(
                     searchType = SearchType.LIVE,
@@ -791,7 +804,7 @@ object SearchRepository {
         categoryId: Int = 0,
         cursor: String? = null,
     ): Result<Pair<List<SearchArticleItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
-        if (page == 1 || !cursor.isNullOrBlank()) {
+        if (shouldPreferGrpcSearch() && (page == 1 || !cursor.isNullOrBlank())) {
             try {
                 val grpc = SearchGrpcApi.searchByType(
                     searchType = SearchType.ARTICLE,
@@ -956,18 +969,20 @@ object SearchRepository {
     //  搜索建议/联想（官方 App gRPC Suggest3 优先，失败或空结果回退 Web Suggest）
     suspend fun getSuggestRich(keyword: String): Result<List<SearchSuggestItem>> = withContext(Dispatchers.IO) {
         if (keyword.isBlank()) return@withContext Result.success(emptyList())
-        try {
-            val grpcItems = SearchGrpcApi.suggest3(keyword)
-            if (grpcItems.isNotEmpty()) {
-                return@withContext Result.success(grpcItems)
+        if (shouldPreferGrpcSearch()) {
+            try {
+                val grpcItems = SearchGrpcApi.suggest3(keyword)
+                if (grpcItems.isNotEmpty()) {
+                    return@withContext Result.success(grpcItems)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.android.purebilibili.core.network.CoreDataLog.w(
+                    "SearchRepo",
+                    "gRPC suggest3 failed, falling back to Web suggest: ${e.message}"
+                )
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            com.android.purebilibili.core.network.CoreDataLog.w(
-                "SearchRepo",
-                "gRPC suggest3 failed, falling back to Web suggest: ${e.message}"
-            )
         }
         getSuggest(keyword).map { tags ->
             tags.map { tag ->
