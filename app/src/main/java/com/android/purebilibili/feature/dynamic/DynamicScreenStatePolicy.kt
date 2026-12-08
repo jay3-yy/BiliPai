@@ -833,14 +833,25 @@ internal fun resolveDynamicFeedStateAfterFailure(
 
 /**
  * 合并服务端未读 UP 集合与本会话已读集合：
- * - 已读 UP 在服务端仍返回未读时继续隐藏红点，避免下拉刷新后红点复现；
+ * - 已读 UP 在服务端仍返回未读且无更新动态时继续隐藏红点，避免下拉刷新后红点复现；
+ * - 若已读 UP 在动态流中出现了比已读快照更新的动态 ID，则立即重新触发红点；
+ * - 当前正在查看的 UP 不显示红点；
  * - 服务端已清零的 UP 会从已读集合回收，确保其后续发新动态时红点重新出现。
  */
 internal fun reconcileDynamicUplistUpdateMids(
     serverMids: Set<Long>,
     dismissedMids: Set<Long>,
+    dismissedSeenDynamicIds: Map<Long, String> = emptyMap(),
+    latestFeedDynamicIdsByMid: Map<Long, String> = emptyMap(),
+    selectedUserId: Long? = null,
 ): Pair<Set<Long>, Set<Long>> {
-    val retainedDismissed = dismissedMids.intersect(serverMids)
-    val visibleMids = serverMids - retainedDismissed
+    val reopenedByNewDynamic = dismissedMids.filter { mid ->
+        val seenId = dismissedSeenDynamicIds[mid]
+        val latestId = latestFeedDynamicIdsByMid[mid]
+        !seenId.isNullOrBlank() && !latestId.isNullOrBlank() && latestId != seenId
+    }.toSet()
+    val effectiveServerMids = serverMids + reopenedByNewDynamic
+    val retainedDismissed = (dismissedMids - reopenedByNewDynamic).intersect(effectiveServerMids)
+    val visibleMids = (effectiveServerMids - retainedDismissed) - setOfNotNull(selectedUserId)
     return visibleMids to retainedDismissed
 }

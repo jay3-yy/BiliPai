@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -182,6 +183,9 @@ internal fun CardTransitionMotionDialog(
 
     val reduceMotion = LocalSystemReduceMotion.current || !LocalComponentMotionEnabled.current
     val contentMaxHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.64f).coerceAtLeast(220.dp)
+    val contentScrollState = rememberScrollState()
+    val scrollbarThumbColor = AppContentColors.secondaryText().copy(alpha = 0.36f)
+    val scrollbarTrackColor = AppContentColors.secondaryText().copy(alpha = 0.10f)
 
     val curveOptions = listOf(
         AppChoiceOption(CardTransitionCurve.STANDARD, stringResource(cardTransitionCurveLabel(CardTransitionCurve.STANDARD))),
@@ -233,7 +237,38 @@ internal fun CardTransitionMotionDialog(
             Column(
                 modifier = Modifier
                     .heightIn(max = contentMaxHeight)
-                    .appVerticalScroll(rememberScrollState()),
+                    .drawWithContent {
+                        drawContent()
+                        val maxScroll = contentScrollState.maxValue
+                        if (maxScroll > 0 && size.height > 0f) {
+                            val barWidth = 2.5.dp.toPx()
+                            val endInset = 1.dp.toPx()
+                            val vPad = 6.dp.toPx()
+                            val trackHeight = (size.height - vPad * 2f).coerceAtLeast(1f)
+                            val totalContentHeight = size.height + maxScroll.toFloat()
+                            val thumbHeight = (trackHeight * (size.height / totalContentHeight))
+                                .coerceIn(24.dp.toPx(), trackHeight)
+                            val progress = (contentScrollState.value.toFloat() / maxScroll.toFloat())
+                                .coerceIn(0f, 1f)
+                            val thumbTop = vPad + (trackHeight - thumbHeight) * progress
+                            val barLeft = size.width - barWidth - endInset
+                            val corner = CornerRadius(barWidth / 2f, barWidth / 2f)
+                            drawRoundRect(
+                                color = scrollbarTrackColor,
+                                topLeft = Offset(barLeft, vPad),
+                                size = Size(barWidth, trackHeight),
+                                cornerRadius = corner,
+                            )
+                            drawRoundRect(
+                                color = scrollbarThumbColor,
+                                topLeft = Offset(barLeft, thumbTop),
+                                size = Size(barWidth, thumbHeight),
+                                cornerRadius = corner,
+                            )
+                        }
+                    }
+                    .appVerticalScroll(contentScrollState)
+                    .padding(end = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

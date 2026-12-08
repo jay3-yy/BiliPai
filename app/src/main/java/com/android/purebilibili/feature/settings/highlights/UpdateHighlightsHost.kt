@@ -631,6 +631,11 @@ private fun resolveUpdateHighlightIcon(feature: UpdateHighlight): ImageVector = 
     UpdateHighlightIcon.PLAYBACK_QUEUE -> rememberSettingsSemanticIcon(SettingsIconRole.AUTO_PLAY_NEXT)
     UpdateHighlightIcon.CREATOR_PROFILE -> rememberSettingsSemanticIcon(SettingsIconRole.HOME_UP_AVATAR)
     UpdateHighlightIcon.TOGGLE_SWITCH -> rememberSettingsSemanticIcon(SettingsIconRole.SWITCH_THUMB_MODE)
+    UpdateHighlightIcon.TRANSITION_CURVE -> rememberSettingsSemanticIcon(SettingsIconRole.CARD_TRANSITION_MOTION)
+    UpdateHighlightIcon.CHAPTER_SEGMENTS -> rememberSettingsSemanticIcon(SettingsIconRole.CHAPTER_DISPLAY)
+    UpdateHighlightIcon.NETWORK_SHIELD -> rememberSettingsSemanticIcon(SettingsIconRole.PERMISSION)
+    UpdateHighlightIcon.SEARCH -> rememberSettingsSemanticIcon(SettingsIconRole.PRIVACY_SEARCH_RECOMMENDATION)
+    UpdateHighlightIcon.SWIPE_COLLAPSE -> rememberSettingsSemanticIcon(SettingsIconRole.HOME_HEADER_COLLAPSE)
     null -> when (feature.action) {
         UpdateHighlightAction.OPEN_DONATE -> Icons.Outlined.FavoriteBorder
         UpdateHighlightAction.OPEN_PLUGINS_SETTINGS -> Icons.Outlined.Speed
