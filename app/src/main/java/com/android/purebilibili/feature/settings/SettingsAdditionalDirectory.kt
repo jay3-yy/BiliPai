@@ -258,6 +258,18 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
     PlaybackSettingItem("navigation.navigation_icon_cross_scale_enabled", localizedString(R.string.w16a_dir_scale_icon, "切换时放大图标"), SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_behavior", { context -> com.android.purebilibili.core.store.SettingsManager.getNavigationIconCrossScaleEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.BOTTOM_BAR),
     PlaybackSettingItem("navigation.bottom_bar_search_enabled", localizedString(R.string.w16a_dir_bar_search_btn, "底栏搜索按钮"), SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_behavior", { context -> com.android.purebilibili.core.store.SettingsManager.getBottomBarSearchEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.BOTTOM_BAR),
     PlaybackSettingItem("navigation.bottom_bar_search_open_panel_enabled", localizedString(R.string.w16a_dir_bar_search_sug, "底栏搜索联想"), SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_behavior", { context -> com.android.purebilibili.core.store.SettingsManager.getBottomBarSearchPanelEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, aliases = listOf("底栏搜索面板", "弹窗搜索", "搜索联想面板"), target = SettingsSearchTarget.BOTTOM_BAR),
+    PlaybackSettingItem(
+        settingId = "navigation.search_suggestion_compact_style_enabled",
+        title = localizedString(R.string.settings_search_suggestion_compact_style_title, "紧凑型搜索联想框"),
+        page = SettingsRootCategory.NAVIGATION_INTERACTION,
+        sectionKey = "navigation_search_display",
+        observeValue = { context ->
+            com.android.purebilibili.core.store.SearchSuggestionCompactStyleStore.isEnabled(context)
+                .map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") }
+        },
+        aliases = listOf("搜索联想框大小", "搜索联想框形状", "联想框圆角", "紧凑联想", "旧版联想框", "全宽联想", "0.12.4"),
+        target = SettingsSearchTarget.BOTTOM_BAR,
+    ),
     PlaybackSettingItem("navigation.bottom_bar_search_inside_dock", localizedString(R.string.w16a_dir_search_in_bar, "搜索图标在底栏中"), SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_behavior", { context -> com.android.purebilibili.core.store.SettingsManager.getBottomBarSearchInsideDock(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, aliases = listOf("底栏内置搜索", "融合搜索", "Apple Music"), target = SettingsSearchTarget.BOTTOM_BAR),
     PlaybackSettingItem("navigation.keep_home_top_search", localizedString(R.string.w16a_dir_keep_top_search, "保留首页顶部搜索条"), SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_behavior", { context -> com.android.purebilibili.core.store.SettingsManager.getKeepHomeTopSearchWithBottomSearch(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, target = SettingsSearchTarget.BOTTOM_BAR),
     PlaybackSettingItem("navigation.home_avatar_drawer", localizedString(R.string.w16a_dir_avatar_drawer, "首页头像侧边抽屉"), SettingsRootCategory.NAVIGATION_INTERACTION, "navigation_top_tabs", { context -> com.android.purebilibili.core.store.SettingsManager.getHomeAvatarDrawerEnabled(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }, aliases = listOf("首页头像", "个人主页", "首页侧边栏"), target = SettingsSearchTarget.BOTTOM_BAR),

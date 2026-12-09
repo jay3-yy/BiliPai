@@ -1715,4 +1715,6 @@
     <string name="about_mirror_custom_url_title">自定义源地址</string>
     <string name="about_mirror_custom_url_hint">点击填写 HTTPS 镜像前缀</string>
     <string name="about_developer_avatar_desc">%1$s 头像</string>
+    <string name="settings_search_suggestion_compact_style_title">紧凑型搜索联想框</string>
+    <string name="settings_search_suggestion_compact_style_summary">将顶部搜索联想框改为更紧凑、带圆角的样式</string>
 </resources>

@@ -86,6 +86,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String>
     "home.incremental_timeline_refresh_enabled" to localizedString(R.string.w16a_sdesc_dyn_keep_list, "下拉刷新只把新动态加到顶部，不重新排列已看到的内容"),
     "navigation.bottom_bar_search_enabled" to localizedString(R.string.nav_bottom_search_summary, "显示搜索按钮，并随浏览收起或展开"),
     "navigation.bottom_bar_search_open_panel_enabled" to localizedString(R.string.nav_search_panel_summary, "开启后，点击底栏搜索并输入内容后会弹出搜索联想框"),
+    "navigation.search_suggestion_compact_style_enabled" to localizedString(R.string.settings_search_suggestion_compact_style_summary, "将顶部搜索联想框改为更紧凑、带圆角的样式"),
     "navigation.bottom_bar_search_inside_dock" to localizedString(R.string.nav_search_inside_dock_summary, "将搜索作为固定底栏标签显示，点击或滑动切换至搜索页并保留底栏"),
     "navigation.hide_top_tabs" to localizedString(R.string.nav_hide_top_tabs_summary, "首页不显示推荐、热门等分类标签"),
     "navigation.partition_side_rail_position" to localizedString(R.string.w16a_sdesc_cat_rail_side, "选择首页分区分类侧栏位于列表的左侧或右侧"),

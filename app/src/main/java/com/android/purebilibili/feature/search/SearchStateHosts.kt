@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.search
 
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -8,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
 import com.android.purebilibili.data.model.response.SearchType
 import com.android.purebilibili.feature.home.components.LiquidGlassTuning
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
@@ -56,6 +58,8 @@ internal fun SearchSuggestionsHost(
     anchorBounds: Rect? = null,
     onDismiss: () -> Unit = {},
     enabled: Boolean = true,
+    /** 紧凑样式：开启后使用锚定输入框下方的圆角下拉框，否则保持全宽联想页。 */
+    compactStyleEnabled: Boolean = false,
 ) {
     if (!enabled) return
     val state by remember(source) {
@@ -69,17 +73,45 @@ internal fun SearchSuggestionsHost(
         }
     }
     if (state.visible && state.suggestions.isNotEmpty()) {
-        SearchSuggestPage(
-            suggestions = state.suggestions,
-            onKeywordClick = onSuggestionClick,
-            onFillQuery = onFillQuery,
-            onUpDirectClick = onUpDirectClick,
-            onPgcDirectClick = onPgcDirectClick,
-            modifier = modifier,
+        // 表面材质与顶部搜索栏同构判定：只有液态玻璃真正可用时紧凑下拉框才有意义。
+        val surfaceMode = resolveSearchSuggestionSurfaceMode(
             glassEnabled = glassEnabled,
-            backdrop = backdrop,
-            tuning = tuning,
-            darkTheme = darkTheme,
+            hasBackdrop = backdrop != null,
+            sdkInt = Build.VERSION.SDK_INT,
+            lowBlurBudgetForced = isLowBlurBudgetForced(),
         )
+        if (
+            compactStyleEnabled &&
+            surfaceMode == SearchSuggestionSurfaceMode.LIQUID_GLASS &&
+            anchorBounds != null
+        ) {
+            SearchSuggestionDropdown(
+                suggestions = state.suggestions,
+                onSuggestionClick = onSuggestionClick,
+                modifier = glassDropdownModifier,
+                glassEnabled = true,
+                backdrop = backdrop,
+                tuning = tuning,
+                darkTheme = darkTheme,
+                anchorBounds = anchorBounds,
+                onDismiss = onDismiss,
+                onFillQuery = onFillQuery,
+                onUpDirectClick = onUpDirectClick,
+                onPgcDirectClick = onPgcDirectClick,
+            )
+        } else {
+            SearchSuggestPage(
+                suggestions = state.suggestions,
+                onKeywordClick = onSuggestionClick,
+                onFillQuery = onFillQuery,
+                onUpDirectClick = onUpDirectClick,
+                onPgcDirectClick = onPgcDirectClick,
+                modifier = modifier,
+                glassEnabled = glassEnabled,
+                backdrop = backdrop,
+                tuning = tuning,
+                darkTheme = darkTheme,
+            )
+        }
     }
 }
