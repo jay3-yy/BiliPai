@@ -2796,6 +2796,10 @@ class MiniPlayerManager private constructor(private val context: Context) :
             playerIsPlaying = currentPlayer.isPlaying,
             cachedIsPlaying = isPlaying
         )
+        if (!remoteAudio.active && isActive && (currentPlayer.isPlaying || currentPlayer.playWhenReady)) {
+            requestForegroundServiceIfNeeded(forceIfNotBound = true)
+            onNotificationRefreshRequested?.invoke()
+        }
     }
 
     fun clearPlaybackNotificationIfIdleOnResume() {
@@ -3674,7 +3678,8 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 .setCallback(mediaSessionCallback)
                 .build()
             mediaSessionNavigationAvailability = navigationAvailability
-            
+            onNotificationRefreshRequested?.invoke()
+
             Logger.d(TAG, "✅ MediaSession updated and bound to new player")
         }
     }
@@ -4248,19 +4253,22 @@ class MiniPlayerManager private constructor(private val context: Context) :
             val coverSnapshot = currentCover
             val artworkMissing = cachedArtworkBitmap == null && coverSnapshot.isNotBlank()
 
+            // 先同步推送首条标准 MediaStyle 通知，避免首秒封面下载延迟导致退桌面错过媒体胶囊动画落点
+            pushNotification(titleSnapshot, ownerSnapshot, bitmap = null)
+
             if (artworkMissing) {
                 scope.launch(Dispatchers.IO) {
                     val bitmap = loadBitmap(coverSnapshot)
-                    launch(Dispatchers.Main) {
-                        if (player === notificationPlayer && currentTitle == titleSnapshot &&
-                            currentOwner == ownerSnapshot && currentCover == coverSnapshot
-                        ) {
-                            pushNotification(titleSnapshot, ownerSnapshot, bitmap)
+                    if (bitmap != null) {
+                        launch(Dispatchers.Main) {
+                            if (player === notificationPlayer && currentTitle == titleSnapshot &&
+                                currentOwner == ownerSnapshot && currentCover == coverSnapshot
+                            ) {
+                                pushNotification(titleSnapshot, ownerSnapshot, bitmap)
+                            }
                         }
                     }
                 }
-            } else {
-                pushNotification(titleSnapshot, ownerSnapshot, bitmap = null)
             }
         }
 
@@ -4339,18 +4347,22 @@ class MiniPlayerManager private constructor(private val context: Context) :
             currentPlayer.replaceMediaItem(currentPlayer.currentMediaItemIndex, newItem)
         }
 
-        // 异步加载封面并推送通知
+        // 先同步推送首条标准 MediaStyle 通知（带缓存大图或无图），避免切后台时被异步封面下载阻塞
         val shouldReloadArtwork = effectiveCoverUrl.isNotBlank() &&
             (cachedArtworkBitmap == null || previousCoverUrl != effectiveCoverUrl)
+        if (previousCoverUrl.isNotBlank() && effectiveCoverUrl.isNotBlank() && previousCoverUrl != effectiveCoverUrl) {
+            cachedArtworkBitmap = null
+        }
+        pushNotification(title, artist, bitmap = null)
         notificationMetadataJob?.cancel()
-        notificationMetadataJob = scope.launch(Dispatchers.IO) {
-            val bitmap = if (shouldReloadArtwork) {
-                loadBitmap(effectiveCoverUrl)
-            } else {
-                null
-            }
-            launch(Dispatchers.Main) {
-                pushNotification(title, artist, bitmap)
+        if (shouldReloadArtwork) {
+            notificationMetadataJob = scope.launch(Dispatchers.IO) {
+                val bitmap = loadBitmap(effectiveCoverUrl)
+                if (bitmap != null) {
+                    launch(Dispatchers.Main) {
+                        pushNotification(title, artist, bitmap)
+                    }
+                }
             }
         }
     }
@@ -4424,7 +4436,6 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 }
             }
         }
-        if (notificationThemeSettings == null) return
         requestForegroundServiceIfNeeded()
         onNotificationRefreshRequested?.invoke()
     }
@@ -4459,12 +4470,14 @@ class MiniPlayerManager private constructor(private val context: Context) :
         return builder.build().also { currentNotification = it }
     }
 
-    private fun requestForegroundServiceIfNeeded() {
+    private fun requestForegroundServiceIfNeeded(forceIfNotBound: Boolean = false) {
         if (!isActive) return
         val now = SystemClock.elapsedRealtime()
+        val serviceBound = onNotificationRefreshRequested != null
         if (playbackServiceRequested && (
-                (BackgroundManager.isInBackground && onNotificationRefreshRequested != null) ||
-                    now - lastForegroundStartAtMs < FOREGROUND_START_DEBOUNCE_MS
+                (BackgroundManager.isInBackground && serviceBound) ||
+                    (!(forceIfNotBound && !serviceBound) &&
+                        now - lastForegroundStartAtMs < FOREGROUND_START_DEBOUNCE_MS)
                 )
         ) {
             return
