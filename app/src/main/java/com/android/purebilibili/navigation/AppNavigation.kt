@@ -1562,7 +1562,11 @@ fun AppNavigation(
             companionImmersivePlayback = false
             companionSourceKey = originKey
             companionPlaybackIdentity = candidate.bvid to candidate.cid
-            companionVideoDetailKey = candidate
+            companionVideoDetailKey = if (candidate.linkStartPositionMs != null) {
+                val openId = maxOf(SystemClock.uptimeMillis(), lastVideoDetailOpenId + 1L)
+                lastVideoDetailOpenId = openId
+                candidate.copy(openId = openId)
+            } else candidate
             onVideoDetailEnter()
             return true
         }

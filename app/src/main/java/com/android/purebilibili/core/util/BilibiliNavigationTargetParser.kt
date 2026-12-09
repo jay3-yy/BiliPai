@@ -109,12 +109,21 @@ object BilibiliNavigationTargetParser {
         val query = extractQueryParameters(uri.rawQuery)
         val location = resolveCommentLocation(uri, query)
         if (target is BilibiliNavigationTarget.Video) {
+            val startPositionMs = resolveVideoProgress(query) ?: target.startPositionMs
+            // An anchored entry should start under the same identity returned by playback.
+            // Reloading an AV alias as its canonical BV can restore history over the anchor.
+            val videoId = if (startPositionMs != null) {
+                val id = target.videoId
+                val aid = (if (id.startsWith("av", ignoreCase = true)) id.drop(2) else id).toLongOrNull()
+                aid?.takeIf { it in 1L until (1L shl 51) }?.let(IdUtils::av2bv) ?: id
+            } else target.videoId
             return target.copy(
+                videoId = videoId,
                 commentRootRpid = location?.root ?: target.commentRootRpid,
                 commentTargetRpid = location?.target ?: target.commentTargetRpid,
                 cid = query["cid"]?.toLongOrNull()?.takeIf { it > 0L } ?: target.cid,
                 page = query["p"]?.toIntOrNull()?.takeIf { it > 0 } ?: target.page,
-                startPositionMs = resolveVideoProgress(query) ?: target.startPositionMs,
+                startPositionMs = startPositionMs,
             )
         }
         if (target is BilibiliNavigationTarget.Dynamic &&

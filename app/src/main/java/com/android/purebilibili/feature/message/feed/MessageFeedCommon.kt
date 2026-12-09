@@ -74,6 +74,12 @@ internal fun buildMessageFeedCommentNavigationLink(
     val trimmedNative = nativeUri?.trim().orEmpty()
     val trimmedUri = uri?.trim().orEmpty()
 
+    // A danmaku ID is not a comment ID. Keep the link with the millisecond anchor.
+    val absoluteLinks = listOf(trimmedNative, trimmedUri).filter { it.contains("://") }
+    val danmakuAnchor = Regex("[?&]dm_progress=[0-9]+(?:&|#|$)")
+    absoluteLinks.firstOrNull { danmakuAnchor.containsMatchIn(it) }?.let { return it }
+    if (business?.contains("弹幕") == true) return absoluteLinks.firstOrNull()
+
     // Extract any IDs from query if nativeUri or uri is a query string or has parameters
     val queryCandidate = when {
         trimmedNative.startsWith("?") -> trimmedNative.removePrefix("?")
