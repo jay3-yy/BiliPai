@@ -503,6 +503,28 @@ private fun NavDisplayLayout(
     val predictiveBackOwnership = remember { PredictiveBackOwnership() }
     val predictiveBackSessions = remember { mutableMapOf<Long, PredictiveBackSession>() }
     val pointerGestureStack = remember { arrayOfNulls<List<Any>>(1) }
+    // A back handler may consume the action (dialog, fullscreen or companion pane) without popping.
+    // Give a normal stack mutation a frame to retarget, then release an otherwise stranded preview.
+    fun settleBackIfStackUnchanged(stack: List<Any>) {
+        val gesture = presentation.gesture ?: return
+        val generation = predictiveBackOwnership.generation
+        backScope.launch {
+            withFrameNanos { }
+            withFrameNanos { }
+            fun stillOwnsPreview() = latestStack.value == stack &&
+                predictiveBackOwnership.generation == generation && presentation.gesture === gesture
+            if (!stillOwnsPreview()) return@launch
+            presentation.pendingSettleVelocity = 0f
+            presentation.trackSettle(phase = NavSettlePhase.Cancel, releaseVelocity = 0f) { onFrame ->
+                presentation.animatedTop.settleCancel(
+                    target = stack.lastIndex.toFloat(),
+                    spec = topMotion.cancel,
+                    onFrame = onFrame,
+                )
+            }
+            if (stillOwnsPreview()) presentation.gesture = null
+        }
+    }
     val cancelPredictiveBack: (Long) -> Unit = cancel@{ sessionId ->
         val session = predictiveBackSessions.remove(sessionId) ?: return@cancel
         // A delayed terminal callback from an older session must not settle or release the
@@ -554,6 +576,7 @@ private fun NavDisplayLayout(
         } finally {
             predictiveBackOwnership.release(session.ownershipLease)
         }
+        settleBackIfStackUnchanged(session.stack)
     }
     PredictiveBackHandlerWithSessions(
         enabled = backStack.size > 1,
@@ -738,6 +761,7 @@ private fun NavDisplayLayout(
                 onCommit = {
                     pointerGestureStack[0] = null
                     currentOnBack.value()
+                    settleBackIfStackUnchanged(currentKeyList)
                 },
                 onCancel = { currentOnBackCancelled.value() },
                 onGesture = {
