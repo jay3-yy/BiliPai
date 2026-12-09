@@ -6,6 +6,31 @@ import kotlin.test.assertIs
 
 class MessageLinkNavigationPolicyTest {
     @Test
+    fun anchoredAvEntersTheCanonicalVideoInTheRequestedPart() {
+        val link = "bilibili://video/170001?dm_progress=12345&cid=321&dmid=456"
+        val action = assertIs<MessageLinkNavigationAction.VideoComment>(resolveMessageLinkNavigationAction(link))
+        assertEquals("BV17x411w7KC", action.videoId)
+        assertEquals(321L, action.cid)
+        assertEquals(9345L, action.startPositionMs)
+    }
+
+    @Test
+    fun danmakuLinkKeepsAnchorFromSecondaryUriInsteadOfBuildingCommentLink() {
+        val anchor = "https://www.bilibili.com/video/av123?dm_progress=12000&cid=789&dmid=456"
+        val link = com.android.purebilibili.feature.message.feed.buildMessageFeedCommentNavigationLink(
+            nativeUri = "bilibili://video/123",
+            uri = anchor,
+            businessId = 1,
+            subjectId = 123L,
+            rootId = 0L,
+            sourceId = 456L,
+            targetId = 456L,
+            business = "弹幕",
+        )
+        assertEquals(anchor, link)
+    }
+
+    @Test
     fun dynamicCommentTabUsesDynamicCommentActionEvenWithoutReplyIds() {
         assertEquals(
             MessageLinkNavigationAction.DynamicComment("123", 0L, openComments = true),
