@@ -100,8 +100,17 @@ internal fun resolveMiuixPreferredHomeNavigationIcon(
 internal fun resolvePhosphorBottomNavigationResource(
     item: BottomNavItem,
     selected: Boolean,
-): Int = resolvePhosphorHomeNavigationResource(
-    role = when (item) {
+): Int {
+    if (item == BottomNavItem.COMPANION_SHOW_HOME) return R.drawable.ph_caret_right_24
+    if (item == BottomNavItem.COMPANION_HIDE_HOME) return R.drawable.ph_caret_left_24
+    return resolvePhosphorHomeNavigationResource(
+        role = resolveBottomNavigationIconRole(item),
+        selected = selected,
+    )
+}
+
+private fun resolveBottomNavigationIconRole(item: BottomNavItem): HomeNavigationIconRole =
+    when (item) {
         BottomNavItem.HOME -> HomeNavigationIconRole.HOME
         BottomNavItem.DYNAMIC -> HomeNavigationIconRole.DYNAMIC
         BottomNavItem.STORY -> HomeNavigationIconRole.STORY
@@ -113,11 +122,10 @@ internal fun resolvePhosphorBottomNavigationResource(
         BottomNavItem.SUBSCRIPTIONS -> HomeNavigationIconRole.SUBSCRIPTIONS
         BottomNavItem.LIVE -> HomeNavigationIconRole.LIVE
         BottomNavItem.WATCHLATER -> HomeNavigationIconRole.WATCH_LATER
+        BottomNavItem.COMPANION_SHOW_HOME, BottomNavItem.COMPANION_HIDE_HOME -> error("Pane action uses its own icon")
         BottomNavItem.SETTINGS -> HomeNavigationIconRole.SETTINGS
         BottomNavItem.PLUGINS -> HomeNavigationIconRole.PLUGINS
-    },
-    selected = selected,
-)
+    }
 
 private fun resolvePhosphorHomeNavigationResource(
     role: HomeNavigationIconRole,
@@ -188,19 +196,20 @@ internal fun resolveMiuixBottomNavigationIcon(
         return ImageVector.vectorResource(resolvePhosphorBottomNavigationResource(item, selected))
     }
     return when (item) {
-    BottomNavItem.HOME -> MiuixIcons.Regular.Home
-    BottomNavItem.DYNAMIC -> MiuixIcons.Regular.Community
-    BottomNavItem.STORY -> MiuixIcons.Regular.Play
-    BottomNavItem.HISTORY -> ImageVector.vectorResource(R.drawable.bp_nav_history_outline_24)
-    BottomNavItem.LISTEN_VIDEO -> MiuixIcons.Regular.Music
-    BottomNavItem.PROFILE -> MiuixIcons.Regular.ContactsCircle
-    BottomNavItem.FAVORITE -> MiuixIcons.Regular.Favorites
-    BottomNavItem.FAVORITE_SUBSCRIBED -> MiuixIcons.Regular.Tasks
-    BottomNavItem.SUBSCRIPTIONS -> MiuixIcons.Regular.Notes
-    BottomNavItem.LIVE -> MiuixIcons.Regular.Recording
-    BottomNavItem.WATCHLATER -> MiuixIcons.Regular.Stopwatch
-    BottomNavItem.SETTINGS -> MiuixIcons.Regular.Settings
-    BottomNavItem.PLUGINS -> MiuixIcons.Regular.Folder
+        BottomNavItem.COMPANION_SHOW_HOME, BottomNavItem.COMPANION_HIDE_HOME -> resolveMaterialBottomBarIcon(item, selected)
+        BottomNavItem.HOME -> MiuixIcons.Regular.Home
+        BottomNavItem.DYNAMIC -> MiuixIcons.Regular.Community
+        BottomNavItem.STORY -> MiuixIcons.Regular.Play
+        BottomNavItem.HISTORY -> ImageVector.vectorResource(R.drawable.bp_nav_history_outline_24)
+        BottomNavItem.LISTEN_VIDEO -> MiuixIcons.Regular.Music
+        BottomNavItem.PROFILE -> MiuixIcons.Regular.ContactsCircle
+        BottomNavItem.FAVORITE -> MiuixIcons.Regular.Favorites
+        BottomNavItem.FAVORITE_SUBSCRIBED -> MiuixIcons.Regular.Tasks
+        BottomNavItem.SUBSCRIPTIONS -> MiuixIcons.Regular.Notes
+        BottomNavItem.LIVE -> MiuixIcons.Regular.Recording
+        BottomNavItem.WATCHLATER -> MiuixIcons.Regular.Stopwatch
+        BottomNavItem.SETTINGS -> MiuixIcons.Regular.Settings
+        BottomNavItem.PLUGINS -> MiuixIcons.Regular.Folder
     }
 }
 

@@ -1082,6 +1082,13 @@ fun AppNavigation(
         val videoCompanionEnabled by remember(context) {
             SettingsManager.getVideoCompanionEnabled(context)
         }.collectAsStateWithLifecycle(initialValue = true)
+        val companionPaneButtonEnabled by remember(context) {
+            NavigationSettingsStore.getCompanionPaneButtonEnabled(context)
+        }.collectAsStateWithLifecycle(initialValue = true)
+        val companionRecommendReturnsHome by remember(context) {
+            NavigationSettingsStore.getCompanionRecommendReturnsHome(context)
+        }.collectAsStateWithLifecycle(initialValue = true)
+        var paneDockHoldFraction by remember { mutableStateOf<Float?>(null) }
         val savedCompanionSplitFraction by remember(context) {
             SettingsManager.getVideoCompanionSplitFraction(context)
         }.collectAsStateWithLifecycle(initialValue = null)
@@ -1090,6 +1097,22 @@ fun AppNavigation(
         }
         val companionPaneState = rememberSaveable(saver = CompanionPaneState.Saver) {
             CompanionPaneState(1f - resolveCompanionPaneWidthFraction(companionContentWidth.value.toInt()))
+        }
+        var companionPreferencesLoaded by remember(context, companionPaneState) { mutableStateOf(false) }
+        LaunchedEffect(context, companionPaneState) {
+            try {
+                val collapsed = NavigationSettingsStore.getCompanionHomeCollapsed(context).first()
+                companionPaneState.updateSavedHomeCollapsed(collapsed)
+                SettingsManager.getVideoCompanionSplitFraction(context).first()?.let { fraction ->
+                    companionPaneState.applyPersistedSplitFraction(fraction, companionContentWidth.value)
+                }
+            } catch (error: java.io.IOException) {
+                com.android.purebilibili.core.util.Logger.w("AppNavigation", "Could not restore companion pane preferences", error)
+            }
+            companionPreferencesLoaded = true
+            snapshotFlow { companionPaneState.homeCollapsed }.collect {
+                NavigationSettingsStore.setCompanionHomeCollapsed(context, it)
+            }
         }
         LaunchedEffect(savedCompanionSplitFraction, companionContentWidth) {
             savedCompanionSplitFraction?.let { persisted ->
@@ -1128,6 +1151,10 @@ fun AppNavigation(
         // 窗口收窄时只调整面板测量和可见性，保留详情的播放会话及用户提交的分栏比例。
         val companionVideoFillsWindow = companionSessionVisible && companionVisibleMode == CompanionPaneMode.Video
         val feedPaneVisible = !companionVideoFillsWindow
+        val companionSwitcherAvailable = companionSessionVisible && companionCanSplit &&
+            !companionImmersivePlayback && !isChildWindow
+        val showCompanionNavigation = companionSwitcherAvailable &&
+            (companionPaneButtonEnabled || companionRecommendReturnsHome)
         val homeRefreshPaneVisible by rememberUpdatedState(feedPaneVisible)
         DisposableEffect(homeViewModel, navigation3BackStack, mainBottomPagerState, visibleBottomBarItems) {
             homeViewModel.isHomeForegroundRefreshRoute = {
@@ -1448,7 +1475,6 @@ fun AppNavigation(
             audioNowPlayingPrepared: Boolean = false,
         ) {
             val key = currentCompanionVideoKey() ?: return
-            if (companionPaneState.mode != CompanionPaneMode.Split) companionPaneState.restoreSplit()
             companionImmersivePlayback = false
             companionVideoDetailKey = null
             companionPlaybackIdentity = null
@@ -1528,7 +1554,8 @@ fun AppNavigation(
                     shouldAvoidHinge = appWindowAdaptiveInfo.shouldAvoidHinge,
                 )) return false
             videoNavigationRequests.invalidate()
-            if (companionPaneState.mode != CompanionPaneMode.Split) companionPaneState.restoreSplit()
+            paneDockHoldFraction = null
+            companionPaneState.openVideo()
             navigationFocusManager.clearFocus()
             navigationKeyboardController?.hide()
             handoffCompanionPlaybackForIncomingVideo(candidate.bvid, candidate.cid)
@@ -2578,7 +2605,7 @@ fun AppNavigation(
         // A transparent sidebar still reserves space in the Row.
         val sideBarMountGate = shouldMountSidebarForNavigation(
             routeAllowsSidebar = sideBarRouteGate,
-            isVideoDetailDestination = isVideoDetailDestination || companionVideoFillsWindow
+            isVideoDetailDestination = isVideoDetailDestination || (companionVideoFillsWindow && !showCompanionNavigation)
         )
         val showBottomBar = shouldShowBottomBarForNavigation(
             activeRoute = bottomBarMountRoute,
@@ -2695,7 +2722,7 @@ fun AppNavigation(
                     it.isRunning || it.isRemoving || it.gesture != null
                 } == true
             )
-        val finalBottomBarVisible = feedPaneVisible &&
+        val finalBottomBarVisible = (feedPaneVisible || showCompanionNavigation) &&
             (
                 (showBottomBar && (driveBottomBarByProgress || videoCardSourceChromeVisible)) ||
                     (sharedNowPlayingTransitionVisible && sourceIsBottomBarDestination)
@@ -2721,7 +2748,7 @@ fun AppNavigation(
         val bottomBarVisibilityState = remember { MutableTransitionState(finalBottomBarVisible) }
         bottomBarVisibilityState.targetState = finalBottomBarVisible
         val bottomBarCanMount =
-            feedPaneVisible &&
+            (feedPaneVisible || showCompanionNavigation) &&
                 bottomBarVisibilityMode != SettingsManager.BottomBarVisibilityMode.ALWAYS_HIDDEN &&
                 (
                     bottomBarMountGate ||
@@ -2843,6 +2870,76 @@ fun AppNavigation(
                     BottomNavItem.LIVE -> liveScrollChannel.trySend(Unit)
                     BottomNavItem.WATCHLATER -> watchLaterScrollChannel.trySend(Unit)
                     else -> Unit
+                }
+            }
+        }
+        val paneActionVisible = companionPaneButtonEnabled && companionSwitcherAvailable
+        val paneAction = if (companionPaneState.mode == CompanionPaneMode.Video)
+            BottomNavItem.COMPANION_SHOW_HOME else BottomNavItem.COMPANION_HIDE_HOME
+        val sidebarItems = if (paneActionVisible)
+            visibleBottomBarItems.take(5) + paneAction + visibleBottomBarItems.drop(5) else visibleBottomBarItems
+        val dockItems = if (paneActionVisible) listOf(paneAction) + visibleBottomBarItems else visibleBottomBarItems
+        var paneLastClickMs by remember { mutableLongStateOf(0L) }
+        var paneFirstClickMode by remember { mutableStateOf(CompanionPaneMode.Split) }
+        var paneFirstClickHomeCollapsed by remember { mutableStateOf(false) }
+        fun finishPendingPaneClick() {
+            if (paneLastClickMs > 0L && paneFirstClickMode == CompanionPaneMode.Video &&
+                companionPaneState.mode == CompanionPaneMode.Video
+            ) {
+                companionPaneState.toggleFeed()
+            }
+            paneLastClickMs = 0L
+            paneDockHoldFraction = null
+        }
+        LaunchedEffect(paneActionVisible, paneLastClickMs) {
+            if (paneActionVisible && paneLastClickMs > 0L) {
+                // 收纳态下先判定单双击，避免回首页前短暂展开成分栏。
+                val deadline = paneLastClickMs +
+                    com.android.purebilibili.feature.home.components.HOME_NAVIGATION_DOUBLE_TAP_WINDOW_MS
+                delay((deadline - SystemClock.uptimeMillis() + 1L).coerceAtLeast(0L))
+                finishPendingPaneClick()
+            } else {
+                paneLastClickMs = 0L
+                paneDockHoldFraction = null
+            }
+        }
+        fun returnToFullHomeFromRecommend(): Boolean {
+            if (!companionRecommendReturnsHome || !companionSwitcherAvailable ||
+                companionPaneState.mode != CompanionPaneMode.Video
+            ) return false
+            return requestBottomPagerPageForRoute(BottomNavItem.HOME.route) {
+                paneLastClickMs = 0L
+                paneDockHoldFraction = null
+                companionPaneState.toggleSinglePane()
+            }
+        }
+        val handleHomeDoubleTap: () -> Unit = {
+            if (!returnToFullHomeFromRecommend()) {
+                homeScrollChannel.trySend(
+                    com.android.purebilibili.feature.home.HomeScrollRequest.SCROLL_TO_TOP_AND_REFRESH
+                )
+            }
+        }
+        val handlePaneNavigationClick: (BottomNavItem) -> Unit = { item ->
+            if (!item.isPaneAction) {
+                if (item != BottomNavItem.HOME || !returnToFullHomeFromRecommend()) handleNavItemClick(item)
+            } else if (paneActionVisible) {
+                val now = SystemClock.uptimeMillis()
+                val doubleTap = com.android.purebilibili.feature.home.components.resolveHomeSideBarClickAction(
+                    BottomNavItem.HOME, now, paneLastClickMs,
+                ) == com.android.purebilibili.feature.home.components.HomeSideBarClickAction.HOME_DOUBLE_TAP
+                if (doubleTap) {
+                    companionPaneState.toggleSinglePane(paneFirstClickMode, paneFirstClickHomeCollapsed)
+                    paneLastClickMs = 0L
+                    paneDockHoldFraction = null
+                } else {
+                    finishPendingPaneClick()
+                    paneDockHoldFraction = if (companionPaneState.mode == CompanionPaneMode.Video) 1f else
+                        companionPaneState.committedFeedFraction(companionContentWidth.value)
+                    paneFirstClickMode = companionPaneState.mode
+                    paneFirstClickHomeCollapsed = companionPaneState.homeCollapsed
+                    paneLastClickMs = now
+                    if (paneFirstClickMode != CompanionPaneMode.Video) companionPaneState.toggleFeed()
                 }
             }
         }
@@ -3105,7 +3202,8 @@ fun AppNavigation(
                 onShortLink = ::openBilibiliLinkInNavigation3,
             )
         }
-        LaunchedEffect(pendingVideoId) {
+        LaunchedEffect(pendingVideoId, companionPreferencesLoaded) {
+            if (!companionPreferencesLoaded) return@LaunchedEffect
             pendingVideoId?.let { videoId ->
                 val currentVideoBvid = (navigation3BackStack.lastOrNull() as? BiliPaiNavKey.VideoDetail)?.bvid
                 if (
@@ -3133,7 +3231,8 @@ fun AppNavigation(
                 onPendingShortcutRouteConsumed(route)
             }
         }
-        LaunchedEffect(pendingNavigationRoute) {
+        LaunchedEffect(pendingNavigationRoute, companionPreferencesLoaded) {
+            if (!companionPreferencesLoaded) return@LaunchedEffect
             pendingNavigationRoute?.let { route ->
                 // 系统入口不使用站内点击防抖或已经记录的卡片来源。
                 if (route.startsWith("bilibili://", ignoreCase = true) ||
@@ -3707,20 +3806,16 @@ fun AppNavigation(
                     ) {
                         FrostedSideBar(
                             currentItem = currentBottomNavItem,
-                            onItemClick = handleNavItemClick,
+                            onItemClick = handlePaneNavigationClick,
                             firstItemModifier = Modifier,
-                            onHomeDoubleTap = {
-                                homeScrollChannel.trySend(
-                                    com.android.purebilibili.feature.home.HomeScrollRequest.SCROLL_TO_TOP_AND_REFRESH
-                                )
-                            },
+                            onHomeDoubleTap = handleHomeDoubleTap,
                             onDynamicDoubleTap = {
                                 dynamicScrollChannel.trySend(
                                     DynamicScrollRequest.SCROLL_TO_TOP_AND_REFRESH
                                 )
                             },
                             hazeState = if (isBottomBarBlurEnabled) mainHazeState else null,
-                            visibleItems = visibleBottomBarItems,
+                            visibleItems = sidebarItems,
                             itemColorIndices = bottomBarItemColors,
                             itemLabels = bottomBarItemLabels,
                             uiSkinDecoration = bottomBarUiSkinDecoration,
@@ -3820,6 +3915,8 @@ fun AppNavigation(
                         BottomNavItem.WATCHLATER -> BiliPaiNavKey.WatchLater
                         BottomNavItem.SETTINGS -> BiliPaiNavKey.Settings
                         BottomNavItem.PLUGINS -> BiliPaiNavKey.PluginsSettings()
+                        BottomNavItem.COMPANION_SHOW_HOME, BottomNavItem.COMPANION_HIDE_HOME ->
+                            error("Companion pane actions do not have pager destinations")
                     }
                 }
 
@@ -6392,7 +6489,7 @@ fun AppNavigation(
                 val companionPaneMotionState = rememberCompanionPaneMotionState(
                     paneVisible = companionVideoDetailVisible,
                     videoFillsWindow = companionVideoFillsWindow,
-                    reducedMotion = systemReduceMotion,
+                    reducedMotion = systemReduceMotion || companionPaneState.directPaneChange,
                     activeVideoIdentity = companionVideoDetailKey?.let { "${it.bvid}:${it.cid}" },
                 )
                 val playbackOwnsNavigationMotion =
@@ -6735,15 +6832,17 @@ fun AppNavigation(
                     phoneDockPlacement = phoneDockPlacement,
                     isBookPosture = appWindowAdaptiveInfo.posture == com.android.purebilibili.core.util.AppFoldPosture.Book,
                     currentBottomNavItem = currentBottomNavItem,
-                    onNavItemClick = handleNavItemClick,
-                    homeScrollChannel = homeScrollChannel,
+                    onNavItemClick = handlePaneNavigationClick,
+                    onHomeDoubleTap = handleHomeDoubleTap,
+                    paneActionVisible = paneActionVisible,
+                    paneDockHoldFraction = paneDockHoldFraction,
                     dynamicScrollChannel = dynamicScrollChannel,
                     onSearchClick = { requestSearchFromBottomBar() },
                     onSearchKeywordSubmit = submitBottomBarSearchKeyword,
                     bottomBarSearchSuggestionEnabled = bottomBarSearchAutocompleteEnabled,
                     bottomBarSearchLaunchKey = bottomBarSearchLaunchKey,
                     bottomBarLabelMode = bottomBarLabelMode,
-                    visibleBottomBarItems = visibleBottomBarItems,
+                    visibleBottomBarItems = dockItems,
                     bottomBarItemColors = bottomBarItemColors,
                     bottomBarItemLabels = bottomBarItemLabels,
                     dynamicUnreadDisplay = dynamicUnreadDisplay,

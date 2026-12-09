@@ -195,6 +195,12 @@ fun BottomBarSettingsContent(
         com.android.purebilibili.core.ui.LocalBottomBarContentPadding.current,
     )
     val scope = rememberCoroutineScope()
+    val companionRecommendReturnsHome by remember(context) {
+        com.android.purebilibili.core.store.navigation.NavigationSettingsStore.getCompanionRecommendReturnsHome(context)
+    }.collectAsStateWithLifecycle(initialValue = true)
+    val companionPaneButtonEnabled by remember(context) {
+        com.android.purebilibili.core.store.navigation.NavigationSettingsStore.getCompanionPaneButtonEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = true)
     val videoCompanionEnabled by remember(context) {
         SettingsManager.getVideoCompanionEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = true)
@@ -995,6 +1001,34 @@ fun BottomBarSettingsContent(
                                 checked = videoCompanionEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch { SettingsManager.setVideoCompanionEnabled(context, enabled) }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
+                        SettingsItemAnchor("navigation.companion_pane_button_enabled") {
+                            AppSwitchPreference(
+                                icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(
+                                    com.android.purebilibili.feature.settings.SettingsIconRole.VIDEO_COMPANION,
+                                ),
+                                title = settingItemTitle("navigation.companion_pane_button_enabled", context),
+                                subtitle = "在视频详情页的侧栏或底栏显示首页收纳按钮；单击收纳或展开，双击切换单栏",
+                                checked = companionPaneButtonEnabled,
+                                onCheckedChange = { enabled ->
+                                    scope.launch { com.android.purebilibili.core.store.navigation.NavigationSettingsStore.setCompanionPaneButtonEnabled(context, enabled) }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
+                        SettingsItemAnchor("navigation.companion_recommend_returns_home") {
+                            AppSwitchPreference(
+                                icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(
+                                    com.android.purebilibili.feature.settings.SettingsIconRole.VIDEO_COMPANION,
+                                ),
+                                title = settingItemTitle("navigation.companion_recommend_returns_home", context),
+                                subtitle = "视频详情中首页收纳时，单击侧栏或底栏的推荐返回完整首页",
+                                checked = companionRecommendReturnsHome,
+                                onCheckedChange = { enabled ->
+                                    scope.launch { com.android.purebilibili.core.store.navigation.NavigationSettingsStore.setCompanionRecommendReturnsHome(context, enabled) }
                                 },
                                 iconTint = AppContentColors.secondaryText(),
                             )

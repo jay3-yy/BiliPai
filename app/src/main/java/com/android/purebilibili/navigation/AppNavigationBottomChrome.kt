@@ -63,7 +63,6 @@ import com.android.purebilibili.feature.audio.screen.AudioNowPlayingBarPresenceH
 import com.android.purebilibili.feature.audio.screen.AudioNowPlayingCover
 import com.android.purebilibili.feature.audio.screen.AudioNowPlayingBarState
 import com.android.purebilibili.feature.dynamic.DynamicScrollRequest
-import com.android.purebilibili.feature.home.HomeScrollRequest
 import com.android.purebilibili.feature.home.HomeViewModel
 import com.android.purebilibili.core.ui.foldable.foldableHingeDockParallax
 import com.android.purebilibili.feature.home.components.BottomBarMatchedDockEdge
@@ -218,7 +217,9 @@ internal fun AppNavigationBottomBarDock(
     isBookPosture: Boolean,
     currentBottomNavItem: BottomNavItem,
     onNavItemClick: (BottomNavItem) -> Unit,
-    homeScrollChannel: Channel<HomeScrollRequest>,
+    onHomeDoubleTap: () -> Unit,
+    paneActionVisible: Boolean,
+    paneDockHoldFraction: Float?,
     dynamicScrollChannel: Channel<DynamicScrollRequest>,
     onSearchClick: () -> Unit,
     onSearchKeywordSubmit: (String) -> Unit,
@@ -256,14 +257,15 @@ internal fun AppNavigationBottomBarDock(
             if (companionFeedWidth != null && companionSessionVisible) {
                 // 双栏共用同一内容宽度；玻璃与原生底栏都留在列表面板内。
                 Modifier.layout { measurable, constraints ->
-                    val feedWidth = (companionContentWidth.roundToPx() *
-                        companionPaneState.measuredFeedFraction(companionContentWidth.value))
+                    val dockFraction = paneDockHoldFraction ?: if (companionPaneState.mode == CompanionPaneMode.Video) 1f
+                        else companionPaneState.measuredFeedFraction(companionContentWidth.value)
+                    val feedWidth = (companionContentWidth.roundToPx() * dockFraction)
                         .toInt().coerceAtMost(constraints.maxWidth)
                     val placeable = measurable.measure(
                         constraints.copy(minWidth = feedWidth, maxWidth = feedWidth),
                     )
                     layout(constraints.maxWidth, placeable.height) {
-                        if (companionPaneState.mode != CompanionPaneMode.Video) {
+                        run {
                             placeable.placeRelative(
                                 (constraints.maxWidth - companionContentWidth.roundToPx()).coerceAtLeast(0),
                                 0,
@@ -421,9 +423,7 @@ internal fun AppNavigationBottomBarDock(
                                 nowPlayingContent = dockAudioContent,
                                 currentItem = currentBottomNavItem,
                                 onItemClick = onNavItemClick,
-                                onHomeDoubleTap = {
-                                    homeScrollChannel.trySend(HomeScrollRequest.SCROLL_TO_TOP_AND_REFRESH)
-                                },
+                                onHomeDoubleTap = onHomeDoubleTap,
                                 onDynamicDoubleTap = {
                                     dynamicScrollChannel.trySend(DynamicScrollRequest.SCROLL_TO_TOP_AND_REFRESH)
                                 },
@@ -450,10 +450,10 @@ internal fun AppNavigationBottomBarDock(
                                 forceLowBlurBudget = false,
                                 isFeedScrollInProgress = isFeedScrollInProgress,
                                 collapseLinkedDock = collapseLinkedPlaybackDock,
-                                indicatorPositionProvider = mainBottomPagerState.indicatorPositionProvider,
+                                indicatorPositionProvider = { mainBottomPagerState.indicatorPositionProvider() + if (paneActionVisible) 1f else 0f },
                                 isPagerScrollInProgressProvider = mainBottomPagerState.scrollInProgressProvider,
                                 isPagerDraggingProvider = bottomPagerDraggingProvider,
-                                pagerTargetPositionProvider = mainBottomPagerState.targetPositionProvider,
+                                pagerTargetPositionProvider = { mainBottomPagerState.targetPositionProvider() + if (paneActionVisible) 1f else 0f },
                                 isPagerNavigatingProvider = mainBottomPagerState.programmaticNavigationProvider,
                                 uiSkinDecoration = bottomBarUiSkinDecoration,
                                 linkedDockPhase = linkedDockPhase,
@@ -470,9 +470,7 @@ internal fun AppNavigationBottomBarDock(
                         FrostedBottomBar(
                             currentItem = currentBottomNavItem,
                             onItemClick = onNavItemClick,
-                            onHomeDoubleTap = {
-                                homeScrollChannel.trySend(HomeScrollRequest.SCROLL_TO_TOP_AND_REFRESH)
-                            },
+                            onHomeDoubleTap = onHomeDoubleTap,
                             onDynamicDoubleTap = {
                                 dynamicScrollChannel.trySend(DynamicScrollRequest.SCROLL_TO_TOP_AND_REFRESH)
                             },
@@ -495,10 +493,10 @@ internal fun AppNavigationBottomBarDock(
                             forceLowBlurBudget = false,
                             isFeedScrollInProgress = isFeedScrollInProgress,
                             collapseLinkedDock = collapseLinkedPlaybackDock,
-                            indicatorPositionProvider = mainBottomPagerState.indicatorPositionProvider,
+                            indicatorPositionProvider = { mainBottomPagerState.indicatorPositionProvider() + if (paneActionVisible) 1f else 0f },
                             isPagerScrollInProgressProvider = mainBottomPagerState.scrollInProgressProvider,
                             isPagerDraggingProvider = bottomPagerDraggingProvider,
-                            pagerTargetPositionProvider = mainBottomPagerState.targetPositionProvider,
+                            pagerTargetPositionProvider = { mainBottomPagerState.targetPositionProvider() + if (paneActionVisible) 1f else 0f },
                             isPagerNavigatingProvider = mainBottomPagerState.programmaticNavigationProvider,
                             uiSkinDecoration = bottomBarUiSkinDecoration,
                             linkedDockPhase = linkedDockPhase,

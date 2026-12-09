@@ -122,6 +122,34 @@ object NavigationSettingsStore {
         }
     }
 
+    private val keyCompanionRecommendReturnsHome = booleanPreferencesKey("companion_recommend_returns_home")
+
+    fun getCompanionRecommendReturnsHome(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { it[keyCompanionRecommendReturnsHome] ?: true }.distinctUntilChanged()
+
+    suspend fun setCompanionRecommendReturnsHome(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[keyCompanionRecommendReturnsHome] = enabled }
+    }
+
+    private val keyCompanionPaneButtonEnabled = booleanPreferencesKey("companion_pane_button_enabled")
+    private val keyCompanionHomeCollapsed = booleanPreferencesKey("companion_home_collapsed")
+
+    fun getCompanionPaneButtonEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { it[keyCompanionPaneButtonEnabled] ?: true }.distinctUntilChanged()
+
+    suspend fun setCompanionPaneButtonEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[keyCompanionPaneButtonEnabled] = enabled }
+    }
+
+    fun getCompanionHomeCollapsed(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { it[keyCompanionHomeCollapsed] ?: false }.distinctUntilChanged()
+
+    suspend fun setCompanionHomeCollapsed(context: Context, collapsed: Boolean) {
+        context.settingsDataStore.edit { it[keyCompanionHomeCollapsed] = collapsed }
+    }
+
+    private val keyLegacyCompanionSplitFraction = floatPreferencesKey("companion_split_fraction")
+
     private val keyVideoCompanionEnabled = booleanPreferencesKey("video_companion_enabled")
     private val keyVideoCompanionSplitFraction = floatPreferencesKey("video_companion_split_fraction")
 
@@ -134,7 +162,7 @@ object NavigationSettingsStore {
     }
 
     fun getVideoCompanionSplitFraction(context: Context): Flow<Float?> = context.settingsDataStore.data
-        .map { it[keyVideoCompanionSplitFraction]?.takeIf { v -> v.isFinite() && v in 0.15f..0.85f } }
+        .map { (it[keyVideoCompanionSplitFraction] ?: it[keyLegacyCompanionSplitFraction])?.takeIf { v -> v.isFinite() && v in 0.15f..0.85f } }
         .distinctUntilChanged()
 
     suspend fun setVideoCompanionSplitFraction(context: Context, fraction: Float) {
