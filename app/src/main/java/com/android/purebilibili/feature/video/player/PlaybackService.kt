@@ -15,6 +15,7 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.util.Logger
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.MediaStyleNotificationHelper
 
 internal fun shouldStartForegroundWithFallback(primaryNotification: Any?): Boolean {
     return primaryNotification == null
@@ -101,7 +102,8 @@ class PlaybackService : MediaSessionService() {
             ACTION_START_FOREGROUND, ACTION_MEDIA_CONTROL -> {
                 if (shouldRefreshPlaybackServiceForeground(action, isForegroundStarted)) {
                     try {
-                        // 启动时复用最近的媒体通知；尚未生成时使用准备通知。
+                        bindCurrentSession()
+                        // 启动时复用最近的媒体通知；尚未生成时使用带 MediaStyle 的准备通知。
                         val primaryNotification = MiniPlayerManager.getInstance(applicationContext).currentNotification
                         val notification = if (shouldStartForegroundWithFallback(primaryNotification)) {
                             Logger.w(TAG, "Primary notification missing, starting foreground with fallback notification")
@@ -111,7 +113,6 @@ class PlaybackService : MediaSessionService() {
                         }
                         startAsForeground(notification)
                         isForegroundStarted = true
-                        bindCurrentSession()
                         triggerNotificationUpdate()
                         // A notification action must promote the service before resuming audio.
                         if (action == ACTION_MEDIA_CONTROL) {
@@ -174,14 +175,23 @@ class PlaybackService : MediaSessionService() {
 
     private fun buildFallbackNotification(): Notification {
         ensureNotificationChannel()
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val owner = notificationOwner ?: MiniPlayerManager.getInstanceOrNull()
+        val title = owner?.currentTitle?.takeIf { it.isNotBlank() } ?: "BiliPai"
+        val text = owner?.currentOwner?.takeIf { it.isNotBlank() }
+            ?: getString(com.android.purebilibili.R.string.w10b_preparing_playback_controls)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(resolveNotificationIconRes(SettingsManager.getAppIconSync(this)))
-            .setContentTitle("BiliPai")
-            .setContentText(getString(com.android.purebilibili.R.string.w10b_preparing_playback_controls))
+            .setContentTitle(title)
+            .setContentText(text)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setSilent(true)
-            .build()
+        owner?.mediaSession?.let { session ->
+            runCatching {
+                builder.setStyle(MediaStyleNotificationHelper.MediaStyle(session))
+            }
+        }
+        return builder.build()
     }
 
     private fun ensureNotificationChannel() {
