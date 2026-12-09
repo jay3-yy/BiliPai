@@ -3146,9 +3146,9 @@ class DanmakuManager private constructor(
         if (isSeekScrubbing) {
             pendingTimelineResync = true
         } else if (ctrl != null && timelineSyncedController === ctrl && !pendingTimelineResync) {
-            // Append only this new item to the sorted timeline. Keep active render
-            // layers, playback state and clock intact for ordinary/send-same comments.
-            ctrl.append(visibleLocalDanmaku)
+            // 时间线 append 会被排版游标跳过（showAtTime 已落后于游标）；
+            // 自发送弹幕走引擎即时通道，保证滚动/顶部/底部都立即上屏。
+            visibleLocalDanmaku.forEach { ctrl.addImmediate(it) }
             ctrl.invalidate()
         } else cachedDanmakuList?.let { list ->
             // First data/late attachment still needs an initial timeline installation.
