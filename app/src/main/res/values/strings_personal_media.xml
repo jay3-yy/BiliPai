@@ -352,6 +352,8 @@
     <string name="pm_spc_opus_filter">图文筛选</string>
     <string name="pm_spc_no_opus">暂无图文</string>
     <string name="pm_spc_no_opus_sub">这个 UP 还没有公开的图文内容</string>
+    <string name="pm_spc_opus_collections_expand">展开全部文集</string>
+    <string name="pm_spc_opus_collections_collapse">收起全部文集</string>
     <string name="pm_spc_no_coll_content">暂无合集内容</string>
     <string name="pm_spc_no_coll_sub">这个合集暂时没有可展示的视频</string>
     <string name="pm_spc_no_series_content">暂无系列内容</string>

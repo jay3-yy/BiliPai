@@ -352,6 +352,8 @@
     <string name="pm_spc_opus_filter">Filter posts</string>
     <string name="pm_spc_no_opus">No Posts</string>
     <string name="pm_spc_no_opus_sub">No public graphic posts</string>
+    <string name="pm_spc_opus_collections_expand">Show all collections</string>
+    <string name="pm_spc_opus_collections_collapse">Hide collections</string>
     <string name="pm_spc_no_coll_content">No Collection Items</string>
     <string name="pm_spc_no_coll_sub">No videos in this collection</string>
     <string name="pm_spc_no_series_content">No Series Items</string>

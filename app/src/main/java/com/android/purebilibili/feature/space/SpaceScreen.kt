@@ -272,13 +272,11 @@ import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.data.model.response.FavFolder
 import com.android.purebilibili.data.model.response.SeasonArchiveItem
 import com.android.purebilibili.data.model.response.SeriesArchiveItem
-import com.android.purebilibili.data.model.response.DynamicDesc
 import kotlin.math.roundToInt
 import com.android.purebilibili.data.model.response.FollowBangumiItem
 import com.android.purebilibili.data.model.response.SpaceAggregateArchiveItem
 import com.android.purebilibili.data.model.response.SpaceArticleItem
 import com.android.purebilibili.data.model.response.SpaceCheeseItem
-import com.android.purebilibili.data.model.response.displayImageUrls
 import com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock
 import com.android.purebilibili.core.ui.skeleton.rememberStaticSkeletonBlockColor
 import com.android.purebilibili.data.model.response.SpaceAudioItem
@@ -298,7 +296,6 @@ import com.android.purebilibili.feature.dynamic.components.DynamicCardActions
 import com.android.purebilibili.feature.dynamic.components.DynamicCardInteractionActions
 import com.android.purebilibili.feature.dynamic.components.DynamicCardNavigationActions
 import com.android.purebilibili.feature.dynamic.components.DynamicCardPresentation
-import com.android.purebilibili.feature.dynamic.components.RichTextContent
 import com.android.purebilibili.feature.dynamic.components.DynamicCommentOverlayHost
 import com.android.purebilibili.feature.video.ui.components.commentThreadNavigationBlur
 import com.android.purebilibili.feature.dynamic.components.ImagePreviewDialog
@@ -2196,6 +2193,7 @@ private fun SpaceContent(
             state.opusCollections.isNotEmpty()
         ) rememberNavigationControlMotionGroup() else null
         val opusCollectionMotionActive = LocalVisualWorkAllowed.current && isSelectedPage
+        var opusCollectionsExpanded by remember(state.userInfo.mid) { mutableStateOf(false) }
         val bannerPullEnabled = isPageActive && !isInitialLoading && selectedMainTab != SpaceMainTab.SHOP &&
             com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
             !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
@@ -2208,6 +2206,12 @@ private fun SpaceContent(
         DisposableEffect(bannerPull) {
             onDispose { bannerPull.cancel() }
         }
+        val pinchHudBackdropSource = com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+            isolateContentDrawing = true,
+            recordingEnabled = isPinchPillVisible &&
+                com.android.purebilibili.feature.home.components.refreshOverlayGlassEnabled() &&
+                com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current,
+        )
         Box(Modifier.fillMaxSize()) {
         LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(gridColumns),
@@ -2219,6 +2223,7 @@ private fun SpaceContent(
             },
             modifier = Modifier
                 .fillMaxSize()
+                .then(pinchHudBackdropSource.modifier)
                 .then(if (bannerPullEnabled) Modifier.nestedScroll(bannerPull) else Modifier)
                 .homeFeedPinchZoom(
                     enabled = selectedMainTab != SpaceMainTab.DYNAMIC &&
@@ -2654,14 +2659,13 @@ private fun SpaceContent(
                         )
                     }
                     items(
-                        items = state.articles.take(1),
+                        items = state.articles.take(gridColumns.coerceAtLeast(2)),
                         key = { "home_article_${it.id}" },
-                        contentType = { "space_article" },
-                        span = { StaggeredGridItemSpan.FullLine }
+                        contentType = { "space_opus_card" },
+                        span = { StaggeredGridItemSpan.SingleLane }
                     ) { article ->
-                        SpaceArticleListItem(
+                        SpaceOpusWaterfallCard(
                             article = article,
-                            modifier = boundedListModifier,
                             onClick = {
                                 dispatchSpaceArticleClick(
                                     article = article,
@@ -3065,7 +3069,7 @@ private fun SpaceContent(
                                         }),
                                         modifier = rememberSystemWindowControlNeighborModifier(),
                                     ) {
-                                        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             AppText(selectedContributionTab.filters.firstOrNull { it.meta == state.opusFilter }?.text ?: stringResource(R.string.pm_spc_all_opus))
                                             AppIcon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.pm_spc_opus_filter))
                                         }
@@ -3074,19 +3078,48 @@ private fun SpaceContent(
                             }
                         }
                         if (isOpus) {
-                            items(state.opusCollections, key = { "opus_collection_${it.id}" }, contentType = { "space_collection_summary" }, span = { StaggeredGridItemSpan.FullLine }) { collection ->
+                            val visibleOpusCollections = state.opusCollections.take(
+                                resolveVisibleSpaceOpusCollectionCount(
+                                    total = state.opusCollections.size,
+                                    columns = gridColumns,
+                                    expanded = opusCollectionsExpanded,
+                                ),
+                            )
+                            items(visibleOpusCollections, key = { "opus_collection_${it.id}" }, contentType = { "space_opus_collection" }, span = { StaggeredGridItemSpan.SingleLane }) { collection ->
                                 CompositionLocalProvider(
                                     LocalNavigationControlMotionGroup provides opusCollectionMotion,
                                     LocalVisualWorkAllowed provides opusCollectionMotionActive,
                                 ) {
-                                    SpaceCollectionSummaryCard(
+                                    SpaceOpusCollectionCard(
                                         title = collection.title,
                                         subtitle = collection.subtitle,
                                         cover = collection.cover,
-                                        total = null,
-                                        articleCollectionTarget = BiliPaiNavKey.ArticleCollection(collection.id, collection.title),
+                                        collectionTarget = BiliPaiNavKey.ArticleCollection(collection.id, collection.title),
                                         onClick = { onArticleCollectionClick(collection.id, collection.title) },
                                     )
+                                }
+                            }
+                            if (spaceOpusCollectionsNeedToggle(state.opusCollections.size, gridColumns)) {
+                                item(key = "opus_collection_toggle", span = StaggeredGridItemSpan.FullLine) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .appActionClickable { opusCollectionsExpanded = !opusCollectionsExpanded }
+                                            .padding(vertical = 12.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        AppText(
+                                            text = stringResource(
+                                                if (opusCollectionsExpanded) {
+                                                    R.string.pm_spc_opus_collections_collapse
+                                                } else {
+                                                    R.string.pm_spc_opus_collections_expand
+                                                },
+                                            ),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = AppContentColors.secondaryText(),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -3106,12 +3139,11 @@ private fun SpaceContent(
                         items(
                             items = articles,
                             key = { "space_article_${it.id}" },
-                            contentType = { "space_article" },
-                            span = { StaggeredGridItemSpan.FullLine }
+                            contentType = { "space_opus_card" },
+                            span = { StaggeredGridItemSpan.SingleLane }
                         ) { article ->
-                            SpaceArticleListItem(
+                            SpaceOpusWaterfallCard(
                                 article = article,
-                                modifier = boundedListModifier,
                                 onClick = {
                                     dispatchSpaceArticleClick(
                                         article = article,
@@ -3720,6 +3752,7 @@ private fun SpaceContent(
         GridPinchColumnHudPill(
             visible = isPinchPillVisible,
             columns = visibleColumns,
+            backdrop = pinchHudBackdropSource.takeIf { it.isReady }?.backdrop,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .zIndex(2f)
@@ -5836,82 +5869,6 @@ private fun dispatchSpaceArticleClick(
         is SpaceDynamicClickAction.OpenDynamicDetail -> onDynamicDetailClick(action.dynamicId)
         is SpaceDynamicClickAction.OpenArticle -> onArticleClick(action.articleId, action.title)
         else -> Unit
-    }
-}
-
-@Composable
-private fun SpaceArticleListItem(
-    article: SpaceArticleItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val target = when (val action = resolveSpaceArticleClickAction(article)) {
-        is SpaceDynamicClickAction.OpenArticle -> com.android.purebilibili.navigation3.BiliPaiNavKey.ArticleDetail(action.articleId, action.title)
-        is SpaceDynamicClickAction.OpenDynamicDetail -> com.android.purebilibili.navigation3.BiliPaiNavKey.DynamicDetail(action.dynamicId)
-        else -> null
-    }
-    val container = target?.let { com.android.purebilibili.core.ui.rememberNativeCardContainerTransition(it, onClick) }
-    val openCard = container?.onClick ?: onClick
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .then(container?.modifier ?: Modifier)
-            .clip(AppShapes.container(ContainerLevel.Card))
-            .appActionClickable { openCard() }
-            .padding(vertical = 6.dp)
-    ) {
-        RichTextContent(
-            desc = remember(article.title) { DynamicDesc(text = article.title) },
-            onUserClick = {},
-            onBlankTap = openCard,
-            fontSize = MaterialTheme.typography.titleMedium.fontSize,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = MaterialTheme.typography.titleMedium.lineHeight,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        val imageUrls = article.displayImageUrls(com.android.purebilibili.core.ui.isAppInDarkTheme())
-        if (imageUrls.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(
-                    items = imageUrls.take(3),
-                    key = { it }
-                ) { imageUrl ->
-                    val imageContext = LocalContext.current
-                    val imageRequest = remember(imageContext, imageUrl) {
-                        ImageRequest.Builder(imageContext)
-                            .data(FormatUtils.buildSizedImageUrl(imageUrl, width = 480, height = 320))
-                            .size(480, 320)
-                            .crossfade(true)
-                            .build()
-                    }
-                    PageAwareAsyncImage(
-                        dimInDarkTheme = true,
-                        model = imageRequest,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .width(140.dp)
-                            .height(92.dp)
-                            .clip(AppShapes.container(ContainerLevel.Card))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        val lfmtArticleCtx = androidx.compose.ui.platform.LocalContext.current
-        AppText(
-            text = buildSpaceArticleStatsText(article) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtArticleCtx, it) },
-            style = MaterialTheme.typography.bodySmall,
-            color = AppContentColors.secondaryText()
-        )
-        AppHorizontalDivider(
-            modifier = Modifier.padding(top = 12.dp),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-        )
     }
 }
 
