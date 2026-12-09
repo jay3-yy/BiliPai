@@ -21,6 +21,9 @@ object PinyinUtils {
                firstLetters.contains(query, ignoreCase = true)
     }
 
+    /** 预计算全拼与首字母，供设置搜索在输入时直接比较，避免每个按键重复查拼音表。 */
+    internal fun pinyinIndex(text: String): Pair<String, String> = toPinyin(text)
+
     /**
      * 转换字符串为拼音元组 (全拼, 首字母)
      */

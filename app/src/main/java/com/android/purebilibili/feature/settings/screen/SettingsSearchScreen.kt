@@ -18,6 +18,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.purebilibili.feature.settings.SettingsSearchHistorySection
 import com.android.purebilibili.feature.settings.SettingsSearchQuickTopicsSection
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -106,8 +107,13 @@ fun SettingsSearchScreen(
         val searchQuery by remember(searchInput) {
             derivedStateOf { searchInput.text.toString() }
         }
-        val listState = rememberSaveable(searchQuery, saver = LazyListState.Saver) {
+        val listState = rememberSaveable(saver = LazyListState.Saver) {
             LazyListState()
+        }
+        LaunchedEffect(searchQuery) {
+            if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
+                listState.scrollToItem(0)
+            }
         }
         StatusBarScrollableContent(listState)
         val foldableUnfoldEffectSupported = com.android.purebilibili.core.ui.foldable.rememberFoldableUnfoldEffectSupported(
@@ -128,6 +134,14 @@ fun SettingsSearchScreen(
                     }.distinct()
                     if (terms.isNotEmpty()) put(settingId, terms)
                 }
+            }
+        }
+        LaunchedEffect(localeSignature, foldableUnfoldEffectSupported, localizedAliasesBySettingId) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                com.android.purebilibili.feature.settings.warmSettingsSearchCatalog(
+                    includeFoldableUnfoldSettings = foldableUnfoldEffectSupported,
+                    localizedAliasesBySettingId = localizedAliasesBySettingId,
+                )
             }
         }
         val searchResults = remember(searchQuery, foldableUnfoldEffectSupported, localizedAliasesBySettingId) {

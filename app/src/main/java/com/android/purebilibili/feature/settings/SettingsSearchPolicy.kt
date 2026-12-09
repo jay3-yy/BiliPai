@@ -1099,6 +1099,13 @@ private val MULTILINGUAL_SETTINGS_SEARCH_ALIASES: Map<String, List<String>> = ma
     "playback.progress_peak_danmaku_enabled" to listOf("Danmaku Heatmap", "Danmaku", "彈幕", "進度條顯示彈幕熱度"),
 )
 
+internal fun warmSettingsSearchCatalog(
+    includeFoldableUnfoldSettings: Boolean = true,
+    localizedAliasesBySettingId: Map<String, List<String>> = emptyMap(),
+) {
+    settingsSearchCatalog(includeFoldableUnfoldSettings, localizedAliasesBySettingId)
+}
+
 internal fun resolveSettingsSearchResults(
     query: String,
     maxResults: Int = 20,
@@ -1107,12 +1114,73 @@ internal fun resolveSettingsSearchResults(
 ): List<SettingsSearchResult> {
     val normalizedQuery = normalizeSettingsSearchText(query)
     if (normalizedQuery.isBlank() || maxResults <= 0) return emptyList()
+    return settingsSearchCatalog(includeFoldableUnfoldSettings, localizedAliasesBySettingId)
+        .mapNotNull { document -> scorePreparedSettingsSearch(document, normalizedQuery)?.let { it to document } }
+        .sortedWith(compareByDescending<Pair<SettingsMatch, PreparedSettingsSearchDocument>> { it.first.tier }
+            .thenByDescending { it.first.coverage }
+            .thenBy { it.second.settingId })
+        .distinctBy { it.second.settingId }
+        .take(maxResults)
+        .map { it.second.result }
+}
+
+private data class SettingsSearchCatalogKey(
+    val localeTag: String,
+    val includeFoldableUnfoldSettings: Boolean,
+    val aliasesFingerprint: Int,
+)
+
+private val settingsSearchCatalogLock = Any()
+private var settingsSearchCatalogKey: SettingsSearchCatalogKey? = null
+private var settingsSearchCatalogDocuments: List<PreparedSettingsSearchDocument> = emptyList()
+
+private fun settingsSearchCatalog(
+    includeFoldableUnfoldSettings: Boolean,
+    localizedAliasesBySettingId: Map<String, List<String>>,
+): List<PreparedSettingsSearchDocument> {
+    val key = SettingsSearchCatalogKey(
+        localeTag = settingsSearchLocaleTag(),
+        includeFoldableUnfoldSettings = includeFoldableUnfoldSettings,
+        aliasesFingerprint = settingsSearchAliasesFingerprint(localizedAliasesBySettingId),
+    )
+    synchronized(settingsSearchCatalogLock) {
+        if (settingsSearchCatalogKey == key && settingsSearchCatalogDocuments.isNotEmpty()) {
+            return settingsSearchCatalogDocuments
+        }
+        val built = buildSettingsSearchCatalog(includeFoldableUnfoldSettings, localizedAliasesBySettingId)
+        settingsSearchCatalogKey = key
+        settingsSearchCatalogDocuments = built
+        return built
+    }
+}
+
+private fun settingsSearchLocaleTag(): String =
+    com.android.purebilibili.core.network.NetworkModule.appContext
+        ?.resources?.configuration?.locales?.toLanguageTags().orEmpty()
+
+private fun settingsSearchAliasesFingerprint(aliases: Map<String, List<String>>): Int {
+    var hash = aliases.size
+    for ((id, terms) in aliases) {
+        hash = 31 * hash + id.hashCode()
+        hash = 31 * hash + terms.size
+        for (term in terms) hash = 31 * hash + term.hashCode()
+    }
+    return hash
+}
+
+private fun buildSettingsSearchCatalog(
+    includeFoldableUnfoldSettings: Boolean,
+    localizedAliasesBySettingId: Map<String, List<String>>,
+): List<PreparedSettingsSearchDocument> {
+    val legacyIndex = settingsSearchIndex()
+    val legacyByTitle = LinkedHashMap<String, SettingsSearchEntry>(legacyIndex.size)
+    legacyIndex.forEach { entry -> legacyByTitle.putIfAbsent(entry.title, entry) }
     val concreteEntries = settingsItemDirectory
         .filter { item ->
             includeFoldableUnfoldSettings || item.settingId !in FOLDABLE_UNFOLD_SETTING_IDS
         }
         .map { item ->
-        val legacy = settingsSearchIndex().firstOrNull { it.title == item.title }
+        val legacy = legacyByTitle[item.title]
         SettingsSearchEntry(
             target = item.target,
             title = item.title,
@@ -1147,23 +1215,16 @@ internal fun resolveSettingsSearchResults(
     }
     val concreteTitles = concreteEntries.map { it.title }.toSet()
     val assignedTerms = concreteEntries.flatMap { it.aliases + it.title }.map(::normalizeSettingsSearchText).toSet()
-    val legacyEntries = settingsSearchIndex().filterNot { it.title in concreteTitles }.map { entry ->
+    val legacyEntries = legacyIndex.filterNot { it.title in concreteTitles }.map { entry ->
         entry.copy(
             aliases = entry.aliases.filterNot { normalizeSettingsSearchText(it) in assignedTerms } +
                 localizedAliasesBySettingId[entry.settingId].orEmpty() +
                 MULTILINGUAL_SETTINGS_SEARCH_ALIASES[entry.settingId].orEmpty(),
         )
     }
-    return (concreteEntries + legacyEntries)
-        .mapNotNull { entry -> scoreSettingsSearchMatch(entry, normalizedQuery)?.let { it to entry } }
-        .sortedWith(compareByDescending<Pair<SettingsMatch, SettingsSearchEntry>> { it.first.tier }
-            .thenByDescending { it.first.coverage }
-            .thenBy { it.second.settingId })
-        .distinctBy { it.second.settingId }
-        .take(maxResults)
-        .map { (_, entry) ->
+    return (concreteEntries + legacyEntries).map { entry ->
             val category = entry.page ?: resolveSettingsRootCategoryForSearchTarget(entry.target)
-            SettingsSearchResult(
+            val result = SettingsSearchResult(
                 target = entry.target,
                 title = entry.title,
                 subtitle = entry.subtitle,
@@ -1190,33 +1251,82 @@ internal fun resolveSettingsSearchResults(
                 } else listOfNotNull(localizedString(R.string.settings_title, "设置"), category?.title, entry.section.takeIf { it != category?.title && it != localizedString(R.string.settings_title, "设置") }).joinToString(" / "),
                 page = entry.page,
             )
-        }
+            val indexedAliases = entry.aliases.map(::indexSettingsSearchTerm)
+            PreparedSettingsSearchDocument(
+                result = result,
+                settingId = entry.settingId,
+                title = indexSettingsSearchTerm(entry.title),
+                aliases = indexedAliases,
+                normalizedAliases = indexedAliases.map { it.normalized }.filter(String::isNotBlank),
+                subtitleNormalized = normalizeSettingsSearchText(entry.subtitle),
+                sectionNormalized = normalizeSettingsSearchText(entry.section),
+            )
+    }
+}
+
+private data class IndexedSearchTerm(
+    val normalized: String,
+    val spaceStrippedLower: String,
+    val pinyinFull: String,
+    val pinyinInitials: String,
+)
+
+private data class PreparedSettingsSearchDocument(
+    val result: SettingsSearchResult,
+    val settingId: String,
+    val title: IndexedSearchTerm,
+    val aliases: List<IndexedSearchTerm>,
+    val normalizedAliases: List<String>,
+    val subtitleNormalized: String,
+    val sectionNormalized: String,
+)
+
+private fun indexSettingsSearchTerm(value: String): IndexedSearchTerm {
+    val stripped = value.replace(" ", "")
+    val (full, initials) = PinyinUtils.pinyinIndex(stripped)
+    return IndexedSearchTerm(
+        normalized = normalizeSettingsSearchText(value),
+        spaceStrippedLower = stripped.lowercase(),
+        pinyinFull = full.lowercase(),
+        pinyinInitials = initials.lowercase(),
+    )
 }
 
 private data class SettingsMatch(val tier: Int, val coverage: Int)
 
-private fun scoreSettingsSearchMatch(entry: SettingsSearchEntry, query: String): SettingsMatch? {
-    val title = normalizeSettingsSearchText(entry.title)
-    val aliases = entry.aliases.map(::normalizeSettingsSearchText).filter(String::isNotBlank)
+private fun scorePreparedSettingsSearch(
+    document: PreparedSettingsSearchDocument,
+    query: String,
+): SettingsMatch? {
+    val title = document.title.normalized
+    val aliases = document.normalizedAliases
     if (title == query) return SettingsMatch(7, query.length)
     if (query in aliases) return SettingsMatch(6, query.length)
-    val fullTerms = (aliases + title).filter { it.length >= 2 && query.contains(it) }
-    if (fullTerms.isNotEmpty()) return SettingsMatch(5, fullTerms.maxOf(String::length))
+    var coveredLength = if (title.length >= 2 && query.contains(title)) title.length else 0
+    for (alias in aliases) {
+        if (alias.length >= 2 && alias.length > coveredLength && query.contains(alias)) coveredLength = alias.length
+    }
+    if (coveredLength > 0) return SettingsMatch(5, coveredLength)
     if (title.startsWith(query) || aliases.any { it.startsWith(query) }) return SettingsMatch(4, query.length)
     if (title.contains(query) || aliases.any { it.contains(query) }) return SettingsMatch(3, query.length)
-    if (matchesSettingsSearchPinyin(entry.title, query) || entry.aliases.any { matchesSettingsSearchPinyin(it, query) }) {
+    if (pinyinTermMatches(document.title, query) || document.aliases.any { pinyinTermMatches(it, query) }) {
         return SettingsMatch(2, query.length)
     }
-    if (normalizeSettingsSearchText(entry.subtitle).contains(query) ||
-        normalizeSettingsSearchText(entry.section).contains(query)) return SettingsMatch(1, query.length)
+    if (document.subtitleNormalized.contains(query) || document.sectionNormalized.contains(query)) {
+        return SettingsMatch(1, query.length)
+    }
     return null
 }
 
-private fun normalizeSettingsSearchText(value: String): String =
-    value.trim().lowercase().replace(Regex("[\\s/&+\\-_:：·()（）]+"), "")
+private fun pinyinTermMatches(term: IndexedSearchTerm, query: String): Boolean =
+    term.spaceStrippedLower.contains(query) ||
+        term.pinyinFull.contains(query) ||
+        term.pinyinInitials.contains(query)
 
-private fun matchesSettingsSearchPinyin(value: String, query: String): Boolean =
-    PinyinUtils.matches(text = value.replace(" ", ""), query = query)
+private val settingsSearchNormalizeRegex = Regex("[\\s/&+\\-_:：·()（）]+")
+
+private fun normalizeSettingsSearchText(value: String): String =
+    value.trim().lowercase().replace(settingsSearchNormalizeRegex, "")
 
 /** Show the matching state description instead of every alternate toggle state. */
 internal fun resolveSettingsSearchDescriptionSnippet(description: String, query: String): String {
