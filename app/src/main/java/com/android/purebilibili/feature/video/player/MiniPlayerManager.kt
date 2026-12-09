@@ -103,6 +103,7 @@ private const val TAG = "MiniPlayerManager"
 private const val NOTIFICATION_ID = 1002
 private const val FOREGROUND_START_DEBOUNCE_MS = 1500L
 private const val USER_LEAVE_HINT_WINDOW_MS = 1500L
+private const val DETACHED_VIDEO_TRACK_DISABLE_DELAY_MS = 20_000L
 private const val SESSION_COMMAND_SKIP_TO_PREVIOUS = "SKIP_TO_PREVIOUS"
 private const val SESSION_COMMAND_SKIP_TO_NEXT = "SKIP_TO_NEXT"
 
@@ -1558,6 +1559,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
     /** Cancel work and discard resume flags before handing off or closing a player. */
     private fun resetBackgroundOptimizationState() {
         cancelSmoothResumeFadeIn()
+        cancelDetachedVideoTrackDisableJob()
         backgroundPausedReleaseJob?.cancel()
         backgroundPausedReleaseJob = null
         backgroundLongIdleTeardownJob?.cancel()
@@ -1808,11 +1810,25 @@ class MiniPlayerManager private constructor(private val context: Context) :
             ),
         )
         
-        // 恢复视频轨道
+        // 恢复视频轨道（仅当前页面确实需要视频画面时才立刻恢复，避免只停留在底部播放条时触发无谓的轨道重建）
+        val needsVideoSurfaceNow = pageOwnership.isRetained(currentPlayer) ||
+            isMiniMode ||
+            shouldKeepPlaybackForPipTransition()
+        var restoredVideoTrackNow = false
         savedTrackParams?.let { originalParams ->
-            currentPlayer.trackSelectionParameters = originalParams
             savedTrackParams = null
-            Logger.d(TAG, "🌅 前台模式：恢复视频轨道")
+            if (needsVideoSurfaceNow) {
+                currentPlayer.trackSelectionParameters = originalParams
+                restoredVideoTrackNow = true
+                Logger.d(TAG, "🌅 前台模式：恢复视频轨道")
+            } else {
+                cancelDetachedVideoTrackDisableJob()
+                detachedAudioTrackParameters = SavedVideoTrackParameters(
+                    player = java.lang.ref.WeakReference(currentPlayer),
+                    videoEnabled = originalParams,
+                )
+                Logger.d(TAG, "🎵 前台模式：仅底部播放条可见，延后至返回详情页再恢复视频轨道")
+            }
         }
         if (appliedIdleRelease && currentPlayer is ExoPlayer) {
             currentPlayer.setWakeMode(
@@ -1826,7 +1842,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
         didApplyIdlePlaybackRelease = false
 
         if (shouldRefreshVideoFrameOnEnterForeground(
-                hadSavedTrackParams = hadSavedTrackParams,
+                hadSavedTrackParams = restoredVideoTrackNow,
                 hasMediaItems = currentPlayer.mediaItemCount > 0,
                 playbackState = currentPlayer.playbackState,
                 retainedBackgroundAudio = retainedBackgroundAudio,
@@ -1835,7 +1851,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
             val restorePositionMs = currentPlayer.currentPosition.coerceAtLeast(0L)
             currentPlayer.seekTo(restorePositionMs)
             Logger.d(TAG, "🎬 前台模式：请求重新渲染当前帧，避免返回视频页黑屏")
-        } else if (hadSavedTrackParams && retainedBackgroundAudio) {
+        } else if (restoredVideoTrackNow && retainedBackgroundAudio) {
             Logger.d(TAG, "🎵 前台模式：保留连续音频时间线，恢复视频轨时跳过 seek")
         }
 
@@ -1853,7 +1869,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
             currentPlayer.prepare()
         }
         if (shouldKickPlaybackAfterForegroundTrackRestore(
-                hadSavedTrackParams = hadSavedTrackParams,
+                hadSavedTrackParams = restoredVideoTrackNow,
                 playWhenReady = currentPlayer.playWhenReady,
                 playbackState = currentPlayer.playbackState,
                 hasForegroundResumeIntent = foregroundResumeIntent,
@@ -1897,7 +1913,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
         currentPlayer.trackSelectionParameters = resolveTrackSelectionParametersForBackground(
             currentTrackSelectionParameters = currentPlayer.trackSelectionParameters,
             shouldDisableVideoTrack = true,
-            enableAudioOffload = shouldKeepBackgroundAudio && shouldEnableAudioOffloadForPlayer(currentPlayer),
+            enableAudioOffload = false,
         )
         if (shouldClearVideoSurfaceOnEnterBackground(shouldDisableVideoTrack = true)) {
             currentPlayer.clearVideoSurface()
@@ -2238,7 +2254,13 @@ class MiniPlayerManager private constructor(private val context: Context) :
         get() = !isPageOwnedSession || pageOwnedUsesManagedQueue
     private var transferredDetailPlayer: java.lang.ref.WeakReference<ExoPlayer>? = null
     private var detachedAudioTrackParameters: SavedVideoTrackParameters? = null
+    private var detachedVideoTrackDisableJob: Job? = null
     private var audioModeTrackParameters: SavedVideoTrackParameters? = null
+
+    private fun cancelDetachedVideoTrackDisableJob() {
+        detachedVideoTrackDisableJob?.cancel()
+        detachedVideoTrackDisableJob = null
+    }
     //  优先使用外部播放器（如果存在）
     val player: ExoPlayer?
         get() = _externalPlayer ?: _player
@@ -2343,6 +2365,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
 
     internal fun retainPlayerForPage(target: ExoPlayer) {
         remoteTransferJob?.cancel()
+        cancelDetachedVideoTrackDisableJob()
         if (transferredDetailPlayer?.get() === target) transferredDetailPlayer = null
         // A detail can reclaim the same instance from the bottom bar. Replacing the
         // reference is then a no-op, so explicitly restore the saved video tracks and
@@ -2360,6 +2383,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
     }
 
     internal fun enterAudioMode(target: ExoPlayer) {
+        cancelDetachedVideoTrackDisableJob()
         if (audioModeTrackParameters?.player?.get() === target) return
         val videoEnabledTrackParameters = detachedAudioTrackParameters
             ?.takeIf { it.player.get() === target }
@@ -2377,6 +2401,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
     }
 
     internal fun restoreVideoTrackForPodcastUi(target: ExoPlayer) {
+        cancelDetachedVideoTrackDisableJob()
         audioModeTrackParameters?.takeIf { it.player.get() === target }?.let { saved ->
             audioModeTrackParameters = null
             target.trackSelectionParameters = saved.videoEnabled
@@ -2388,6 +2413,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
     }
 
     internal fun exitAudioMode(target: ExoPlayer) {
+        cancelDetachedVideoTrackDisableJob()
         val saved = audioModeTrackParameters?.takeIf { it.player.get() === target } ?: return
         audioModeTrackParameters = null
         if (target !== player) {
@@ -2403,6 +2429,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
 
     internal fun releasePlayerFromPage(target: ExoPlayer) {
         pageOwnership.release(target)
+        cancelDetachedVideoTrackDisableJob()
         if (target === player && isActive &&
             shouldOptimizeDetachedAudioPlayback(
                 isPageRetained = pageOwnership.isRetained(target),
@@ -2412,18 +2439,31 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 isLiveMode = isLiveMode,
             )
         ) {
-            val videoEnabledTrackParameters = audioModeTrackParameters
-                ?.takeIf { it.player.get() === target }
-                ?.videoEnabled
-                ?: target.trackSelectionParameters
-            detachedAudioTrackParameters = SavedVideoTrackParameters(
-                player = java.lang.ref.WeakReference(target),
-                videoEnabled = videoEnabledTrackParameters,
-            )
-            target.trackSelectionParameters = resolveTrackSelectionParametersWithoutVideo(
-                currentTrackSelectionParameters = videoEnabledTrackParameters,
-                enableAudioOffload = shouldEnableAudioOffloadForPlayer(target),
-            )
+            detachedVideoTrackDisableJob = scope.launch {
+                kotlinx.coroutines.delay(DETACHED_VIDEO_TRACK_DISABLE_DELAY_MS)
+                if (target !== player || !isActive || pageOwnership.isRetained(target)) return@launch
+                if (BackgroundManager.isInBackground || savedTrackParams != null) return@launch
+                if (audioModeTrackParameters?.player?.get() === target) return@launch
+                if (detachedAudioTrackParameters?.player?.get() === target) return@launch
+                if (!shouldOptimizeDetachedAudioPlayback(
+                        isPageRetained = pageOwnership.isRetained(target),
+                        isAudioNowPlayingActive = AudioNowPlayingSession.active.value,
+                        isMiniMode = isMiniMode,
+                        isPipActiveOrPending = shouldKeepPlaybackForPipTransition(),
+                        isLiveMode = isLiveMode,
+                    )
+                ) return@launch
+                val videoEnabledTrackParameters = target.trackSelectionParameters
+                detachedAudioTrackParameters = SavedVideoTrackParameters(
+                    player = java.lang.ref.WeakReference(target),
+                    videoEnabled = videoEnabledTrackParameters,
+                )
+                target.trackSelectionParameters = resolveTrackSelectionParametersWithoutVideo(
+                    currentTrackSelectionParameters = videoEnabledTrackParameters,
+                    enableAudioOffload = false,
+                )
+                Logger.d(TAG, "🎵 底部播放条持续 20s 未返回详情页，延迟禁用视频轨省电")
+            }
         }
         if (target === _externalPlayer && !pageOwnership.isRetained(target)) {
             transferredDetailPlayer = java.lang.ref.WeakReference(target)
@@ -2437,7 +2477,9 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 releasePausedDetachedDetailBuffers()
             }
         }
-        tryTransferDetachedAudio()
+        if (BackgroundManager.isInBackground) {
+            tryTransferDetachedAudio()
+        }
     }
 
     private fun releasePausedDetachedDetailBuffers() {
@@ -2501,6 +2543,9 @@ class MiniPlayerManager private constructor(private val context: Context) :
     }
 
     private fun clearDetachedAudioTrackParameters(target: ExoPlayer? = null) {
+        if (target == null || target === player) {
+            cancelDetachedVideoTrackDisableJob()
+        }
         if (target == null || detachedAudioTrackParameters?.player?.get() === target) {
             detachedAudioTrackParameters = null
         }
