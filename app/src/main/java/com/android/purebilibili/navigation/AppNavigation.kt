@@ -3276,9 +3276,12 @@ fun AppNavigation(
         )
         val isReturningSameAudioVideo = navigation3ReturnSession.isReturningFromDetail &&
             navigation3ReturnSession.transitionSession?.bvid == audioNowPlayingItem?.bvid
+        val suppressIndependentBarForReturnTransition = isReturningSameAudioVideo &&
+            (hasReturningDetailOnStack || !effectiveCardIdle || cardTransitionGestureActive)
         val isPlayerIndependentDestination = !sharedNowPlayingTransitionVisible && (
             companionVideoDetailVisible ||
-                isAudioNowPlayingPlayerDestination(currentRoute) || isReturningSameAudioVideo
+                isAudioNowPlayingPlayerDestination(currentRoute) ||
+                suppressIndependentBarForReturnTransition
             )
         val isHomeSearchWithSideDock = verticalDockSpace != null &&
             currentBottomNavItem == BottomNavItem.HOME &&
