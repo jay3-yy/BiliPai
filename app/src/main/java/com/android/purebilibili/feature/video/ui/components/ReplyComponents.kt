@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.pointer.pointerInput
@@ -2133,20 +2134,44 @@ fun ReplyItemView(
             // Disabled retains native avatar dimensions and narrow-window defaults.
             val pushAvatar = avatarListState != null
             val avatarSize = if (pushAvatar) NAGRAM_CHAT_AVATAR_SIZE_DP.dp else layoutPolicy.avatarSizeDp.dp
+            val pushedContentHeightPx = if (avatarContentHeightPx == null) null else {
+                { avatarContentHeightPx.intValue }
+            }
             val startPadding = if (pushAvatar) {
                 avatarSize + layoutPolicy.avatarContentSpacingDp.dp
             } else {
                 resolveReplyItemContentStartPaddingDp(maxWidth, layoutPolicy).dp
             }
             Column(modifier = Modifier.fillMaxWidth()) {
-                // User Info Header
+                // The face drawn here belongs to the author-row transition anchor.
+                // Once push carries it away, the aligned overlay below takes over.
                 Row(
                     modifier = Modifier.fillMaxWidth()
                         .padding(end = headerEndPadding)
                         .then(authorHeader.modifier),
                 ) {
-                    if (pushAvatar) {
-                        Spacer(modifier = Modifier.size(avatarSize))
+                    if (pushAvatar && avatarListState != null) {
+                        val pushedListState = avatarListState
+                        ReplyMemberAvatar(
+                            member = item.member,
+                            placeholderColor = appearance.placeholderColor,
+                            lightweightMode = lightweightMode,
+                            interactive = false,
+                            modifier = Modifier
+                                .size(avatarSize)
+                                .drawWithContent {
+                                    val atHeader = commentAvatarPushPlacement(
+                                        pushedListState,
+                                        avatarItemKey,
+                                        10.dp,
+                                        1.dp,
+                                        pushedContentHeightPx,
+                                        !boundAvatarToItem,
+                                    ).y == 0
+                                    if (atHeader) drawContent()
+                                },
+                            onClick = {},
+                        )
                     } else {
                         ReplyMemberAvatar(
                             member = item.member,
@@ -2717,17 +2742,20 @@ fun ReplyItemView(
                 }
             }
             if (pushAvatar && avatarListState != null) {
+                // Outside the author-row layer so a pushed face can leave the row.
+                // At rest this copy is invisible and the row's own face flies with the transition.
                 PushingReplyMemberAvatar(
                     member = item.member,
                     placeholderColor = appearance.placeholderColor,
                     lightweightMode = lightweightMode,
                     listState = avatarListState,
                     itemKey = avatarItemKey,
-                    contentHeightPxProvider = if (avatarContentHeightPx == null) null else {
-                        { avatarContentHeightPx.intValue }
-                    },
+                    contentHeightPxProvider = pushedContentHeightPx,
                     allowNeighborContact = !boundAvatarToItem,
-                    modifier = Modifier.size(avatarSize),
+                    hideWhenAtHeader = true,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .size(avatarSize),
                     onClickAtHeader = authorHeader.onClick,
                     onClick = openAuthor,
                 )
@@ -3518,6 +3546,7 @@ internal fun ReplyMemberAvatar(
     placeholderColor: Color,
     lightweightMode: Boolean,
     modifier: Modifier = Modifier,
+    interactive: Boolean = true,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -3545,7 +3574,7 @@ internal fun ReplyMemberAvatar(
         }
     }
     Box(
-        modifier = modifier.appActionClickable(onClick = onClick),
+        modifier = if (interactive) modifier.appActionClickable(onClick = onClick) else modifier,
         contentAlignment = Alignment.Center
     ) {
         // Face first (under), slightly smaller when a frame is present.

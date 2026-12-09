@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.video.ui.components
 
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -83,6 +84,9 @@ internal fun PushingReplyMemberAvatar(
     modifier: Modifier = Modifier,
     contentHeightPxProvider: (() -> Int)? = null,
     allowNeighborContact: Boolean = true,
+    // The author row keeps its own face for the transition snapshot. This copy
+    // only draws once it has left that row, so the two never stack.
+    hideWhenAtHeader: Boolean = false,
     onClickAtHeader: () -> Unit,
     onClick: () -> Unit,
 ) {
@@ -94,7 +98,11 @@ internal fun PushingReplyMemberAvatar(
         member = member,
         placeholderColor = placeholderColor,
         lightweightMode = lightweightMode,
-        modifier = modifier.offset(avatarOffset),
+        modifier = modifier
+            .offset(avatarOffset)
+            .drawWithContent {
+                if (!hideWhenAtHeader || avatarOffset().y != 0) drawContent()
+            },
         onClick = {
             // 头像已经离开作者栏时，普通导航保留这次点击，避免只缩回静止的文字。
             if (avatarOffset(density).y == 0) onClickAtHeader() else onClick()
@@ -114,7 +122,7 @@ internal fun Modifier.commentAvatarPushOffset(
     commentAvatarPushPlacement(listState, itemKey, topInset, bottomInset, contentHeightPxProvider, allowNeighborContact)
 }
 
-private fun Density.commentAvatarPushPlacement(
+internal fun Density.commentAvatarPushPlacement(
     listState: LazyListState,
     itemKey: Any,
     topInset: Dp,
