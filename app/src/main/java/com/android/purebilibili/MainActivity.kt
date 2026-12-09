@@ -1010,6 +1010,7 @@ class MainActivity : AppCompatActivity() {
     //  小窗管理器
     private lateinit var miniPlayerManager: MiniPlayerManager
     private var hasCompletedInitialResume = false
+    private var pausedSinceLaunch = false
     private var preferredDisplayModeIdSnapshot: Int? = null
     private var splashFlyoutEnabledAtCreate = false
     private var splashExitCallbackTriggered = false
@@ -1442,6 +1443,8 @@ class MainActivity : AppCompatActivity() {
             var pendingCrashSnapshotPath by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(context) {
                 pendingCrashSnapshotPath = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.android.purebilibili.core.performance.Android17Diagnostics
+                        .suppressAppUpdateCrashPrompt(context)
                     Logger.getPendingCrashSnapshotPath(context)
                 }
             }
@@ -2925,6 +2928,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (pausedSinceLaunch) {
+            pausedSinceLaunch = false
+            com.android.purebilibili.core.performance.Android17Diagnostics.discardAppUpdateInstallMarker(this)
+        }
         if (startupRecoveryRedirected) return
         preferredDisplayModeIdSnapshot?.let(::applyPreferredDisplayMode)
         refreshAndroid17HandoffAvailability()
@@ -2960,6 +2967,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        pausedSinceLaunch = true
         com.android.purebilibili.core.input.gamepad.GamepadControlEngine.detachActivity(this)
         if (!startupRecoveryRedirected) {
             StartupRecovery.onMainPaused(this)

@@ -48,5 +48,6 @@ internal fun installDownloadedAppUpdate(
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(intent)
+    com.android.purebilibili.core.performance.Android17Diagnostics.markAppUpdateInstallStarted(context)
     return installAction
 }
