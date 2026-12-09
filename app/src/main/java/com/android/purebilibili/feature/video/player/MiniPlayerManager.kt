@@ -1913,7 +1913,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
         currentPlayer.trackSelectionParameters = resolveTrackSelectionParametersForBackground(
             currentTrackSelectionParameters = currentPlayer.trackSelectionParameters,
             shouldDisableVideoTrack = true,
-            enableAudioOffload = false,
+            enableAudioOffload = shouldKeepBackgroundAudio && shouldEnableAudioOffloadForPlayer(currentPlayer),
         )
         if (shouldClearVideoSurfaceOnEnterBackground(shouldDisableVideoTrack = true)) {
             currentPlayer.clearVideoSurface()
@@ -2477,9 +2477,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 releasePausedDetachedDetailBuffers()
             }
         }
-        if (BackgroundManager.isInBackground) {
-            tryTransferDetachedAudio()
-        }
+        tryTransferDetachedAudio()
     }
 
     private fun releasePausedDetachedDetailBuffers() {
