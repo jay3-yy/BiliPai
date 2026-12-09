@@ -3227,22 +3227,6 @@ fun AppNavigation(
                 navigation3ReturnSession = navigation3ReturnSession.clearReturning()
             }
         }
-        LaunchedEffect(
-            navigation3ReturnSession.isReturningFromDetail,
-            hasReturningDetailOnStack,
-            sharedNowPlayingTransitionVisible,
-            effectiveCardIdle,
-            cardTransitionGestureActive,
-        ) {
-            if (navigation3ReturnSession.isReturningFromDetail &&
-                !hasReturningDetailOnStack &&
-                !sharedNowPlayingTransitionVisible &&
-                effectiveCardIdle &&
-                !cardTransitionGestureActive
-            ) {
-                navigation3ReturnSession = navigation3ReturnSession.clearReturning()
-            }
-        }
         LaunchedEffect(navigation3ReturnSession.isReturningFromDetail, hasReturningDetailOnStack) {
             if (!navigation3ReturnSession.isReturningFromDetail || hasReturningDetailOnStack) {
                 return@LaunchedEffect
