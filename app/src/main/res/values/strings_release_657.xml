@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release657_hl_refresh_t">播放刷新率跟随屏幕最高帧率</string>
+    <string name="release657_hl_refresh_d">自动与流畅使用当前分辨率的最高刷新率，省电仍锁定 60Hz，高刷屏幕不会再被内容帧率锁在 60Hz。</string>
+    <string name="release657_hl_refresh_badge">高刷播放</string>
+    <string name="release657_hl_single_column_t">单列可切换通栏大封面</string>
+    <string name="release657_hl_single_column_d">列数为 1 时，首页、搜索、分区、历史、收藏和合集可在横向列表与通栏大封面之间切换。</string>
+    <string name="release657_hl_single_column_badge">单列样式</string>
+    <string name="release657_hl_list_stats_t">历史与收藏显示播放数据</string>
+    <string name="release657_hl_list_stats_d">历史、收藏和稍后再看卡片补充播放量与弹幕数，并跟随封面数据的显示位置。</string>
+    <string name="release657_hl_list_stats_badge">列表数据</string>
+    <string name="release657_hl_batch_audio_t">批量缓存支持仅音频</string>
+    <string name="release657_hl_batch_audio_d">视频与番剧的批量缓存可以选择只下载音频。</string>
+    <string name="release657_hl_batch_audio_badge">音频缓存</string>
+    <string name="release657_hl_batch_audio_action">下载列表</string>
+    <string name="release657_hl_space_opus_t">空间文集改为瀑布流</string>
+    <string name="release657_hl_space_opus_d">空间图文与文集按瀑布流排列，合集列表支持展开与收起。</string>
+    <string name="release657_hl_space_opus_badge">空间文集</string>
+</resources>

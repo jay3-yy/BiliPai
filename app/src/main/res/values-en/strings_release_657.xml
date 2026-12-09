@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release657_hl_refresh_t">Playback refresh follows the panel peak</string>
+    <string name="release657_hl_refresh_d">Auto and Smooth use the highest refresh rate of the current resolution. Power saving still locks to 60Hz, so a high-refresh panel is no longer capped by the content frame rate.</string>
+    <string name="release657_hl_refresh_badge">High refresh</string>
+    <string name="release657_hl_single_column_t">Full-width covers in single column</string>
+    <string name="release657_hl_single_column_d">When the grid is one column, Home, Search, categories, History, Favorites, and collections can switch between a horizontal list and full-width covers.</string>
+    <string name="release657_hl_single_column_badge">Single column</string>
+    <string name="release657_hl_list_stats_t">Play counts on History and Favorites</string>
+    <string name="release657_hl_list_stats_d">History, Favorites, and Watch Later cards show views and danmaku, and follow the cover-stat placement.</string>
+    <string name="release657_hl_list_stats_badge">List stats</string>
+    <string name="release657_hl_batch_audio_t">Batch download can save audio only</string>
+    <string name="release657_hl_batch_audio_d">Batch downloads for videos and bangumi can save audio only.</string>
+    <string name="release657_hl_batch_audio_badge">Audio cache</string>
+    <string name="release657_hl_batch_audio_action">Downloads</string>
+    <string name="release657_hl_space_opus_t">Space articles use a waterfall</string>
+    <string name="release657_hl_space_opus_d">Space posts and articles lay out as a waterfall, and collection lists can expand and collapse.</string>
+    <string name="release657_hl_space_opus_badge">Space articles</string>
+</resources>
