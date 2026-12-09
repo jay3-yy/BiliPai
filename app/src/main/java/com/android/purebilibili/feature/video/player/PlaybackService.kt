@@ -102,7 +102,6 @@ class PlaybackService : MediaSessionService() {
             ACTION_START_FOREGROUND, ACTION_MEDIA_CONTROL -> {
                 if (shouldRefreshPlaybackServiceForeground(action, isForegroundStarted)) {
                     try {
-                        bindCurrentSession()
                         // 启动时复用最近的媒体通知；尚未生成时使用带 MediaStyle 的准备通知。
                         val primaryNotification = MiniPlayerManager.getInstance(applicationContext).currentNotification
                         val notification = if (shouldStartForegroundWithFallback(primaryNotification)) {
@@ -113,6 +112,7 @@ class PlaybackService : MediaSessionService() {
                         }
                         startAsForeground(notification)
                         isForegroundStarted = true
+                        bindCurrentSession()
                         triggerNotificationUpdate()
                         // A notification action must promote the service before resuming audio.
                         if (action == ACTION_MEDIA_CONTROL) {
@@ -187,9 +187,7 @@ class PlaybackService : MediaSessionService() {
             .setOngoing(true)
             .setSilent(true)
         owner?.mediaSession?.let { session ->
-            runCatching {
-                builder.setStyle(MediaStyleNotificationHelper.MediaStyle(session))
-            }
+            builder.setStyle(MediaStyleNotificationHelper.MediaStyle(session))
         }
         return builder.build()
     }

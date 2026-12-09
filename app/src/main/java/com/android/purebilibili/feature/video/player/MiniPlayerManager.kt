@@ -4329,14 +4329,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
             playerIsPlaying = currentPlayer.isPlaying,
             cachedIsPlaying = isPlaying
         )
-        val currentItem = currentPlayer.currentMediaItem
-        if (currentItem == null) {
-            if (isActive && title.isNotBlank() && (currentPlayer.playWhenReady || currentPlayer.isPlaying)) {
-                requestForegroundServiceIfNeeded(forceIfNotBound = true)
-                onNotificationRefreshRequested?.invoke()
-            }
-            return
-        }
+        val currentItem = currentPlayer.currentMediaItem ?: return
 
         val metadataBuilder = MediaMetadata.Builder()
             .setTitle(title)
