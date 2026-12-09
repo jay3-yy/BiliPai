@@ -65,6 +65,7 @@ internal fun BatchDownloadDialog(
     qualityOptions: List<Pair<Int, String>>,
     currentQuality: Int,
     downloadedIds: Set<String>,
+    audioDownloadedIds: Set<String> = emptySet(),
     onConfirm: (Int, DownloadOptions, List<BatchDownloadCandidate>) -> Unit,
     onDismiss: () -> Unit,
     isLoadingCandidates: Boolean = false,
@@ -111,7 +112,16 @@ internal fun BatchDownloadDialog(
         }.toSet()
         if (previousIds != updatedIds) selectionHaptic(HapticType.LIGHT)
     }
-    val preferences = rememberDownloadPreferenceState(qualityOptions, currentQuality) ?: return
+    val audioQualityLabel = stringResource(R.string.w12_audio)
+    val selectableQualities = remember(qualityOptions, audioQualityLabel) {
+        appendBatchAudioDownloadOption(qualityOptions, audioQualityLabel)
+    }
+    val preferences = rememberDownloadPreferenceState(selectableQualities, currentQuality) ?: return
+    val activeDownloadedIds = if (isBatchAudioDownloadQuality(preferences.selectedQuality)) {
+        audioDownloadedIds
+    } else {
+        downloadedIds
+    }
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
@@ -129,7 +139,7 @@ internal fun BatchDownloadDialog(
             val dialogMaxHeight = resolveBatchDownloadDialogMaxHeight(screenHeightDp).dp
             val candidateListMaxHeight = resolveBatchDownloadCandidateListMaxHeight(
                 screenHeightDp = screenHeightDp,
-                qualityOptionCount = qualityOptions.size
+                qualityOptionCount = selectableQualities.size
             ).dp
 
             Column(
@@ -206,7 +216,7 @@ internal fun BatchDownloadDialog(
                         onClick = {
                             updateCandidates(selectOnlyUndownloadedBatchCandidates(
                                 candidates = visibleCandidates,
-                                downloadedIds = downloadedIds
+                                downloadedIds = activeDownloadedIds
                             ))
                         },
                         label = { AppText(stringResource(R.string.w13_dl_only_undownloaded)) }
@@ -340,7 +350,7 @@ internal fun BatchDownloadDialog(
                                     CandidateRow(
                                         candidate = candidate,
                                         enabled = !isLoadingCandidates,
-                                        exists = candidate.id in downloadedIds,
+                                        exists = candidate.id in activeDownloadedIds,
                                         onCheckedChange = { checked ->
                                             updateCandidates(listOf(candidate.copy(selected = checked)))
                                         },
@@ -364,7 +374,7 @@ internal fun BatchDownloadDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                qualityOptions.forEach { (qualityId, qualityLabel) ->
+                selectableQualities.forEach { (qualityId, qualityLabel) ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -406,7 +416,7 @@ internal fun BatchDownloadDialog(
                         },
                         modifier = Modifier.weight(1f),
                         enabled = !preferences.saving && !isLoadingCandidates &&
-                            qualityOptions.any { it.first == preferences.selectedQuality } &&
+                            selectableQualities.any { it.first == preferences.selectedQuality } &&
                             canConfirmBatchDownload(workingCandidates)
                     ) {
                         AppText(if (selectedCount > 0) stringResource(R.string.w13_dl_add_to_queue_count_fmt, selectedCount) else stringResource(R.string.w13_dl_add_to_queue))

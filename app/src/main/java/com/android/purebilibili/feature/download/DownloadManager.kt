@@ -871,6 +871,12 @@ object DownloadManager {
         }
     }
     
+    fun findActiveDownload(bvid: String, cid: Long, audioOnly: Boolean): DownloadTask? {
+        return _tasks.value.values.firstOrNull {
+            it.isAudioOnly == audioOnly && !it.isFailed && it.bvid == bvid && it.cid == cid
+        }
+    }
+
     /**
      * 获取任务状态
      */

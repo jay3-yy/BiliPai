@@ -320,6 +320,12 @@ internal fun VideoDetailDownloadOverlayAdapter(
                 .map { "${it.bvid}#${it.cid}" }
                 .toSet()
         }
+        val audioDownloadedIds = remember(downloadTasks) {
+            downloadTasks.values
+                .filter { !it.isFailed && it.isAudioOnly }
+                .map { "${it.bvid}#${it.cid}" }
+                .toSet()
+        }
         val sortedQualityOptions = successForDownload.qualityIds
             .zip(successForDownload.qualityLabels)
             .sortedByDescending { it.first }
@@ -337,6 +343,7 @@ internal fun VideoDetailDownloadOverlayAdapter(
             qualityOptions = sortedQualityOptions,
             currentQuality = highestQuality,
             downloadedIds = downloadedCandidateIds,
+            audioDownloadedIds = audioDownloadedIds,
             groupPartsByVideo = true,
             onConfirm = { quality, options, selectedCandidates ->
                 viewModel.downloadBatchWithQuality(

@@ -4,6 +4,7 @@ package com.android.purebilibili.feature.video.viewmodel
 
 import com.android.purebilibili.core.filter.keepsVideo
 import com.android.purebilibili.feature.download.downloadAudioBackupUrls
+import com.android.purebilibili.feature.download.downloadAudioForBatch
 import com.android.purebilibili.feature.download.downloadVideoBackupUrls
 import com.android.purebilibili.core.filter.contentFiltered
 import kotlinx.collections.immutable.toImmutableList
@@ -7563,6 +7564,71 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    private suspend fun buildAudioBatchDownloadTask(
+        current: VideoPlaybackUiState.Success,
+        targetBvid: String,
+        targetCid: Long,
+        targetTitle: String,
+        targetLabel: String,
+        targetCover: String,
+        options: com.android.purebilibili.feature.download.DownloadOptions,
+        candidateOverride: com.android.purebilibili.feature.download.BatchDownloadCandidate?,
+    ): com.android.purebilibili.feature.download.DownloadTask? {
+        val isCurrentTarget = targetBvid == currentBvid && targetCid == currentCid
+        val candidate = candidateOverride ?: com.android.purebilibili.feature.download.resolveBatchDownloadCandidate(
+            info = current.info,
+            targetBvid = targetBvid,
+            targetCid = targetCid,
+        )
+        val effectiveLabel = candidate?.label?.takeIf { it.isNotBlank() } ?: targetLabel
+        val resolvedTitle = resolveBatchDownloadTaskTitle(
+            rootTitle = current.info.title,
+            candidateTitle = targetTitle,
+            candidateLabel = effectiveLabel,
+        )
+        val reusedAudio = if (isCurrentTarget) current.audioUrl?.takeIf { it.isNotBlank() } else null
+        val resolvedAudio = if (reusedAudio != null) {
+            reusedAudio to current.cachedDashAudios.downloadAudioBackupUrls(reusedAudio)
+        } else {
+            val dash = VideoRepository.getPlayUrlData(
+                targetBvid,
+                targetCid,
+                80,
+                retainOriginalUrls = true,
+            )?.dash ?: return null
+            dash.downloadAudioForBatch(
+                com.android.purebilibili.core.util.MediaUtils.isDolbyAtmosAudioSupported(),
+            ) ?: return null
+        }
+        val (audioUrl, audioBackups) = resolvedAudio
+        return com.android.purebilibili.feature.download.DownloadTask(
+            aid = candidate?.aid?.takeIf { it > 0L }
+                ?: current.info.aid.takeIf { targetBvid == current.info.bvid } ?: 0L,
+            bvid = targetBvid,
+            cid = targetCid,
+            title = resolvedTitle,
+            episodeLabel = effectiveLabel.takeIf { it.isNotBlank() && it != resolvedTitle },
+            groupKey = candidate?.groupKey?.takeIf { it.isNotBlank() }?.let { "$it:audio" },
+            groupTitle = candidate?.groupTitle?.takeIf { it.isNotBlank() },
+            episodeSortIndex = candidate?.episodeSortIndex ?: 0,
+            episodeCount = candidate?.episodeCount ?: 1,
+            cover = targetCover.ifBlank { current.info.pic },
+            ownerName = candidate?.ownerName?.takeIf { it.isNotBlank() } ?: current.info.owner.name,
+            ownerFace = candidate?.ownerFace?.takeIf { it.isNotBlank() } ?: current.info.owner.face,
+            duration = candidate?.durationSeconds?.takeIf { it > 0 }
+                ?: current.info.pages.firstOrNull { it.cid == targetCid }?.duration?.toInt()?.coerceAtLeast(0)
+                ?: 0,
+            quality = com.android.purebilibili.feature.download.BATCH_DOWNLOAD_AUDIO_QUALITY_ID,
+            qualityDesc = w10bStr(R.string.w10b_track_audio, "音频"),
+            videoUrl = "",
+            audioUrl = audioUrl,
+            audioBackupUrls = audioBackups,
+            isAudioOnly = true,
+            isVerticalVideo = candidate?.isVerticalVideo ?: (current.info.dimension?.isVertical == true),
+            options = options,
+        )
+    }
+
     private suspend fun buildDownloadTaskForTarget(
         current: VideoPlaybackUiState.Success,
         targetBvid: String,
@@ -7574,6 +7640,18 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         options: com.android.purebilibili.feature.download.DownloadOptions = com.android.purebilibili.feature.download.DownloadOptions(),
         candidateOverride: com.android.purebilibili.feature.download.BatchDownloadCandidate? = null,
     ): com.android.purebilibili.feature.download.DownloadTask? = observeDownloadStreamResolution {
+        if (com.android.purebilibili.feature.download.isBatchAudioDownloadQuality(qualityId)) {
+            return@observeDownloadStreamResolution buildAudioBatchDownloadTask(
+                current = current,
+                targetBvid = targetBvid,
+                targetCid = targetCid,
+                targetTitle = targetTitle,
+                targetLabel = targetLabel,
+                targetCover = targetCover,
+                options = options,
+                candidateOverride = candidateOverride,
+            )
+        }
         val qualityDesc = resolveDownloadQualityDescription(current, qualityId)
         val isCurrentTarget = targetBvid == currentBvid && targetCid == currentCid
         val candidate = candidateOverride ?: com.android.purebilibili.feature.download.resolveBatchDownloadCandidate(
@@ -7692,12 +7770,14 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             var failedCount = 0
             val tasksToEnqueue = mutableListOf<com.android.purebilibili.feature.download.DownloadTask>()
 
+            val audioOnly = com.android.purebilibili.feature.download.isBatchAudioDownloadQuality(qualityId)
             candidates.filter { it.selected }.forEach { candidate ->
-                val existingTask = com.android.purebilibili.feature.download.DownloadManager.getVideoTask(
+                val existingTask = com.android.purebilibili.feature.download.DownloadManager.findActiveDownload(
                     candidate.bvid,
-                    candidate.cid
+                    candidate.cid,
+                    audioOnly,
                 )
-                if (existingTask != null && !existingTask.isFailed) {
+                if (existingTask != null) {
                     skippedExistingCount += 1
                     return@forEach
                 }

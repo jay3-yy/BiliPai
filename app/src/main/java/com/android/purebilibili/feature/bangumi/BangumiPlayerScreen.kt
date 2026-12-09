@@ -1974,12 +1974,19 @@ fun BangumiPlayerScreen(
                 .map { "${it.bvid}#${it.cid}" }
                 .toSet()
         }
+        val audioDownloadedIds = remember(downloadTasks) {
+            downloadTasks.values
+                .filter { !it.isFailed && it.isAudioOnly }
+                .map { "${it.bvid}#${it.cid}" }
+                .toSet()
+        }
         BatchDownloadDialog(
             title = detail.title,
             candidates = candidates,
             qualityOptions = qualityOptions,
             currentQuality = successState.quality,
             downloadedIds = downloadedIds,
+            audioDownloadedIds = audioDownloadedIds,
             onConfirm = { quality, options, selected ->
                 viewModel.downloadEpisodesBatch(quality, options, selected)
                 showCourseBatchDialog = false

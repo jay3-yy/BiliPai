@@ -27,6 +27,7 @@ import com.android.purebilibili.feature.video.player.PlaylistManager
 import com.android.purebilibili.feature.download.BatchDownloadCandidate
 import com.android.purebilibili.feature.download.BatchDownloadQueueResult
 import com.android.purebilibili.feature.download.DownloadManager
+import com.android.purebilibili.feature.download.isBatchAudioDownloadQuality
 import com.android.purebilibili.feature.download.DownloadOptions
 import com.android.purebilibili.feature.download.DownloadTask
 import com.android.purebilibili.feature.download.resolveBangumiEpisodeDownloadTask
@@ -1167,6 +1168,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
             val tasksToEnqueue = mutableListOf<DownloadTask>()
             var skippedExisting = 0
             var failed = 0
+            val audioOnly = isBatchAudioDownloadQuality(qualityId)
             selected.forEach { candidate ->
                 val ep = episodes.firstOrNull { item ->
                     item.cid == candidate.cid &&
@@ -1176,8 +1178,8 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                     failed++
                     return@forEach
                 }
-                val existing = DownloadManager.getVideoTask(candidate.bvid, candidate.cid)
-                if (existing != null && !existing.isFailed) {
+                val existing = DownloadManager.findActiveDownload(candidate.bvid, candidate.cid, audioOnly)
+                if (existing != null) {
                     skippedExisting++
                     return@forEach
                 }
@@ -1228,6 +1230,17 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
             .joinToString(" ")
             .ifBlank { val n = episodeSortIndex.coerceAtLeast(1); localizedString(R.string.w12_pgm_ep_lec_fmt, "第${n}讲", n) }
         val groupPrefix = if (isCourse) "course" else "bangumi"
+        if (isBatchAudioDownloadQuality(requestedQuality)) {
+            return resolveBangumiEpisodeDownloadTask(
+                detail = detail,
+                episode = episode,
+                episodeSortIndex = episodeSortIndex,
+                episodeCount = episodeCount,
+                requestedQuality = requestedQuality,
+                isCourse = isCourse,
+                options = options,
+            )
+        }
         val canReuseCurrent = episode.id == state.currentEpisode.id &&
             requestedQuality == state.quality &&
             !state.playUrl.isNullOrBlank() &&
