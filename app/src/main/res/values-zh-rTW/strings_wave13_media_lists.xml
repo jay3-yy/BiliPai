@@ -256,7 +256,6 @@
     <string name="w13_offline_delete_item_cd">刪除此快取</string>
     <string name="w13_offline_delete_title">刪除本機快取</string>
     <string name="w13_offline_delete_confirm_fmt">確定刪除「%1$s」的本機快取檔案嗎？</string>
-    <string name="w13_playback_speed_title">播放倍速</string>
     <string name="w13_offline_subtitles_title">離線字幕</string>
     <string name="w13_sub_display_mode">顯示模式</string>
     <string name="w13_sub_tracks">字幕軌</string>

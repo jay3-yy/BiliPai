@@ -5,6 +5,7 @@ import com.android.purebilibili.core.ui.wallpaper.sharedGlobalWallpaperBackgroun
 import com.android.purebilibili.core.ui.blur.ChromeBackdropSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
@@ -446,6 +447,35 @@ fun AdaptiveTopAppBar(
     }
 }
 
+@Composable
+private fun AdaptiveTopBarTitle(
+    title: String,
+    subtitle: String?,
+    titleColor: Color,
+) {
+    if (subtitle.isNullOrBlank()) {
+        Text(title, color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    } else {
+        // 小顶栏高度固定，副标题用更紧的字阶，避免第二行被裁切。Miuix 走自己的副标题高度。
+        Column(verticalArrangement = Arrangement.Center) {
+            Text(
+                text = title,
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = subtitle,
+                color = AppContentColors.secondaryText(),
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NativeAdaptiveTopAppBar(
@@ -554,6 +584,7 @@ private fun NativeAdaptiveTopAppBar(
                 MiuixTopAppBar(
                     title = displayTitle,
                     largeTitle = displayLargeTitle,
+                    subtitle = subtitle.orEmpty(),
                     modifier = modifier,
                     color = topAppBarColors.containerColor,
                     navigationIcon = navigationContent,
@@ -571,6 +602,7 @@ private fun NativeAdaptiveTopAppBar(
                     titleColor = if (smallTitleColor == Color.Unspecified) {
                         top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurface
                     } else smallTitleColor,
+                    subtitle = subtitle.orEmpty(),
                     modifier = modifier,
                     color = topAppBarColors.containerColor,
                     navigationIcon = navigationContent,
@@ -584,6 +616,7 @@ private fun NativeAdaptiveTopAppBar(
             AdaptiveTopAppBarStyle.CENTERED -> {
                 MiuixSmallTopAppBar(
                     title = displayTitle,
+                    subtitle = subtitle.orEmpty(),
                     modifier = modifier,
                     color = topAppBarColors.containerColor,
                     navigationIcon = navigationContent,
@@ -602,7 +635,7 @@ private fun NativeAdaptiveTopAppBar(
         AdaptiveTopAppBarStyle.SMALL -> {
             TopAppBar(
                 modifier = modifier,
-                title = { Text(displayTitle, color = smallTitleColor, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { AdaptiveTopBarTitle(displayTitle, subtitle, smallTitleColor) },
                 navigationIcon = decoratedNavigationIcon,
                 actions = decoratedActions,
                 colors = topAppBarColors,
@@ -614,7 +647,7 @@ private fun NativeAdaptiveTopAppBar(
         AdaptiveTopAppBarStyle.CENTERED -> {
             CenterAlignedTopAppBar(
                 modifier = modifier,
-                title = { Text(displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { AdaptiveTopBarTitle(displayTitle, subtitle, Color.Unspecified) },
                 navigationIcon = decoratedNavigationIcon,
                 actions = decoratedActions,
                 colors = topAppBarColors,
@@ -626,7 +659,7 @@ private fun NativeAdaptiveTopAppBar(
         AdaptiveTopAppBarStyle.LARGE -> {
             LargeTopAppBar(
                 modifier = modifier,
-                title = { Text(displayLargeTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { AdaptiveTopBarTitle(displayLargeTitle, subtitle, Color.Unspecified) },
                 navigationIcon = decoratedNavigationIcon,
                 actions = decoratedActions,
                 colors = TopAppBarDefaults.largeTopAppBarColors(

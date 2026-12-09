@@ -256,7 +256,6 @@
     <string name="w13_offline_delete_item_cd">Delete cached item</string>
     <string name="w13_offline_delete_title">Delete Local Cache</string>
     <string name="w13_offline_delete_confirm_fmt">Delete local cache files for \"%1$s\"?</string>
-    <string name="w13_playback_speed_title">Playback Speed</string>
     <string name="w13_offline_subtitles_title">Offline Subtitles</string>
     <string name="w13_sub_display_mode">Display Mode</string>
     <string name="w13_sub_tracks">Subtitle Tracks</string>
