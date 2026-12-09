@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -149,6 +150,7 @@ internal fun HomeWallpaperBackdrop(
         modifier = modifier
             .fillMaxSize()
             .background(baseColor)
+            .graphicsLayer()
     ) {
         if (!appearance.visible) return@Box
 
