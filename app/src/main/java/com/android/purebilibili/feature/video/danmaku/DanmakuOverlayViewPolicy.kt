@@ -3,24 +3,46 @@
 package com.android.purebilibili.feature.video.danmaku
 
 import android.os.Build
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import com.android.purebilibili.core.store.ContentDisplayPreferences
+import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.adaptive.DeviceThermalBudgetState
 import com.android.purebilibili.core.ui.adaptive.DeviceThermalTier
 import com.android.purebilibili.core.util.prefersTextureVideoSurface
+import com.android.purebilibili.danmaku.engine.DanmakuRefreshPreference
 import com.android.purebilibili.danmaku.engine.DanmakuRenderView
+import com.android.purebilibili.danmaku.engine.PlaybackDisplayModeOverride
+import com.android.purebilibili.danmaku.engine.findHostActivity
+import com.android.purebilibili.danmaku.engine.pinnedDisplayRefreshRateHz
+import com.android.purebilibili.danmaku.engine.playbackDisplayModeIdFor
+import com.android.purebilibili.danmaku.engine.resolveDanmakuPlaybackRefreshRateHz
+import com.android.purebilibili.danmaku.engine.resolveEffectiveUserDisplayModeId
+import com.android.purebilibili.danmaku.engine.shouldLockDanmakuRefreshRate
+import com.android.purebilibili.danmaku.engine.stabilizeVideoFrameRateHz
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 internal fun DanmakuRenderView.configureAsPassiveDanmakuOverlay() {
     // 原生视图不抢触摸；Compose 确认单击后通过 DanmakuManager.captureTap 做命中检测。
@@ -61,14 +83,15 @@ internal fun shouldUseIndependentDanmakuSurface(
  * 为弹幕渲染层解析 LTPO / SurfaceFlinger 帧率提示（Hz）：
  * - 暂停或隐藏时返回 `0f`，释放帧率锁定以便 LTPO 面板回落到 1~10Hz；
  * - 热临界降到 `30f`；升温档位在 <=30fps 视频下对齐 `30f`、否则 `60f`；
- * - 正常档位对常见 30/60fps 视频提示 `60f`（与视频帧率成整数倍，允许 120Hz LTPO 回落至 60Hz），
- *   对 24fps 电影/番剧与 >60fps 高帧率视频返回 `0f` 保留原生 VSync，避免 3:2 pulldown 抖动。
+ * - 正常播放按 [preference] 选择：自动和流畅使用屏幕最高档，省电停在 60Hz。
  */
 internal fun resolveDanmakuTargetFrameRateHz(
     videoFrameRateHz: Float,
     playbackSpeed: Float,
     isPlaying: Boolean,
     thermalTier: DeviceThermalTier,
+    pinnedDisplayRefreshRateHz: Float,
+    preference: DanmakuRefreshPreference = DanmakuRefreshPreference.AUTO,
 ): Float {
     if (!isPlaying) return 0f
     val safeSpeed = if (playbackSpeed.isFinite() && playbackSpeed > 0f) playbackSpeed else 1f
@@ -80,7 +103,10 @@ internal fun resolveDanmakuTargetFrameRateHz(
     return when (thermalTier) {
         DeviceThermalTier.CRITICAL -> 30f
         DeviceThermalTier.ELEVATED -> if (effectiveVideoFps in 1f..31f) 30f else 60f
-        DeviceThermalTier.NORMAL -> if (effectiveVideoFps in 28f..61f) 60f else 0f
+        DeviceThermalTier.NORMAL -> resolveDanmakuPlaybackRefreshRateHz(
+            pinnedDisplayRefreshRateHz = pinnedDisplayRefreshRateHz,
+            preference = preference,
+        )
     }
 }
 
@@ -100,16 +126,65 @@ private fun readPlayerVideoFrameRateHz(player: Player): Float {
     return 0f
 }
 
+@Composable
+internal fun rememberDanmakuRefreshPreference(): DanmakuRefreshPreference {
+    val context = LocalContext.current
+    val mode by remember(context) { ContentDisplayPreferences.danmakuRefreshMode(context) }
+        .collectAsStateWithLifecycle(initialValue = ContentDisplayPreferences.DANMAKU_REFRESH_AUTO)
+    return when (mode) {
+        ContentDisplayPreferences.DANMAKU_REFRESH_POWER_SAVING -> DanmakuRefreshPreference.POWER_SAVING
+        ContentDisplayPreferences.DANMAKU_REFRESH_SMOOTH -> DanmakuRefreshPreference.SMOOTH
+        else -> DanmakuRefreshPreference.AUTO
+    }
+}
+
+internal data class ScreenDisplayModeSelection(
+    val loaded: Boolean,
+    val modeId: Int,
+)
+
 /**
- * 响应式观察播放器视频帧率、倍速与设备热档，确保首个视频帧解码出格式或切倍速后立即刷新弹幕 LTPO 帧率提示。
- * 仅监听离散事件，不产生逐帧轮询或多余重组。
+ * 设置流的首帧不能用 0 表示「还没读到」，否则自动模式和未加载无法区分。
+ * 读到之后以设置为准；读到之前才暂时相信窗口上不是本次播放写上的模式。
+ */
+@Composable
+internal fun rememberEffectiveUserDisplayModeId(): Int {
+    val context = LocalContext.current
+    val hostView = LocalView.current
+    val selection by remember(context) {
+        SettingsManager.getScreenDisplayModeId(context).map { modeId ->
+            ScreenDisplayModeSelection(loaded = true, modeId = modeId)
+        }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(
+        initialValue = ScreenDisplayModeSelection(loaded = false, modeId = 0),
+    )
+    val activity = hostView.context.findHostActivity()
+    val windowModeId = activity?.window?.attributes?.preferredDisplayModeId ?: 0
+    return resolveEffectiveUserDisplayModeId(
+        settingsLoaded = selection.loaded,
+        settingsModeId = selection.modeId,
+        windowModeId = windowModeId,
+        windowModeIsPlaybackOverride = activity != null &&
+            PlaybackDisplayModeOverride.isPlaybackOverride(activity, windowModeId),
+    )
+}
+
+/**
+ * 正常播放按用户选择的刷新率档位提交，高帧率片源和热档位仍随视频帧率、倍速调整。
+ * 监听播放器事件、解码器输入格式和热档，不逐帧轮询。
+ * 弹幕正在投票时收回视频画面自己的片源帧率投票，避免 24fps 把整块屏幕拉回 24Hz。
  */
 @Composable
 internal fun rememberPlayerDanmakuTargetFrameRateHz(
     player: Player?,
     isPlaying: Boolean,
+    videoSurfaceView: View? = null,
 ): Float {
+    val hostView = LocalView.current
     val thermalTier by DeviceThermalBudgetState.tierFlow.collectAsStateWithLifecycle()
+    val refreshPreference = rememberDanmakuRefreshPreference()
+    val effectiveUserLock = rememberEffectiveUserDisplayModeId()
+    val pinnedDisplayRefreshRateHz = hostView.pinnedDisplayRefreshRateHz(effectiveUserLock)
     var videoFrameRateHz by remember(player) {
         mutableFloatStateOf(player?.let(::readPlayerVideoFrameRateHz) ?: 0f)
     }
@@ -118,16 +193,15 @@ internal fun rememberPlayerDanmakuTargetFrameRateHz(
     }
     DisposableEffect(player) {
         if (player == null) return@DisposableEffect onDispose {}
-        videoFrameRateHz = readPlayerVideoFrameRateHz(player)
+        videoFrameRateHz = stabilizeVideoFrameRateHz(videoFrameRateHz, readPlayerVideoFrameRateHz(player))
         playbackSpeed = player.playbackParameters.speed
         val listener = object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
-                videoFrameRateHz = readPlayerVideoFrameRateHz(player)
+                videoFrameRateHz = stabilizeVideoFrameRateHz(videoFrameRateHz, readPlayerVideoFrameRateHz(player))
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
-                val nextRate = readPlayerVideoFrameRateHz(player)
-                if (nextRate > 0f) videoFrameRateHz = nextRate
+                videoFrameRateHz = stabilizeVideoFrameRateHz(videoFrameRateHz, readPlayerVideoFrameRateHz(player))
             }
 
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
@@ -136,18 +210,146 @@ internal fun rememberPlayerDanmakuTargetFrameRateHz(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
-                    val nextRate = readPlayerVideoFrameRateHz(player)
-                    if (nextRate > 0f) videoFrameRateHz = nextRate
+                    videoFrameRateHz = stabilizeVideoFrameRateHz(videoFrameRateHz, readPlayerVideoFrameRateHz(player))
                 }
             }
         }
+        val analytics = (player as? ExoPlayer)?.let { exoPlayer ->
+            object : AnalyticsListener {
+                override fun onVideoInputFormatChanged(
+                    eventTime: AnalyticsListener.EventTime,
+                    format: Format,
+                    decoderReuseEvaluation: DecoderReuseEvaluation?,
+                ) {
+                    videoFrameRateHz = stabilizeVideoFrameRateHz(videoFrameRateHz, format.frameRate)
+                }
+            }.also(exoPlayer::addAnalyticsListener)
+        }
         player.addListener(listener)
-        onDispose { player.removeListener(listener) }
+        onDispose {
+            player.removeListener(listener)
+            analytics?.let { (player as? ExoPlayer)?.removeAnalyticsListener(it) }
+        }
     }
-    return resolveDanmakuTargetFrameRateHz(
+    val targetFrameRateHz = resolveDanmakuTargetFrameRateHz(
         videoFrameRateHz = videoFrameRateHz,
         playbackSpeed = playbackSpeed,
         isPlaying = isPlaying,
         thermalTier = thermalTier,
+        pinnedDisplayRefreshRateHz = pinnedDisplayRefreshRateHz,
+        preference = refreshPreference,
     )
+    val videoSurface = videoSurfaceView as? SurfaceView
+    PlayerVideoFrameRateHandoffEffect(
+        player = player,
+        surfaceView = videoSurface,
+        holdVideoFrameRate = targetFrameRateHz > 0f,
+    )
+    PlaybackDanmakuDisplayModeEffect(
+        targetFrameRateHz = targetFrameRateHz,
+        pinnedDisplayRefreshRateHz = pinnedDisplayRefreshRateHz,
+        effectiveUserLock = effectiveUserLock,
+    )
+    return targetFrameRateHz
+}
+
+@Composable
+internal fun PlaybackDanmakuDisplayModeEffect(
+    targetFrameRateHz: Float,
+    pinnedDisplayRefreshRateHz: Float,
+    effectiveUserLock: Int,
+) {
+    val hostView = LocalView.current
+    val displayModeOwner = remember { Any() }
+    val hostActivity = hostView.context.findHostActivity()
+    val displayModeId = if (
+        effectiveUserLock == 0 &&
+        shouldLockDanmakuRefreshRate(targetFrameRateHz, pinnedDisplayRefreshRateHz)
+    ) {
+        hostView.playbackDisplayModeIdFor(targetFrameRateHz, effectiveUserLock)
+    } else {
+        0
+    }
+    SideEffect {
+        val activity = hostActivity ?: return@SideEffect
+        if (effectiveUserLock != 0) {
+            PlaybackDisplayModeOverride.abandon(activity)
+        } else {
+            PlaybackDisplayModeOverride.update(activity, displayModeOwner, displayModeId, targetFrameRateHz)
+        }
+    }
+    DisposableEffect(displayModeOwner) {
+        onDispose {
+            hostView.context.findHostActivity()?.let { PlaybackDisplayModeOverride.clear(it, displayModeOwner) }
+        }
+    }
+}
+
+/**
+ * 弹幕投票期间关掉 Media3 的片源帧率投票，并清掉已经写在视频 Surface 上的 24fps 锁定。
+ * 多个弹幕宿主共用同一个播放器时按持有数交接，最后一个退出后再把投票交还视频。
+ */
+@Composable
+internal fun PlayerVideoFrameRateHandoffEffect(
+    player: Player?,
+    surfaceView: SurfaceView?,
+    holdVideoFrameRate: Boolean,
+) {
+    DisposableEffect(player, surfaceView, holdVideoFrameRate) {
+        val exoPlayer = player as? ExoPlayer
+        if (exoPlayer == null || !holdVideoFrameRate) {
+            return@DisposableEffect onDispose {}
+        }
+        PlayerVideoFrameRateHandoff.acquire(exoPlayer, surfaceView)
+        if (surfaceView == null) {
+            return@DisposableEffect onDispose { PlayerVideoFrameRateHandoff.release(exoPlayer) }
+        }
+        val clearAgain = Runnable { clearDisplayedVideoFrameRate(surfaceView.holder.surface) }
+        val callback = object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                clearDisplayedVideoFrameRate(holder.surface)
+            }
+
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+
+            override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
+        }
+        surfaceView.holder.addCallback(callback)
+        // 关掉片源帧率投票的消息在渲染线程处理。晚一帧再清一次，避免清完又被写回 24fps。
+        surfaceView.post(clearAgain)
+        onDispose {
+            surfaceView.removeCallbacks(clearAgain)
+            surfaceView.holder.removeCallback(callback)
+            PlayerVideoFrameRateHandoff.release(exoPlayer)
+        }
+    }
+}
+
+private object PlayerVideoFrameRateHandoff {
+    private val holders = HashMap<ExoPlayer, Int>()
+
+    fun acquire(player: ExoPlayer, surfaceView: SurfaceView?) {
+        val next = (holders[player] ?: 0) + 1
+        holders[player] = next
+        if (next == 1) {
+            player.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
+        }
+        val surface = surfaceView?.holder?.surface ?: return
+        clearDisplayedVideoFrameRate(surface)
+    }
+
+    fun release(player: ExoPlayer) {
+        val next = (holders[player] ?: 0) - 1
+        if (next <= 0) {
+            holders.remove(player)
+            player.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
+        } else {
+            holders[player] = next
+        }
+    }
+}
+
+private fun clearDisplayedVideoFrameRate(surface: Surface) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !surface.isValid) return
+    surface.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
 }

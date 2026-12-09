@@ -34,6 +34,7 @@ internal object ContentDisplaySetting {
     const val REMEMBER_PLAYER_ADJUSTMENTS = "playback.remember_player_adjustments"
     const val ROTATION_SENSITIVITY = "playback.rotation_sensitivity"
     const val PLAYER_CONTROLS_TIMEOUT = "playback.controls_timeout"
+    const val DANMAKU_REFRESH = "playback.danmaku_refresh_mode"
     const val DYNAMIC_VISIBILITY_CHECK = "home.dynamic_visibility_check"
     const val KEEP_RECOMMEND = "home.recommend_keep_old_content"
     const val HOME_BACKGROUND_AUTO_REFRESH = "home.background_auto_refresh_minutes"
@@ -49,6 +50,7 @@ internal object ContentDisplaySetting {
         REMEMBER_PLAYER_ADJUSTMENTS -> localizedString(R.string.w16a_cd_remember_adj, "播放器内调整保存方式")
         ROTATION_SENSITIVITY -> localizedString(R.string.w16a_cd_rot_sens, "旋转灵敏度")
         PLAYER_CONTROLS_TIMEOUT -> localizedString(R.string.w16a_cd_ctrl_timeout, "播放控件显示时长")
+        DANMAKU_REFRESH -> localizedString(R.string.w16a_cd_danmaku_refresh, "播放时刷新率")
         DYNAMIC_VISIBILITY_CHECK -> localizedString(R.string.w16a_cd_dyn_vis, "发布后检查动态可见性")
         else -> error(localizedString(R.string.w16a_cd_unknown_setting_fmt, "未知显示设置：$id", id))
     }
@@ -61,6 +63,11 @@ internal object ContentDisplaySetting {
         else -> localizedString(R.string.w16a_cd_q_orig, "最高 · 100%")
     }
     fun dimLabel(value: Int) = if (value == 0) localizedString(R.string.w15_off, "关闭") else localizedString(R.string.w16a_cd_dim_fmt, "减亮 $value%", value)
+    fun danmakuRefreshLabel(mode: Int): String = when (ContentDisplayPreferences.normalizeDanmakuRefreshMode(mode)) {
+        ContentDisplayPreferences.DANMAKU_REFRESH_POWER_SAVING -> localizedString(R.string.w16a_cd_danmaku_refresh_power, "省电 · 60Hz")
+        ContentDisplayPreferences.DANMAKU_REFRESH_SMOOTH -> localizedString(R.string.w16a_cd_danmaku_refresh_smooth, "流畅 · 最高刷新率")
+        else -> localizedString(R.string.w16a_cd_danmaku_refresh_auto, "自动")
+    }
     fun backgroundAutoRefreshLabel(minutes: Int): String = when (
         ContentDisplayPreferences.normalizeHomeBackgroundAutoRefreshMinutes(minutes)
     ) {
@@ -199,6 +206,31 @@ internal fun PlayerControlsTimeoutPreference(modifier: Modifier = Modifier) {
             selectedValue = selected,
             options = listOf(0 to localizedString(R.string.appearance_font_weight_follow, "跟随默认"), 8 to localizedString(R.string.w16a_sec_8, "8 秒"), 15 to localizedString(R.string.w16a_sec_15, "15 秒"), 30 to localizedString(R.string.w15_sec_30, "30 秒"), -1 to localizedString(R.string.w16a_never_auto_hide, "不自动隐藏")).map { AppSegmentOption(it.first, it.second) },
             onSelectionChange = { scope.savePreference(context) { ContentDisplayPreferences.setPlayerControlsTimeout(context, it) } },
+        )
+    }
+}
+
+@Composable
+internal fun PlayerDanmakuRefreshPreference(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val selected by remember(context) { ContentDisplayPreferences.danmakuRefreshMode(context) }
+        .collectAsStateWithLifecycle(initialValue = ContentDisplayPreferences.DANMAKU_REFRESH_AUTO)
+    SettingsItemAnchor(ContentDisplaySetting.DANMAKU_REFRESH, modifier) {
+        SettingsSingleChoicePreference(
+            title = ContentDisplaySetting.title(ContentDisplaySetting.DANMAKU_REFRESH),
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.SCREEN_REFRESH_RATE),
+            subtitle = localizedString(
+                R.string.w16a_cd_danmaku_refresh_desc,
+                "弹幕滚动时的屏幕刷新率。自动和流畅使用当前分辨率的最高刷新率，省电固定 60Hz",
+            ),
+            selectedValue = selected,
+            options = listOf(
+                ContentDisplayPreferences.DANMAKU_REFRESH_AUTO,
+                ContentDisplayPreferences.DANMAKU_REFRESH_POWER_SAVING,
+                ContentDisplayPreferences.DANMAKU_REFRESH_SMOOTH,
+            ).map { AppSegmentOption(it, ContentDisplaySetting.danmakuRefreshLabel(it)) },
+            onSelectionChange = { scope.savePreference(context) { ContentDisplayPreferences.setDanmakuRefreshMode(context, it) } },
         )
     }
 }

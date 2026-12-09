@@ -95,6 +95,7 @@
     <string name="w16a_cd_bg_refresh_desc">Automatically refreshes supported feeds like Home when returning from background after the set duration, while preserving scroll position when navigating back from videos.</string>
     <string name="w16a_cd_spring_desc">Adjusts pull-to-refresh and bottom bar collapse bounce; Standard keeps default feel and is disabled first under reduced motion</string>
     <string name="w16a_cd_ctrl_timeout_desc">Applies to videos, anime, live streams, and mini-player; stays visible while screen reader or keyboard focus is active</string>
+    <string name="w16a_cd_danmaku_refresh_desc">Screen refresh rate while comments are moving. Auto and Smooth use the highest rate of the current resolution. Battery locks to 60 Hz</string>
     <string name="w16a_sec_8">8s</string>
     <string name="w16a_sec_15">15s</string>
     <string name="w16a_never_auto_hide">Never auto-hide</string>
@@ -114,6 +115,10 @@
     <string name="w16a_cd_remember_adj">Save In-Player Adjustments</string>
     <string name="w16a_cd_rot_sens">Rotation Sensitivity</string>
     <string name="w16a_cd_ctrl_timeout">Controls Display Duration</string>
+    <string name="w16a_cd_danmaku_refresh">Playback Refresh Rate</string>
+    <string name="w16a_cd_danmaku_refresh_auto">Auto</string>
+    <string name="w16a_cd_danmaku_refresh_power">Battery · 60 Hz</string>
+    <string name="w16a_cd_danmaku_refresh_smooth">Smooth · Highest</string>
     <string name="w16a_cd_dyn_vis">Check Post Visibility After Publish</string>
     <string name="w16a_cd_unknown_setting_fmt">Unknown display setting: %1$s</string>
     <string name="w16a_cd_q_auto">Follow Data Saver</string>

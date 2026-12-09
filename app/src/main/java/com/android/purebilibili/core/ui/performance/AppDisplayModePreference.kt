@@ -3,6 +3,7 @@ package com.android.purebilibili.core.ui.performance
 import android.app.Activity
 import android.os.Build
 import android.view.Display
+import com.android.purebilibili.danmaku.engine.PlaybackDisplayModeOverride
 import java.util.Locale
 import kotlin.math.abs
 
@@ -57,6 +58,12 @@ internal fun displayModePreferenceLabel(mode: AppDisplayMode): String {
 
 /** Applies one explicit user preference. No touch boost, timer, or idle refresh-rate vote. */
 internal fun Activity.applyPreferredDisplayMode(preferredModeId: Int) {
+    if (preferredModeId == SYSTEM_AUTO_DISPLAY_MODE_ID && PlaybackDisplayModeOverride.isActive(this)) {
+        return
+    }
+    if (preferredModeId != SYSTEM_AUTO_DISPLAY_MODE_ID) {
+        PlaybackDisplayModeOverride.abandon(this)
+    }
     val resolvedModeId = normalizePreferredDisplayModeId(
         preferredModeId = preferredModeId,
         supportedModes = supportedAppDisplayModes(),

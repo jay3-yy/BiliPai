@@ -8,13 +8,27 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import com.android.purebilibili.core.ui.adaptive.DeviceThermalBudgetState
+import com.android.purebilibili.danmaku.engine.DanmakuFrameRateVote
+import com.android.purebilibili.danmaku.engine.pinnedDisplayRefreshRateHz
+import com.android.purebilibili.danmaku.engine.resolveDanmakuFrameRateVote
+import com.android.purebilibili.danmaku.engine.shouldForceDanmakuRefreshSwitch
+import com.android.purebilibili.danmaku.engine.stabilizeVideoFrameRateHz
+import com.android.purebilibili.feature.video.danmaku.rememberDanmakuRefreshPreference
+import com.android.purebilibili.feature.video.danmaku.rememberEffectiveUserDisplayModeId
+import com.android.purebilibili.feature.video.danmaku.resolveDanmakuTargetFrameRateHz
 
-/** 只为自定义处理后的显示面提示内容帧率；原生播放面由 Media3 管理。 */
+/**
+ * 超分替换了播放器自己的输出面。播放中使用和弹幕相同的刷新率选择，
+ * 包括热档和用户锁定的显示模式，不按片源帧率把面板收到 24/30Hz。
+ */
 @Composable
 internal fun VideoSurfaceFrameRateEffect(
     player: ExoPlayer,
@@ -22,27 +36,52 @@ internal fun VideoSurfaceFrameRateEffect(
     active: Boolean,
 ) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || surfaceView == null || !active) return
+    val host = surfaceView
+    val refreshPreference = rememberDanmakuRefreshPreference()
+    val effectiveUserLock = rememberEffectiveUserDisplayModeId()
+    val thermalTier by DeviceThermalBudgetState.tierFlow.collectAsStateWithLifecycle()
 
-    DisposableEffect(player, surfaceView) {
-        val holder = surfaceView.holder
+    DisposableEffect(player, host, refreshPreference, effectiveUserLock, thermalTier) {
+        val holder = host.holder
         var appliedRate: Float? = null
+        var appliedCompatibility = -1
+        var stableVideoFps = 0f
 
-        fun updateRate(frameRate: Float = player.videoFormat?.frameRate ?: 0f) {
+        fun updateRate(reportedFps: Float = player.videoFormat?.frameRate ?: 0f) {
             if (!holder.surface.isValid) return
-            val rate = resolveVideoSurfaceFrameRate(
-                frameRate = frameRate,
-                speed = player.playbackParameters.speed,
-                playing = player.isPlaying,
+            stableVideoFps = stabilizeVideoFrameRateHz(stableVideoFps, reportedFps)
+            val pinnedRefreshRateHz = host.pinnedDisplayRefreshRateHz(effectiveUserLock)
+            val rate = resolveDanmakuTargetFrameRateHz(
+                videoFrameRateHz = stableVideoFps,
+                playbackSpeed = player.playbackParameters.speed,
+                isPlaying = player.isPlaying,
+                thermalTier = thermalTier,
+                pinnedDisplayRefreshRateHz = pinnedRefreshRateHz,
+                preference = refreshPreference,
             )
-            if (appliedRate == rate) return
-            // 两参数 API 仅允许无缝切换；保留小数帧率，由系统选择显示档位。
-            holder.surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+            val compatibility = processedSurfaceFrameRateCompatibility(
+                rate = rate,
+                pinnedRefreshRateHz = pinnedRefreshRateHz,
+            )
+            if (appliedRate == rate && appliedCompatibility == compatibility) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val changeStrategy = if (shouldForceDanmakuRefreshSwitch(rate)) {
+                    Surface.CHANGE_FRAME_RATE_ALWAYS
+                } else {
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+                }
+                holder.surface.setFrameRate(rate, compatibility, changeStrategy)
+            } else {
+                holder.surface.setFrameRate(rate, compatibility)
+            }
             appliedRate = rate
+            appliedCompatibility = compatibility
         }
 
         val surfaceCallback = object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 appliedRate = null
+                appliedCompatibility = -1
                 updateRate()
             }
 
@@ -52,6 +91,7 @@ internal fun VideoSurfaceFrameRateEffect(
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 appliedRate = null
+                appliedCompatibility = -1
             }
         }
         val listener = object : Player.Listener {
@@ -77,8 +117,22 @@ internal fun VideoSurfaceFrameRateEffect(
             player.removeListener(listener)
             player.removeAnalyticsListener(analytics)
             if (appliedRate != null && appliedRate != 0f && holder.surface.isValid) {
-                holder.surface.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+                holder.surface.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
             }
         }
+    }
+}
+
+private fun processedSurfaceFrameRateCompatibility(rate: Float, pinnedRefreshRateHz: Float): Int {
+    return when (
+        resolveDanmakuFrameRateVote(
+            targetFrameRateHz = rate,
+            pinnedDisplayRefreshRateHz = pinnedRefreshRateHz,
+            atLeastSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA,
+        )
+    ) {
+        DanmakuFrameRateVote.DEFAULT -> Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
+        DanmakuFrameRateVote.EXACT -> Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
+        DanmakuFrameRateVote.AT_LEAST -> Surface.FRAME_RATE_COMPATIBILITY_AT_LEAST
     }
 }

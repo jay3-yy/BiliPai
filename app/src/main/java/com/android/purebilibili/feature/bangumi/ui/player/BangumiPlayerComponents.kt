@@ -821,6 +821,7 @@ fun BangumiPlayerView(
             val danmakuTargetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(
                 player = exoPlayer,
                 isPlaying = isPlaying && sharedSurfaceVisible && !features.isAudioOnly,
+                videoSurfaceView = playerViewRef?.videoSurfaceView,
             )
             // 控制栏只切换外层的玻璃采样，弹幕视图沿用同一渲染器和时间线。
             Box(

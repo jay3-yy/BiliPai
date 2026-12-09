@@ -1522,6 +1522,7 @@ private fun LiveRoomScreen(
                 val liveDanmakuTargetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(
                     player = exoPlayer,
                     isPlaying = isPlaying && liveDanmakuActive,
+                    videoSurfaceView = playerViewRef?.videoSurfaceView,
                 )
                 // 隐藏时保留渲染器并暂停，恢复后跟随直播时间；画中画沿用弹幕显示偏好。
                 LiveDanmakuOverlay(

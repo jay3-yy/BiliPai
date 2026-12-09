@@ -39,6 +39,10 @@ internal object ContentDisplayPreferences {
     val rememberPlayerAdjustmentsKey = booleanPreferencesKey("remember_player_adjustments")
     val rotationSensitivityKey = intPreferencesKey("player_rotation_sensitivity")
     val playerControlsTimeoutKey = intPreferencesKey("player_controls_timeout_seconds")
+    val danmakuRefreshModeKey = intPreferencesKey("playback_danmaku_refresh_mode")
+    const val DANMAKU_REFRESH_AUTO = 0
+    const val DANMAKU_REFRESH_POWER_SAVING = 1
+    const val DANMAKU_REFRESH_SMOOTH = 2
     val dynamicVisibilityCheckKey = booleanPreferencesKey("dynamic_auto_visibility_check")
     val keepRecommendKey = booleanPreferencesKey("recommend_keep_old_content")
     val homeBackgroundAutoRefreshMinutesKey = intPreferencesKey("home_background_auto_refresh_minutes")
@@ -144,6 +148,19 @@ internal object ContentDisplayPreferences {
 
     suspend fun setPlayerControlsTimeout(context: Context, seconds: Int) {
         context.settingsDataStore.edit { it[playerControlsTimeoutKey] = normalizePlayerControlsTimeout(seconds) }
+    }
+
+    fun danmakuRefreshMode(context: Context) = context.settingsDataStore.data.map {
+        normalizeDanmakuRefreshMode(it[danmakuRefreshModeKey] ?: DANMAKU_REFRESH_AUTO)
+    }.distinctUntilChanged()
+
+    fun normalizeDanmakuRefreshMode(value: Int): Int = when (value) {
+        DANMAKU_REFRESH_POWER_SAVING, DANMAKU_REFRESH_SMOOTH -> value
+        else -> DANMAKU_REFRESH_AUTO
+    }
+
+    suspend fun setDanmakuRefreshMode(context: Context, mode: Int) {
+        context.settingsDataStore.edit { it[danmakuRefreshModeKey] = normalizeDanmakuRefreshMode(mode) }
     }
 
     fun dynamicVisibilityCheck(context: Context) = context.settingsDataStore.data

@@ -18,12 +18,16 @@ package com.bytedance.danmaku.render.engine
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Choreographer
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import com.android.purebilibili.danmaku.engine.pinnedDisplayRefreshRateHz
+import com.android.purebilibili.danmaku.engine.shouldForceDanmakuRefreshSwitch
+import com.android.purebilibili.danmaku.engine.shouldLockDanmakuRefreshRate
 import com.bytedance.danmaku.render.engine.control.DanmakuController
 
 /**
@@ -41,6 +45,7 @@ class DanmakuView @JvmOverloads constructor(context: Context,
     private val cadence = RenderFrameCadence()
     private var targetFrameRateHz = 0f
     private var cachedDisplayRefreshRateHz = 0f
+    private var appliedRequestedFrameRate = Float.NaN
     private var framePending = false
     private var needsFrame = false
     private var wakeAtMs = 0L
@@ -66,8 +71,12 @@ class DanmakuView @JvmOverloads constructor(context: Context,
             post { setTargetFrameRateHz(fps) }
             return
         }
-        targetFrameRateHz = if (fps.isFinite() && fps > 0f) fps else 0f
-        updateCadenceForDisplay()
+        val normalized = if (fps.isFinite() && fps > 0f) fps else 0f
+        if (targetFrameRateHz != normalized) {
+            targetFrameRateHz = normalized
+            updateCadenceForDisplay()
+        }
+        applyRequestedFrameRate()
     }
 
     override fun applyDanmakuAlpha(alpha: Int) {
@@ -127,10 +136,46 @@ class DanmakuView @JvmOverloads constructor(context: Context,
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         updateCadenceForDisplay()
+        applyRequestedFrameRate()
         requestRenderFrame()
     }
 
+    /**
+     * 窗口内弹幕没有独立 Surface。锁定时只用高/普通类别，热档和不锁定的目标不提交精确帧率，
+     * 避免和用户锁定的显示模式或系统高刷来回抢。窗口显示模式负责停在目标档。
+     */
+    private fun applyRequestedFrameRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        val pinnedRefreshRateHz = pinnedDisplayRefreshRateHz()
+        val request = when {
+            targetFrameRateHz <= 0f -> REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
+            shouldForceDanmakuRefreshSwitch(targetFrameRateHz) ->
+                REQUESTED_FRAME_RATE_CATEGORY_HIGH
+            pinnedRefreshRateHz > 1f &&
+                shouldLockDanmakuRefreshRate(targetFrameRateHz, pinnedRefreshRateHz) &&
+                targetFrameRateHz >= pinnedRefreshRateHz - 1.5f ->
+                REQUESTED_FRAME_RATE_CATEGORY_HIGH
+            shouldLockDanmakuRefreshRate(targetFrameRateHz, pinnedRefreshRateHz) ->
+                REQUESTED_FRAME_RATE_CATEGORY_NORMAL
+            else -> REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
+        }
+        if (appliedRequestedFrameRate == request) return
+        appliedRequestedFrameRate = request
+        setRequestedFrameRate(request)
+    }
+
+    private fun releaseRequestedFrameRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        if (!appliedRequestedFrameRate.isNaN() &&
+            appliedRequestedFrameRate != REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
+        ) {
+            setRequestedFrameRate(REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE)
+        }
+        appliedRequestedFrameRate = Float.NaN
+    }
+
     override fun onDetachedFromWindow() {
+        releaseRequestedFrameRate()
         cancelRenderFrames()
         super.onDetachedFromWindow()
     }
@@ -150,6 +195,7 @@ class DanmakuView @JvmOverloads constructor(context: Context,
         super.onWindowFocusChanged(hasWindowFocus)
         if (controllerReady && hasWindowFocus) {
             updateCadenceForDisplay()
+            applyRequestedFrameRate()
         }
     }
 

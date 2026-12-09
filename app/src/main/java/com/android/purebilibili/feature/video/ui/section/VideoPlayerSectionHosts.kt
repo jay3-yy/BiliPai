@@ -593,6 +593,7 @@ internal fun VideoPlayerDanmakuLayerHost(
     isFullscreen: Boolean,
     isInPipMode: Boolean,
     observedIsPlaying: Boolean,
+    videoSurfaceView: View? = null,
     useTextureVideoSurface: Boolean,
     anime4kActive: Boolean,
     currentAspectRatio: VideoAspectRatio,
@@ -652,6 +653,7 @@ internal fun VideoPlayerDanmakuLayerHost(
     val targetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(
         player = playerState.player,
         isPlaying = observedIsPlaying && !renderingPaused,
+        videoSurfaceView = videoSurfaceView,
     )
     val hotBarCid = (uiState as? VideoPlaybackUiState.Success)?.info?.cid ?: 0L
     val canShowHotBar = danmakuHotBarEnabled && shouldShowDanmakuLayer

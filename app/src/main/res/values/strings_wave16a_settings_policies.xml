@@ -95,6 +95,7 @@
     <string name="w16a_cd_bg_refresh_desc">应用在后台超过设定时长后，回到首页推荐等支持刷新的内容流时自动刷新。从视频详情页返回时保留浏览位置。</string>
     <string name="w16a_cd_spring_desc">调整首页下拉释放与底栏收合的回弹；标准保留原有手感，减少动态效果时优先停用</string>
     <string name="w16a_cd_ctrl_timeout_desc">适用于视频、番剧、直播和小窗；读屏或键盘焦点停留时保持可见</string>
+    <string name="w16a_cd_danmaku_refresh_desc">弹幕滚动时的屏幕刷新率。自动和流畅使用当前分辨率的最高刷新率，省电固定 60Hz</string>
     <string name="w16a_sec_8">8 秒</string>
     <string name="w16a_sec_15">15 秒</string>
     <string name="w16a_never_auto_hide">不自动隐藏</string>
@@ -114,6 +115,10 @@
     <string name="w16a_cd_remember_adj">播放器内调整保存方式</string>
     <string name="w16a_cd_rot_sens">旋转灵敏度</string>
     <string name="w16a_cd_ctrl_timeout">播放控件显示时长</string>
+    <string name="w16a_cd_danmaku_refresh">播放时刷新率</string>
+    <string name="w16a_cd_danmaku_refresh_auto">自动</string>
+    <string name="w16a_cd_danmaku_refresh_power">省电 · 60Hz</string>
+    <string name="w16a_cd_danmaku_refresh_smooth">流畅 · 最高刷新率</string>
     <string name="w16a_cd_dyn_vis">发布后检查动态可见性</string>
     <string name="w16a_cd_unknown_setting_fmt">未知显示设置：%1$s</string>
     <string name="w16a_cd_q_auto">跟随省流量模式</string>

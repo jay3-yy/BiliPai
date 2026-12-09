@@ -2837,6 +2837,7 @@ internal enum class PlaybackFullscreenGroup(private vararg val settingIds: Strin
         ContentDisplaySetting.REMEMBER_PLAYER_ADJUSTMENTS,
         ContentDisplaySetting.ROTATION_SENSITIVITY,
         ContentDisplaySetting.PLAYER_CONTROLS_TIMEOUT,
+        ContentDisplaySetting.DANMAKU_REFRESH,
     ),
     LAYOUT(
         "playback.tablet_comment_panel_width_preset",
@@ -3627,6 +3628,8 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         )
         AppPreferenceDivider()
         com.android.purebilibili.feature.settings.PlayerControlsTimeoutPreference()
+        AppPreferenceDivider()
+        com.android.purebilibili.feature.settings.PlayerDanmakuRefreshPreference()
         AppPreferenceDivider()
         SettingsItemAnchor("playback.player_control_visibility.show_follow_button") {
             AppSwitchPreference(

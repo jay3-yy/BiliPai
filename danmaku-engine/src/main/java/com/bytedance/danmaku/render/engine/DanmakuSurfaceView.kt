@@ -18,6 +18,10 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
+import com.android.purebilibili.danmaku.engine.pinnedDisplayRefreshRateHz
+import com.android.purebilibili.danmaku.engine.DanmakuFrameRateVote
+import com.android.purebilibili.danmaku.engine.resolveDanmakuFrameRateVote
+import com.android.purebilibili.danmaku.engine.shouldForceDanmakuRefreshSwitch
 import com.bytedance.danmaku.render.engine.control.DanmakuController
 
 private const val PLAYBACK_ANCHOR_SYNC_INTERVAL_MS = 500L
@@ -72,6 +76,7 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
 
     // 以下字段仅在主线程读写。
     private var appliedSurfaceFrameRateHz = -1f
+    private var appliedSurfaceFrameRateCompatibility = -1
     private var controllerReady = false
 
     private val syncPlaybackAnchorOnMain = Runnable {
@@ -114,9 +119,11 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
             return
         }
         val normalized = if (fps.isFinite() && fps > 0f) fps else 0f
-        if (targetFrameRateHz == normalized) return
-        targetFrameRateHz = normalized
-        updateCadenceForDisplayOnMain()
+        if (targetFrameRateHz != normalized) {
+            targetFrameRateHz = normalized
+            updateCadenceForDisplayOnMain()
+        }
+        // 目标帧率没变时也要重算兼容类别，用户改显示模式后才能撤掉原来的高刷投票。
         applySurfaceFrameRateHint()
     }
 
@@ -254,21 +261,43 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
         val surface = holder.surface ?: return
         if (!surface.isValid) return
         val target = targetFrameRateHz
-        if (!force && appliedSurfaceFrameRateHz == target) return
+        val compatibility = surfaceFrameRateCompatibility(target)
+        if (!force && appliedSurfaceFrameRateHz == target &&
+            appliedSurfaceFrameRateCompatibility == compatibility
+        ) {
+            return
+        }
         appliedSurfaceFrameRateHz = target
+        appliedSurfaceFrameRateCompatibility = compatibility
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                surface.setFrameRate(
-                    target,
-                    Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
-                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
-                )
+                val changeStrategy = if (shouldForceDanmakuRefreshSwitch(target)) {
+                    Surface.CHANGE_FRAME_RATE_ALWAYS
+                } else {
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+                }
+                surface.setFrameRate(target, compatibility, changeStrategy)
             } else {
-                surface.setFrameRate(
-                    target,
-                    Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
-                )
+                surface.setFrameRate(target, compatibility)
             }
+        }
+    }
+
+    /**
+     * 锁定的目标用「至少」卡住下限，不再用精确约数把屏幕从高刷拉下来。
+     * 停在 60Hz 还是最高档由窗口显示模式决定。热档 30Hz 不锁定。
+     */
+    private fun surfaceFrameRateCompatibility(targetHz: Float): Int {
+        return when (
+            resolveDanmakuFrameRateVote(
+                targetFrameRateHz = targetHz,
+                pinnedDisplayRefreshRateHz = pinnedDisplayRefreshRateHz(),
+                atLeastSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA,
+            )
+        ) {
+            DanmakuFrameRateVote.DEFAULT -> Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
+            DanmakuFrameRateVote.EXACT -> Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
+            DanmakuFrameRateVote.AT_LEAST -> Surface.FRAME_RATE_COMPATIBILITY_AT_LEAST
         }
     }
 
@@ -328,6 +357,7 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         surfaceReady = false
         appliedSurfaceFrameRateHz = -1f
+        appliedSurfaceFrameRateCompatibility = -1
         removeCallbacks(syncPlaybackAnchorOnMain)
         // 无超时阻塞等待正在进行的 drawToSurfaceOnRenderThread 完成 unlockCanvasAndPost，
         // 即使 onDetachedFromWindow 已提前清空渲染线程引用也能严格守住 Surface 销毁契约。
@@ -369,6 +399,7 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
         super.onWindowFocusChanged(hasWindowFocus)
         if (controllerReady && hasWindowFocus) {
             updateCadenceForDisplayOnMain()
+            applySurfaceFrameRateHint()
         }
     }
 

@@ -8,6 +8,7 @@ import com.android.purebilibili.core.player.withAppVideoDecoderPreference
 import com.android.purebilibili.feature.video.player.basicPlayerKeyboardShortcuts
 import com.android.purebilibili.core.ui.AppContentColors
 
+import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.background
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
@@ -35,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -161,6 +163,16 @@ fun ExternalMediaPlayerScreen(
         )
     }
 
+    var externalVideoSurface by remember { mutableStateOf<View?>(null) }
+    var externalPlaying by remember { mutableStateOf(player.isPlaying) }
+    val externalDanmakuHolding = danmakuEnabled && danmakuItems.isNotEmpty() && externalPlaying
+    val externalTargetFrameRateHz = com.android.purebilibili.feature.video.danmaku.rememberPlayerDanmakuTargetFrameRateHz(
+        player = player,
+        isPlaying = externalDanmakuHolding,
+        videoSurfaceView = externalVideoSurface,
+    )
+    val externalTargetFrameRateState = rememberUpdatedState(externalTargetFrameRateHz)
+
     LaunchedEffect(danmakuPlugin, request?.title) {
         val plugin = danmakuPlugin ?: return@LaunchedEffect
         val title = request?.title.orEmpty()
@@ -188,15 +200,26 @@ fun ExternalMediaPlayerScreen(
             engine.clear()
         }
     }
+    LaunchedEffect(externalTargetFrameRateHz, danmakuEnabled, danmakuItems.isNotEmpty()) {
+        val engine = danmakuRenderView.engine
+        if (!danmakuEnabled || danmakuItems.isEmpty()) {
+            engine.setTargetFrameRateHz(0f)
+        } else {
+            engine.setTargetFrameRateHz(externalTargetFrameRateHz)
+        }
+    }
 
     DisposableEffect(player, danmakuEnabled, danmakuItems.isNotEmpty()) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                externalPlaying = isPlaying
                 if (!danmakuEnabled || danmakuItems.isEmpty()) return
                 if (isPlaying) {
                     danmakuRenderView.engine.start(player.currentPosition)
+                    danmakuRenderView.engine.setTargetFrameRateHz(externalTargetFrameRateState.value)
                 } else {
                     danmakuRenderView.engine.pause()
+                    danmakuRenderView.engine.setTargetFrameRateHz(0f)
                 }
             }
 
@@ -214,7 +237,6 @@ fun ExternalMediaPlayerScreen(
             player.removeListener(listener)
         }
     }
-
     LaunchedEffect(stream?.url) {
         val current = stream ?: return@LaunchedEffect
         val mediaItem = MediaItem.Builder()
@@ -293,6 +315,7 @@ fun ExternalMediaPlayerScreen(
                     },
                     update = { view ->
                         view.player = player
+                        externalVideoSurface = view.videoSurfaceView
                     }
                 )
                 if (danmakuEnabled && danmakuItems.isNotEmpty()) {

@@ -112,44 +112,73 @@ class DanmakuSurfacePolicyTest {
                 playbackSpeed = 1f,
                 isPlaying = false,
                 thermalTier = DeviceThermalTier.NORMAL,
+                pinnedDisplayRefreshRateHz = 120f,
             ),
         )
-        // Standard 30fps and 60fps video hint 60Hz (clean harmonic, drops 120Hz LTPO to 60Hz)
+        // 24/30/60fps all use the 120Hz peak. Power saving is what locks 60Hz.
+        listOf(24f, 30f, 60f).forEach { videoFps ->
+            assertEquals(
+                120f,
+                resolveDanmakuTargetFrameRateHz(
+                    videoFrameRateHz = videoFps,
+                    playbackSpeed = 1f,
+                    isPlaying = true,
+                    thermalTier = DeviceThermalTier.NORMAL,
+                    pinnedDisplayRefreshRateHz = 120f,
+                ),
+            )
+        }
         assertEquals(
             60f,
-            resolveDanmakuTargetFrameRateHz(
-                videoFrameRateHz = 30f,
-                playbackSpeed = 1f,
-                isPlaying = true,
-                thermalTier = DeviceThermalTier.NORMAL,
-            ),
-        )
-        assertEquals(
-            60f,
-            resolveDanmakuTargetFrameRateHz(
-                videoFrameRateHz = 60f,
-                playbackSpeed = 1f,
-                isPlaying = true,
-                thermalTier = DeviceThermalTier.NORMAL,
-            ),
-        )
-        // 24fps cinema and 120fps HFR keep native VSync under normal thermals (avoid 3:2 pulldown / HFR cap)
-        assertEquals(
-            0f,
             resolveDanmakuTargetFrameRateHz(
                 videoFrameRateHz = 24f,
                 playbackSpeed = 1f,
                 isPlaying = true,
                 thermalTier = DeviceThermalTier.NORMAL,
+                pinnedDisplayRefreshRateHz = 120f,
+                preference = com.android.purebilibili.danmaku.engine.DanmakuRefreshPreference.POWER_SAVING,
+            ),
+        )
+        assertEquals(
+            120f,
+            resolveDanmakuTargetFrameRateHz(
+                videoFrameRateHz = 30f,
+                playbackSpeed = 1f,
+                isPlaying = true,
+                thermalTier = DeviceThermalTier.NORMAL,
+                pinnedDisplayRefreshRateHz = 120f,
+                preference = com.android.purebilibili.danmaku.engine.DanmakuRefreshPreference.SMOOTH,
+            ),
+        )
+        assertEquals(
+            120f,
+            resolveDanmakuTargetFrameRateHz(
+                videoFrameRateHz = 60f,
+                playbackSpeed = 2f,
+                isPlaying = true,
+                thermalTier = DeviceThermalTier.NORMAL,
+                pinnedDisplayRefreshRateHz = 120f,
+            ),
+        )
+        // A user-locked 60Hz mode stays at 60Hz instead of the panel's other 120Hz mode.
+        assertEquals(
+            60f,
+            resolveDanmakuTargetFrameRateHz(
+                videoFrameRateHz = 24f,
+                playbackSpeed = 1f,
+                isPlaying = true,
+                thermalTier = DeviceThermalTier.NORMAL,
+                pinnedDisplayRefreshRateHz = 60f,
             ),
         )
         assertEquals(
             0f,
             resolveDanmakuTargetFrameRateHz(
-                videoFrameRateHz = 120f,
+                videoFrameRateHz = 60f,
                 playbackSpeed = 1f,
                 isPlaying = true,
                 thermalTier = DeviceThermalTier.NORMAL,
+                pinnedDisplayRefreshRateHz = 0f,
             ),
         )
         // Elevated thermal caps 30fps video to 30Hz and 60fps video to 60Hz
@@ -160,6 +189,7 @@ class DanmakuSurfacePolicyTest {
                 playbackSpeed = 1f,
                 isPlaying = true,
                 thermalTier = DeviceThermalTier.ELEVATED,
+                pinnedDisplayRefreshRateHz = 120f,
             ),
         )
         assertEquals(
@@ -169,6 +199,7 @@ class DanmakuSurfacePolicyTest {
                 playbackSpeed = 1f,
                 isPlaying = true,
                 thermalTier = DeviceThermalTier.ELEVATED,
+                pinnedDisplayRefreshRateHz = 120f,
             ),
         )
         // Critical thermal forces 30Hz cap
@@ -179,6 +210,7 @@ class DanmakuSurfacePolicyTest {
                 playbackSpeed = 1f,
                 isPlaying = true,
                 thermalTier = DeviceThermalTier.CRITICAL,
+                pinnedDisplayRefreshRateHz = 120f,
             ),
         )
     }
