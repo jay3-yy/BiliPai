@@ -3227,6 +3227,22 @@ fun AppNavigation(
                 navigation3ReturnSession = navigation3ReturnSession.clearReturning()
             }
         }
+        LaunchedEffect(
+            navigation3ReturnSession.isReturningFromDetail,
+            hasReturningDetailOnStack,
+            sharedNowPlayingTransitionVisible,
+            effectiveCardIdle,
+            cardTransitionGestureActive,
+        ) {
+            if (navigation3ReturnSession.isReturningFromDetail &&
+                !hasReturningDetailOnStack &&
+                !sharedNowPlayingTransitionVisible &&
+                effectiveCardIdle &&
+                !cardTransitionGestureActive
+            ) {
+                navigation3ReturnSession = navigation3ReturnSession.clearReturning()
+            }
+        }
         LaunchedEffect(navigation3ReturnSession.isReturningFromDetail, hasReturningDetailOnStack) {
             if (!navigation3ReturnSession.isReturningFromDetail || hasReturningDetailOnStack) {
                 return@LaunchedEffect
@@ -3276,9 +3292,12 @@ fun AppNavigation(
         )
         val isReturningSameAudioVideo = navigation3ReturnSession.isReturningFromDetail &&
             navigation3ReturnSession.transitionSession?.bvid == audioNowPlayingItem?.bvid
+        val suppressIndependentBarForReturnTransition = isReturningSameAudioVideo &&
+            (hasReturningDetailOnStack || !effectiveCardIdle || cardTransitionGestureActive)
         val isPlayerIndependentDestination = !sharedNowPlayingTransitionVisible && (
             companionVideoDetailVisible ||
-                isAudioNowPlayingPlayerDestination(currentRoute) || isReturningSameAudioVideo
+                isAudioNowPlayingPlayerDestination(currentRoute) ||
+                suppressIndependentBarForReturnTransition
             )
         val isHomeSearchWithSideDock = verticalDockSpace != null &&
             currentBottomNavItem == BottomNavItem.HOME &&
