@@ -168,6 +168,7 @@ fun ContentVideoGridSkeletonFixedColumns(
     contentPadding: PaddingValues = PaddingValues(12.dp),
     spacing: Dp = 8.dp,
     infoHorizontalPadding: Dp = 0.dp,
+    horizontalCards: Boolean = false,
 ) {
     val safeColumns = columns.coerceAtLeast(1)
     val skeletonKeys = List(safeColumns * rows.coerceAtLeast(1)) { it }
@@ -193,6 +194,7 @@ fun ContentVideoGridSkeletonFixedColumns(
                 coverAspectRatio = coverAspectRatio,
                 infoHorizontalPadding = infoHorizontalPadding,
                 blockColorProvider = blockColor,
+                horizontal = horizontalCards && safeColumns == 1,
             )
         }
     }
@@ -205,8 +207,17 @@ fun ContentVideoGridItemSkeleton(
     modifier: Modifier = Modifier,
     infoHorizontalPadding: Dp = 0.dp,
     blockColorProvider: (() -> Color)? = null,
+    horizontal: Boolean = false,
 ) {
     val colorProvider = blockColorProvider ?: { blockColor }
+    if (horizontal) {
+        HorizontalContentVideoSkeleton(
+            coverAspectRatio = coverAspectRatio,
+            colorProvider = colorProvider,
+            modifier = modifier,
+        )
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -236,6 +247,75 @@ fun ContentVideoGridItemSkeleton(
             )
         }
     }
+}
+
+/** 单列左封面占位，几何与真实横卡同一套，避免加载完封面从通栏跳到左侧。 */
+@Composable
+private fun HorizontalContentVideoSkeleton(
+    coverAspectRatio: Float,
+    colorProvider: () -> Color,
+    modifier: Modifier = Modifier,
+) {
+    val typography = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography()
+    com.android.purebilibili.feature.home.components.cards.HorizontalVideoCardFrame(
+        plainHorizontal = true,
+        fillInfoHeight = true,
+        coverAspectRatio = coverAspectRatio,
+        modifier = modifier,
+        trailingContent = { Spacer(Modifier.size(29.dp)) },
+        coverContent = {
+            ContentSkeletonBlock(
+                color = colorProvider,
+                shape = androidx.compose.ui.graphics.RectangleShape,
+                modifier = Modifier.fillMaxSize(),
+            )
+        },
+        infoContent = {
+            val title = androidx.compose.ui.res.stringResource(com.android.purebilibili.R.string.w11_skeleton_title)
+            ContentSkeletonText(
+                text = "$title\n$title",
+                style = typography.title,
+                colorProvider = colorProvider,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 2,
+                minLines = 2,
+            )
+        },
+        supportingContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (com.android.purebilibili.core.ui.LocalUpBadgeVisibility.current.showAvatars) {
+                        ContentSkeletonBlock(
+                            color = colorProvider,
+                            shape = CircleShape,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    ContentSkeletonText(
+                        text = androidx.compose.ui.res.stringResource(com.android.purebilibili.R.string.w11_skeleton_up),
+                        style = typography.author,
+                        colorProvider = colorProvider,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ContentSkeletonText(
+                        text = androidx.compose.ui.res.stringResource(com.android.purebilibili.R.string.w11_skeleton_views),
+                        style = typography.statistic,
+                        colorProvider = colorProvider,
+                    )
+                    ContentSkeletonText(
+                        text = "▤ 0000",
+                        style = typography.statistic,
+                        colorProvider = colorProvider,
+                    )
+                }
+            }
+        },
+    )
 }
 
 /** 横向媒体行：左封面 + 右侧标题/副标题，适配直播/专栏/番剧/话题列表。 */

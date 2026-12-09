@@ -370,6 +370,7 @@ internal enum class SettingsIconRole(
     WIDE_GRID_COLUMNS(R.drawable.ic_settings_grid_wide_24),
     PINCH_GRID_COLUMNS(R.drawable.ic_settings_pinch_grid_24),
     CARD_COVER_RATIO(R.drawable.ms_aspect_ratio_24, R.drawable.ph_rectangle_dashed_24),
+    SINGLE_COLUMN_CARD_STYLE(R.drawable.ic_settings_single_column_cover_24),
     VIDEO_TAG_SIZE(R.drawable.ms_format_size_24, R.drawable.ph_tag_chevron_24),
     WALLPAPER_SCOPE(R.drawable.ic_settings_wallpaper_scope_24),
     LIQUID_CONTROLS_THEME_COLOR(R.drawable.ic_settings_liquid_control_color_24),

@@ -1043,6 +1043,12 @@
     <string name="home_settings_display_mode_grid_desc">按屏幕宽度排列多列视频</string>
     <string name="home_settings_display_mode_single">单列视频</string>
     <string name="home_settings_display_mode_single_desc">每行显示一个视频</string>
+    <string name="home_settings_single_column_style_title">单列样式</string>
+    <string name="home_settings_single_column_style_horizontal">横向列表</string>
+    <string name="home_settings_single_column_style_horizontal_desc">列数为 1 时封面在左，标题和信息在右</string>
+    <string name="home_settings_single_column_style_large_cover">大封面</string>
+    <string name="home_settings_single_column_style_large_cover_desc">列数为 1 时使用通栏封面，标题显示在下方</string>
+    <string name="home_settings_single_column_style_summary">列数为 1 时可选横向列表或通栏大封面。首页、搜索、分区、历史、收藏和合集同步；故事卡片保持原样</string>
     <string name="home_settings_grid_columns_title">宽屏横屏列数</string>
     <string name="home_settings_grid_wide_portrait_title">宽屏竖屏列数</string>
     <string name="home_settings_grid_wide_portrait_summary">平板与展开内屏的竖向窗口使用此值，与宽屏横屏分别保存；窄分屏使用窄屏列数</string>

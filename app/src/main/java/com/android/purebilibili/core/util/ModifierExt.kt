@@ -109,7 +109,10 @@ fun <T> rememberDebounceCallback(
  * 使用与首页一致的绘制阶段扫光，保留封面尺寸。
  */
 @Composable
-fun VideoGridItemSkeleton(coverAspectRatio: Float = 4f / 3f) {
+fun VideoGridItemSkeleton(
+    coverAspectRatio: Float = 4f / 3f,
+    horizontal: Boolean = false,
+) {
     val animationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate(
         respectComponentMotion = false,
     )
@@ -119,6 +122,7 @@ fun VideoGridItemSkeleton(coverAspectRatio: Float = 4f / 3f) {
         coverAspectRatio = coverAspectRatio,
         modifier = animationGate.modifier,
         blockColorProvider = blockColor,
+        horizontal = horizontal,
     )
 }
 

@@ -566,6 +566,7 @@ internal data class VideoCardStyleConfig(
     val isQuickReturningFromVideoDetail: Boolean = false,
     val scrollLiteModeEnabled: Boolean = false,
     val showPublishTime: Boolean = false,
+    val replaceOwnerWithPublishTime: Boolean = false,
     val isDataSaverActive: Boolean = false,
     val preferLowQualityCover: Boolean = false,
     val coverRequestSpec: HomeCoverRequestSpec? = null,
@@ -740,6 +741,7 @@ internal fun ElegantVideoCard(
     val isQuickReturningFromVideoDetail = styleConfig.isQuickReturningFromVideoDetail
     val scrollLiteModeEnabled = styleConfig.scrollLiteModeEnabled
     val showPublishTime = styleConfig.showPublishTime
+    val replaceOwnerWithPublishTime = styleConfig.replaceOwnerWithPublishTime
     val isDataSaverActive = styleConfig.isDataSaverActive
     val preferLowQualityCover = styleConfig.preferLowQualityCover
     val coverRequestSpec = styleConfig.coverRequestSpec
@@ -949,6 +951,7 @@ internal fun ElegantVideoCard(
             showUpBadge = showUpBadge ?: com.android.purebilibili.core.ui.LocalUpBadgeVisibility.current.showBadges,
             durationStyle = homeDurationStyle,
             showPublishTime = showPublishTime,
+            replaceOwnerWithPublishTime = replaceOwnerWithPublishTime,
             useLowQualityCover = isDataSaverActive && preferLowQualityCover,
             modifier = modifier,
             highlightedTitle = highlightedTitle,
@@ -1322,7 +1325,12 @@ internal fun ElegantVideoCard(
         showOnlineCount = showOnlineCount,
         isVisibleInWindow = cardVisibleInWindow,
     )
-    val publishTimeRowText = rememberVideoCardPublishTimeText(video, showPublishTime, cardVisibleInWindow)
+    val publishTimeSourceText = rememberVideoCardPublishTimeText(
+        video,
+        showPublishTime || replaceOwnerWithPublishTime,
+        cardVisibleInWindow,
+    )
+    val publishTimeRowText = if (replaceOwnerWithPublishTime) "" else publishTimeSourceText
     val emphasizePublishTime = false
 
     //  获取屏幕尺寸用于计算归一化坐标
@@ -1498,7 +1506,7 @@ internal fun ElegantVideoCard(
                         currentCoverPlate().compositeOver(infoBaseContainerColor)
                     } else null,
                     title = video.title,
-                    ownerName = video.owner.name,
+                    ownerName = if (replaceOwnerWithPublishTime) publishTimeSourceText else video.owner.name,
                     ownerFaceUrl = video.owner.face,
                     recommendationReason = video.recommendationReason,
                     viewText = if (video.stat.view > 0) {
@@ -2357,7 +2365,8 @@ internal fun ElegantVideoCard(
         val footerDuration = durationText
             .takeIf { showDurationOutside && !scrollLitePolicy.showCompactStatsOnCover }
             .orEmpty()
-        val reservePublishTimeLine = compactCornerFooter && showPublishTime && video.canFetchVideoCardPublishTime()
+        val reservePublishTimeLine = compactCornerFooter && showPublishTime &&
+            !replaceOwnerWithPublishTime && video.canFetchVideoCardPublishTime()
         val hasCompactFooter = compactCornerFooter &&
             (reservePublishTimeLine || publishTimeRowText.isNotBlank() || footerDuration.isNotBlank())
         val cornerActionClearance = if (hasTrailingCardAction) {
@@ -2519,7 +2528,16 @@ internal fun ElegantVideoCard(
         )
 
         val resolvedUpBadgeVisibility = com.android.purebilibili.core.ui.LocalUpBadgeVisibility.current
-        VideoCardOwnerMetadata(
+        if (replaceOwnerWithPublishTime) {
+            AppText(
+                text = publishTimeSourceText.ifBlank { " " },
+                color = metadataColors.upNameColor,
+                style = contentTypography.author,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = resolveVideoCardMetadataRowModifier().padding(end = compactOwnerRowClearance),
+            )
+        } else VideoCardOwnerMetadata(
             video = video,
             isFollowing = isFollowing,
             showUpBadge = showUpBadge ?: resolvedUpBadgeVisibility.showBadges,

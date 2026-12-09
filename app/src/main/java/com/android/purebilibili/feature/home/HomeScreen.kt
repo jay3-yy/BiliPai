@@ -1886,11 +1886,13 @@ internal fun HomeScreen(
     val refreshDeltaTipNeedsBackdrop = refreshOverlayGlassEnabled() &&
         isTopLevelActive && pageOnScreen && homeFeedUnobscured &&
         (refreshDeltaTipVisibility.currentState || refreshDeltaTipVisibility.targetState)
-    val mountHomeChromeBackdrop = shouldCaptureHomeChromeBackdrop || refreshDeltaTipNeedsBackdrop || sleepReminderNeedsBackdrop
+    val pinchHudNeedsBackdrop = refreshOverlayGlassEnabled() && isPinchPillVisible
+    val mountHomeChromeBackdrop = shouldCaptureHomeChromeBackdrop || refreshDeltaTipNeedsBackdrop ||
+        sleepReminderNeedsBackdrop || pinchHudNeedsBackdrop
     val homeChromeRecordingAllowed = LocalChromeBackdropRecordingAllowed.current
     val recordHomeChromeBackdrop = mountHomeChromeBackdrop && homeChromeRecordingAllowed && (
         headerNeedsBackdrop || (drawerMounted && isLiquidGlassEnabled) || previewNeedsBackdrop ||
-            refreshDeltaTipNeedsBackdrop || sleepReminderNeedsBackdrop
+            refreshDeltaTipNeedsBackdrop || sleepReminderNeedsBackdrop || pinchHudNeedsBackdrop
         )
     val rasterizeHomeChromeBackdrop by remember(
         isLiquidGlassEnabled, cardTransitionEnabled, systemReduceMotion,
@@ -2556,6 +2558,7 @@ internal fun HomeScreen(
                                   displayMode,
                                   homeSettings.compactVideoStatsOnCover,
                                   homeSettings.showHomePublishTime,
+                                  homeSettings.singleColumnCardStyle,
                                   skeletonPulseState,
                               ) {
                                   if (!showInitialSkeleton) return@remember null
@@ -2595,6 +2598,10 @@ internal fun HomeScreen(
                                               storyStyle = displayMode == 1,
                                               storyHorizontalPadding = homeFeedCardLayout.storyCardHorizontalPaddingDp.dp,
                                               cardCornerRadiusDp = homeFeedCardLayout.cardCornerOverrideDp,
+                                              horizontal = useHorizontalSingleColumnCard(
+                                                  effectiveGridColumns,
+                                                  homeSettings.singleColumnCardStyle,
+                                              ) && displayMode != 1,
                                           )
                                       }
                                   }
@@ -2757,6 +2764,7 @@ internal fun HomeScreen(
                                          longPressCallback = onLongPressCallback,
                                          downloadSelection = downloadSelection.takeIf { category == currentCategory },
                                          displayMode = displayMode,
+                                         singleColumnCardStyle = homeSettings.singleColumnCardStyle,
                                          // 刷新数据换位时不再同时启动整屏卡片 placement spring。
                                          cardAnimationEnabled = cardAnimationEnabled && !isPageRefreshing,
                                          refreshedCardKeys = refreshedCardKeys.takeIf { cardAnimationEnabled },
@@ -3054,6 +3062,7 @@ internal fun HomeScreen(
         GridPinchColumnHudPill(
             visible = isPinchPillVisible,
             columns = effectiveGridColumns,
+            backdrop = homeMiuixBackdropSource?.takeIf { pinchHudNeedsBackdrop && it.isReady }?.backdrop,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = listTopPadding + AppSpacingTokens.Small)

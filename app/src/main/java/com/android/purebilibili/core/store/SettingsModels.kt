@@ -709,6 +709,20 @@ enum class HomeFeedCardStyle(val value: Int, private val defaultLabel: String, p
     }
 }
 
+/**
+ * 网格列数为 1 时的卡片形态。
+ * 横向列表是左封面右文字；大封面沿用多列网格的通栏封面，标题在封面下方。
+ */
+enum class SingleColumnCardStyle(val value: Int) {
+    HORIZONTAL(0),
+    LARGE_COVER(1);
+
+    companion object {
+        fun fromValue(value: Int): SingleColumnCardStyle =
+            entries.find { it.value == value } ?: HORIZONTAL
+    }
+}
+
 enum class HomeDurationStyle(val value: Int, private val defaultLabel: String) {
     OUTSIDE_COVER(0, "封面外"),
     OVERLAY_TEXT_ONLY(1, "封面内无底色"),
@@ -1168,6 +1182,7 @@ data class HomeSettings(
     val pinchToChangeGridColumnsEnabled: Boolean = true, // [新增] 双指缩放切换网格列数
     val homeFeedCardWidthPreset: HomeFeedCardWidthPreset = HomeFeedCardWidthPreset.AUTO,
     val homeFeedCardStyle: HomeFeedCardStyle = HomeFeedCardStyle.CURRENT,
+    val singleColumnCardStyle: SingleColumnCardStyle = SingleColumnCardStyle.HORIZONTAL,
     val homeHeroCarouselEnabled: Boolean = false,
     val homeHeroCarouselAutoplayEnabled: Boolean = false,
     val homeRefreshTipVisible: Boolean = true, // 推荐流刷新后在旧内容分界处显示提示

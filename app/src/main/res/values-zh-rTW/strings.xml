@@ -1009,6 +1009,12 @@
     <string name="home_settings_display_mode_grid_desc">按螢幕寬度排列多列影片</string>
     <string name="home_settings_display_mode_single">單列影片</string>
     <string name="home_settings_display_mode_single_desc">每行顯示一個影片</string>
+    <string name="home_settings_single_column_style_title">單列樣式</string>
+    <string name="home_settings_single_column_style_horizontal">橫向列表</string>
+    <string name="home_settings_single_column_style_horizontal_desc">列數為 1 時封面在左，標題和資訊在右</string>
+    <string name="home_settings_single_column_style_large_cover">大封面</string>
+    <string name="home_settings_single_column_style_large_cover_desc">列數為 1 時使用通欄封面，標題顯示在下方</string>
+    <string name="home_settings_single_column_style_summary">列數為 1 時可選橫向列表或通欄大封面。首頁、搜尋、分區、歷史、收藏和合集同步；故事卡片維持原樣</string>
     <string name="home_settings_grid_columns_title">寬螢幕橫螢幕列數</string>
     <string name="home_settings_grid_wide_portrait_title">寬螢幕直螢幕列數</string>
     <string name="home_settings_grid_wide_portrait_summary">平板與展開內螢幕的直向視窗使用此值，與寬螢幕橫螢幕分別儲存；窄分割畫面使用窄螢幕列數</string>

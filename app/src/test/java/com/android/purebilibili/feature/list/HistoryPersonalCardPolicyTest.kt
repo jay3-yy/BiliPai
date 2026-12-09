@@ -26,6 +26,22 @@ class HistoryPersonalCardPolicyTest {
     }
 
     @Test
+    fun playbackStats_followTheHomeCoverPlacementWhenEnabled() {
+        assertEquals(
+            PersonalCardPlaybackStatPlacement.HIDDEN,
+            resolvePersonalCardPlaybackStatPlacement(enabled = false, compactOnCover = true),
+        )
+        assertEquals(
+            PersonalCardPlaybackStatPlacement.INFO,
+            resolvePersonalCardPlaybackStatPlacement(enabled = true, compactOnCover = false),
+        )
+        assertEquals(
+            PersonalCardPlaybackStatPlacement.COVER,
+            resolvePersonalCardPlaybackStatPlacement(enabled = true, compactOnCover = true),
+        )
+    }
+
+    @Test
     fun watchLater_isOnlyAvailableForArchiveWithAid() {
         assertTrue(canAddHistoryToWatchLater(HistoryItem(VideoItem(id = 42), HistoryBusiness.ARCHIVE)))
         assertFalse(canAddHistoryToWatchLater(HistoryItem(VideoItem(id = 42), HistoryBusiness.PGC)))

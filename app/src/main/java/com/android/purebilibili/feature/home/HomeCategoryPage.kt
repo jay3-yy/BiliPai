@@ -280,6 +280,8 @@ internal fun HomeCategoryPageContent(
     longPressCallback: ((VideoItem) -> Unit)? = null,
     downloadSelection: HomeDownloadSelection? = null,
     displayMode: Int,
+    singleColumnCardStyle: com.android.purebilibili.core.store.SingleColumnCardStyle =
+        com.android.purebilibili.core.store.SingleColumnCardStyle.HORIZONTAL,
     cardAnimationEnabled: Boolean,
     refreshedCardKeys: Flow<Set<String>>? = null,
     cardMotionTier: MotionTier = MotionTier.Normal,
@@ -631,6 +633,8 @@ internal fun HomeCategoryPageContent(
         showUpAvatars,
         homeDurationStyle,
         showOnlineCount,
+        gridColumns,
+        singleColumnCardStyle,
     ) {
         com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
             animationEnabled = cardAnimationEnabled,
@@ -658,7 +662,7 @@ internal fun HomeCategoryPageContent(
             regularGridMetadata = gridState.regularLayout,
             compactCornerFooter = true,
             showOnlineCount = showOnlineCount,
-            singleColumn = gridColumns == 1,
+            singleColumn = useHorizontalSingleColumnCard(gridColumns, singleColumnCardStyle),
             cardWidthDp = cardWidthDp,
             cardCornerRadiusDp = cardLayout.cardCornerOverrideDp,
         )

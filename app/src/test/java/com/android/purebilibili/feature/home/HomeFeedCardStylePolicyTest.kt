@@ -2,8 +2,10 @@ package com.android.purebilibili.feature.home
 
 import androidx.compose.ui.layout.ContentScale
 import com.android.purebilibili.core.store.HomeFeedCardStyle
+import com.android.purebilibili.core.store.SingleColumnCardStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class HomeFeedCardStylePolicyTest {
@@ -98,5 +100,13 @@ class HomeFeedCardStylePolicyTest {
             ),
             0.0001f,
         )
+    }
+
+    @Test
+    fun singleColumnUsesHorizontalCardsUntilLargeCoverIsSelected() {
+        assertTrue(useHorizontalSingleColumnCard(1, SingleColumnCardStyle.HORIZONTAL))
+        assertFalse(useHorizontalSingleColumnCard(1, SingleColumnCardStyle.LARGE_COVER))
+        assertFalse(useHorizontalSingleColumnCard(2, SingleColumnCardStyle.LARGE_COVER))
+        assertEquals(SingleColumnCardStyle.HORIZONTAL, SingleColumnCardStyle.fromValue(9))
     }
 }

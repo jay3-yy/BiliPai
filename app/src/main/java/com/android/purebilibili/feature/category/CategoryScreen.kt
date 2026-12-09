@@ -40,6 +40,7 @@ import com.android.purebilibili.feature.common.resolveIndexedVideoLazyKey
 import com.android.purebilibili.feature.home.components.cards.ElegantVideoCard
 import com.android.purebilibili.feature.home.components.cards.StoryVideoCard
 import com.android.purebilibili.feature.home.resolveHomeFeedCardLayout
+import com.android.purebilibili.feature.home.useHorizontalSingleColumnCard
 import com.android.purebilibili.core.ui.skeleton.ContentVideoGridSkeletonFixedColumns
 import com.android.purebilibili.core.util.LocalWindowSizeClass
 import com.android.purebilibili.core.util.animateScrollToTop
@@ -299,6 +300,10 @@ fun CategoryScreen(
             if (videos.isEmpty() && isLoading) {
                 ContentVideoGridSkeletonFixedColumns(
                     columns = gridColumns,
+                    horizontalCards = useHorizontalSingleColumnCard(
+                        gridColumns,
+                        homeSettings.singleColumnCardStyle,
+                    ),
                     coverAspectRatio = cardLayout.coverAspectRatio,
                     contentPadding = PaddingValues(12.dp),
                     spacing = 8.dp,
@@ -332,6 +337,7 @@ fun CategoryScreen(
                         showOnlineCount,
                         alignRows,
                         gridColumns,
+                        homeSettings.singleColumnCardStyle,
                         categoryCardWidthDp,
                         isReturningFromVideoDetail,
                         isQuickReturningFromVideoDetail,
@@ -351,7 +357,10 @@ fun CategoryScreen(
                             compactCornerFooter = true,
                             bottomAlignedMetadata = alignRows,
                             showOnlineCount = showOnlineCount,
-                            singleColumn = gridColumns == 1,
+                            singleColumn = useHorizontalSingleColumnCard(
+                                gridColumns,
+                                homeSettings.singleColumnCardStyle,
+                            ),
                             cardWidthDp = categoryCardWidthDp,
                             cardCornerRadiusDp = cardLayout.cardCornerOverrideDp,
                         )

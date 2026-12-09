@@ -53,6 +53,7 @@ import com.android.purebilibili.core.ui.skeleton.ContentVideoGridSkeletonFixedCo
 import com.android.purebilibili.feature.home.resolveHomeCoverRequestSpec
 import com.android.purebilibili.feature.home.components.cards.ElegantVideoCard  //  使用首页卡片
 import com.android.purebilibili.feature.home.resolveHomeFeedCardLayout
+import com.android.purebilibili.feature.home.useHorizontalSingleColumnCard
 import com.android.purebilibili.core.store.HomeDurationStyle
 import com.android.purebilibili.core.store.HomeFeedCardStyle
 import com.android.purebilibili.core.store.HomeSettings
@@ -266,6 +267,10 @@ internal fun SearchResultPageContent(
                     .fillMaxSize()
                 ContentVideoGridSkeletonFixedColumns(
                     columns = videoGridColumns,
+                    horizontalCards = useHorizontalSingleColumnCard(
+                        videoGridColumns,
+                        homeSettings.singleColumnCardStyle,
+                    ),
                     coverAspectRatio = cardLayout.coverAspectRatio,
                     contentPadding = resultPadding.copy(horizontal = cardLayout.outerPaddingDp.dp),
                     spacing = cardLayout.itemSpacingDp.dp,
@@ -490,6 +495,7 @@ internal fun SearchResultPageContent(
                     compactVideoStatsOnCover,
                     homeDurationStyle,
                     showOnlineCount,
+                    homeSettings.singleColumnCardStyle,
                 ) {
                     com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
                         animationEnabled = false, // The stable item wrapper owns column-switch motion.
@@ -511,11 +517,20 @@ internal fun SearchResultPageContent(
                         compactCornerFooter = true,
                         bottomAlignedMetadata = !showFullCardContent && effectiveSearchGridColumns > 1,
                         showOnlineCount = showOnlineCount,
-                        singleColumn = effectiveSearchGridColumns == 1,
+                        singleColumn = useHorizontalSingleColumnCard(
+                            effectiveSearchGridColumns,
+                            homeSettings.singleColumnCardStyle,
+                        ),
                         cardWidthDp = searchCardWidthDp,
                         cardCornerRadiusDp = searchGridCardLayout.cardCornerOverrideDp,
                     )
                 }
+                val pinchHudBackdropSource = com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+                    isolateContentDrawing = true,
+                    recordingEnabled = isPinchPillVisible &&
+                        com.android.purebilibili.feature.home.components.refreshOverlayGlassEnabled() &&
+                        com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current,
+                )
                 val videoGridModifier = Modifier
                     .then(
                         if (effectiveSearchGridColumns == 1) {
@@ -525,6 +540,7 @@ internal fun SearchResultPageContent(
                         }
                     )
                     .fillMaxSize()
+                    .then(pinchHudBackdropSource.modifier)
                     .homeFeedPinchZoom(
                         enabled = !singleColumn && homeSettings.gridColumnPinchEnabled,
                         currentColumns = effectiveSearchGridColumns,
@@ -874,6 +890,7 @@ internal fun SearchResultPageContent(
                 GridPinchColumnHudPill(
                     visible = isPinchPillVisible,
                     columns = effectiveSearchGridColumns,
+                    backdrop = pinchHudBackdropSource.takeIf { it.isReady }?.backdrop,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(SearchResultPadding(resultChromePadding, extraTop = 16.dp))

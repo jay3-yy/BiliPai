@@ -64,6 +64,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String>
     GRID_COMPACT_SETTING_ID to localizedString(R.string.w16a_sdesc_grid_compact, "手机竖屏、折叠屏外屏与窄分屏的默认列数，支持自动或固定列数"),
     "appearance.grid_column_count" to localizedString(R.string.w16a_sdesc_grid_wide, "平板、折叠屏内屏与宽窗口的默认列数，按内容宽度限制上限"),
     "appearance.pinch_to_change_grid_columns_enabled" to localizedString(R.string.home_settings_pinch_columns_summary, "在视频列表上双指捏合即可调节列数"),
+    "appearance.single_column_card_style" to localizedString(R.string.home_settings_single_column_style_summary, "列数为 1 时可选横向列表或通栏大封面。首页、搜索、分区、历史、收藏和合集同步；故事卡片保持原样"),
     "appearance.show_online_count" to localizedString(R.string.w16a_sdesc_card_watchers, "在视频卡片显示“xx 人正在看”；独立于视频页观看人数开关"),
     "appearance.show_pgc_timeline" to localizedString(R.string.w16a_sdesc_bangumi_upd, "在番剧页显示番剧与国创的更新时间"),
     "appearance.show_profile_edit_button" to localizedString(R.string.w16a_sdesc_edit_profile, "个人主页显示“编辑资料”按钮；个人主页隐藏“编辑资料”按钮"),

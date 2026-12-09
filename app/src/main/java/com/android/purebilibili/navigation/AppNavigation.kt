@@ -5799,6 +5799,11 @@ fun AppNavigation(
                         } else {
                             com.android.purebilibili.feature.space.FavoriteDetailSortOrder.NEWEST_FIRST
                         }
+                        val savedArchiveOrder = com.android.purebilibili.core.store.resolveStoredCollectionArchiveOrder(
+                            SettingsManager.getCollectionArchiveOrdersRaw(context).first(),
+                            seasonSeriesKey.type,
+                            seasonSeriesKey.id,
+                        )
                         viewModel.init(
                             seasonSeriesKey.type,
                             seasonSeriesKey.id,
@@ -5806,6 +5811,7 @@ fun AppNavigation(
                             seasonSeriesKey.title,
                             seasonSeriesKey.ownerName,
                             initialSortOrder = savedSortOrder,
+                            initialArchiveOrder = savedArchiveOrder,
                         )
                     }
                     val seasonSeriesSourceRoute =

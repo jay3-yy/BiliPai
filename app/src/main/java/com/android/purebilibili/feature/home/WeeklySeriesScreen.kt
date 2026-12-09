@@ -200,6 +200,7 @@ private fun WeeklySeriesContent(
                 alignRows,
                 gridColumns,
                 weeklyCardWidthDp,
+                homeSettings.singleColumnCardStyle,
             ) {
                 com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
                     animationEnabled = false,
@@ -215,7 +216,10 @@ private fun WeeklySeriesContent(
                     titleMaxLines = cardLayout.titleMaxLines,
                     compactCornerFooter = true,
                     bottomAlignedMetadata = alignRows,
-                    singleColumn = gridColumns == 1,
+                    singleColumn = useHorizontalSingleColumnCard(
+                        gridColumns,
+                        homeSettings.singleColumnCardStyle,
+                    ),
                     cardWidthDp = weeklyCardWidthDp,
                     cardCornerRadiusDp = cardLayout.cardCornerOverrideDp,
                 )

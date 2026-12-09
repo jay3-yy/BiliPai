@@ -1,14 +1,19 @@
 package com.android.purebilibili.feature.home
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.core.store.CollectionDetailColumnSlot
 import com.android.purebilibili.core.store.HomeSettings
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.store.resolveCollectionDetailGridColumns
 import com.android.purebilibili.core.util.WindowWidthSizeClass
 import com.android.purebilibili.core.util.WindowSizeClass
 import com.android.purebilibili.core.util.LocalWindowSizeClass
@@ -102,6 +107,60 @@ internal fun rememberFeedGridColumnPreference(
                         FeedGridColumnScope.WIDE_PORTRAIT -> SettingsManager.setGridColumnCountWidePortrait(context, count)
                         FeedGridColumnScope.WIDE_LANDSCAPE -> SettingsManager.setGridColumnCount(context, count)
                     }
+                }
+            }
+        },
+    )
+}
+
+/** 合集详情列数单独保存。捏合写这里，不回写首页的跨页面列数。 */
+@Composable
+internal fun rememberCollectionDetailGridColumnPreference(
+    customizationEnabled: Boolean,
+    widthSizeClass: WindowWidthSizeClass,
+    automaticColumns: Int,
+    bounds: IntRange,
+): FeedGridColumnPreference {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val window = LocalWindowSizeClass.current
+    val columnScope = resolveFeedGridColumnScope(widthSizeClass, window.widthDp > window.heightDp)
+    val slot = when (columnScope) {
+        FeedGridColumnScope.COMPACT -> CollectionDetailColumnSlot.COMPACT
+        FeedGridColumnScope.WIDE_PORTRAIT -> CollectionDetailColumnSlot.WIDE_PORTRAIT
+        FeedGridColumnScope.WIDE_LANDSCAPE -> CollectionDetailColumnSlot.WIDE_LANDSCAPE
+    }
+    val savedMemory by remember(context) { SettingsManager.getCollectionDetailGridColumnMemory(context) }
+        .collectAsStateWithLifecycle(initialValue = SettingsManager.peekCollectionDetailGridColumnMemory())
+    var committed by remember { mutableStateOf(mapOf<CollectionDetailColumnSlot, Int>()) }
+    var pendingSlot by remember { mutableStateOf<CollectionDetailColumnSlot?>(null) }
+    val savedCount = savedMemory.column(slot)
+    LaunchedEffect(savedCount, slot) {
+        val local = committed[slot] ?: return@LaunchedEffect
+        if (pendingSlot == slot || local == savedCount) return@LaunchedEffect
+        committed = committed - slot
+    }
+    val columns = resolveCollectionDetailGridColumns(
+        customizationEnabled = customizationEnabled,
+        automaticColumns = automaticColumns,
+        selectedColumns = committed[slot] ?: savedCount,
+        bounds = bounds,
+    )
+    return FeedGridColumnPreference(
+        columns = columns,
+        onChange = { next ->
+            pendingSlot = slot
+            committed = committed + (slot to next.coerceIn(bounds))
+        },
+        onGestureEnd = { finalColumns ->
+            val count = finalColumns.coerceIn(bounds)
+            pendingSlot = slot
+            committed = committed + (slot to count)
+            scope.launch {
+                try {
+                    SettingsManager.setCollectionDetailGridColumn(context, slot, count)
+                } finally {
+                    if (pendingSlot == slot) pendingSlot = null
                 }
             }
         },

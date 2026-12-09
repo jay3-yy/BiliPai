@@ -1,8 +1,13 @@
 package com.android.purebilibili.feature.list
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.TextStyle
+import com.android.purebilibili.core.ui.LocalUpBadgeVisibility
+import com.android.purebilibili.core.ui.MediaContrastPalette
 import com.android.purebilibili.core.ui.components.VideoStatusBadges
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.feedContentTypography
+import com.android.purebilibili.feature.home.components.cards.resolveVideoCardCoverOverlayTextShadow
 
 import coil3.request.crossfade
 
@@ -27,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.ui.AppShapes
@@ -77,6 +83,7 @@ internal fun resolveFavoriteDateLabel(
 internal fun FavoritePersonalCard(
     item: VideoItem,
     stacked: Boolean = false,
+    compactStatsOnCover: Boolean = false,
     transitionEnabled: Boolean,
     batchMode: Boolean,
     selected: Boolean,
@@ -113,6 +120,12 @@ internal fun FavoritePersonalCard(
             .build()
     }
     val cardCornerRadiusDp = AppShapes.containerCornerDp(ContainerLevel.Card).value.roundToInt()
+    val playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.view.toLong())
+    val danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.danmaku.toLong())
+    val statPlacement = resolvePersonalCardPlaybackStatPlacement(enabled = true, compactOnCover = compactStatsOnCover)
+    val coverStatStyle = feedContentTypography().coverBadge.merge(
+        TextStyle(shadow = resolveVideoCardCoverOverlayTextShadow()),
+    )
     val triggerClick = {
         if (!batchMode) {
             transition.recordPosition(
@@ -123,13 +136,13 @@ internal fun FavoritePersonalCard(
                     title = item.title,
                     ownerName = item.owner.name.ifBlank { context.getString(R.string.w13_unknown_up) },
                     ownerFaceUrl = item.owner.face,
-                    viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.view.toLong()),
-                    danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.danmaku.toLong()),
+                    viewText = playText,
+                    danmakuText = danmakuText,
                     durationText = FormatUtils.formatDuration(item.duration),
                     infoPresentation = com.android.purebilibili.core.ui.transition
                         .resolveVideoCardSourceInfoPresentation(
                             publishTimeText = resolveFavoriteDateLabel(item.view_at) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(context, ts, now) },
-                            showStatsInInfo = true,
+                            showStatsInInfo = statPlacement == PersonalCardPlaybackStatPlacement.INFO,
                             ownerBeforePublish = true,
                             showOverflowMenu = !batchMode && canRemove && onRemove != null,
                         ),
@@ -174,6 +187,14 @@ internal fun FavoritePersonalCard(
                     nameStyle = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography().author,
                     nameColor = AppContentColors.secondaryText(),
                     overflow = TextOverflow.Visible,
+                    modifier = Modifier.fillMaxWidth(),
+                    leadingContent = if (
+                        LocalUpBadgeVisibility.current.showAvatars && item.owner.face.isNotBlank()
+                    ) {
+                        { PersonalCardOwnerFace(item.owner.face) }
+                    } else {
+                        null
+                    },
                 )
                 val dateLabel = resolveFavoriteDateLabel(item.view_at) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(context, ts, now) }
                 if (dateLabel.isNotBlank()) {
@@ -184,10 +205,12 @@ internal fun FavoritePersonalCard(
                         overflow = TextOverflow.Visible,
                     )
                 }
-                HorizontalVideoStatRow(
-                    playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.view.toLong()),
-                    danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.danmaku.toLong()),
-                )
+                if (statPlacement == PersonalCardPlaybackStatPlacement.INFO) {
+                    HorizontalVideoStatRow(
+                        playText = playText,
+                        danmakuText = danmakuText,
+                    )
+                }
             }
         },
         coverContent = {
@@ -204,6 +227,19 @@ internal fun FavoritePersonalCard(
                 labels = item.statusLabels + listOfNotNull(sponsorStatusLabel),
                 modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacingTokens.ExtraSmall),
             )
+            if (statPlacement == PersonalCardPlaybackStatPlacement.COVER) {
+                HorizontalVideoStatRow(
+                    playText = playText,
+                    danmakuText = danmakuText,
+                    contentColor = MediaContrastPalette.Foreground,
+                    textStyle = coverStatStyle,
+                    singleLine = true,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(start = AppSpacingTokens.ExtraSmall, end = 72.dp, bottom = AppSpacingTokens.ExtraSmall),
+                )
+            }
             VideoCardCoverDurationText(
                 text = if (progressState.progressSec > 0 || progressState.progressSec == -1) {
                     resolveHistoryProgressLabel(progressState.progressSec, item.duration)

@@ -49,21 +49,22 @@ class FavoriteSearchCardStructureTest {
     }
 
     @Test
-    fun `history card has no stats row injection left`() {
-        val cardSource = loadSource(HISTORY_PERSONAL_CARD_PATH)
-
-        assertFalse(
-            "HistoryPersonalCard must keep the history default form only",
-            cardSource.contains("showStatsInInfo: Boolean"),
+    fun `history list opts into playback stats without changing favorite search`() {
+        val screen = loadSource(COMMON_LIST_SCREEN_PATH)
+        val historyCall = screen.substringAfter("if (historyViewModel != null)")
+            .substringBefore("} else {")
+        assertTrue(
+            "history list follows the home playback-stat placement",
+            historyCall.contains("showHistoryPlaybackStats = true"),
         )
-        assertFalse(
-            "HistoryPersonalCard must not render a play/danmaku stats row",
-            cardSource.contains("HorizontalVideoStatRow"),
+        val cardSource = loadSource(HISTORY_PERSONAL_CARD_PATH)
+        assertTrue(
+            "history card places stats through the shared placement",
+            cardSource.contains("resolvePersonalCardPlaybackStatPlacement"),
         )
         assertTrue(
-            "history card keeps owner and viewed time metadata",
-            cardSource.contains("AppText(text = owner, style = contentTypography.author") &&
-                cardSource.contains("AppText(text = viewedAt, style = contentTypography.author)"),
+            "history card still keeps the viewed-at row",
+            cardSource.contains("text = viewedAt"),
         )
     }
 

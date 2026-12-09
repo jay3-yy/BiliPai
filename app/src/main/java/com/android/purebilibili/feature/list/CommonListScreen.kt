@@ -26,9 +26,11 @@ import com.android.purebilibili.feature.download.FeedBatchDownloadReport
 import com.android.purebilibili.feature.download.FeedDownloadVideo
 import com.android.purebilibili.feature.download.summarizeBatchDownloadQueueResult
 import com.android.purebilibili.feature.download.supportsBatchVideoDownload
+import com.android.purebilibili.feature.home.rememberCollectionDetailGridColumnPreference
 import com.android.purebilibili.feature.home.rememberFeedGridColumnPreference
 import com.android.purebilibili.feature.home.homeFeedPinchZoom
 import com.android.purebilibili.feature.home.resolveHomeFeedPinchColumnBounds
+import com.android.purebilibili.feature.home.useHorizontalSingleColumnCard
 import com.android.purebilibili.core.ui.components.AnimatedVideoListItem
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
@@ -81,6 +83,7 @@ import com.android.purebilibili.core.store.SettingsManager // [New]
 import com.android.purebilibili.core.store.CommonListHeaderCollapseMode
 import com.android.purebilibili.core.store.HomeDurationStyle
 import com.android.purebilibili.core.store.HomeFeedCardStyle
+import com.android.purebilibili.core.store.SingleColumnCardStyle
 import com.android.purebilibili.core.ui.blur.BlurStyles // [New]
 import com.android.purebilibili.core.ui.blur.BlurSurfaceType
 import com.android.purebilibili.core.ui.blur.currentUnifiedBlurIntensity
@@ -125,6 +128,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -337,21 +341,35 @@ fun CommonListScreen(
         initialValue = remember { SettingsManager.getInitialHomeSettings() },
         context = kotlin.coroutines.EmptyCoroutineContext
     )
-    val gridColumnPreference = rememberFeedGridColumnPreference(
-        settings = homeSettings,
+    val automaticListColumns = com.android.purebilibili.feature.personal.resolvePersonalListDefaultColumns(
+        contentWidthDp = (windowSizeClass.widthDp.value - 32f).toInt(),
+        compactColumns = if (personalListPage) 1 else 2,
+        cardWidthPreset = homeSettings.homeFeedCardWidthPreset,
         widthSizeClass = windowSizeClass.widthSizeClass,
-        defaultColumns = com.android.purebilibili.feature.home.resolveHomeFeedStoredColumnCount(
-            windowSizeClass.widthSizeClass, homeSettings.effectiveGridColumnCountCompact, homeSettings.effectiveGridColumnCountForWindow(windowSizeClass),
-        ).takeIf { it > 0 } ?: com.android.purebilibili.feature.personal.resolvePersonalListDefaultColumns(
-            contentWidthDp = (windowSizeClass.widthDp.value - 32f).toInt(),
-            compactColumns = if (personalListPage) 1 else 2,
-            cardWidthPreset = homeSettings.homeFeedCardWidthPreset,
-            widthSizeClass = windowSizeClass.widthSizeClass,
-        ),
-        bounds = resolveHomeFeedPinchColumnBounds(
-            windowSizeClass.widthSizeClass, windowSizeClass.widthDp.value.toInt(),
-        ),
     )
+    val isolateCollectionGrid = com.android.purebilibili.core.store.usesIndependentCollectionGrid(
+        favoriteCollectionSharedElementRoute?.type,
+    )
+    val gridColumnBounds = resolveHomeFeedPinchColumnBounds(
+        windowSizeClass.widthSizeClass, windowSizeClass.widthDp.value.toInt(),
+    )
+    val gridColumnPreference = if (isolateCollectionGrid) {
+        rememberCollectionDetailGridColumnPreference(
+            customizationEnabled = homeSettings.gridColumnCustomizationEnabled,
+            widthSizeClass = windowSizeClass.widthSizeClass,
+            automaticColumns = automaticListColumns,
+            bounds = gridColumnBounds,
+        )
+    } else {
+        rememberFeedGridColumnPreference(
+            settings = homeSettings,
+            widthSizeClass = windowSizeClass.widthSizeClass,
+            defaultColumns = com.android.purebilibili.feature.home.resolveHomeFeedStoredColumnCount(
+                windowSizeClass.widthSizeClass, homeSettings.effectiveGridColumnCountCompact, homeSettings.effectiveGridColumnCountForWindow(windowSizeClass),
+            ).takeIf { it > 0 } ?: automaticListColumns,
+            bounds = gridColumnBounds,
+        )
+    }
     val pinchListColumns = gridColumnPreference.columns
     val topChromePolicy = rememberAppTopChromePolicy()
     val liquidGlassEnabled = rememberAppChromeLiquidGlassEnabled(
@@ -1460,6 +1478,7 @@ fun CommonListScreen(
                         error = favoriteSearchUiState.error,
                         searchQuery = "",
                         columns = personalListColumns,
+                        singleColumnCardStyle = homeSettings.singleColumnCardStyle,
                         isFavoritePersonalList = true,
                         // 搜索结果与历史页搜索结果共用同一套卡片组件。
                         useSearchResultCard = true,
@@ -1655,6 +1674,7 @@ fun CommonListScreen(
                                 loadMoreError = state.loadMoreError,
                                 searchQuery = searchQuery,
                                 columns = personalListColumns,
+                                singleColumnCardStyle = homeSettings.singleColumnCardStyle,
                                 isFavoritePersonalList = false,
                                 favoriteBatchMode = false,
                                 favoriteSelectedResourceIds = emptySet(),
@@ -1669,6 +1689,8 @@ fun CommonListScreen(
                                 showOnlineCount = showOnlineCount,
                                 videoCardAppearance = videoCardAppearance,
                                 homeDurationStyle = homeSettings.homeDurationStyle,
+                                compactStatsOnCover = homeSettings.compactVideoStatsOnCover,
+                                showHistoryPlaybackStats = true,
                                 onVideoClick = { bvid, cid, coverUrl, isVertical ->
                                     historyViewModel.markPendingRefreshOnReturn()
                                     onVideoClick(bvid, cid, coverUrl, isVertical)
@@ -1724,6 +1746,7 @@ fun CommonListScreen(
                             error = state.error,
                             searchQuery = searchQuery,
                             columns = if (favoriteViewModel != null) personalListColumns else columns,
+                            singleColumnCardStyle = homeSettings.singleColumnCardStyle,
                             isFavoritePersonalList = favoriteViewModel != null,
                             favoriteBatchMode = favoriteViewModel != null && isFavoriteBatchMode,
                             favoriteSelectedResourceIds = selectedFavoriteResourceIds,
@@ -1738,6 +1761,9 @@ fun CommonListScreen(
                             showOnlineCount = showOnlineCount,
                             videoCardAppearance = videoCardAppearance,
                             homeDurationStyle = homeSettings.homeDurationStyle,
+                            compactStatsOnCover = homeSettings.compactVideoStatsOnCover,
+                            showPublishTime = homeSettings.showHomePublishTime,
+                            replaceOwnerWithPublishTime = isolateCollectionGrid,
                             onVideoClick = { bvid, cid, coverUrl, isVertical ->
                                 if (shouldUseFavoritePlaybackQueue) {
                                     playFavoriteVideo(state.items, bvid, cid, coverUrl, null, false)
@@ -2070,6 +2096,12 @@ fun CommonListScreen(
                             isSearchDestination && isSubscribedBrowse -> stringResource(R.string.pm_lst_search_subscribed)
                             else -> state.title
                         },
+                        subtitle = if (isolateCollectionGrid && !isBatchActionMode) {
+                            favoriteCollectionSharedElementRoute?.ownerName?.takeIf { it.isNotBlank() }
+                                ?: state.items.firstOrNull { it.owner.name.isNotBlank() }?.owner?.name
+                        } else {
+                            null
+                        },
                         modifier = Modifier.favoriteCollectionSharedBounds(
                             route = favoriteCollectionSharedElementRoute,
                             transitionEnabled = favoriteCollectionSharedTransitionEnabled
@@ -2222,6 +2254,52 @@ fun CommonListScreen(
                                         AppIcon(
                                             imageVector = rememberAppRefreshIcon(),
                                             contentDescription = stringResource(R.string.pm_lst_another_random_pick),
+                                        )
+                                    }
+                                }
+
+                                val collectionDetail = seasonSeriesDetailViewModel
+                                if (collectionDetail?.canSortCollectionArchives == true && !isBatchActionMode) {
+                                    val archiveOrder by collectionDetail.archiveOrder.collectAsStateWithLifecycle()
+                                    fun applyCollectionOrder(order: com.android.purebilibili.core.store.CollectionArchiveOrder) {
+                                        if (!collectionDetail.changeCollectionArchiveOrder(order)) return
+                                        val route = favoriteCollectionSharedElementRoute
+                                        coroutineScope.launch {
+                                            if (route != null) {
+                                                SettingsManager.setCollectionArchiveOrder(
+                                                    context,
+                                                    route.type,
+                                                    route.id,
+                                                    order,
+                                                )
+                                            }
+                                            primaryGridState.scrollToItem(0)
+                                        }
+                                    }
+                                    AppWindowActionMenu(
+                                        enabled = !isFavoriteDetailBusy,
+                                        groups = listOf(listOf(
+                                            AppWindowAction(
+                                                label = stringResource(R.string.w10v_sort_asc),
+                                                selected = archiveOrder == com.android.purebilibili.core.store.CollectionArchiveOrder.ASCENDING,
+                                                enabled = !isFavoriteDetailBusy,
+                                                onClick = {
+                                                    applyCollectionOrder(com.android.purebilibili.core.store.CollectionArchiveOrder.ASCENDING)
+                                                },
+                                            ),
+                                            AppWindowAction(
+                                                label = stringResource(R.string.w10v_sort_desc),
+                                                selected = archiveOrder == com.android.purebilibili.core.store.CollectionArchiveOrder.DESCENDING,
+                                                enabled = !isFavoriteDetailBusy,
+                                                onClick = {
+                                                    applyCollectionOrder(com.android.purebilibili.core.store.CollectionArchiveOrder.DESCENDING)
+                                                },
+                                            ),
+                                        )),
+                                    ) {
+                                        AppIcon(
+                                            imageVector = Icons.Outlined.Sort,
+                                            contentDescription = stringResource(R.string.w14_sort),
                                         )
                                     }
                                 }
@@ -2678,6 +2756,7 @@ fun CommonListScreen(
             GridPinchColumnHudPill(
                 visible = pinchPillVisible,
                 columns = pinchListColumns,
+                backdrop = commonListChromeBackdrop,
                 modifier = Modifier.align(Alignment.Center),
             )
 
@@ -3183,6 +3262,7 @@ internal fun CommonListContent(
     error: String?,
     searchQuery: String,
     columns: Int,
+    singleColumnCardStyle: SingleColumnCardStyle = SingleColumnCardStyle.HORIZONTAL,
     isFavoritePersonalList: Boolean = false,
     // 收藏搜索结果复用通用列表内容，但卡片要和历史页搜索结果保持一致。
     useSearchResultCard: Boolean = false,
@@ -3199,6 +3279,10 @@ internal fun CommonListContent(
     showOnlineCount: Boolean,
     videoCardAppearance: CommonListVideoCardAppearance,
     homeDurationStyle: HomeDurationStyle = HomeDurationStyle.OUTSIDE_COVER,
+    compactStatsOnCover: Boolean = false,
+    showPublishTime: Boolean = false,
+    replaceOwnerWithPublishTime: Boolean = false,
+    showHistoryPlaybackStats: Boolean = false,
     onVideoClick: (String, Long, String, Boolean) -> Unit,
     onCollectionClick: ((FavoriteCollectionRoute) -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
@@ -3420,7 +3504,11 @@ internal fun CommonListContent(
                 videoCardAppearance,
                 cardLayout,
                 homeDurationStyle,
+                compactStatsOnCover,
+                showPublishTime,
+                replaceOwnerWithPublishTime,
                 showOnlineCount,
+                singleColumnCardStyle,
             ) {
                 com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
                     animationEnabled = false, // The stable item wrapper owns column-switch motion.
@@ -3435,8 +3523,14 @@ internal fun CommonListContent(
                     compactCornerFooter = true,
                     bottomAlignedMetadata = alignRows,
                     homeDurationStyle = homeDurationStyle,
+                    compactStatsOnCover = compactStatsOnCover,
+                    showPublishTime = showPublishTime,
+                    replaceOwnerWithPublishTime = replaceOwnerWithPublishTime,
                     showOnlineCount = showOnlineCount,
-                    singleColumn = columns == 1,
+                    singleColumn = useHorizontalSingleColumnCard(
+                        columns,
+                        singleColumnCardStyle,
+                    ),
                     cardCornerRadiusDp = cardLayout.cardCornerOverrideDp,
                 )
             }
@@ -3509,7 +3603,10 @@ internal fun CommonListContent(
                             )
                         } else {
                             Box(modifier = Modifier.animateItem()) {
-                                VideoGridItemSkeleton(coverAspectRatio = skeletonCoverAspectRatio)
+                                VideoGridItemSkeleton(
+                                    coverAspectRatio = skeletonCoverAspectRatio,
+                                    horizontal = useHorizontalSingleColumnCard(columns, singleColumnCardStyle),
+                                )
                             }
                         }
                     }
@@ -3611,12 +3708,15 @@ internal fun CommonListContent(
                                             .takeIf(::canAddHistoryToWatchLater)
                                             ?.let { eligible -> { onHistoryAddToWatchLater?.invoke(eligible) } },
                                         onDelete = { onHistoryDelete?.invoke(historyKey) },
+                                        showPlaybackStats = showHistoryPlaybackStats,
+                                        compactStatsOnCover = compactStatsOnCover,
                                     )
                                 } else if (cardVariant == CommonListVideoCardVariant.FAVORITE_PERSONAL) {
                                     FavoritePersonalCard(
                                         item = video,
                                         modifier = if (alignRows) Modifier.fillMaxHeight() else Modifier,
                                         stacked = columns > 1,
+                                        compactStatsOnCover = compactStatsOnCover,
                                         transitionEnabled = cardTransitionEnabled,
                                         batchMode = favoriteBatchMode,
                                         selected = video.id in favoriteSelectedResourceIds,

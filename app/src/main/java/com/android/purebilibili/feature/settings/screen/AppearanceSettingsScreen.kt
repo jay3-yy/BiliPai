@@ -74,6 +74,7 @@ import com.android.purebilibili.core.store.DEFAULT_BACK_TO_TOP_BUTTON_ENABLED
 import com.android.purebilibili.core.store.HomeDurationStyle
 import com.android.purebilibili.core.store.HomeFeedCardWidthPreset
 import com.android.purebilibili.core.store.HomeFeedCardStyle
+import com.android.purebilibili.core.store.SingleColumnCardStyle
 import com.android.purebilibili.core.store.HomeWallpaperEffectMode
 import com.android.purebilibili.core.store.CommonListHeaderCollapseMode
 import com.android.purebilibili.core.store.HomeWallpaperEffectScope
@@ -1857,6 +1858,34 @@ fun AppearanceSettingsContent(
                         onSelectionChange = viewModel::setDisplayMode,
                     )
 
+                    AppPreferenceDivider(modifier = Modifier.padding(start = 16.dp))
+                    SettingsItemAnchor("appearance.single_column_card_style") {
+                        val singleColumnCardStyle = homeConfiguration.singleColumnCardStyle
+                        SettingsSingleChoicePreference(
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.SINGLE_COLUMN_CARD_STYLE),
+                            title = context.getString(R.string.home_settings_single_column_style_title),
+                            subtitle = context.getString(when (singleColumnCardStyle) {
+                                SingleColumnCardStyle.HORIZONTAL -> R.string.home_settings_single_column_style_horizontal_desc
+                                SingleColumnCardStyle.LARGE_COVER -> R.string.home_settings_single_column_style_large_cover_desc
+                            }),
+                            options = SingleColumnCardStyle.entries.map { style ->
+                                AppSegmentOption(style, context.getString(when (style) {
+                                    SingleColumnCardStyle.HORIZONTAL -> R.string.home_settings_single_column_style_horizontal
+                                    SingleColumnCardStyle.LARGE_COVER -> R.string.home_settings_single_column_style_large_cover
+                                }))
+                            },
+                            selectedValue = singleColumnCardStyle,
+                            optionLeading = { value ->
+                                SettingsOptionPreviewThumb(SettingsOptionPreview.Feed(
+                                    columns = 1,
+                                    horizontalCards = value == SingleColumnCardStyle.HORIZONTAL,
+                                ))
+                            },
+                            onSelectionChange = { style ->
+                                scope.launch { SettingsManager.setSingleColumnCardStyle(context, style) }
+                            },
+                        )
+                    }
                     AppPreferenceDivider(modifier = Modifier.padding(start = 16.dp))
                     SettingsItemAnchor(com.android.purebilibili.feature.settings.GRID_CUSTOMIZATION_SETTING_ID) {
                         AppSwitchPreference(

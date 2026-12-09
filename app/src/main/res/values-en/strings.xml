@@ -1041,6 +1041,12 @@
     <string name="home_settings_display_mode_grid_desc">Arrange videos in columns based on screen width.</string>
     <string name="home_settings_display_mode_single">Single-column list</string>
     <string name="home_settings_display_mode_single_desc">Show one video per row.</string>
+    <string name="home_settings_single_column_style_title">Single-column style</string>
+    <string name="home_settings_single_column_style_horizontal">Side by side</string>
+    <string name="home_settings_single_column_style_horizontal_desc">At one column, the cover sits on the left and the title on the right.</string>
+    <string name="home_settings_single_column_style_large_cover">Large cover</string>
+    <string name="home_settings_single_column_style_large_cover_desc">At one column, the cover spans the row and the title sits below it.</string>
+    <string name="home_settings_single_column_style_summary">At one column, choose a side-by-side row or a full-width cover. Home, Search, Categories, History, Favorites, and collections follow this. Story cards stay as they are.</string>
     <string name="home_settings_grid_columns_title">Wide landscape columns</string>
     <string name="home_settings_grid_wide_portrait_title">Wide portrait columns</string>
     <string name="home_settings_grid_wide_portrait_summary">Used for portrait tablet and unfolded windows, independently of landscape. Narrow split windows use the narrow setting.</string>

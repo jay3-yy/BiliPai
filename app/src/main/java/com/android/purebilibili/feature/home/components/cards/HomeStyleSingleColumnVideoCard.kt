@@ -109,6 +109,7 @@ internal fun HomeStyleSingleColumnVideoCard(
     durationStyle: com.android.purebilibili.core.store.HomeDurationStyle =
         com.android.purebilibili.core.store.HomeDurationStyle.OVERLAY_TEXT_ONLY,
     showPublishTime: Boolean = false,
+    replaceOwnerWithPublishTime: Boolean = false,
     useLowQualityCover: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
@@ -142,7 +143,11 @@ internal fun HomeStyleSingleColumnVideoCard(
         )
     }
     var cardVisibleInWindow by remember(video.bvid, video.aid) { mutableStateOf(false) }
-    val publishTimeText = rememberVideoCardPublishTimeText(video, showPublishTime, cardVisibleInWindow)
+    val publishTimeText = rememberVideoCardPublishTimeText(
+        video,
+        showPublishTime || replaceOwnerWithPublishTime,
+        cardVisibleInWindow,
+    )
     val isLongPressEnabled = com.android.purebilibili.core.ui.LocalVideoCardLongPressEnabled.current
     val contentTypography = horizontalVideoCardTypography()
     val configuration = LocalConfiguration.current
@@ -261,7 +266,7 @@ internal fun HomeStyleSingleColumnVideoCard(
             infoBounds = infoCoordinates.value?.takeIf { it.isAttached }?.videoCardSourceBoundsInRoot(),
             sourceChromeSnapshot = VideoCardSourceChromeSnapshot(
                 title = video.title,
-                ownerName = video.owner.name,
+                ownerName = if (replaceOwnerWithPublishTime) publishTimeText else video.owner.name,
                 ownerFaceUrl = video.owner.face,
                 recommendationReason = video.recommendationReason,
                 viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
@@ -271,7 +276,7 @@ internal fun HomeStyleSingleColumnVideoCard(
                 // Single-column paints play/danmaku in the info column (not on cover only).
                 infoPresentation = com.android.purebilibili.core.ui.transition
                     .resolveVideoCardSourceInfoPresentation(
-                        publishTimeText = publishTimeText,
+                        publishTimeText = if (replaceOwnerWithPublishTime) "" else publishTimeText,
                         showStatsInInfo = true,
                         showOverflowMenu = onMoreClick != null || trailingContent != null,
                     ),
@@ -399,7 +404,16 @@ internal fun HomeStyleSingleColumnVideoCard(
             )
         },
         supportingContent = {
-            if (compactPartition) {
+            if (replaceOwnerWithPublishTime) {
+                AppText(
+                    text = publishTimeText.ifBlank { " " },
+                    style = contentTypography.author,
+                    color = AppContentColors.secondaryText(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else if (compactPartition) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     if (publishTimeText.isNotBlank()) {
                         AppText(

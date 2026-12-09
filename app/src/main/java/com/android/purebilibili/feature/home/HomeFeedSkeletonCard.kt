@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -64,7 +65,17 @@ internal fun HomeFeedSkeletonCard(
     storyStyle: Boolean = false,
     storyHorizontalPadding: androidx.compose.ui.unit.Dp = 0.dp,
     cardCornerRadiusDp: Int? = null,
+    horizontal: Boolean = false,
 ) {
+    if (horizontal && !storyStyle) {
+        HomeHorizontalFeedSkeletonCard(
+            pulse = pulse,
+            coverAspectRatio = coverAspectRatio,
+            showPublishTime = showPublishTime,
+            modifier = modifier,
+        )
+        return
+    }
     val cardLevel = if (storyStyle) ContainerLevel.ProminentCard else ContainerLevel.Card
     val cardCornerRadius = AppShapes.containerCornerDp(cardLevel)
     val cardShape = AppShapes.container(cardLevel)
@@ -253,6 +264,85 @@ internal fun HomeFeedSkeletonCard(
             }
         }
     }
+}
+
+/** 单列横向列表的加载占位：左封面、右文案，扫光与通栏骨架同一套。 */
+@Composable
+private fun HomeHorizontalFeedSkeletonCard(
+    pulse: () -> Float,
+    coverAspectRatio: Float,
+    showPublishTime: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val isDarkCardTheme = AppSurfaceTokens.chromeBackground().luminance() < 0.5f
+    val blockBaseColor = AppContentColors.primaryText()
+    val blockColor = homeFeedSkeletonFill(pulse, blockBaseColor, isDarkCardTheme)
+    val typography = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography()
+    com.android.purebilibili.feature.home.components.cards.HorizontalVideoCardFrame(
+        plainHorizontal = true,
+        fillInfoHeight = true,
+        coverAspectRatio = coverAspectRatio,
+        modifier = modifier,
+        trailingContent = { Spacer(Modifier.size(29.dp)) },
+        coverContent = {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .homeFeedSkeletonBlockBackground(pulse, blockBaseColor, isDarkCardTheme),
+            )
+        },
+        infoContent = {
+            val skTitle = stringResource(R.string.w11_skeleton_title)
+            com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
+                text = "$skTitle\n$skTitle",
+                style = typography.title,
+                colorProvider = blockColor,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 2,
+                minLines = 2,
+            )
+        },
+        supportingContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (showPublishTime) {
+                        com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
+                            text = "00-00",
+                            style = typography.author,
+                            colorProvider = blockColor,
+                        )
+                    }
+                    if (com.android.purebilibili.core.ui.LocalUpBadgeVisibility.current.showAvatars) {
+                        HomeFeedSkeletonBlock(
+                            pulse, blockBaseColor, isDarkCardTheme,
+                            Modifier.size(16.dp), CircleShape,
+                        )
+                    }
+                    com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
+                        text = stringResource(R.string.w11_skeleton_up),
+                        style = typography.author,
+                        colorProvider = blockColor,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
+                        text = stringResource(R.string.w11_skeleton_views),
+                        style = typography.statistic,
+                        colorProvider = blockColor,
+                    )
+                    com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
+                        text = "▤ 0000",
+                        style = typography.statistic,
+                        colorProvider = blockColor,
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable

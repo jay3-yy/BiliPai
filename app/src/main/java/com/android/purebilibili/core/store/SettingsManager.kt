@@ -388,6 +388,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     internal val KEY_HOME_FEED_CARD_WIDTH_PRESET =
         intPreferencesKey("home_feed_card_width_preset")
     internal val KEY_HOME_FEED_CARD_STYLE = intPreferencesKey("home_feed_card_style")
+    internal val KEY_SINGLE_COLUMN_CARD_STYLE = intPreferencesKey("single_column_card_style")
     internal val KEY_HOME_HERO_CAROUSEL_ENABLED =
         booleanPreferencesKey("home_hero_carousel_enabled")
     internal val KEY_HOME_HERO_CAROUSEL_AUTOPLAY_ENABLED =
@@ -703,6 +704,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             ),
             homeFeedCardStyle = HomeFeedCardStyle.fromValue(
                 preferences[KEY_HOME_FEED_CARD_STYLE] ?: HomeFeedCardStyle.CURRENT.value
+            ),
+            singleColumnCardStyle = SingleColumnCardStyle.fromValue(
+                preferences[KEY_SINGLE_COLUMN_CARD_STYLE] ?: SingleColumnCardStyle.HORIZONTAL.value
             ),
             homeHeroCarouselEnabled = preferences[KEY_HOME_HERO_CAROUSEL_ENABLED] ?: false,
             homeHeroCarouselAutoplayEnabled =
@@ -2485,6 +2489,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setHomeFeedCardStyle(context: Context, style: HomeFeedCardStyle) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_HOME_FEED_CARD_STYLE] = style.value
+        }
+    }
+
+    suspend fun setSingleColumnCardStyle(context: Context, style: SingleColumnCardStyle) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_SINGLE_COLUMN_CARD_STYLE] = style.value
         }
     }
 
@@ -6620,6 +6630,13 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_DOWNLOAD_EXPORT_TREE_URI = stringPreferencesKey("download_export_tree_uri")
     private val KEY_DOWNLOAD_LIST_SORT_ORDER = stringPreferencesKey("download_list_sort_order")
     private val KEY_FAVORITE_DETAIL_SORT_ORDER = stringPreferencesKey("favorite_detail_sort_order")
+    private val KEY_COLLECTION_DETAIL_GRID_COMPACT =
+        intPreferencesKey("collection_detail_grid_column_count_compact")
+    private val KEY_COLLECTION_DETAIL_GRID_WIDE_PORTRAIT =
+        intPreferencesKey("collection_detail_grid_column_count_wide_portrait")
+    private val KEY_COLLECTION_DETAIL_GRID_WIDE_LANDSCAPE =
+        intPreferencesKey("collection_detail_grid_column_count_wide_landscape")
+    private val KEY_COLLECTION_ARCHIVE_ORDERS = stringPreferencesKey("collection_archive_orders")
     private val KEY_DOWNLOAD_LIST_GROUP_MULTIPART = booleanPreferencesKey("download_list_group_multipart")
     private val KEY_DOWNLOAD_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
     private val KEY_DOWNLOAD_MAX_CONCURRENT = intPreferencesKey("download_max_concurrent")
@@ -6673,6 +6690,66 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setFavoriteDetailSortOrder(context: Context, sortOrderKey: String) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_FAVORITE_DETAIL_SORT_ORDER] = sortOrderKey
+        }
+    }
+
+    @Volatile
+    private var lastCollectionDetailGridColumnMemory: CollectionDetailGridColumnMemory? = null
+
+    internal fun peekCollectionDetailGridColumnMemory(): CollectionDetailGridColumnMemory =
+        lastCollectionDetailGridColumnMemory ?: CollectionDetailGridColumnMemory()
+
+    internal fun getCollectionDetailGridColumnMemory(context: Context): Flow<CollectionDetailGridColumnMemory> =
+        context.settingsDataStore.data.map { preferences ->
+            CollectionDetailGridColumnMemory(
+                compact = preferences[KEY_COLLECTION_DETAIL_GRID_COMPACT]?.takeIf { it > 0 },
+                widePortrait = preferences[KEY_COLLECTION_DETAIL_GRID_WIDE_PORTRAIT]?.takeIf { it > 0 },
+                wideLandscape = preferences[KEY_COLLECTION_DETAIL_GRID_WIDE_LANDSCAPE]?.takeIf { it > 0 },
+            )
+        }.distinctUntilChanged().onEach { lastCollectionDetailGridColumnMemory = it }
+
+    internal suspend fun setCollectionDetailGridColumn(
+        context: Context,
+        slot: CollectionDetailColumnSlot,
+        count: Int,
+    ) {
+        val key = when (slot) {
+            CollectionDetailColumnSlot.COMPACT -> KEY_COLLECTION_DETAIL_GRID_COMPACT
+            CollectionDetailColumnSlot.WIDE_PORTRAIT -> KEY_COLLECTION_DETAIL_GRID_WIDE_PORTRAIT
+            CollectionDetailColumnSlot.WIDE_LANDSCAPE -> KEY_COLLECTION_DETAIL_GRID_WIDE_LANDSCAPE
+        }
+        val stored = count.coerceIn(1, 7)
+        context.settingsDataStore.edit { preferences ->
+            preferences[key] = stored
+        }
+        lastCollectionDetailGridColumnMemory =
+            (lastCollectionDetailGridColumnMemory ?: CollectionDetailGridColumnMemory()).withColumn(slot, stored)
+    }
+
+    fun getCollectionArchiveOrdersRaw(context: Context): Flow<String?> =
+        context.settingsDataStore.data.map { preferences ->
+            preferences[KEY_COLLECTION_ARCHIVE_ORDERS]
+        }.distinctUntilChanged()
+
+    internal suspend fun setCollectionArchiveOrder(
+        context: Context,
+        type: String,
+        id: Long,
+        order: CollectionArchiveOrder,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            val updated = upsertCollectionArchiveOrder(
+                current = decodeCollectionArchiveOrders(preferences[KEY_COLLECTION_ARCHIVE_ORDERS]),
+                type = type,
+                id = id,
+                order = order,
+            )
+            val encoded = encodeCollectionArchiveOrders(updated)
+            if (encoded.isEmpty()) {
+                preferences.remove(KEY_COLLECTION_ARCHIVE_ORDERS)
+            } else {
+                preferences[KEY_COLLECTION_ARCHIVE_ORDERS] = encoded
+            }
         }
     }
 

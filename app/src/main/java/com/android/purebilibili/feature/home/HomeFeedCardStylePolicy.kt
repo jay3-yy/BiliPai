@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.home
 
 import androidx.compose.ui.layout.ContentScale
 import com.android.purebilibili.core.store.HomeFeedCardStyle
+import com.android.purebilibili.core.store.SingleColumnCardStyle
 import com.android.purebilibili.core.util.WindowWidthSizeClass
 
 internal data class HomeFeedCardLayout(
@@ -52,6 +53,12 @@ internal fun resolveHomeFeedCoverAspectRatio(
 
 /** 4:3 官方紧凑比例下卡片采用克制的小圆角（8dp），减少对封面四角的裁切。 */
 internal const val HOME_FEED_OFFICIAL_CARD_CORNER_DP = 8
+
+/** 列数为 1 时是否使用左封面右文字。大封面继续走通栏封面在上的网格卡片。 */
+internal fun useHorizontalSingleColumnCard(
+    columns: Int,
+    style: SingleColumnCardStyle,
+): Boolean = columns == 1 && style == SingleColumnCardStyle.HORIZONTAL
 
 internal fun resolveHomeFeedCardLayout(
     style: HomeFeedCardStyle,
