@@ -1,6 +1,5 @@
 package com.android.purebilibili.feature.search
 
-import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -9,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
 import com.android.purebilibili.data.model.response.SearchType
 import com.android.purebilibili.feature.home.components.LiquidGlassTuning
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
@@ -73,23 +71,15 @@ internal fun SearchSuggestionsHost(
         }
     }
     if (state.visible && state.suggestions.isNotEmpty()) {
-        // 表面材质与顶部搜索栏同构判定：只有液态玻璃真正可用时紧凑下拉框才有意义。
-        val surfaceMode = resolveSearchSuggestionSurfaceMode(
-            glassEnabled = glassEnabled,
-            hasBackdrop = backdrop != null,
-            sdkInt = Build.VERSION.SDK_INT,
-            lowBlurBudgetForced = isLowBlurBudgetForced(),
-        )
-        if (
-            compactStyleEnabled &&
-            surfaceMode == SearchSuggestionSurfaceMode.LIQUID_GLASS &&
-            anchorBounds != null
-        ) {
+        // 紧凑样式开启后对所有设备生效：玻璃可用时 SearchSuggestionDropdown 内部走锚定玻璃下拉，
+        // 非玻璃时其内部会回落到实色圆角 Card（与 0.12.4 未开液态玻璃时的朴素基础样式一致），
+        // 因此这里只需按开关分支，材质判定交给下拉框内部完成。
+        if (compactStyleEnabled) {
             SearchSuggestionDropdown(
                 suggestions = state.suggestions,
                 onSuggestionClick = onSuggestionClick,
                 modifier = glassDropdownModifier,
-                glassEnabled = true,
+                glassEnabled = glassEnabled,
                 backdrop = backdrop,
                 tuning = tuning,
                 darkTheme = darkTheme,

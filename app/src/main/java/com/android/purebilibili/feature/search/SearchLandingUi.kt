@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import com.android.purebilibili.core.ui.components.appActionClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -624,15 +626,24 @@ fun SearchSuggestionDropdown(
         color = if (glassActive) Color.Transparent else AppSurfaceTokens.surface(),
     ) {
         val content: @Composable () -> Unit = {
-            SearchSuggestionList(
-                suggestions = suggestions,
-                onSuggestionClick = handleSuggestionClick,
-                onFillQuery = onFillQuery,
-                onUpDirectClick = onUpDirectClick,
-                onPgcDirectClick = onPgcDirectClick,
-                modifier = Modifier.padding(vertical = 8.dp),
-                dividerColor = outline,
-            )
+            // 非玻璃兜底：顶部搜索变紧凑卡后，联想条目多时会溢出屏幕，
+            // 因此给内容加上与锚定玻璃路径一致的 0.62 屏幕高度上限并支持垂直滚动。
+            val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
+            Box(
+                modifier = Modifier
+                    .heightIn(max = maxHeight)
+                    .verticalScroll(scrollState)
+            ) {
+                SearchSuggestionList(
+                    suggestions = suggestions,
+                    onSuggestionClick = handleSuggestionClick,
+                    onFillQuery = onFillQuery,
+                    onUpDirectClick = onUpDirectClick,
+                    onPgcDirectClick = onPgcDirectClick,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    dividerColor = outline,
+                )
+            }
         }
         if (glassActive) {
             ProvideAppGlassPopupContentColors(surfaceColor) { content() }
