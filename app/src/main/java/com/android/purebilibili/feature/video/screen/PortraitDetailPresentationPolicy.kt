@@ -245,22 +245,27 @@ internal fun resolveInlinePlayerCollapsedViewportHeightDp(
 } else standardCollapsedHeightDp.coerceAtLeast(0f)
 
 /**
- * Inline portrait detail player size.
- *
- * BiliPai parity for phone: expanded ≈ max(longestSide * 0.65, shortestSide),
- * so vertical videos get a tall preview without becoming full-screen cards.
- * Wide foldable portrait windows stay capped so intro/comment remain reachable.
+ * 宽屏竖屏全屏的舞台宽度。
+ * 手机与接近 9:16 的窗口保持铺满。只有窗口比铺满高度的竖屏画面至少宽 64dp 时才收成一列，
+ * 列宽等于该画面宽度，不再额外留按钮槽，也不再压到 620dp，避免画面被二次缩小。
  */
 internal fun resolvePortraitPagerStageWidthDp(
     containerWidthDp: Float,
     containerHeightDp: Float,
     isInPipMode: Boolean,
 ): Float? {
-    if (isInPipMode || containerWidthDp < 600f || containerHeightDp <= 0f) return null
-    val idealStageWidth = maxOf(containerHeightDp * 9f / 16f + 104f, 460f).coerceAtMost(620f)
-    return if (containerWidthDp - idealStageWidth >= 64f) idealStageWidth else null
+    if (isInPipMode || containerWidthDp < 600f || containerHeightDp <= containerWidthDp) return null
+    val stageWidth = containerHeightDp * 9f / 16f
+    return if (containerWidthDp - stageWidth >= 64f) stageWidth else null
 }
 
+/**
+ * Inline portrait detail player size.
+ *
+ * BiliPai parity for phone: expanded ≈ max(longestSide * 0.65, shortestSide),
+ * so vertical videos get a tall preview without becoming full-screen cards.
+ * Wide foldable portrait windows stay capped so intro/comment remain reachable.
+ */
 internal fun resolvePortraitInlinePlayerLayoutSpec(
     screenWidthDp: Float,
     screenHeightDp: Float,

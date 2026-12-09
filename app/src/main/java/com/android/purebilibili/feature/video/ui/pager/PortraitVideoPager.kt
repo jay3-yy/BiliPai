@@ -307,6 +307,7 @@ private data class PortraitVideoSurfaceHostParams(
     val flippedHorizontal: Boolean,
     val flippedVertical: Boolean,
     val surfaceVisible: Boolean,
+    val contentAspectRatio: Float,
     val onPlayerViewChanged: (PlayerView?) -> Unit,
 )
 
@@ -2349,6 +2350,7 @@ fun PortraitVideoPager(
                 flippedHorizontal = params.flippedHorizontal,
                 flippedVertical = params.flippedVertical,
                 surfaceVisible = params.surfaceVisible,
+                contentAspectRatio = params.contentAspectRatio,
                 onPlayerViewChanged = params.onPlayerViewChanged,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -2837,12 +2839,22 @@ private fun VideoPageItem(
                 },
                 playerVideoWidth = exoPlayer.videoSize.width,
                 playerVideoHeight = exoPlayer.videoSize.height,
+                pixelWidthHeightRatio = exoPlayer.videoSize.pixelWidthHeightRatio,
+                unappliedRotationDegrees = exoPlayer.videoSize.unappliedRotationDegrees,
                 knownVideoAspectRatio = knownVideoAspectRatio
             )
         )
     }
     
-    DisposableEffect(exoPlayer, bvid, isCurrentPage, currentPlayingBvid, currentPlayingCid, knownVideoAspectRatio) {
+    DisposableEffect(
+        exoPlayer,
+        bvid,
+        isCurrentPage,
+        currentPlayingBvid,
+        currentPlayingCid,
+        knownVideoAspectRatio,
+        aspectRatio,
+    ) {
         fun updateAwakeState() {
             keepPortraitPagerAwake = shouldKeepVideoPlaybackAwake(
                 playWhenReady = exoPlayer.playWhenReady,
@@ -2871,11 +2883,29 @@ private fun VideoPageItem(
                         currentPlayingCid, currentPlayingCid,
                     ) && videoSize.width > 0 && videoSize.height > 0
                 ) {
-                    currentVideoAspect = resolvePortraitRuntimeVideoAspectRatio(
+                    val aspect = resolvePortraitRuntimeVideoAspectRatio(
                         knownVideoAspectRatio = knownVideoAspectRatio,
                         playerVideoWidth = videoSize.width,
-                        playerVideoHeight = videoSize.height
+                        playerVideoHeight = videoSize.height,
+                        pixelWidthHeightRatio = videoSize.pixelWidthHeightRatio,
+                        unappliedRotationDegrees = videoSize.unappliedRotationDegrees,
                     )
+                    currentVideoAspect = aspect
+                    // PlayerView 会按解码尺寸重写内容帧。比例被纠正后立刻写回，
+                    // 不依赖这次赋值是否引起重组。
+                    val resizeMode = resolvePortraitPagerResizeMode(
+                        aspectRatio = aspectRatio,
+                        isVerticalContent = aspect < 1f,
+                    )
+                    if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) {
+                        val view = playerViewRef
+                        // PlayerView 自己的监听在本次回调里会再写一次解码比例，延后到它之后写回。
+                        view?.post {
+                            view.findViewById<AspectRatioFrameLayout>(
+                                androidx.media3.ui.R.id.exo_content_frame,
+                            )?.setAspectRatio(aspect)
+                        }
+                    }
                 }
             }
         }
@@ -2893,6 +2923,12 @@ private fun VideoPageItem(
             currentPlayingCid, currentPlayingCid,
         )
     ) exoPlayer.videoSize else VideoSize.UNKNOWN
+    val displayedVideoSize = resolveDisplayedVideoPixelSize(
+        width = pageVideoSize.width,
+        height = pageVideoSize.height,
+        pixelWidthHeightRatio = pageVideoSize.pixelWidthHeightRatio,
+        unappliedRotationDegrees = pageVideoSize.unappliedRotationDegrees,
+    )
     val shouldKeepPortraitPagerItemAwake = isPortraitPlaybackAllowed &&
         keepPortraitPagerAwake &&
         isPlayerReadyForThisVideo
@@ -3078,6 +3114,13 @@ private fun VideoPageItem(
         aspectRatio = aspectRatio,
         isVerticalContent = isVerticalContent
     )
+    val portraitContentFrameAspect = if (
+        portraitPagerResizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT
+    ) {
+        portraitPagerViewportAspect
+    } else {
+        0f
+    }
     val portraitViewportVerticalOffsetPx = with(density) {
         resolvePortraitVideoViewportVerticalOffsetDp(
             currentVideoAspect = portraitPagerViewportAspect,
@@ -3778,6 +3821,7 @@ private fun VideoPageItem(
             .rememberPlayerDanmakuTargetFrameRateHz(
                 player = exoPlayer,
                 isPlaying = isPlaying && !portraitDanmakuPaused,
+                videoSurfaceView = playerViewRef?.videoSurfaceView,
             )
         val useIndependentPortraitDanmakuSurface = com.android.purebilibili.feature.video.danmaku
             .shouldUseIndependentDanmakuSurface(
@@ -3800,8 +3844,8 @@ private fun VideoPageItem(
                 modifier = mediaLayerModifier,
                 fillContainer = portraitPagerFillContainer,
                 aspectRatio = aspectRatio,
-                videoWidth = pageVideoSize.width,
-                videoHeight = pageVideoSize.height,
+                videoWidth = displayedVideoSize.first,
+                videoHeight = displayedVideoSize.second,
             ) {
                 Box(
                     modifier = viewportTransformModifier
@@ -3815,6 +3859,7 @@ private fun VideoPageItem(
                             flippedHorizontal = portraitFlippedHorizontal && !surfaceHdrRequired,
                             flippedVertical = portraitFlippedVertical && !surfaceHdrRequired,
                             surfaceVisible = isPlayerReadyForThisVideo,
+                            contentAspectRatio = portraitContentFrameAspect,
                             onPlayerViewChanged = handlePlayerViewChanged,
                         )
                     )
@@ -3908,8 +3953,8 @@ private fun VideoPageItem(
                 fillContainer = portraitPagerFillContainer,
                 aspectRatio = aspectRatio,
                 resizeMode = portraitPagerResizeMode,
-                videoWidth = pageVideoSize.width,
-                videoHeight = pageVideoSize.height,
+                videoWidth = displayedVideoSize.first,
+                videoHeight = displayedVideoSize.second,
                 showBuffering = isLoading && isCurrentPage && !portraitOverlayVisible,
                 modifier = mediaLayerModifier,
             )
@@ -5369,11 +5414,11 @@ internal fun PortraitVideoViewportContainer(
 
         Box(
             modifier = viewportModifier
+                .align(Alignment.Center)
                 .requiredSize(
                     width = with(density) { viewportSize.width.toDp() },
                     height = with(density) { viewportSize.height.toDp() }
                 )
-                .align(Alignment.Center)
                 .offset(
                     y = resolvePortraitVideoViewportVerticalOffsetDp(
                         currentVideoAspect = currentVideoAspect,
@@ -5388,19 +5433,67 @@ internal fun PortraitVideoViewportContainer(
     }
 }
 
+/** 同向偏差超过该比例时，沿用片源比例，避免个别设备把竖屏画面报得过窄。 */
+internal const val PORTRAIT_PLAYER_ASPECT_DRIFT = 0.12f
+
+/**
+ * 与 Media3 PlayerView 一致：先乘像素宽高比。未应用到 Surface 的 90/270 度旋转再取倒数。
+ */
+internal fun resolveDisplayedPlayerVideoAspect(
+    width: Int,
+    height: Int,
+    pixelWidthHeightRatio: Float = 1f,
+    unappliedRotationDegrees: Int = 0,
+): Float? {
+    if (width <= 0 || height <= 0) return null
+    val ratio = pixelWidthHeightRatio.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val rawAspect = width * ratio / height
+    val aspect = if (unappliedRotationDegrees == 90 || unappliedRotationDegrees == 270) {
+        1f / rawAspect
+    } else {
+        rawAspect
+    }
+    return aspect.takeIf { it.isFinite() && it > 0f }
+}
+
+internal fun resolveDisplayedVideoPixelSize(
+    width: Int,
+    height: Int,
+    pixelWidthHeightRatio: Float = 1f,
+    unappliedRotationDegrees: Int = 0,
+): Pair<Int, Int> {
+    val aspect = resolveDisplayedPlayerVideoAspect(
+        width = width,
+        height = height,
+        pixelWidthHeightRatio = pixelWidthHeightRatio,
+        unappliedRotationDegrees = unappliedRotationDegrees,
+    ) ?: return 0 to 0
+    val rotated = unappliedRotationDegrees == 90 || unappliedRotationDegrees == 270
+    val displayHeight = (if (rotated) width else height).coerceAtLeast(1)
+    val displayWidth = (displayHeight * aspect).roundToInt().coerceAtLeast(1)
+    return displayWidth to displayHeight
+}
+
 internal fun resolvePortraitInitialVideoAspectRatio(
     itemBvid: String,
     currentPlayingBvid: String?,
     playerVideoWidth: Int,
     playerVideoHeight: Int,
-    knownVideoAspectRatio: Float? = null
+    knownVideoAspectRatio: Float? = null,
+    pixelWidthHeightRatio: Float = 1f,
+    unappliedRotationDegrees: Int = 0,
 ): Float {
     knownVideoAspectRatio
         ?.takeIf { it > 0f }
         ?.let { return it }
-    val hasValidPlayerSize = playerVideoWidth > 0 && playerVideoHeight > 0
-    return if (itemBvid == currentPlayingBvid && hasValidPlayerSize) {
-        playerVideoWidth.toFloat() / playerVideoHeight.toFloat()
+    val playerAspect = resolveDisplayedPlayerVideoAspect(
+        width = playerVideoWidth,
+        height = playerVideoHeight,
+        pixelWidthHeightRatio = pixelWidthHeightRatio,
+        unappliedRotationDegrees = unappliedRotationDegrees,
+    )
+    return if (itemBvid == currentPlayingBvid && playerAspect != null) {
+        playerAspect
     } else {
         9f / 16f
     }
@@ -5409,21 +5502,24 @@ internal fun resolvePortraitInitialVideoAspectRatio(
 internal fun resolvePortraitRuntimeVideoAspectRatio(
     knownVideoAspectRatio: Float?,
     playerVideoWidth: Int,
-    playerVideoHeight: Int
+    playerVideoHeight: Int,
+    pixelWidthHeightRatio: Float = 1f,
+    unappliedRotationDegrees: Int = 0,
 ): Float {
     val safeKnownAspect = knownVideoAspectRatio?.takeIf { it > 0f }
-    if (playerVideoWidth <= 0 || playerVideoHeight <= 0) {
-        return safeKnownAspect ?: (9f / 16f)
-    }
-    val playerAspect = playerVideoWidth.toFloat() / playerVideoHeight.toFloat()
+    val playerAspect = resolveDisplayedPlayerVideoAspect(
+        width = playerVideoWidth,
+        height = playerVideoHeight,
+        pixelWidthHeightRatio = pixelWidthHeightRatio,
+        unappliedRotationDegrees = unappliedRotationDegrees,
+    )
+    if (playerAspect == null) return safeKnownAspect ?: (9f / 16f)
     if (safeKnownAspect == null) return playerAspect
     val knownPortrait = safeKnownAspect < 1f
     val playerPortrait = playerAspect < 1f
-    return if (knownPortrait != playerPortrait) {
-        safeKnownAspect
-    } else {
-        playerAspect
-    }
+    if (knownPortrait != playerPortrait) return safeKnownAspect
+    val drift = kotlin.math.abs(playerAspect - safeKnownAspect) / safeKnownAspect
+    return if (drift > PORTRAIT_PLAYER_ASPECT_DRIFT) safeKnownAspect else playerAspect
 }
 
 internal fun resolvePortraitInitialRenderedFirstFrameGeneration(

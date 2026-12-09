@@ -131,6 +131,50 @@ class PortraitVideoPagerPolicyTest {
     }
 
     @Test
+    fun runtimeAspectRatio_keepsCatalogAspectWhenPlayerPortraitSizeDrifts() {
+        assertEquals(
+            9f / 16f,
+            resolvePortraitRuntimeVideoAspectRatio(
+                knownVideoAspectRatio = 9f / 16f,
+                playerVideoWidth = 1080,
+                playerVideoHeight = 2400,
+            )
+        )
+    }
+
+    @Test
+    fun displayedPlayerAspect_appliesSampleAspectAndUnappliedRotation() {
+        assertEquals(
+            9f / 16f,
+            resolveDisplayedPlayerVideoAspect(
+                width = 1440,
+                height = 1920,
+                pixelWidthHeightRatio = 0.75f,
+            )
+        )
+        assertEquals(
+            9f / 16f,
+            resolveDisplayedPlayerVideoAspect(
+                width = 1920,
+                height = 1080,
+                unappliedRotationDegrees = 90,
+            )
+        )
+    }
+
+    @Test
+    fun portraitViewport_fitsVerticalVideoToFullWidthOfATallerWindow() {
+        val layout = resolvePortraitVideoViewportSize(
+            containerWidth = 1080,
+            containerHeight = 2400,
+            currentVideoAspect = 9f / 16f,
+            fillContainer = false,
+        )
+        assertEquals(1080, layout.width)
+        assertEquals(1920, layout.height)
+    }
+
+    @Test
     fun portraitViewportSize_canFillContainerForImmersivePlayback() {
         val layout = resolvePortraitVideoViewportSize(
             containerWidth = 1200,

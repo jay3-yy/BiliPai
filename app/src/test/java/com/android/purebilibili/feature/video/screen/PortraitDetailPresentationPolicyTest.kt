@@ -5,9 +5,43 @@ import com.android.purebilibili.core.store.PortraitPlayerCollapseMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PortraitDetailPresentationPolicyTest {
+    @Test
+    fun portraitPagerStage_staysFullBleedUntilTheWindowIsWiderThanAFullHeightVerticalVideo() {
+        assertNull(
+            resolvePortraitPagerStageWidthDp(
+                containerWidthDp = 411f,
+                containerHeightDp = 900f,
+                isInPipMode = false,
+            )
+        )
+        assertNull(
+            resolvePortraitPagerStageWidthDp(
+                containerWidthDp = 800f,
+                containerHeightDp = 1280f,
+                isInPipMode = true,
+            )
+        )
+        assertNull(
+            resolvePortraitPagerStageWidthDp(
+                containerWidthDp = 800f,
+                containerHeightDp = 600f,
+                isInPipMode = false,
+            )
+        )
+        assertEquals(
+            720f,
+            resolvePortraitPagerStageWidthDp(
+                containerWidthDp = 800f,
+                containerHeightDp = 1280f,
+                isInPipMode = false,
+            )
+        )
+    }
+
     @Test
     fun collapsedPlayToolbarJoinsTheScrollTransitionBeforeTheViewportReachesItsEndpoint() {
         // 横、竖视频都收向工具栏时，途中就必须绘制渐显层，不能等收起到位才突然出现。

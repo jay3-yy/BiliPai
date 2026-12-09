@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.Surface
 import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -229,6 +230,7 @@ internal fun PortraitVideoEnhancementSurface(
     onPlayerViewChanged: (PlayerView?) -> Unit,
     modifier: Modifier = Modifier,
     surfaceVisible: Boolean = true,
+    contentAspectRatio: Float = 0f,
 ) {
     val latestViewChanged by rememberUpdatedState(onPlayerViewChanged)
     val scaleMode = when (resizeMode) {
@@ -239,9 +241,11 @@ internal fun PortraitVideoEnhancementSurface(
     com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView(
         active = !preferTexture || session.usePipeline,
     )
-    Box(modifier) {
+    BoxWithConstraints(modifier) {
+        val expectedWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else 0
+        val expectedHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else 0
         key(session.player, preferTexture) {
-            val lastViewportRefreshState = remember { arrayOfNulls<Any>(4) }
+            val lastViewportRefreshState = remember { arrayOfNulls<Any>(7) }
             AndroidView(
                 factory = { ctx ->
                     val view = if (preferTexture) LayoutInflater.from(ctx)
@@ -275,18 +279,34 @@ internal fun PortraitVideoEnhancementSurface(
                     // 避免父级重组每帧重复触发 PlayerView 重排。
                     val videoWidth = session.videoSize.width
                     val videoHeight = session.videoSize.height
+                    val frameAspect = contentAspectRatio.takeIf { it.isFinite() && it > 0f }
                     if (lastViewportRefreshState[0] !== view ||
                         lastViewportRefreshState[1] != resizeMode ||
                         lastViewportRefreshState[2] != videoWidth ||
-                        lastViewportRefreshState[3] != videoHeight
+                        lastViewportRefreshState[3] != videoHeight ||
+                        lastViewportRefreshState[4] != expectedWidth ||
+                        lastViewportRefreshState[5] != expectedHeight ||
+                        lastViewportRefreshState[6] != frameAspect
                     ) {
                         lastViewportRefreshState[0] = view
                         lastViewportRefreshState[1] = resizeMode
                         lastViewportRefreshState[2] = videoWidth
                         lastViewportRefreshState[3] = videoHeight
+                        lastViewportRefreshState[4] = expectedWidth
+                        lastViewportRefreshState[5] = expectedHeight
+                        lastViewportRefreshState[6] = frameAspect
+                        if (frameAspect != null &&
+                            resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        ) {
+                            view.findViewById<AspectRatioFrameLayout>(
+                                androidx.media3.ui.R.id.exo_content_frame,
+                            )?.setAspectRatio(frameAspect)
+                        }
                         schedulePlayerViewViewportRefresh(
                             playerView = view,
                             resizeMode = resizeMode,
+                            expectedWidth = expectedWidth,
+                            expectedHeight = expectedHeight,
                             videoWidth = videoWidth,
                             videoHeight = videoHeight,
                         )
