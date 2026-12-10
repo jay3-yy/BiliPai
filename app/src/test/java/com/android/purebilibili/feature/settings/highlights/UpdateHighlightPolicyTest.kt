@@ -254,6 +254,23 @@ class UpdateHighlightPolicyTest {
     }
 
     @Test
+    fun build658ShowsSupportFirstForManualAndAutomaticHighlights() {
+        val highlights = latestReleaseHighlights(658)
+        assertEquals(UpdateHighlightAction.OPEN_DONATE, highlights.first().action)
+        assertTrue(highlights.all { it.introducedVersionCode == 658 })
+
+        val upgraded = prepareUpdateHighlights(
+            history = UpdateHighlightHistory(lastVersionCode = 657),
+            currentVersionCode = 658,
+            isExistingInstall = true,
+        )
+        assertEquals(
+            highlights,
+            resolveAutomaticReleaseHighlights(658, upgraded.pendingIds, AppThemeSettings()),
+        )
+    }
+
+    @Test
     fun build641OffersReleaseHighlightsWithDistinctIconsAndNoCdnTopics() {
         val highlights = latestReleaseHighlights(641)
         assertEquals(7, highlights.size)

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release658_hl_playback_t">影片詳情與播放器銜接</string>
+    <string name="release658_hl_playback_d">開啟或返回影片詳情時，封面、骨架與播放器畫面銜接更順暢。隱藏狀態列時，頂端控制項仍會避開螢幕開孔。</string>
+    <string name="release658_hl_portrait_t">直向影片續播與觀看記錄</string>
+    <string name="release658_hl_portrait_d">上下切換直向影片時會保留每部影片的續播進度，並將記錄寫入觀看記錄所用的帳號。</string>
+    <string name="release658_hl_comments_t">樓中樓回覆更容易追蹤</string>
+    <string name="release658_hl_comments_d">樓中樓顯示回覆關係，原留言無法取得時仍可閱讀當前回覆。留言按讚成功後會顯示提示。</string>
+    <string name="release658_hl_search_t">緊湊型搜尋建議</string>
+    <string name="release658_hl_search_d">可在設定中切換緊湊圓角建議樣式，搭配液態玻璃或原生主題使用。開啟輸入法時，建議清單會避開鍵盤。</string>
+    <string name="release658_hl_downloads_t">快取依創作者匯出</string>
+    <string name="release658_hl_downloads_d">匯出檔案依創作者歸檔，檔名包含創作者名稱，也能補匯出兩層目錄中的字幕。</string>
+    <string name="release658_hl_sponsorblock_t">空降助手支援 AI 生成標註</string>
+    <string name="release658_hl_sponsorblock_d">更新社群查詢介面，支援 AI 配音、文案、畫面和整體生成四類標註。</string>
+    <string name="release658_hl_covers_t">橫向清單統一封面比例</string>
+    <string name="release658_hl_covers_d">橫向清單封面統一使用 16:9，網格與滿版卡片仍依照封面比例設定。</string>
+</resources>

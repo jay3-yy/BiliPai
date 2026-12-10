@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release658_hl_playback_t">Smoother video transitions</string>
+    <string name="release658_hl_playback_d">Covers, loading placeholders and playback stay in sync when opening or leaving a video. Top controls avoid display cutouts even with the status bar hidden.</string>
+    <string name="release658_hl_portrait_t">Portrait playback and history</string>
+    <string name="release658_hl_portrait_d">Each portrait video keeps its own resume position as you swipe. Viewing activity is recorded with the watch history account.</string>
+    <string name="release658_hl_comments_t">Easier-to-follow comment threads</string>
+    <string name="release658_hl_comments_d">Thread lines show reply relationships, and replies stay readable when their parent comment is unavailable. Successful comment likes show confirmation.</string>
+    <string name="release658_hl_search_t">Compact search suggestions</string>
+    <string name="release658_hl_search_d">Switch to compact, rounded suggestions in Settings. The style works with Liquid Glass and native themes, and leaves room for the on-screen keyboard.</string>
+    <string name="release658_hl_downloads_t">Download exports by uploader</string>
+    <string name="release658_hl_downloads_d">Exported files are grouped by uploader and include the uploader name. Subtitles can also be exported later into the nested folders.</string>
+    <string name="release658_hl_sponsorblock_t">AI-generated content labels</string>
+    <string name="release658_hl_sponsorblock_d">The segment-skipping plugin uses an updated community API and supports labels for AI-generated voiceovers, scripts, visuals and entire videos.</string>
+    <string name="release658_hl_covers_t">Consistent horizontal covers</string>
+    <string name="release658_hl_covers_d">Horizontal lists use 16:9 covers. Grid and full-width cards follow the cover aspect ratio setting.</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release658_hl_playback_t">视频详情与播放器衔接</string>
+    <string name="release658_hl_playback_d">打开或返回视频详情时，封面、骨架和播放器画面更连贯。隐藏状态栏时，顶部控制仍避开屏幕开孔。</string>
+    <string name="release658_hl_portrait_t">竖屏视频续播与历史</string>
+    <string name="release658_hl_portrait_d">上下切换竖屏视频时按稿件保留续播进度，观看记录按观看历史所用账号写入。</string>
+    <string name="release658_hl_comments_t">楼中楼回复更容易追踪</string>
+    <string name="release658_hl_comments_d">楼中楼显示回复关系，父评论不可用时仍可阅读当前回复。评论点赞成功后会显示反馈。</string>
+    <string name="release658_hl_search_t">紧凑型搜索联想</string>
+    <string name="release658_hl_search_d">可在设置中切换紧凑圆角联想样式，搭配液态玻璃或原生主题使用。打开输入法时联想列表会避让键盘。</string>
+    <string name="release658_hl_downloads_t">缓存按 UP 主导出</string>
+    <string name="release658_hl_downloads_d">导出文件按 UP 主归档，文件名包含 UP 主名称，两层目录中的字幕也可以补导。</string>
+    <string name="release658_hl_sponsorblock_t">空降助手支持 AI 生成标注</string>
+    <string name="release658_hl_sponsorblock_d">更新社区查询接口，支持 AI 配音、文案、画面和整体生成四类标注。</string>
+    <string name="release658_hl_covers_t">横向列表统一封面比例</string>
+    <string name="release658_hl_covers_d">横向列表封面统一使用 16:9，网格与通栏卡片仍跟随封面比例设置。</string>
+</resources>

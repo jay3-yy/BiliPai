@@ -307,11 +307,6 @@ internal fun UpdateHighlightsHost(
     val listScrollState = rememberScrollState()
     val primaryTextColor = AppContentColors.primaryText()
     val secondaryTextColor = AppContentColors.secondaryText()
-    val buttonContainerColor = if (glassEnabled) {
-        primaryTextColor.copy(alpha = 0.10f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
 
     fun handleFeatureClick(feature: UpdateHighlight) {
         val action = feature.action ?: return
@@ -336,6 +331,12 @@ internal fun UpdateHighlightsHost(
     }
 
     AppModalBottomSheet(onDismissRequest = ::dismiss) {
+        val sheetGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
+        val buttonContainerColor = if (sheetGlassEnabled) {
+            primaryTextColor.copy(alpha = 0.10f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -349,16 +350,17 @@ internal fun UpdateHighlightsHost(
                     .padding(horizontal = 4.dp)
                     .gentleUpdateHighlightEntrance(index = 0, enabled = entranceEnabled),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AppText(
                     text = localizedString(R.string.w16a_hl_sheet_title, "更新内容"),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = primaryTextColor,
+                    modifier = Modifier.weight(1f),
                 )
                 AppText(
-                    text = "v$displayVersionName",
+                    text = "v$displayVersionName · ${BuildConfig.VERSION_CODE}",
                     style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                     color = secondaryTextColor,
                 )
@@ -368,7 +370,7 @@ internal fun UpdateHighlightsHost(
 
             AppHorizontalDivider(
                 thickness = 0.5.dp,
-                color = AppSurfaceTokens.divider().copy(alpha = if (glassEnabled) 0.28f else 0.5f),
+                color = AppSurfaceTokens.divider().copy(alpha = if (sheetGlassEnabled) 0.28f else 0.5f),
             )
 
             // 直接铺在弹窗底面的原生图文列表，无嵌套白盒、无彩色小方块
@@ -461,7 +463,7 @@ internal fun UpdateHighlightsHost(
                             AppHorizontalDivider(
                                 modifier = Modifier.padding(start = 38.dp, end = 4.dp),
                                 thickness = 0.5.dp,
-                                color = AppSurfaceTokens.divider().copy(alpha = if (glassEnabled) 0.22f else 0.36f),
+                                color = AppSurfaceTokens.divider().copy(alpha = if (sheetGlassEnabled) 0.22f else 0.36f),
                             )
                         }
                     }
