@@ -888,7 +888,7 @@ private fun AppGlassChoicePopupOverlay(
     val menuFocus = remember(request) { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
     LaunchedEffect(request, inputModeManager.inputMode) {
-        if (inputModeManager.inputMode == InputMode.Keyboard) {
+        if (request.menu?.requestKeyboardFocus != false && inputModeManager.inputMode == InputMode.Keyboard) {
             withFrameNanos { }
             menuFocus.requestFocus()
         }

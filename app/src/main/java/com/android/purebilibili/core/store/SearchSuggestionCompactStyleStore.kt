@@ -9,8 +9,7 @@ import kotlinx.coroutines.flow.map
 /**
  * 「紧凑型搜索联想框」开关。
  *
- * 开启后，顶部搜索页在液态玻璃可用时回落到 0.12.4 的锚定圆角下拉框样式；
- * 关闭（默认）时保持当前版本的全宽覆盖样式。
+ * 开启后，顶部搜索页使用紧凑圆角联想框；默认使用全宽联想页。
  */
 object SearchSuggestionCompactStyleStore {
 

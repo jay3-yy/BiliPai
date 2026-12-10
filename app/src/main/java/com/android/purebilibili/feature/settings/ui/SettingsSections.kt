@@ -1469,7 +1469,7 @@ internal fun SearchLandingPreferencesSection() {
         SettingsAdaptiveDivider()
         SettingsItemAnchor("navigation.search_suggestion_compact_style_enabled") {
             SettingSwitchItem(
-                icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_SEARCH_GLASS),
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.LIST_ITEM_STYLE),
                 title = stringResource(R.string.settings_search_suggestion_compact_style_title),
                 subtitle = stringResource(R.string.settings_search_suggestion_compact_style_summary),
                 checked = searchSuggestionCompactStyleEnabled,

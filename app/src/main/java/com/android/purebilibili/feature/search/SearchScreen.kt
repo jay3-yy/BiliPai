@@ -1982,7 +1982,7 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = contentTopPadding),
-                // 联想页始终全宽覆盖；开启液态玻璃时保留液态玻璃背景材质。
+                // 两种联想样式均遵循当前液态玻璃设置。
                 glassEnabled = effectiveLiquidGlassEnabled,
                 backdrop = searchChromeBackdrop,
                 tuning = com.android.purebilibili.feature.home.components.LocalLiquidGlassRenderConfig.current.tuning,
@@ -1994,6 +1994,7 @@ fun SearchScreen(
                 anchorBounds = if (compactSuggestionStyleEnabled) searchInputBounds else null,
                 glassDropdownModifier = Modifier
                     .fillMaxWidth()
+                    .imePadding()
                     .padding(top = contentTopPadding + 6.dp)
                     .padding(horizontal = searchLayoutPolicy.resultHorizontalPaddingDp.dp)
                     .align(Alignment.TopCenter)

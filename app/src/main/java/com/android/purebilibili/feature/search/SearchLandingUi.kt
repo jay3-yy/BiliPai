@@ -587,6 +587,7 @@ fun SearchSuggestionDropdown(
             showScrollbar = menuPolicy.showScrollbar,
             showScrollHint = menuPolicy.showScrollHint,
             fitWholeItems = menuPolicy.fitWholeItems,
+            requestKeyboardFocus = false,
             content = {
                 ProvideAppGlassPopupContentColors(surfaceColor) {
                     SearchSuggestionList(

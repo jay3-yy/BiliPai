@@ -77,6 +77,7 @@ class AppGlassMenuRequest(
     val canNavigateBack: () -> Boolean = { false },
     val onNavigateBack: () -> Unit = {},
     val longPressDragSelection: Boolean = false,
+    val requestKeyboardFocus: Boolean = true,
 )
 
 class AppGlassMenuScope(
@@ -136,6 +137,7 @@ fun AppGlassMenu(
     canNavigateBack: () -> Boolean = { false },
     onNavigateBack: () -> Unit = {},
     longPressDragSelection: Boolean = false,
+    requestKeyboardFocus: Boolean = true,
     content: @Composable () -> Unit,
 ): Boolean {
     val presenter = LocalAppGlassMenuPresenter.current
@@ -179,7 +181,7 @@ fun AppGlassMenu(
             measuredAnchor = it.parentLayoutCoordinates?.boundsInWindow() ?: it.boundsInWindow()
         })
     }
-    LaunchedEffect(expanded, presenter, suppliedDarkTheme, currentAnchor != null || placement != AppGlassMenuPlacement.ANCHOR_END) {
+    LaunchedEffect(expanded, presenter, suppliedDarkTheme, requestKeyboardFocus, currentAnchor != null || placement != AppGlassMenuPlacement.ANCHOR_END) {
         val requestGeneration = ++generation[0]
         if (expanded && (currentAnchor != null || placement != AppGlassMenuPlacement.ANCHOR_END)) {
             presenter.show(owner, AppGlassMenuRequest(
@@ -213,6 +215,7 @@ fun AppGlassMenu(
                 canNavigateBack = { latestCanNavigateBack() },
                 onNavigateBack = { latestOnNavigateBack() },
                 longPressDragSelection = longPressDragSelection,
+                requestKeyboardFocus = requestKeyboardFocus,
                 content = { scope ->
                     CompositionLocalProvider(contentLocals) {
                         CompositionLocalProvider(
