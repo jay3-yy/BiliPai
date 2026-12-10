@@ -60,7 +60,7 @@ internal class ByteDanceDanmakuEngine(
             currentConfig.textColorOverride != config.textColorOverride
         configApplied = true
         currentConfig = config
-        val pinnedLineCount = if (config.lineCount <= 4) 0 else (config.lineCount / 2).coerceAtLeast(1)
+        val pinnedLineCount = if (config.lineCount <= 0) 0 else (config.lineCount / 2).coerceAtLeast(1)
         controller.config.apply {
             if (common.alpha != config.alpha) common.alpha = config.alpha
             if (common.playSpeed != config.playSpeedPercent) common.playSpeed = config.playSpeedPercent

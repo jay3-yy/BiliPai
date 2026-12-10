@@ -703,7 +703,7 @@ private fun resolveBottomBarSkinIconPaths(
         BottomNavItem.PLUGINS to BottomNavItem.PROFILE,
     )
     val fallback = roleIcons[BottomNavItem.HOME] ?: roleIcons.values.first()
-    return BottomNavItem.entries.associateWith { item ->
+    return BottomNavItem.entries.filterNot { it.isPaneAction }.associateWith { item ->
         roleIcons[preferredRole.getValue(item)] ?: fallback
     }
 }

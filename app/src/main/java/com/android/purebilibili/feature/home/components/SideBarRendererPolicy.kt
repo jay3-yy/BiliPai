@@ -6,6 +6,8 @@ fun shouldUseExpandableMiuixSideBar(isExpandedWidthClass: Boolean): Boolean = is
 /** Official [top.yukonga.miuix.kmp.basic.NavigationRailItem] cannot host skin bitmaps. */
 fun shouldUseMiuixOfficialSideBarItem(skinIconPath: String?): Boolean = skinIconPath == null
 
+const val HOME_NAVIGATION_DOUBLE_TAP_WINDOW_MS = 300L
+
 enum class HomeSideBarClickAction {
     NAVIGATE,
     HOME_DOUBLE_TAP
@@ -19,7 +21,7 @@ fun resolveHomeSideBarClickAction(
     item: BottomNavItem,
     nowMs: Long,
     lastHomeClickMs: Long,
-    doubleTapWindowMs: Long = 300L
+    doubleTapWindowMs: Long = HOME_NAVIGATION_DOUBLE_TAP_WINDOW_MS
 ): HomeSideBarClickAction {
     if (item != BottomNavItem.HOME) return HomeSideBarClickAction.NAVIGATE
     if (lastHomeClickMs > 0L && nowMs - lastHomeClickMs <= doubleTapWindowMs) {

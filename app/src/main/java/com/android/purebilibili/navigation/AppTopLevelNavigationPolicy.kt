@@ -93,7 +93,9 @@ internal fun shouldScrollToTopOnBottomBarReselect(item: BottomNavItem): Boolean 
         BottomNavItem.LISTEN_VIDEO,
         BottomNavItem.SETTINGS,
         BottomNavItem.PLUGINS,
-        BottomNavItem.STORY -> false
+        BottomNavItem.STORY,
+        BottomNavItem.COMPANION_SHOW_HOME,
+        BottomNavItem.COMPANION_HIDE_HOME -> false
     }
 }
 
@@ -207,7 +209,7 @@ internal fun resolveVisibleBottomBarItems(
     orderedVisibleTabIds: List<String>
 ): List<BottomNavItem> {
     return orderedVisibleTabIds
-        .mapNotNull { id -> BottomNavItem.entries.find { it.name == id } }
+        .mapNotNull { id -> BottomNavItem.entries.find { it.name == id && !it.isPaneAction } }
         .distinct()
         .take(BOTTOM_BAR_MAX_VISIBLE_ITEMS)
         .ifEmpty { listOf(BottomNavItem.HOME) }
@@ -315,7 +317,7 @@ internal fun resolveBottomPagerRenderBudget(isNavigating: Boolean): BottomPagerR
 }
 
 internal fun shouldBypassNavigationDebounceForRoute(targetRoute: String): Boolean {
-    return BottomNavItem.entries.any { item -> item.route == targetRoute }
+    return BottomNavItem.entries.any { item -> !item.isPaneAction && item.route == targetRoute }
 }
 
 internal fun canProceedWithNavigation(

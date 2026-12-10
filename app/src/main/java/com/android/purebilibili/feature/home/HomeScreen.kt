@@ -1334,6 +1334,7 @@ internal fun HomeScreen(
             BottomNavItem.STORY -> onStoryClick()
             BottomNavItem.SETTINGS -> onSettingsClick()
             BottomNavItem.PLUGINS -> onPluginsClick()
+            BottomNavItem.COMPANION_SHOW_HOME, BottomNavItem.COMPANION_HIDE_HOME -> Unit
         }
     }
 

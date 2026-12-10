@@ -344,7 +344,12 @@ enum class BottomNavItem(
         R.string.plugins_center_title,
         listOf("插件中心"),
         ScreenRoutes.PluginsSettings.createRoute()
-    )
+    ),
+    COMPANION_SHOW_HOME("展开首页", R.string.companion_expand_home, R.string.companion_expand_home, route = "companion_show_home"),
+    COMPANION_HIDE_HOME("收起首页", R.string.companion_collapse_home, R.string.companion_collapse_home, route = "companion_hide_home");
+
+    val isPaneAction: Boolean
+        get() = this == COMPANION_SHOW_HOME || this == COMPANION_HIDE_HOME
 }
 
 @Composable
@@ -6260,6 +6265,8 @@ internal fun resolveMaterialBottomBarIcon(
     BottomNavItem.WATCHLATER -> if (selected) Icons.Filled.WatchLater else Icons.Outlined.WatchLater
     BottomNavItem.SETTINGS -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings
     BottomNavItem.PLUGINS -> if (selected) Icons.Filled.Extension else Icons.Outlined.Extension
+    BottomNavItem.COMPANION_SHOW_HOME -> CompanionExpandHomeIcon
+    BottomNavItem.COMPANION_HIDE_HOME -> CompanionCollapseHomeIcon
 }
 
 @Composable

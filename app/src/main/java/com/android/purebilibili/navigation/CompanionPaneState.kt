@@ -18,6 +18,32 @@ internal class CompanionPaneState(
 ) {
     var mode by mutableStateOf(initialMode)
         private set
+    var homeCollapsed by mutableStateOf(initialMode == CompanionPaneMode.Video)
+        private set
+    var directPaneChange by mutableStateOf(false)
+        private set
+
+    fun updateSavedHomeCollapsed(collapsed: Boolean) {
+        homeCollapsed = collapsed
+    }
+
+    fun openVideo() {
+        directPaneChange = homeCollapsed
+        mode = if (homeCollapsed) CompanionPaneMode.Video else CompanionPaneMode.Split
+    }
+
+    fun toggleFeed() {
+        directPaneChange = mode == CompanionPaneMode.Feed
+        mode = if (mode == CompanionPaneMode.Video) CompanionPaneMode.Split else CompanionPaneMode.Video
+        homeCollapsed = mode == CompanionPaneMode.Video
+    }
+
+    fun toggleSinglePane(fromMode: CompanionPaneMode = mode, fromHomeCollapsed: Boolean = homeCollapsed) {
+        directPaneChange = true
+        mode = if (fromMode == CompanionPaneMode.Feed) CompanionPaneMode.Video else CompanionPaneMode.Feed
+        homeCollapsed = mode == CompanionPaneMode.Video || fromHomeCollapsed
+    }
+
     var splitFraction by mutableFloatStateOf(initialSplitFraction)
         private set
     var splitCommitRevision by mutableStateOf(0)
@@ -46,6 +72,7 @@ internal class CompanionPaneState(
 
     fun endDrag(widthDp: Float) {
         if (!isDragging) return
+        directPaneChange = false
         when {
             dragFraction <= 0.15f -> mode = CompanionPaneMode.Video
             dragFraction >= 0.85f -> mode = CompanionPaneMode.Feed
@@ -55,6 +82,7 @@ internal class CompanionPaneState(
                 mode = CompanionPaneMode.Split
             }
         }
+        if (mode != CompanionPaneMode.Feed) homeCollapsed = mode == CompanionPaneMode.Video
         isDragging = false
     }
 
@@ -73,6 +101,8 @@ internal class CompanionPaneState(
             splitCommitRevision++
         }
         mode = CompanionPaneMode.Split
+        directPaneChange = false
+        homeCollapsed = false
     }
 
     fun selectFraction(fraction: Float, widthDp: Float) {

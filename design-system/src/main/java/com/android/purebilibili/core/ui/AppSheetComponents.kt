@@ -381,6 +381,7 @@ fun AppModalBottomSheet(
     useTimedSlideMotion: Boolean = false,
     useWindowPredictiveBack: Boolean = true,
     sheetGesturesEnabled: Boolean = true,
+    fullWidth: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val sceneConfig = LocalAppThemeConfig.current
@@ -420,6 +421,7 @@ fun AppModalBottomSheet(
         val layoutSpec = remember(configuration.screenWidthDp, nativeMiuix) {
             resolveAppModalLayoutSpec(configuration.screenWidthDp, miuixNonGlass = nativeMiuix)
         }
+        val bottomSheetMaxWidth = if (fullWidth) configuration.screenWidthDp.dp else layoutSpec.maxWidthDp.dp
         val centered = (presentationOverride ?: layoutSpec.presentation) == AppModalPresentation.CenteredDialog
         val resolvedColor = if (containerColor == MaterialTheme.colorScheme.surface) {
             if (miuix) MiuixBottomSheetDefaults.backgroundColor()
@@ -643,7 +645,7 @@ fun AppModalBottomSheet(
                     modifier = modifier.then(centeredBackModifier)
                         .heightIn(max = (configuration.screenHeightDp * layoutSpec.maxHeightFraction).dp),
                     backgroundColor = if (glassWindowMaterial) Color.Transparent else windowColor,
-                    maxWidth = layoutSpec.maxWidthDp.dp,
+                    maxWidth = bottomSheetMaxWidth,
                     largeScreen = true,
                     cornerRadius = if (glassWindowMaterial) 0.dp else nativeRadius,
                     insideMargin = DpSize(0.dp, 0.dp),
@@ -688,7 +690,7 @@ fun AppModalBottomSheet(
                     ) { backModifier ->
                         val surface: @Composable () -> Unit = {
                             BoxWithConstraints {
-                                val surfaceModifier = modifier.then(backModifier).widthIn(max = layoutSpec.maxWidthDp.dp)
+                                val surfaceModifier = modifier.then(backModifier).widthIn(max = bottomSheetMaxWidth)
                                     .heightIn(max = minOf(maxHeight, (configuration.screenHeightDp * layoutSpec.maxHeightFraction).dp))
                                     .fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }
                                 val surfaceContent: @Composable () -> Unit = {
@@ -784,6 +786,7 @@ fun AppModalBottomSheet(
             modifier = modifier.then(windowBackModifier),
             sheetState = sheetState,
             sheetGesturesEnabled = sheetGesturesEnabled,
+            sheetMaxWidth = if (fullWidth) Dp.Unspecified else BottomSheetDefaults.SheetMaxWidth,
             // 默认保留 MD3 手势；显式启用窗口导航的入口自行接收进度，仍使用原生 hide。
             properties = ModalBottomSheetProperties(
                 shouldDismissOnBackPress = dismissOnBackPress && !windowHandlesBack,

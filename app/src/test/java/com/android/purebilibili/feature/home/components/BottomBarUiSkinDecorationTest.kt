@@ -260,7 +260,7 @@ class BottomBarUiSkinDecorationTest {
 
         assertEquals("/tmp/tail_icon_myself.png", decoration?.iconPathFor(BottomNavItem.SETTINGS))
         assertEquals("/tmp/tail_icon_main.png", decoration?.iconPathFor(BottomNavItem.LISTEN_VIDEO))
-        assertTrue(BottomNavItem.entries.all { decoration?.iconPathFor(it) != null })
+        assertTrue(BottomNavItem.entries.filterNot { it.isPaneAction }.all { decoration?.iconPathFor(it) != null })
     }
 
     @Test

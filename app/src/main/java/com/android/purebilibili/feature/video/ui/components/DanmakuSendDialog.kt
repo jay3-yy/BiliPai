@@ -105,11 +105,11 @@ fun DanmakuSendDialog(
         visible = inputActive,
         onDismissStarted = { nativeClosing = true },
         onDismissRequest = { if (latestVisible) latestDismiss() },
-        modifier = modifier.widthIn(max = 450.dp),
+        modifier = modifier,
         presentationOverride = com.android.purebilibili.core.ui.AppModalPresentation.BottomSheet,
         dragHandle = null,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
-        sheetSurfaceModifier = Modifier.widthIn(max = 450.dp),
+        fullWidth = true,
     ) {
         DanmakuSendDialogContent(
             visible = inputActive && !nativeClosing,
@@ -153,7 +153,9 @@ internal fun DanmakuSendDialogContent(
     val colorOptions = remember(lfmtSendCtx) { danmakuSendColorOptions(lfmtSendCtx) }
     val modeOptions = remember(lfmtSendCtx) { danmakuSendModeOptions(lfmtSendCtx) }
     val fontSizeOptions = remember(lfmtSendCtx) { danmakuSendFontSizeOptions(lfmtSendCtx) }
-    var text by rememberSaveable { mutableStateOf(initialText) }
+    val inputState = androidx.compose.foundation.text.input.rememberTextFieldState(initialText)
+    val text = inputState.text.toString()
+    val latestDraftChange by rememberUpdatedState(onDraftChange)
     var selectedColor by rememberSaveable { mutableIntStateOf(initialColor) }
     var selectedMode by rememberSaveable { mutableIntStateOf(initialMode) }
     var selectedFontSize by rememberSaveable { mutableIntStateOf(initialFontSize) }
@@ -190,7 +192,7 @@ internal fun DanmakuSendDialogContent(
                 initialMode, initialFontSize,
                 colorOptions.map { it.value }, modeOptions.map { it.value }, fontSizeOptions.map { it.value },
             )
-            text = initialText
+            inputState.edit { replace(0, length, initialText) }
             selectedColor = selection.color
             selectedMode = selection.mode
             selectedFontSize = selection.fontSize
@@ -212,6 +214,10 @@ internal fun DanmakuSendDialogContent(
     val latestSelectionChange by rememberUpdatedState(onSelectionChange)
     LaunchedEffect(selectedColor, selectedMode, selectedFontSize, visible) {
         if (visible) latestSelectionChange(selectedColor, selectedMode, selectedFontSize)
+    }
+    LaunchedEffect(inputState, visible) {
+        if (visible) androidx.compose.runtime.snapshotFlow { inputState.text.toString() }
+            .collect { latestDraftChange(it, attentionCommandChecked) }
     }
     val sendMessage = {
         if (visible && text.isNotBlank() && !isSending) {
@@ -249,12 +255,9 @@ internal fun DanmakuSendDialogContent(
             }
             com.android.purebilibili.core.ui.ProvideAppHapticScene(com.android.purebilibili.core.ui.AppHapticScene.TEXT) {
                 androidx.compose.foundation.text.BasicTextField(
-                    value = text,
-                    onValueChange = {
-                        if (it.length <= 100) {
-                            text = it
-                            onDraftChange(it, attentionCommandChecked)
-                        }
+                    state = inputState,
+                    inputTransformation = androidx.compose.foundation.text.input.InputTransformation {
+                        if (length > 100) revertAllChanges()
                     },
                     modifier = Modifier.weight(1f)
                         .padding(start = 12.dp)
@@ -272,14 +275,14 @@ internal fun DanmakuSendDialogContent(
                         },
                     enabled = visible && !isSending,
                     readOnly = showSettings || showCustomColorPicker,
-                    singleLine = true,
+                    lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = AppContentColors.primaryText()),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(AppContentColors.accent()),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         imeAction = androidx.compose.ui.text.input.ImeAction.Send,
                     ),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { sendMessage() }),
-                    decorationBox = { field ->
+                    onKeyboardAction = { sendMessage() },
+                    decorator = { field ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (text.isEmpty()) AppText(
                                 stringResource(R.string.w9v_enter_danmaku_content),
@@ -293,7 +296,7 @@ internal fun DanmakuSendDialogContent(
                 )
             }
             if (text.isNotEmpty() && !isSending) AppIconButton(
-                onClick = { text = ""; onDraftChange("", attentionCommandChecked) },
+                onClick = { inputState.edit { replace(0, length, "") } },
                 modifier = Modifier.size(36.dp),
             ) { AppIcon(Icons.Outlined.Close, contentDescription = stringResource(R.string.w9v_clear)) }
             AppIconButton(

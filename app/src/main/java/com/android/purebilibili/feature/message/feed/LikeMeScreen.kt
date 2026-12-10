@@ -390,8 +390,7 @@ fun LikeMeScreen(
                                             .padding(horizontal = 16.dp)
                                             .animateItem(),
                                         onClick = {
-                                            if (item.counts > 1) { detailId = item.id; detailLink = item.item?.nativeUri?.takeIf { it.contains("://") } ?: item.item?.uri.orEmpty() }
-                                            else item.item?.let { content ->
+                                            val link = item.item?.let { content ->
                                                 buildMessageFeedCommentNavigationLink(
                                                     nativeUri = content.nativeUri,
                                                     uri = content.uri,
@@ -400,8 +399,14 @@ fun LikeMeScreen(
                                                     rootId = content.rootId,
                                                     sourceId = content.sourceId,
                                                     targetId = content.targetId,
-                                                    business = content.business
-                                                )?.let(onOpenLink)
+                                                    business = content.business,
+                                                )
+                                            }
+                                            if (item.counts > 1) {
+                                                detailId = item.id
+                                                detailLink = link.orEmpty()
+                                            } else {
+                                                link?.let(onOpenLink)
                                             }
                                         },
                                         onUserClick = {
@@ -426,8 +431,7 @@ fun LikeMeScreen(
                                             .padding(horizontal = 16.dp)
                                             .animateItem(),
                                         onClick = {
-                                            if (item.counts > 1) { detailId = item.id; detailLink = item.item?.nativeUri?.takeIf { it.contains("://") } ?: item.item?.uri.orEmpty() }
-                                            else item.item?.let { content ->
+                                            val link = item.item?.let { content ->
                                                 buildMessageFeedCommentNavigationLink(
                                                     nativeUri = content.nativeUri,
                                                     uri = content.uri,
@@ -436,8 +440,14 @@ fun LikeMeScreen(
                                                     rootId = content.rootId,
                                                     sourceId = content.sourceId,
                                                     targetId = content.targetId,
-                                                    business = content.business
-                                                )?.let(onOpenLink)
+                                                    business = content.business,
+                                                )
+                                            }
+                                            if (item.counts > 1) {
+                                                detailId = item.id
+                                                detailLink = link.orEmpty()
+                                            } else {
+                                                link?.let(onOpenLink)
                                             }
                                         },
                                         onUserClick = {

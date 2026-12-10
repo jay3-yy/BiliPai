@@ -1715,4 +1715,6 @@
     <string name="about_mirror_custom_url_title">自定义源地址</string>
     <string name="about_mirror_custom_url_hint">点击填写 HTTPS 镜像前缀</string>
     <string name="about_developer_avatar_desc">%1$s 头像</string>
+    <string name="companion_expand_home">展开首页</string>
+    <string name="companion_collapse_home">收起首页</string>
 </resources>

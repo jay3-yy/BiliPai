@@ -6,6 +6,23 @@ import kotlin.test.assertTrue
 
 class CompanionPaneStateTest {
     @Test
+    fun reopeningFromFullHomeRestoresCollapsedModeAndLastSplitWidth() {
+        val state = CompanionPaneState(0.38f)
+        state.selectFraction(0.5f, 1000f)
+        state.toggleFeed()
+        state.toggleSinglePane()
+        assertEquals(CompanionPaneMode.Feed, state.mode)
+        assertTrue(state.homeCollapsed)
+
+        state.openVideo()
+        assertEquals(CompanionPaneMode.Video, state.mode)
+        assertTrue(state.directPaneChange)
+        state.toggleFeed()
+        assertEquals(CompanionPaneMode.Split, state.mode)
+        assertEquals(0.5f, state.committedFeedFraction(1000f))
+    }
+
+    @Test
     fun windowResizeTemporarilyShowsVideoAloneAndRestoresCommittedSplit() {
         val state = CompanionPaneState(0.38f)
         state.selectFraction(0.48f, 1000f)
