@@ -1665,4 +1665,6 @@
     <string name="about_mirror_custom_url_title">自訂來源位址</string>
     <string name="about_mirror_custom_url_hint">點選填寫 HTTPS 鏡像前綴</string>
     <string name="about_developer_avatar_desc">%1$s 頭像</string>
+    <string name="settings_search_suggestion_compact_style_title">緊湊型搜尋聯想框</string>
+    <string name="settings_search_suggestion_compact_style_summary">將頂部搜尋聯想框改為更緊湊、帶圓角的樣式</string>
 </resources>

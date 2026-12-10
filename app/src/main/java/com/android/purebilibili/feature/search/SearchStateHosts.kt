@@ -56,6 +56,8 @@ internal fun SearchSuggestionsHost(
     anchorBounds: Rect? = null,
     onDismiss: () -> Unit = {},
     enabled: Boolean = true,
+    /** 紧凑样式：开启后使用锚定输入框下方的圆角下拉框，否则保持全宽联想页。 */
+    compactStyleEnabled: Boolean = false,
 ) {
     if (!enabled) return
     val state by remember(source) {
@@ -69,17 +71,37 @@ internal fun SearchSuggestionsHost(
         }
     }
     if (state.visible && state.suggestions.isNotEmpty()) {
-        SearchSuggestPage(
-            suggestions = state.suggestions,
-            onKeywordClick = onSuggestionClick,
-            onFillQuery = onFillQuery,
-            onUpDirectClick = onUpDirectClick,
-            onPgcDirectClick = onPgcDirectClick,
-            modifier = modifier,
-            glassEnabled = glassEnabled,
-            backdrop = backdrop,
-            tuning = tuning,
-            darkTheme = darkTheme,
-        )
+        // 紧凑样式开启后对所有设备生效：玻璃可用时 SearchSuggestionDropdown 内部走锚定玻璃下拉，
+        // 非玻璃时其内部会回落到实色圆角 Card（与 0.12.4 未开液态玻璃时的朴素基础样式一致），
+        // 因此这里只需按开关分支，材质判定交给下拉框内部完成。
+        if (compactStyleEnabled) {
+            SearchSuggestionDropdown(
+                suggestions = state.suggestions,
+                onSuggestionClick = onSuggestionClick,
+                modifier = glassDropdownModifier,
+                glassEnabled = glassEnabled,
+                backdrop = backdrop,
+                tuning = tuning,
+                darkTheme = darkTheme,
+                anchorBounds = anchorBounds,
+                onDismiss = onDismiss,
+                onFillQuery = onFillQuery,
+                onUpDirectClick = onUpDirectClick,
+                onPgcDirectClick = onPgcDirectClick,
+            )
+        } else {
+            SearchSuggestPage(
+                suggestions = state.suggestions,
+                onKeywordClick = onSuggestionClick,
+                onFillQuery = onFillQuery,
+                onUpDirectClick = onUpDirectClick,
+                onPgcDirectClick = onPgcDirectClick,
+                modifier = modifier,
+                glassEnabled = glassEnabled,
+                backdrop = backdrop,
+                tuning = tuning,
+                darkTheme = darkTheme,
+            )
+        }
     }
 }

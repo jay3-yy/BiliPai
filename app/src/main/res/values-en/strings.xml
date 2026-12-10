@@ -1708,4 +1708,6 @@
     <string name="about_mirror_custom_url_title">Custom mirror URL</string>
     <string name="about_mirror_custom_url_hint">Tap to enter HTTPS mirror prefix</string>
     <string name="about_developer_avatar_desc">%1$s avatar</string>
+    <string name="settings_search_suggestion_compact_style_title">Compact search suggestions</string>
+    <string name="settings_search_suggestion_compact_style_summary">Show top search suggestions in a more compact, rounded style</string>
 </resources>
