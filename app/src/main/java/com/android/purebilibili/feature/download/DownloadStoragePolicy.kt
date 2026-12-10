@@ -35,6 +35,11 @@ fun buildSafeExportDisplayName(
     return "$baseName.$safeExt"
 }
 
+fun resolveExportAuthorFolderName(task: DownloadTask): String? {
+    val ownerName = sanitizeFileNamePart(task.ownerName)
+    return ownerName.take(80).trim(' ', '_', '.').ifBlank { null }
+}
+
 fun resolveExportSubfolderName(task: DownloadTask): String? {
     val groupTitle = sanitizeFileNamePart(task.groupTitle.orEmpty())
     return groupTitle.take(80).trim(' ', '_', '.').ifBlank { null }
@@ -43,16 +48,29 @@ fun resolveExportSubfolderName(task: DownloadTask): String? {
 fun buildStructuredExportBaseName(task: DownloadTask): String {
     val safeTitle = sanitizeFileNamePart(task.title).ifBlank { "video" }
     val safeEpisode = sanitizeFileNamePart(task.episodeLabel.orEmpty())
-    val titleWithEpisode = if (
+    val safeAuthor = sanitizeFileNamePart(task.ownerName)
+    val safeQuality = sanitizeFileNamePart(task.qualityDesc)
+
+    val episodePrefix = if (
         safeEpisode.isNotBlank() &&
         !safeTitle.startsWith(safeEpisode, ignoreCase = true)
     ) {
-        "${safeEpisode}_$safeTitle"
+        "${safeEpisode}_"
     } else {
-        safeTitle
+        ""
     }
-    val safeQuality = sanitizeFileNamePart(task.qualityDesc)
-    val rawBase = if (safeQuality.isBlank()) titleWithEpisode else "${titleWithEpisode}_$safeQuality"
+    val suffix = listOf(safeAuthor, safeQuality)
+        .filter { it.isNotBlank() }
+        .joinToString("_")
+    val fixedLength = episodePrefix.length + if (suffix.isBlank()) 0 else suffix.length + 1
+    val availableTitleLength = (160 - fixedLength).coerceAtLeast(1)
+    val trimmedTitle = safeTitle.take(availableTitleLength)
+    val rawBase = buildList {
+        add("$episodePrefix$trimmedTitle")
+        if (safeAuthor.isNotBlank()) add(safeAuthor)
+        if (safeQuality.isNotBlank()) add(safeQuality)
+    }.joinToString("_")
+
     return rawBase.take(160).trim(' ', '_', '.').ifBlank { "video" }
 }
 

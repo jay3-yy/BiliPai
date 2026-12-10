@@ -1736,17 +1736,29 @@ object DownloadManager {
         val subtitlesComplete: Boolean,
     )
 
+    private fun findOrCreateSafDirectory(parent: DocumentFile, directoryName: String): DocumentFile {
+        val existing = parent.findFile(directoryName)
+        if (existing != null) {
+            if (existing.isDirectory) return existing
+            throw IOException("A file named '$directoryName' already exists where an export folder is needed")
+        }
+        return parent.createDirectory(directoryName)
+            ?: parent.findFile(directoryName)?.takeIf { it.isDirectory }
+            ?: throw IOException("Unable to create export folder '$directoryName'")
+    }
+
     private fun resolveSafTargetDirectory(
         treeDoc: DocumentFile,
         task: DownloadTask
     ): DocumentFile {
-        val subfolderName = resolveExportSubfolderName(task)
-        return if (subfolderName != null) {
-            val existingDir = treeDoc.findFile(subfolderName)?.takeIf { it.isDirectory }
-            existingDir ?: treeDoc.createDirectory(subfolderName) ?: treeDoc
-        } else {
-            treeDoc
+        var target = treeDoc
+        resolveExportAuthorFolderName(task)?.let { authorFolderName ->
+            target = findOrCreateSafDirectory(target, authorFolderName)
         }
+        resolveExportSubfolderName(task)?.let { groupFolderName ->
+            target = findOrCreateSafDirectory(target, groupFolderName)
+        }
+        return target
     }
 
     private suspend fun syncExportedSubtitles(
