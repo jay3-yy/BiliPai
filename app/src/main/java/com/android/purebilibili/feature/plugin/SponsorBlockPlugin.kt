@@ -251,7 +251,7 @@ internal data class SponsorBlockAboutItemModel(
 internal fun resolveSponsorBlockAboutItemModel(): SponsorBlockAboutItemModel {
     return SponsorBlockAboutItemModel(
         title = localizedString(R.string.w15_sb_about, "关于空降助手"),
-        subtitle = "BilibiliSponsorBlock",
+        subtitle = "BiliFlashDrop",
         value = null
     )
 }
@@ -780,7 +780,7 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                     title = aboutItem.title,
                     subtitle = aboutItem.subtitle,
                     value = aboutItem.value,
-                    onClick = { uriHandler.openUri("https://github.com/hanydd/BilibiliSponsorBlock") },
+                    onClick = { uriHandler.openUri("https://github.com/BilibiliSponsorBlock/plugin") },
                     iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.secondary,
                 )
             }
@@ -1403,6 +1403,10 @@ private fun SponsorBlockCategorySettingsSection(
     val behaviorOptions = remember {
         SponsorBlockSegmentBehavior.entries.map { AppSegmentOption(it, it.label) }
     }
+    val aigcBehaviorOptions = remember {
+        listOf(SponsorBlockSegmentBehavior.MARKER_ONLY, SponsorBlockSegmentBehavior.DISABLED)
+            .map { AppSegmentOption(it, it.label) }
+    }
     settings.forEach { setting ->
         val hex = categoryColorHex[setting.category] ?: setting.defaultColorHex
         val dotColor = remember(hex, setting.defaultColorHex) {
@@ -1413,7 +1417,7 @@ private fun SponsorBlockCategorySettingsSection(
             title = setting.title,
             subtitle = setting.description,
             selectedValue = setting.behavior,
-            options = behaviorOptions,
+            options = if (setting.category in SponsorCategory.AIGC_CATEGORIES) aigcBehaviorOptions else behaviorOptions,
             leadingContent = {
                 Box(
                     modifier = Modifier
@@ -2129,6 +2133,13 @@ data class SponsorBlockConfig(
             .filter { behaviorFor(it) != SponsorBlockSegmentBehavior.DISABLED }
 
     fun behaviorFor(category: String): SponsorBlockSegmentBehavior {
+        if (category in SponsorCategory.AIGC_CATEGORIES) {
+            return if (categoryBehaviorRaw[category] == SponsorBlockSegmentBehavior.DISABLED.name) {
+                SponsorBlockSegmentBehavior.DISABLED
+            } else {
+                SponsorBlockSegmentBehavior.MARKER_ONLY
+            }
+        }
         val legacyFallback = if (autoSkip) SponsorBlockSegmentBehavior.AUTOMATIC else SponsorBlockSegmentBehavior.MANUAL
         return resolveSponsorBlockSegmentBehavior(category, categoryBehaviorRaw, legacyFallback)
     }
@@ -2167,8 +2178,12 @@ data class SponsorBlockConfig(
 
         fun default(): SponsorBlockConfig = SponsorBlockConfig(
             markerModeRaw = SponsorBlockMarkerMode.ALL_SKIPPABLE.name,
-            categoryBehaviorRaw = SponsorCategory.ALL_CATEGORIES.associateWith {
-                SponsorBlockSegmentBehavior.SKIP_ONCE.name
+            categoryBehaviorRaw = SponsorCategory.ALL_CATEGORIES.associateWith { category ->
+                if (category in SponsorCategory.AIGC_CATEGORIES) {
+                    SponsorBlockSegmentBehavior.MARKER_ONLY.name
+                } else {
+                    SponsorBlockSegmentBehavior.SKIP_ONCE.name
+                }
             },
         )
     }

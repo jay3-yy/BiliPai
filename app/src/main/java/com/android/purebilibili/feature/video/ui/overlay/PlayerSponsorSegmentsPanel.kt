@@ -179,7 +179,8 @@ fun PlayerSponsorSegmentsPanel(
                 }
             }
             choosingCategory -> SponsorCategory.ALL_CATEGORIES.filter { category ->
-                !selected.isLocal || selected.actionType in sponsorBlockAllowedActionTypes(category)
+                if (selected.isLocal) selected.actionType in sponsorBlockAllowedActionTypes(category)
+                else category !in SponsorCategory.AIGC_CATEGORIES
             }.forEach { category ->
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -204,7 +205,9 @@ fun PlayerSponsorSegmentsPanel(
                     onVote(selected.segmentId, 0)
                     onDismiss()
                 }
-                SponsorVoteOption(stringResource(R.string.w9v_sponsor_change_category)) { choosingCategory = true }
+                if (selected.isLocal || selected.actionType != SponsorActionType.FULL) {
+                    SponsorVoteOption(stringResource(R.string.w9v_sponsor_change_category)) { choosingCategory = true }
+                }
             }
         }
     }

@@ -116,7 +116,7 @@ Share bugs and ideas through [Issues](https://github.com/jay3-yy/BiliPai/issues/
 - [DanmakuRenderEngine](https://github.com/bytedance/DanmakuRenderEngine) — danmaku rendering engine
 - [BiliBili-API-collect](https://github.com/SocialSisterYi/bilibili-API-collect) — BiliBili API reference
 - [大肥鱼消除计划](https://github.com/liyupi/dafeiyu-cleaner) — AI bot detection rules for comment sections
-- [BiliBiliSponsorBlock](https://github.com/hanydd/BilibiliSponsorBlock) — sponsor-skip data and API
+- [BiliFlashDrop](https://github.com/BilibiliSponsorBlock/plugin) — community sponsor-skip data and API, continuing the original [BiliBiliSponsorBlock](https://github.com/hanydd/BilibiliSponsorBlock) project
 - [Miuix](https://github.com/compose-miuix-ui/miuix) — UI component library
 - [Haze](https://github.com/chrisbanes/haze) — blur effects
 - [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) — overall app interaction reference

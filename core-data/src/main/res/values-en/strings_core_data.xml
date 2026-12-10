@@ -195,6 +195,10 @@
     <string name="cd_sb_n_padding">Padding</string>
     <string name="cd_sb_n_music_off">Non-Music</string>
     <string name="cd_sb_n_jumpscare">Jumpscare</string>
+    <string name="cd_sb_aigc_voiceover">AI voice-over</string>
+    <string name="cd_sb_aigc_script">AI script</string>
+    <string name="cd_sb_aigc_video">AI visuals</string>
+    <string name="cd_sb_aigc_overall">AI-generated video</string>
     <string name="cd_badge_coop">Collab</string>
     <string name="cd_badge_interactive">Interactive</string>
     <string name="cd_badge_charging">Charging</string>

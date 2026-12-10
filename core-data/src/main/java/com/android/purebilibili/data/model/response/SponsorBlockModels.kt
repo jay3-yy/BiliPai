@@ -6,11 +6,6 @@ import com.android.purebilibili.data.core.R
 import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /**
- * 空降助手 (BilibiliSponsorBlock) 数据模型
- * API 文档: https://github.com/hanydd/BilibiliSponsorBlock/wiki/API
- */
-
-/**
  * 片段类别
  */
 object SponsorCategory {
@@ -26,6 +21,12 @@ object SponsorCategory {
     const val PADDING = "padding"
     const val MUSIC_OFFTOPIC = "music_offtopic"
     const val JUMPSCARE = "jumpscare"
+    const val AIGC_VOICEOVER = "aigc_voiceover"
+    const val AIGC_SCRIPT = "aigc_script"
+    const val AIGC_VIDEO = "aigc_video"
+    const val AIGC_OVERALL = "aigc_overall"
+
+    val AIGC_CATEGORIES = listOf(AIGC_VOICEOVER, AIGC_SCRIPT, AIGC_VIDEO, AIGC_OVERALL)
     
     val ALL_SKIP_CATEGORIES = listOf(
         SPONSOR, SELFPROMO, INTRO, OUTRO, INTERACTION, PREVIEW, FILLER
@@ -35,7 +36,7 @@ object SponsorCategory {
     val ALL_CATEGORIES = listOf(
         SPONSOR, SELFPROMO, EXCLUSIVE_ACCESS, INTERACTION, POI_HIGHLIGHT,
         INTRO, OUTRO, PREVIEW, PADDING, FILLER, MUSIC_OFFTOPIC, JUMPSCARE
-    )
+    ) + AIGC_CATEGORIES
     
     /** PiliPlus 同款标题徽标文案（完整 title），仅用于视频详情标题前缀。 */
     fun getSponsorVideoLabelTitle(category: String): String = when (category) {
@@ -66,6 +67,10 @@ object SponsorCategory {
         PADDING -> coreDataLocalizedString(R.string.cd_sb_n_padding, "填充内容")
         MUSIC_OFFTOPIC -> coreDataLocalizedString(R.string.cd_sb_n_music_off, "音乐：非音乐部分")
         JUMPSCARE -> coreDataLocalizedString(R.string.cd_sb_n_jumpscare, "惊吓片段")
+        AIGC_VOICEOVER -> coreDataLocalizedString(R.string.cd_sb_aigc_voiceover, "AI 配音")
+        AIGC_SCRIPT -> coreDataLocalizedString(R.string.cd_sb_aigc_script, "AI 文案")
+        AIGC_VIDEO -> coreDataLocalizedString(R.string.cd_sb_aigc_video, "AI 画面")
+        AIGC_OVERALL -> coreDataLocalizedString(R.string.cd_sb_aigc_overall, "AI 整体生成")
         else -> category
     }
 }

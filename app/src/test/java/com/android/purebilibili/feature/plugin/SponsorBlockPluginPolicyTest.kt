@@ -156,6 +156,18 @@ class SponsorBlockPluginPolicyTest {
     }
 
     @Test
+    fun sponsorBlockConfig_treatsAigcAsWholeVideoMarkersAndHonorsDisabledSetting() {
+        val config = SponsorBlockConfig(
+            categoryBehaviorRaw = mapOf(SponsorCategory.AIGC_VOICEOVER to SponsorBlockSegmentBehavior.DISABLED.name),
+        ).normalized()
+
+        assertEquals(SponsorBlockSegmentBehavior.MARKER_ONLY, config.behaviorFor(SponsorCategory.AIGC_SCRIPT))
+        assertTrue(SponsorCategory.AIGC_SCRIPT in config.requestedCategories)
+        assertTrue(SponsorCategory.AIGC_VOICEOVER !in config.requestedCategories)
+        assertEquals(listOf("full"), sponsorBlockAllowedActionTypes(SponsorCategory.AIGC_SCRIPT))
+    }
+
+    @Test
     fun normalizeSponsorBlockServerUrl_acceptsHttpAndHttpsApiUrlsOnly() {
         assertEquals("https://example.com/api", normalizeSponsorBlockServerUrl("https://example.com/api/"))
         assertEquals("http://localhost:8080/api", normalizeSponsorBlockServerUrl("http://localhost:8080/api"))
@@ -168,7 +180,7 @@ class SponsorBlockPluginPolicyTest {
         val model = resolveSponsorBlockAboutItemModel()
 
         assertEquals("关于空降助手", model.title)
-        assertEquals("BilibiliSponsorBlock", model.subtitle)
+        assertEquals("BiliFlashDrop", model.subtitle)
         assertNull(model.value)
     }
 

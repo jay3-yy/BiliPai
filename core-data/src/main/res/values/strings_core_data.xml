@@ -195,6 +195,10 @@
     <string name="cd_sb_n_padding">填充内容</string>
     <string name="cd_sb_n_music_off">音乐：非音乐部分</string>
     <string name="cd_sb_n_jumpscare">惊吓片段</string>
+    <string name="cd_sb_aigc_voiceover">AI 配音</string>
+    <string name="cd_sb_aigc_script">AI 文案</string>
+    <string name="cd_sb_aigc_video">AI 画面</string>
+    <string name="cd_sb_aigc_overall">AI 整体生成</string>
     <string name="cd_badge_coop">合作</string>
     <string name="cd_badge_interactive">互动</string>
     <string name="cd_badge_charging">充电</string>

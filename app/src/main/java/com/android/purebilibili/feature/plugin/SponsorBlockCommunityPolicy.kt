@@ -134,6 +134,7 @@ internal fun defaultSponsorBlockCategoryColor(category: String): String = when (
 internal fun sponsorBlockAllowedActionTypes(category: String): List<String> = when (category) {
     SponsorCategory.SPONSOR, SponsorCategory.SELFPROMO -> listOf("skip", "mute", "full")
     SponsorCategory.EXCLUSIVE_ACCESS -> listOf("full")
+    in SponsorCategory.AIGC_CATEGORIES -> listOf(SponsorActionType.FULL)
     SponsorCategory.POI_HIGHLIGHT -> listOf("poi")
     SponsorCategory.INTERACTION, SponsorCategory.INTRO, SponsorCategory.OUTRO,
     SponsorCategory.PREVIEW, SponsorCategory.FILLER -> listOf("skip", "mute")
