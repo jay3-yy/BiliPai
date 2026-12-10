@@ -6,9 +6,10 @@ body:
   - type: markdown
     attributes:
       value: |
+        ## Bug 反馈格式要求
+
         请确认在你提交之前你使用的是最新版本，你可以在软件的设置页内通过检测更新获取最新版本。
         请确认你询问的不是插件相关的问题。如果你询问插件相关问题，我们会直接关闭。
-        为了提高解决问题的效率，我们建议你仔细描述错误。
   - type: checkboxes
     id: checks
     attributes:
@@ -20,34 +21,40 @@ body:
         required: true
       - label: 我已经搜索了现有的 issues，没有重复提交。
   - type: input
-    id: BiliPai-version
+    id: device
     attributes:
-      label: 软件版本
-      description: |
-        请输入你正在使用的BiliPai版本。
-      placeholder: 例如1.0.1
+      label: 使用设备
+      description: 请输入出现问题的设备品牌和型号。
     validations:
       required: true
   - type: input
-    id: device
+    id: phone-system
     attributes:
-      label: 设备信息
-      description: |
-        请输入你遇到错误的设备的信息。
-      placeholder: 例如：OPPO Find X3 Pro, Android 13, arm64。
+      label: 手机系统
+      description: 请输入手机系统名称和版本。
     validations:
       required: true
+  - type: input
+    id: android-version
+    attributes:
+      label: 安卓版本
+    validations:
+      required: true
+  - type: input
+    id: BiliPai-version
+    attributes:
+      label: 软件版本（具体到版本号）
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志导出（在应用内）
+      description: 在应用内打开「设置 → 帮助与关于 → 问题排查 → 导出日志」，将导出的日志文件附在这里。
   - type: textarea
     id: bug-report
     attributes:
       label: 问题描述
-      description: |
-        请尽可能详细地描述问题，特别是你是如何遇到这个bug的。
+      description: 请写明复现步骤、实际表现、预期结果，以及问题是每次出现还是偶尔出现。有录屏的话可以一并附上。
     validations:
       required: true
-  - type: textarea
-    id: crash-report
-    attributes:
-      label: 崩溃报告
-      description: |
-        如果有崩溃报告，请在下面上传(文件)。
