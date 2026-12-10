@@ -111,14 +111,14 @@ abstract class BasePlayerViewModel : ViewModel() {
     }
 
     suspend fun checkAndSkipSponsor() {
-        val player = exoPlayer ?: return
+        val player = exoPlayer?.takeIf { it.isPlaying } ?: return
         val session = sponsorSession ?: return
         val currentPosition = player.currentPosition
         val mute = sponsorMute
         if (mute != null && currentPosition >= mute.untilMs) restoreSponsorMutedVolume()
 
         val action = session.onPositionUpdate(currentPosition)
-        if (sponsorSession !== session || exoPlayer !== player) return
+        if (sponsorSession !== session || exoPlayer !== player || !player.isPlaying) return
         val segment = if (action is SkipAction.ShowButton) session.getActiveSegment() else null
         _currentSponsorSegment.value = segment
         _showSkipButton.value = segment != null

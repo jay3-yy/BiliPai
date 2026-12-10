@@ -268,8 +268,8 @@
     <string name="pb_sub_auto_without_ai_desc">自動啟用一條非 AI 字幕</string>
     <string name="pb_sub_auto_auto_desc">靜音時可自動啟用 AI 字幕</string>
     <string name="pb_sub_auto_zh_desc">僅開啟中文字幕，含 AI 中文；沒有中文字幕時不開啟</string>
-    <string name="pb_click_play_on">進入影片詳情頁時自動開始播放；不影響已開始的連續播放</string>
-    <string name="pb_click_play_off">進入影片詳情頁需手動播放；開始播放後仍可依播完策略連續播放</string>
+    <string name="pb_click_play_on">進入一般影片、動畫或影劇詳情時自動播放；已開始的連續播放不受影響</string>
+    <string name="pb_click_play_off">進入一般影片、動畫或影劇詳情時保留封面，點擊播放後可依播完策略連續播放</string>
     <string name="pb_resume_prompt_on">偵測到歷史進度時僅提醒一次</string>
     <string name="pb_resume_prompt_off">關閉後不再彈出「繼續播放」提示</string>
     <string name="pb_continue_part_on">顯示「上次看到第 N P」，點擊跳轉；僅在上次觀看的是其他分P時出現</string>

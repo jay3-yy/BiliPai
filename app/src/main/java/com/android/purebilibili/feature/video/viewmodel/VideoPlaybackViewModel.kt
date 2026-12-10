@@ -9076,6 +9076,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     )
                 },
             ) {
+                val player = exoPlayer?.takeIf { it.isPlaying } ?: return@runPlaybackTaskLoop
                 val plugins = currentReadyPlayerSessions()
                 if (plugins.isEmpty()) return@runPlaybackTaskLoop
                 val currentPos = playbackUseCase.getCurrentPosition()
@@ -9100,6 +9101,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     ) continue
                     try {
                         val action = plugin.onPositionUpdate(currentPos)
+                        if (exoPlayer !== player || !player.isPlaying) return@runPlaybackTaskLoop
                         if (!isActivePlayerPluginSession(entry)) continue
                         when (action) {
                             is SkipAction.SkipTo -> {
@@ -9110,12 +9112,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                     durationMs = playerDurationMs,
                                 )
                                 clearSponsorSkipUi()
-                                playbackUseCase.seekTo(
-                                    position = resolvedTargetPositionMs,
-                                    resumePlayback = shouldResumePlaybackAfterSponsorBlockSkip(
-                                        playWhenReadyBeforeSkip = exoPlayer?.playWhenReady == true
-                                    )
-                                )
+                                playbackUseCase.seekTo(position = resolvedTargetPositionMs)
                                 recordSponsorBlockSkip(
                                     snapshot = snapshot,
                                     segmentId = action.segmentId,

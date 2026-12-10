@@ -298,7 +298,7 @@
     <string name="w16a_sdesc_skip_oped">番劇提供跳過區間時，播放中自動跳過片頭與片尾；否則完整播放</string>
     <string name="w16a_sdesc_bg_play">離開應用程式或鎖定螢幕後繼續播放；關閉後離開或鎖螢幕時停止播放</string>
     <string name="w16a_sdesc_center_fs">於畫面中央上下滑動進入或退出全螢幕；關閉後中央縱向滑動不再觸發全螢幕切換</string>
-    <string name="w16a_sdesc_click_play">進入影片詳情頁時自動開始播放，或不自動起播並保留後續連播策略</string>
+    <string name="w16a_sdesc_click_play">控制進入一般影片、動畫及影劇詳情時是否自動播放；關閉後點封面上的播放按鈕起播，後續仍可連續播放</string>
     <string name="w16a_sdesc_cmt_fraud">發送成功後自動檢查評論是否正常顯示</string>
     <string name="w16a_sdesc_avatar_push">頭像隨捲動吸附於頂部並依評論邊界推擠，回捲即恢復；支援評論、回覆與搜尋結果</string>
     <string name="w16a_sdesc_trans_method">手動選擇測試介面，檢視目前可用介面與近期播放入口使用的介面</string>

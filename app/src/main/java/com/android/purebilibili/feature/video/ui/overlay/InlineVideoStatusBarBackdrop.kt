@@ -133,6 +133,8 @@ internal fun InlineVideoStatusBarBackdrop(
         val coverDimFilter = rememberContentImageDimFilter()
         val hazeState = rememberRecoverableHazeState()
         val hazeStyle = remember { resolveVideoStatusBarAmbientHazeStyle() }
+        // 番剧顶部条位于播放器外侧，直接绘制画面顶边，避免返回形变时混用两套窗口坐标。
+        val videoBoundsInWindow = state.videoBoundsInWindow
         var stripBoundsInWindow by remember { mutableStateOf<Rect?>(null) }
         var stripHeightToWidth by remember { mutableFloatStateOf(0f) }
         if (darkStatusBarIcons != null && rememberVisualWorkActive()) {
@@ -150,7 +152,11 @@ internal fun InlineVideoStatusBarBackdrop(
                 // 裁剪离屏效果，避免 GPU 在相邻视频面上绘出模糊层的边缘。
                 .clipToBounds()
                 .onSizeChanged { stripHeightToWidth = if (it.width > 0) it.height.toFloat() / it.width else 0f }
-                .onGloballyPositioned { stripBoundsInWindow = it.boundsInWindow() }
+                .then(
+                    if (videoBoundsInWindow != null) {
+                        Modifier.onGloballyPositioned { stripBoundsInWindow = it.boundsInWindow() }
+                    } else Modifier
+                )
                 .graphicsLayer { alpha = 1f - state.collapseProgress.value },
         ) {
             Box(
@@ -164,7 +170,7 @@ internal fun InlineVideoStatusBarBackdrop(
                                 drawTopEdge(
                                     painter = livePainter,
                                     stripBounds = stripBoundsInWindow,
-                                    videoBounds = state.videoBoundsInWindow?.invoke(),
+                                    videoBounds = videoBoundsInWindow?.invoke(),
                                 )
                             } else {
                                 val image = cover.value ?: return@onDrawBehind

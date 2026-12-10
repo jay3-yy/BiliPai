@@ -32,10 +32,10 @@ class ChromeBackdropSource internal constructor(
     private val recordingModifier: Modifier,
     private val pausedModifier: Modifier,
     private val recordingEnabled: State<Boolean>,
-    private val recorded: State<Boolean>,
+    private val recorded: State<State<Boolean>>,
 ) {
     val modifier: Modifier get() = if (recordingEnabled.value) recordingModifier else pausedModifier
-    val isReady: Boolean get() = recordingEnabled.value && recorded.value
+    val isReady: Boolean get() = recordingEnabled.value && recorded.value.value
 }
 
 /**
@@ -82,12 +82,15 @@ fun rememberChromeBackdropSource(
     val recordingEnabledState = rememberUpdatedState(effectiveRecordingEnabled)
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    val recorded = remember(contentLayer) { mutableStateOf(false) }
     val firstRecording = remember(contentLayer, effectiveRecordingEnabled) { CompletableDeferred<Unit>() }
+    // A retained source must wait for a new frame each time its recording resumes.
+    val recorded = remember(firstRecording) { mutableStateOf(false) }
+    val currentRecording = rememberUpdatedState<State<Boolean>>(recorded)
     LaunchedEffect(firstRecording) {
-        recorded.value = false
-        firstRecording.await()
-        recorded.value = true
+        if (effectiveRecordingEnabled) {
+            firstRecording.await()
+            recorded.value = true
+        }
     }
     val backdropBackgroundState = rememberUpdatedState(backdropBackground)
     val backdrop = rememberLayerBackdrop(onDraw = {
@@ -110,7 +113,7 @@ fun rememberChromeBackdropSource(
         ChromeBackdropSource(
             backdrop = ContinuousBackdrop(backdrop),
             recordingEnabled = recordingEnabledState,
-            recorded = recorded,
+            recorded = currentRecording,
             pausedModifier = if (drawContentToScreen) Modifier else Modifier.drawWithContent { },
             recordingModifier = Modifier
                 .layerBackdrop(backdrop)

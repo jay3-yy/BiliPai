@@ -3892,12 +3892,6 @@ internal fun VideoDetailScreenStateHolder(
                         val screenHeightDp = effectiveLayoutHeightDp.dp
                         val inlineVideoAspectRatio =
                             resolvePhoneInlineVideoAspectRatio(detailContentState?.info, currentBvid, playbackTargetCid)
-                        val entryCover = com.android.purebilibili.feature.video.LocalVideoDetailEntryCover.current
-                        val defaultInlinePreviewPlaced =
-                            entryCover?.takeIf { it.bvid == currentBvid }?.defaultInlinePreviewPlaced == true
-                        val displayedInlineAspectRatio = rememberVideoDetailInlineAspectRatio(
-                            currentBvid, inlineVideoAspectRatio, defaultInlinePreviewPlaced,
-                        )
                         val videoHeight = resolvePhoneInlineVideoViewportHeightDp(
                             windowWidthDp = effectiveLayoutWidthDp,
                             windowHeightDp = effectiveLayoutHeightDp,
@@ -4115,21 +4109,28 @@ internal fun VideoDetailScreenStateHolder(
                         }
                         val usePhoneInlineAspect = !useOfficialInlinePortraitDetailExperience &&
                             !suppressPhoneDetailBodyForDirectPortrait && !isPhoneTheaterActive
-                        val inlinePlayerHeight = rememberPhoneInlinePlayerHeight(
+                        val entryCover = com.android.purebilibili.feature.video.LocalVideoDetailEntryCover.current
+                        val defaultPreviewHeight = if (
+                            entryCover?.takeIf { it.bvid == currentBvid }?.defaultInlinePreviewPlaced == true
+                        ) {
+                            resolvePhoneInlineVideoViewportHeightDp(
+                                effectiveLayoutWidthDp, effectiveLayoutHeightDp, displayContext.isFoldableCoverWindow,
+                            ).dp
+                        } else null
+                        val displayedExpandedHeight = rememberVideoDetailInlineExpandedHeight(
                             bvid = currentBvid,
+                            targetHeight = phonePlayerCollapse.expandedViewportHeight,
+                            defaultPreviewHeight = defaultPreviewHeight,
+                            animationEnabled = !suppressPhoneDetailBodyForDirectPortrait,
+                        )
+                        val inlinePlayerHeight = rememberPhoneInlinePlayerHeight(
                             collapseMotion = collapseMotion,
                             topInset = playerTopInset,
                             theaterActive = isPhoneTheaterActive,
                             expandForSharedReturn = expandPlayerForSharedReturn,
-                            windowWidthDp = effectiveLayoutWidthDp,
                             windowHeightDp = effectiveLayoutHeightDp,
-                            isFoldableCoverWindow = displayContext.isFoldableCoverWindow,
-                            displayedAspectRatio = displayedInlineAspectRatio.takeIf { usePhoneInlineAspect },
-                            targetVideoHeight = videoHeight,
-                            portraitViewportExpansion = if (useOfficialInlinePortraitDetailExperience) {
-                                phonePlayerCollapse.expandedViewportHeight - videoHeight
-                            } else 0.dp,
-                            defaultInlinePreviewPlaced = defaultInlinePreviewPlaced,
+                            targetExpandedHeight = phonePlayerCollapse.expandedViewportHeight,
+                            displayedExpandedHeight = displayedExpandedHeight,
                         )
                         // 全屏容器高：全屏（横屏窗口）取窗口高；收起动画起点（竖屏窗口）取
                         // 横屏窗口高的等效几何 ≈ 竖屏窗口宽。此前取 screenHeightDp，旋转回
@@ -4295,7 +4296,11 @@ internal fun VideoDetailScreenStateHolder(
                                     enabled = continuousFullscreenTransitionEnabled,
                                     // Loading cover and playback share the same viewport through the first frame.
                                     preferLayoutWidthInline = usePhoneInlineAspect,
-                                    inlineVideoAspectRatioProvider = { displayedInlineAspectRatio.value },
+                                    inlineVideoAspectRatioProvider = {
+                                        // The layout-width correction must use the same height as the body.
+                                        val height = displayedExpandedHeight.value.value
+                                        if (height > 0f) effectiveLayoutWidthDp / height else PHONE_DETAIL_VIDEO_ASPECT_RATIO
+                                    },
                                     inlineTopInset = if (!useOfficialInlinePortraitDetailExperience) {
                                         playerTopInset
                                     } else {

@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.video.screen
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -8,6 +9,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.Dp
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.motion.continuityTween
@@ -19,23 +21,29 @@ import kotlinx.coroutines.flow.first
 internal const val VIDEO_DETAIL_ENTRY_REVEAL_DURATION_MS = 150
 private const val VIDEO_DETAIL_REDUCED_REVEAL_DURATION_MS = 100
 
-/** Keep cover, media and body on one measured aspect path while late metadata arrives. */
+/** Retarget the visible viewport from its last height when video metadata changes the layout. */
 @Composable
-internal fun rememberVideoDetailInlineAspectRatio(
+internal fun rememberVideoDetailInlineExpandedHeight(
     bvid: String,
-    target: Float,
-    defaultInlinePreviewPlaced: Boolean,
-): State<Float> {
-    val animate = LocalComponentMotionEnabled.current && !rememberSystemReduceMotion()
-    val aspect = remember(bvid) {
-        Animatable(if (animate && defaultInlinePreviewPlaced) PHONE_DETAIL_VIDEO_ASPECT_RATIO else target)
+    targetHeight: Dp,
+    defaultPreviewHeight: Dp?,
+    animationEnabled: Boolean = true,
+): State<Dp> {
+    val reducedMotion = rememberSystemReduceMotion()
+    val animate = animationEnabled && LocalComponentMotionEnabled.current && !reducedMotion
+    val immediateHeight = rememberUpdatedState(targetHeight)
+    val height = remember(bvid) {
+        Animatable(
+            initialValue = if (animate) defaultPreviewHeight ?: targetHeight else targetHeight,
+            typeConverter = Dp.VectorConverter,
+        )
     }
-    LaunchedEffect(aspect, target, animate) {
-        if (aspect.value == target) return@LaunchedEffect
-        if (animate) aspect.animateTo(target, continuityTween(VIDEO_DETAIL_ENTRY_REVEAL_DURATION_MS))
-        else aspect.snapTo(target)
+    LaunchedEffect(height, targetHeight, animate) {
+        if (height.value == targetHeight) return@LaunchedEffect
+        if (animate) height.animateTo(targetHeight, continuityTween(VIDEO_DETAIL_ENTRY_REVEAL_DURATION_MS))
+        else height.snapTo(targetHeight)
     }
-    return aspect.asState()
+    return if (animate) height.asState() else immediateHeight
 }
 
 /** Return State so animation ticks are consumed only by the media draw/layer providers. */

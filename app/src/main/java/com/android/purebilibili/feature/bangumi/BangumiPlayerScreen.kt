@@ -34,8 +34,12 @@ import com.android.purebilibili.feature.video.ambient.AmbientPresentation
 import com.android.purebilibili.feature.video.ambient.AmbientFrameController
 import com.android.purebilibili.feature.video.ambient.LocalAmbientPresentation
 import com.android.purebilibili.feature.video.ambient.LocalAmbientController
-import com.android.purebilibili.feature.video.ui.overlay.ImmersiveStatusBarBackdrop
+import com.android.purebilibili.feature.video.ui.overlay.InlineVideoStatusBarBackdrop
+import com.android.purebilibili.feature.video.ui.overlay.InlineVideoStatusBarState
+import com.android.purebilibili.feature.video.ui.overlay.rememberInlineVideoStatusBarState
 import com.android.purebilibili.feature.video.ui.overlay.resolveOverlayPlaybackButtonPlayingState
+import com.android.purebilibili.feature.video.playback.session.PlaybackFirstFrameTracker
+import com.android.purebilibili.feature.video.ui.section.shouldKeepCoverForManualStart
 import com.android.purebilibili.feature.video.usecase.togglePlayerPlaybackFromUserAction
 import android.app.Activity
 import com.android.purebilibili.feature.bangumi.ui.player.BangumiPlayerFeatures
@@ -221,6 +225,23 @@ fun BangumiPlayerScreen(
             )
         )
     }
+    // 与普通视频共用同一套手动起播判定：本集是否真的开始过、播放器是否已进入播放态。
+    var hasManualStartPlaybackIntent by remember(exoPlayer, currentEpisodeIdForDebug) {
+        mutableStateOf(exoPlayer.playWhenReady)
+    }
+    var observedPlayWhenReady by remember(exoPlayer) {
+        mutableStateOf(exoPlayer.playWhenReady)
+    }
+    val hasPlayedCurrentMedia by PlaybackFirstFrameTracker
+        .observeHasPlayed(exoPlayer)
+        .collectAsStateWithLifecycle()
+    val autoPlayOnOpenEnabled by com.android.purebilibili.core.store.SettingsManager
+        .getClickToPlay(context)
+        .collectAsStateWithLifecycle(
+            initialValue = remember(context) {
+                com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(context)
+            }
+        )
     val latestDebugEpisodeId by rememberUpdatedState(currentEpisodeIdForDebug)
     val latestDebugCid by rememberUpdatedState(currentCidForDebug)
     val latestPlaybackDebugSnapshot by rememberUpdatedState(playbackDebugSnapshot)
@@ -322,13 +343,6 @@ fun BangumiPlayerScreen(
     )
     val ambientPresentation = remember(seasonId) { AmbientPresentation() }
     val ambientController = remember(ambientPresentation) { AmbientFrameController(ambientPresentation) }
-    val statusBarAmbientFrame = remember(ambientPresentation) {
-        derivedStateOf {
-            ambientPresentation.current?.takeIf {
-                it.refreshGeneration >= ambientPresentation.requiredRefresh
-            }?.raw
-        }
-    }
     val autoRotateEnabled by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getAutoRotateEnabled(context)
     }.collectAsStateWithLifecycle(
@@ -357,14 +371,14 @@ fun BangumiPlayerScreen(
             val season = item.seasonId
             val ep = item.epId
             if (season != null && ep != null && season > 0L && ep > 0L) {
-                viewModel.loadBangumiPlay(season, ep, isCourse = isCourse)
+                viewModel.loadBangumiPlay(season, ep, isCourse = isCourse, autoPlay = true)
             }
         }
         val previousBangumiCallback: (PlaylistItem) -> Unit = { item ->
             val season = item.seasonId
             val ep = item.epId
             if (season != null && ep != null && season > 0L && ep > 0L) {
-                viewModel.loadBangumiPlay(season, ep, isCourse = isCourse)
+                viewModel.loadBangumiPlay(season, ep, isCourse = isCourse, autoPlay = true)
             }
         }
         miniPlayerManager.onPlayNextBangumiCallback = nextBangumiCallback
@@ -444,6 +458,23 @@ fun BangumiPlayerScreen(
         onDispose { exoPlayer.removeListener(errorListener) }
     }
 
+    DisposableEffect(exoPlayer, currentEpisodeIdForDebug) {
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                observedPlayWhenReady = playWhenReady
+                if (playWhenReady) hasManualStartPlaybackIntent = true
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                observedPlayWhenReady = exoPlayer.playWhenReady
+            }
+        }
+        exoPlayer.addListener(listener)
+        observedPlayWhenReady = exoPlayer.playWhenReady
+        if (exoPlayer.playWhenReady) hasManualStartPlaybackIntent = true
+        onDispose { exoPlayer.removeListener(listener) }
+    }
+
     // 附加播放器到 ViewModel 并加载番剧
     // 使用同一个 LaunchedEffect 确保顺序执行，避免竞态条件
     LaunchedEffect(
@@ -468,6 +499,7 @@ fun BangumiPlayerScreen(
             isCourse = isCourse,
             preferredAid = preferredAid,
             mediaId = mediaId,
+            autoPlayOnEntry = autoPlayOnOpenEnabled,
         )
     }
 
@@ -1138,7 +1170,10 @@ fun BangumiPlayerScreen(
         }
 
         @Composable
-        fun playerContentView(isFullscreenMode: Boolean) {
+        fun playerContentView(
+            isFullscreenMode: Boolean,
+            statusBarBackdrop: InlineVideoStatusBarState? = null,
+        ) {
             CompositionLocalProvider(
                 LocalAmbientPresentation provides ambientPresentation,
                 LocalAmbientController provides ambientController,
@@ -1172,7 +1207,18 @@ fun BangumiPlayerScreen(
                             aid = successState?.currentEpisode?.aid ?: 0L,
                             cid = successState?.currentEpisode?.cid ?: 0L,
                             videoshotData = successState?.videoshotData,
-                            coverUrl = successState?.currentEpisode?.cover ?: successState?.seasonDetail?.cover.orEmpty(),
+                            coverUrl = successState?.let { state ->
+                                state.currentEpisode.cover.ifBlank { state.seasonDetail.cover }
+                            }.orEmpty(),
+                            waitingForManualStart = successState?.playUrl?.isNotBlank() == true &&
+                                shouldKeepCoverForManualStart(
+                                    playWhenReady = observedPlayWhenReady,
+                                    currentPositionMs = exoPlayer.currentPosition,
+                                    autoPlayEnabled = autoPlayOnOpenEnabled,
+                                    hasManualStartPlaybackIntent = hasManualStartPlaybackIntent,
+                                    hasPlayedCurrentMedia = hasPlayedCurrentMedia,
+                                ),
+                            statusBarBackdrop = statusBarBackdrop,
                             currentVideoUrl = successState?.playUrl.orEmpty(),
                             currentAudioUrl = successState?.audioUrl.orEmpty(),
                             debugInfo = resolveBangumiPlaybackDebugInfo(playbackDebugSnapshot),
@@ -1612,10 +1658,22 @@ fun BangumiPlayerScreen(
         } else {
             Modifier
         }
+        val statusBarCollapseProgress = remember {
+            derivedStateOf { latestCollapseProgressProvider() }
+        }
+        val statusBarBackdrop = rememberInlineVideoStatusBarState(
+            enabled = immersiveStatusBarBackdropEnabled && !isFullscreen && !isInPipMode &&
+                (bangumiSplitPanes || !useLargeScreenLayout) && portraitPlayerTopPadding > 0.dp,
+            height = portraitPlayerTopPadding,
+            bvid = "ep:$currentEpisodeIdForDebug",
+            cid = currentCidForDebug,
+            player = exoPlayer,
+            collapseProgress = statusBarCollapseProgress,
+        )
         // 半折、全展和单列在同一个子组合内交接播放视图。全屏继续在自己的槽位绑定输出。
         BoxWithConstraints(modifier = Modifier.fillMaxSize().then(largeScreenInsets)) {
             val latestInlinePlayerContent = rememberUpdatedState<@Composable () -> Unit> {
-                playerContentView(false)
+                playerContentView(false, statusBarBackdrop.takeIf { it.enabled })
             }
             val inlinePlayer = remember {
                 movableContentOf { latestInlinePlayerContent.value() }
@@ -1643,11 +1701,11 @@ fun BangumiPlayerScreen(
                                 if (isFullscreen) playerContentView(true) else inlinePlayer()
                             }
                             if (!isFullscreen) {
-                                ImmersiveStatusBarBackdrop(
-                                    ambientFrame = statusBarAmbientFrame,
-                                    height = portraitPlayerTopPadding,
-                                    useAmbientHaze = immersiveStatusBarBackdropEnabled,
-                                    videoBoundsInWindow = { ambientPresentation.videoBoundsInWindow() },
+                                InlineVideoStatusBarBackdrop(
+                                    state = statusBarBackdrop,
+                                    residentCover = statusBarBackdrop.coverImage,
+                                    openingCover = null,
+                                    darkStatusBarIcons = null,
                                 )
                             }
                         }
@@ -1689,12 +1747,13 @@ fun BangumiPlayerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(portraitPlayerTopPadding)
+                            .background(Color.Black)
                     ) {
-                        ImmersiveStatusBarBackdrop(
-                            ambientFrame = statusBarAmbientFrame,
-                            height = portraitPlayerTopPadding,
-                            useAmbientHaze = immersiveStatusBarBackdropEnabled && !isPlayerCollapsed,
-                            videoBoundsInWindow = { ambientPresentation.videoBoundsInWindow() },
+                        InlineVideoStatusBarBackdrop(
+                            state = statusBarBackdrop,
+                            residentCover = statusBarBackdrop.coverImage,
+                            openingCover = null,
+                            darkStatusBarIcons = null,
                         )
                         Spacer(
                             modifier = Modifier

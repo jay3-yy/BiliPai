@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release660_hl_autoplay_t">Unified start for anime and courses</string>
+    <string name="release660_hl_autoplay_d">Anime, movie and course details now follow “Autoplay on entry”. When off, they wait on the cover until you tap play, then continue with the playback policy.</string>
+</resources>

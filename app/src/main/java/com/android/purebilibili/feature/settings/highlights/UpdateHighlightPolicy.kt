@@ -1492,7 +1492,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         badge = localizedString(R.string.release657_hl_space_opus_badge, "空间文集"),
         icon = UpdateHighlightIcon.CREATOR_PROFILE,
     ),
-) + communityReleaseHighlights(658) + communityReleaseHighlights(659)
+) + communityReleaseHighlights(658) + communityReleaseHighlights(659) + communityReleaseHighlights(660)
 
 private fun communityReleaseHighlights(versionCode: Int): List<UpdateHighlight> = listOf(
     UpdateHighlight(
@@ -1548,7 +1548,7 @@ private fun communityReleaseHighlights(versionCode: Int): List<UpdateHighlight> 
         id = "sponsorblock_$versionCode",
         introducedVersionCode = versionCode,
         title = localizedString(R.string.release658_hl_sponsorblock_t, "空降助手支持 AI 生成标注"),
-        description = if (versionCode == 659) {
+        description = if (versionCode >= 659) {
             localizedString(R.string.release659_hl_sponsorblock_d, "支持四类 AI 生成标注，列表角标与播放页共用社区查询，服务器限流时自动暂停请求。")
         } else {
             localizedString(R.string.release658_hl_sponsorblock_d, "更新社区查询接口，支持 AI 配音、文案、画面和整体生成四类标注。")
@@ -1565,7 +1565,24 @@ private fun communityReleaseHighlights(versionCode: Int): List<UpdateHighlight> 
         actionLabel = localizedString(R.string.release655_hl_appearance_action, "外观设置"),
         icon = UpdateHighlightIcon.WIDGETS,
     ),
-)
+) + if (versionCode >= 660) {
+    listOf(
+        UpdateHighlight(
+            id = "autoplay_$versionCode",
+            introducedVersionCode = versionCode,
+            title = localizedString(R.string.release660_hl_autoplay_t, "番剧与课程起播统一"),
+            description = localizedString(
+                R.string.release660_hl_autoplay_d,
+                "进入番剧、影视或课程详情时遵循「进入视频自动播放」；关闭后停在封面，点击播放按钮起播，后续仍可连续播放。",
+            ),
+            action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+            actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+            icon = UpdateHighlightIcon.PLAY_CIRCLE,
+        ),
+    )
+} else {
+    emptyList()
+}
 
 internal data class UpdateHighlightHistory(
     val lastVersionCode: Int = 0,

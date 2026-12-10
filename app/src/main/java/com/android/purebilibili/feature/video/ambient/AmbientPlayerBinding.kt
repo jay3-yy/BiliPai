@@ -192,7 +192,8 @@ internal fun BindPlayerAmbient(
                 height,
                 onFrame = statusBarFrame?.let { frame ->
                     { sample: ImageBitmap? ->
-                        if (latestStatusBarSampling.value) frame.value = sample
+                        // 临时取帧失败时保留本集最后一张状态栏采样，避免来回切回封面。
+                        if (sample != null && latestStatusBarSampling.value) frame.value = sample
                     }
                 },
             ) { latestPolicy.value() }

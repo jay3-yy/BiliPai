@@ -224,6 +224,8 @@ internal fun resolveVideoContentTabBarStartPaddingDp(
     containerHorizontalPaddingDp: Int,
 ): Int = if (reusesLiquidGlassDock) 16 else containerHorizontalPaddingDp
 
+internal val phoneVideoDetailTabBarMinHeight = AppChromeSizeTokens.MinimumTouchTarget
+
 internal fun resolveVideoContentTabBarLiquidChromeSpec(
     androidNativeLiquidGlassEnabled: Boolean,
     hasBackdrop: Boolean,
@@ -1237,6 +1239,7 @@ internal fun VideoContentSection(
                 ) {
                     VideoContentTabBar(
                     tabs = tabs,
+                    minRowHeight = phoneVideoDetailTabBarMinHeight,
                     // 玻璃外壳对齐 UP 头像：MD3 为 16dp，Miuix 为 12dp；原生保留默认布局。
                     liquidGlassAlignShellStart = true,
                     liquidGlassTabsOffsetX = if (LocalAppUiStyle.current == AppUiStyle.MIUIX) (-4).dp else 0.dp,
@@ -2491,6 +2494,7 @@ internal fun VideoContentTabBar(
     liquidGlassTabsOffsetX: Dp = 0.dp,
     liquidGlassAlignShellStart: Boolean = false,
     liquidGlassAdaptIndicatorToLabel: Boolean = false,
+    minRowHeight: Dp = 0.dp,
 ) {
     val liquidGlassEnabledForTabBar = LocalAppThemeConfig.current.liquidGlassEnabled
     val configuration = LocalConfiguration.current
@@ -2519,6 +2523,7 @@ internal fun VideoContentTabBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = minRowHeight)
                 .then(
                     if (liquidChromeSpec.useTransparentTabRowBackground &&
                         (!isPlayerCollapsed || liquidGlassEnabledForTabBar)

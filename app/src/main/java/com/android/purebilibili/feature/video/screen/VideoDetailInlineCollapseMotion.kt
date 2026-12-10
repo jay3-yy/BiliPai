@@ -2,7 +2,6 @@ package com.android.purebilibili.feature.video.screen
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -16,9 +15,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
-import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
-import com.android.purebilibili.core.ui.motion.continuityTween
-import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import com.android.purebilibili.feature.video.policy.resolveVideoDetailCollapseProgress
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
@@ -31,34 +27,14 @@ internal class InlinePlayerCollapseMotion(
 
 @Composable
 internal fun rememberPhoneInlinePlayerHeight(
-    bvid: String,
     collapseMotion: InlinePlayerCollapseMotion,
     topInset: Dp,
     theaterActive: Boolean,
     expandForSharedReturn: Boolean,
-    windowWidthDp: Float,
     windowHeightDp: Float,
-    isFoldableCoverWindow: Boolean,
-    displayedAspectRatio: State<Float>?,
-    targetVideoHeight: Dp,
-    portraitViewportExpansion: Dp,
-    defaultInlinePreviewPlaced: Boolean,
+    targetExpandedHeight: Dp,
+    displayedExpandedHeight: State<Dp>,
 ): State<Dp> {
-    val animate = LocalComponentMotionEnabled.current && !rememberSystemReduceMotion()
-    val displayedPortraitExpansion = remember(bvid) {
-        Animatable(
-            initialValue = if (animate && defaultInlinePreviewPlaced) 0.dp else portraitViewportExpansion,
-            typeConverter = Dp.VectorConverter,
-        )
-    }
-    LaunchedEffect(displayedPortraitExpansion, portraitViewportExpansion, animate) {
-        if (displayedPortraitExpansion.value == portraitViewportExpansion) return@LaunchedEffect
-        if (animate) {
-            displayedPortraitExpansion.animateTo(
-                portraitViewportExpansion, continuityTween(VIDEO_DETAIL_ENTRY_REVEAL_DURATION_MS),
-            )
-        } else displayedPortraitExpansion.snapTo(portraitViewportExpansion)
-    }
     val theaterStageHeight = if (theaterActive) {
         animateDpAsState(
             targetValue = resolvePhoneTheaterStageHeightDp(
@@ -71,22 +47,14 @@ internal fun rememberPhoneInlinePlayerHeight(
     } else null
     return remember(
         collapseMotion, topInset, theaterStageHeight, expandForSharedReturn,
-        windowWidthDp, windowHeightDp, isFoldableCoverWindow, displayedAspectRatio, targetVideoHeight,
-        displayedPortraitExpansion, portraitViewportExpansion,
+        targetExpandedHeight, displayedExpandedHeight,
     ) {
         derivedStateOf {
             val collapseProgress = collapseMotion.progress.value
             if (theaterStageHeight != null && !expandForSharedReturn && collapseProgress == 0f) {
                 theaterStageHeight.value + topInset
             } else {
-                val aspectAdjustment = if (displayedAspectRatio != null) {
-                    val displayedHeight = resolvePhoneInlineVideoViewportHeightDp(
-                        windowWidthDp, windowHeightDp, isFoldableCoverWindow, displayedAspectRatio.value,
-                    ).dp
-                    displayedHeight - targetVideoHeight
-                } else 0.dp
-                val viewportAdjustment = aspectAdjustment +
-                    displayedPortraitExpansion.value - portraitViewportExpansion
+                val viewportAdjustment = displayedExpandedHeight.value - targetExpandedHeight
                 collapseMotion.viewportHeight.value + viewportAdjustment * (1f - collapseProgress) + topInset
             }
         }

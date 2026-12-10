@@ -298,7 +298,7 @@
     <string name="w16a_sdesc_skip_oped">番剧提供跳过区间时，播放中自动跳过片头和片尾；保留完整片头片尾播放</string>
     <string name="w16a_sdesc_bg_play">离开应用或锁屏后继续播放；关闭后离开应用或锁屏时停止播放</string>
     <string name="w16a_sdesc_center_fs">在画面中部上下滑动，进入或退出全屏；关闭后：中部纵向滑动不再触发全屏切换</string>
-    <string name="w16a_sdesc_click_play">进入视频详情页时自动开始播放；不影响已开始的连续播放；进入视频详情页需手动播放；开始播放后仍可按播完策略连续播放</string>
+    <string name="w16a_sdesc_click_play">控制进入普通视频、番剧和影视详情时是否自动播放；关闭后点封面上的播放按钮起播，后续仍可连续播放</string>
     <string name="w16a_sdesc_cmt_fraud">发送成功后自动检查评论是否正常显示</string>
     <string name="w16a_sdesc_avatar_push">头像以作者行为原位，滑出顶部后吸附并随评论边界顶替，滑回即恢复；支持评论、回复与搜索结果</string>
     <string name="w16a_sdesc_trans_method">手动选择测试接口，查看当前可用接口和最近播放入口使用的接口</string>

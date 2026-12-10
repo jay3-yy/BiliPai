@@ -40,6 +40,11 @@ import com.android.purebilibili.core.ui.blur.ChromeBackdropSource
 import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
 import com.android.purebilibili.core.ui.blur.rememberPagerChromeBackdropRecordingAllowed
 import com.android.purebilibili.feature.home.components.floatingDockCaptureOverflow
+import com.android.purebilibili.feature.home.components.FloatingBottomBar
+import com.android.purebilibili.feature.home.components.FloatingBottomBarColors
+import com.android.purebilibili.feature.home.components.FloatingBottomBarGeometryMode
+import com.android.purebilibili.feature.home.components.FloatingBottomBarItem
+import com.android.purebilibili.feature.home.components.LocalFloatingBottomBarContentColor
 import com.android.purebilibili.core.ui.wallpaper.LocalGlobalWallpaperBackdropSource
 import com.android.purebilibili.core.ui.wallpaper.sharedGlobalWallpaperBackground
 import java.util.concurrent.atomic.AtomicInteger
@@ -308,6 +313,55 @@ class ChromeBackdropSourceUiRegressionTest {
         composeRule.runOnIdle {
             assertSame(firstSource, sources.getValue(0))
             assertTrue(firstSource.isReady)
+        }
+    }
+
+    @Test
+    fun selectedDockLabelStaysVisibleWhileItsOpticalCaptureIsPaused() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        val labelCaptureAllowed = mutableStateOf(false)
+        composeRule.setContent {
+            val page = rememberChromeBackdropSource()
+            Box(Modifier.size(180.dp, 48.dp).testTag("dock-label-handoff")) {
+                Box(Modifier.matchParentSize().then(page.modifier).background(Color.Black))
+                CompositionLocalProvider(
+                    LocalChromeBackdropRecordingAllowed provides labelCaptureAllowed.value,
+                ) {
+                    FloatingBottomBar(
+                        selectedIndex = { 0 },
+                        onSelected = {},
+                        backdrop = page.backdrop,
+                        tabsCount = 2,
+                        modifier = Modifier.matchParentSize(),
+                        colors = FloatingBottomBarColors(
+                            containerColor = Color.Black,
+                            indicatorColor = Color.DarkGray,
+                            contentColor = Color.White,
+                            activeContentColor = Color.Cyan,
+                        ),
+                        shellHeight = 48.dp,
+                        indicatorHeight = 36.dp,
+                        geometryMode = FloatingBottomBarGeometryMode.CompactDock,
+                        indicatorIdleSurfaceColorOverride = Color.DarkGray.copy(alpha = 0.15f),
+                    ) {
+                        repeat(2) { index ->
+                            FloatingBottomBarItem(onClick = {}, selected = index == 0, itemIndex = index) {
+                                // A solid glyph stands in for text, so the pixel check is font independent.
+                                Box(Modifier.size(12.dp).background(LocalFloatingBottomBarContentColor.current))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (recordingAllowed in listOf(false, true, false, true)) {
+            composeRule.runOnIdle { labelCaptureAllowed.value = recordingAllowed }
+            val pixels = composeRule.onNodeWithTag("dock-label-handoff").captureToImage().toPixelMap()
+            val selectedLabel = pixels[pixels.width / 4, pixels.height / 2]
+            assertTrue(
+                "The selected label must stay visible when recordingAllowed=$recordingAllowed",
+                selectedLabel.red < 0.35f && selectedLabel.green > 0.55f && selectedLabel.blue > 0.55f,
+            )
         }
     }
 

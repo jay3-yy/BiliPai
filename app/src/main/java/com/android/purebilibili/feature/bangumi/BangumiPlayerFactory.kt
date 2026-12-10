@@ -26,9 +26,6 @@ internal fun buildBangumiPlayer(context: Context): ExoPlayer =
         .withDynamicScheduling()
         .build()
 
-/** 播放器实例创建完成后回到主线程再挂诊断与起播意图。 */
+/** 播放器实例创建完成后回到主线程再挂诊断。 */
 internal fun ExoPlayer.applyBangumiPlayerDefaults(context: Context): ExoPlayer =
     withAppVideoDecoderDiagnostics(context)
-        .apply {
-            playWhenReady = true
-        }

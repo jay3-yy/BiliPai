@@ -5,6 +5,7 @@ import com.android.purebilibili.feature.video.VideoDetailEntryCover
 import com.android.purebilibili.core.ui.transition.VideoSharedTransitionMotionSpec
 import com.android.purebilibili.core.ui.transition.VideoSharedTransitionVisualSpec
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.animation.core.MutableTransitionState
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
@@ -1677,7 +1678,6 @@ private fun VideoPlayerSectionContent(
     var gestureMode by dragGestureState.gestureMode
     var gesturePercent by dragGestureState.gesturePercent
     val gestureMotionSpec = remember { resolveVideoGestureMotionSpec() }
-    val manualStartPlayIcon = painterResource(R.drawable.ic_pili_tv_play)
     val forceCoverDuringReturnAnimation = shouldForceCoverDuringReturnAnimation(
         forceCoverOnly = forceCoverOnly
     )
@@ -2861,7 +2861,6 @@ private fun VideoPlayerSectionContent(
             visualWorkActive = playerVisualWorkActive,
             miniMode = MiniPlayerManager.getInstance(context).isMiniMode,
             overlaysSuppressed = suppressTransientOverlaysForTransition,
-            firstFrameReady = hasCurrentOutputFrame && isFirstFrameRendered && persistedRenderedFirstFrame,
             requestCapture = {
                 showControls || !observedIsPlaying ||
                     (isGestureVisible && (gestureMode == VideoGestureMode.Brightness || gestureMode == VideoGestureMode.Volume))
@@ -3290,9 +3289,6 @@ private fun VideoPlayerSectionContent(
         isSurfaceRevealSettling = isSurfaceRevealSettling,
     )
     val showCover = holdEntryCoverUnderlay
-    val manualStartPlayButtonLayoutSpec = remember {
-        resolveManualStartPlayButtonLayoutSpec()
-    }
 
     val videoSharedPlaybackIntent = remember(
         keepCoverForManualStart,
@@ -3418,8 +3414,6 @@ private fun VideoPlayerSectionContent(
         openingCoverPainter = openingCoverPainter,
         entryCover = entryCover,
         statusBarBackdrop = statusBarBackdrop,
-        manualStartPlayButtonLayoutSpec = manualStartPlayButtonLayoutSpec,
-        manualStartPlayIcon = manualStartPlayIcon,
     )
 
         // 回归约束：不要把控制栏、字幕、弹幕和推荐层包进同一个 composable lambda，
@@ -6449,8 +6443,6 @@ private fun VideoPlayerCoverLayer(
     openingCoverPainter: Painter?,
     entryCover: VideoDetailEntryCover?,
     statusBarBackdrop: InlineVideoStatusBarState?,
-    manualStartPlayButtonLayoutSpec: ManualStartPlayButtonLayoutSpec,
-    manualStartPlayIcon: Painter,
 ) {
     AnimatedVisibility(
         visibleState = coverVisibility,
@@ -6612,45 +6604,41 @@ private fun VideoPlayerCoverLayer(
                 }
 
                 if (entryPresentationSpec.showManualStartPlayButton && manualStartAvailable) {
-                    if (manualStartPlayButtonLayoutSpec.showCoverScrim) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(Color.Black.copy(alpha = 0.18f))
-                        )
-                    }
-                    AppIconButton(
-                        onClick = playFromManualStartCover,
-                        modifier = Modifier
-                            .align(
-                                when (manualStartPlayButtonLayoutSpec.anchor) {
-                                    ManualStartPlayButtonAnchor.Center -> Alignment.Center
-                                    ManualStartPlayButtonAnchor.CenterEnd -> Alignment.CenterEnd
-                                    ManualStartPlayButtonAnchor.BottomEnd -> Alignment.BottomEnd
-                                }
-                            )
-                            .padding(
-                                end = manualStartPlayButtonLayoutSpec.endPaddingDp.dp,
-                                bottom = if (manualStartPlayButtonLayoutSpec.anchor == ManualStartPlayButtonAnchor.BottomEnd) {
-                                    10.dp
-                                } else {
-                                    0.dp
-                                }
-                            )
-                            .size(
-                                width = manualStartPlayButtonLayoutSpec.iconWidthDp.dp,
-                                height = manualStartPlayButtonLayoutSpec.iconHeightDp.dp
-                            ),
-                    ) {
-                        AppIcon(
-                            painter = manualStartPlayIcon,
-                            contentDescription = "播放视频",
-                            tint = AppContentColors.accent(),
-                            modifier = Modifier.size(60.dp),
-                        )
-                    }
+                    ManualStartCoverPlayButton(onPlay = playFromManualStartCover)
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun BoxScope.ManualStartCoverPlayButton(
+    onPlay: () -> Unit,
+) {
+    val spec = remember { resolveManualStartPlayButtonLayoutSpec() }
+    if (spec.showCoverScrim) {
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.18f)))
+    }
+    val alignment = when (spec.anchor) {
+        ManualStartPlayButtonAnchor.Center -> Alignment.Center
+        ManualStartPlayButtonAnchor.CenterEnd -> Alignment.CenterEnd
+        ManualStartPlayButtonAnchor.BottomEnd -> Alignment.BottomEnd
+    }
+    AppIconButton(
+        onClick = onPlay,
+        modifier = Modifier
+            .align(alignment)
+            .padding(
+                end = spec.endPaddingDp.dp,
+                bottom = if (spec.anchor == ManualStartPlayButtonAnchor.BottomEnd) 10.dp else 0.dp,
+            )
+            .size(width = spec.iconWidthDp.dp, height = spec.iconHeightDp.dp),
+    ) {
+        AppIcon(
+            painter = painterResource(R.drawable.ic_pili_tv_play),
+            contentDescription = stringResource(R.string.w10v_play_video),
+            tint = AppContentColors.accent(),
+            modifier = Modifier.size(60.dp),
+        )
     }
 }

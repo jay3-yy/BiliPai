@@ -268,8 +268,8 @@
     <string name="pb_sub_auto_without_ai_desc">Auto-enable a non-AI subtitle track</string>
     <string name="pb_sub_auto_auto_desc">Allow auto AI subtitles when muted</string>
     <string name="pb_sub_auto_zh_desc">Chinese subtitles only (including AI Chinese); stay off if unavailable</string>
-    <string name="pb_click_play_on">Start playing automatically on entering video page</string>
-    <string name="pb_click_play_off">Wait for manual play on entering video page</string>
+    <string name="pb_click_play_on">Automatically play when opening a video, anime, film, or TV series. Ongoing autoplay continues.</string>
+    <string name="pb_click_play_off">Show the cover until you tap Play when opening a video, anime, film, or TV series. Autoplay can continue after playback starts.</string>
     <string name="pb_resume_prompt_on">Show resume prompt once when history progress exists</string>
     <string name="pb_resume_prompt_off">Disable \"Resume playback\" toast prompt</string>
     <string name="pb_continue_part_on">Show \"Last watched Part N\" banner when resuming another part</string>

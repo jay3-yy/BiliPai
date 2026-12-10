@@ -226,6 +226,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         )
     }
     
+    private var currentLoadAutoPlay = true
     private var currentSeasonId: Long = 0
     private var currentEpId: Long = 0
     private var currentMediaId: Long = 0
@@ -403,7 +404,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
 
     fun checkAndSkipEpisodeOpEd() {
         val currentState = _uiState.value as? BangumiPlayerState.Success ?: return
-        val player = exoPlayer ?: return
+        val player = exoPlayer?.takeIf { it.isPlaying } ?: return
         val episode = currentState.currentEpisode
         val action = resolveBangumiEpisodeSkipAction(
             currentPositionMs = player.currentPosition,
@@ -481,10 +482,13 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         isCourse: Boolean = false,
         preferredAid: Long = 0L,
         mediaId: Long = 0L,
+        autoPlayOnEntry: Boolean = true,
+        autoPlay: Boolean? = null,
     ) {
         val followSession = ensureFollowCacheSession()
         isCourseMode = isCourse
         val startPositionMs = resumePositionMs.coerceAtLeast(0L)
+        val playOnOpen = autoPlay ?: autoPlayOnEntry
         com.android.purebilibili.core.util.Logger.d("BangumiPlayerVM", "📥 loadBangumiPlay: seasonId=$seasonId, epId=$epId, aid=$preferredAid, resume=${startPositionMs}ms, isCourse=$isCourse, exoPlayer=${exoPlayer?.hashCode()}")
         val cachedState = _uiState.value as? BangumiPlayerState.Success
         if (seasonId == currentSeasonId && epId == currentEpId && cachedState != null) {
@@ -538,12 +542,14 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                             ?: cachedState.currentEpisode.duration.toLong().coerceAtLeast(0L)
                     )
                 }
+                currentLoadAutoPlay = autoPlay ?: playOnOpen
                 playDashVideo(
                     videoUrl = requireNotNull(cachedState.playUrl),
                     audioUrl = cachedState.audioUrl,
                     seekToMs = restorePositionMs,
                     referer = cachedReferer,
-                    dashManifest = cachedDashManifest
+                    dashManifest = cachedDashManifest,
+                    playWhenReady = currentLoadAutoPlay,
                 )
                 updateEpisodePlaybackMetadata(cachedState.seasonDetail, cachedState.currentEpisode)
                 return
@@ -561,6 +567,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         currentSeasonId = seasonId
         currentEpId = epId
         currentMediaId = mediaId
+        currentLoadAutoPlay = playOnOpen
         followVerificationJob?.cancel()
         playbackLoadJob?.cancel()
         videoshotLoadJob?.cancel()
@@ -605,6 +612,8 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                 val episodeIndex = resolveBangumiPlaybackEpisodes(detail, episode.id).indexOfFirst { it.id == episode.id }
                 
                 // 2. 获取播放地址
+                val playInitialEpisode = autoPlay ?: playOnOpen
+                currentLoadAutoPlay = playInitialEpisode
                 fetchPlayUrl(
                     detail = detail,
                     episode = episode,
@@ -616,7 +625,8 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                             bvid = episode.bvid,
                             cid = episode.cid
                         ) ?: 0L
-                    )
+                    ),
+                    shouldPlay = { playInitialEpisode },
                 )
                 
             }.onFailure { e ->
@@ -951,6 +961,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
             
             //  [修复] 多段 durl 使用拼接播放，避免只播第一段
             val playWhenReady = shouldPlay()
+            currentLoadAutoPlay = playWhenReady
             if (audioUrl.isNullOrEmpty() && durlSegmentUrls.size > 1) {
                 playSegmentedVideo(
                     segmentUrls = durlSegmentUrls,
@@ -1064,6 +1075,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         playbackLoadJob?.cancel()
         currentEpId = episode.id
         videoshotLoadJob?.cancel()
+        currentLoadAutoPlay = true
         val seasonDetail = currentState.seasonDetail
         val newIndex = resolveBangumiPlaybackEpisodes(seasonDetail, episode.id).indexOfFirst { it.id == episode.id }
         
@@ -1116,7 +1128,8 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         playbackLoadJob = viewModelScope.launch {
             fetchPlayUrl(
                 currentState.seasonDetail, currentState.currentEpisode,
-                currentState.currentEpisodeIndex, followSession = session
+                currentState.currentEpisodeIndex, followSession = session,
+                shouldPlay = { exoPlayer?.takeIf { it.mediaItemCount > 0 }?.playWhenReady ?: currentLoadAutoPlay },
             )
         }
     }
@@ -1423,13 +1436,14 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                 } else {
                     "https://www.bilibili.com/bangumi/play/ep${currentState.currentEpisode.id}"
                 }
-                val playWhenReady = exoPlayer?.playWhenReady ?: true
+                val playWhenReady = exoPlayer?.playWhenReady ?: currentLoadAutoPlay
                 if (audioUrl.isNullOrEmpty() && durlSegmentUrls.size > 1) {
                     playSegmentedVideo(
                         segmentUrls = durlSegmentUrls,
                         seekToMs = currentPos,
                         resetPlayer = false,
-                        referer = referer
+                        referer = referer,
+                        playWhenReady = playWhenReady,
                     )
                 } else {
                     playDashVideo(
@@ -1438,10 +1452,10 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                         seekToMs = currentPos,
                         resetPlayer = false,
                         referer = referer,
-                        dashManifest = dashManifest
+                        dashManifest = dashManifest,
+                        playWhenReady = playWhenReady,
                     )
                 }
-                exoPlayer?.playWhenReady = playWhenReady
             }
         }
     }
@@ -1578,9 +1592,9 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
             seekToMs = currentPosition,
             resetPlayer = false,
             referer = referer,
-            dashManifest = dashManifest
+            dashManifest = dashManifest,
+            playWhenReady = playWhenReady,
         )
-        player.playWhenReady = playWhenReady
         _uiState.update { state ->
             val latest = state as? BangumiPlayerState.Success ?: return@update state
             if (latest.currentEpisode.id != currentState.currentEpisode.id) return@update latest
@@ -2162,7 +2176,14 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
     }
 
     fun retry() {
-        loadBangumiPlay(currentSeasonId, currentEpId, isCourse = isCourseMode, mediaId = currentMediaId)
+        val autoPlay = exoPlayer?.takeIf { it.mediaItemCount > 0 }?.playWhenReady ?: currentLoadAutoPlay
+        loadBangumiPlay(
+            currentSeasonId,
+            currentEpId,
+            isCourse = isCourseMode,
+            mediaId = currentMediaId,
+            autoPlay = autoPlay,
+        )
     }
 
     private fun startBangumiPlaybackHeartbeat(

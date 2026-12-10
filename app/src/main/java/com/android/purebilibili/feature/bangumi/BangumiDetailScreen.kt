@@ -89,7 +89,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.skeleton.PosterDetailSkeleton
-import com.android.purebilibili.feature.video.screen.VideoDetailBackdropAfterReveal
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.NavigationControlMotionGroup
 import com.android.purebilibili.navigation3.rememberSystemWindowControlNeighborModifier
@@ -122,10 +121,6 @@ fun BangumiDetailScreen(
         contentTransitionReady = contentTransitionReady,
         contentLoaded = detailState !is BangumiDetailState.Loading,
     )
-    val glassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
-    val revealComplete by remember(contentRevealAlpha) {
-        derivedStateOf { contentRevealAlpha.value >= 1f }
-    }
 
     // 加载详情
     LaunchedEffect(seasonId, epId, mediaId) {
@@ -134,7 +129,7 @@ fun BangumiDetailScreen(
 
     AppScaffold(
         modifier = modifier,
-        blurContentReady = detailState !is BangumiDetailState.Loading && (!glassEnabled || revealComplete),
+        blurContentReady = detailState !is BangumiDetailState.Loading,
         topBar = {
             val isCourse = (detailState as? BangumiDetailState.Success)?.detail?.let {
                 it.seasonType == 10
@@ -153,12 +148,9 @@ fun BangumiDetailScreen(
             )
         }
     ) { paddingValues ->
-        VideoDetailBackdropAfterReveal(
-            reveal = contentRevealAlpha,
-            modifier = Modifier.fillMaxSize().graphicsLayer {
-                alpha = if (detailState is BangumiDetailState.Loading) 1f else contentRevealAlpha.value
-            },
-        ) {
+        Box(modifier = Modifier.fillMaxSize().graphicsLayer {
+            alpha = if (detailState is BangumiDetailState.Loading) 1f else contentRevealAlpha.value
+        }) {
             when (val state = detailState) {
                 is BangumiDetailState.Loading -> {
                     PosterDetailSkeleton(

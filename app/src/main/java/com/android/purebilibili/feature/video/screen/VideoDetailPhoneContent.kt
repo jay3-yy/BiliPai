@@ -349,8 +349,7 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                     }
                 ) {
                     // 带不透明表面底色盖在底层骨架上淡入，保证交接全程总覆盖率为 100%。
-                    VideoDetailBackdropAfterReveal(
-                        reveal = contentReveal,
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(AppSurfaceTokens.surface())

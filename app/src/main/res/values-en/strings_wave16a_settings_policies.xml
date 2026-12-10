@@ -298,7 +298,7 @@
     <string name="w16a_sdesc_skip_oped">Automatically skips OP/ED segments in anime when timestamps exist, or plays them in full</string>
     <string name="w16a_sdesc_bg_play">Continues playback when leaving the app or locking the screen; stops playback when disabled</string>
     <string name="w16a_sdesc_center_fs">Swipe up or down in the center of the player to toggle fullscreen; disabled when off</string>
-    <string name="w16a_sdesc_click_play">Starts playing immediately upon opening a video, or wait for manual tap while keeping queue autoplay</string>
+    <string name="w16a_sdesc_click_play">Controls whether videos, anime, films, and TV series start playing when opened. With this off, tap Play on the cover to start. Autoplay can still continue afterward.</string>
     <string name="w16a_sdesc_cmt_fraud">Automatically verifies whether your newly posted comment is publicly visible</string>
     <string name="w16a_sdesc_avatar_push">Pins and smoothly pushes comment avatars along the header as you scroll comments and replies</string>
     <string name="w16a_sdesc_trans_method">Manually select transition test API and inspect available or recently used methods</string>

@@ -6,22 +6,6 @@ import kotlin.test.assertTrue
 
 class PlayerPageBackdropPolicyTest {
     @Test
-    fun visibleControlsWaitForTheFirstFrameBeforeRecording() {
-        fun captures(firstFrameReady: Boolean) = shouldCapturePlayerPageBackdrop(
-            glassSupported = true,
-            controlsRequestCapture = true,
-            controlsExitVisible = true,
-            visualWorkActive = true,
-            miniMode = false,
-            overlaysSuppressed = false,
-            firstFrameReady = firstFrameReady,
-        )
-
-        assertFalse(captures(firstFrameReady = false))
-        assertTrue(captures(firstFrameReady = true))
-    }
-
-    @Test
     fun morphHidesGlassCaptureWithoutChangingTheRetainedVideoSurface() {
         assertFalse(shouldCapturePlayerPageBackdrop(true, true, true, true, false, true))
         assertTrue(shouldUsePlayerPageTexture(true, true, false, true))

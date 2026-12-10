@@ -25,6 +25,7 @@ import com.android.purebilibili.feature.home.components.cards.HorizontalVideoCar
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.feature.video.screen.phoneVideoDetailTabBarMinHeight
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 
@@ -65,7 +66,7 @@ fun VideoDetailSkeleton(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        VideoDetailTabBarSkeleton()
+        VideoDetailTabBarSkeleton(height = phoneVideoDetailTabBarMinHeight)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -124,10 +125,11 @@ internal fun VideoDetailSecondaryPaneSkeleton(
 }
 
 @Composable
-private fun VideoDetailTabBarSkeleton() {
+private fun VideoDetailTabBarSkeleton(height: Dp = 46.dp) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(height)
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -135,7 +137,7 @@ private fun VideoDetailTabBarSkeleton() {
         SkeletonBox(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 0.dp, top = 5.dp, end = 8.dp, bottom = 5.dp),
+                .padding(end = 8.dp),
             height = 36.dp,
             cornerRadius = 18.dp
         )

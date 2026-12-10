@@ -707,7 +707,7 @@ fun FloatingBottomBar(
             colors.containerColor
         }
 
-    val tabsBackdropSource = if (isLiquidGlassMode) {
+    val tabsBackdropSource = if (isLiquidGlassMode && materialBackdrop != null) {
         rememberChromeBackdropSource(drawContentToScreen = false)
     } else null
     val tabsBackdrop = tabsBackdropSource?.backdrop
@@ -1360,11 +1360,12 @@ fun FloatingBottomBar(
             }
         }
     }
+    val hasIndicatorLayout = tabWidthPx > 0f
     val baseContentAlphaProvider: (Int) -> Float = { itemIndex ->
-        // 原生模式只绘制一份前景；玻璃模式由捕获副本承接指示器覆盖区的文字。
+        // After layout the glass capsule paints its own label, directly or from the capture.
         val coverage = (1f - abs(itemIndex.toFloat() - visualIndicatorPositionProvider()))
             .coerceIn(0f, 1f)
-        resolveFloatingDockBaseContentAlpha(isLiquidGlassMode, coverage)
+        resolveFloatingDockBaseContentAlpha(isLiquidGlassMode && hasIndicatorLayout, coverage)
     }
 
     LaunchedEffect(dampedDragAnimation, maxTabIndex) {
@@ -1810,11 +1811,12 @@ fun FloatingBottomBar(
             }
         }
 
-        if (tabWidthPx > 0f) {
+        if (hasIndicatorLayout) {
             val tabWidthDp = with(density) { tabWidthPx.toDp() }
             val tabsContentStartPx = with(density) { horizontalPadding.toPx() }
 
-            if (isLiquidGlassMode && combinedBackdrop != null) {
+            // Keep the capsule and its direct label together until the optical copy has pixels.
+            if (isLiquidGlassMode && combinedBackdrop != null && tabsBackdropSource?.isReady == true) {
                 Box(
                     Modifier
                         .padding(horizontal = horizontalPadding)
