@@ -9,8 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Response
@@ -24,7 +22,6 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.Serializable
@@ -35,7 +32,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okio.ByteString.Companion.encodeUtf8
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import java.util.concurrent.TimeUnit
@@ -89,29 +85,6 @@ internal fun buildSponsorBlockSegmentsUrl(
         .toString()
 }
 
-internal fun sponsorBlockVideoHashPrefix(bvid: String): String =
-    bvid.encodeUtf8().sha256().hex().take(4)
-
-@Serializable
-private data class SponsorBlockSegmentGroup(val videoID: String, val segments: List<JsonObject>)
-
-internal fun decodeSponsorBlockHashedSegments(
-    json: Json,
-    body: String,
-    bvid: String,
-    cid: Long,
-    categories: Set<String>,
-): List<SponsorSegment> {
-    val segments = json.decodeFromString<List<SponsorBlockSegmentGroup>>(body)
-        .firstOrNull { it.videoID == bvid }?.segments ?: return emptyList()
-    return segments.mapNotNull { entry ->
-        if (cid > 0L && entry["cid"]?.jsonPrimitive?.longOrNull != cid) return@mapNotNull null
-        val category = entry["category"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-        if (category !in categories) return@mapNotNull null
-        json.decodeFromJsonElement<SponsorSegment>(entry)
-    }
-}
-
 internal fun decodeSponsorBlockHashedLink(json: Json, body: String, bvid: String, cid: Long): String? =
     json.decodeFromString<List<JsonObject>>(body).firstOrNull { link ->
         link["bvID"]?.jsonPrimitive?.contentOrNull == bvid &&
@@ -148,36 +121,26 @@ object SponsorBlockRepository {
     private const val TAG = "SponsorBlock"
     private val _linkedVideos = MutableSharedFlow<Pair<String, Long>>(extraBufferCapacity = 1)
     internal val linkedVideos = _linkedVideos.asSharedFlow()
-    private data class SegmentRequest(
-        val server: String,
-        val bvid: String,
-        val cid: Long,
-        val categories: Set<String>,
-    )
-    private data class CachedSegments(val segments: List<SponsorSegment>, val expiresAtMs: Long)
-    private val segmentCache = LinkedHashMap<SegmentRequest, CachedSegments>()
-    private var segmentCacheGeneration = 0L
-    private const val SEGMENT_CACHE_LIMIT = 64
-    private const val SEGMENT_CACHE_TTL_MS = 5 * 60 * 1000L
-    private const val EMPTY_SEGMENT_CACHE_TTL_MS = 30 * 1000L
-    private val segmentRequests = OnDemandRequestCache<Pair<SegmentRequest, Long>, List<SponsorSegment>>(
-        maxEntries = SEGMENT_CACHE_LIMIT,
-        maxAgeMs = 0L,
-    )
-
-    fun clearCache() {
-        synchronized(segmentCache) {
-            segmentCacheGeneration++
-            segmentCache.clear()
-        }
-    }
-    
     private val client = buildSponsorBlockHttpClient(NetworkModule.okHttpClient)
-    
+    private val cooldown = SponsorBlockServerCooldown(android.os.SystemClock::elapsedRealtime)
+
+    private suspend fun execute(request: Request): Response =
+        cooldown.execute(request) { client.newCall(request).awaitSponsorResponse() }
+
     private val json = Json { 
         ignoreUnknownKeys = true 
         isLenient = true
     }
+
+    private val segments = SponsorBlockSegmentLoader(
+        primaryServer = DEFAULT_BASE_URL,
+        backupServer = BACKUP_BASE_URL,
+        json = json,
+        nowMs = android.os.SystemClock::elapsedRealtime,
+        execute = ::execute,
+    )
+
+    fun clearCache() = segments.clearCache()
 
     @Serializable
     data class SegmentSubmission(
@@ -245,92 +208,21 @@ object SponsorBlockRepository {
         categories: List<String> = SponsorCategory.ALL_CATEGORIES,
         baseUrl: String = DEFAULT_BASE_URL
     ): List<SponsorSegment> = withContext(Dispatchers.IO) {
-        if (categories.isEmpty()) return@withContext emptyList()
-        val server = baseUrl.trimEnd('/')
-        val query = SegmentRequest(server, bvid, cid, categories.toSet())
-        val nowMs = android.os.SystemClock.elapsedRealtime()
-        val (cached, cacheGeneration) = synchronized(segmentCache) {
-            segmentCache[query]?.takeIf { it.expiresAtMs > nowMs } to segmentCacheGeneration
-        }
-        if (cached != null) return@withContext cached.segments
-
-        segmentRequests.getOrLoad(query to cacheGeneration) {
-            val refreshed = synchronized(segmentCache) {
-                segmentCache[query]?.takeIf { it.expiresAtMs > android.os.SystemClock.elapsedRealtime() }
-            }
-            if (refreshed != null) return@getOrLoad refreshed.segments
-
-            val segments = try {
-                fetchSegments(query)
-            } catch (error: Exception) {
-                if (server != DEFAULT_BASE_URL || !isRetryableSegmentError(error)) throw error
-                fetchSegments(query.copy(server = BACKUP_BASE_URL))
-            }
-            currentCoroutineContext().ensureActive()
-            val ttlMs = if (segments.isEmpty()) EMPTY_SEGMENT_CACHE_TTL_MS else SEGMENT_CACHE_TTL_MS
-            synchronized(segmentCache) {
-                // A submission can invalidate data while this request is in flight.
-                if (cacheGeneration == segmentCacheGeneration) {
-                    segmentCache.remove(query)
-                    segmentCache[query] = CachedSegments(
-                        segments = segments,
-                        expiresAtMs = android.os.SystemClock.elapsedRealtime() + ttlMs
-                    )
-                    while (segmentCache.size > SEGMENT_CACHE_LIMIT) {
-                        segmentCache.remove(segmentCache.keys.first())
-                    }
-                }
-            }
-            android.util.Log.d(TAG, "获取到 ${segments.size} 个空降片段 for $bvid/$cid")
-            segments
-        }
-    }
-
-    private fun isRetryableSegmentError(error: Exception): Boolean =
-        error is IOException || error is SerializationException ||
-            (error is SponsorBlockRequestException && error.statusCode >= 500)
-
-    private fun usesHashedLookups(server: String): Boolean =
-        server == DEFAULT_BASE_URL || server == BACKUP_BASE_URL
-
-    private suspend fun fetchSegments(query: SegmentRequest): List<SponsorSegment> {
-        val hashed = usesHashedLookups(query.server)
-        val url = if (hashed) {
-            "${query.server}/skipSegments/${sponsorBlockVideoHashPrefix(query.bvid)}"
-        } else {
-            // 旧节点会拒绝尚未支持的分类，继续使用原有分类集合。
-            val categories = (query.categories - SponsorCategory.AIGC_CATEGORIES).sorted()
-            if (categories.isEmpty()) return emptyList()
-            buildSponsorBlockSegmentsUrl(query.server, query.bvid, query.cid, categories)
-        }
-        val request = Request.Builder().url(url).get().build()
-        return client.newCall(request).awaitSponsorResponse().use { response ->
-            when (response.code) {
-                200 -> {
-                    val body = response.body.string()
-                    val segments = if (hashed) {
-                        decodeSponsorBlockHashedSegments(json, body, query.bvid, query.cid, query.categories)
-                    } else {
-                        json.decodeFromString<List<SponsorSegment>>(body)
-                    }
-                    segments.map { it.copy(remoteServerBaseUrl = query.server) }
-                }
-                404 -> emptyList()
-                else -> throw SponsorBlockRequestException(response.code, response.body.string().take(160))
-            }
-        }
+        segments.load(bvid, cid, categories, baseUrl)
     }
 
     suspend fun checkServerStatus(baseUrl: String): ServerStatus = withContext(Dispatchers.IO) {
         try {
-            client.newCall(
+            execute(
                 Request.Builder().url("${baseUrl.trimEnd('/')}/status/uptime").get().build()
-            ).awaitSponsorResponse().use {
+            ).use {
                 if (it.isSuccessful) ServerStatus(true, localizedString(R.string.w17_srv_healthy, "服务正常"))
                 else ServerStatus(false, "HTTP ${it.code}")
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (error: SponsorBlockRequestException) {
+            ServerStatus(false, "HTTP ${error.statusCode}")
         } catch (error: IOException) {
             ServerStatus(false, localizedString(R.string.w17_cannot_connect, "无法连接"))
         }
@@ -353,7 +245,7 @@ object SponsorBlockRepository {
                     addQueryParameter("values", "[\"userName\",\"viewCount\",\"minutesSaved\",\"segmentCount\"]")
                 }
                 .build()
-            val response = client.newCall(Request.Builder().url(url).get().build()).execute()
+            val response = execute(Request.Builder().url(url).get().build())
             response.use {
                 val body = it.body.string()
                 if (!it.isSuccessful) throw SponsorBlockRequestException(it.code, body.take(160))
@@ -365,7 +257,7 @@ object SponsorBlockRepository {
                     segmentCount = payload["segmentCount"]?.jsonPrimitive?.intOrNull ?: 0
                 )
             }
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     suspend fun uploadViewedSegment(baseUrl: String, segmentId: String): Result<Unit> = postJson(
@@ -377,7 +269,7 @@ object SponsorBlockRepository {
         withContext(Dispatchers.IO) {
             try {
                 val server = baseUrl.trimEnd('/')
-                val hashed = usesHashedLookups(server)
+                val hashed = server == DEFAULT_BASE_URL || server == BACKUP_BASE_URL
                 val url = if (hashed) {
                     "$server/portVideo/${sponsorBlockVideoHashPrefix(bvid)}".toHttpUrl()
                 } else {
@@ -387,7 +279,7 @@ object SponsorBlockRepository {
                         .build()
                 }
                 val request = Request.Builder().url(url).build()
-                client.newCall(request).awaitSponsorResponse().use { response ->
+                execute(request).use { response ->
                     val body = response.body.string()
                     when (response.code) {
                         200 -> Result.success(
@@ -447,10 +339,7 @@ object SponsorBlockRepository {
         )),
     ).mapCatching { body ->
         val submittedSegments = json.decodeFromString<List<SponsorSegment>>(body)
-        synchronized(segmentCache) {
-            segmentCacheGeneration += 1
-            segmentCache.clear()
-        }
+        clearCache()
         submittedSegments
     }
 
@@ -471,7 +360,7 @@ object SponsorBlockRepository {
                 .url(url)
                 .post(body.toRequestBody("application/json".toMediaType()))
                 .build()
-            client.newCall(request).awaitSponsorResponse().use { response ->
+            execute(request).use { response ->
                 val responseBody = response.body.string()
                 if (!response.isSuccessful) {
                     throw SponsorBlockRequestException(response.code, responseBody.take(160))
