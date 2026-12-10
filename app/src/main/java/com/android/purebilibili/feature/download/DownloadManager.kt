@@ -1819,10 +1819,16 @@ object DownloadManager {
         if (rootChildren.any { it.uri == mediaUri }) return root
         val groupName = resolveExportSubfolderName(task)
         val directories = rootChildren.filter { it.isDirectory }
+        val authorName = resolveExportAuthorFolderName(task)
+        val author = directories.firstOrNull { it.name == authorName }
+        if (author != null && groupName != null) {
+            val authorGroup = author.findFile(groupName)?.takeIf { it.isDirectory }
+            if (authorGroup?.listFiles()?.any { it.uri == mediaUri } == true) return authorGroup
+        }
         val group = directories.firstOrNull { it.name == groupName }
         if (group?.listFiles()?.any { it.uri == mediaUri } == true) return group
 
-        // Older exports may predate the current group title. App exports use at most one subfolder.
+        // Single-level exports include standalone videos and older collections.
         val existingSubfolder = directories.firstOrNull { directory ->
             directory !== group && directory.listFiles().any { it.uri == mediaUri }
         }
