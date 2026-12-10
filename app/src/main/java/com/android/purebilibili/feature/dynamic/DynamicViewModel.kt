@@ -2785,8 +2785,11 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     )
                 ) return@launchAccount
                 result.fold(
-                    onSuccess = { onResult(true, if (toLiked) w11DynStr(R.string.w11_liked, "已点赞") else w11DynStr(R.string.w11_cancelled, "已取消")) },
+                    onSuccess = {
+                        onResult(true, if (toLiked) w11DynStr(R.string.w11_liked, "已点赞") else w11DynStr(R.string.w10b_unliked, "已取消点赞"))
+                    },
                     onFailure = { error ->
+                        if (error is kotlinx.coroutines.CancellationException) throw error
                         // Restore the exact reaction, including a previous dislike or a clamped zero count.
                         updateCurrentCommentReaction(rpid, current.action, current.like)
                         onResult(false, error.message ?: w11DynStr(R.string.w11_op_failed, "操作失败"))

@@ -210,28 +210,12 @@ internal fun resolveVideoDetailStableStatusBarHeightDp(
     }
 }
 
-/**
- * 竖屏详情播放器顶部沉浸带高度。
- *
- * 详情页内联播放器始终沉浸：视频内容延伸到系统状态栏后方，状态栏区域由背景条
- * （「播放页沉浸状态栏」开关：实时模糊 或 纯黑）填充。因此只要状态栏可见即返回
- * 状态栏高度；[immersiveStatusBarBackdropEnabled] 仅保留为兼容参数。
- *
- * [isSharedCardTransition] 保留参数兼容；共享转场与落位后的几何保持一致，
- * 避免动画结束时播放器高度突然跳变。
- */
-@Suppress("UNUSED_PARAMETER")
+/** 状态栏隐藏后视频画布贴顶，顶部交互控件单独避让屏幕开孔。 */
 internal fun resolveVideoDetailPortraitPlayerTopInsetDp(
     stableStatusBarHeightDp: Float,
     hideStatusBars: Boolean,
-    immersiveStatusBarBackdropEnabled: Boolean = false,
-    isSharedCardTransition: Boolean = false,
-    displayCutoutTopDp: Float = 0f,
-    isFullscreen: Boolean = false,
 ): Float {
-    if (hideStatusBars) {
-        return if (isFullscreen) 0f else displayCutoutTopDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
-    }
+    if (hideStatusBars) return 0f
     return stableStatusBarHeightDp
         .takeIf { it.isFinite() }
         ?.coerceAtLeast(0f)
@@ -242,7 +226,7 @@ internal fun resolveVideoDetailPortraitPlayerTopInsetDp(
  * 播放器顶部控件是否应避让系统状态栏。
  *
  * - 状态栏可见（普通详情和「播放页沉浸状态栏」）→ 必须 padding，防重叠
- * - 状态栏已隐藏（横屏全屏 / 竖屏全屏）→ 不 padding，保持贴顶沉浸
+ * - 状态栏已隐藏时，开孔避让由控件的安全区布局处理
  */
 internal fun shouldApplyStatusBarPaddingToVideoPlayerChrome(
     statusBarVisible: Boolean,

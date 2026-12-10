@@ -45,7 +45,6 @@ class HomeDrawerGesturePolicyTest {
             shouldAllowHomeFirstTabSwipeToOpenDrawer(
                 isSwipeDrawerEnabled = true,
                 isHomeDrawerAvailable = true,
-                hideTopTabs = false,
                 isTopLevelActive = true,
                 currentPage = 0,
                 isDrawerClosed = true,
@@ -55,7 +54,6 @@ class HomeDrawerGesturePolicyTest {
             shouldAllowHomeFirstTabSwipeToOpenDrawer(
                 isSwipeDrawerEnabled = false,
                 isHomeDrawerAvailable = true,
-                hideTopTabs = false,
                 isTopLevelActive = true,
                 currentPage = 0,
                 isDrawerClosed = true,
@@ -65,7 +63,6 @@ class HomeDrawerGesturePolicyTest {
             shouldAllowHomeFirstTabSwipeToOpenDrawer(
                 isSwipeDrawerEnabled = true,
                 isHomeDrawerAvailable = true,
-                hideTopTabs = false,
                 isTopLevelActive = true,
                 currentPage = 1,
                 isDrawerClosed = true,
@@ -75,10 +72,10 @@ class HomeDrawerGesturePolicyTest {
             shouldAllowHomeFirstTabSwipeToOpenDrawer(
                 isSwipeDrawerEnabled = true,
                 isHomeDrawerAvailable = true,
-                hideTopTabs = true,
                 isTopLevelActive = true,
                 currentPage = 0,
                 isDrawerClosed = true,
+                isSubscriptionArticleOpen = true,
             )
         )
     }

@@ -28,6 +28,8 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.data.model.response.ReplyContent
 import com.android.purebilibili.data.model.response.ReplyItem
 import com.android.purebilibili.data.model.response.ReplyMember
@@ -45,6 +47,8 @@ import com.android.purebilibili.feature.video.ui.components.SubReplySheet
 import com.android.purebilibili.feature.video.viewmodel.SubReplySortMode
 import com.android.purebilibili.feature.video.viewmodel.SubReplyUiState
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -551,6 +555,111 @@ class SubReplyDetailUiRegressionTest {
             state.value = state.value.copy(error = null, isEnd = true)
         }
         composeTestRule.onNodeWithText("未找到目标回复，可能已删除或不可见").assertIsDisplayed()
+    }
+
+    @Test
+    fun appendedParent_keepsTheReadingPositionWhenItsReplyMovesFarDown() = withThreadedReplies {
+        val initial = buildSubReplyState()
+        val rootId = requireNotNull(initial.rootReply).rpid
+        val parent = ReplyItem(rpid = 401L, root = rootId, parent = rootId)
+        val child = ReplyItem(rpid = 402L, root = rootId, parent = parent.rpid,
+            content = ReplyContent(message = "正在读的回复"))
+        val otherReplies = (1L..120L).map { index ->
+            ReplyItem(rpid = 1_000L + index, root = rootId, parent = rootId)
+        }
+        val nextPage = listOf(parent) + (1L..15L).map { index ->
+            ReplyItem(rpid = 2_000L + index, root = rootId, parent = parent.rpid)
+        }
+        val state = mutableStateOf(initial.copy(items = (listOf(child) + otherReplies).toImmutableList(), isEnd = true))
+        composeTestRule.setContent {
+            MaterialTheme {
+                SubReplySheet(
+                    state = state.value, emoteMap = emptyMap(),
+                    onDismiss = {}, onSortModeChange = {}, onRefresh = {}, onLoadMore = {},
+                )
+            }
+        }
+
+        val list = composeTestRule.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag(SUB_REPLY_DETAIL_LIST_TAG)))
+        list.performScrollToIndex(1)
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodes(androidx.compose.ui.test.hasText("上一级回复暂不可见"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        val replyRow = composeTestRule.onNodeWithTag("$SUB_REPLY_DETAIL_ITEM_TAG_PREFIX${child.rpid}")
+        val before = replyRow.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        composeTestRule.runOnIdle {
+            state.value = state.value.copy(items = (state.value.items + nextPage).toImmutableList(), page = 2)
+        }
+
+        val after = replyRow.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(before.top, after.top, 1f)
+        assertTrue(after.left > before.left)
+        composeTestRule.onNodeWithText("上一级回复暂不可见").assertDoesNotExist()
+    }
+
+    @Test
+    fun collapsedBranch_loadsAtTheBottomAndStopsWhenThePageAddsOnlyHiddenReplies() = withThreadedReplies {
+        val initial = buildSubReplyState()
+        val rootId = requireNotNull(initial.rootReply).rpid
+        val branch = ReplyItem(rpid = 401L, root = rootId, parent = rootId)
+        val child = ReplyItem(rpid = 402L, root = rootId, parent = branch.rpid,
+            content = ReplyContent(message = "折叠中的回复"))
+        val otherReplies = (1L..14L).map { index ->
+            ReplyItem(rpid = 1_000L + index, root = rootId, parent = rootId)
+        }
+        val state = mutableStateOf(initial.copy(
+            items = (listOf(branch, child) + otherReplies).toImmutableList(), isEnd = true,
+        ))
+        var requests = 0
+        composeTestRule.setContent {
+            MaterialTheme {
+                SubReplySheet(
+                    state = state.value, emoteMap = emptyMap(),
+                    onDismiss = {}, onSortModeChange = {}, onRefresh = {},
+                    onLoadMore = {
+                        requests++
+                        val newChild = child.copy(rpid = 3_000L + requests)
+                        state.value = state.value.copy(
+                            items = (state.value.items + newChild).toImmutableList(),
+                            page = state.value.page + 1,
+                            isEnd = requests >= 2,
+                        )
+                    },
+                )
+            }
+        }
+
+        val list = composeTestRule.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag(SUB_REPLY_DETAIL_LIST_TAG)))
+        val collapse = androidx.compose.ui.test.hasText("收起回复")
+        list.performScrollToIndex(1)
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodes(collapse).fetchSemanticsNodes().isNotEmpty()
+        }
+        list.performScrollToNode(collapse)
+        composeTestRule.onNode(collapse).performClick()
+        composeTestRule.runOnIdle { state.value = state.value.copy(isEnd = false) }
+
+        list.performScrollToIndex(otherReplies.size + 2)
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { state.value.page >= 2 }
+        composeTestRule.runOnIdle { assertEquals(1, requests) }
+        composeTestRule.onNodeWithText("加载更多回复").assertIsDisplayed()
+        composeTestRule.onNodeWithText("折叠中的回复").assertDoesNotExist()
+        composeTestRule.runOnIdle { state.value = state.value.copy(isEnd = true) }
+    }
+
+    private fun withThreadedReplies(test: () -> Unit) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val previous = runBlocking {
+            SettingsManager.getSubReplyThreadedEnabled(context).first().also {
+                SettingsManager.setSubReplyThreadedEnabled(context, true)
+            }
+        }
+        try {
+            test()
+        } finally {
+            runBlocking { SettingsManager.setSubReplyThreadedEnabled(context, previous) }
+        }
     }
 
     @Test

@@ -6,12 +6,11 @@ import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
 import com.android.purebilibili.core.player.rememberVisiblePlaybackWorkActive
-import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
-import com.android.purebilibili.core.player.withAppVideoDecoderPreference
-import com.android.purebilibili.core.player.withDynamicScheduling
 
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.feature.video.player.basicPlayerKeyboardShortcuts
+import com.android.purebilibili.core.ui.components.LocalAppBulletinController
+import com.android.purebilibili.core.ui.components.showOrToast
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -88,9 +87,14 @@ import com.android.purebilibili.feature.video.screen.resolveVideoDetailSystemBar
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.exoplayer.ExoPlayer
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.setWindowNavigationBarColor
 import com.android.purebilibili.core.ui.setWindowStatusBarColor
@@ -171,6 +175,23 @@ fun BangumiPlayerScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    // 播放器构造放到后台；绑定与起播等入场转场结束，避免卡片形变期间抢占主线程。
+    val playerSlot = rememberBangumiEntryPlayer(context)
+    val navigationTransitionScope =
+        com.android.purebilibili.core.ui.LocalVideoDetailNavigationTransitionScope.current
+    val entryTransitionFinished =
+        com.android.purebilibili.feature.video.screen.rememberVideoDetailEntryTransitionFinished(
+            deferLoad = navigationTransitionScope != null,
+            sharedTransitionScope = null,
+            animatedVisibilityScope = null,
+            fallbackDurationMillis = 0,
+            navigationTransitionScope = navigationTransitionScope,
+        )
+    val exoPlayer = playerSlot.player
+    if (exoPlayer == null) {
+        BangumiPlayerEntryLoading()
+        return
+    }
     val originalSystemBarIconAppearance = remember(view) {
         view.context.findActivity()?.window?.let { window ->
             val controller = WindowCompat.getInsetsController(window, view)
@@ -286,13 +307,14 @@ fun BangumiPlayerScreen(
             .asPaddingValues().calculateTopPadding().value,
         hideStatusBars = isFullscreen || hideGlobalStatusBar,
     )
-    val portraitPlayerTopPadding = resolveVideoDetailPortraitPlayerTopInsetDp(
-        stableStatusBarHeightDp = stableStatusBarHeight,
-        hideStatusBars = isFullscreen || hideGlobalStatusBar,
-        immersiveStatusBarBackdropEnabled = true,
-        displayCutoutTopDp = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding().value,
-        isFullscreen = isFullscreen,
-    ).dp
+    val portraitPlayerTopPadding = if (!isFullscreen && hideGlobalStatusBar) {
+        WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
+    } else {
+        resolveVideoDetailPortraitPlayerTopInsetDp(
+            stableStatusBarHeightDp = stableStatusBarHeight,
+            hideStatusBars = isFullscreen,
+        ).dp
+    }
     val immersiveStatusBarBackdropEnabled by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getHideVideoPageStatusBar(context)
     }.collectAsStateWithLifecycle(
@@ -326,23 +348,6 @@ fun BangumiPlayerScreen(
             appOrientationPolicy = appOrientationPolicy,
         )
 
-    // 创建 ExoPlayer
-    val exoPlayer = remember {
-        ExoPlayer.Builder(context)
-            .setLoadControl(com.android.purebilibili.feature.video.state.createVideoLoadControl(context))
-            .setRenderersFactory(
-                com.android.purebilibili.core.player.createAppAudioRenderersFactory(context)
-                    .setExtensionRendererMode(
-                        androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
-                    )
-                    .withAppVideoDecoderPreference(context)
-            )
-            .withDynamicScheduling()
-            .build().withAppVideoDecoderDiagnostics(context)
-            .apply {
-                playWhenReady = true
-            }
-    }
     val miniPlayerManager = remember(context) {
         MiniPlayerManager.getInstance(context.applicationContext)
     }
@@ -441,7 +446,17 @@ fun BangumiPlayerScreen(
 
     // 附加播放器到 ViewModel 并加载番剧
     // 使用同一个 LaunchedEffect 确保顺序执行，避免竞态条件
-    LaunchedEffect(exoPlayer, seasonId, epId, resumePositionMs, isCourse, preferredAid, mediaId) {
+    LaunchedEffect(
+        exoPlayer,
+        seasonId,
+        epId,
+        resumePositionMs,
+        isCourse,
+        preferredAid,
+        mediaId,
+        entryTransitionFinished,
+    ) {
+        if (!entryTransitionFinished) return@LaunchedEffect
         miniPlayerManager.beginPageOwnedPlayback(exoPlayer)
         // 先附加播放器
         viewModel.attachPlayer(exoPlayer)
@@ -470,6 +485,14 @@ fun BangumiPlayerScreen(
     LaunchedEffect(viewModel, context) {
         viewModel.toastEvent.collect { message ->
             AppStatusPillBus.showOrToast(context, message)
+        }
+    }
+    val likeBulletinController by rememberUpdatedState(
+        LocalAppBulletinController.current.takeUnless { isInPipMode },
+    )
+    LaunchedEffect(viewModel, context) {
+        viewModel.likeFeedbackEvents.collect { message ->
+            likeBulletinController.showOrToast(context, message)
         }
     }
 
@@ -633,6 +656,19 @@ fun BangumiPlayerScreen(
         subtitle = subtitleState,
     )
     val danmakuEnabled = danmakuSettings.enabled && danmakuAllowed
+    val toggleDanmaku: () -> Unit = {
+        if (!danmakuAllowed) {
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_dm_unsupported_ep))
+        } else {
+            scope.launch {
+                com.android.purebilibili.core.store.SettingsManager.setDanmakuEnabled(
+                    context,
+                    !danmakuEnabled,
+                    activeDanmakuScope,
+                )
+            }
+        }
+    }
 
     //  倍速状态
     var currentSpeed by remember { mutableFloatStateOf(1.0f) }
@@ -816,7 +852,7 @@ fun BangumiPlayerScreen(
         onDispose {
             viewModel.detachPlayer(exoPlayer)
             miniPlayerManager.endPageOwnedPlayback(exoPlayer)
-            exoPlayer.release()
+            playerSlot.release()
             // 离开番剧页后按全局方向策略恢复或保持横屏。
             context.findActivity()?.applyPlayerRequestedOrientation(
                 requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
@@ -1079,10 +1115,11 @@ fun BangumiPlayerScreen(
             .fillMaxSize()
             .onGloballyPositioned(bangumiLargeScreenGeometry::recordRoot)
             .basicPlayerKeyboardShortcuts(
-                player = exoPlayer,
+                player = exoPlayer.takeIf { entryTransitionFinished && !isPlayerScreenLocked },
                 isInPipMode = isInPipMode,
-                isTextInputActive = showDanmakuSend,
+                isTextInputActive = showDanmakuSend || commentPanelVisible,
                 onToggleFullscreen = { toggleOrientation() },
+                onToggleDanmaku = toggleDanmaku,
             )
             .background(if (isFullscreen) Color.Black else groupedBackgroundColor)
     ) {
@@ -1118,23 +1155,12 @@ fun BangumiPlayerScreen(
                     }
                 }) {
                     key(exoPlayer) {
-                        BangumiPlayerView(
+                        if (entryTransitionFinished) {
+                            BangumiPlayerView(
                             exoPlayer = exoPlayer,
                             danmakuManager = danmakuManager,
                             danmakuEnabled = danmakuEnabled,
-                            onDanmakuToggle = {
-                                if (!danmakuAllowed) {
-                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_dm_unsupported_ep))
-                                } else {
-                                    scope.launch {
-                                        com.android.purebilibili.core.store.SettingsManager.setDanmakuEnabled(
-                                            context,
-                                            !danmakuEnabled,
-                                            activeDanmakuScope
-                                        )
-                                    }
-                                }
-                            },
+                            onDanmakuToggle = toggleDanmaku,
                             seasonId = successState?.seasonDetail?.seasonId ?: 0L,
                             epId = successState?.currentEpisode?.id ?: 0L,
                             title = successState?.seasonDetail?.title.orEmpty(),
@@ -1239,7 +1265,14 @@ fun BangumiPlayerScreen(
                             onShowMessage = { message ->
                                 AppStatusPillBus.showOrToast(context, message)
                             }
-                        )
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black)
+                            )
+                        }
                     }
 
                     if (successState != null && successState.playUrl.isNullOrBlank()) {
@@ -1426,6 +1459,7 @@ fun BangumiPlayerScreen(
             }
         }
 
+        val useLargeScreenSupportingContent = useLargeScreenLayout && !appWindowAdaptiveInfo.shouldAvoidHinge
         val supportingContent: @Composable (BangumiPlayerContentMode) -> Unit = { contentMode ->
             Box(
                 modifier = Modifier
@@ -1436,6 +1470,8 @@ fun BangumiPlayerScreen(
                     is BangumiPlayerState.Loading -> {
                         com.android.purebilibili.feature.bangumi.ui.player.BangumiPlayerSkeleton(
                             contentMode = contentMode,
+                            isCourse = isCourse,
+                            isLargeScreenLayout = useLargeScreenSupportingContent,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -1470,7 +1506,7 @@ fun BangumiPlayerScreen(
                             currentEpisode = state.currentEpisode,
                             commentViewModel = commentViewModel,
                             contentMode = contentMode,
-                            isLargeScreenLayout = useLargeScreenLayout && !appWindowAdaptiveInfo.shouldAvoidHinge,
+                            isLargeScreenLayout = useLargeScreenSupportingContent,
                             isVideoPlaying = playbackDebugSnapshot.isPlaying,
                             handleCommentFeedback = !commentPanelVisible,
                             onEpisodeClick = { viewModel.switchEpisode(it) },
@@ -1994,6 +2030,51 @@ fun BangumiPlayerScreen(
             onDismiss = { showCourseBatchDialog = false },
         )
     }
+}
+
+private class BangumiPlayerSlot {
+    var player by mutableStateOf<ExoPlayer?>(null)
+
+    fun release() {
+        player?.release()
+        player = null
+    }
+}
+
+@Composable
+private fun rememberBangumiEntryPlayer(context: Context): BangumiPlayerSlot {
+    val applicationContext = context.applicationContext
+    val slot = remember(applicationContext) { BangumiPlayerSlot() }
+    LaunchedEffect(slot, applicationContext) {
+        var created: ExoPlayer? = null
+        try {
+            withContext(Dispatchers.Default) {
+                created = buildBangumiPlayer(applicationContext)
+            }
+            val player = created?.applyBangumiPlayerDefaults(applicationContext)
+                ?: return@LaunchedEffect
+            if (!currentCoroutineContext().isActive) return@LaunchedEffect
+            slot.player = player
+            created = null
+        } finally {
+            created?.let { orphan ->
+                withContext(NonCancellable + Dispatchers.Main.immediate) { orphan.release() }
+            }
+        }
+    }
+    DisposableEffect(slot) {
+        onDispose { slot.release() }
+    }
+    return slot
+}
+
+@Composable
+private fun BangumiPlayerEntryLoading() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    )
 }
 
 /**

@@ -14,13 +14,11 @@ internal fun shouldEnableHomeDrawerGestures(
 }
 
 /**
- * 仅在首页顶部标签可见、处于首个顶部标签页且侧边栏未展开时，
- * 允许向右滑动手势自然展开首页个人侧边栏。
+ * 首页首个分页支持右滑打开个人侧边栏，分类栏隐藏时也保留入口。
  */
 internal fun shouldAllowHomeFirstTabSwipeToOpenDrawer(
     isSwipeDrawerEnabled: Boolean,
     isHomeDrawerAvailable: Boolean,
-    hideTopTabs: Boolean,
     isTopLevelActive: Boolean,
     currentPage: Int,
     isDrawerClosed: Boolean,
@@ -28,7 +26,6 @@ internal fun shouldAllowHomeFirstTabSwipeToOpenDrawer(
 ): Boolean {
     return isSwipeDrawerEnabled &&
         isHomeDrawerAvailable &&
-        !hideTopTabs &&
         isTopLevelActive &&
         currentPage == 0 &&
         isDrawerClosed &&

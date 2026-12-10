@@ -1760,14 +1760,24 @@ private fun SpaceContent(
             totalItems > 0 && lastVisible >= totalItems - 6
         }
     }
-    val launchSpaceVideo: (String, List<SpaceVideoItem>?) -> Unit = { bvid, queueVideos ->
+    fun launchSpaceVideo(
+        bvid: String,
+        queueVideos: List<SpaceVideoItem>?,
+        sortByPublishTime: Boolean = true,
+    ) {
         val playbackTarget = resolveSpacePlaybackTarget(
             syncedProgress = state.watchProgressByBvid[bvid],
             localPositionMs = videoProgressLookup(bvid)
         )
         val playlist = queueVideos
             ?.takeIf { videos -> videos.any { it.bvid == bvid } }
-            ?.let { videos -> buildExternalPlaylistFromSpaceVideos(videos, clickedBvid = bvid) }
+            ?.let { videos ->
+                buildExternalPlaylistFromSpaceVideos(
+                    videos = videos,
+                    clickedBvid = bvid,
+                    sortByPublishTime = sortByPublishTime,
+                )
+            }
         if (playlist != null) {
             com.android.purebilibili.feature.video.player.PlaylistManager.setExternalPlaylist(
                 playlist.playlistItems,
@@ -3281,7 +3291,8 @@ private fun SpaceContent(
                                 onClick = {
                                     launchSpaceVideo(
                                         archive.bvid,
-                                        archives.map { it.toSpaceVideoItem() }
+                                        archives.map { it.toSpaceVideoItem() },
+                                        sortByPublishTime = false,
                                     )
                                 },
                                 sharedTransitionKey = resolveSpaceArchiveSharedTransitionKey(archive.bvid),

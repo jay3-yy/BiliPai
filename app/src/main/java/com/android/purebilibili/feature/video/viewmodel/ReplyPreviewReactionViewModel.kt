@@ -37,7 +37,13 @@ internal class ReplyPreviewReactionViewModel : ViewModel() {
     fun reaction(item: ReplyItem, account: AccountSessionIdentity): PreviewReplyReaction? =
         reactions[Key(account, item.oid, item.replyType, item.rpid)]
 
-    fun react(item: ReplyItem, account: AccountSessionIdentity, like: Boolean, onError: (String) -> Unit) {
+    fun react(
+        item: ReplyItem,
+        account: AccountSessionIdentity,
+        like: Boolean,
+        onError: (String) -> Unit,
+        onLikeConfirmed: (Boolean) -> Unit = {},
+    ) {
         if (TokenManager.accountIdentity.value != account) return
         val key = Key(account, item.oid, item.replyType, item.rpid)
         if (!pending.add(key)) return
@@ -53,7 +59,10 @@ internal class ReplyPreviewReactionViewModel : ViewModel() {
                 } else {
                     CommentRepository.hateCommentForSubject(item.oid, item.replyType, item.rpid, action == 2)
                 }
-                result.onFailure { error ->
+                result.onSuccess {
+                    if (like && TokenManager.accountIdentity.value == account) onLikeConfirmed(action == 1)
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
                     recordReaction(key, before)
                     if (TokenManager.accountIdentity.value == account) onError(error.message ?: w10bStr(com.android.purebilibili.R.string.w10b_op_failed_retry, "操作失败，请重试"))
                 }

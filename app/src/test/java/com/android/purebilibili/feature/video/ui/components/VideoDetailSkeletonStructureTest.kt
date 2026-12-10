@@ -2,25 +2,9 @@ package com.android.purebilibili.feature.video.ui.components
 
 import java.io.File
 import kotlin.test.Test
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class VideoDetailSkeletonStructureTest {
-
-    @Test
-    fun detailSkeletonSharesSweepStateWithoutCompositionFrameReads() {
-        val source = loadSource(
-            "app/src/main/java/com/android/purebilibili/feature/video/ui/components/SkeletonComponents.kt"
-        )
-
-        assertTrue(source.contains("rememberVideoSkeletonPulse()"))
-        assertTrue(source.contains("State<Float>?>"))
-        assertTrue(source.contains("rememberSkeletonSweepState()"))
-        assertTrue(source.contains(".skeletonBackground(rememberVideoSkeletonBlockColor())"))
-        assertFalse(source.contains("val pulse by"))
-        assertFalse(source.contains("com.valentinilk.shimmer.shimmer"))
-        assertFalse(source.contains("modifier.shimmer()"))
-    }
 
     @Test
     fun detailSkeletonMatchesCurrentDetailAndRelatedItemGeometry() {

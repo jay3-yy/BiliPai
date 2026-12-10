@@ -145,7 +145,7 @@ class LikedVideosViewModel(
         }
     }
 
-    fun manageLikedVideos(aids: List<Long>, removeLike: Boolean, folderId: Long? = null, onFinished: () -> Unit) {
+    fun manageLikedVideos(aids: List<Long>, removeLike: Boolean, folderId: Long? = null, onFinished: (String) -> Unit) {
         if (_isManagingLikes.value || aids.isEmpty()) return
         _isManagingLikes.value = true
         accountRequests.launch {
@@ -159,8 +159,7 @@ class LikedVideosViewModel(
                     }
                     if (result.isSuccess) succeeded++
                 }
-                AppStatusPillBus.showOrToast(getApplication(), localizedString(R.string.w13_list_partial_success_fmt, "成功 $succeeded / ${aids.distinct().size}", succeeded, aids.distinct().size))
-                onFinished()
+                onFinished(localizedString(R.string.w13_list_partial_success_fmt, "成功 $succeeded / ${aids.distinct().size}", succeeded, aids.distinct().size))
                 if (removeLike && succeeded > 0) loadData()
             } finally {
                 _isManagingLikes.value = false

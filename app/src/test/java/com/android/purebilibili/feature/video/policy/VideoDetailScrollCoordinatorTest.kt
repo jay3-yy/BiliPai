@@ -68,21 +68,20 @@ class VideoDetailScrollCoordinatorTest {
     }
 
     @Test
-    fun firstPausedCommentDragLeavesScrollDistanceForList() {
-        val firstDragPx = -80f
+    fun preScrollLeavesRemainingDragForListAtCollapsedHeight() {
+        val dragPx = -80f
         val update = requireNotNull(
             reduceVideoDetailPreScroll(
-                currentOffsetPx = 0f,
-                deltaPx = firstDragPx,
+                currentOffsetPx = -290f,
+                deltaPx = dragPx,
                 minOffsetPx = -320f,
                 inlinePortraitScrollEnabled = true,
                 isPortraitFullscreen = false,
-                shareDragWithCommentList = true,
             )
         )
 
-        assertEquals(-40f, update.nextOffsetPx)
-        assertEquals(-40f, firstDragPx - update.consumedDeltaPx)
+        assertEquals(-320f, update.nextOffsetPx)
+        assertEquals(-50f, dragPx - update.consumedDeltaPx)
     }
 
     @Test

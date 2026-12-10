@@ -1,4 +1,6 @@
 package com.android.purebilibili.feature.article
+import com.android.purebilibili.feature.comment.rememberDynamicCommentLikeAction
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +35,7 @@ internal fun rememberArticleCommentContent(
     val belongsToArticle = state.dynamicId == commentId
     val loading = !belongsToArticle || state.isLoading
     val count = if (belongsToArticle && !loading && state.refreshError == null) state.totalCount.toLong() else article.stats?.reply
+    val likeComment = rememberDynamicCommentLikeAction(viewModel::likeComment)
     fun notify(message: String) = AppStatusPillBus.showOrToast(context, message)
     val menuCallbacks = viewModel.replyMenuCallbacks(::notify)
     return {
@@ -70,7 +73,7 @@ internal fun rememberArticleCommentContent(
                 isLoadingMore = belongsToArticle && state.isLoadingMore,
                 onViewReplies = viewModel::openSubReply,
                 onReply = viewModel::startCommentReply,
-                onLike = { viewModel.likeComment(it.rpid) },
+                onLike = { likeComment(it.rpid) },
                 onHate = { viewModel.hateComment(it.rpid) { _, message -> notify(message) } },
                 dynamicAuthorMid = article.authorMid,
                 currentUserMid = TokenManager.midCache,
@@ -104,6 +107,7 @@ internal fun ArticleCommentOverlays(
     val commentUiState by viewModel.commentUiState.collectAsStateWithLifecycle()
     val subReplies by viewModel.subReplyState.collectAsStateWithLifecycle()
     val commentId = article.dynamicId.ifBlank { "article:${article.articleId}" }
+    val likeComment = rememberDynamicCommentLikeAction(viewModel::likeComment)
     fun notify(message: String) = AppStatusPillBus.showOrToast(context, message)
     val menuCallbacks = viewModel.replyMenuCallbacks(::notify)
     CommentFraudFeedbackHost(
@@ -122,7 +126,7 @@ internal fun ArticleCommentOverlays(
             onUserClick = onUserClick,
             onUrlClick = onLinkClick,
             onReplyClick = viewModel::startCommentReply,
-            onCommentLike = { viewModel.likeComment(it) },
+            onCommentLike = likeComment,
             onCommentHate = { viewModel.hateComment(it) { _, message -> notify(message) } },
             currentMid = TokenManager.midCache ?: 0L,
             onDeleteComment = { viewModel.deleteDynamicComment(it) { _, message -> notify(message) } },

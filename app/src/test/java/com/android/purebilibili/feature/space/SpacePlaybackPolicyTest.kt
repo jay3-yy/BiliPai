@@ -29,18 +29,36 @@ class SpacePlaybackPolicyTest {
     @Test
     fun buildExternalPlaylistFromSpaceVideos_startsFromClickedVideo() {
         val videos = listOf(
-            item(bvid = "BV1", title = "first", length = "01:23"),
-            item(bvid = "BV2", title = "second", length = "10:24"),
-            item(bvid = "BV3", title = "third", length = "1:02:03")
+            item(bvid = "BV2", title = "second", length = "10:24").copy(created = 200L),
+            item(bvid = "BV3", title = "third", length = "1:02:03").copy(created = 300L),
+            item(bvid = "BV1", title = "first", length = "01:23").copy(created = 100L),
+            item(bvid = "BV4", title = "unknown publish time", length = "01:00"),
         )
 
         val playlist = buildExternalPlaylistFromSpaceVideos(videos, clickedBvid = "BV2")
 
         assertEquals(1, playlist?.startIndex)
-        assertEquals(listOf("BV1", "BV2", "BV3"), playlist?.playlistItems?.map { it.bvid })
+        assertEquals(listOf("BV1", "BV2", "BV3", "BV4"), playlist?.playlistItems?.map { it.bvid })
         assertEquals(83L, playlist?.playlistItems?.get(0)?.duration)
         assertEquals(624L, playlist?.playlistItems?.get(1)?.duration)
         assertEquals(3723L, playlist?.playlistItems?.get(2)?.duration)
+    }
+
+    @Test
+    fun seriesQueueFollowsEpisodeOrder() {
+        val videos = listOf(
+            item("BV2", "episode one", "01:00").copy(created = 200L),
+            item("BV1", "episode two", "01:00").copy(created = 100L),
+        )
+
+        val playlist = buildExternalPlaylistFromSpaceVideos(
+            videos = videos,
+            clickedBvid = "BV1",
+            sortByPublishTime = false,
+        )
+
+        assertEquals(listOf("BV2", "BV1"), playlist?.playlistItems?.map { it.bvid })
+        assertEquals(1, playlist?.startIndex)
     }
 
     @Test

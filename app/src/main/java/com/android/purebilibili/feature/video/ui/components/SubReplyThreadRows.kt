@@ -9,14 +9,28 @@ internal data class SubReplyThreadLink(val replyId: Long, val parentId: Long)
 internal fun List<ReplyItem>.subReplyThreadLinks(): List<SubReplyThreadLink> =
     map { SubReplyThreadLink(it.rpid, it.parent) }
 
+internal fun hasThreadReplyPrefix(message: String, parentName: String): Boolean {
+    val text = message.trimStart()
+    if (!text.startsWith("回复") && !text.startsWith("回覆")) return false
+    val mention = text.substring(2).trimStart()
+    if (!mention.startsWith("@$parentName")) return false
+    val separator = mention.substring(parentName.length + 1).trimStart().firstOrNull()
+    return separator == ':' || separator == '：'
+}
+
 internal data class SubReplyThreadRow(
     val replyId: Long,
     val sourceIndex: Int,
     val depth: Int,
     val continuingRails: Int,
     val hasNextSibling: Boolean,
+    val parentUnavailable: Boolean,
+    val parentSourceIndex: Int?,
     val descendantCount: Int = 0,
-)
+) {
+    val showsParentElbow: Boolean
+        get() = !parentUnavailable && depth <= MAX_SUB_REPLY_THREAD_INDENT
+}
 
 private data class SubReplyThreadLevel(
     val parentIndex: Int,
@@ -37,8 +51,12 @@ internal fun buildSubReplyThreadRows(
     }
     val rows = ArrayList<SubReplyThreadRow>(links.size)
     val levels = ArrayDeque<SubReplyThreadLevel>()
+    val topLevelIndices = children[null].orEmpty()
+    val lastRootChildIndex = topLevelIndices.lastOrNull { index ->
+        links[index].parentId == rootId || links[index].parentId == 0L
+    } ?: -1
     // The root comment is rendered above the list and occupies depth zero.
-    levels.addLast(SubReplyThreadLevel(-1, children[null].orEmpty().iterator(), depth = 1, continuingRails = 0))
+    levels.addLast(SubReplyThreadLevel(-1, topLevelIndices.iterator(), depth = 1, continuingRails = 0))
     while (levels.isNotEmpty()) {
         val level = levels.last()
         if (!level.replyIndices.hasNext()) {
@@ -53,8 +71,21 @@ internal fun buildSubReplyThreadRows(
         val index = level.replyIndices.next()
         val replyId = links[index].replyId
         val depth = level.depth
-        val hasNextSibling = level.replyIndices.hasNext()
-        rows.add(SubReplyThreadRow(replyId, index, depth, level.continuingRails, hasNextSibling))
+        val parentId = links[index].parentId
+        val parentUnavailable = depth == 1 && parentId != rootId && parentId != 0L
+        // Keep a root rail through detached rows only while it has a real reply to reach.
+        val hasNextSibling = if (depth == 1) index < lastRootChildIndex else level.replyIndices.hasNext()
+        rows.add(
+            SubReplyThreadRow(
+                replyId = replyId,
+                sourceIndex = index,
+                depth = depth,
+                continuingRails = level.continuingRails,
+                hasNextSibling = hasNextSibling,
+                parentUnavailable = parentUnavailable,
+                parentSourceIndex = rows.getOrNull(level.parentIndex)?.sourceIndex,
+            )
+        )
         val directReplies = children[replyId] ?: continue
         val continuingRails = if (hasNextSibling && depth <= MAX_SUB_REPLY_THREAD_INDENT) {
             level.continuingRails or (1 shl (depth - 1))

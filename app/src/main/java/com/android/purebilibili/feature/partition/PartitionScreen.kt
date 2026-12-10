@@ -154,7 +154,9 @@ import com.android.purebilibili.data.model.response.BangumiType
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.repository.VideoRepository
 import com.android.purebilibili.feature.common.resolveIndexedVideoLazyKey
+import com.android.purebilibili.feature.home.components.cards.HORIZONTAL_VIDEO_CARD_COVER_ASPECT_RATIO
 import com.android.purebilibili.feature.home.components.cards.HomeStyleSingleColumnVideoCard
+import com.android.purebilibili.feature.home.components.cards.resolvePlainHorizontalVideoCoverWidthDp
 import com.android.purebilibili.feature.home.components.biliPaiFloatingDockCaptureSurface
 import com.android.purebilibili.feature.home.components.biliPaiFloatingDockShell
 import com.android.purebilibili.feature.home.components.resolveAndroidNativeBottomBarTuning
@@ -1787,8 +1789,8 @@ private fun PartitionVideoList(
                     modifier = Modifier.fillMaxSize(),
                     itemCount = 8,
                     contentPadding = PaddingValues(0.dp),
-                    mediaRowCoverWidth = com.android.purebilibili.feature.home.components.cards
-                        .resolvePlainHorizontalVideoCoverWidthDp(maxWidth.value, 16f / 10f).dp,
+                    mediaRowCoverWidth = resolvePlainHorizontalVideoCoverWidthDp(maxWidth.value).dp,
+                    mediaRowCoverAspectRatio = HORIZONTAL_VIDEO_CARD_COVER_ASPECT_RATIO,
                     mediaRowContentPadding = PaddingValues(vertical = 6.dp),
                     mediaRowContentGap = 10.dp,
                 )
@@ -1833,7 +1835,6 @@ private fun PartitionVideoList(
                     } else HomeStyleSingleColumnVideoCard(
                         video = video,
                         sourceRoute = sharedElementSourceRoute,
-                        coverAspectRatio = 16f / 10f,
                         transitionEnabled = sharedTransitionEnabled,
                         sourceCaptureEnabled = sourceCaptureEnabled,
                         showUpBadge = showUpBadges,

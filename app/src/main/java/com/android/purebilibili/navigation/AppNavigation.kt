@@ -1,6 +1,10 @@
 // 文件路径: navigation/AppNavigation.kt
 package com.android.purebilibili.navigation
 
+import com.android.purebilibili.feature.home.components.cards.WallpaperPalette
+import com.android.purebilibili.core.ui.wallpaper.WallpaperTransform
+import androidx.compose.runtime.State
+import androidx.compose.runtime.MutableState
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.transition.VideoCardSourceAnchor
 import kotlinx.coroutines.flow.first
@@ -54,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -566,7 +571,8 @@ fun AppNavigation(
     var searchEntryMotionSource by remember { mutableStateOf(SearchEntryMotionSource.NONE) }
     var searchEntryMotionKey by remember { mutableIntStateOf(0) }
     var bottomBarSearchLaunchKey by remember { mutableIntStateOf(0) }
-    var navigation3ReturnSession by remember { mutableStateOf(BiliPaiReturnSessionState()) }
+    val navigation3ReturnSessionState = remember { mutableStateOf(BiliPaiReturnSessionState()) }
+    var navigation3ReturnSession by navigation3ReturnSessionState
     val videoNavigationRequests = remember {
         com.android.purebilibili.navigation3.VideoNavigationRequestTracker()
     }
@@ -769,40 +775,12 @@ fun AppNavigation(
                 currentRoute?.startsWith("message/") == true,
             enabled = !isInPipMode && !hasPendingExternalNavigation,
         )
-        var previousOrientationDestination by remember { mutableStateOf(currentNavigation3Key) }
-        val appOrientationPolicy = com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
-        val latestOnSurfaceViewPlaybackRouteChanged by rememberUpdatedState(onSurfaceViewPlaybackRouteChanged)
-        LaunchedEffect(currentNavigation3Key, appOrientationPolicy) {
-            latestOnSurfaceViewPlaybackRouteChanged(
-                com.android.purebilibili.core.ui.foldable.isSurfaceViewPlaybackNavKey(currentNavigation3Key)
-            )
-            val leavingPlayer = previousOrientationDestination is BiliPaiNavKey.VideoDetail ||
-                previousOrientationDestination is BiliPaiNavKey.BangumiPlayer ||
-                previousOrientationDestination is BiliPaiNavKey.Live ||
-                previousOrientationDestination is BiliPaiNavKey.OfflineVideoPlayer ||
-                previousOrientationDestination is BiliPaiNavKey.AudioMode
-            val orientationActivity = context.findActivity()
-            val keepLandscape = (previousOrientationDestination is BiliPaiNavKey.VideoDetail) &&
-                orientationActivity?.let {
-                    com.android.purebilibili.feature.video.VideoActivityLauncher.consumeLandscapeBack(it)
-                } == true
-            previousOrientationDestination = currentNavigation3Key
-            val destinationOwnsOrientation = currentNavigation3Key is BiliPaiNavKey.VideoDetail ||
-                currentNavigation3Key is BiliPaiNavKey.BangumiPlayer ||
-                currentNavigation3Key is BiliPaiNavKey.Live ||
-                currentNavigation3Key is BiliPaiNavKey.OfflineVideoPlayer ||
-                currentNavigation3Key is BiliPaiNavKey.AudioMode
-            if (!destinationOwnsOrientation && (leavingPlayer || previousOrientationDestination == currentNavigation3Key)) {
-                // 普通退出按全局方向策略恢复方向；显式横屏返回将当前方向交给上一页。
-                // 按导航所有权交接，避免等退场组件销毁时覆盖新播放器的方向。
-                val baseOrientation =
-                    com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(appOrientationPolicy)
-                orientationActivity?.applyPlayerRequestedOrientation(
-                    if (keepLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                    else baseOrientation,
-                )
-            }
-        }
+        NavigationRouteOrientationEffect(
+            currentNavigation3Key = currentNavigation3Key,
+            context = context,
+            onSurfaceViewPlaybackRouteChanged = onSurfaceViewPlaybackRouteChanged,
+        )
+
         val homeWallpaperSelection by remember(context) { SettingsManager.getHomeWallpaperSelection(context) }
             .collectAsStateWithLifecycle(initialValue = HomeWallpaperSelection())
         val configuredHomeWallpaperUri = homeWallpaperSelection.uri
@@ -825,13 +803,6 @@ fun AppNavigation(
             effectiveHomeSettings.homeCardDynamicTintEnabled || effectiveHomeSettings.homeCardFixedBlurEnabled ||
                 effectiveHomeSettings.homeCardFrostedGlassEnabled
         val wallpaperViewport = remember { mutableStateOf(IntSize.Zero) }
-        var wallpaperPaletteResult by remember { mutableStateOf<WallpaperPaletteResult?>(null) }
-        val wallpaperPalette = wallpaperPaletteResult?.takeIf {
-            it.request.uri == globalHomeWallpaperUri && it.request.transform == wallpaperTransform &&
-                it.request.viewport == wallpaperViewport.value && it.request.baseColor == backgroundColor &&
-                it.request.includeBlurredViewport == includeBlurredWallpaperViewport &&
-                wallpaperIsStatic && wallpaperEffectsEnabled
-        }?.palette
         val deferGlobalWallpaperPalette by remember(videoCardTransitionClock) {
             derivedStateOf {
                 // All non-idle phases retain the detail/source transition contract.
@@ -842,29 +813,18 @@ fun AppNavigation(
         val foregroundSettling by com.android.purebilibili.core.lifecycle.ForegroundSettleBudget
             .isSettling
             .collectAsStateWithLifecycle()
-        LaunchedEffect(globalHomeWallpaperUri, wallpaperTransform, backgroundColor, wallpaperIsStatic,
-            deferGlobalWallpaperPalette, foregroundSettling, wallpaperEffectsEnabled, includeBlurredWallpaperViewport) {
-            if (!wallpaperEffectsEnabled || !wallpaperIsStatic || globalHomeWallpaperUri.isBlank()) {
-                wallpaperPaletteResult = null
-                return@LaunchedEffect
-            }
-            if (deferGlobalWallpaperPalette || foregroundSettling) return@LaunchedEffect
-            snapshotFlow { wallpaperViewport.value }.collectLatest { viewport ->
-                if (viewport.width <= 0 || viewport.height <= 0) return@collectLatest
-                // Resize events cancel the previous request; never sample on every drag frame.
-                delay(140)
-                val request = WallpaperPaletteRequest(
-                    uri = globalHomeWallpaperUri,
-                    viewport = viewport,
-                    transform = wallpaperTransform,
-                    baseColor = backgroundColor,
-                    includeBlurredViewport = includeBlurredWallpaperViewport,
-                )
-                val palette = WallpaperPaletteStore.loadWallpaperPalette(context, request)
-                currentCoroutineContext().ensureActive()
-                wallpaperPaletteResult = WallpaperPaletteResult(request, palette)
-            }
-        }
+        val wallpaperPalette = rememberNavigationWallpaperPalette(
+            context = context,
+            globalHomeWallpaperUri = globalHomeWallpaperUri,
+            wallpaperTransform = wallpaperTransform,
+            wallpaperViewport = wallpaperViewport,
+            backgroundColor = backgroundColor,
+            wallpaperIsStatic = wallpaperIsStatic,
+            wallpaperEffectsEnabled = wallpaperEffectsEnabled,
+            includeBlurredWallpaperViewport = includeBlurredWallpaperViewport,
+            deferGlobalWallpaperPalette = deferGlobalWallpaperPalette,
+            foregroundSettling = foregroundSettling,
+        )
         val isLightBackground = remember(backgroundColor) { backgroundColor.luminance() > 0.5f }
         val globalWallpaperDataSaverMode by remember(context) {
             SettingsManager.getDataSaverMode(context)
@@ -877,24 +837,12 @@ fun AppNavigation(
                     com.android.purebilibili.core.util.NetworkUtils.isMobileData(context)
             }
         }
-        var previousRouteForStopPolicy by remember { mutableStateOf<String?>(null) }
-        var previousVideoKeyForStopPolicy by remember { mutableStateOf<BiliPaiNavKey.VideoDetail?>(null) }
-        val currentVideoKeyForStopPolicy = currentNavigation3Key as? BiliPaiNavKey.VideoDetail
-
-        LaunchedEffect(currentRoute, currentVideoKeyForStopPolicy) {
-            if (shouldStopPlaybackEagerlyOnVideoRouteExit(
-                    previousRouteForStopPolicy,
-                    currentRoute,
-                    isVideoEntryRetained = previousVideoKeyForStopPolicy?.let { it in navigation3BackStack } == true,
-                )
-            ) {
-                if (miniPlayerManager?.isMiniMode != true) {
-                    miniPlayerManager?.markLeavingByNavigation(expectedBvid = previousVideoKeyForStopPolicy?.bvid)
-                }
-            }
-            previousRouteForStopPolicy = currentRoute
-            previousVideoKeyForStopPolicy = currentVideoKeyForStopPolicy
-        }
+        NavigationVideoRouteExitEffect(
+            currentNavigation3Key = currentNavigation3Key,
+            currentRoute = currentRoute,
+            navigation3BackStack = navigation3BackStack,
+            miniPlayerManager = miniPlayerManager,
+        )
 
         var navigationHostOriginInRoot by remember { mutableStateOf(Offset.Zero) }
         var sidebarAccountSwitcherVisible by rememberSaveable { mutableStateOf(false) }
@@ -2794,39 +2742,14 @@ fun AppNavigation(
         }
         // 与 DynamicScreen 显式共享同一实例：底栏联想与动态页侧栏读同一份关注列表。
         val dynamicViewModel: DynamicViewModel = viewModel()
-        val dynamicBadgeIdentity by com.android.purebilibili.core.store.TokenManager.accountIdentity
-            .collectAsStateWithLifecycle()
-        var dynamicUnreadCount by remember(dynamicBadgeIdentity) { mutableIntStateOf(0) }
-        val dynamicBadgeContext = androidx.compose.ui.platform.LocalContext.current
-        val dynamicBadgeMode by com.android.purebilibili.core.store.MessageCenterPreferences.dynamicBadgeMode(dynamicBadgeContext)
-            .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.UnreadBadgeMode.NUMBER)
-        // 未读标记形态只作用于展示层：隐藏整体关闭，红点模式用哨兵值替换计数，数字模式原样透传。
-        val dynamicUnreadDisplay = when (dynamicBadgeMode) {
-            com.android.purebilibili.core.store.UnreadBadgeMode.HIDDEN -> 0
-            com.android.purebilibili.core.store.UnreadBadgeMode.DOT ->
-                if (dynamicUnreadCount > 0) com.android.purebilibili.feature.home.components.BOTTOM_BAR_DYNAMIC_BADGE_DOT else 0
-            com.android.purebilibili.core.store.UnreadBadgeMode.NUMBER -> dynamicUnreadCount
-        }
-        val dynamicUnreadPollingEnabled = visibleBottomBarItems.contains(BottomNavItem.DYNAMIC) &&
-            dynamicBadgeMode != com.android.purebilibili.core.store.UnreadBadgeMode.HIDDEN
-        val onDynamicPage = currentBottomNavItem == BottomNavItem.DYNAMIC
-        val dynamicUnreadWorkActive = currentNavigation3Key == BiliPaiNavKey.MainHost &&
-            !isInPipMode && hostWindowFocused && dynamicBadgeIdentity.mid != null &&
-            navigationWindowLifecycle.isAtLeast(Lifecycle.State.RESUMED)
-        LaunchedEffect(dynamicBadgeIdentity, dynamicUnreadPollingEnabled, onDynamicPage, dynamicUnreadWorkActive) {
-            if (!dynamicUnreadPollingEnabled || onDynamicPage) {
-                dynamicUnreadCount = 0
-                return@LaunchedEffect
-            }
-            if (!dynamicUnreadWorkActive) return@LaunchedEffect
-            while (true) {
-                com.android.purebilibili.data.repository.DynamicRepository.getDynamicUpdateCount(
-                    advanceBaseline = false
-                )
-                    .onSuccess { count -> dynamicUnreadCount = count }
-                kotlinx.coroutines.delay(60_000L)
-            }
-        }
+        val dynamicUnreadDisplay = rememberDynamicUnreadDisplay(
+            visibleBottomBarItems = visibleBottomBarItems,
+            currentBottomNavItem = currentBottomNavItem,
+            currentNavigation3Key = currentNavigation3Key,
+            isInPipMode = isInPipMode,
+            hostWindowFocused = hostWindowFocused,
+            navigationWindowLifecycle = navigationWindowLifecycle,
+        )
 
         val handleNavItemClick: (BottomNavItem) -> Unit = { item ->
             val isOnMainHost = currentNavigation3Key == BiliPaiNavKey.MainHost
@@ -2857,30 +2780,14 @@ fun AppNavigation(
                 onPendingAppShortcutNavIndexConsumed(index)
             }
         }
-        // 🎮 手柄 LB/RB 切换底栏与 Y 键回顶刷新，复用同一套底栏导航语义。
-        val latestVisibleBottomItems by rememberUpdatedState(visibleBottomBarItems)
-        val latestCurrentBottomItem by rememberUpdatedState(currentBottomNavItem)
-        val latestHandleNavItemClick by rememberUpdatedState(handleNavItemClick)
-        val latestCurrentNavKey by rememberUpdatedState(currentNavigation3Key)
-        val latestHostWindowFocused by rememberUpdatedState(hostWindowFocused)
-        LaunchedEffect(Unit) {
-            com.android.purebilibili.core.input.gamepad.GamepadControlEngine.navigationActions.collect { action ->
-                if (latestCurrentNavKey != BiliPaiNavKey.MainHost || !latestHostWindowFocused) return@collect
-                when (action) {
-                    is com.android.purebilibili.core.input.gamepad.GamepadNavigationAction.SwitchBottomTabDelta -> {
-                        val items = latestVisibleBottomItems
-                        if (items.size <= 1) return@collect
-                        val currentIndex = items.indexOf(latestCurrentBottomItem).coerceAtLeast(0)
-                        val nextIndex = Math.floorMod(currentIndex + action.delta, items.size)
-                        latestHandleNavItemClick(items[nextIndex])
-                    }
-                    com.android.purebilibili.core.input.gamepad.GamepadNavigationAction.ReselectCurrentTab -> {
-                        latestHandleNavItemClick(latestCurrentBottomItem)
-                    }
-                    else -> Unit
-                }
-            }
-        }
+        NavigationBottomTabGamepadEffect(
+            visibleBottomBarItems = visibleBottomBarItems,
+            currentBottomNavItem = currentBottomNavItem,
+            handleNavItemClick = handleNavItemClick,
+            currentNavigation3Key = currentNavigation3Key,
+            hostWindowFocused = hostWindowFocused,
+        )
+
         fun pushSearchRouteInNavigation3(keyword: String) {
             val normalizedKeyword = keyword.trim()
             if (normalizedKeyword.isNotEmpty()) {
@@ -3216,36 +3123,13 @@ fun AppNavigation(
             isCardTransitionIdle = effectiveCardIdle,
             isCardGestureInProgress = cardTransitionGestureActive,
         )
-        LaunchedEffect(returnReconcileAction, navigation3ReturnSession.isReturningFromDetail) {
-            if (returnReconcileAction != ReturnSessionReconciliationAction.WAIT_FOR_SUPPRESSION_WINDOW) {
-                return@LaunchedEffect
-            }
-            kotlinx.coroutines.delay(RETURN_SESSION_RECONCILE_GRACE_MS)
-            if (navigation3ReturnSession.isReturningFromDetail &&
-                !hasReturningDetailDestination(navigation3BackStack)
-            ) {
-                com.android.purebilibili.core.util.Logger.w(
-                    "AppNavigation",
-                    "Reconciling stale returning session after stack & transition settled",
-                )
-                navigation3ReturnSession = navigation3ReturnSession.clearReturning()
-            }
-        }
-        LaunchedEffect(navigation3ReturnSession.isReturningFromDetail, hasReturningDetailOnStack) {
-            if (!navigation3ReturnSession.isReturningFromDetail || hasReturningDetailOnStack) {
-                return@LaunchedEffect
-            }
-            kotlinx.coroutines.delay(RETURN_SESSION_STALE_TIMEOUT_MS)
-            if (navigation3ReturnSession.isReturningFromDetail &&
-                !hasReturningDetailDestination(navigation3BackStack)
-            ) {
-                com.android.purebilibili.core.util.Logger.w(
-                    "AppNavigation",
-                    "Returning session timed out (${RETURN_SESSION_STALE_TIMEOUT_MS}ms); forcing clearReturning",
-                )
-                navigation3ReturnSession = navigation3ReturnSession.clearReturning()
-            }
-        }
+        NavigationReturnSessionCleanupEffect(
+            returnReconcileAction = returnReconcileAction,
+            hasReturningDetailOnStack = hasReturningDetailOnStack,
+            navigation3BackStack = navigation3BackStack,
+            returnSessionState = navigation3ReturnSessionState,
+        )
+
         fun bottomPagerBackgroundWorkAllowedNow() = shouldAllowBottomPagerBackgroundWork(
             isMainHostTop = isMainHostTop,
             isCardTransitionIdle = effectiveCardIdle,
@@ -3321,11 +3205,21 @@ fun AppNavigation(
         }
         val floatingBackdropDemand = remember { com.android.purebilibili.core.ui.blur.FloatingChromeBackdropDemand() }
         val appBulletinController = bulletinController ?: com.android.purebilibili.core.ui.components.rememberAppBulletinController()
+        // 独立播放窗口和全屏播放可在没有底栏的情况下展示玻璃提示。
+        val bulletinBlurAllowed = !com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
+        val bulletinGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled &&
+            bulletinBlurAllowed
         val shouldCaptureBottomBarBackdrop = navigationBackdropCaptureEnabled &&
-            (navigationGlassEnabled || isBottomBarBlurEnabled)
+            (navigationGlassEnabled || isBottomBarBlurEnabled || bulletinGlassEnabled)
         // 各材质仅为实际挂载或正在进出的控件录制；保留源身份，恢复时重新挂回录制。
         // 原生模糊也不为空消费者录制整棵导航树。退出结束前不能只看 finalBottomBarVisible。
+        val bottomBarHasCardReveal by remember(videoCardTransitionClock) {
+            derivedStateOf {
+                resolveVideoCardTransitionChromeReveal(videoCardTransitionClock.depthProgress()) > 0f
+            }
+        }
         val hasBottomBarBackdropConsumer = bottomBarCanMount &&
+            (!driveBottomBarByProgress || sharedNowPlayingTransitionVisible || bottomBarHasCardReveal) &&
             (bottomBarVisibilityState.currentState || bottomBarVisibilityState.targetState ||
                 !bottomBarVisibilityState.isIdle)
         val recordBottomBarBackdrop = com.android.purebilibili.core.ui.transition.shouldRecordVideoCardFloatingBackdrop(
@@ -3776,7 +3670,9 @@ fun AppNavigation(
                         // [Fix] 将内容标记为全局底栏模糊的源
                         // 必须添加 hazeSource，否则底栏的 hazeEffect 无法获取背景内容，导致模糊失效
                         .then(
-                            if (navigationBackdropCaptureEnabled && isBottomBarBlurEnabled && mainHazeState != null) {
+                            if (navigationBackdropCaptureEnabled && isBottomBarBlurEnabled && mainHazeState != null &&
+                                (!isVideoDetailDestination || recordBottomBarBackdrop)
+                            ) {
                                 Modifier.hazeSourceCompat(mainHazeState)
                             } else {
                                 Modifier
@@ -6841,7 +6737,7 @@ fun AppNavigation(
                 controller = appBulletinController,
                 bottomInset = bulletinBottomInset,
                 backdrop = bottomBarBackdrop,
-                allowRealtimeBlur = !com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced(),
+                allowRealtimeBlur = bulletinBlurAllowed,
                 onAcquireBackdrop = { floatingBackdropDemand.acquire(it) },
                 onReleaseBackdrop = { floatingBackdropDemand.release(it) },
                 modifier = Modifier
@@ -6885,5 +6781,250 @@ fun AppNavigation(
         }
             } // Same-window glass menus
         } // End of CompositionLocalProvider
+    }
+}
+
+@Composable
+private fun NavigationRouteOrientationEffect(
+    currentNavigation3Key: BiliPaiNavKey?,
+    context: Context,
+    onSurfaceViewPlaybackRouteChanged: (Boolean) -> Unit,
+) {
+    var previousOrientationDestination by remember { mutableStateOf(currentNavigation3Key) }
+    val appOrientationPolicy = com.android.purebilibili.core.util.LocalAppOrientationPolicy.current
+    val latestOnSurfaceViewPlaybackRouteChanged by rememberUpdatedState(onSurfaceViewPlaybackRouteChanged)
+    LaunchedEffect(currentNavigation3Key, appOrientationPolicy) {
+        latestOnSurfaceViewPlaybackRouteChanged(
+            com.android.purebilibili.core.ui.foldable.isSurfaceViewPlaybackNavKey(currentNavigation3Key)
+        )
+        val leavingPlayer = previousOrientationDestination is BiliPaiNavKey.VideoDetail ||
+            previousOrientationDestination is BiliPaiNavKey.BangumiPlayer ||
+            previousOrientationDestination is BiliPaiNavKey.Live ||
+            previousOrientationDestination is BiliPaiNavKey.OfflineVideoPlayer ||
+            previousOrientationDestination is BiliPaiNavKey.AudioMode
+        val orientationActivity = context.findActivity()
+        val keepLandscape = (previousOrientationDestination is BiliPaiNavKey.VideoDetail) &&
+            orientationActivity?.let {
+                com.android.purebilibili.feature.video.VideoActivityLauncher.consumeLandscapeBack(it)
+            } == true
+        previousOrientationDestination = currentNavigation3Key
+        val destinationOwnsOrientation = currentNavigation3Key is BiliPaiNavKey.VideoDetail ||
+            currentNavigation3Key is BiliPaiNavKey.BangumiPlayer ||
+            currentNavigation3Key is BiliPaiNavKey.Live ||
+            currentNavigation3Key is BiliPaiNavKey.OfflineVideoPlayer ||
+            currentNavigation3Key is BiliPaiNavKey.AudioMode
+        if (!destinationOwnsOrientation && (leavingPlayer || previousOrientationDestination == currentNavigation3Key)) {
+            // 普通退出按全局方向策略恢复方向；显式横屏返回将当前方向交给上一页。
+            // 按导航所有权交接，避免等退场组件销毁时覆盖新播放器的方向。
+            val baseOrientation =
+                com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(appOrientationPolicy)
+            orientationActivity?.applyPlayerRequestedOrientation(
+                if (keepLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else baseOrientation,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NavigationVideoRouteExitEffect(
+    currentNavigation3Key: BiliPaiNavKey?,
+    currentRoute: String?,
+    navigation3BackStack: List<BiliPaiNavKey>,
+    miniPlayerManager: MiniPlayerManager?,
+) {
+    var previousRouteForStopPolicy by remember { mutableStateOf<String?>(null) }
+    var previousVideoKeyForStopPolicy by remember { mutableStateOf<BiliPaiNavKey.VideoDetail?>(null) }
+    val currentVideoKeyForStopPolicy = currentNavigation3Key as? BiliPaiNavKey.VideoDetail
+
+    LaunchedEffect(currentRoute, currentVideoKeyForStopPolicy) {
+        if (shouldStopPlaybackEagerlyOnVideoRouteExit(
+                previousRouteForStopPolicy,
+                currentRoute,
+                isVideoEntryRetained = previousVideoKeyForStopPolicy?.let { it in navigation3BackStack } == true,
+            )
+        ) {
+            if (miniPlayerManager?.isMiniMode != true) {
+                miniPlayerManager?.markLeavingByNavigation(expectedBvid = previousVideoKeyForStopPolicy?.bvid)
+            }
+        }
+        previousRouteForStopPolicy = currentRoute
+        previousVideoKeyForStopPolicy = currentVideoKeyForStopPolicy
+    }
+}
+
+@Composable
+private fun rememberNavigationWallpaperPalette(
+    context: Context,
+    globalHomeWallpaperUri: String,
+    wallpaperTransform: WallpaperTransform,
+    wallpaperViewport: State<IntSize>,
+    backgroundColor: Color,
+    wallpaperIsStatic: Boolean,
+    wallpaperEffectsEnabled: Boolean,
+    includeBlurredWallpaperViewport: Boolean,
+    deferGlobalWallpaperPalette: Boolean,
+    foregroundSettling: Boolean,
+): WallpaperPalette? {
+    var wallpaperPaletteResult by remember { mutableStateOf<WallpaperPaletteResult?>(null) }
+    val wallpaperPalette by remember(
+        globalHomeWallpaperUri, wallpaperTransform, wallpaperViewport, backgroundColor,
+        includeBlurredWallpaperViewport, wallpaperIsStatic, wallpaperEffectsEnabled,
+    ) {
+        derivedStateOf {
+            wallpaperPaletteResult?.takeIf {
+                it.request.uri == globalHomeWallpaperUri && it.request.transform == wallpaperTransform &&
+                    it.request.viewport == wallpaperViewport.value && it.request.baseColor == backgroundColor &&
+                    it.request.includeBlurredViewport == includeBlurredWallpaperViewport &&
+                    wallpaperIsStatic && wallpaperEffectsEnabled
+            }?.palette
+        }
+    }
+    LaunchedEffect(globalHomeWallpaperUri, wallpaperTransform, backgroundColor, wallpaperIsStatic,
+        deferGlobalWallpaperPalette, foregroundSettling, wallpaperEffectsEnabled, includeBlurredWallpaperViewport) {
+        if (!wallpaperEffectsEnabled || !wallpaperIsStatic || globalHomeWallpaperUri.isBlank()) {
+            wallpaperPaletteResult = null
+            return@LaunchedEffect
+        }
+        if (deferGlobalWallpaperPalette || foregroundSettling) return@LaunchedEffect
+        snapshotFlow { wallpaperViewport.value }.collectLatest { viewport ->
+            if (viewport.width <= 0 || viewport.height <= 0) return@collectLatest
+            // Resize events cancel the previous request; never sample on every drag frame.
+            delay(140)
+            val request = WallpaperPaletteRequest(
+                uri = globalHomeWallpaperUri,
+                viewport = viewport,
+                transform = wallpaperTransform,
+                baseColor = backgroundColor,
+                includeBlurredViewport = includeBlurredWallpaperViewport,
+            )
+            val palette = WallpaperPaletteStore.loadWallpaperPalette(context, request)
+            currentCoroutineContext().ensureActive()
+            wallpaperPaletteResult = WallpaperPaletteResult(request, palette)
+        }
+    }
+    return wallpaperPalette
+}
+
+@Composable
+private fun rememberDynamicUnreadDisplay(
+    visibleBottomBarItems: List<BottomNavItem>,
+    currentBottomNavItem: BottomNavItem,
+    currentNavigation3Key: BiliPaiNavKey?,
+    isInPipMode: Boolean,
+    hostWindowFocused: Boolean,
+    navigationWindowLifecycle: Lifecycle.State,
+): State<Int> {
+    val dynamicBadgeIdentity by com.android.purebilibili.core.store.TokenManager.accountIdentity
+        .collectAsStateWithLifecycle()
+    var dynamicUnreadCount by remember(dynamicBadgeIdentity) { mutableIntStateOf(0) }
+    val dynamicBadgeContext = androidx.compose.ui.platform.LocalContext.current
+    val dynamicBadgeMode by com.android.purebilibili.core.store.MessageCenterPreferences.dynamicBadgeMode(dynamicBadgeContext)
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.UnreadBadgeMode.NUMBER)
+    // 未读标记形态只作用于展示层：隐藏整体关闭，红点模式用哨兵值替换计数，数字模式原样透传。
+    val dynamicUnreadDisplay = remember(dynamicBadgeIdentity, dynamicBadgeMode) {
+        derivedStateOf {
+            when (dynamicBadgeMode) {
+                com.android.purebilibili.core.store.UnreadBadgeMode.HIDDEN -> 0
+                com.android.purebilibili.core.store.UnreadBadgeMode.DOT ->
+                    if (dynamicUnreadCount > 0) com.android.purebilibili.feature.home.components.BOTTOM_BAR_DYNAMIC_BADGE_DOT else 0
+                com.android.purebilibili.core.store.UnreadBadgeMode.NUMBER -> dynamicUnreadCount
+            }
+        }
+    }
+    val dynamicUnreadPollingEnabled = visibleBottomBarItems.contains(BottomNavItem.DYNAMIC) &&
+        dynamicBadgeMode != com.android.purebilibili.core.store.UnreadBadgeMode.HIDDEN
+    val onDynamicPage = currentBottomNavItem == BottomNavItem.DYNAMIC
+    val dynamicUnreadWorkActive = currentNavigation3Key == BiliPaiNavKey.MainHost &&
+        !isInPipMode && hostWindowFocused && dynamicBadgeIdentity.mid != null &&
+        navigationWindowLifecycle.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(dynamicBadgeIdentity, dynamicUnreadPollingEnabled, onDynamicPage, dynamicUnreadWorkActive) {
+        if (!dynamicUnreadPollingEnabled || onDynamicPage) {
+            dynamicUnreadCount = 0
+            return@LaunchedEffect
+        }
+        if (!dynamicUnreadWorkActive) return@LaunchedEffect
+        while (true) {
+            com.android.purebilibili.data.repository.DynamicRepository.getDynamicUpdateCount(
+                advanceBaseline = false
+            )
+                .onSuccess { count -> dynamicUnreadCount = count }
+            kotlinx.coroutines.delay(60_000L)
+        }
+    }
+    return dynamicUnreadDisplay
+}
+
+@Composable
+private fun NavigationBottomTabGamepadEffect(
+    visibleBottomBarItems: List<BottomNavItem>,
+    currentBottomNavItem: BottomNavItem,
+    handleNavItemClick: (BottomNavItem) -> Unit,
+    currentNavigation3Key: BiliPaiNavKey?,
+    hostWindowFocused: Boolean,
+) {
+    // 🎮 手柄 LB/RB 切换底栏与 Y 键回顶刷新，复用同一套底栏导航语义。
+    val latestVisibleBottomItems by rememberUpdatedState(visibleBottomBarItems)
+    val latestCurrentBottomItem by rememberUpdatedState(currentBottomNavItem)
+    val latestHandleNavItemClick by rememberUpdatedState(handleNavItemClick)
+    val latestCurrentNavKey by rememberUpdatedState(currentNavigation3Key)
+    val latestHostWindowFocused by rememberUpdatedState(hostWindowFocused)
+    LaunchedEffect(Unit) {
+        com.android.purebilibili.core.input.gamepad.GamepadControlEngine.navigationActions.collect { action ->
+            if (latestCurrentNavKey != BiliPaiNavKey.MainHost || !latestHostWindowFocused) return@collect
+            when (action) {
+                is com.android.purebilibili.core.input.gamepad.GamepadNavigationAction.SwitchBottomTabDelta -> {
+                    val items = latestVisibleBottomItems
+                    if (items.size <= 1) return@collect
+                    val currentIndex = items.indexOf(latestCurrentBottomItem).coerceAtLeast(0)
+                    val nextIndex = Math.floorMod(currentIndex + action.delta, items.size)
+                    latestHandleNavItemClick(items[nextIndex])
+                }
+                com.android.purebilibili.core.input.gamepad.GamepadNavigationAction.ReselectCurrentTab -> {
+                    latestHandleNavItemClick(latestCurrentBottomItem)
+                }
+                else -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavigationReturnSessionCleanupEffect(
+    returnReconcileAction: ReturnSessionReconciliationAction,
+    hasReturningDetailOnStack: Boolean,
+    navigation3BackStack: List<BiliPaiNavKey>,
+    returnSessionState: MutableState<BiliPaiReturnSessionState>,
+) {
+    var navigation3ReturnSession by returnSessionState
+    LaunchedEffect(returnReconcileAction, navigation3ReturnSession.isReturningFromDetail) {
+        if (returnReconcileAction != ReturnSessionReconciliationAction.WAIT_FOR_SUPPRESSION_WINDOW) {
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(RETURN_SESSION_RECONCILE_GRACE_MS)
+        if (navigation3ReturnSession.isReturningFromDetail &&
+            !hasReturningDetailDestination(navigation3BackStack)
+        ) {
+            com.android.purebilibili.core.util.Logger.w(
+                "AppNavigation",
+                "Reconciling stale returning session after stack & transition settled",
+            )
+            navigation3ReturnSession = navigation3ReturnSession.clearReturning()
+        }
+    }
+    LaunchedEffect(navigation3ReturnSession.isReturningFromDetail, hasReturningDetailOnStack) {
+        if (!navigation3ReturnSession.isReturningFromDetail || hasReturningDetailOnStack) {
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(RETURN_SESSION_STALE_TIMEOUT_MS)
+        if (navigation3ReturnSession.isReturningFromDetail &&
+            !hasReturningDetailDestination(navigation3BackStack)
+        ) {
+            com.android.purebilibili.core.util.Logger.w(
+                "AppNavigation",
+                "Returning session timed out (${RETURN_SESSION_STALE_TIMEOUT_MS}ms); forcing clearReturning",
+            )
+            navigation3ReturnSession = navigation3ReturnSession.clearReturning()
+        }
     }
 }

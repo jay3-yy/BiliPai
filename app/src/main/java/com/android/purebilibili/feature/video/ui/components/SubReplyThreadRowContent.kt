@@ -28,6 +28,8 @@ import com.android.purebilibili.core.ui.components.appActionClickable
 import com.android.purebilibili.core.ui.rememberAppChevronDownIcon
 import com.android.purebilibili.core.ui.rememberAppChevronUpIcon
 
+private val SubReplyConnectorWidth = 1.5.dp
+
 internal fun Modifier.subReplyRootConnector(
     color: Color,
     startBelowAvatar: Boolean = false,
@@ -37,7 +39,7 @@ internal fun Modifier.subReplyRootConnector(
     val start = layout.horizontalPaddingDp.dp.toPx() + avatarDiameter / 2f
     val x = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start
     val y = if (startBelowAvatar) ReplyItemTopPadding.toPx() + avatarDiameter + 2.dp.toPx() else 0f
-    val strokeWidth = 1.dp.toPx()
+    val strokeWidth = SubReplyConnectorWidth.toPx()
     onDrawWithContent {
         drawContent()
         drawLine(color, Offset(x, y), Offset(x, size.height), strokeWidth)
@@ -54,7 +56,7 @@ private fun Modifier.subReplyThreadConnectors(
     val avatarRadius = layout.avatarSizeDp.dp.toPx() / 2f
     val avatarStart = layout.horizontalPaddingDp.dp.toPx()
     val avatarCenterY = ReplyItemTopPadding.toPx() + avatarRadius
-    val strokeWidth = 1.dp.toPx()
+    val strokeWidth = SubReplyConnectorWidth.toPx()
     val visibleDepth = row.depth.coerceAtMost(MAX_SUB_REPLY_THREAD_INDENT)
     val step = indent.toPx()
     fun fromStart(x: Float): Float = if (layoutDirection == LayoutDirection.Ltr) x else size.width - x
@@ -63,14 +65,12 @@ private fun Modifier.subReplyThreadConnectors(
     val parentRail = visibleDepth - 1
     val parentX = railX(parentRail)
     val elbowEnd = fromStart(avatarStart + step * visibleDepth - 2.dp.toPx())
-    val fullHeightRails = if (
-        row.hasNextSibling || (expanded && row.depth >= MAX_SUB_REPLY_THREAD_INDENT)
-    ) {
+    val fullHeightRails = if (row.hasNextSibling && row.depth <= MAX_SUB_REPLY_THREAD_INDENT) {
         row.continuingRails or (1 shl parentRail)
     } else {
         row.continuingRails
     }
-    val elbow = Path().apply {
+    val elbow = if (row.showsParentElbow) Path().apply {
         val bendY = avatarCenterY - 9.dp.toPx()
         if ((fullHeightRails and (1 shl parentRail)) == 0) {
             moveTo(parentX, 0f)
@@ -79,7 +79,7 @@ private fun Modifier.subReplyThreadConnectors(
             moveTo(parentX, bendY)
         }
         cubicTo(parentX, avatarCenterY, elbowEnd, avatarCenterY, elbowEnd, avatarCenterY)
-    }
+    } else null
     onDrawWithContent {
         drawContent()
         for (rail in 0 until MAX_SUB_REPLY_THREAD_INDENT) {
@@ -88,7 +88,9 @@ private fun Modifier.subReplyThreadConnectors(
                 drawLine(color, Offset(x, 0f), Offset(x, size.height), strokeWidth)
             }
         }
-        drawPath(elbow, color, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
+        if (elbow != null) {
+            drawPath(elbow, color, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
+        }
         if (expanded && row.depth < MAX_SUB_REPLY_THREAD_INDENT) {
             val x = railX(visibleDepth)
             drawLine(

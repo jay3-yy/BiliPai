@@ -5,6 +5,7 @@ package com.android.purebilibili.feature.video.ui.components
 import com.android.purebilibili.core.plugin.BuiltinPluginIds
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.Surface
 import android.view.View
@@ -22,8 +23,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.android.purebilibili.R
@@ -45,9 +48,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Output state belongs to one media identity and one player, never to a pager position. */
+/** A shared player owns the output surfaces across pages and accepts frames for the selected media. */
 @Stable
-internal class PortraitVideoEnhancementSession internal constructor(internal val player: ExoPlayer) {
+internal class PortraitVideoEnhancementSession internal constructor(
+    internal val player: ExoPlayer,
+    entryMediaIds: Set<String>,
+) {
     var available by mutableStateOf(false)
         internal set
     var enabled by mutableStateOf(false)
@@ -62,6 +68,8 @@ internal class PortraitVideoEnhancementSession internal constructor(internal val
     internal var inputSurface by mutableStateOf<Surface?>(null)
     internal var firstFrame by mutableStateOf(false)
     internal var nativeFirstFrame by mutableStateOf(false)
+    private var expectedMediaIds = entryMediaIds
+    private var mediaStartTimeMs = 0L
     internal var nativeView by mutableStateOf<PlayerView?>(null)
     internal var glView by mutableStateOf<Anime4KGLSurfaceView?>(null)
     internal var videoSize by mutableStateOf(VideoSize.UNKNOWN)
@@ -69,9 +77,24 @@ internal class PortraitVideoEnhancementSession internal constructor(internal val
     internal var changeEnabled: (Boolean) -> Unit = {}
     internal var plugin: VideoEnhancementPluginApi? = null
     val pipelineActive: Boolean get() = usePipeline && inputSurface != null
-    // 封面直接读取当前输出的状态，避免页面重组再次清空已收到的首帧。
+    // GL 首帧属于输出面，当前媒体首帧由解码回调单独确认。
     val hasRenderedOutputFrame: Boolean
         get() = if (pipelineActive) firstFrame else nativeFirstFrame
+
+    /** Arm the output before switching the player, including reloads with the same media ID. */
+    fun expectFrameFor(mediaId: String?) {
+        expectedMediaIds = if (mediaId == null) emptySet() else setOf(mediaId)
+        mediaStartTimeMs = SystemClock.elapsedRealtime()
+        nativeFirstFrame = false
+    }
+
+    internal fun onFrameRendered(mediaId: String, output: Any, renderTimeMs: Long): Boolean {
+        if (mediaId !in expectedMediaIds || renderTimeMs < mediaStartTimeMs) return false
+        if (!pipelineActive && output !== inputSurface && nativeView?.player === player) {
+            nativeFirstFrame = true
+        }
+        return true
+    }
 
     fun setEnabled(value: Boolean) = changeEnabled(value)
     fun setAlgorithm(value: VideoEnhancementAlgorithm) {
@@ -100,23 +123,24 @@ internal class PortraitVideoEnhancementSession internal constructor(internal val
 internal fun rememberPortraitVideoEnhancementSession(
     player: ExoPlayer,
     mediaIdentity: Any,
+    entryMediaIds: Set<String>,
     requiresHdrSurfaceOutput: Boolean,
     isInPipMode: Boolean = false,
     isAudioOnly: Boolean = false,
+    onMatchingMediaFrame: () -> Unit,
 ): PortraitVideoEnhancementSession {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateAsState()
     val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     val scope = rememberCoroutineScope()
-    val session = remember(player) { PortraitVideoEnhancementSession(player) }
+    val session = remember(player) { PortraitVideoEnhancementSession(player, entryMediaIds) }
+    val latestOnMatchingMediaFrame by rememberUpdatedState(onMatchingMediaFrame)
     var lastIdentity by remember(session) { mutableStateOf(mediaIdentity) }
     LaunchedEffect(session, mediaIdentity) {
         if (lastIdentity != mediaIdentity) {
             lastIdentity = mediaIdentity
             session.failed = false
-            session.firstFrame = false
-            session.nativeFirstFrame = false
             session.requested = null
         }
     }
@@ -127,20 +151,31 @@ internal fun rememberPortraitVideoEnhancementSession(
     val glesAvailable = remember(context) { isAnime4KGles3Available(context) }
     var inputFormat by remember(player) { mutableStateOf(player.videoFormat) }
     DisposableEffect(session) {
-        val listener = object : Player.Listener {
-            override fun onRenderedFirstFrame() {
-                if (!session.pipelineActive && session.nativeView?.player === player) {
-                    session.nativeFirstFrame = true
+        val frameListener = object : AnalyticsListener {
+            private val window = Timeline.Window()
+
+            override fun onRenderedFirstFrame(
+                eventTime: AnalyticsListener.EventTime,
+                output: Any,
+                renderTimeMs: Long,
+            ) {
+                if (eventTime.windowIndex in 0 until eventTime.timeline.windowCount) {
+                    val mediaId = eventTime.timeline.getWindow(eventTime.windowIndex, window).mediaItem.mediaId
+                    if (session.onFrameRendered(mediaId, output, renderTimeMs)) latestOnMatchingMediaFrame()
                 }
             }
+        }
+        val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) { session.videoSize = videoSize }
             override fun onEvents(player: Player, events: Player.Events) {
                 inputFormat = session.player.videoFormat
             }
         }
         session.videoSize = player.videoSize
+        player.addAnalyticsListener(frameListener)
         player.addListener(listener)
         onDispose {
+            player.removeAnalyticsListener(frameListener)
             player.removeListener(listener)
             session.usePipeline = false
             session.router.release()

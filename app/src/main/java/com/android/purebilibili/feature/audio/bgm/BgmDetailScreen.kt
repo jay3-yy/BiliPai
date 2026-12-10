@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.audio.bgm
 
+import com.android.purebilibili.feature.comment.rememberCommentLikeAction
 import com.android.purebilibili.app.StatusBarScrollableContent
 
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
@@ -70,6 +71,7 @@ internal fun BgmDetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val comments by commentViewModel.commentState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val bulletinController = LocalAppBulletinController.current
     var composer by rememberSaveable(musicId) { mutableStateOf(false) }
     var emotePackages by remember { mutableStateOf<List<EmotePackage>>(emptyList()) }
     LaunchedEffect(composer) {
@@ -82,7 +84,9 @@ internal fun BgmDetailScreen(
             commentViewModel.init(aid = info.oid, commentType = resolveBgmCommentType(info), expectedReplyCount = info.nums)
         }
     }
-    LaunchedEffect(viewModel) { viewModel.messages.collect { AppStatusPillBus.showOrToast(context, it) } }
+    LaunchedEffect(viewModel, context, bulletinController) {
+        viewModel.messages.collect { bulletinController.showOrToast(context, it) }
+    }
     LaunchedEffect(commentViewModel, context) {
         commentViewModel.sendErrorEvents.collect { message ->
             AppStatusPillBus.showOrToast(context, message, longDuration = true)
@@ -127,7 +131,7 @@ internal fun BgmDetailScreen(
             onCompose = { compose() }, onReply = { compose(it) },
             onSort = commentViewModel::setSortMode, onLoadMore = commentViewModel::loadComments,
             onCommentClick = { root, target -> info?.let { onCommentClick(it.oid, root, target, resolveBgmCommentType(it)) } },
-            onCommentLike = commentViewModel::likeComment, onCommentHate = commentViewModel::hateComment,
+            onCommentLike = rememberCommentLikeAction(commentViewModel::likeComment), onCommentHate = commentViewModel::hateComment,
             onCommentDelete = commentViewModel::deleteComment,
             menuCallbacks = commentViewModel.replyMenuCallbacks(),
             onLinkClick = onLinkClick, modifier = modifier,

@@ -210,7 +210,7 @@ fun RelatedVideoItem(
     video: RelatedVideo,
     isFollowed: Boolean = false,
     showUpBadge: Boolean = true,
-    coverAspectRatio: Float = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
+    stackedCoverAspectRatio: Float? = null,
     stacked: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
@@ -365,7 +365,7 @@ fun RelatedVideoItem(
     ) {
         HorizontalVideoCardFrame(
             plainHorizontal = true,
-            coverAspectRatio = coverAspectRatio,
+            coverAspectRatio = stackedCoverAspectRatio.takeIf { stacked },
             stacked = stacked,
             fillInfoHeight = true,
             coverModifier = Modifier.onPlaced { coordinates ->
@@ -540,7 +540,7 @@ internal fun RelatedVideoGridRow(
                 video = video,
                 isFollowed = video.owner.mid in followingMids,
                 showUpBadge = showUpBadge,
-                coverAspectRatio = cardLayout.coverAspectRatio,
+                stackedCoverAspectRatio = cardLayout.coverAspectRatio,
                 stacked = cardPresentation == RelatedVideoCardLayout.STACKED,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { onVideoClick(video) },

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.feature.comment.rememberCommentLikeAction
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.app.StatusBarScrollToTopHandler
@@ -981,7 +982,7 @@ fun VideoCommentSheetHost(
                                         onDissolveStart = { rpid -> commentViewModel.startSubDissolve(rpid) },
                                         onDeleteComment = { rpid -> commentViewModel.deleteSubComment(rpid) },
                                         onCheckCommentFraud = commentViewModel::checkCommentFraud,
-                                        onCommentLike = commentViewModel::likeComment,
+                                        onCommentLike = rememberCommentLikeAction(commentViewModel::likeComment),
                                         onCommentHate = commentViewModel::hateComment,
                                         onReportComment = commentViewModel::reportComment,
                                         onToggleTopComment = commentViewModel::toggleTopComment,
@@ -1075,6 +1076,7 @@ internal fun VideoCommentMainList(
     statusBarScrollEnabled: Boolean = false,
     listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
 ) {
+    val likeComment = rememberCommentLikeAction(viewModel::likeComment)
     val avatarPushEnabled = rememberCommentAvatarPushEnabled()
     val state by viewModel.commentState.collectAsStateWithLifecycle()
     val fullSearchState by viewModel.fullSearchState.collectAsStateWithLifecycle()
@@ -1245,7 +1247,7 @@ internal fun VideoCommentMainList(
                             maxTimestampMs = maxTimestampMs,
                             onImagePreview = onImagePreview,
                             isLiked = reply.rpid in state.likedComments,
-                            onLikeClick = { viewModel.likeComment(reply.rpid) },
+                            onLikeClick = { likeComment(reply.rpid) },
                             onHateClick = { viewModel.hateComment(reply.rpid) },
                             isHated = reply.rpid in state.hatedComments,
                             onReplyClick = {

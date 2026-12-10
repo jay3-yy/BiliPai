@@ -6,7 +6,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.core.ui.components.LocalAppBulletinController
 import com.android.purebilibili.feature.video.viewmodel.FavoriteFolderSaveEvent
 import com.android.purebilibili.feature.video.viewmodel.VideoComposerViewModel
 import com.android.purebilibili.feature.video.viewmodel.VideoEngagementEvent
@@ -37,13 +39,23 @@ internal fun VideoDetailDomainEffects(
     LaunchedEffect(context) {
         engagementViewModel.initWithContext(context)
     }
-    val coinSuccessHaptic = androidx.compose.runtime.rememberUpdatedState(
+    val coinSuccessHaptic = rememberUpdatedState(
         com.android.purebilibili.feature.video.ui.components.rememberVideoActionSuccessHaptic(isVisible)
+    )
+    val likeBulletinController by rememberUpdatedState(
+        LocalAppBulletinController.current.takeIf { isVisible },
     )
     LaunchedEffect(engagementViewModel) {
         engagementViewModel.events.collect { event ->
             when (event) {
-                is VideoEngagementEvent.Message -> playbackViewModel.toast(event.text)
+                is VideoEngagementEvent.Message -> {
+                    val bulletin = likeBulletinController
+                    if (event.isLikeFeedback && bulletin != null) {
+                        bulletin.show(message = event.text)
+                    } else {
+                        playbackViewModel.toast(event.text)
+                    }
+                }
                 is VideoEngagementEvent.CoinSucceeded -> {
                     if (subjectSnapshotState.value == event.subject &&
                         com.android.purebilibili.feature.video.viewmodel.matchesVideoEngagementAccount(event.accountSession)

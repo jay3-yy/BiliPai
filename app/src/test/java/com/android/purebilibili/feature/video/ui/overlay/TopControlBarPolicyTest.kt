@@ -40,12 +40,12 @@ class TopControlBarPolicyTest {
     }
 
     @Test
-    fun landscapeFullscreen_showsTitleStatusEngagementAndAudioWithoutCast() {
+    fun landscapeFullscreen_showsCastAlongsideOtherVideoActions() {
         val policy = resolveTopControlBarLayoutPolicy(isPortrait = false, isFullscreen = true)
         assertTrue(policy.showTitle)
         assertTrue(policy.showStatus)
         assertTrue(policy.showAudio)
-        assertFalse(policy.showCast)
+        assertTrue(policy.showCast)
         assertTrue(policy.showDanmakuActions)
         assertTrue(policy.showEngagement)
     }

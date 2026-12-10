@@ -313,13 +313,14 @@ private fun <T> AppMiuixNonGlassTabs(
             return IntSize(maxOf(normal.width, bold.width), maxOf(normal.height, bold.height))
         }
         labels.mapIndexed { index, label ->
-            val current = measureLabel(label)
             val measurementLabel = measurementLabels[index]
-            // 当前文字和不同的测量种子都按两种字重预留空间。
-            if (measurementLabel == label) current else {
-                val seed = measureLabel(measurementLabel)
-                IntSize(maxOf(current.width, seed.width), maxOf(current.height, seed.height))
+            val seed = measureLabel(measurementLabel)
+            if ((nativeStyle && options[index].fixedMeasurementLabelWidth) || measurementLabel == label) {
+                return@mapIndexed seed
             }
+            // 当前文字和不同的测量种子都按两种字重预留空间。
+            val current = measureLabel(label)
+            IntSize(maxOf(current.width, seed.width), maxOf(current.height, seed.height))
         }
     }
     // Match the two independently rounded 12dp edges in the native item layout.

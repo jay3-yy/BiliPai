@@ -28,8 +28,10 @@ data class AppSegmentOption<T>(
     val label: String,
     /** 下拉 / 弹窗里的补充说明；分段控件忽略该字段。 */
     val description: String? = null,
-    /** Optional stable label used only to reserve glass geometry for asynchronous metadata. */
+    /** Optional text used to reserve a slot for asynchronous labels. */
     val measurementLabel: String? = null,
+    /** In native content-width tabs, measure this slot from the reservation alone. */
+    val fixedMeasurementLabelWidth: Boolean = false,
 )
 
 /**

@@ -88,7 +88,6 @@ import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.plugin.rememberSponsorFeedBadgeLabel
-import com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale
 import com.android.purebilibili.feature.home.resolveHomeCoverRequestSpec
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
@@ -100,7 +99,6 @@ import kotlin.math.roundToInt
 internal fun HomeStyleSingleColumnVideoCard(
     video: VideoItem,
     sourceRoute: String,
-    coverAspectRatio: Float,
     transitionEnabled: Boolean,
     sharedTransitionEnabled: Boolean = transitionEnabled,
     sourceCaptureEnabled: Boolean = sharedTransitionEnabled,
@@ -203,13 +201,12 @@ internal fun HomeStyleSingleColumnVideoCard(
         sourceRoute = sourceRoute,
         transitionEnabled = sharedReady,
     )
-    val coverContentScale = resolveHomeFeedCoverContentScale(coverAspectRatio)
-    val coverRequestSpec = remember(densityValue, coverAspectRatio, useLowQualityCover) {
+    val coverRequestSpec = remember(densityValue, useLowQualityCover) {
         resolveHomeCoverRequestSpec(
             cardWidthDp = HORIZONTAL_VIDEO_CARD_COVER_WIDTH_DP.toFloat(),
             density = densityValue,
             useLowQualityCover = useLowQualityCover,
-            coverAspectRatio = coverAspectRatio,
+            coverAspectRatio = HORIZONTAL_VIDEO_CARD_COVER_ASPECT_RATIO,
         )
     }
     val stationaryCoverUrl = remember(video.pic, coverRequestSpec) {
@@ -282,7 +279,6 @@ internal fun HomeStyleSingleColumnVideoCard(
                     ),
                 coverPresentation = VideoCardSourceCoverPresentation(
                     cornerRadiusDp = coverCornerDp.value,
-                    fitImage = coverContentScale == ContentScale.Fit,
                     showDurationOnCover = durationStyle !=
                         com.android.purebilibili.core.store.HomeDurationStyle.HIDDEN,
                 ),
@@ -298,11 +294,10 @@ internal fun HomeStyleSingleColumnVideoCard(
     HorizontalVideoCardFrame(
         plainHorizontal = !compactPartition,
         fillInfoHeight = true,
-        coverAspectRatio = coverAspectRatio,
         compactPartition = compactPartition,
         coverShapeOverride = overrideShape,
         modifier = modifier
-            .padding(vertical = if (compactPartition) 0.dp else 5.dp)
+            .padding(vertical = if (compactPartition) 0.dp else HORIZONTAL_VIDEO_CARD_VERTICAL_PADDING_DP.dp)
             .onVisibilityChanged(minFractionVisible = 0.01f, minDurationMs = 0L) {
                 cardVisibleInWindow = it
             }
@@ -350,7 +345,7 @@ internal fun HomeStyleSingleColumnVideoCard(
                     ?: com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current,
                 model = coverRequest,
                 contentDescription = null,
-                contentScale = coverContentScale,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
         },

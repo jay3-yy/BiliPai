@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import com.android.purebilibili.core.ui.components.LocalAppBulletinController
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -474,10 +475,16 @@ internal fun AudioModeMusicPlayer(
     val coinSuccessHaptic = rememberUpdatedState(
         com.android.purebilibili.feature.video.ui.components.rememberVideoActionSuccessHaptic()
     )
+    val likeBulletinController by rememberUpdatedState(LocalAppBulletinController.current)
     LaunchedEffect(engagementViewModel) {
         engagementViewModel.events.collect { event ->
             if (event is com.android.purebilibili.feature.video.viewmodel.VideoEngagementEvent.Message) {
-                viewModel.toast(event.text)
+                val bulletin = likeBulletinController
+                if (event.isLikeFeedback && bulletin != null) {
+                    bulletin.show(message = event.text)
+                } else {
+                    viewModel.toast(event.text)
+                }
             } else if (event is com.android.purebilibili.feature.video.viewmodel.VideoEngagementEvent.CoinSucceeded &&
                 engagementViewModel.uiState.value.subject == event.subject &&
                 com.android.purebilibili.feature.video.viewmodel.matchesVideoEngagementAccount(event.accountSession)

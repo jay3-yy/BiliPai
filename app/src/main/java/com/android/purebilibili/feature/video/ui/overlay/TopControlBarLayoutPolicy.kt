@@ -29,7 +29,7 @@ internal fun resolveTopControlBarLayoutPolicy(
     showTitle = isFullscreen || (!horizontalScreen && !isPortrait),
     showStatus = !isPortrait && (isFullscreen || !horizontalScreen),
     showAudio = !isFileSource && isUgc && (!isFullscreen || !isPortrait),
-    showCast = !isFileSource && !isFullscreen,
+    showCast = !isFileSource && (!isFullscreen || !isPortrait),
     showDanmakuActions = !isPortrait || isFullscreen,
     showEngagement = !isFileSource && isFullscreen && showFullscreenActionItems,
     showDislike = isUgc,

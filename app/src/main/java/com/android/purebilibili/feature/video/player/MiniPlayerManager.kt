@@ -145,6 +145,7 @@ internal fun shouldContinueBackgroundAudioByPolicy(
 ): Boolean {
     if (stopPlaybackOnExit) return false
     if (!isActive) return false
+    if (isLeavingByNavigation && mode == SettingsManager.MiniPlayerMode.OFF) return false
     if (keepForAudioNowPlaying) return true
     if (!backgroundPlaybackEnabled) return false
     if (isLeavingByNavigation) return false
@@ -177,10 +178,9 @@ internal fun shouldClearPlaybackNotificationOnNavigationExit(
     stopPlaybackOnExit: Boolean,
     keepForAudioNowPlaying: Boolean = false,
 ): Boolean {
-    if (stopPlaybackOnExit) return true
+    if (stopPlaybackOnExit || mode == SettingsManager.MiniPlayerMode.OFF) return true
     if (keepForAudioNowPlaying) return false
-    return mode == SettingsManager.MiniPlayerMode.OFF ||
-        mode == SettingsManager.MiniPlayerMode.SYSTEM_PIP
+    return mode == SettingsManager.MiniPlayerMode.SYSTEM_PIP
 }
 
 internal fun shouldHandleNavigationLeaveForBvid(
@@ -3040,9 +3040,16 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 keepForAudioNowPlaying = keepForAudioNowPlaying,
             )
         ) {
-            // Keep the paused resume entry when its switch is on. This does not keep the
-            // player alive or override stop-on-exit; force-stop/replacement still clears it.
+            // Keep the paused resume entry separately from playback ownership.
             if (forceStop || !keepForAudioNowPlaying) AudioNowPlayingSession.dismiss()
+            if (remoteAudio.active || remoteTransferJob?.isActive == true) {
+                playbackStopGeneration++
+                remoteTransferJob?.cancel()
+                remotePreferencesJob?.cancel()
+                remoteAudio.close()
+                _remoteSleepTimer.value = null
+                remoteBackgroundOverride = null
+            }
             isPlaying = false
             isMiniMode = false
             forcedMiniMode = false

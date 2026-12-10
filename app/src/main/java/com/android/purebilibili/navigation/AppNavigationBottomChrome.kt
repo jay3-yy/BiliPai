@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -228,7 +229,7 @@ internal fun AppNavigationBottomBarDock(
     visibleBottomBarItems: List<BottomNavItem>,
     bottomBarItemColors: Map<String, Int>,
     bottomBarItemLabels: Map<String, String>,
-    dynamicUnreadDisplay: Int,
+    dynamicUnreadDisplay: State<Int>,
     bottomBarHomeSettings: HomeSettings,
     isPagerTransitionRunning: Boolean,
     isFeedScrollInProgress: Boolean,
@@ -440,7 +441,7 @@ internal fun AppNavigationBottomBarDock(
                                 visibleItems = visibleBottomBarItems,
                                 itemColorIndices = bottomBarItemColors,
                                 itemLabels = bottomBarItemLabels,
-                                dynamicUnreadCount = dynamicUnreadDisplay,
+                                dynamicUnreadCount = dynamicUnreadDisplay.value,
                                 homeSettings = bottomBarHomeSettings,
                                 miuixBackdrop = bottomBarBackdrop,
                                 motionTier = MotionTier.Normal,
@@ -486,7 +487,7 @@ internal fun AppNavigationBottomBarDock(
                             visibleItems = visibleBottomBarItems,
                             itemColorIndices = bottomBarItemColors,
                             itemLabels = bottomBarItemLabels,
-                            dynamicUnreadCount = dynamicUnreadDisplay,
+                            dynamicUnreadCount = dynamicUnreadDisplay.value,
                             homeSettings = bottomBarHomeSettings,
                             miuixBackdrop = bottomBarBackdrop,
                             motionTier = MotionTier.Normal,

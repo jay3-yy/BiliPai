@@ -153,9 +153,9 @@ fun AppGlassMenu(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val retainedAnchor = remember { arrayOfNulls<Rect>(1) }
     val resolvedAnchor = if (expanded) {
-        (anchorBounds ?: activeSource?.bounds ?: measuredAnchor)?.translate(
+        (anchorBounds ?: activeSource?.bounds ?: measuredAnchor)?.takeUnless { it.isEmpty }?.translate(
             with(density) { Offset(offset.x.toPx(), offset.y.toPx()) },
-        )
+        ) ?: retainedAnchor[0]
     } else retainedAnchor[0]
     SideEffect {
         if (expanded) retainedAnchor[0] = resolvedAnchor
@@ -176,7 +176,7 @@ fun AppGlassMenu(
     // 显式锚点和真实触发源无需布局占位，避免横向 dock 为零尺寸节点再分配间距。
     // 关闭时不挂坐标观察器，避免列表里的每个菜单随滚动写回布局状态。
     // 展开后先测量锚点，下一帧再由下方 effect 交给弹窗宿主。
-    if (expanded && anchorBounds == null && activeSource == null && placement == AppGlassMenuPlacement.ANCHOR_END) {
+    if (expanded && anchorBounds == null && source?.enabled != true && placement == AppGlassMenuPlacement.ANCHOR_END) {
         Box(Modifier.onGloballyPositioned {
             measuredAnchor = it.parentLayoutCoordinates?.boundsInWindow() ?: it.boundsInWindow()
         })
@@ -191,7 +191,7 @@ fun AppGlassMenu(
                 darkTheme = suppliedDarkTheme,
                 // 交互面板只响应自身滚动边界，不把触发按钮的按住拖动作为面板拉伸。
                 carriedPress = (activeSource?.press ?: carriedPress).takeUnless { interactiveContent },
-                sourceBounds = { activeSource?.bounds ?: anchorBounds },
+                sourceBounds = { activeSource?.takeIf { it.isAvailable }?.bounds ?: anchorBounds },
                 sourceAvailable = { activeSource?.isAvailable ?: (sourceLayer?.isReleased == false) },
                 sourceLayer = activeSource?.layer ?: sourceLayer,
                 onSourceVisibilityChange = { visible ->

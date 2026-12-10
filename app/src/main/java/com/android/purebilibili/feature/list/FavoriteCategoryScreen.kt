@@ -1044,6 +1044,7 @@ private fun FavoriteGenericCategoryCard(
     } else null
     PersonalMediaCardFrame(
         modifier = modifier.then(container?.modifier ?: Modifier),
+        coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
         horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,
         selected = selected,
         headlineContent = {

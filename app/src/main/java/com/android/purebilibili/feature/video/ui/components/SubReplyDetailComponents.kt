@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -442,6 +443,7 @@ private data class SubReplyDetailPage(
     val rootReply: ReplyItem?,
     val replies: List<ReplyItem>,
     val threadRows: List<SubReplyThreadRow>,
+    val connectsRoot: Boolean,
     val collapsedBranches: Set<Long>,
     val conversationMode: Boolean,
     val listState: LazyListState,
@@ -453,6 +455,34 @@ private data class SubReplyDetailPage(
     val replyDisplayCount: Int,
     val sortMode: SubReplySortMode,
 )
+
+private class SubReplyPagingViewport(var page: Int)
+
+private fun preserveSubReplyPagingAnchor(
+    listState: LazyListState,
+    visibleRows: List<SubReplyThreadRow>,
+    allRows: List<SubReplyThreadRow>,
+    collapsedBranches: Set<Long>,
+) {
+    val firstIndex = listState.firstVisibleItemIndex
+    if (firstIndex == 0) return
+    val layoutInfo = listState.layoutInfo
+    val firstReplyId = layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstIndex }?.key as? Long
+        ?: return
+    // A late parent can move a reply outside LazyColumn's nearby key lookup window.
+    val newIndex = visibleRows.indexOfFirst { it.replyId == firstReplyId } + 1
+    if (newIndex > 0) {
+        if (newIndex != firstIndex) {
+            listState.requestScrollToItem(newIndex, listState.firstVisibleItemScrollOffset)
+        }
+        return
+    }
+
+    // A newly attached reply can be hidden by a branch the reader already collapsed.
+    val visibleBranch = allRows.collapsedBranchesHiding(firstReplyId, collapsedBranches).firstOrNull()
+    val branchIndex = visibleRows.indexOfFirst { it.replyId == visibleBranch } + 1
+    if (branchIndex > 0) listState.requestScrollToItem(branchIndex)
+}
 
 @Composable
 internal fun SubReplyDetailContent(
@@ -560,6 +590,7 @@ internal fun SubReplyDetailContent(
     val effectiveConversationMode = isConversationMode || localConversationMode
     val activeConversationId = conversationAnchor?.rpid ?: conversationAnchorId
     val showThreadedReplies = threadedRepliesEnabled && rootReply != null && !effectiveConversationMode
+    val threadConnectorColor = remember(appearance) { appearance.resolveThreadConnectorColor() }
     var collapsedBranches by remember(threadRootId, rootReply?.oid, targetReplyId) {
         mutableStateOf(emptySet<Long>())
     }
@@ -578,12 +609,22 @@ internal fun SubReplyDetailContent(
     val displayedThreadRows = remember(threadRows, displayedCollapsedBranches) {
         threadRows.visibleThreadRows(displayedCollapsedBranches)
     }
-    // A collapsed branch can keep the footer in view while its next pages arrive.
     val hasHiddenThreadReplies = displayedThreadRows.size < threadRows.size
+    val connectsRoot = remember(threadRows) {
+        threadRows.any { it.depth == 1 && it.showsParentElbow }
+    }
     val allRepliesListState = key(threadRootId) { rememberLazyListState() }
     val conversationListState = key(threadRootId, activeConversationId) { rememberLazyListState() }
     // Keep separate states: the outgoing list must not jump when the next level resets.
     val listState = if (effectiveConversationMode) conversationListState else allRepliesListState
+    val pagingViewport = remember(listState, sortMode) { SubReplyPagingViewport(paginationPage) }
+    SideEffect {
+        val pageAppended = paginationPage > pagingViewport.page
+        pagingViewport.page = paginationPage
+        if (pageAppended && showThreadedReplies && (targetReplyId <= 0L || targetReplyHandled)) {
+            preserveSubReplyPagingAnchor(listState, displayedThreadRows, threadRows, displayedCollapsedBranches)
+        }
+    }
     StatusBarScrollableContent(listState, enabled = statusBarScrollEnabled, overlay = true)
     val detailReplyDisplayCount = remember(rootReply, subReplies.size, remoteReplyCount) {
         resolveSubReplyDetailDisplayCount(
@@ -619,29 +660,36 @@ internal fun SubReplyDetailContent(
             )
         }
     }
-    val shouldLoadMore by remember(listState, isLoading, isEnd, error, localConversationMode, hasHiddenThreadReplies) {
+    val locatingThreadTarget = targetReplyId > 0L && !targetReplyHandled && !effectiveConversationMode && rootReply != null
+    val paginationAllowed = !isLoading && !isRefreshing && !isEnd && error == null &&
+        !localConversationMode && !locatingThreadTarget
+    val shouldLoadMore by remember(listState, canScrollForwardState, hasHiddenThreadReplies, paginationAllowed) {
         derivedStateOf {
+            if (!paginationAllowed) return@derivedStateOf false
             val layoutInfo = listState.layoutInfo
-            error == null && !localConversationMode && !hasHiddenThreadReplies &&
+            if (layoutInfo.totalItemsCount == 0) return@derivedStateOf false
+            if (hasHiddenThreadReplies) {
+                // A collapsed list can keep the footer visible for several page responses.
+                !canScrollForwardState.value
+            } else {
                 shouldLoadMoreSubReplyList(
                     lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1,
                     totalItemsCount = layoutInfo.totalItemsCount,
-                    isLoading = isLoading,
-                    isEnd = isEnd
+                    isLoading = false,
+                    isEnd = false,
+                ) || shouldPrefetchSubRepliesWhenListNotScrollable(
+                    isLoading = false,
+                    isEnd = false,
+                    canScrollForward = canScrollForwardState.value,
                 )
+            }
         }
     }
-    val shouldPrefetchShortList by remember(
-        canScrollForwardState, isLoading, isEnd, error, localConversationMode, hasHiddenThreadReplies
-    ) {
-        derivedStateOf {
-            error == null && !localConversationMode && !hasHiddenThreadReplies &&
-                shouldPrefetchSubRepliesWhenListNotScrollable(
-                    isLoading = isLoading,
-                    isEnd = isEnd,
-                    canScrollForward = canScrollForwardState.value
-                )
-        }
+    val collapsedPagingTail = if (hasHiddenThreadReplies) {
+        displayedThreadRows.size to displayedThreadRows.last().replyId
+    } else null
+    var lastCollapsedPagingTail by remember(listState, sortMode, displayedCollapsedBranches, isRefreshing) {
+        mutableStateOf<Pair<Int, Long>?>(null)
     }
     val showManualLoadMore = remember(
         visibleReplies.size,
@@ -656,11 +704,11 @@ internal fun SubReplyDetailContent(
                 isEnd = isEnd
             )
     }
-    LaunchedEffect(shouldLoadMore, paginationPage) {
-        if (shouldLoadMore) onLoadMore()
-    }
-    LaunchedEffect(shouldPrefetchShortList, visibleReplies.size, detailReplyDisplayCount, paginationPage) {
-        if (shouldPrefetchShortList) onLoadMore()
+    LaunchedEffect(listState, shouldLoadMore, paginationPage, visibleReplies.size, collapsedPagingTail) {
+        if (shouldLoadMore && (collapsedPagingTail == null || collapsedPagingTail != lastCollapsedPagingTail)) {
+            lastCollapsedPagingTail = collapsedPagingTail
+            onLoadMore()
+        }
     }
     LaunchedEffect(threadRootId, effectiveConversationMode, activeConversationId, sortMode) {
         val previousMode = previousConversationMode
@@ -827,6 +875,7 @@ internal fun SubReplyDetailContent(
                 rootReply = rootReply,
                 replies = visibleReplies,
                 threadRows = displayedThreadRows,
+                connectsRoot = connectsRoot,
                 collapsedBranches = displayedCollapsedBranches,
                 conversationMode = effectiveConversationMode,
                 listState = listState,
@@ -867,8 +916,9 @@ internal fun SubReplyDetailContent(
                     contentPadding = PaddingValues(bottom = layoutPolicy.listBottomPaddingDp.dp)
                 ) {
                     item(key = "root_reply") {
-                        val connectRoot = page.threadRows.isNotEmpty()
-                        val sectionStartPadding = if (connectRoot) {
+                        val threaded = page.threadRows.isNotEmpty()
+                        val connectRoot = page.connectsRoot
+                        val sectionStartPadding = if (threaded) {
                             resolveReplyItemLayoutPolicy().dividerStartPaddingDp.dp
                         } else {
                             16.dp
@@ -888,13 +938,13 @@ internal fun SubReplyDetailContent(
                             Box(
                                 modifier = Modifier.testTag(SUB_REPLY_DETAIL_ROOT_TAG).then(
                                     if (connectRoot) Modifier.subReplyRootConnector(
-                                        color = appearance.dividerColor,
+                                        color = threadConnectorColor,
                                         startBelowAvatar = true,
                                     ) else Modifier,
                                 ),
                             ) {
                                 ReplyItemView(
-                                    avatarListState = listState.takeIf { avatarPushEnabled && !connectRoot },
+                                    avatarListState = listState.takeIf { avatarPushEnabled && !threaded },
                                     avatarItemKey = "root_reply",
                                     item = rootReply,
                                     isPinned = rootMenuBindings.isPinned,
@@ -927,7 +977,7 @@ internal fun SubReplyDetailContent(
                             }
                         }
                         Column(
-                            modifier = if (connectRoot) Modifier.subReplyRootConnector(appearance.dividerColor)
+                            modifier = if (connectRoot) Modifier.subReplyRootConnector(threadConnectorColor)
                             else Modifier,
                         ) {
                             AppHorizontalDivider(
@@ -947,7 +997,7 @@ internal fun SubReplyDetailContent(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 AppText(
-                                    modifier = if (connectRoot) Modifier.weight(1f) else Modifier,
+                                    modifier = if (threaded) Modifier.weight(1f) else Modifier,
                                     text = when {
                                         effectiveConversationMode ->
                                             resolveSubReplyConversationSectionTitle(replyCount = visibleReplies.size)
@@ -961,7 +1011,7 @@ internal fun SubReplyDetailContent(
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                     color = appearance.primaryTextColor
                                 )
-                                if (!connectRoot) Spacer(modifier = Modifier.weight(1f))
+                                if (!threaded) Spacer(modifier = Modifier.weight(1f))
                                 if (effectiveConversationMode && rootReply != null) {
                                     AppText(
                                         text = stringResource(R.string.w10v_back_all_replies),
@@ -1040,7 +1090,7 @@ internal fun SubReplyDetailContent(
                             SubReplyThreadRowContent(
                                 row = threadRow,
                                 collapsed = item.rpid in page.collapsedBranches,
-                                lineColor = appearance.dividerColor,
+                                lineColor = threadConnectorColor,
                                 actionColor = appearance.actionTint,
                                 onToggle = {
                                     collapsedBranches = if (item.rpid in page.collapsedBranches) {
@@ -1095,6 +1145,9 @@ internal fun SubReplyDetailContent(
                                     onToggleTopClick = itemMenuBindings.onToggleTopClick,
                                     onAvatarClick = { onAvatarClick?.invoke(it) ?: Unit },
                                     enableAiFeedback = true,
+                                    threadReplyToName = threadRow?.takeIf { it.depth > MAX_SUB_REPLY_THREAD_INDENT }
+                                        ?.parentSourceIndex?.let { visibleReplies[it].member.uname },
+                                    threadParentUnavailable = threadRow?.parentUnavailable == true,
                                     onConversationClick = if (shouldRenderSubReplyConversationAction(item, true)) {
                                         {
                                             captureListScrollForConversation()

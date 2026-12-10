@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.bangumi.ui.player
 
+import com.android.purebilibili.feature.comment.rememberCommentLikeAction
 import com.android.purebilibili.core.util.animateScrollToTop
 
 import androidx.compose.foundation.background
@@ -222,7 +223,7 @@ internal fun BangumiCommentPanel(
                 pinnedReplyIds = state.pinnedReplyIds,
                 onDeleteComment = viewModel::deleteComment,
                 onDissolveStart = viewModel::startDissolve,
-                onCommentLike = viewModel::likeComment,
+                onCommentLike = rememberCommentLikeAction(viewModel::likeComment),
                 onCommentHate = viewModel::hateComment,
                 likedComments = state.likedComments,
                 hatedComments = state.hatedComments,

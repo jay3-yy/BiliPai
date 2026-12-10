@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.video.ui.section
 
 import android.view.Surface
+import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
 
@@ -33,10 +34,10 @@ internal class VideoOutputRouter(
         applyRoute()
     }
 
-    fun rebindDirectSurfaceIfNeeded() {
+    fun rebindDirectSurfaceIfNeeded(expectedViewport: IntSize = IntSize.Zero) {
         if (released) return
         if (!usingAnime4K && shouldBindDirectPlayerView) {
-            directPlayerView?.let { rebindPlayerSurfaceIfNeeded(it, player) }
+            directPlayerView?.let { rebindPlayerSurfaceIfNeeded(it, player, expectedViewport = expectedViewport) }
         }
     }
 

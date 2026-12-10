@@ -93,11 +93,17 @@ data class SpacePriorityTabLoadState(
 
 fun buildExternalPlaylistFromSpaceVideos(
     videos: List<SpaceVideoItem>,
-    clickedBvid: String? = null
+    clickedBvid: String? = null,
+    sortByPublishTime: Boolean = true,
 ): SpaceExternalPlaylist? {
     if (videos.isEmpty()) return null
 
-    val playlistItems = videos.map { video ->
+    val orderedVideos = if (sortByPublishTime) {
+        videos.sortedBy { it.created.takeIf { timestamp -> timestamp > 0L } ?: Long.MAX_VALUE }
+    } else {
+        videos
+    }
+    val playlistItems = orderedVideos.map { video ->
         PlaylistItem(
             bvid = video.bvid,
             title = video.title,
@@ -112,7 +118,7 @@ fun buildExternalPlaylistFromSpaceVideos(
 
     val startIndex = clickedBvid
         ?.takeIf { it.isNotBlank() }
-        ?.let { bvid -> videos.indexOfFirst { it.bvid == bvid }.takeIf { it >= 0 } }
+        ?.let { bvid -> playlistItems.indexOfFirst { it.bvid == bvid }.takeIf { it >= 0 } }
         ?: 0
 
     return SpaceExternalPlaylist(

@@ -1,5 +1,9 @@
 package com.android.purebilibili.feature.video.screen
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundState
+import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -125,6 +129,84 @@ internal fun LargeScreenVideoStatusBarBackdrop(
     }
 }
 
+@Composable
+internal fun rememberVideoDetailTabletPlayerContent(
+    continuousPlayerContent: @Composable (ContinuousPlayerHostLayout) -> Unit,
+    continuousPlayerUnitState: State<Float>,
+    largeScreenGeometry: LargeScreenVideoTransitionGeometry,
+    largeScreenTransition: MiuixVideoCardTransitionState,
+    videoCardDepthBackgroundState: VideoCardTransitionBackgroundState,
+    returnMediaGeometry: VideoDetailReturnMediaGeometry,
+    largeScreenInWindowFullscreenMotion: LargeScreenInWindowFullscreenMotionState,
+    fullscreenMotion: LargeScreenInWindowFullscreenMotionState?,
+    entryOwnsMiuixCardTransition: Boolean,
+    isCommittedCardReturn: Boolean,
+    residentCoverSource: VideoDetailResidentCoverSource?,
+    uiStateHandle: State<VideoPlaybackUiState>,
+    autoPlayOnOpen: State<Boolean>,
+    playerEntryMediaReady: () -> Boolean,
+    entryFirstFrameReveal: State<Float>,
+    tabletStatusBarBackdrop: InlineVideoStatusBarState?,
+): @Composable (Modifier) -> Unit {
+    val uiState by uiStateHandle
+    val playbackFailed = uiState is VideoPlaybackUiState.Error ||
+        (uiState as? VideoPlaybackUiState.Success)?.mediaSourceFailed == true
+    val playerContent: @Composable (Modifier) -> Unit = remember(
+        continuousPlayerContent, continuousPlayerUnitState,
+        largeScreenGeometry, largeScreenTransition, videoCardDepthBackgroundState,
+        returnMediaGeometry, largeScreenInWindowFullscreenMotion, fullscreenMotion,
+        entryOwnsMiuixCardTransition, isCommittedCardReturn, residentCoverSource,
+        uiState is VideoPlaybackUiState.Loading, playbackFailed, autoPlayOnOpen, playerEntryMediaReady,
+        entryFirstFrameReveal, tabletStatusBarBackdrop,
+    ) {
+        { playerModifier ->
+            LargeScreenVideoPlayerTransitionHost(
+                geometry = largeScreenGeometry,
+                mediaGeometry = returnMediaGeometry,
+                transition = largeScreenTransition.copy(
+                    enabled = largeScreenTransition.enabled && entryOwnsMiuixCardTransition,
+                ),
+                phaseProvider = videoCardDepthBackgroundState.phaseProvider,
+                isReturningProvider = {
+                    videoCardDepthBackgroundState.isReturnGestureInProgressProvider() ||
+                        videoCardDepthBackgroundState.isGestureRestoreInProgressProvider()
+                },
+                isCommittedReturn = isCommittedCardReturn,
+                coverSource = residentCoverSource,
+                entryCoverAlphaProvider = {
+                    resolveVideoDetailEntryCoverAlpha(
+                        autoPlay = autoPlayOnOpen.value,
+                        playerMediaReady = playerEntryMediaReady(),
+                        playbackFailed = playbackFailed,
+                        firstFrameReveal = entryFirstFrameReveal.value,
+                    )
+                },
+                detailContentLoading = uiState is VideoPlaybackUiState.Loading,
+                modifier = playerModifier.largeScreenFullscreenExitLayer(
+                    largeScreenInWindowFullscreenMotion,
+                ),
+            ) { viewportWidth ->
+                CompositionLocalProvider(
+                    LocalLargeScreenInWindowFullscreenMotion provides fullscreenMotion,
+                ) {
+                    continuousPlayerContent(
+                        ContinuousPlayerHostLayout(
+                            modifier = Modifier.fillMaxSize(),
+                            viewportWidth = viewportWidth,
+                            alpha = continuousPlayerUnitState,
+                            scale = continuousPlayerUnitState,
+                            isFullscreen = false,
+                            contentTopInset = 0.dp,
+                            statusBarBackdrop = tabletStatusBarBackdrop,
+                        )
+                    )
+                }
+            }
+        }
+    }
+    return playerContent
+}
+
 /** Retains the live player's measurement while its cover lands in entry-space source geometry. */
 @Composable
 internal fun LargeScreenVideoPlayerTransitionHost(
@@ -135,7 +217,6 @@ internal fun LargeScreenVideoPlayerTransitionHost(
     isReturningProvider: () -> Boolean,
     isCommittedReturn: Boolean,
     coverSource: VideoDetailResidentCoverSource?,
-    hasRenderedFirstFrame: Boolean,
     detailContentLoading: Boolean,
     entryCoverAlphaProvider: () -> Float = { 0f },
     modifier: Modifier = Modifier,
@@ -308,25 +389,12 @@ internal fun LargeScreenVideoPlayerTransitionHost(
                     val hideAfterReturn = shouldHideLargeScreenVideoAfterReturn(
                         isCommittedReturn, phaseProvider(),
                     )
-                    val result = if (hideAfterReturn) 0f else if (nativeBarBitmap != null) {
-                        // 源卡片顶栏截图的显现度。进入时 sourceChrome 从 1 淡到 0，
-                        // 封面要跟着一起淡出，所以是正相关；写成 1 - sourceChrome
-                        // 会在源 chrome 消失后把封面画成全不透明，一直盖住播放器。
+                    if (hideAfterReturn) 0f else if (isCommittedReturn || isReturning()) {
                         sourceChromeAlpha()
-                    } else if (!hasRenderedFirstFrame) {
-                        1f
                     } else {
-                        // Use the same handoff as the source information band; geometry
-                        // completion alone must not expose the cover ahead of its chrome.
-                        // Seek/return owns the pixels immediately if it interrupts entry.
-                        // 只有真正在返回时才用源卡片 chrome。
-                        // phase 状态机在「从底部正在播放条进入」时也会报 RETURNING，
-                        // 那时用 sourceChromeAlpha（恒为 1）会把封面画成不透明、盖住播放器。
-                        if (isCommittedReturn || isReturning()) sourceChromeAlpha() else {
-                            maxOf(sourceChromeAlpha(), entryCoverAlphaProvider())
-                        }
+                        // 顶栏截图淡出较早时，常驻封面仍要等播放器接管。
+                        maxOf(sourceChromeAlpha(), entryCoverAlphaProvider())
                     }
-                    result
                 },
             )
         }

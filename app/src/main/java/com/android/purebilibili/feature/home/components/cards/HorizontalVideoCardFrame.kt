@@ -41,7 +41,7 @@ internal fun HorizontalVideoCardFrame(
     coverOverlayContent: (@Composable BoxScope.() -> Unit)? = null,
     trailingContent: (@Composable BoxScope.() -> Unit)? = null,
     supportingContent: (@Composable ColumnScope.() -> Unit)? = null,
-    coverAspectRatio: Float = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
+    coverAspectRatio: Float? = null,
     stacked: Boolean = false,
     compactPartition: Boolean = false,
     allowPortraitCover: Boolean = false,
@@ -57,7 +57,12 @@ internal fun HorizontalVideoCardFrame(
     } else {
         AppShapes.mediaCover()
     }
-    val effectiveAspectRatio = coverAspectRatio.takeIf {
+    val requestedAspectRatio = coverAspectRatio ?: if (stacked) {
+        com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+    } else {
+        HORIZONTAL_VIDEO_CARD_COVER_ASPECT_RATIO
+    }
+    val effectiveAspectRatio = requestedAspectRatio.takeIf {
         it.isFinite() && if (allowPortraitCover) it > 0f else it > 1f
     }
         ?: HORIZONTAL_VIDEO_CARD_COVER_ASPECT_RATIO
@@ -142,8 +147,7 @@ internal fun HorizontalVideoCardFrame(
                         (width - gap - minOf(92.dp.roundToPx(), (width - gap).coerceAtLeast(0) / 2)).coerceAtLeast(0),
                     )
                 } else if (plainRow) {
-                    // 标准封面以 100dp 高度计算，窄窗口只收缩封面，不随单条文字增高而放大。
-                    resolvePlainHorizontalVideoCoverWidthDp(widthDp, effectiveAspectRatio)
+                    resolvePlainHorizontalVideoCoverWidthDp(widthDp)
                         .dp.toPx().toInt().coerceAtMost(width - gap)
                 } else {
                     resolveHorizontalVideoCoverWidthDp(widthDp)

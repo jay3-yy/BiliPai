@@ -37,7 +37,7 @@ internal fun playerControlHorizontalInsets(isFullscreen: Boolean, isPortrait: Bo
 internal fun shouldReserveHiddenPlayerStatusBar(isFullscreen: Boolean, isPortrait: Boolean): Boolean =
     isFullscreen && isPortrait
 
-/** 控件避让独立于视频画布；竖屏全屏隐藏系统栏后按挖孔实际高度避让，不再多留整条状态栏高度。 */
+/** 控件与视频画布独立布局，状态栏隐藏时顶部控件仍避让开孔。 */
 @Composable
 internal fun Modifier.playerControlTopSafeArea(
     isFullscreen: Boolean,
@@ -48,5 +48,6 @@ internal fun Modifier.playerControlTopSafeArea(
         WindowInsets.displayCutout.only(WindowInsetsSides.Top),
     )
     statusBarVisible -> windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+    !isFullscreen -> windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
     else -> this
 }

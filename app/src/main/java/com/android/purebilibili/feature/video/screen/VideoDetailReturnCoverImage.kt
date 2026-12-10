@@ -1,5 +1,9 @@
 package com.android.purebilibili.feature.video.screen
 
+import android.content.Context
+import com.android.purebilibili.core.ui.components.suppressGlobalImagePlaceholder
+import com.android.purebilibili.core.util.homeCoverDecodePolicy
+import coil3.request.crossfade
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -40,6 +44,7 @@ import coil3.compose.rememberConstraintsSizeResolver
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.feature.video.LocalVideoDetailEntryCover
+import com.android.purebilibili.feature.video.ui.overlay.rememberVideoDetailOpeningCoverImage
 import kotlin.math.roundToInt
 
 internal data class VideoDetailCoverDrawGeometry(val size: Size, val offset: Offset)
@@ -90,6 +95,7 @@ internal fun VideoDetailReturnCoverImage(
     onCoverImageDecoded: ((ImageBitmap) -> Unit)? = null,
 ) {
     val entryCover = LocalVideoDetailEntryCover.current
+    val openingCover = entryCover?.let { rememberVideoDetailOpeningCoverImage(it.bvid)?.painter }
     val sizeResolver = rememberConstraintsSizeResolver()
     val resolvedRequest = remember(request, sizeResolver) {
         // Keep explicit source decode dimensions/cache identity. Otherwise resolve from
@@ -149,7 +155,7 @@ internal fun VideoDetailReturnCoverImage(
             val cover = if (painterState?.value is AsyncImagePainter.State.Success) {
                 painter
             } else {
-                entryCover?.painter ?: painter
+                entryCover?.painter ?: entryCover?.previewPainter ?: openingCover ?: painter
             }
             val geometry = resolveVideoDetailCoverDrawGeometry(
                 cover.intrinsicSize, bounds.size, contentScale, layoutDirection,
@@ -170,7 +176,11 @@ internal fun VideoDetailReturnCoverImage(
                         }
                         translate(bounds.left + geometry.offset.x, bounds.top + geometry.offset.y) {
                             with(cover) {
-                                draw(geometry.size, alpha = if (hasBacking) 1f else alpha, colorFilter = colorFilter)
+                                draw(
+                                    geometry.size,
+                                    alpha = if (hasBacking) 1f else alpha,
+                                    colorFilter = colorFilter.takeUnless { cover === openingCover },
+                                )
                             }
                         }
                     }
@@ -223,5 +233,72 @@ internal fun DrawScope.drawVideoDetailMediaBacking(
             right = opaqueCoverInterior.right, bottom = opaqueCoverInterior.bottom,
             clipOp = ClipOp.Difference,
         ) { paintBacking() }
+    }
+}
+
+@Composable
+internal fun rememberVideoDetailResidentCoverRequest(
+    context: Context,
+    residentCoverSource: VideoDetailResidentCoverSource?,
+): ImageRequest? {
+    // Exact stationary list cover request (URL + key + size). Never fixImageUrl.
+    return remember(
+        context,
+        residentCoverSource?.url,
+        residentCoverSource?.cacheKey,
+        residentCoverSource?.decodeWidthPx,
+        residentCoverSource?.decodeHeightPx,
+    ) {
+        val source = residentCoverSource ?: return@remember null
+        ImageRequest.Builder(context)
+            .data(source.url)
+            .homeCoverDecodePolicy()
+            .apply {
+                if (source.decodeWidthPx > 0 && source.decodeHeightPx > 0) {
+                    size(source.decodeWidthPx, source.decodeHeightPx)
+                }
+            }
+            .placeholderMemoryCacheKey(source.cacheKey)
+            .suppressGlobalImagePlaceholder()
+            .crossfade(false)
+            .memoryCacheKey(source.cacheKey)
+            .diskCacheKey(source.cacheKey)
+            .build()
+    }
+}
+
+@Composable
+internal fun VideoDetailPhoneReturnCover(
+    residentCoverImageRequest: ImageRequest?,
+    phoneReturnGeometry: VideoDetailPhoneReturnGeometry,
+    returnMediaFrameProvider: () -> VideoDetailReturnMediaFrame,
+    onDecoded: () -> Unit,
+    onCoverImageDecoded: ((ImageBitmap) -> Unit)?,
+    modifier: Modifier,
+) {
+    // 媒体只有两个显式层：上层常驻封面、下层播放器。返回 seek 时两者
+    // 共享同一帧进度，不再依赖导航 entry alpha 遮挡平台视频 surface。
+    if (residentCoverImageRequest != null) {
+        VideoDetailReturnCoverImage(
+            request = residentCoverImageRequest,
+            contentDescription = "cover",
+            onDecoded = onDecoded,
+            onCoverImageDecoded = onCoverImageDecoded,
+            landingLayout = phoneReturnGeometry.landingLayoutForMedia,
+            contentTopInsetProvider = phoneReturnGeometry.floatingPlayerTopInsetProvider,
+            nativeSnapshotBoundsProvider = phoneReturnGeometry.nativeSnapshotTargetBoundsProvider,
+            handoffProgressProvider = phoneReturnGeometry.returnMediaHandoffProgressProvider,
+            inverseScaleXProvider = { phoneReturnGeometry.returnMediaInverseScaleProvider().scaleX },
+            inverseScaleYProvider = { phoneReturnGeometry.returnMediaInverseScaleProvider().scaleY },
+            clipCornerDp = phoneReturnGeometry.returnMediaClipCornerDp,
+            alphaProvider = {
+                val frameAlpha = returnMediaFrameProvider().coverAlpha
+                val mediaAlpha = phoneReturnGeometry.nowPlayingMediaAlphaProvider()
+                frameAlpha * mediaAlpha
+            },
+            backingColor = Color.Black,
+            modifier = modifier,
+            contentScale = phoneReturnGeometry.residentCoverContentScale,
+        )
     }
 }

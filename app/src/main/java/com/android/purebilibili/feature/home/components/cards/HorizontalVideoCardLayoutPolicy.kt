@@ -4,16 +4,17 @@ package com.android.purebilibili.feature.home.components.cards
  * Shared metrics for every side-by-side video row
  * (partition, related, space contributions, personal lists).
  *
- * Transparent video rows use a 100dp-high cover with the selected aspect ratio. Narrow windows
- * can shrink it; full titles and large fonts only grow the info area, keeping the cover unchanged.
+ * Transparent video rows cap their cover width at 140dp. Narrow windows can shrink it,
+ * and text can grow independently of the cover.
  */
-internal const val HORIZONTAL_VIDEO_CARD_COVER_ASPECT_RATIO = 16f / 10f
+internal const val HORIZONTAL_VIDEO_CARD_COVER_ASPECT_RATIO = 16f / 9f
 internal const val HORIZONTAL_VIDEO_CARD_COVER_WIDTH_DP = 140
 internal const val WIDE_LIST_COVER_MAX_WIDTH_DP = 220f
 internal const val HORIZONTAL_VIDEO_CARD_COVER_INFO_GAP_DP = 10
 internal const val HORIZONTAL_VIDEO_CARD_MIN_HEIGHT_DP = 90f
 internal const val HORIZONTAL_VIDEO_CARD_INFO_PADDING_DP = 8
 internal const val HORIZONTAL_VIDEO_CARD_INFO_SPACING_DP = 4
+internal const val HORIZONTAL_VIDEO_CARD_VERTICAL_PADDING_DP = 5
 internal const val HORIZONTAL_VIDEO_CARD_ACTION_INSET_DP = 4
 internal const val HORIZONTAL_VIDEO_STAT_ROW_SPACING_DP = 8
 internal const val HORIZONTAL_VIDEO_STAT_WRAP_SPACING_DP = 2
@@ -27,14 +28,11 @@ internal fun resolveHorizontalVideoCoverWidthDp(availableWidthDp: Float): Float 
 }
 
 /** 真实横卡与加载占位按同一可用行宽收缩，避免窄分栏加载完成后封面跳宽。 */
-internal fun resolvePlainHorizontalVideoCoverWidthDp(
-    availableWidthDp: Float,
-    coverAspectRatio: Float,
-): Float {
+internal fun resolvePlainHorizontalVideoCoverWidthDp(availableWidthDp: Float): Float {
     val width = availableWidthDp.coerceAtLeast(0f)
     val fraction = 0.55f - 0.10f * ((width - 320f) / 160f).coerceIn(0f, 1f)
     return minOf(
-        100f * coverAspectRatio,
+        HORIZONTAL_VIDEO_CARD_COVER_WIDTH_DP.toFloat(),
         width * fraction,
         (width - HORIZONTAL_VIDEO_CARD_COVER_INFO_GAP_DP).coerceAtLeast(0f),
     )

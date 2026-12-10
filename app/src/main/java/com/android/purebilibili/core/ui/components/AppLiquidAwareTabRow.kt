@@ -184,6 +184,7 @@ fun <T> AppThemeAdaptiveTabRow(
     // Explicit fixed slots; callers can disable rail scrolling without losing indicator gestures.
     forceEqualWidth: Boolean = false,
     liquidGlassAllowHorizontalOverflow: Boolean = true,
+    liquidGlassIndicatorMeasurementLabels: List<String>? = null,
 ) {
     AppLiquidAwareTabRow(
         options = options,
@@ -212,6 +213,7 @@ fun <T> AppThemeAdaptiveTabRow(
         isPagerDraggingProvider = isPagerDraggingProvider,
         pagerTargetPositionProvider = pagerTargetPositionProvider,
         liquidGlassAnimateLabelWidthChanges = liquidGlassAnimateLabelWidthChanges,
+        liquidGlassIndicatorMeasurementLabels = liquidGlassIndicatorMeasurementLabels,
         forceEqualWidth = forceEqualWidth,
     )
 }
@@ -254,6 +256,7 @@ fun <T> AppLiquidAwareTabRow(
     // Applies only to the glass shell, independently of the native tab container.
     glassContainerColor: Color? = null,
     liquidGlassAllowHorizontalOverflow: Boolean = true,
+    liquidGlassIndicatorMeasurementLabels: List<String>? = null,
 ) {
     if (options.isEmpty()) return
     // Material boundary: glass-only spacing, wrapping and typography must never change
@@ -423,6 +426,7 @@ fun <T> AppLiquidAwareTabRow(
                 BottomBarLiquidSegmentedControl(
                     items = labels,
                     liquidGlassMeasurementLabels = measurementLabels,
+                    liquidGlassIndicatorMeasurementLabels = liquidGlassIndicatorMeasurementLabels,
                     liquidGlassAnimateLabelWidthChanges = animateLabelWidths,
                     liquidGlassLabelHorizontalPadding = resolvedGlassLabelHorizontalPadding,
                     liquidGlassAdaptIndicatorToLabel = liquidGlassAdaptIndicatorToLabel,
@@ -501,6 +505,7 @@ fun <T> AppLiquidAwareTabRow(
             BottomBarLiquidSegmentedControl(
                 items = labels,
                 liquidGlassMeasurementLabels = measurementLabels,
+                liquidGlassIndicatorMeasurementLabels = liquidGlassIndicatorMeasurementLabels,
                 liquidGlassAnimateLabelWidthChanges = animateLabelWidths,
                 liquidGlassLabelHorizontalPadding = resolvedGlassLabelHorizontalPadding,
                 liquidGlassAdaptIndicatorToLabel = liquidGlassAdaptIndicatorToLabel,

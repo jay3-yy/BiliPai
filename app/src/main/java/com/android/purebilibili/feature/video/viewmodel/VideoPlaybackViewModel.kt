@@ -3932,7 +3932,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
      */
     fun likeDanmaku(dmid: Long) {
         if (dmid <= 0L) {
-            viewModelScope.launch { toast(w10bStr(R.string.w10b_danmaku_like_unsupported, "当前弹幕不支持点赞")) }
+            toast(w10bStr(R.string.w10b_danmaku_like_unsupported, "当前弹幕不支持点赞"), PlayerToastPresentation.LikeFeedback)
             return
         }
 
@@ -4639,11 +4639,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     } else {
                         if (liked) w10bStr(R.string.w10b_liked, "已点赞") else w10bStr(R.string.w10b_unliked, "已取消点赞")
                     }
-                    toast(message)
+                    toast(message, PlayerToastPresentation.LikeFeedback)
                 }
                 .onFailure {
                     if (it is CancellationException) throw it
-                    toast(it.message ?: w10bStr(R.string.w10b_op_failed, "操作失败"))
+                    toast(it.message ?: w10bStr(R.string.w10b_op_failed, "操作失败"), PlayerToastPresentation.LikeFeedback)
                 }
         }
     }
@@ -5068,11 +5068,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
      */
     fun likeDanmaku(dmid: Long, like: Boolean = true) {
         if (currentCid == 0L) {
-            viewModelScope.launch { toast(w10bStr(R.string.w10b_video_not_loaded, "视频未加载")) }
+            toast(w10bStr(R.string.w10b_video_not_loaded, "视频未加载"), PlayerToastPresentation.LikeFeedback)
             return
         }
         if (dmid <= 0L) {
-            viewModelScope.launch { toast(w10bStr(R.string.w10b_danmaku_like_unsupported, "当前弹幕不支持点赞")) }
+            toast(w10bStr(R.string.w10b_danmaku_like_unsupported, "当前弹幕不支持点赞"), PlayerToastPresentation.LikeFeedback)
             return
         }
 
@@ -5121,16 +5121,20 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                 )
                             }
                         }
-                        toast(if (confirmedLike) w10bStr(R.string.w10b_liked, "已点赞") else w10bStr(R.string.w10b_unliked, "已取消点赞"))
+                        toast(
+                            if (confirmedLike) w10bStr(R.string.w10b_liked, "已点赞") else w10bStr(R.string.w10b_unliked, "已取消点赞"),
+                            PlayerToastPresentation.LikeFeedback,
+                        )
                     }
                     .onFailure { error ->
+                        if (error is CancellationException) throw error
                         if (currentCid != requestCid) return@onFailure
                         _likedDanmakuIds.update { if (wasLiked) it + dmid else it - dmid }
                         _danmakuMenuState.update { current ->
                             if (!current.visible || current.dmid != dmid) current
                             else current.copy(voteLoading = false)
                         }
-                        toast(error.message ?: w10bStr(R.string.w10b_op_failed, "操作失败"))
+                        toast(error.message ?: w10bStr(R.string.w10b_op_failed, "操作失败"), PlayerToastPresentation.LikeFeedback)
                     }
             } finally {
                 pendingDanmakuLikes.remove(requestKey)
@@ -6163,6 +6167,25 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         return@onSuccess
                     }
 
+                    // 单曲和多曲属于同一展示槽，等曲目齐备后一次发布。
+                    launch {
+                        val bgmList = if (currentState.info.aid > 0L) {
+                            ViewGrpcRepository.getBgmList(currentState.info.aid, bvid, cid)
+                                .getOrDefault(emptyList())
+                        } else emptyList()
+                        _uiState.update { state ->
+                            if (currentLoadRequestToken == requestToken &&
+                                state is VideoPlaybackUiState.Success &&
+                                state.info.bvid == bvid && state.info.cid == cid
+                            ) {
+                                state.copy(
+                                    bgmInfo = data.bgmInfo ?: state.bgmInfo,
+                                    bgmInfoList = bgmList.ifEmpty { state.bgmInfoList },
+                                )
+                            } else state
+                        }
+                    }
+
                     // 已有人数作为首帧种子；晚到的详情只补未知值，不覆盖人数接口的新结果。
                     data.onlineCount?.let { count ->
                         if (appContext?.let(SettingsManager::getShowOnlineCountSync) == true) {
@@ -6263,29 +6286,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         }
                     }
 
-                    // 2. 处理 BGM 信息（player/wbi/v2 单曲 + 多曲 BGM 列表）
-                    data.bgmInfo?.let { loadedBgmInfo ->
-                        _uiState.update { current ->
-                            if (current is VideoPlaybackUiState.Success && current.info.bvid == bvid) {
-                                current.copy(bgmInfo = loadedBgmInfo)
-                            } else current
-                        }
-                        Logger.d("PlayerVM", "🎵 Loaded BGM: ${loadedBgmInfo.musicTitle}")
-                    }
-                    val bgmAid = (_uiState.value as? VideoPlaybackUiState.Success)?.info?.aid ?: 0L
-                    if (bgmAid > 0L) {
-                        ViewGrpcRepository.getBgmList(bgmAid, bvid, cid).onSuccess { bgmList ->
-                            if (bgmList.isNotEmpty()) {
-                                _uiState.update { current ->
-                                    if (current is VideoPlaybackUiState.Success && current.info.bvid == bvid) {
-                                        current.copy(bgmInfoList = bgmList)
-                                    } else current
-                                }
-                            }
-                        }
-                    }
-
-                    // 3. 字幕信息（优先中文主字幕 + 英文副字幕）
+                    // 字幕信息（优先中文主字幕 + 英文副字幕）
                     if (isSubtitleFeatureEnabledForUser()) {
                         loadSubtitleTracksFromPlayerInfo(
                             bvid = bvid,
@@ -10403,10 +10404,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         presentation: PlayerToastPresentation = PlayerToastPresentation.Standard
     ) {
         viewModelScope.launch {
-            val payload = if (presentation == PlayerToastPresentation.CenteredHighlight) {
-                buildQualityToastMessage(msg)
-            } else {
-                buildPlayerToastMessage(msg)
+            val payload = when (presentation) {
+                PlayerToastPresentation.CenteredHighlight -> buildQualityToastMessage(msg)
+                PlayerToastPresentation.LikeFeedback -> PlayerToastMessage(message = msg, presentation = presentation)
+                PlayerToastPresentation.Standard,
+                PlayerToastPresentation.PlaybackResume -> buildPlayerToastMessage(msg)
             }
             _toastEvent.send(payload)
         }

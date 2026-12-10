@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.feature.comment.rememberCommentLikeFeedback
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.plugin.skin.assetPath
 
@@ -1619,6 +1620,8 @@ fun ReplyItemView(
     avatarListState: LazyListState? = null,
     avatarItemKey: Any = item.rpid,
     enableAiFeedback: Boolean = false,
+    threadReplyToName: String? = null,
+    threadParentUnavailable: Boolean = false,
     onAvatarClick: (String) -> Unit
 ) {
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
@@ -1650,11 +1653,12 @@ fun ReplyItemView(
     val reaction = previewReactions?.reaction(item, preview.account)
     val effectiveIsLiked = reaction?.let { it.action == 1 } ?: isLiked
     val effectiveIsHated = reaction?.let { it.action == 2 } ?: isHated
+    val onLikeConfirmed = rememberCommentLikeFeedback()
     val reactionError: (String) -> Unit = { message ->
         AppStatusPillBus.showOrToast(context.applicationContext, message)
     }
     val effectiveOnLikeClick = if (reaction != null && previewReactions != null) {
-        { previewReactions.react(item, preview.account, true, reactionError) }
+        { previewReactions.react(item, preview.account, true, reactionError, onLikeConfirmed) }
     } else onLikeClick
     val effectiveOnHateClick = if (reaction != null && previewReactions != null) {
         { previewReactions.react(item, preview.account, false, reactionError) }
@@ -2256,6 +2260,21 @@ fun ReplyItemView(
                         )
                         .padding(start = startPadding)
                 ) {
+                    val threadParentLabel = when {
+                        threadParentUnavailable -> stringResource(R.string.sub_reply_thread_parent_unavailable)
+                        threadReplyToName != null && (collapseFilteredBody || collapseHatedBody ||
+                            !hasThreadReplyPrefix(displayMessage, threadReplyToName)) ->
+                            stringResource(R.string.sub_reply_thread_reply_to, threadReplyToName)
+                        else -> null
+                    }
+                    if (threadParentLabel != null) {
+                        AppText(
+                            text = threadParentLabel,
+                            fontSize = VideoCommentTypographyTokens.metadata,
+                            color = appearance.secondaryTextColor,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                    }
                     if (collapseFilteredBody || collapseHatedBody) {
                         AppText(
                             text = when {
@@ -2630,9 +2649,9 @@ fun ReplyItemView(
                                     val subLiked = (subReaction?.action ?: subReply.action) == 1
                                     val subLikeCount = subReaction?.likeCount ?: subReply.like
                                     val previewLikeColor = if (subLiked) appearance.accentColor else appearance.secondaryTextColor
-                                    val likeListener = remember(previewReactions, subReply, preview.account) {
+                                    val likeListener = remember(previewReactions, subReply, preview.account, onLikeConfirmed) {
                                         LinkInteractionListener {
-                                            previewReactions?.react(subReply, preview.account, true, reactionError)
+                                            previewReactions?.react(subReply, preview.account, true, reactionError, onLikeConfirmed)
                                         }
                                     }
                                     val likeA11yText = stringResource(

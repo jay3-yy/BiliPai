@@ -156,23 +156,12 @@ class VideoDetailSystemBarsPolicyTest {
     }
 
     @Test
-    fun portraitTopInset_keepsDisplayCutoutWhenGlobalStatusBarHidden() {
-        assertEquals(
-            28f,
-            resolveVideoDetailPortraitPlayerTopInsetDp(
-                stableStatusBarHeightDp = 42f,
-                hideStatusBars = true,
-                displayCutoutTopDp = 28f,
-                isFullscreen = false,
-            )
-        )
+    fun portraitMediaHasNoTopInsetWhenStatusBarIsHidden() {
         assertEquals(
             0f,
             resolveVideoDetailPortraitPlayerTopInsetDp(
                 stableStatusBarHeightDp = 42f,
                 hideStatusBars = true,
-                displayCutoutTopDp = 28f,
-                isFullscreen = true,
             )
         )
     }
@@ -336,31 +325,11 @@ class VideoDetailSystemBarsPolicyTest {
 
     @Test
     fun portraitPlayerTopInset_alwaysReservesStatusBarWhenBarsVisible() {
-        // 详情页内联播放器始终沉浸：开关只切换背景条样式（实时模糊 / 纯黑），
-        // 不再决定是否预留状态栏高度。
-        assertEquals(
-            0f,
-            resolveVideoDetailPortraitPlayerTopInsetDp(
-                stableStatusBarHeightDp = 24f,
-                hideStatusBars = true,
-                immersiveStatusBarBackdropEnabled = false,
-            )
-        )
         assertEquals(
             24f,
             resolveVideoDetailPortraitPlayerTopInsetDp(
                 stableStatusBarHeightDp = 24f,
                 hideStatusBars = false,
-                immersiveStatusBarBackdropEnabled = false,
-            )
-        )
-        assertEquals(
-            24f,
-            resolveVideoDetailPortraitPlayerTopInsetDp(
-                stableStatusBarHeightDp = 24f,
-                hideStatusBars = false,
-                immersiveStatusBarBackdropEnabled = true,
-                isSharedCardTransition = true,
             )
         )
     }

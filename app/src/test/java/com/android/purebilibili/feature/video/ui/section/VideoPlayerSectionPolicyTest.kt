@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.video.ui.section
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackParameters
+import com.android.purebilibili.core.util.AppDisplayContext
+import com.android.purebilibili.core.util.AppFoldableDisplayRole
 import com.android.purebilibili.feature.video.playback.session.PlaybackSeekSessionState
 import com.android.purebilibili.feature.video.playback.session.startPlaybackSeekInteraction
 import com.android.purebilibili.feature.video.playback.session.syncPlaybackSeekSession
@@ -2173,6 +2175,38 @@ class VideoPlayerSectionPolicyTest {
                 isPortraitFullscreen = false,
                 shouldBindInlinePlayerView = true,
                 hasPlayerView = false,
+            )
+        )
+    }
+
+    @Test
+    fun `landscape tablet fullscreen takes the placed viewport while phone and multiwindow use native layout`() {
+        val tablet = AppDisplayContext(
+            currentWindowWidthDp = 1164,
+            currentWindowHeightDp = 777,
+            maximumWindowWidthDp = 1163,
+            maximumWindowHeightDp = 776,
+            smallestScreenWidthDp = 776,
+        )
+        val phone = AppDisplayContext(
+            currentWindowWidthDp = 850,
+            currentWindowHeightDp = 400,
+            smallestScreenWidthDp = 400,
+        )
+
+        assertTrue(shouldUsePlacedLandscapeFullscreenViewport(tablet, isLandscape = true))
+        assertFalse(shouldUsePlacedLandscapeFullscreenViewport(tablet, isLandscape = false))
+        assertFalse(shouldUsePlacedLandscapeFullscreenViewport(phone, isLandscape = true))
+        assertFalse(
+            shouldUsePlacedLandscapeFullscreenViewport(
+                tablet.copy(isInMultiWindowMode = true),
+                isLandscape = true,
+            )
+        )
+        assertFalse(
+            shouldUsePlacedLandscapeFullscreenViewport(
+                tablet.copy(foldableDisplayRole = AppFoldableDisplayRole.Cover),
+                isLandscape = true,
             )
         )
     }

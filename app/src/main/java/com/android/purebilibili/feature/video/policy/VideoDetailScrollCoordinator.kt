@@ -22,15 +22,13 @@ internal fun reduceVideoDetailPreScroll(
     isPortraitFullscreen: Boolean,
     layoutAlreadyCollapsed: Boolean = false,
     minUpdateDeltaPx: Float = 0.75f,
-    shareDragWithCommentList: Boolean = false,
 ): VideoDetailScrollUpdate? {
     if (!inlinePortraitScrollEnabled || isPortraitFullscreen) return null
     if (layoutAlreadyCollapsed) return null
     if (deltaPx >= 0f) return null
     return reduceVideoDetailScrollOffset(
         currentOffsetPx = currentOffsetPx,
-        // 播放器缩短和列表滚动都会移动评论，合计不能超过手指位移。
-        deltaPx = if (shareDragWithCommentList) deltaPx * 0.5f else deltaPx,
+        deltaPx = deltaPx,
         minOffsetPx = minOffsetPx,
         minUpdateDeltaPx = minUpdateDeltaPx
     )

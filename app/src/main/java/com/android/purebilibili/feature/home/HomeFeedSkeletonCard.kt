@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.feature.home.components.cards.HORIZONTAL_VIDEO_CARD_VERTICAL_PADDING_DP
 import com.android.purebilibili.core.store.HomeWallpaperEffectMode
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AppShapes
@@ -70,7 +71,6 @@ internal fun HomeFeedSkeletonCard(
     if (horizontal && !storyStyle) {
         HomeHorizontalFeedSkeletonCard(
             pulse = pulse,
-            coverAspectRatio = coverAspectRatio,
             showPublishTime = showPublishTime,
             modifier = modifier,
         )
@@ -270,7 +270,6 @@ internal fun HomeFeedSkeletonCard(
 @Composable
 private fun HomeHorizontalFeedSkeletonCard(
     pulse: () -> Float,
-    coverAspectRatio: Float,
     showPublishTime: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -281,8 +280,7 @@ private fun HomeHorizontalFeedSkeletonCard(
     com.android.purebilibili.feature.home.components.cards.HorizontalVideoCardFrame(
         plainHorizontal = true,
         fillInfoHeight = true,
-        coverAspectRatio = coverAspectRatio,
-        modifier = modifier,
+        modifier = modifier.padding(vertical = HORIZONTAL_VIDEO_CARD_VERTICAL_PADDING_DP.dp),
         trailingContent = { Spacer(Modifier.size(29.dp)) },
         coverContent = {
             Box(

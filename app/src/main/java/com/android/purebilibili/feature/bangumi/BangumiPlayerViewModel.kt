@@ -204,6 +204,8 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
     val coinSuccessEvents = _coinSuccessEvents.receiveAsFlow()
     private val _toastEvent = Channel<String>(Channel.BUFFERED)
     val toastEvent = _toastEvent.receiveAsFlow()
+    private val _likeFeedbackEvents = Channel<String>(Channel.BUFFERED)
+    val likeFeedbackEvents = _likeFeedbackEvents.receiveAsFlow()
 
     private val _coinDialogVisible = MutableStateFlow(false)
     val coinDialogVisible = _coinDialogVisible.asStateFlow()
@@ -1971,7 +1973,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         val aid = currentState.currentEpisode.aid
         if (aid <= 0L) {
             viewModelScope.launch {
-                _toastEvent.send(localizedString(R.string.w12_pgm_ep_like_unsupported, "当前剧集暂不支持点赞"))
+                _likeFeedbackEvents.send(localizedString(R.string.w12_pgm_ep_like_unsupported, "当前剧集暂不支持点赞"))
             }
             return
         }
@@ -1988,7 +1990,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                         query = { ActionRepository.queryLikeStatus(aid) },
                     ).getOrElse {
                         if (it is kotlinx.coroutines.CancellationException) throw it
-                        if (isCurrent()) _toastEvent.trySend(localizedString(R.string.w12_pgm_like_status_failed, "点赞状态获取失败，请稍后重试"))
+                        if (isCurrent()) _likeFeedbackEvents.trySend(localizedString(R.string.w12_pgm_like_status_failed, "点赞状态获取失败，请稍后重试"))
                         return@withLock
                     }
                 }
@@ -2020,11 +2022,11 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                         ).copy(likeStatusKnown = true)
                     }
                     if (applied) {
-                        _toastEvent.trySend(if (liked) localizedString(R.string.w12_liked, "已点赞") else localizedString(R.string.w12_unliked, "已取消点赞"))
+                        _likeFeedbackEvents.trySend(if (liked) localizedString(R.string.w12_liked, "已点赞") else localizedString(R.string.w12_unliked, "已取消点赞"))
                     }
                 }.onFailure { error ->
                     if (error is kotlinx.coroutines.CancellationException) throw error
-                    _toastEvent.trySend(error.message ?: localizedString(R.string.w12_like_failed, "点赞失败"))
+                    if (isCurrent()) _likeFeedbackEvents.trySend(error.message ?: localizedString(R.string.w12_like_failed, "点赞失败"))
                 }
             }
         }

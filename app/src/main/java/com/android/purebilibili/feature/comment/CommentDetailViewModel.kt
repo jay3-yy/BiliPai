@@ -598,10 +598,12 @@ class CommentDetailViewModel : ViewModel() {
         }
     }
 
-    fun likeComment(rpid: Long) {
+    fun likeComment(rpid: Long, onConfirmed: (Boolean) -> Unit = {}) {
         val isCurrentlyLiked = _likedComments.value.contains(rpid)
         val oid = currentOid
         val type = currentType
+        val session = threadSession
+        val account = accountIdentity.value
         _likedComments.update {
             if (isCurrentlyLiked) it.toPersistentSet().remove(rpid) else it.toPersistentSet().add(rpid)
         }
@@ -609,8 +611,12 @@ class CommentDetailViewModel : ViewModel() {
             _hatedComments.update { it.toPersistentSet().remove(rpid) }
         }
         viewModelScope.launch {
-            CommentRepository.likeCommentForSubject(oid, type, rpid, !isCurrentlyLiked).onFailure { error ->
-                if (error is kotlinx.coroutines.CancellationException) throw error
+            val result = CommentRepository.likeCommentForSubject(oid, type, rpid, !isCurrentlyLiked)
+            (result.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
+            if (threadSession != session || accountIdentity.value != account) return@launch
+            result.onSuccess {
+                onConfirmed(!isCurrentlyLiked)
+            }.onFailure {
                 _likedComments.update {
                     if (isCurrentlyLiked) it.toPersistentSet().add(rpid) else it.toPersistentSet().remove(rpid)
                 }

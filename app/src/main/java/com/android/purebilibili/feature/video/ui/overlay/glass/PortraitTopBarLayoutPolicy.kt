@@ -15,14 +15,6 @@ data class PortraitTopBarLayoutPolicy(
     val onlineCountFontSp: Int
 )
 
-/**
- * 竖屏内联顶栏是否加状态栏 padding。
- * 状态栏可见时必须避让；「播放页隐藏状态栏」或全屏藏栏后为 false。
- */
-fun shouldApplyStatusBarPaddingToPortraitTopBar(
-    statusBarVisible: Boolean,
-): Boolean = statusBarVisible
-
 fun resolvePortraitTopBarLayoutPolicy(
     widthDp: Int,
     compact: Boolean = false

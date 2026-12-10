@@ -83,7 +83,6 @@ class VideoListLayoutControlUiTest {
                     HomeStyleSingleColumnVideoCard(
                         video = VideoItem(bvid = "BV_layout", title = "用于验证底部菜单位置的视频标题"),
                         sourceRoute = "history",
-                        coverAspectRatio = 1.6f,
                         transitionEnabled = false,
                         modifier = Modifier.width(360.dp).testTag("card"),
                         onClick = {},

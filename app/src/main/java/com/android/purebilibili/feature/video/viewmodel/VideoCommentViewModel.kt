@@ -1485,11 +1485,12 @@ class VideoCommentViewModel : ViewModel() {
         _commentState.update { it.copy(replyTarget = null) }
     }
     
-    fun likeComment(rpid: Long) = reactToComment(rpid, liked = true)
+    fun likeComment(rpid: Long, onConfirmed: (Boolean) -> Unit = {}) =
+        reactToComment(rpid, liked = true, onLikeConfirmed = onConfirmed)
 
     fun hateComment(rpid: Long) = reactToComment(rpid, liked = false)
 
-    private fun reactToComment(rpid: Long, liked: Boolean) {
+    private fun reactToComment(rpid: Long, liked: Boolean, onLikeConfirmed: (Boolean) -> Unit = {}) {
         val subject = currentSubject
         val account = TokenManager.accountIdentity.value
         val store = sentReplies
@@ -1525,7 +1526,9 @@ class VideoCommentViewModel : ViewModel() {
                 )
                 if (commentSessionId == sessionId && sentReplies === store && currentSubject == subject &&
                     TokenManager.accountIdentity.value == account) {
-                    result.onFailure { error ->
+                    result.onSuccess {
+                        if (liked) onLikeConfirmed(action == 1)
+                    }.onFailure { error ->
                         if (error is CancellationException) throw error
                         applyAction(previousAction)
                         showCommentActionError(error.message ?: w10bStr(com.android.purebilibili.R.string.w10b_op_failed_retry, "操作失败，请重试"))

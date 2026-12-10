@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.components.AppWindowAction
 import com.android.purebilibili.core.ui.components.AppWindowActionMenu
@@ -118,6 +119,8 @@ import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.rememberAppHistoryIcon
 import com.android.purebilibili.core.ui.rememberAppDeleteIcon
 import com.android.purebilibili.core.ui.rememberAppLinkIcon
+import com.android.purebilibili.data.model.response.DynamicAuthorModule
+import com.android.purebilibili.data.model.response.DynamicContentModule
 import com.android.purebilibili.data.model.response.DynamicDesc
 import com.android.purebilibili.data.repository.SearchRepository
 import com.android.purebilibili.core.store.SettingsManager.DynamicDetailImageLayout
@@ -133,6 +136,8 @@ import com.android.purebilibili.data.model.response.DynamicStatModule
 import com.android.purebilibili.data.model.response.DynamicType
 import com.android.purebilibili.data.model.response.OpusContentBlock
 import com.android.purebilibili.data.model.response.OpusLinkCard
+import com.android.purebilibili.data.model.response.OpusMajor
+import com.android.purebilibili.data.model.response.OpusPic
 import com.android.purebilibili.data.model.response.resolveDynamicCardButtonText
 import com.android.purebilibili.data.repository.DynamicRepository
 import com.android.purebilibili.feature.dynamic.DynamicDeleteAction
@@ -226,26 +231,15 @@ fun DynamicCardV2(
     val onTopicKeywordClick = actions.navigation.onTopicKeywordClick
     val onLiveClick = actions.navigation.onLiveClick
     val onMusicClick = actions.navigation.onMusicClick
-    val onCollectionClick = actions.navigation.onCollectionClick
     val onOpenLink = actions.navigation.onOpenLink
-    val onCourseClick = actions.navigation.onCourseClick
     val onArticleClick = actions.navigation.onArticleClick
     val onMatchClick = actions.navigation.onMatchClick
     val onDynamicDetailClick = actions.navigation.onDynamicDetailClick
     val onUnfoldRelatedClick = actions.navigation.onUnfoldRelatedClick
     val onPrimaryClickOverride = actions.navigation.onPrimaryClickOverride
-    val onCommentClick = actions.interaction.onCommentClick
-    val onRepostClick = actions.interaction.onRepostClick
-    val onLikeClick = actions.interaction.onLikeClick
-    val onLikeClickWithState = actions.interaction.onLikeClickWithState
-    val onWatchLaterClick = actions.interaction.onWatchLaterClick
-    val onSaveDynamicClick = actions.interaction.onSaveDynamicClick
-    val onShareToMessageClick = actions.interaction.onShareToMessageClick
-    val onCheckDynamicClick = actions.interaction.onCheckDynamicClick
     val onReserveClick = actions.interaction.onReserveClick
     val onDeleteClick = actions.interaction.onDeleteClick
     val onManageAction = actions.interaction.onManageAction
-    val onLoadReplyInteractionStatus = actions.interaction.onLoadReplyInteractionStatus
     val isDetail = presentation.isDetail
     val currentUserMid = presentation.currentUserMid
     val isLiked = presentation.isLiked
@@ -494,93 +488,13 @@ fun DynamicCardV2(
         )
     }
 
-    //  [新增] 评论互动设置弹窗（评论精选 / 评论开关，对齐 BiliPai）
-    showReplyInteractionDialog?.let { interactionData ->
-        val selection = interactionData.up_reply_selection
-        val reply = interactionData.up_reply
-        val selectionEnabled = selection?.status == 1
-        val replyEnabled = reply?.status == 1
-        AppAlertDialog(
-            onDismissRequest = { showReplyInteractionDialog = null },
-            title = { AppText(stringResource(R.string.w11_comment_interaction_settings)) },
-            text = {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(AppShapes.container(ContainerLevel.Chip))
-                            .appActionClickable(enabled = selection?.can_modify == true) {
-                                showReplyInteractionDialog = null
-                                onManageAction(
-                                    DynamicManageAction.SetReplySubject(
-                                        oid = replyInteractionOid,
-                                        replyType = replyInteractionType,
-                                        action = resolveDynamicReplySelectionAction(selectionEnabled)
-                                    )
-                                )
-                            }
-                            .padding(vertical = AppSpacingTokens.Medium),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppIcon(
-                            rememberAppCommentIcon(),
-                            contentDescription = null,
-                            modifier = Modifier.size(AppSpacingTokens.Large),
-                            tint = AppContentColors.primaryText()
-                        )
-                        Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
-                        AppText(
-                            stringResource(if (selectionEnabled) R.string.w11_stop_selected_comments else R.string.w11_enable_selected_comments),
-                            color = if (selection?.can_modify == true) {
-                                AppContentColors.primaryText()
-                            } else {
-                                AppContentColors.secondaryText().copy(0.5f)
-                            }
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(AppShapes.container(ContainerLevel.Chip))
-                            .appActionClickable(enabled = reply?.can_modify == true) {
-                                showReplyInteractionDialog = null
-                                onManageAction(
-                                    DynamicManageAction.SetReplySubject(
-                                        oid = replyInteractionOid,
-                                        replyType = replyInteractionType,
-                                        action = resolveDynamicReplyOpenAction(replyEnabled)
-                                    )
-                                )
-                            }
-                            .padding(vertical = AppSpacingTokens.Medium),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AppIcon(
-                            rememberAppVisibilityOffIcon(),
-                            contentDescription = null,
-                            modifier = Modifier.size(AppSpacingTokens.Large),
-                            tint = AppContentColors.primaryText()
-                        )
-                        Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
-                        AppText(
-                            stringResource(if (replyEnabled) R.string.w11_disable_comments else R.string.w11_restore_comments),
-                            color = if (reply?.can_modify == true) {
-                                AppContentColors.primaryText()
-                            } else {
-                                AppContentColors.secondaryText().copy(0.5f)
-                            }
-                        )
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                AppDialogAction(onClick = { showReplyInteractionDialog = null }) {
-                    AppText(stringResource(R.string.w11_cancel))
-                }
-            }
-        )
-    }
+    DynamicReplySettingsDialog(
+        showReplyInteractionDialog = showReplyInteractionDialog,
+        replyInteractionOid = replyInteractionOid,
+        replyInteractionType = replyInteractionType,
+        onManageAction = onManageAction,
+        onDismissRequest = { showReplyInteractionDialog = null },
+    )
 
     val wallpaperSurface = if (!isDetail && LocalGlobalWallpaperBackdropVisible.current) {
         Modifier
@@ -646,394 +560,29 @@ fun DynamicCardV2(
         ) {
         val context = LocalContext.current
 
-        //  用户头部（头像 + 名称 + 时间 + 更多）
-        if (author != null) {
-            val authorClickMid = remember(item) { resolveDynamicAuthorClickMid(item) }
-            val ugcSeason = item.modules.module_dynamic?.major?.ugc_season
-            val onAuthorHeaderClick = {
-                if (authorClickMid != null) {
-                    dispatchDynamicCardPrimaryAction(
-                        action = DynamicCardPrimaryAction.OpenUser(authorClickMid),
-                        onVideoClick = onVideoClick,
-                        onBangumiClick = onBangumiClick,
-                        onArticleClick = onArticleClick,
-                        onDynamicDetailClick = openDynamicDetail,
-                        onUserClick = onUserClick,
-                        onLiveClick = onLiveClick
-                    )
-                } else if (ugcSeason != null && ugcSeason.id > 0L && onCollectionClick != null) {
-                    onCollectionClick(ugcSeason.id, ugcSeason.mid, ugcSeason.title, ugcSeason.jump_url)
-                }
-            }
-
-            val authorControl = authorClickMid?.let {
-                rememberSystemWindowNavigationControl(
-                    BiliPaiNavKey.Space(it),
-                    AppShapes.container(ContainerLevel.Card),
-                    onAuthorHeaderClick,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f).then(authorControl?.modifier ?: Modifier),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // 头像
-                    val authorProfileCd = stringResource(R.string.w11_view_profile_cd_fmt, author.name)
-                    DynamicAuthorFace(
-                        faceUrl = author.face,
-                        officialType = author.official_verify?.type,
-                        vipStatus = author.vip?.status,
-                        faceSize = AppSpacingTokens.DoubleExtraLarge + AppSpacingTokens.Small,
-                        modifier = Modifier
-                            .size(AppChromeSizeTokens.MinimumTouchTarget)
-                            .semantics { contentDescription = authorProfileCd }
-                            .appActionClickable(enabled = authorClickMid != null || (ugcSeason != null && ugcSeason.id > 0L && onCollectionClick != null)) {
-                                (authorControl?.onClick ?: onAuthorHeaderClick)()
-                            },
-                    )
-
-                    Spacer(modifier = Modifier.width(AppSpacingTokens.Medium))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        AppText(
-                            author.name,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
-                            color = resolveUpNameColor(
-                                vipStatus = author.vip?.status ?: 0,
-                                vipType = author.vip?.type ?: 0,
-                                onSurface = AppContentColors.primaryText(),
-                                secondary = com.android.purebilibili.core.ui.components.userVipPink(),
-                            ),
-                            modifier = Modifier.appActionClickable(enabled = authorClickMid != null || (ugcSeason != null && ugcSeason.id > 0L && onCollectionClick != null)) {
-                                (authorControl?.onClick ?: onAuthorHeaderClick)()
-                            }
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AppText(
-                                text = authorTimeText + author.pub_action.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
-                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                color = AppContentColors.secondaryText().copy(0.6f),
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            author.decorate?.let { decorate ->
-                                DynamicAuthorDecoration(
-                                    decorate = decorate,
-                                    modifier = Modifier.padding(start = AppSpacingTokens.ExtraSmall),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                //  置顶标（module_tag：B 站固定返回 "置顶"，对齐 BiliPai 作者区头部样式）
-                if (shouldShowDynamicPinnedTag(item.modules.module_tag)) {
-                    Box(
-                        modifier = Modifier
-                            .padding(start = AppSpacingTokens.ExtraSmall)
-                            .border(
-                                width = AppSurfaceTokens.OutlineWidth,
-                                color = AppContentColors.accent(),
-                                shape = AppShapes.container(ContainerLevel.Tag)
-                            )
-                            .padding(
-                                horizontal = AppSpacingTokens.ExtraSmall,
-                                vertical = AppSpacingTokens.Micro
-                            )
-                    ) {
-                        AppText(
-                            item.modules.module_tag?.text.orEmpty(),
-                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                            color = AppContentColors.accent()
-                        )
-                    }
-                }
-
-                val moreIcon = rememberAppMoreIcon()
-                val linkIcon = rememberAppLinkIcon()
-                val shareIcon = rememberAppShareIcon()
-                val historyIcon = rememberAppHistoryIcon()
-                val deleteIcon = rememberAppDeleteIcon()
-                val visibilityOffIcon = rememberAppVisibilityOffIcon()
-                val chevronUpIcon = rememberAppChevronUpIcon()
-                val visibilityOnIcon = rememberAppVisibilityOnIcon()
-                val commentIcon = rememberAppCommentIcon()
-                val downloadIcon = rememberAppDownloadIcon()
-                val warningIcon = rememberAppWarningIcon()
-                val errorTint = AppContentColors.error()
-                val fullText = if (presentation.allowCopyFullText) {
-                    remember(item) { resolveDynamicFullText(item) }
-                } else ""
-                val copyFullText = if (fullText.isNotBlank()) rememberClipboardCopyHandler() else null
-                val offerTranslation = remember(fullText) { shouldOfferDynamicTranslation(fullText) }
-                AppWindowActionMenu(
-                    groups = listOf(
-                        buildList {
-                            add(
-                                AppWindowAction(
-                                    label = stringResource(R.string.w11_copy_link),
-                                    icon = linkIcon,
-                                    onClick = {
-                                        val dynamicUrl = "https://t.bilibili.com/${item.id_str}"
-                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                            as android.content.ClipboardManager
-                                        clipboard.setPrimaryClip(
-                                            android.content.ClipData.newPlainText(context.getString(R.string.w11_dynamic_link_label), dynamicUrl)
-                                        )
-                                        AppStatusPillBus.showOrToast(
-                                            context,
-                                            context.getString(R.string.w11_link_copied))
-                                    },
-                                )
-                            )
-                            if (copyFullText != null) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w11_copy_full_text),
-                                        icon = Icons.Outlined.ContentCopy,
-                                        onClick = { copyFullText(fullText, context.getString(R.string.w11_dynamic_full_text_label)) },
-                                    )
-                                )
-                            }
-                            if (offerTranslation) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w11_translate_text),
-                                        icon = Icons.Outlined.Translate,
-                                        onClick = {
-                                            if (!launchSystemTextTranslation(context, fullText)) {
-                                                AppStatusPillBus.showOrToast(
-                                                    context,
-                                                    context.getString(R.string.w11_no_translator_app)
-                                                )
-                                            }
-                                        },
-                                    )
-                                )
-                            }
-                            add(
-                                AppWindowAction(
-                                    label = stringResource(R.string.w11_share_dynamic),
-                                    icon = shareIcon,
-                                    onClick = { shareDynamicLink(context, item) },
-                                )
-                            )
-                            if (watchLaterAid != null && onWatchLaterClick != null) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w11_watch_later),
-                                        icon = historyIcon,
-                                        onClick = { onWatchLaterClick(watchLaterAid) },
-                                    )
-                                )
-                            }
-                            val dynamicVideoForDownload = remember(item, cardClickAction, context) {
-                                val openAction = cardClickAction as? DynamicCardPrimaryAction.OpenVideo
-                                val bvid = openAction?.bvid?.takeIf { it.startsWith("BV", ignoreCase = true) }
-                                if (bvid == null) {
-                                    null
-                                } else {
-                                    val major = (item.orig ?: item).modules.module_dynamic?.major
-                                    val title = major?.archive?.title?.takeIf(String::isNotBlank)
-                                        ?: major?.ugc_season?.title?.takeIf(String::isNotBlank)
-                                        ?: major?.ugc_season?.archive?.title?.takeIf(String::isNotBlank)
-                                        ?: context.getString(R.string.w11_dynamic_video_fallback)
-                                    FeedDownloadVideo(bvid = bvid, title = title)
-                                }
-                            }
-                            if (dynamicVideoForDownload != null) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w11_cache_video),
-                                        icon = downloadIcon,
-                                        onClick = { pendingDownloadVideos = listOf(dynamicVideoForDownload) },
-                                    )
-                                )
-                            }
-                            run {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w11_save_share_images),
-                                        icon = historyIcon,
-                                        onClick = { shareImagePreview = true },
-                                    )
-                                )
-                            }
-                            val canShareToMessage = item.basic?.comment_type in setOf(11, 17) &&
-                                item.modules.module_author?.mid != null
-                            if (onShareToMessageClick != null && canShareToMessage) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w11_share_to_message),
-                                        icon = shareIcon,
-                                        onClick = onShareToMessageClick,
-                                    )
-                                )
-                            }
-                            if (onCheckDynamicClick != null && menuCapabilities.isOwnDynamic) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w11_check_dynamic),
-                                        icon = warningIcon,
-                                        onClick = onCheckDynamicClick,
-                                    )
-                                )
-                            }
-                        },
-                        buildList {
-                            if (!menuCapabilities.isOwnDynamic) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w11_not_interested),
-                                        icon = visibilityOffIcon,
-                                        onClick = {
-                                            onManageAction(DynamicManageAction.NotInterested(item.id_str))
-                                        },
-                                    )
-                                )
-                            }
-                            if (menuCapabilities.canToggleTop) {
-                                add(
-                                    AppWindowAction(
-                                        label = resolveDynamicPinnedMenuLabel(isCurrentlyTop),
-                                        icon = chevronUpIcon,
-                                        onClick = {
-                                            onManageAction(
-                                                DynamicManageAction.ToggleTop(item.id_str, isCurrentlyTop)
-                                            )
-                                        },
-                                    )
-                                )
-                            }
-                            if (menuCapabilities.canSetVisibility) {
-                                add(
-                                    AppWindowAction(
-                                        label = resolveDynamicVisibilityMenuLabel(
-                                            isPrivate = menuCapabilities.isPrivate
-                                        ),
-                                        icon = visibilityOnIcon,
-                                        onClick = {
-                                            onManageAction(
-                                                DynamicManageAction.SetVisibility(
-                                                    dynamicId = item.id_str,
-                                                    dynType = resolveDynamicDynType(item),
-                                                    isPrivate = !menuCapabilities.isPrivate
-                                                )
-                                            )
-                                        },
-                                    )
-                                )
-                            }
-                            if (menuCapabilities.canManageComments) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w11_comment_interaction_settings),
-                                        icon = commentIcon,
-                                        onClick = {
-                                            val oid = resolveDynamicReplySubjectOid(item)
-                                            if (oid == null || onLoadReplyInteractionStatus == null) {
-                                                AppStatusPillBus.showOrToast(
-                                                    context,
-                                                    context.getString(R.string.w11_reply_settings_unsupported))
-                                            } else {
-                                                onLoadReplyInteractionStatus(
-                                                    oid,
-                                                    resolveDynamicReplySubjectType(item)
-                                                ) { data ->
-                                                    if (data == null) {
-                                                        AppStatusPillBus.showOrToast(
-                                                            context,
-                                                            context.getString(R.string.w11_fetch_reply_settings_failed))
-                                                    } else {
-                                                        replyInteractionOid = oid
-                                                        replyInteractionType = resolveDynamicReplySubjectType(item)
-                                                        showReplyInteractionDialog = data
-                                                    }
-                                                }
-                                            }
-                                        },
-                                    )
-                                )
-                            }
-                            if (menuCapabilities.canBlockAuthor) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w11_block_this_up),
-                                        icon = visibilityOffIcon,
-                                        onClick = {
-                                            pendingBlockAuthor = DynamicManageAction.BlockAuthor(
-                                                authorMid = author?.mid ?: 0L,
-                                                authorName = author?.name.orEmpty().ifBlank { context.getString(R.string.w11_this_user) },
-                                                authorFace = author?.face.orEmpty(),
-                                            )
-                                        },
-                                    )
-                                )
-                            }
-                        },
-                        buildList {
-                            if (menuCapabilities.canEdit) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w11_edit_dynamic),
-                                        onClick = {
-                                            onManageAction(
-                                                DynamicManageAction.Edit(
-                                                    dynamicId = item.id_str,
-                                                    initialDraft = resolveDynamicEditDraft(item),
-                                                    replyOid = resolveDynamicReplySubjectOid(item),
-                                                    replyType = resolveDynamicReplySubjectType(item),
-                                                )
-                                            )
-                                        },
-                                    )
-                                )
-                            }
-                            if (deleteAction != null && onDeleteClick != null) {
-                                add(
-                                    AppWindowAction(
-                                        label = deleteAction.label,
-                                        icon = deleteIcon,
-                                        iconTint = errorTint,
-                                        onClick = { pendingDeleteAction = deleteAction },
-                                    )
-                                )
-                            }
-                            if (menuCapabilities.canReport) {
-                                add(
-                                    AppWindowAction(
-                                        label = stringResource(R.string.w11_report),
-                                        icon = warningIcon,
-                                        iconTint = errorTint,
-                                        onClick = {
-                                            onManageAction(
-                                                DynamicManageAction.Report(
-                                                    dynamicId = item.id_str,
-                                                    authorMid = author?.mid ?: 0L
-                                                )
-                                            )
-                                        },
-                                    )
-                                )
-                            }
-                        },
-                    ),
-                ) {
-                    AppIcon(
-                        moreIcon,
-                        contentDescription = stringResource(R.string.w11_more),
-                        tint = AppContentColors.secondaryText().copy(0.5f)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-        }
+        DynamicCardHeader(
+            item = item,
+            author = author,
+            authorTimeText = authorTimeText,
+            navigation = actions.navigation,
+            interaction = actions.interaction,
+            openDynamicDetail = openDynamicDetail,
+            allowCopyFullText = presentation.allowCopyFullText,
+            menuCapabilities = menuCapabilities,
+            cardClickAction = cardClickAction,
+            watchLaterAid = watchLaterAid,
+            isCurrentlyTop = isCurrentlyTop,
+            deleteAction = deleteAction,
+            onDownloadVideo = { pendingDownloadVideos = listOf(it) },
+            onShareImage = { shareImagePreview = true },
+            onReplySettingsLoaded = { oid, type, data ->
+                replyInteractionOid = oid
+                replyInteractionType = type
+                showReplyInteractionDialog = data
+            },
+            onBlockAuthor = { pendingBlockAuthor = it },
+            onRequestDelete = { pendingDeleteAction = it },
+        )
 
         //  风险提示条（module_dispute：如“视频内含有危险行为，请勿模仿”，点击打开 jump_url）
         item.modules.module_dispute?.takeIf(::shouldShowDynamicDispute)?.let { dispute ->
@@ -1190,145 +739,24 @@ fun DynamicCardV2(
                 }
             }
         }
-        if (!hasFullOpusDetailContent) preferredBodyDesc?.let { desc ->
-            if (shouldRenderDynamicRichText(desc)) {
-                // 信息流按实际排版折叠，换行较多的短文本与窄窗口同样受行数限制。
-                // 详情页保留全文；转发引用遵循相同的行数限制。
-                var bodyTextOverflow by remember(item.id_str, desc, isDetail) { mutableStateOf(false) }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = AppSpacingTokens.Medium),
-                ) {
-                    Column {
-                        RichTextContent(
-                            onLinkClick = onOpenLink,
-                            desc = desc,
-                            collapseWebLinks = isDetail,
-                            showWebLinkPreviews = !menuCapabilities.isPrivate,
-                            onUserClick = onUserClick,
-                            onTopicClick = onTopicClick,
-                            onTopicKeywordClick = onTopicKeywordClick,
-                            onVoteClick = { voteId -> pendingVoteId = voteId },
-                            onVideoClick = onVideoClick,
-                            onDynamicDetailClick = openDynamicDetail,
-                            onBangumiClick = onBangumiClick,
-                            onArticleClick = onArticleClick,
-                            onLiveClick = onLiveClick,
-                            onMusicClick = onMusicClick,
-                            maxLines = if (!isDetail) DYNAMIC_FEED_TEXT_MAX_LINES else Int.MAX_VALUE,
-                            overflow = if (!isDetail) TextOverflow.Ellipsis else TextOverflow.Clip,
-                            onTextLayout = { bodyTextOverflow = it.hasVisualOverflow },
-                            extraEmoteUrlMap = dynamicCardEmoteMap,
-                        )
-                        if (!isDetail && bodyTextOverflow && openDynamicDetail != null) {
-                            AppText(
-                                text = stringResource(R.string.w11_expand_more),
-                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                                color = AppContentColors.accent(),
-                                modifier = Modifier
-                                    .padding(top = AppSpacingTokens.ExtraSmall)
-                                    .clip(AppShapes.container(ContainerLevel.Chip))
-                                    .appActionClickable(onClick = { openDynamicDetail?.invoke(item.id_str) })
-                                    .padding(vertical = AppSpacingTokens.Micro),
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        DynamicCardBodyText(
+            item = item,
+            preferredBodyDesc = preferredBodyDesc,
+            hasFullOpusDetailContent = hasFullOpusDetailContent,
+            isDetail = isDetail,
+            showWebLinkPreviews = !menuCapabilities.isPrivate,
+            navigation = actions.navigation,
+            openDynamicDetail = openDynamicDetail,
+            dynamicCardEmoteMap = dynamicCardEmoteMap,
+            onVoteClick = { pendingVoteId = it },
+        )
 
-        //  互动条：UP 主觉得很赞 / 相关评论提示
-        val commentPreviewVisible = !isDetail && LocalDynamicCommentPreviewVisible.current
-        val interactionItems = remember(item, commentPreviewVisible) {
-            resolveVisibleDynamicInteractionItems(item, commentPreviewVisible)
-        }
-        if (interactionItems.isNotEmpty()) {
-            val interactionBarColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = AppSpacingTokens.ExtraSmall, bottom = AppSpacingTokens.Medium)
-                    .drawBehind {
-                        val strokeWidth = 1.5.dp.toPx()
-                        drawLine(
-                            color = interactionBarColor,
-                            start = Offset(0f, 0f),
-                            end = Offset(0f, size.height),
-                            strokeWidth = strokeWidth
-                        )
-                    }
-                    .padding(start = AppSpacingTokens.Small),
-                verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Micro)
-            ) {
-                interactionItems.forEach { preview ->
-                    val interactionItem = preview.item
-                    val desc = interactionItem.desc ?: return@forEach
-                    val previewTarget = preview.commentTarget
-                    val onPreviewClick: (() -> Unit)? =
-                        if (previewTarget != null) {
-                            {
-                                DynamicRepository.rememberDynamicDetailSeed(item)
-                                val url = buildString {
-                                    append("bilibili://following/detail/${previewTarget.dynamicId}?tab=comment")
-                                    if (previewTarget.commentRootRpid > 0L) {
-                                        append("&root_reply_id=${previewTarget.commentRootRpid}")
-                                    }
-                                    if (previewTarget.commentTargetRpid > 0L) {
-                                        append("&target_id=${previewTarget.commentTargetRpid}")
-                                    }
-                                }
-                                if (onOpenLink != null) {
-                                    onOpenLink(url)
-                                } else {
-                                    val intent = android.content.Intent(
-                                        android.content.Intent.ACTION_VIEW,
-                                        android.net.Uri.parse(url),
-                                    ).setPackage(context.packageName)
-                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    if (runCatching { context.startActivity(intent) }.isFailure) {
-                                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w11_cannot_open_comments))
-                                    }
-                                }
-                            }
-                        } else null
-                    Row(
-                        modifier = if (onPreviewClick != null) {
-                            Modifier
-                                .fillMaxWidth()
-                                .appActionClickable(
-                                    onClickLabel = stringResource(R.string.w11_view_comments),
-                                    role = androidx.compose.ui.semantics.Role.Button,
-                                    onClick = onPreviewClick,
-                                )
-                        } else Modifier,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppIcon(
-                            imageVector = if (interactionItem.type == 1) {
-                                Icons.Outlined.ChatBubbleOutline
-                            } else {
-                                Icons.Outlined.ThumbUp
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(13.dp),
-                            tint = AppContentColors.secondaryText()
-                        )
-                        Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
-                        RichTextContent(
-                            onLinkClick = onOpenLink,
-                            desc = desc,
-                            collapseWebLinks = isDetail,
-                            onUserClick = onUserClick,
-                            onTextTap = onPreviewClick,
-                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
-                            extraEmoteUrlMap = dynamicCardEmoteMap,
-                        )
-                    }
-                }
-            }
-        }
+        DynamicCardInteractionPreview(
+            item = item,
+            isDetail = isDetail,
+            navigation = actions.navigation,
+            dynamicCardEmoteMap = dynamicCardEmoteMap,
+        )
 
         //  视频类型动态 - 大图预览
         content?.major?.archive?.let { archive ->
@@ -1364,776 +792,60 @@ fun DynamicCardV2(
             Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
         }
 
-        //  图片类型动态（支持GIF + 点击预览）。详情若已拉到完整 opus 正文，不再叠一层九宫格预览。
-        content?.major?.draw?.takeIf {
-            shouldRenderDynamicDrawGrid(
-                hasFullOpusImageContent = hasFullOpusDetailContent &&
-                    fullOpusContentBlocks.any {
-                        it is OpusContentBlock.Image ||
-                            (it is OpusContentBlock.Divider && it.pic != null)
-                    },
-                opusPics = renderableOpusPics,
-            )
-        }?.let { draw ->
-            var selectedImageIndex by remember { mutableIntStateOf(-1) }
-            var sourceAnchor by remember { mutableStateOf<ImagePreviewSourceAnchor?>(null) }
-            val renderableDrawItems = remember(draw.items) {
-                resolveRenderableDrawItems(draw.items)
-            }
-            val drawPreviewText = remember(author?.name, visibleDynamicDesc?.text) {
-                ImagePreviewTextContent(
-                    headline = author?.name.orEmpty(),
-                    body = visibleDynamicDesc?.text.orEmpty()
-                )
-            }
+        DynamicCardDrawMedia(
+            item = item,
+            content = content,
+            author = author,
+            visibleDynamicDesc = visibleDynamicDesc,
+            gifImageLoader = gifImageLoader,
+            isDetail = isDetail,
+            hasFullOpusDetailContent = hasFullOpusDetailContent,
+            fullOpusContentBlocks = fullOpusContentBlocks,
+            renderableOpusPics = renderableOpusPics,
+            dynamicPreviewTextVisible = dynamicPreviewTextVisible,
+        )
 
-            DrawGridV2(
-                items = renderableDrawItems,
-                gifImageLoader = gifImageLoader,
-                maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
-                onImagePreviewClick = { index, anchor ->
-                    val action = resolveDynamicCardMediaAction(item, index)
-                    if (action is DynamicCardMediaAction.PreviewImages) {
-                        selectedImageIndex = action.initialIndex
-                        sourceAnchor = anchor
-                    }
-                }
-            )
-            Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+        DynamicOpusMedia(
+            item = item,
+            content = content,
+            renderableOpusPics = renderableOpusPics,
+            fullOpusContentBlocks = fullOpusContentBlocks,
+            preferredBodyDesc = preferredBodyDesc,
+            gifImageLoader = gifImageLoader,
+            isDetail = isDetail,
+            detailImageLayout = detailImageLayout,
+            navigation = actions.navigation,
+            openDynamicDetail = openDynamicDetail,
+            dynamicCardEmoteMap = dynamicCardEmoteMap,
+            showWebLinkPreviews = !menuCapabilities.isPrivate,
+            dynamicPreviewTextVisible = dynamicPreviewTextVisible,
+            onReserveClick = onReserveClick,
+            onVoteClick = { pendingVoteId = it },
+            openLinkCardTarget = openLinkCardTarget,
+            openContentUrl = openContentUrl,
+            author = author,
+            visibleDynamicDesc = visibleDynamicDesc,
+            hasFullOpusDetailContent = hasFullOpusDetailContent,
+        )
 
-            // 全屏图片预览
-            if (selectedImageIndex >= 0) {
-                ImagePreviewDialog(
-                    livePhotoVideos = buildMap {
-                        content?.major?.opus?.pics.orEmpty().forEach { pic ->
-                            normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
-                                put(pic.url, liveUrl)
-                                put(normalizeImageUrl(pic.url), liveUrl)
-                            }
-                        }
-                        content?.major?.draw?.items.orEmpty().forEach { pic ->
-                            normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
-                                put(pic.src, liveUrl)
-                                put(normalizeImageUrl(pic.src), liveUrl)
-                            }
-                        }
-                    },
-                    images = renderableDrawItems.map { it.src },
-                    initialIndex = selectedImageIndex,
-                    sourceRect = sourceAnchor?.rect,
-                    sourceRects = sourceAnchor?.galleryRects.orEmpty(),
-                    sourceKey = sourceAnchor?.sourceKey,
-                    sourceCornerRadiusDp = sourceAnchor?.cornerRadiusDp
-                        ?: resolveDrawGridCornerRadiusDp().toFloat(),
-                    textContent = drawPreviewText,
-                    defaultTextVisible = dynamicPreviewTextVisible,
-                    onDismiss = { selectedImageIndex = -1 }
-                )
-            }
-        }
+        DynamicCardArticleImages(
+            item = item,
+            content = content,
+            author = author,
+            visibleDynamicDesc = visibleDynamicDesc,
+            gifImageLoader = gifImageLoader,
+            isDetail = isDetail,
+            dynamicPreviewTextVisible = dynamicPreviewTextVisible,
+        )
 
-        //  [新增] Opus 图文动态 (新版格式)
-        content?.major?.opus?.let { opus ->
-            var selectedImageIndex by remember { mutableIntStateOf(-1) }
-            var sourceAnchor by remember { mutableStateOf<ImagePreviewSourceAnchor?>(null) }
-            val opusExpandedSourceRects = remember(renderableOpusPics) {
-                mutableMapOf<Int, androidx.compose.ui.geometry.Rect>()
-            }
-            val opusImageInsetDp = resolveDynamicCardContentPadding()
-            val opusExpandedImageCornerRadiusDp = AppShapes.concentricInnerCornerDp(
-                inset = opusImageInsetDp,
-                fallbackLevel = ContainerLevel.Card,
-                minCorner = 8.dp,
-            ).value
-            val opusExpandedImageShape = AppShapes.concentricInnerShape(
-                inset = opusImageInsetDp,
-                fallbackLevel = ContainerLevel.Card,
-                minCorner = 8.dp,
-            )
-            val visibleOpusSummaryDesc = remember(opus.summary, renderableOpusPics) {
-                opus.summary?.let { summary ->
-                    resolveDynamicOpusSummaryDescForImages(
-                        text = summary.text,
-                        richTextNodes = summary.rich_text_nodes,
-                        hasImages = renderableOpusPics.isNotEmpty()
-                    )
-                }
-            }
-            val opusPreviewText = remember(author?.name, visibleDynamicDesc?.text, visibleOpusSummaryDesc?.text) {
-                val body = visibleDynamicDesc?.text.takeUnless { it.isNullOrBlank() }
-                    ?: visibleOpusSummaryDesc?.text.orEmpty()
-                ImagePreviewTextContent(
-                    headline = author?.name.orEmpty(),
-                    body = body
-                )
-            }
-
-            // 正文与标题已在上方统一渲染；此处按需渲染正文内容块与图片列表
-
-            // 显示图片 (转换为 DrawItem 格式复用现有组件)
-            if (hasFullOpusDetailContent) {
-                val expandOpusDetailImages = shouldExpandDynamicOpusDetailImages(detailImageLayout)
-                val previewImages = remember(renderableOpusPics) {
-                    renderableOpusPics.map { it.url }
-                }
-                // The desktop opus API documents width/height as nullable. The
-                // paragraph image can therefore have dimensions while the same
-                // URL in opus.pics does not (or vice versa). Resolve dimensions
-                // once from both payload locations so a recomposition never
-                // leaves an AsyncImage without a measurable height.
-                val opusPicDimensionsByUrl = remember(renderableOpusPics) {
-                    renderableOpusPics
-                        .filter { it.url.isNotBlank() && it.width > 0 && it.height > 0 }
-                        .associateBy { it.url }
-                }
-                var fullContentSelectedImageIndex by remember { mutableIntStateOf(-1) }
-                var thumbnailSourceAnchor by remember {
-                    mutableStateOf<ImagePreviewSourceAnchor?>(null)
-                }
-                val thumbnailItems = remember(renderableOpusPics) {
-                    renderableOpusPics.map { pic ->
-                        DrawItem(
-                            src = pic.url,
-                            width = pic.width,
-                            height = pic.height,
-                            live_url = pic.live_url,
-                        )
-                    }
-                }
-                var thumbnailGridEmitted = false
-                fullOpusContentBlocks.forEach { block ->
-                    if (shouldEmitOpusThumbnailGridAtBlock(
-                            block = block,
-                            thumbnailGridEmitted = thumbnailGridEmitted,
-                            hasThumbnailItems = thumbnailItems.isNotEmpty(),
-                            expandImages = expandOpusDetailImages,
-                        )
-                    ) {
-                        thumbnailGridEmitted = true
-                        DrawGridV2(
-                            items = thumbnailItems,
-                            gifImageLoader = gifImageLoader,
-                            maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
-                            onImagePreviewClick = { index, anchor ->
-                                fullContentSelectedImageIndex = index
-                                thumbnailSourceAnchor = anchor
-                            }
-                        )
-                        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-                    }
-                    when (block) {
-                        is OpusContentBlock.Text -> {
-                            val blockText = normalizeDynamicBodyText(block.text)
-                            val richBlockDesc = resolveDynamicOpusTextBlockRichDesc(
-                                blockText = blockText,
-                                preferredDesc = preferredBodyDesc,
-                                blockRichTextNodes = block.richTextNodes,
-                            )
-                            if (richBlockDesc != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = AppSpacingTokens.Medium),
-                                ) {
-                                    RichTextContent(
-                                        onLinkClick = onOpenLink,
-                                        desc = richBlockDesc,
-                                        collapseWebLinks = isDetail,
-                                        showWebLinkPreviews = !menuCapabilities.isPrivate,
-                                        onUserClick = onUserClick,
-                                        onTopicClick = onTopicClick,
-                                        onTopicKeywordClick = onTopicKeywordClick,
-                                        onVoteClick = { voteId -> pendingVoteId = voteId },
-                                        onVideoClick = onVideoClick,
-                                        onDynamicDetailClick = openDynamicDetail,
-                                        onBangumiClick = onBangumiClick,
-                                        onArticleClick = onArticleClick,
-                                        onLiveClick = onLiveClick,
-                                        onMusicClick = onMusicClick,
-                                        extraEmoteUrlMap = dynamicCardEmoteMap,
-                                    )
-                                }
-                            } else if (blockText.isNotBlank()) {
-                                AppText(
-                                    text = blockText,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = AppContentColors.primaryText(),
-                                    textAlign = resolveOpusTextAlign(block.alignment),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(bottom = AppSpacingTokens.Medium)
-                                )
-                            }
-                        }
-                        is OpusContentBlock.Heading -> {
-                            AppText(
-                                text = block.text,
-                                style = when (block.level) {
-                                    1 -> MaterialTheme.typography.headlineSmall
-                                    3 -> MaterialTheme.typography.titleMedium
-                                    else -> MaterialTheme.typography.titleLarge
-                                },
-                                fontWeight = FontWeight.SemiBold,
-                                color = AppContentColors.primaryText(),
-                                textAlign = resolveOpusTextAlign(block.alignment),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(
-                                        top = AppSpacingTokens.Small,
-                                        bottom = AppSpacingTokens.Medium,
-                                    ),
-                            )
-                        }
-                        is OpusContentBlock.Quote -> {
-                            AppContentCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = AppSpacingTokens.Medium),
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                contentPadding = PaddingValues(AppSpacingTokens.Medium),
-                            ) {
-                                AppText(
-                                    text = block.text,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = AppContentColors.secondaryText(),
-                                    textAlign = resolveOpusTextAlign(block.alignment),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                        is OpusContentBlock.ListBlock -> {
-                            AppText(
-                                text = block.items.mapIndexed { index, listItem ->
-                                    if (block.ordered) "${index + 1}. $listItem" else "• $listItem"
-                                }.joinToString("\n"),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = AppContentColors.primaryText(),
-                                textAlign = resolveOpusTextAlign(block.alignment),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(
-                                        start = AppSpacingTokens.Medium,
-                                        bottom = AppSpacingTokens.Medium,
-                                    ),
-                            )
-                        }
-                        is OpusContentBlock.Code -> {
-                            AppContentCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = AppSpacingTokens.Medium),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentPadding = PaddingValues(AppSpacingTokens.Medium),
-                            ) {
-                                AppText(
-                                    text = block.text,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = AppContentColors.primaryText(),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                        is OpusContentBlock.Divider -> {
-                            val dividerPic = block.pic
-                            if (dividerPic != null) {
-                                val resolvedDividerPic = remember(dividerPic, opusPicDimensionsByUrl) {
-                                    opusPicDimensionsByUrl[dividerPic.url]?.let { known ->
-                                        if (dividerPic.width > 0 && dividerPic.height > 0) dividerPic
-                                        else dividerPic.copy(width = known.width, height = known.height)
-                                    } ?: dividerPic
-                                }
-                                val dividerAspectRatio = if (resolvedDividerPic.width > 0 && resolvedDividerPic.height > 0) {
-                                    resolvedDividerPic.width.toFloat() / resolvedDividerPic.height.toFloat()
-                                } else {
-                                    16f / 9f
-                                }
-                                val dividerRequest = remember(context, resolvedDividerPic.url) {
-                                    coil3.request.ImageRequest.Builder(context)
-                                        .data(resolvedDividerPic.url)
-                                        .httpHeaders(DYNAMIC_BILIBILI_REFERER_HEADERS)
-                                        .build()
-                                }
-                                if (expandOpusDetailImages) {
-                                    PageAwareAsyncImage(
-                                        model = dividerRequest,
-                                        contentDescription = stringResource(R.string.w11_divider_cd),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(
-                                                Modifier.aspectRatio(dividerAspectRatio)
-                                            )
-                                            .padding(vertical = AppSpacingTokens.Small),
-                                        contentScale = ContentScale.FillWidth,
-                                    )
-                                }
-                            } else {
-                                AppHorizontalDivider(
-                                    modifier = Modifier.padding(vertical = AppSpacingTokens.Medium),
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                )
-                            }
-                        }
-                        is OpusContentBlock.Image -> {
-                            val resolvedPic = remember(block.pic, opusPicDimensionsByUrl) {
-                                opusPicDimensionsByUrl[block.pic.url]?.let { known ->
-                                    if (block.pic.width > 0 && block.pic.height > 0) block.pic
-                                    else block.pic.copy(width = known.width, height = known.height)
-                                } ?: block.pic
-                            }
-                            val currentImageIndex = previewImages.indexOf(resolvedPic.url)
-                            val aspectRatio = remember(resolvedPic.width, resolvedPic.height) {
-                                if (resolvedPic.width > 0 && resolvedPic.height > 0) {
-                                    resolvedPic.width.toFloat() / resolvedPic.height.toFloat()
-                                } else {
-                                    // Keep the node measurable while the API omits
-                                    // dimensions; the image can then load without
-                                    // collapsing and disappearing on recomposition.
-                                    4f / 3f
-                                }
-                            }
-                            val imageRequest = remember(context, resolvedPic.url) {
-                                coil3.request.ImageRequest.Builder(context)
-                                    .data(resolvedPic.url)
-                                    .httpHeaders(DYNAMIC_BILIBILI_REFERER_HEADERS)
-                                    .build()
-                            }
-                            if (expandOpusDetailImages) {
-                                val expandedImageSourceRect = rememberImagePreviewSourceRect()
-                                PageAwareAsyncImage(
-                                    dimInDarkTheme = true,
-                                    model = imageRequest,
-                                    contentDescription = opus.title.orEmpty(),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .then(
-                                            if (aspectRatio > 0f) {
-                                                Modifier.aspectRatio(aspectRatio)
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                        .clip(opusExpandedImageShape)
-                                        .imagePreviewSourceBounds(expandedImageSourceRect)
-                                        .imagePreviewGallerySourceBounds(
-                                            target = opusExpandedSourceRects,
-                                            pageIndex = currentImageIndex,
-                                        )
-                                        .alpha(if (isImagePreviewSourceHidden(expandedImageSourceRect.value)) 0f else 1f)
-                                        .appActionClickable(
-                                            interactionSource = null,
-                                            indication = null,
-                                            enabled = currentImageIndex in previewImages.indices,
-                                        ) {
-                                            fullContentSelectedImageIndex = currentImageIndex
-                                            val anchor = expandedImageSourceRect.value?.let {
-                                                ImagePreviewSourceAnchor(
-                                                    rect = it,
-                                                    cornerRadiusDp = opusExpandedImageCornerRadiusDp,
-                                                    galleryRects = opusExpandedSourceRects.toMap(),
-                                                )
-                                            }
-                                            prepareImagePreviewSourceTransition(anchor?.rect)
-                                            thumbnailSourceAnchor = anchor
-                                        },
-                                    contentScale = ContentScale.FillWidth
-                                )
-                                Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-                            }
-                        }
-                        is OpusContentBlock.LinkCard -> {
-                            DynamicLinkCardSlot(
-                                card = block.card,
-                                dynamicId = item.id_str,
-                                modifier = Modifier.padding(bottom = AppSpacingTokens.Medium),
-                                onReserveClick = onReserveClick,
-                                onVoteClick = { voteId -> pendingVoteId = voteId },
-                                onOpenCard = openLinkCardTarget,
-                                onOpenUrl = { url -> openContentUrl(url) },
-                            )
-                        }
-                    }
-                }
-
-                if (!expandOpusDetailImages && !thumbnailGridEmitted && thumbnailItems.isNotEmpty()) {
-                    thumbnailGridEmitted = true
-                    DrawGridV2(
-                        items = thumbnailItems,
-                        gifImageLoader = gifImageLoader,
-                        maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
-                        onImagePreviewClick = { index, anchor ->
-                            fullContentSelectedImageIndex = index
-                            thumbnailSourceAnchor = anchor
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-                }
-
-                if (fullContentSelectedImageIndex >= 0) {
-                    ImagePreviewDialog(
-                        livePhotoVideos = buildMap {
-                            content?.major?.opus?.pics.orEmpty().forEach { pic ->
-                                normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
-                                    put(pic.url, liveUrl)
-                                    put(normalizeImageUrl(pic.url), liveUrl)
-                                }
-                            }
-                            content?.major?.draw?.items.orEmpty().forEach { pic ->
-                                normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
-                                    put(pic.src, liveUrl)
-                                    put(normalizeImageUrl(pic.src), liveUrl)
-                                }
-                            }
-                        },
-                        images = previewImages,
-                        initialIndex = fullContentSelectedImageIndex,
-                        sourceRect = thumbnailSourceAnchor?.rect,
-                        sourceRects = thumbnailSourceAnchor?.galleryRects.orEmpty(),
-                        sourceKey = thumbnailSourceAnchor?.sourceKey,
-                        sourceCornerRadiusDp = thumbnailSourceAnchor?.cornerRadiusDp
-                            ?: resolveDrawGridCornerRadiusDp().toFloat(),
-                        textContent = opusPreviewText,
-                        defaultTextVisible = dynamicPreviewTextVisible,
-                        onDismiss = { fullContentSelectedImageIndex = -1 }
-                    )
-                }
-            } else if (renderableOpusPics.isNotEmpty()) {
-                val expandOpusFallbackImages = shouldExpandDynamicOpusFallbackImages(
-                    isDetail = isDetail,
-                    imageLayout = detailImageLayout,
-                )
-                if (expandOpusFallbackImages) {
-                    renderableOpusPics.forEachIndexed { index, pic ->
-                        val expandedImageSourceRect = rememberImagePreviewSourceRect()
-                        val aspectRatio = if (pic.width > 0 && pic.height > 0) {
-                            pic.width.toFloat() / pic.height.toFloat()
-                        } else {
-                            4f / 3f
-                        }
-                        val imageRequest = remember(context, pic.url) {
-                            val cacheKey = resolveImagePreviewPlaceholderCacheKey(pic.url) ?: pic.url
-                            coil3.request.ImageRequest.Builder(context)
-                                .data(pic.url)
-                                .memoryCacheKey(cacheKey)
-                                .httpHeaders(DYNAMIC_BILIBILI_REFERER_HEADERS)
-                                .build()
-                        }
-                        PageAwareAsyncImage(
-                            dimInDarkTheme = true,
-                            model = imageRequest,
-                            contentDescription = opus.title.orEmpty(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(aspectRatio)
-                                .clip(opusExpandedImageShape)
-                                .imagePreviewSourceBounds(expandedImageSourceRect)
-                                .imagePreviewGallerySourceBounds(
-                                    target = opusExpandedSourceRects,
-                                    pageIndex = index,
-                                )
-                                .alpha(if (isImagePreviewSourceHidden(expandedImageSourceRect.value)) 0f else 1f)
-                                .appActionClickable(interactionSource = null, indication = null) {
-                                    selectedImageIndex = index
-                                    val sourceKey = resolveImagePreviewPlaceholderCacheKey(pic.url)
-                                    val anchor = expandedImageSourceRect.value?.let {
-                                        ImagePreviewSourceAnchor(
-                                            rect = it,
-                                            cornerRadiusDp = opusExpandedImageCornerRadiusDp,
-                                            galleryRects = opusExpandedSourceRects.toMap(),
-                                            sourceKey = sourceKey,
-                                        )
-                                    }
-                                    prepareImagePreviewSourceTransition(anchor?.rect, sourceKey)
-                                    sourceAnchor = anchor
-                                },
-                            contentScale = ContentScale.FillWidth,
-                        )
-                        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-                    }
-                } else {
-                    val drawItems = renderableOpusPics.map { pic ->
-                        DrawItem(
-                            src = pic.url,
-                            width = pic.width,
-                            height = pic.height,
-                            live_url = pic.live_url
-                        )
-                    }
-                    DrawGridV2(
-                        items = drawItems,
-                        gifImageLoader = gifImageLoader,
-                        maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
-                        onImagePreviewClick = { index, anchor ->
-                            val action = resolveDynamicCardMediaAction(item, index)
-                            if (action is DynamicCardMediaAction.PreviewImages) {
-                                selectedImageIndex = action.initialIndex
-                                sourceAnchor = anchor
-                            }
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-                }
-
-                // 全屏图片预览
-                if (selectedImageIndex >= 0) {
-                    ImagePreviewDialog(
-                        livePhotoVideos = buildMap {
-                            content?.major?.opus?.pics.orEmpty().forEach { pic ->
-                                normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
-                                    put(pic.url, liveUrl)
-                                    put(normalizeImageUrl(pic.url), liveUrl)
-                                }
-                            }
-                            content?.major?.draw?.items.orEmpty().forEach { pic ->
-                                normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
-                                    put(pic.src, liveUrl)
-                                    put(normalizeImageUrl(pic.src), liveUrl)
-                                }
-                            }
-                        },
-                        images = renderableOpusPics.map { it.url },
-                        initialIndex = selectedImageIndex,
-                        sourceRect = sourceAnchor?.rect,
-                        sourceRects = sourceAnchor?.galleryRects.orEmpty(),
-                        sourceKey = sourceAnchor?.sourceKey,
-                        sourceCornerRadiusDp = sourceAnchor?.cornerRadiusDp ?: if (expandOpusFallbackImages) {
-                            opusExpandedImageCornerRadiusDp
-                        } else {
-                            resolveDrawGridCornerRadiusDp().toFloat()
-                        },
-                        textContent = opusPreviewText,
-                        defaultTextVisible = dynamicPreviewTextVisible,
-                        onDismiss = { selectedImageIndex = -1 }
-                    )
-                }
-            }
-        }
-
-        content?.major?.article?.let { article ->
-            val articleCovers = remember(article.covers) { resolveArticleCoverUrls(article) }
-            if (articleCovers.isNotEmpty()) {
-                var selectedImageIndex by remember { mutableIntStateOf(-1) }
-                var sourceAnchor by remember { mutableStateOf<ImagePreviewSourceAnchor?>(null) }
-                val articlePreviewText = remember(author?.name, visibleDynamicDesc?.text, article.title, article.desc) {
-                    val body = visibleDynamicDesc?.text
-                        .takeUnless { it.isNullOrBlank() }
-                        ?: article.desc.ifBlank { article.title }
-                    ImagePreviewTextContent(
-                        headline = author?.name.orEmpty(),
-                        body = body
-                    )
-                }
-                val drawItems = remember(article.covers) { resolveArticleCoverDrawItems(article) }
-                DrawGridV2(
-                    items = drawItems,
-                    gifImageLoader = gifImageLoader,
-                    maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
-                    onImagePreviewClick = { index, anchor ->
-                        val action = resolveDynamicCardMediaAction(item, index)
-                        if (action is DynamicCardMediaAction.PreviewImages) {
-                            selectedImageIndex = action.initialIndex
-                            sourceAnchor = anchor
-                        }
-                    }
-                )
-                Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-
-                if (selectedImageIndex >= 0) {
-                    ImagePreviewDialog(
-                    livePhotoVideos = buildMap {
-                        content?.major?.opus?.pics.orEmpty().forEach { pic ->
-                            normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
-                                put(pic.url, liveUrl)
-                                put(normalizeImageUrl(pic.url), liveUrl)
-                            }
-                        }
-                        content?.major?.draw?.items.orEmpty().forEach { pic ->
-                            normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
-                                put(pic.src, liveUrl)
-                                put(normalizeImageUrl(pic.src), liveUrl)
-                            }
-                        }
-                    },
-                        images = articleCovers,
-                        initialIndex = selectedImageIndex,
-                        sourceRect = sourceAnchor?.rect,
-                        sourceRects = sourceAnchor?.galleryRects.orEmpty(),
-                        sourceKey = sourceAnchor?.sourceKey,
-                        sourceCornerRadiusDp = sourceAnchor?.cornerRadiusDp
-                            ?: resolveDrawGridCornerRadiusDp().toFloat(),
-                        textContent = articlePreviewText,
-                        defaultTextVisible = dynamicPreviewTextVisible,
-                        onDismiss = { selectedImageIndex = -1 }
-                    )
-                }
-            }
-        }
-
-        //  [新增] 合集/剧集动态
-        content?.major?.ugc_season?.let { season ->
-            val seasonArchive = resolveUgcSeasonArchiveFallback(season)
-            val playableBvid = resolveUgcSeasonPlayableBvid(season)
-            if (seasonArchive != null) {
-                VideoCardLarge(
-                    archive = seasonArchive,
-                    publishTs = author?.pub_ts ?: 0L,
-                    onClick = {
-                        playableBvid?.let(onVideoClick)
-                            ?: openDynamicDetail?.invoke(item.id_str)
-                    },
-                    isCollection = true,
-                    collectionTitle = season.title,
-                    sharedElementKey = com.android.purebilibili.core.ui.transition.videoPlayerSharedElementKey(
-                        seasonArchive.bvid
-                    )
-                )
-                Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-            } else {
-                AppText(
-                     stringResource(R.string.w11_collection_prefix_fmt, season.title),
-                     fontWeight = FontWeight.Bold,
-                     color = AppContentColors.accent()
-                )
-                 Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
-            }
-        }
-
-        //  直播推荐动态
-        content?.major?.live_rcmd?.let { liveRcmd ->
-            LiveCard(
-                liveRcmd = liveRcmd,
-                modifier = Modifier.fillMaxWidth(),
-                onLiveClick = { roomId, title, uname ->
-                    dispatchDynamicCardPrimaryAction(
-                        action = DynamicCardPrimaryAction.OpenLive(roomId, title, uname),
-                        onVideoClick = onVideoClick,
-                        onBangumiClick = onBangumiClick,
-                        onArticleClick = onArticleClick,
-                        onDynamicDetailClick = openDynamicDetail,
-                        onUserClick = onUserClick,
-                        onLiveClick = onLiveClick
-                    )
-                }
-            )
-            Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-        }
-
-        content?.major?.live?.let { live ->
-            LiveMajorCard(
-                live = live,
-                modifier = Modifier.fillMaxWidth(),
-                onLiveClick = { roomId, title, uname ->
-                    dispatchDynamicCardPrimaryAction(
-                        action = DynamicCardPrimaryAction.OpenLive(roomId, title, uname),
-                        onVideoClick = onVideoClick,
-                        onBangumiClick = onBangumiClick,
-                        onArticleClick = onArticleClick,
-                        onDynamicDetailClick = openDynamicDetail,
-                        onUserClick = onUserClick,
-                        onLiveClick = onLiveClick
-                    )
-                }
-            )
-            Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-        }
-
-        content?.major?.subscription_new?.live_rcmd?.let { liveRcmd ->
-            LiveCard(
-                liveRcmd = liveRcmd,
-                modifier = Modifier.fillMaxWidth(),
-                onLiveClick = { roomId, title, uname ->
-                    dispatchDynamicCardPrimaryAction(
-                        action = DynamicCardPrimaryAction.OpenLive(roomId, title, uname),
-                        onVideoClick = onVideoClick,
-                        onBangumiClick = onBangumiClick,
-                        onArticleClick = onArticleClick,
-                        onDynamicDetailClick = openDynamicDetail,
-                        onUserClick = onUserClick,
-                        onLiveClick = onLiveClick
-                    )
-                }
-            )
-            Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-        }
-
-        content?.major?.music?.takeIf { it.title.isNotBlank() }?.let { music ->
-            val musicId = music.id.removePrefix("au").removePrefix("AU").toLongOrNull()
-            DynamicNativeLinkCard(
-                title = music.title,
-                subtitle = music.label,
-                cover = music.cover,
-                kindLabel = stringResource(R.string.w11_music),
-                actionLabel = stringResource(R.string.w11_play),
-                enabled = musicId != null || music.jump_url.isNotBlank(),
-                onClick = {
-                    if (musicId != null && onMusicClick != null) {
-                        onMusicClick(musicId)
-                    } else if (music.jump_url.isNotBlank()) {
-                        openContentUrl(music.jump_url)
-                    }
-                },
-            )
-            Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-        }
-
-        content?.major?.medialist?.takeIf { it.title.isNotBlank() }?.let { mediaList ->
-            DynamicNativeLinkCard(
-                title = mediaList.title,
-                subtitle = mediaList.sub_title.ifBlank { stringResource(R.string.w11_favorites_folder) },
-                cover = mediaList.cover,
-                kindLabel = mediaList.badge?.text.orEmpty().ifBlank { stringResource(R.string.w11_favorites_folder) },
-                actionLabel = stringResource(R.string.w11_open),
-                enabled = mediaList.id.toLongOrNull() != null || mediaList.jump_url.isNotBlank(),
-                onClick = {
-                    onCollectionClick?.invoke(
-                        mediaList.id.toLongOrNull() ?: 0L,
-                        item.modules.module_author?.mid ?: 0L,
-                        mediaList.title,
-                        mediaList.jump_url,
-                    )
-                        ?: openContentUrl(mediaList.jump_url)
-                },
-            )
-            Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-        }
-
-        content?.major?.courses?.takeIf { it.title.isNotBlank() }?.let { course ->
-            DynamicNativeLinkCard(
-                title = course.title,
-                subtitle = listOf(course.sub_title, course.desc)
-                    .filter(String::isNotBlank)
-                    .distinct()
-                    .joinToString(" · "),
-                cover = course.cover,
-                kindLabel = course.badge?.text.orEmpty().ifBlank { stringResource(R.string.w11_course) },
-                actionLabel = stringResource(R.string.w11_open),
-                enabled = course.jump_url.isNotBlank(),
-                onClick = {
-                    onCourseClick?.invoke(course.jump_url, course.title)
-                        ?: openContentUrl(course.jump_url)
-                },
-            )
-            Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-        }
-
-        resolveDynamicMajorCard(
-            // Music and subscription cards have dedicated native renderers above.
-            major = content?.major?.takeUnless {
-                it.music != null || it.subscription_new != null || it.medialist != null || it.courses != null
-            },
-            darkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme(),
-        )?.let { majorCard ->
-            DynamicNativeLinkCard(
-                title = majorCard.title,
-                subtitle = majorCard.subtitle,
-                cover = majorCard.cover,
-                kindLabel = majorCard.kindLabel,
-                actionLabel = majorCard.actionLabel,
-                enabled = majorCard.enabled && majorCard.jumpUrl.isNotBlank(),
-                onClick = { openContentUrl(majorCard.jumpUrl) },
-            )
-            Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-        }
+        DynamicCardAttachedMedia(
+            item = item,
+            content = content,
+            author = author,
+            navigation = actions.navigation,
+            openDynamicDetail = openDynamicDetail,
+            openContentUrl = openContentUrl,
+        )
 
         //  转发动态 - 嵌套显示原始内容
         if (type == DynamicType.FORWARD && item.orig != null) {
@@ -2170,119 +882,1741 @@ fun DynamicCardV2(
             Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
         }
 
-        //  [修复] 底部操作栏：转发、评论、点赞 - 始终显示
-        val statModule = stat ?: DynamicStatModule()  // 使用默认值避免按钮消失
-        val actionButtonWeight = resolveDynamicActionButtonSlotWeight()
+        DynamicCardActionBar(
+            item = item,
+            stat = stat,
+            forwardCountDelta = forwardCountDelta,
+            effectiveIsLiked = effectiveIsLiked,
+            interaction = actions.interaction,
+        )
+        }
+
+        if (!isDetail) {
+            DynamicCardFeedFooter(item, onUnfoldRelatedClick)
+        }
+    }
+    }
+}
+
+@Composable
+private fun DynamicCardFeedFooter(
+    item: DynamicItem,
+    onUnfoldRelatedClick: ((String) -> Unit)?,
+) {
+    // 折叠入口与可点击正文并列，点击折叠入口只展开相关动态。
+    val foldStatement = resolveDynamicFoldStatement(item.modules.module_fold)
+    if (foldStatement != null) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = AppSpacingTokens.ExtraSmall),
-            horizontalArrangement = Arrangement.spacedBy(resolveDynamicActionButtonSpacing())
+                .padding(horizontal = resolveDynamicCardContentPadding())
+                .clip(AppShapes.container(ContainerLevel.Chip))
+                .appActionClickable(enabled = onUnfoldRelatedClick != null) {
+                    onUnfoldRelatedClick?.invoke(item.id_str)
+                }
+                .padding(vertical = AppSpacingTokens.Small),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // 转发按钮
-            ActionButton(
-                count = (statModule.forward.count + forwardCountDelta).coerceAtLeast(0),
-                label = stringResource(R.string.w11_forward),
-                enabled = !statModule.forward.forbidden,
-                onClick = { onRepostClick(item.id_str) },
-                modifier = Modifier.weight(actionButtonWeight)
-            )
-
-            // 评论按钮
-            ActionButton(
-                count = statModule.comment.count,
-                label = stringResource(R.string.w11_comments),
-                // forbidden 代表评论操作受限；仍允许进入详情查看已有评论。
-                enabled = item.id_str.isNotBlank(),
-                onClick = {
-                    DynamicRepository.rememberDynamicDetailSeed(item)
-                    onCommentClick(item.id_str)
-                },
-                modifier = Modifier.weight(actionButtonWeight)
-            )
-
-            // 点赞按钮
-            ActionButton(
-                count = statModule.like.count,
-                label = stringResource(R.string.w11_like),
-                isActive = effectiveIsLiked,
-                onClick = {
-                    onLikeClickWithState?.invoke(item.id_str, effectiveIsLiked)
-                        ?: onLikeClick(item.id_str)
-                },
-                modifier = Modifier.weight(actionButtonWeight)
-            )
-        }
-        }
-
-        // PiliPlus: fold InkWell is a sibling of the card body, not the card's
-        // primary tap target. Nested clickable here still opened dynamic detail.
-        if (!isDetail) {
-            val foldStatement = resolveDynamicFoldStatement(item.modules.module_fold)
-            if (foldStatement != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = resolveDynamicCardContentPadding())
-                        .clip(AppShapes.container(ContainerLevel.Chip))
-                        .appActionClickable(enabled = onUnfoldRelatedClick != null) {
-                            onUnfoldRelatedClick?.invoke(item.id_str)
+            val foldUsers = item.modules.module_fold?.users.orEmpty().take(3)
+            if (foldUsers.isNotEmpty()) {
+                val foldFaceContext = LocalContext.current
+                val foldFaceSizePx = with(LocalDensity.current) { 22.dp.roundToPx().coerceIn(48, 128) }
+                Box(modifier = Modifier.height(22.dp)) {
+                    foldUsers.forEachIndexed { index, user ->
+                        val foldFaceRequest = remember(foldFaceContext, user.face, foldFaceSizePx) {
+                            coil3.request.ImageRequest.Builder(foldFaceContext)
+                                .data(user.face.let { if (it.startsWith("http://")) it.replace("http://", "https://") else it })
+                                .size(foldFaceSizePx)
+                                .crossfade(true)
+                                .build()
                         }
-                        .padding(vertical = AppSpacingTokens.Small),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val foldUsers = item.modules.module_fold?.users.orEmpty().take(3)
-                    if (foldUsers.isNotEmpty()) {
-                        val foldFaceContext = LocalContext.current
-                        val foldFaceSizePx = with(LocalDensity.current) { 22.dp.roundToPx().coerceIn(48, 128) }
-                        Box(modifier = Modifier.height(22.dp)) {
-                            foldUsers.forEachIndexed { index, user ->
-                                val foldFaceRequest = remember(foldFaceContext, user.face, foldFaceSizePx) {
-                                    coil3.request.ImageRequest.Builder(foldFaceContext)
-                                        .data(user.face.let { if (it.startsWith("http://")) it.replace("http://", "https://") else it })
-                                        .size(foldFaceSizePx)
-                                        .crossfade(true)
-                                        .build()
-                                }
-                                PageAwareAsyncImage(
-                                    model = foldFaceRequest,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .offset(x = (index * 14).dp)
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .border(AppSurfaceTokens.OutlineWidth, AppSurfaceTokens.surface(), CircleShape),
-                                    contentScale = ContentScale.Crop
+                        PageAwareAsyncImage(
+                            model = foldFaceRequest,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .offset(x = (index * 14).dp)
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .border(AppSurfaceTokens.OutlineWidth, AppSurfaceTokens.surface(), CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
+            }
+            AppText(
+                foldStatement,
+                fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                color = AppContentColors.secondaryText()
+            )
+            Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
+            AppIcon(
+                rememberAppChevronDownIcon(),
+                contentDescription = null,
+                modifier = Modifier.size(AppSpacingTokens.Small + AppSpacingTokens.ExtraSmall),
+                tint = AppContentColors.secondaryText()
+            )
+        }
+    }
+
+    AppHorizontalDivider(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
+        thickness = AppSpacingTokens.Micro * 0.35f
+    )
+}
+
+@Composable
+private fun DynamicReplySettingsDialog(
+    showReplyInteractionDialog: ReplyInteractionData?,
+    replyInteractionOid: Long,
+    replyInteractionType: Int,
+    onManageAction: (DynamicManageAction) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    // 评论互动设置包括评论精选和评论开关。
+    showReplyInteractionDialog?.let { interactionData ->
+        val selection = interactionData.up_reply_selection
+        val reply = interactionData.up_reply
+        val selectionEnabled = selection?.status == 1
+        val replyEnabled = reply?.status == 1
+        AppAlertDialog(
+            onDismissRequest = onDismissRequest,
+            title = { AppText(stringResource(R.string.w11_comment_interaction_settings)) },
+            text = {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(AppShapes.container(ContainerLevel.Chip))
+                            .appActionClickable(enabled = selection?.can_modify == true) {
+                                onDismissRequest()
+                                onManageAction(
+                                    DynamicManageAction.SetReplySubject(
+                                        oid = replyInteractionOid,
+                                        replyType = replyInteractionType,
+                                        action = resolveDynamicReplySelectionAction(selectionEnabled)
+                                    )
                                 )
                             }
-                        }
+                            .padding(vertical = AppSpacingTokens.Medium),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppIcon(
+                            rememberAppCommentIcon(),
+                            contentDescription = null,
+                            modifier = Modifier.size(AppSpacingTokens.Large),
+                            tint = AppContentColors.primaryText()
+                        )
                         Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
+                        AppText(
+                            stringResource(if (selectionEnabled) R.string.w11_stop_selected_comments else R.string.w11_enable_selected_comments),
+                            color = if (selection?.can_modify == true) {
+                                AppContentColors.primaryText()
+                            } else {
+                                AppContentColors.secondaryText().copy(0.5f)
+                            }
+                        )
                     }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(AppShapes.container(ContainerLevel.Chip))
+                            .appActionClickable(enabled = reply?.can_modify == true) {
+                                onDismissRequest()
+                                onManageAction(
+                                    DynamicManageAction.SetReplySubject(
+                                        oid = replyInteractionOid,
+                                        replyType = replyInteractionType,
+                                        action = resolveDynamicReplyOpenAction(replyEnabled)
+                                    )
+                                )
+                            }
+                            .padding(vertical = AppSpacingTokens.Medium),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppIcon(
+                            rememberAppVisibilityOffIcon(),
+                            contentDescription = null,
+                            modifier = Modifier.size(AppSpacingTokens.Large),
+                            tint = AppContentColors.primaryText()
+                        )
+                        Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
+                        AppText(
+                            stringResource(if (replyEnabled) R.string.w11_disable_comments else R.string.w11_restore_comments),
+                            color = if (reply?.can_modify == true) {
+                                AppContentColors.primaryText()
+                            } else {
+                                AppContentColors.secondaryText().copy(0.5f)
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                AppDialogAction(onClick = onDismissRequest) {
+                    AppText(stringResource(R.string.w11_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DynamicCardHeader(
+    item: DynamicItem,
+    author: DynamicAuthorModule?,
+    authorTimeText: String,
+    navigation: DynamicCardNavigationActions,
+    interaction: DynamicCardInteractionActions,
+    openDynamicDetail: ((String) -> Unit)?,
+    allowCopyFullText: Boolean,
+    menuCapabilities: DynamicMenuCapabilities,
+    cardClickAction: DynamicCardPrimaryAction,
+    watchLaterAid: Long?,
+    isCurrentlyTop: Boolean,
+    deleteAction: DynamicDeleteAction?,
+    onDownloadVideo: (FeedDownloadVideo) -> Unit,
+    onShareImage: () -> Unit,
+    onReplySettingsLoaded: (Long, Int, ReplyInteractionData) -> Unit,
+    onBlockAuthor: (DynamicManageAction.BlockAuthor) -> Unit,
+    onRequestDelete: (DynamicDeleteAction) -> Unit,
+) {
+    val context = LocalContext.current
+    val onArticleClick = navigation.onArticleClick
+    val onBangumiClick = navigation.onBangumiClick
+    val onCollectionClick = navigation.onCollectionClick
+    val onLiveClick = navigation.onLiveClick
+    val onUserClick = navigation.onUserClick
+    val onVideoClick = navigation.onVideoClick
+    val onCheckDynamicClick = interaction.onCheckDynamicClick
+    val onDeleteClick = interaction.onDeleteClick
+    val onLoadReplyInteractionStatus = interaction.onLoadReplyInteractionStatus
+    val onManageAction = interaction.onManageAction
+    val onShareToMessageClick = interaction.onShareToMessageClick
+    val onWatchLaterClick = interaction.onWatchLaterClick
+
+    //  用户头部（头像 + 名称 + 时间 + 更多）
+    if (author != null) {
+        val authorClickMid = remember(item) { resolveDynamicAuthorClickMid(item) }
+        val ugcSeason = item.modules.module_dynamic?.major?.ugc_season
+        val onAuthorHeaderClick = {
+            if (authorClickMid != null) {
+                dispatchDynamicCardPrimaryAction(
+                    action = DynamicCardPrimaryAction.OpenUser(authorClickMid),
+                    onVideoClick = onVideoClick,
+                    onBangumiClick = onBangumiClick,
+                    onArticleClick = onArticleClick,
+                    onDynamicDetailClick = openDynamicDetail,
+                    onUserClick = onUserClick,
+                    onLiveClick = onLiveClick
+                )
+            } else if (ugcSeason != null && ugcSeason.id > 0L && onCollectionClick != null) {
+                onCollectionClick(ugcSeason.id, ugcSeason.mid, ugcSeason.title, ugcSeason.jump_url)
+            }
+        }
+
+        val authorControl = authorClickMid?.let {
+            rememberSystemWindowNavigationControl(
+                BiliPaiNavKey.Space(it),
+                AppShapes.container(ContainerLevel.Card),
+                onAuthorHeaderClick,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).then(authorControl?.modifier ?: Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 头像
+                val authorProfileCd = stringResource(R.string.w11_view_profile_cd_fmt, author.name)
+                DynamicAuthorFace(
+                    faceUrl = author.face,
+                    officialType = author.official_verify?.type,
+                    vipStatus = author.vip?.status,
+                    faceSize = AppSpacingTokens.DoubleExtraLarge + AppSpacingTokens.Small,
+                    modifier = Modifier
+                        .size(AppChromeSizeTokens.MinimumTouchTarget)
+                        .semantics { contentDescription = authorProfileCd }
+                        .appActionClickable(enabled = authorClickMid != null || (ugcSeason != null && ugcSeason.id > 0L && onCollectionClick != null)) {
+                            (authorControl?.onClick ?: onAuthorHeaderClick)()
+                        },
+                )
+
+                Spacer(modifier = Modifier.width(AppSpacingTokens.Medium))
+
+                Column(modifier = Modifier.weight(1f)) {
                     AppText(
-                        foldStatement,
+                        author.name,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                        color = resolveUpNameColor(
+                            vipStatus = author.vip?.status ?: 0,
+                            vipType = author.vip?.type ?: 0,
+                            onSurface = AppContentColors.primaryText(),
+                            secondary = com.android.purebilibili.core.ui.components.userVipPink(),
+                        ),
+                        modifier = Modifier.appActionClickable(enabled = authorClickMid != null || (ugcSeason != null && ugcSeason.id > 0L && onCollectionClick != null)) {
+                            (authorControl?.onClick ?: onAuthorHeaderClick)()
+                        }
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppText(
+                            text = authorTimeText + author.pub_action.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                            color = AppContentColors.secondaryText().copy(0.6f),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        author.decorate?.let { decorate ->
+                            DynamicAuthorDecoration(
+                                decorate = decorate,
+                                modifier = Modifier.padding(start = AppSpacingTokens.ExtraSmall),
+                            )
+                        }
+                    }
+                }
+            }
+
+            //  置顶标（module_tag：B 站固定返回 "置顶"，对齐 BiliPai 作者区头部样式）
+            if (shouldShowDynamicPinnedTag(item.modules.module_tag)) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = AppSpacingTokens.ExtraSmall)
+                        .border(
+                            width = AppSurfaceTokens.OutlineWidth,
+                            color = AppContentColors.accent(),
+                            shape = AppShapes.container(ContainerLevel.Tag)
+                        )
+                        .padding(
+                            horizontal = AppSpacingTokens.ExtraSmall,
+                            vertical = AppSpacingTokens.Micro
+                        )
+                ) {
+                    AppText(
+                        item.modules.module_tag?.text.orEmpty(),
                         fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                        color = AppContentColors.secondaryText()
+                        color = AppContentColors.accent()
+                    )
+                }
+            }
+
+            val moreIcon = rememberAppMoreIcon()
+            val linkIcon = rememberAppLinkIcon()
+            val shareIcon = rememberAppShareIcon()
+            val historyIcon = rememberAppHistoryIcon()
+            val deleteIcon = rememberAppDeleteIcon()
+            val visibilityOffIcon = rememberAppVisibilityOffIcon()
+            val chevronUpIcon = rememberAppChevronUpIcon()
+            val visibilityOnIcon = rememberAppVisibilityOnIcon()
+            val commentIcon = rememberAppCommentIcon()
+            val downloadIcon = rememberAppDownloadIcon()
+            val warningIcon = rememberAppWarningIcon()
+            val errorTint = AppContentColors.error()
+            val fullText = if (allowCopyFullText) {
+                remember(item) { resolveDynamicFullText(item) }
+            } else ""
+            val copyFullText = if (fullText.isNotBlank()) rememberClipboardCopyHandler() else null
+            val offerTranslation = remember(fullText) { shouldOfferDynamicTranslation(fullText) }
+            AppWindowActionMenu(
+                groups = listOf(
+                    buildList {
+                        add(
+                            AppWindowAction(
+                                label = stringResource(R.string.w11_copy_link),
+                                icon = linkIcon,
+                                onClick = {
+                                    val dynamicUrl = "https://t.bilibili.com/${item.id_str}"
+                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                        as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(
+                                        android.content.ClipData.newPlainText(context.getString(R.string.w11_dynamic_link_label), dynamicUrl)
+                                    )
+                                    AppStatusPillBus.showOrToast(
+                                        context,
+                                        context.getString(R.string.w11_link_copied))
+                                },
+                            )
+                        )
+                        if (copyFullText != null) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w11_copy_full_text),
+                                    icon = Icons.Outlined.ContentCopy,
+                                    onClick = { copyFullText(fullText, context.getString(R.string.w11_dynamic_full_text_label)) },
+                                )
+                            )
+                        }
+                        if (offerTranslation) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w11_translate_text),
+                                    icon = Icons.Outlined.Translate,
+                                    onClick = {
+                                        if (!launchSystemTextTranslation(context, fullText)) {
+                                            AppStatusPillBus.showOrToast(
+                                                context,
+                                                context.getString(R.string.w11_no_translator_app)
+                                            )
+                                        }
+                                    },
+                                )
+                            )
+                        }
+                        add(
+                            AppWindowAction(
+                                label = stringResource(R.string.w11_share_dynamic),
+                                icon = shareIcon,
+                                onClick = { shareDynamicLink(context, item) },
+                            )
+                        )
+                        if (watchLaterAid != null && onWatchLaterClick != null) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w11_watch_later),
+                                    icon = historyIcon,
+                                    waitForGlassDismissal = false,
+                                    onClick = { onWatchLaterClick(watchLaterAid) },
+                                )
+                            )
+                        }
+                        val dynamicVideoForDownload = remember(item, cardClickAction, context) {
+                            val openAction = cardClickAction as? DynamicCardPrimaryAction.OpenVideo
+                            val bvid = openAction?.bvid?.takeIf { it.startsWith("BV", ignoreCase = true) }
+                            if (bvid == null) {
+                                null
+                            } else {
+                                val major = (item.orig ?: item).modules.module_dynamic?.major
+                                val title = major?.archive?.title?.takeIf(String::isNotBlank)
+                                    ?: major?.ugc_season?.title?.takeIf(String::isNotBlank)
+                                    ?: major?.ugc_season?.archive?.title?.takeIf(String::isNotBlank)
+                                    ?: context.getString(R.string.w11_dynamic_video_fallback)
+                                FeedDownloadVideo(bvid = bvid, title = title)
+                            }
+                        }
+                        if (dynamicVideoForDownload != null) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w11_cache_video),
+                                    icon = downloadIcon,
+                                    onClick = { onDownloadVideo(dynamicVideoForDownload) },
+                                )
+                            )
+                        }
+                        run {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w11_save_share_images),
+                                    icon = historyIcon,
+                                    onClick = { onShareImage() },
+                                )
+                            )
+                        }
+                        val canShareToMessage = item.basic?.comment_type in setOf(11, 17) &&
+                            item.modules.module_author?.mid != null
+                        if (onShareToMessageClick != null && canShareToMessage) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w11_share_to_message),
+                                    icon = shareIcon,
+                                    onClick = onShareToMessageClick,
+                                )
+                            )
+                        }
+                        if (onCheckDynamicClick != null && menuCapabilities.isOwnDynamic) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w11_check_dynamic),
+                                    icon = warningIcon,
+                                    onClick = onCheckDynamicClick,
+                                )
+                            )
+                        }
+                    },
+                    buildList {
+                        if (!menuCapabilities.isOwnDynamic) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w11_not_interested),
+                                    icon = visibilityOffIcon,
+                                    onClick = {
+                                        onManageAction(DynamicManageAction.NotInterested(item.id_str))
+                                    },
+                                )
+                            )
+                        }
+                        if (menuCapabilities.canToggleTop) {
+                            add(
+                                AppWindowAction(
+                                    label = resolveDynamicPinnedMenuLabel(isCurrentlyTop),
+                                    icon = chevronUpIcon,
+                                    onClick = {
+                                        onManageAction(
+                                            DynamicManageAction.ToggleTop(item.id_str, isCurrentlyTop)
+                                        )
+                                    },
+                                )
+                            )
+                        }
+                        if (menuCapabilities.canSetVisibility) {
+                            add(
+                                AppWindowAction(
+                                    label = resolveDynamicVisibilityMenuLabel(
+                                        isPrivate = menuCapabilities.isPrivate
+                                    ),
+                                    icon = visibilityOnIcon,
+                                    onClick = {
+                                        onManageAction(
+                                            DynamicManageAction.SetVisibility(
+                                                dynamicId = item.id_str,
+                                                dynType = resolveDynamicDynType(item),
+                                                isPrivate = !menuCapabilities.isPrivate
+                                            )
+                                        )
+                                    },
+                                )
+                            )
+                        }
+                        if (menuCapabilities.canManageComments) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w11_comment_interaction_settings),
+                                    icon = commentIcon,
+                                    onClick = {
+                                        val oid = resolveDynamicReplySubjectOid(item)
+                                        if (oid == null || onLoadReplyInteractionStatus == null) {
+                                            AppStatusPillBus.showOrToast(
+                                                context,
+                                                context.getString(R.string.w11_reply_settings_unsupported))
+                                        } else {
+                                            onLoadReplyInteractionStatus(
+                                                oid,
+                                                resolveDynamicReplySubjectType(item)
+                                            ) { data ->
+                                                if (data == null) {
+                                                    AppStatusPillBus.showOrToast(
+                                                        context,
+                                                        context.getString(R.string.w11_fetch_reply_settings_failed))
+                                                } else {
+                                                    onReplySettingsLoaded(oid, resolveDynamicReplySubjectType(item), data)
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            )
+                        }
+                        if (menuCapabilities.canBlockAuthor) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w11_block_this_up),
+                                    icon = visibilityOffIcon,
+                                    onClick = {
+                                        onBlockAuthor(
+                                            DynamicManageAction.BlockAuthor(
+                                                authorMid = author.mid,
+                                                authorName = author.name.ifBlank { context.getString(R.string.w11_this_user) },
+                                                authorFace = author.face,
+                                            )
+                                        )
+                                    },
+                                )
+                            )
+                        }
+                    },
+                    buildList {
+                        if (menuCapabilities.canEdit) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w11_edit_dynamic),
+                                    onClick = {
+                                        onManageAction(
+                                            DynamicManageAction.Edit(
+                                                dynamicId = item.id_str,
+                                                initialDraft = resolveDynamicEditDraft(item),
+                                                replyOid = resolveDynamicReplySubjectOid(item),
+                                                replyType = resolveDynamicReplySubjectType(item),
+                                            )
+                                        )
+                                    },
+                                )
+                            )
+                        }
+                        if (deleteAction != null && onDeleteClick != null) {
+                            add(
+                                AppWindowAction(
+                                    label = deleteAction.label,
+                                    icon = deleteIcon,
+                                    iconTint = errorTint,
+                                    onClick = { onRequestDelete(deleteAction) },
+                                )
+                            )
+                        }
+                        if (menuCapabilities.canReport) {
+                            add(
+                                AppWindowAction(
+                                    label = stringResource(R.string.w11_report),
+                                    icon = warningIcon,
+                                    iconTint = errorTint,
+                                    onClick = {
+                                        onManageAction(
+                                            DynamicManageAction.Report(
+                                                dynamicId = item.id_str,
+                                                authorMid = author.mid
+                                            )
+                                        )
+                                    },
+                                )
+                            )
+                        }
+                    },
+                ),
+            ) {
+                AppIcon(
+                    moreIcon,
+                    contentDescription = stringResource(R.string.w11_more),
+                    tint = AppContentColors.secondaryText().copy(0.5f)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+    }
+}
+
+@Composable
+private fun DynamicCardBodyText(
+    item: DynamicItem,
+    preferredBodyDesc: DynamicDesc?,
+    hasFullOpusDetailContent: Boolean,
+    isDetail: Boolean,
+    showWebLinkPreviews: Boolean,
+    navigation: DynamicCardNavigationActions,
+    openDynamicDetail: ((String) -> Unit)?,
+    dynamicCardEmoteMap: Map<String, String>,
+    onVoteClick: (Long) -> Unit,
+) {
+    val onArticleClick = navigation.onArticleClick
+    val onBangumiClick = navigation.onBangumiClick
+    val onLiveClick = navigation.onLiveClick
+    val onMusicClick = navigation.onMusicClick
+    val onOpenLink = navigation.onOpenLink
+    val onTopicClick = navigation.onTopicClick
+    val onTopicKeywordClick = navigation.onTopicKeywordClick
+    val onUserClick = navigation.onUserClick
+    val onVideoClick = navigation.onVideoClick
+
+    if (!hasFullOpusDetailContent) preferredBodyDesc?.let { desc ->
+        if (shouldRenderDynamicRichText(desc)) {
+            // 信息流按实际排版折叠，换行较多的短文本与窄窗口同样受行数限制。
+            // 详情页保留全文；转发引用遵循相同的行数限制。
+            var bodyTextOverflow by remember(item.id_str, desc, isDetail) { mutableStateOf(false) }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = AppSpacingTokens.Medium),
+            ) {
+                Column {
+                    RichTextContent(
+                        onLinkClick = onOpenLink,
+                        desc = desc,
+                        collapseWebLinks = isDetail,
+                        showWebLinkPreviews = showWebLinkPreviews,
+                        onUserClick = onUserClick,
+                        onTopicClick = onTopicClick,
+                        onTopicKeywordClick = onTopicKeywordClick,
+                        onVoteClick = onVoteClick,
+                        onVideoClick = onVideoClick,
+                        onDynamicDetailClick = openDynamicDetail,
+                        onBangumiClick = onBangumiClick,
+                        onArticleClick = onArticleClick,
+                        onLiveClick = onLiveClick,
+                        onMusicClick = onMusicClick,
+                        maxLines = if (!isDetail) DYNAMIC_FEED_TEXT_MAX_LINES else Int.MAX_VALUE,
+                        overflow = if (!isDetail) TextOverflow.Ellipsis else TextOverflow.Clip,
+                        onTextLayout = { bodyTextOverflow = it.hasVisualOverflow },
+                        extraEmoteUrlMap = dynamicCardEmoteMap,
+                    )
+                    if (!isDetail && bodyTextOverflow && openDynamicDetail != null) {
+                        AppText(
+                            text = stringResource(R.string.w11_expand_more),
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                            color = AppContentColors.accent(),
+                            modifier = Modifier
+                                .padding(top = AppSpacingTokens.ExtraSmall)
+                                .clip(AppShapes.container(ContainerLevel.Chip))
+                                .appActionClickable(onClick = { openDynamicDetail?.invoke(item.id_str) })
+                                .padding(vertical = AppSpacingTokens.Micro),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DynamicCardInteractionPreview(
+    item: DynamicItem,
+    isDetail: Boolean,
+    navigation: DynamicCardNavigationActions,
+    dynamicCardEmoteMap: Map<String, String>,
+) {
+    val context = LocalContext.current
+    val onOpenLink = navigation.onOpenLink
+    val onUserClick = navigation.onUserClick
+
+    //  互动条：UP 主觉得很赞 / 相关评论提示
+    val commentPreviewVisible = !isDetail && LocalDynamicCommentPreviewVisible.current
+    val interactionItems = remember(item, commentPreviewVisible) {
+        resolveVisibleDynamicInteractionItems(item, commentPreviewVisible)
+    }
+    if (interactionItems.isNotEmpty()) {
+        val interactionBarColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = AppSpacingTokens.ExtraSmall, bottom = AppSpacingTokens.Medium)
+                .drawBehind {
+                    val strokeWidth = 1.5.dp.toPx()
+                    drawLine(
+                        color = interactionBarColor,
+                        start = Offset(0f, 0f),
+                        end = Offset(0f, size.height),
+                        strokeWidth = strokeWidth
+                    )
+                }
+                .padding(start = AppSpacingTokens.Small),
+            verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Micro)
+        ) {
+            interactionItems.forEach { preview ->
+                val interactionItem = preview.item
+                val desc = interactionItem.desc ?: return@forEach
+                val previewTarget = preview.commentTarget
+                val onPreviewClick: (() -> Unit)? =
+                    if (previewTarget != null) {
+                        {
+                            DynamicRepository.rememberDynamicDetailSeed(item)
+                            val url = buildString {
+                                append("bilibili://following/detail/${previewTarget.dynamicId}?tab=comment")
+                                if (previewTarget.commentRootRpid > 0L) {
+                                    append("&root_reply_id=${previewTarget.commentRootRpid}")
+                                }
+                                if (previewTarget.commentTargetRpid > 0L) {
+                                    append("&target_id=${previewTarget.commentTargetRpid}")
+                                }
+                            }
+                            if (onOpenLink != null) {
+                                onOpenLink(url)
+                            } else {
+                                val intent = android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(url),
+                                ).setPackage(context.packageName)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                if (runCatching { context.startActivity(intent) }.isFailure) {
+                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w11_cannot_open_comments))
+                                }
+                            }
+                        }
+                    } else null
+                Row(
+                    modifier = if (onPreviewClick != null) {
+                        Modifier
+                            .fillMaxWidth()
+                            .appActionClickable(
+                                onClickLabel = stringResource(R.string.w11_view_comments),
+                                role = androidx.compose.ui.semantics.Role.Button,
+                                onClick = onPreviewClick,
+                            )
+                    } else Modifier,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppIcon(
+                        imageVector = if (interactionItem.type == 1) {
+                            Icons.Outlined.ChatBubbleOutline
+                        } else {
+                            Icons.Outlined.ThumbUp
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp),
+                        tint = AppContentColors.secondaryText()
                     )
                     Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
-                    AppIcon(
-                        rememberAppChevronDownIcon(),
-                        contentDescription = null,
-                        modifier = Modifier.size(AppSpacingTokens.Small + AppSpacingTokens.ExtraSmall),
-                        tint = AppContentColors.secondaryText()
+                    RichTextContent(
+                        onLinkClick = onOpenLink,
+                        desc = desc,
+                        collapseWebLinks = isDetail,
+                        onUserClick = onUserClick,
+                        onTextTap = onPreviewClick,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
+                        extraEmoteUrlMap = dynamicCardEmoteMap,
                     )
                 }
             }
         }
+    }
+}
 
-        if (!isDetail) {
-            AppHorizontalDivider(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
-                thickness = AppSpacingTokens.Micro * 0.35f
+@Composable
+private fun DynamicCardDrawMedia(
+    item: DynamicItem,
+    content: DynamicContentModule?,
+    author: DynamicAuthorModule?,
+    visibleDynamicDesc: DynamicDesc?,
+    gifImageLoader: ImageLoader,
+    isDetail: Boolean,
+    hasFullOpusDetailContent: Boolean,
+    fullOpusContentBlocks: List<OpusContentBlock>,
+    renderableOpusPics: List<OpusPic>,
+    dynamicPreviewTextVisible: Boolean,
+) {
+    //  图片类型动态（支持GIF + 点击预览）。详情若已拉到完整 opus 正文，不再叠一层九宫格预览。
+    content?.major?.draw?.takeIf {
+        shouldRenderDynamicDrawGrid(
+            hasFullOpusImageContent = hasFullOpusDetailContent &&
+                fullOpusContentBlocks.any {
+                    it is OpusContentBlock.Image ||
+                        (it is OpusContentBlock.Divider && it.pic != null)
+                },
+            opusPics = renderableOpusPics,
+        )
+    }?.let { draw ->
+        var selectedImageIndex by remember { mutableIntStateOf(-1) }
+        var sourceAnchor by remember { mutableStateOf<ImagePreviewSourceAnchor?>(null) }
+        val renderableDrawItems = remember(draw.items) {
+            resolveRenderableDrawItems(draw.items)
+        }
+        val drawPreviewText = remember(author?.name, visibleDynamicDesc?.text) {
+            ImagePreviewTextContent(
+                headline = author?.name.orEmpty(),
+                body = visibleDynamicDesc?.text.orEmpty()
+            )
+        }
+
+        DrawGridV2(
+            items = renderableDrawItems,
+            gifImageLoader = gifImageLoader,
+            maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
+            onImagePreviewClick = { index, anchor ->
+                val action = resolveDynamicCardMediaAction(item, index)
+                if (action is DynamicCardMediaAction.PreviewImages) {
+                    selectedImageIndex = action.initialIndex
+                    sourceAnchor = anchor
+                }
+            }
+        )
+        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+
+        // 全屏图片预览
+        if (selectedImageIndex >= 0) {
+            ImagePreviewDialog(
+                livePhotoVideos = buildMap {
+                    content?.major?.opus?.pics.orEmpty().forEach { pic ->
+                        normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
+                            put(pic.url, liveUrl)
+                            put(normalizeImageUrl(pic.url), liveUrl)
+                        }
+                    }
+                    content?.major?.draw?.items.orEmpty().forEach { pic ->
+                        normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
+                            put(pic.src, liveUrl)
+                            put(normalizeImageUrl(pic.src), liveUrl)
+                        }
+                    }
+                },
+                images = renderableDrawItems.map { it.src },
+                initialIndex = selectedImageIndex,
+                sourceRect = sourceAnchor?.rect,
+                sourceRects = sourceAnchor?.galleryRects.orEmpty(),
+                sourceKey = sourceAnchor?.sourceKey,
+                sourceCornerRadiusDp = sourceAnchor?.cornerRadiusDp
+                    ?: resolveDrawGridCornerRadiusDp().toFloat(),
+                textContent = drawPreviewText,
+                defaultTextVisible = dynamicPreviewTextVisible,
+                onDismiss = { selectedImageIndex = -1 }
             )
         }
     }
+}
+
+@Composable
+private fun DynamicOpusMedia(
+    item: DynamicItem,
+    content: DynamicContentModule?,
+    renderableOpusPics: List<OpusPic>,
+    fullOpusContentBlocks: List<OpusContentBlock>,
+    preferredBodyDesc: DynamicDesc?,
+    gifImageLoader: ImageLoader,
+    isDetail: Boolean,
+    detailImageLayout: DynamicDetailImageLayout,
+    navigation: DynamicCardNavigationActions,
+    openDynamicDetail: ((String) -> Unit)?,
+    dynamicCardEmoteMap: Map<String, String>,
+    showWebLinkPreviews: Boolean,
+    dynamicPreviewTextVisible: Boolean,
+    onReserveClick: ((DynamicReserveAction, (Result<DynamicReserveResult>) -> Unit) -> Unit)?,
+    onVoteClick: (Long) -> Unit,
+    openLinkCardTarget: (OpusLinkCard) -> Unit,
+    openContentUrl: (String) -> Unit,
+    author: DynamicAuthorModule?,
+    visibleDynamicDesc: DynamicDesc?,
+    hasFullOpusDetailContent: Boolean,
+) {
+    //  [新增] Opus 图文动态 (新版格式)
+    content?.major?.opus?.let { opus ->
+        var selectedImageIndex by remember { mutableIntStateOf(-1) }
+        var sourceAnchor by remember { mutableStateOf<ImagePreviewSourceAnchor?>(null) }
+        val opusExpandedSourceRects = remember(renderableOpusPics) {
+            mutableMapOf<Int, androidx.compose.ui.geometry.Rect>()
+        }
+        val opusImageInsetDp = resolveDynamicCardContentPadding()
+        val opusExpandedImageCornerRadiusDp = AppShapes.concentricInnerCornerDp(
+            inset = opusImageInsetDp,
+            fallbackLevel = ContainerLevel.Card,
+            minCorner = 8.dp,
+        ).value
+        val opusExpandedImageShape = AppShapes.concentricInnerShape(
+            inset = opusImageInsetDp,
+            fallbackLevel = ContainerLevel.Card,
+            minCorner = 8.dp,
+        )
+        val visibleOpusSummaryDesc = remember(opus.summary, renderableOpusPics) {
+            opus.summary?.let { summary ->
+                resolveDynamicOpusSummaryDescForImages(
+                    text = summary.text,
+                    richTextNodes = summary.rich_text_nodes,
+                    hasImages = renderableOpusPics.isNotEmpty()
+                )
+            }
+        }
+        val opusPreviewText = remember(author?.name, visibleDynamicDesc?.text, visibleOpusSummaryDesc?.text) {
+            val body = visibleDynamicDesc?.text.takeUnless { it.isNullOrBlank() }
+                ?: visibleOpusSummaryDesc?.text.orEmpty()
+            ImagePreviewTextContent(
+                headline = author?.name.orEmpty(),
+                body = body
+            )
+        }
+
+        // 正文与标题已在上方统一渲染；此处按需渲染正文内容块与图片列表
+
+        // 显示图片 (转换为 DrawItem 格式复用现有组件)
+        if (hasFullOpusDetailContent) {
+            DynamicOpusFullBody(
+                item = item,
+                content = content,
+                renderableOpusPics = renderableOpusPics,
+                fullOpusContentBlocks = fullOpusContentBlocks,
+                preferredBodyDesc = preferredBodyDesc,
+                gifImageLoader = gifImageLoader,
+                isDetail = isDetail,
+                detailImageLayout = detailImageLayout,
+                navigation = navigation,
+                openDynamicDetail = openDynamicDetail,
+                dynamicCardEmoteMap = dynamicCardEmoteMap,
+                showWebLinkPreviews = showWebLinkPreviews,
+                dynamicPreviewTextVisible = dynamicPreviewTextVisible,
+                onReserveClick = onReserveClick,
+                onVoteClick = onVoteClick,
+                openLinkCardTarget = openLinkCardTarget,
+                openContentUrl = openContentUrl,
+                opus = opus,
+                opusPreviewText = opusPreviewText,
+                opusExpandedImageShape = opusExpandedImageShape,
+                opusExpandedImageCornerRadiusDp = opusExpandedImageCornerRadiusDp,
+                opusExpandedSourceRects = opusExpandedSourceRects,
+            )
+        } else if (renderableOpusPics.isNotEmpty()) {
+            val expandOpusFallbackImages = shouldExpandDynamicOpusFallbackImages(
+                isDetail = isDetail,
+                imageLayout = detailImageLayout,
+            )
+            if (expandOpusFallbackImages) {
+                val context = LocalContext.current
+                renderableOpusPics.forEachIndexed { index, pic ->
+                    val expandedImageSourceRect = rememberImagePreviewSourceRect()
+                    val aspectRatio = if (pic.width > 0 && pic.height > 0) {
+                        pic.width.toFloat() / pic.height.toFloat()
+                    } else {
+                        4f / 3f
+                    }
+                    val imageRequest = remember(context, pic.url) {
+                        val cacheKey = resolveImagePreviewPlaceholderCacheKey(pic.url) ?: pic.url
+                        coil3.request.ImageRequest.Builder(context)
+                            .data(pic.url)
+                            .memoryCacheKey(cacheKey)
+                            .httpHeaders(DYNAMIC_BILIBILI_REFERER_HEADERS)
+                            .build()
+                    }
+                    PageAwareAsyncImage(
+                        dimInDarkTheme = true,
+                        model = imageRequest,
+                        contentDescription = opus.title.orEmpty(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(aspectRatio)
+                            .clip(opusExpandedImageShape)
+                            .imagePreviewSourceBounds(expandedImageSourceRect)
+                            .imagePreviewGallerySourceBounds(
+                                target = opusExpandedSourceRects,
+                                pageIndex = index,
+                            )
+                            .alpha(if (isImagePreviewSourceHidden(expandedImageSourceRect.value)) 0f else 1f)
+                            .appActionClickable(interactionSource = null, indication = null) {
+                                selectedImageIndex = index
+                                val sourceKey = resolveImagePreviewPlaceholderCacheKey(pic.url)
+                                val anchor = expandedImageSourceRect.value?.let {
+                                    ImagePreviewSourceAnchor(
+                                        rect = it,
+                                        cornerRadiusDp = opusExpandedImageCornerRadiusDp,
+                                        galleryRects = opusExpandedSourceRects.toMap(),
+                                        sourceKey = sourceKey,
+                                    )
+                                }
+                                prepareImagePreviewSourceTransition(anchor?.rect, sourceKey)
+                                sourceAnchor = anchor
+                            },
+                        contentScale = ContentScale.FillWidth,
+                    )
+                    Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+                }
+            } else {
+                val drawItems = renderableOpusPics.map { pic ->
+                    DrawItem(
+                        src = pic.url,
+                        width = pic.width,
+                        height = pic.height,
+                        live_url = pic.live_url
+                    )
+                }
+                DrawGridV2(
+                    items = drawItems,
+                    gifImageLoader = gifImageLoader,
+                    maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
+                    onImagePreviewClick = { index, anchor ->
+                        val action = resolveDynamicCardMediaAction(item, index)
+                        if (action is DynamicCardMediaAction.PreviewImages) {
+                            selectedImageIndex = action.initialIndex
+                            sourceAnchor = anchor
+                        }
+                    }
+                )
+                Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+            }
+
+            // 全屏图片预览
+            if (selectedImageIndex >= 0) {
+                ImagePreviewDialog(
+                    livePhotoVideos = buildMap {
+                        content?.major?.opus?.pics.orEmpty().forEach { pic ->
+                            normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
+                                put(pic.url, liveUrl)
+                                put(normalizeImageUrl(pic.url), liveUrl)
+                            }
+                        }
+                        content?.major?.draw?.items.orEmpty().forEach { pic ->
+                            normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
+                                put(pic.src, liveUrl)
+                                put(normalizeImageUrl(pic.src), liveUrl)
+                            }
+                        }
+                    },
+                    images = renderableOpusPics.map { it.url },
+                    initialIndex = selectedImageIndex,
+                    sourceRect = sourceAnchor?.rect,
+                    sourceRects = sourceAnchor?.galleryRects.orEmpty(),
+                    sourceKey = sourceAnchor?.sourceKey,
+                    sourceCornerRadiusDp = sourceAnchor?.cornerRadiusDp ?: if (expandOpusFallbackImages) {
+                        opusExpandedImageCornerRadiusDp
+                    } else {
+                        resolveDrawGridCornerRadiusDp().toFloat()
+                    },
+                    textContent = opusPreviewText,
+                    defaultTextVisible = dynamicPreviewTextVisible,
+                    onDismiss = { selectedImageIndex = -1 }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DynamicOpusFullBody(
+    item: DynamicItem,
+    content: DynamicContentModule?,
+    renderableOpusPics: List<OpusPic>,
+    fullOpusContentBlocks: List<OpusContentBlock>,
+    preferredBodyDesc: DynamicDesc?,
+    gifImageLoader: ImageLoader,
+    isDetail: Boolean,
+    detailImageLayout: DynamicDetailImageLayout,
+    navigation: DynamicCardNavigationActions,
+    openDynamicDetail: ((String) -> Unit)?,
+    dynamicCardEmoteMap: Map<String, String>,
+    showWebLinkPreviews: Boolean,
+    dynamicPreviewTextVisible: Boolean,
+    onReserveClick: ((DynamicReserveAction, (Result<DynamicReserveResult>) -> Unit) -> Unit)?,
+    onVoteClick: (Long) -> Unit,
+    openLinkCardTarget: (OpusLinkCard) -> Unit,
+    openContentUrl: (String) -> Unit,
+    opus: OpusMajor,
+    opusPreviewText: ImagePreviewTextContent,
+    opusExpandedImageShape: Shape,
+    opusExpandedImageCornerRadiusDp: Float,
+    opusExpandedSourceRects: MutableMap<Int, androidx.compose.ui.geometry.Rect>,
+) {
+    val context = LocalContext.current
+    val onArticleClick = navigation.onArticleClick
+    val onBangumiClick = navigation.onBangumiClick
+    val onLiveClick = navigation.onLiveClick
+    val onMusicClick = navigation.onMusicClick
+    val onOpenLink = navigation.onOpenLink
+    val onTopicClick = navigation.onTopicClick
+    val onTopicKeywordClick = navigation.onTopicKeywordClick
+    val onUserClick = navigation.onUserClick
+    val onVideoClick = navigation.onVideoClick
+
+    val expandOpusDetailImages = shouldExpandDynamicOpusDetailImages(detailImageLayout)
+    val previewImages = remember(renderableOpusPics) {
+        renderableOpusPics.map { it.url }
+    }
+    // 正文段落和图片列表可能只有一处带尺寸，按 URL 补齐后再测量图片。
+    val opusPicDimensionsByUrl = remember(renderableOpusPics) {
+        renderableOpusPics
+            .filter { it.url.isNotBlank() && it.width > 0 && it.height > 0 }
+            .associateBy { it.url }
+    }
+    var fullContentSelectedImageIndex by remember { mutableIntStateOf(-1) }
+    var thumbnailSourceAnchor by remember {
+        mutableStateOf<ImagePreviewSourceAnchor?>(null)
+    }
+    val thumbnailItems = remember(renderableOpusPics) {
+        renderableOpusPics.map { pic ->
+            DrawItem(
+                src = pic.url,
+                width = pic.width,
+                height = pic.height,
+                live_url = pic.live_url,
+            )
+        }
+    }
+    var thumbnailGridEmitted = false
+    fullOpusContentBlocks.forEach { block ->
+        if (shouldEmitOpusThumbnailGridAtBlock(
+                block = block,
+                thumbnailGridEmitted = thumbnailGridEmitted,
+                hasThumbnailItems = thumbnailItems.isNotEmpty(),
+                expandImages = expandOpusDetailImages,
+            )
+        ) {
+            thumbnailGridEmitted = true
+            DrawGridV2(
+                items = thumbnailItems,
+                gifImageLoader = gifImageLoader,
+                maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
+                onImagePreviewClick = { index, anchor ->
+                    fullContentSelectedImageIndex = index
+                    thumbnailSourceAnchor = anchor
+                }
+            )
+            Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+        }
+        when (block) {
+            is OpusContentBlock.Text -> {
+                val blockText = normalizeDynamicBodyText(block.text)
+                val richBlockDesc = resolveDynamicOpusTextBlockRichDesc(
+                    blockText = blockText,
+                    preferredDesc = preferredBodyDesc,
+                    blockRichTextNodes = block.richTextNodes,
+                )
+                if (richBlockDesc != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = AppSpacingTokens.Medium),
+                    ) {
+                        RichTextContent(
+                            onLinkClick = onOpenLink,
+                            desc = richBlockDesc,
+                            collapseWebLinks = isDetail,
+                            showWebLinkPreviews = showWebLinkPreviews,
+                            onUserClick = onUserClick,
+                            onTopicClick = onTopicClick,
+                            onTopicKeywordClick = onTopicKeywordClick,
+                            onVoteClick = onVoteClick,
+                            onVideoClick = onVideoClick,
+                            onDynamicDetailClick = openDynamicDetail,
+                            onBangumiClick = onBangumiClick,
+                            onArticleClick = onArticleClick,
+                            onLiveClick = onLiveClick,
+                            onMusicClick = onMusicClick,
+                            extraEmoteUrlMap = dynamicCardEmoteMap,
+                        )
+                    }
+                } else if (blockText.isNotBlank()) {
+                    AppText(
+                        text = blockText,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = AppContentColors.primaryText(),
+                        textAlign = resolveOpusTextAlign(block.alignment),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = AppSpacingTokens.Medium)
+                    )
+                }
+            }
+            is OpusContentBlock.Heading -> {
+                AppText(
+                    text = block.text,
+                    style = when (block.level) {
+                        1 -> MaterialTheme.typography.headlineSmall
+                        3 -> MaterialTheme.typography.titleMedium
+                        else -> MaterialTheme.typography.titleLarge
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                    color = AppContentColors.primaryText(),
+                    textAlign = resolveOpusTextAlign(block.alignment),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            top = AppSpacingTokens.Small,
+                            bottom = AppSpacingTokens.Medium,
+                        ),
+                )
+            }
+            is OpusContentBlock.Quote -> {
+                AppContentCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = AppSpacingTokens.Medium),
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    contentPadding = PaddingValues(AppSpacingTokens.Medium),
+                ) {
+                    AppText(
+                        text = block.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = AppContentColors.secondaryText(),
+                        textAlign = resolveOpusTextAlign(block.alignment),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            is OpusContentBlock.ListBlock -> {
+                AppText(
+                    text = block.items.mapIndexed { index, listItem ->
+                        if (block.ordered) "${index + 1}. $listItem" else "• $listItem"
+                    }.joinToString("\n"),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = AppContentColors.primaryText(),
+                    textAlign = resolveOpusTextAlign(block.alignment),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = AppSpacingTokens.Medium,
+                            bottom = AppSpacingTokens.Medium,
+                        ),
+                )
+            }
+            is OpusContentBlock.Code -> {
+                AppContentCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = AppSpacingTokens.Medium),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentPadding = PaddingValues(AppSpacingTokens.Medium),
+                ) {
+                    AppText(
+                        text = block.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = AppContentColors.primaryText(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            is OpusContentBlock.Divider -> {
+                val dividerPic = block.pic
+                if (dividerPic != null) {
+                    val resolvedDividerPic = remember(dividerPic, opusPicDimensionsByUrl) {
+                        opusPicDimensionsByUrl[dividerPic.url]?.let { known ->
+                            if (dividerPic.width > 0 && dividerPic.height > 0) dividerPic
+                            else dividerPic.copy(width = known.width, height = known.height)
+                        } ?: dividerPic
+                    }
+                    val dividerAspectRatio = if (resolvedDividerPic.width > 0 && resolvedDividerPic.height > 0) {
+                        resolvedDividerPic.width.toFloat() / resolvedDividerPic.height.toFloat()
+                    } else {
+                        16f / 9f
+                    }
+                    val dividerRequest = remember(context, resolvedDividerPic.url) {
+                        coil3.request.ImageRequest.Builder(context)
+                            .data(resolvedDividerPic.url)
+                            .httpHeaders(DYNAMIC_BILIBILI_REFERER_HEADERS)
+                            .build()
+                    }
+                    if (expandOpusDetailImages) {
+                        PageAwareAsyncImage(
+                            model = dividerRequest,
+                            contentDescription = stringResource(R.string.w11_divider_cd),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    Modifier.aspectRatio(dividerAspectRatio)
+                                )
+                                .padding(vertical = AppSpacingTokens.Small),
+                            contentScale = ContentScale.FillWidth,
+                        )
+                    }
+                } else {
+                    AppHorizontalDivider(
+                        modifier = Modifier.padding(vertical = AppSpacingTokens.Medium),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+            }
+            is OpusContentBlock.Image -> {
+                val resolvedPic = remember(block.pic, opusPicDimensionsByUrl) {
+                    opusPicDimensionsByUrl[block.pic.url]?.let { known ->
+                        if (block.pic.width > 0 && block.pic.height > 0) block.pic
+                        else block.pic.copy(width = known.width, height = known.height)
+                    } ?: block.pic
+                }
+                val currentImageIndex = previewImages.indexOf(resolvedPic.url)
+                val aspectRatio = remember(resolvedPic.width, resolvedPic.height) {
+                    if (resolvedPic.width > 0 && resolvedPic.height > 0) {
+                        resolvedPic.width.toFloat() / resolvedPic.height.toFloat()
+                    } else {
+                        // Keep the node measurable while the API omits
+                        // dimensions; the image can then load without
+                        // collapsing and disappearing on recomposition.
+                        4f / 3f
+                    }
+                }
+                val imageRequest = remember(context, resolvedPic.url) {
+                    coil3.request.ImageRequest.Builder(context)
+                        .data(resolvedPic.url)
+                        .httpHeaders(DYNAMIC_BILIBILI_REFERER_HEADERS)
+                        .build()
+                }
+                if (expandOpusDetailImages) {
+                    val expandedImageSourceRect = rememberImagePreviewSourceRect()
+                    PageAwareAsyncImage(
+                        dimInDarkTheme = true,
+                        model = imageRequest,
+                        contentDescription = opus.title.orEmpty(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (aspectRatio > 0f) {
+                                    Modifier.aspectRatio(aspectRatio)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .clip(opusExpandedImageShape)
+                            .imagePreviewSourceBounds(expandedImageSourceRect)
+                            .imagePreviewGallerySourceBounds(
+                                target = opusExpandedSourceRects,
+                                pageIndex = currentImageIndex,
+                            )
+                            .alpha(if (isImagePreviewSourceHidden(expandedImageSourceRect.value)) 0f else 1f)
+                            .appActionClickable(
+                                interactionSource = null,
+                                indication = null,
+                                enabled = currentImageIndex in previewImages.indices,
+                            ) {
+                                fullContentSelectedImageIndex = currentImageIndex
+                                val anchor = expandedImageSourceRect.value?.let {
+                                    ImagePreviewSourceAnchor(
+                                        rect = it,
+                                        cornerRadiusDp = opusExpandedImageCornerRadiusDp,
+                                        galleryRects = opusExpandedSourceRects.toMap(),
+                                    )
+                                }
+                                prepareImagePreviewSourceTransition(anchor?.rect)
+                                thumbnailSourceAnchor = anchor
+                            },
+                        contentScale = ContentScale.FillWidth
+                    )
+                    Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+                }
+            }
+            is OpusContentBlock.LinkCard -> {
+                DynamicLinkCardSlot(
+                    card = block.card,
+                    dynamicId = item.id_str,
+                    modifier = Modifier.padding(bottom = AppSpacingTokens.Medium),
+                    onReserveClick = onReserveClick,
+                    onVoteClick = onVoteClick,
+                    onOpenCard = openLinkCardTarget,
+                    onOpenUrl = { url -> openContentUrl(url) },
+                )
+            }
+        }
+    }
+
+    if (!expandOpusDetailImages && !thumbnailGridEmitted && thumbnailItems.isNotEmpty()) {
+        thumbnailGridEmitted = true
+        DrawGridV2(
+            items = thumbnailItems,
+            gifImageLoader = gifImageLoader,
+            maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
+            onImagePreviewClick = { index, anchor ->
+                fullContentSelectedImageIndex = index
+                thumbnailSourceAnchor = anchor
+            }
+        )
+        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+    }
+
+    if (fullContentSelectedImageIndex >= 0) {
+        ImagePreviewDialog(
+            livePhotoVideos = buildMap {
+                content?.major?.opus?.pics.orEmpty().forEach { pic ->
+                    normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
+                        put(pic.url, liveUrl)
+                        put(normalizeImageUrl(pic.url), liveUrl)
+                    }
+                }
+                content?.major?.draw?.items.orEmpty().forEach { pic ->
+                    normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
+                        put(pic.src, liveUrl)
+                        put(normalizeImageUrl(pic.src), liveUrl)
+                    }
+                }
+            },
+            images = previewImages,
+            initialIndex = fullContentSelectedImageIndex,
+            sourceRect = thumbnailSourceAnchor?.rect,
+            sourceRects = thumbnailSourceAnchor?.galleryRects.orEmpty(),
+            sourceKey = thumbnailSourceAnchor?.sourceKey,
+            sourceCornerRadiusDp = thumbnailSourceAnchor?.cornerRadiusDp
+                ?: resolveDrawGridCornerRadiusDp().toFloat(),
+            textContent = opusPreviewText,
+            defaultTextVisible = dynamicPreviewTextVisible,
+            onDismiss = { fullContentSelectedImageIndex = -1 }
+        )
+    }
+}
+
+@Composable
+private fun DynamicCardArticleImages(
+    item: DynamicItem,
+    content: DynamicContentModule?,
+    author: DynamicAuthorModule?,
+    visibleDynamicDesc: DynamicDesc?,
+    gifImageLoader: ImageLoader,
+    isDetail: Boolean,
+    dynamicPreviewTextVisible: Boolean,
+) {
+    content?.major?.article?.let { article ->
+        val articleCovers = remember(article.covers) { resolveArticleCoverUrls(article) }
+        if (articleCovers.isNotEmpty()) {
+            var selectedImageIndex by remember { mutableIntStateOf(-1) }
+            var sourceAnchor by remember { mutableStateOf<ImagePreviewSourceAnchor?>(null) }
+            val articlePreviewText = remember(author?.name, visibleDynamicDesc?.text, article.title, article.desc) {
+                val body = visibleDynamicDesc?.text
+                    .takeUnless { it.isNullOrBlank() }
+                    ?: article.desc.ifBlank { article.title }
+                ImagePreviewTextContent(
+                    headline = author?.name.orEmpty(),
+                    body = body
+                )
+            }
+            val drawItems = remember(article.covers) { resolveArticleCoverDrawItems(article) }
+            DrawGridV2(
+                items = drawItems,
+                gifImageLoader = gifImageLoader,
+                maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
+                onImagePreviewClick = { index, anchor ->
+                    val action = resolveDynamicCardMediaAction(item, index)
+                    if (action is DynamicCardMediaAction.PreviewImages) {
+                        selectedImageIndex = action.initialIndex
+                        sourceAnchor = anchor
+                    }
+                }
+            )
+            Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+
+            if (selectedImageIndex >= 0) {
+                ImagePreviewDialog(
+                livePhotoVideos = buildMap {
+                    content?.major?.opus?.pics.orEmpty().forEach { pic ->
+                        normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
+                            put(pic.url, liveUrl)
+                            put(normalizeImageUrl(pic.url), liveUrl)
+                        }
+                    }
+                    content?.major?.draw?.items.orEmpty().forEach { pic ->
+                        normalizeLivePhotoVideoUrl(pic.live_url)?.let { liveUrl ->
+                            put(pic.src, liveUrl)
+                            put(normalizeImageUrl(pic.src), liveUrl)
+                        }
+                    }
+                },
+                    images = articleCovers,
+                    initialIndex = selectedImageIndex,
+                    sourceRect = sourceAnchor?.rect,
+                    sourceRects = sourceAnchor?.galleryRects.orEmpty(),
+                    sourceKey = sourceAnchor?.sourceKey,
+                    sourceCornerRadiusDp = sourceAnchor?.cornerRadiusDp
+                        ?: resolveDrawGridCornerRadiusDp().toFloat(),
+                    textContent = articlePreviewText,
+                    defaultTextVisible = dynamicPreviewTextVisible,
+                    onDismiss = { selectedImageIndex = -1 }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DynamicCardAttachedMedia(
+    item: DynamicItem,
+    content: DynamicContentModule?,
+    author: DynamicAuthorModule?,
+    navigation: DynamicCardNavigationActions,
+    openDynamicDetail: ((String) -> Unit)?,
+    openContentUrl: (String) -> Unit,
+) {
+    val onArticleClick = navigation.onArticleClick
+    val onBangumiClick = navigation.onBangumiClick
+    val onCollectionClick = navigation.onCollectionClick
+    val onCourseClick = navigation.onCourseClick
+    val onLiveClick = navigation.onLiveClick
+    val onMusicClick = navigation.onMusicClick
+    val onUserClick = navigation.onUserClick
+    val onVideoClick = navigation.onVideoClick
+
+    //  [新增] 合集/剧集动态
+    content?.major?.ugc_season?.let { season ->
+        val seasonArchive = resolveUgcSeasonArchiveFallback(season)
+        val playableBvid = resolveUgcSeasonPlayableBvid(season)
+        if (seasonArchive != null) {
+            VideoCardLarge(
+                archive = seasonArchive,
+                publishTs = author?.pub_ts ?: 0L,
+                onClick = {
+                    playableBvid?.let(onVideoClick)
+                        ?: openDynamicDetail?.invoke(item.id_str)
+                },
+                isCollection = true,
+                collectionTitle = season.title,
+                sharedElementKey = com.android.purebilibili.core.ui.transition.videoPlayerSharedElementKey(
+                    seasonArchive.bvid
+                )
+            )
+            Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+        } else {
+            AppText(
+                 stringResource(R.string.w11_collection_prefix_fmt, season.title),
+                 fontWeight = FontWeight.Bold,
+                 color = AppContentColors.accent()
+            )
+             Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
+        }
+    }
+
+    //  直播推荐动态
+    content?.major?.live_rcmd?.let { liveRcmd ->
+        LiveCard(
+            liveRcmd = liveRcmd,
+            modifier = Modifier.fillMaxWidth(),
+            onLiveClick = { roomId, title, uname ->
+                dispatchDynamicCardPrimaryAction(
+                    action = DynamicCardPrimaryAction.OpenLive(roomId, title, uname),
+                    onVideoClick = onVideoClick,
+                    onBangumiClick = onBangumiClick,
+                    onArticleClick = onArticleClick,
+                    onDynamicDetailClick = openDynamicDetail,
+                    onUserClick = onUserClick,
+                    onLiveClick = onLiveClick
+                )
+            }
+        )
+        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+    }
+
+    content?.major?.live?.let { live ->
+        LiveMajorCard(
+            live = live,
+            modifier = Modifier.fillMaxWidth(),
+            onLiveClick = { roomId, title, uname ->
+                dispatchDynamicCardPrimaryAction(
+                    action = DynamicCardPrimaryAction.OpenLive(roomId, title, uname),
+                    onVideoClick = onVideoClick,
+                    onBangumiClick = onBangumiClick,
+                    onArticleClick = onArticleClick,
+                    onDynamicDetailClick = openDynamicDetail,
+                    onUserClick = onUserClick,
+                    onLiveClick = onLiveClick
+                )
+            }
+        )
+        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+    }
+
+    content?.major?.subscription_new?.live_rcmd?.let { liveRcmd ->
+        LiveCard(
+            liveRcmd = liveRcmd,
+            modifier = Modifier.fillMaxWidth(),
+            onLiveClick = { roomId, title, uname ->
+                dispatchDynamicCardPrimaryAction(
+                    action = DynamicCardPrimaryAction.OpenLive(roomId, title, uname),
+                    onVideoClick = onVideoClick,
+                    onBangumiClick = onBangumiClick,
+                    onArticleClick = onArticleClick,
+                    onDynamicDetailClick = openDynamicDetail,
+                    onUserClick = onUserClick,
+                    onLiveClick = onLiveClick
+                )
+            }
+        )
+        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+    }
+
+    content?.major?.music?.takeIf { it.title.isNotBlank() }?.let { music ->
+        val musicId = music.id.removePrefix("au").removePrefix("AU").toLongOrNull()
+        DynamicNativeLinkCard(
+            title = music.title,
+            subtitle = music.label,
+            cover = music.cover,
+            kindLabel = stringResource(R.string.w11_music),
+            actionLabel = stringResource(R.string.w11_play),
+            enabled = musicId != null || music.jump_url.isNotBlank(),
+            onClick = {
+                if (musicId != null && onMusicClick != null) {
+                    onMusicClick(musicId)
+                } else if (music.jump_url.isNotBlank()) {
+                    openContentUrl(music.jump_url)
+                }
+            },
+        )
+        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+    }
+
+    content?.major?.medialist?.takeIf { it.title.isNotBlank() }?.let { mediaList ->
+        DynamicNativeLinkCard(
+            title = mediaList.title,
+            subtitle = mediaList.sub_title.ifBlank { stringResource(R.string.w11_favorites_folder) },
+            cover = mediaList.cover,
+            kindLabel = mediaList.badge?.text.orEmpty().ifBlank { stringResource(R.string.w11_favorites_folder) },
+            actionLabel = stringResource(R.string.w11_open),
+            enabled = mediaList.id.toLongOrNull() != null || mediaList.jump_url.isNotBlank(),
+            onClick = {
+                onCollectionClick?.invoke(
+                    mediaList.id.toLongOrNull() ?: 0L,
+                    item.modules.module_author?.mid ?: 0L,
+                    mediaList.title,
+                    mediaList.jump_url,
+                )
+                    ?: openContentUrl(mediaList.jump_url)
+            },
+        )
+        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+    }
+
+    content?.major?.courses?.takeIf { it.title.isNotBlank() }?.let { course ->
+        DynamicNativeLinkCard(
+            title = course.title,
+            subtitle = listOf(course.sub_title, course.desc)
+                .filter(String::isNotBlank)
+                .distinct()
+                .joinToString(" · "),
+            cover = course.cover,
+            kindLabel = course.badge?.text.orEmpty().ifBlank { stringResource(R.string.w11_course) },
+            actionLabel = stringResource(R.string.w11_open),
+            enabled = course.jump_url.isNotBlank(),
+            onClick = {
+                onCourseClick?.invoke(course.jump_url, course.title)
+                    ?: openContentUrl(course.jump_url)
+            },
+        )
+        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+    }
+
+    resolveDynamicMajorCard(
+        // Music and subscription cards have dedicated native renderers above.
+        major = content?.major?.takeUnless {
+            it.music != null || it.subscription_new != null || it.medialist != null || it.courses != null
+        },
+        darkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme(),
+    )?.let { majorCard ->
+        DynamicNativeLinkCard(
+            title = majorCard.title,
+            subtitle = majorCard.subtitle,
+            cover = majorCard.cover,
+            kindLabel = majorCard.kindLabel,
+            actionLabel = majorCard.actionLabel,
+            enabled = majorCard.enabled && majorCard.jumpUrl.isNotBlank(),
+            onClick = { openContentUrl(majorCard.jumpUrl) },
+        )
+        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+    }
+}
+
+@Composable
+private fun DynamicCardActionBar(
+    item: DynamicItem,
+    stat: DynamicStatModule?,
+    forwardCountDelta: Int,
+    effectiveIsLiked: Boolean,
+    interaction: DynamicCardInteractionActions,
+) {
+    val onCommentClick = interaction.onCommentClick
+    val onLikeClick = interaction.onLikeClick
+    val onLikeClickWithState = interaction.onLikeClickWithState
+    val onRepostClick = interaction.onRepostClick
+
+    //  [修复] 底部操作栏：转发、评论、点赞 - 始终显示
+    val statModule = stat ?: DynamicStatModule()  // 使用默认值避免按钮消失
+    val actionButtonWeight = resolveDynamicActionButtonSlotWeight()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = AppSpacingTokens.ExtraSmall),
+        horizontalArrangement = Arrangement.spacedBy(resolveDynamicActionButtonSpacing())
+    ) {
+        // 转发按钮
+        ActionButton(
+            count = (statModule.forward.count + forwardCountDelta).coerceAtLeast(0),
+            label = stringResource(R.string.w11_forward),
+            enabled = !statModule.forward.forbidden,
+            onClick = { onRepostClick(item.id_str) },
+            modifier = Modifier.weight(actionButtonWeight)
+        )
+
+        // 评论按钮
+        ActionButton(
+            count = statModule.comment.count,
+            label = stringResource(R.string.w11_comments),
+            // forbidden 代表评论操作受限；仍允许进入详情查看已有评论。
+            enabled = item.id_str.isNotBlank(),
+            onClick = {
+                DynamicRepository.rememberDynamicDetailSeed(item)
+                onCommentClick(item.id_str)
+            },
+            modifier = Modifier.weight(actionButtonWeight)
+        )
+
+        // 点赞按钮
+        ActionButton(
+            count = statModule.like.count,
+            label = stringResource(R.string.w11_like),
+            isActive = effectiveIsLiked,
+            onClick = {
+                onLikeClickWithState?.invoke(item.id_str, effectiveIsLiked)
+                    ?: onLikeClick(item.id_str)
+            },
+            modifier = Modifier.weight(actionButtonWeight)
+        )
     }
 }
 

@@ -8,34 +8,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock
-import com.android.purebilibili.core.ui.skeleton.rememberContentSkeletonBlockColor
-import com.android.purebilibili.core.ui.skeleton.rememberSkeletonSweepState
+import com.android.purebilibili.core.ui.skeleton.rememberStaticSkeletonBlockColor
 
-/** 仅加载分支挂载；所有占位共用扫光，页面隐藏或移出视口时保留静态骨架。 */
+/** 加载期间使用静态占位，避免与播放器入场和画面准备同时逐帧绘制。 */
 @Composable
 internal fun BangumiPlayerSkeleton(
     contentMode: BangumiPlayerContentMode,
     modifier: Modifier = Modifier,
+    isCourse: Boolean = false,
+    isLargeScreenLayout: Boolean = false,
 ) {
-    val animationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate()
-    val pulse = rememberSkeletonSweepState(
-        animated = animationGate.active,
-    )
-    val color = rememberContentSkeletonBlockColor(pulse)
+    val color = rememberStaticSkeletonBlockColor()
     val comments = contentMode == BangumiPlayerContentMode.Comments ||
         contentMode == BangumiPlayerContentMode.CommentOverlay
     LazyColumn(
-        modifier = modifier
-            .then(animationGate.modifier)
-            .clearAndSetSemantics { },
+        modifier = modifier.clearAndSetSemantics { },
         userScrollEnabled = false,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        if (contentMode == BangumiPlayerContentMode.Tabs || comments) {
+        if (contentMode == BangumiPlayerContentMode.Tabs || contentMode == BangumiPlayerContentMode.Comments) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    repeat(2) { ContentSkeletonBlock(color, Modifier.width(72.dp).height(28.dp)) }
+                    repeat(if (contentMode == BangumiPlayerContentMode.Tabs) 2 else 1) {
+                        ContentSkeletonBlock(color, Modifier.width(72.dp).height(28.dp))
+                    }
                 }
             }
         }
@@ -54,10 +51,13 @@ internal fun BangumiPlayerSkeleton(
         } else {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ContentSkeletonBlock(color, Modifier.fillMaxWidth(0.3f).aspectRatio(0.75f))
+                    if (!isCourse) {
+                        val posterWidth = if (isLargeScreenLayout) BangumiCompactPosterWidth else BangumiPortraitPosterWidth
+                        ContentSkeletonBlock(color, Modifier.width(posterWidth).aspectRatio(BANGUMI_PLAYER_POSTER_RATIO))
+                    }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ContentSkeletonBlock(color, Modifier.fillMaxWidth(0.9f).height(28.dp))
-                        repeat(4) {
+                        repeat(if (isLargeScreenLayout) 2 else 4) {
                             ContentSkeletonBlock(color, Modifier.fillMaxWidth().height(16.dp))
                         }
                     }

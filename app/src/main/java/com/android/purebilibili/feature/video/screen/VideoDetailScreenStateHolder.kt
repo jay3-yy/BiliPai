@@ -1,11 +1,11 @@
 // 文件路径: feature/video/screen/VideoDetailScreen.kt
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.feature.comment.rememberCommentLikeAction
 import com.android.purebilibili.R
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
-import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.core.ui.motion.continuityTween
@@ -13,8 +13,6 @@ import com.android.purebilibili.core.ui.components.appElasticPress
 
 
 import com.android.purebilibili.feature.video.ambient.PlayerAmbientLayout
-import coil3.request.crossfade
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import com.android.purebilibili.core.ui.resolveFilledButtonContainerColor
@@ -26,7 +24,6 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
-import com.android.purebilibili.core.ui.components.suppressGlobalImagePlaceholder
 import com.android.purebilibili.core.util.toAdaptiveStrategySnapshot
 
 import android.annotation.SuppressLint
@@ -46,19 +43,17 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.fadeOut
@@ -124,7 +119,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.draggable
-import androidx.compose.ui.layout.ContentScale
 import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -133,19 +127,16 @@ import com.android.purebilibili.data.model.CommentFraudStatus
 import com.android.purebilibili.data.repository.VideoRepository
 import androidx.core.view.WindowInsetsCompat
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.purebilibili.core.ui.blur.rememberRecoverableHazeState
-import com.android.purebilibili.core.store.PortraitPlayerCollapseMode
-import com.android.purebilibili.feature.video.player.PlayerBackgroundPlaybackSessions
 import com.android.purebilibili.feature.video.player.shouldReclaimVideoPlaybackSession
 import com.android.purebilibili.core.ui.rememberAppPlayerChromeProfile
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AppWindowSystemUiController
-import com.android.purebilibili.core.ui.PresetPrimitiveRenderer
-import com.android.purebilibili.core.ui.rememberPresetPrimitiveRenderer
 import com.android.purebilibili.core.ui.setWindowNavigationBarColor
 import com.android.purebilibili.core.ui.setWindowStatusBarColor
 //  已改用 AppContentColors.accent()
@@ -204,7 +195,6 @@ import com.android.purebilibili.feature.video.ui.components.VideoInlineSubReplyD
 import com.android.purebilibili.feature.video.viewmodel.CommentSortMode  //  新增
 import com.android.purebilibili.feature.video.ui.components.LikeBurstAnimation
 import com.android.purebilibili.feature.video.ui.components.TripleSuccessAnimation
-import com.android.purebilibili.feature.video.ui.components.VideoDetailSkeleton
 import com.android.purebilibili.feature.video.ui.components.VideoActionFeedbackHost
 import com.android.purebilibili.feature.video.subtitle.SubtitleAutoPreference
 import com.android.purebilibili.feature.video.subtitle.SubtitleDisplayMode
@@ -212,12 +202,7 @@ import com.android.purebilibili.feature.video.subtitle.resolveSubtitleDisplayMod
 import com.android.purebilibili.feature.video.progress.PbpProgressData
 import com.android.purebilibili.feature.video.usecase.playPlayerFromUserAction
 import com.android.purebilibili.feature.video.usecase.seekPlayerFromUserAction
-import com.android.purebilibili.feature.video.policy.reduceVideoDetailPostScroll
-import com.android.purebilibili.feature.video.policy.reduceVideoDetailPreScroll
-import com.android.purebilibili.feature.video.policy.shouldSkipGesturePlayerCollapseForLayout
-import com.android.purebilibili.feature.video.policy.shouldTrackVideoDetailCollapseMotion
 import com.android.purebilibili.feature.video.subtitle.resolveSubtitlePreferenceSession
-import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 import com.android.purebilibili.core.ui.components.AppButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
@@ -260,7 +245,6 @@ import com.android.purebilibili.feature.video.player.PlaylistManager
 import com.android.purebilibili.feature.video.player.PlaylistUiState
 import com.android.purebilibili.feature.video.player.ExternalPlaylistSource
 import com.android.purebilibili.feature.video.player.buildPipPlaybackRemoteActions
-import com.android.purebilibili.core.ui.performance.TrackJankStateFlag
 import com.android.purebilibili.feature.video.ui.overlay.PlayerProgress
 import com.android.purebilibili.feature.video.ui.overlay.InlineVideoStatusBarBackdrop
 import com.android.purebilibili.feature.video.ui.overlay.InlineStatusBarImage
@@ -272,15 +256,20 @@ import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
 import com.android.purebilibili.core.ui.blur.shouldAllowRuntimeShaderBackedHazeEffect
 import com.android.purebilibili.core.ui.blur.unifiedBlur
 import com.android.purebilibili.core.util.CardPositionManager
-import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.core.util.FormatUtils
-import com.android.purebilibili.core.util.homeCoverDecodePolicy
 import com.android.purebilibili.core.util.applyPlayerRequestedOrientation
 import com.android.purebilibili.core.util.isPictureInPicturePermissionGranted
 import com.android.purebilibili.core.util.layoutHinges
 import com.android.purebilibili.core.util.openPictureInPictureSettings
 import com.android.purebilibili.core.util.resolveSafeAndroidPipRational
 import com.android.purebilibili.core.util.resolvePlayerWindowOrientationPolicy
+import com.android.purebilibili.feature.video.ui.overlay.VideoMiniPlayerMotion
+import com.android.purebilibili.core.store.FullscreenMode
+import com.android.purebilibili.core.store.AppOrientationPolicy
+import com.android.purebilibili.core.util.WindowSizeClass
+import com.android.purebilibili.core.util.PlayerPresentationPolicy
+import com.android.purebilibili.core.util.AppWindowAdaptiveInfo
+import com.android.purebilibili.core.util.AppDisplayContext
 
 import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeState
@@ -310,7 +299,6 @@ private val commentBackToTopRestoreFlow =
 
 private const val CONTINUOUS_PLAYER_MORPH_DURATION_MILLIS = 240
 
-private const val VIDEO_DETAIL_COLLAPSE_SIGNAL_IDLE_TIMEOUT_MS = 120L
 
 @Composable
 private fun CollapsedPlayerNavigationBar(
@@ -640,11 +628,12 @@ internal fun VideoDetailScreenStateHolder(
         frozenTransitionSourceCornerDp
             ?: resolveVideoSharedTransitionSourceCornerDp(sourceRouteForSharedElement)
     }
-    val autoPlayOnOpenEnabled by remember(context) {
+    val autoPlayOnOpenEnabledState = remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getClickToPlay(context)
     }.collectAsStateWithLifecycle(
             initialValue = remember(context) { com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(context) }
         )
+    val autoPlayOnOpenEnabled by autoPlayOnOpenEnabledState
     val videoSharedPlaybackIntent = remember(autoPlayOnOpenEnabled, startAudioFromRoute) {
         resolveVideoSharedTransitionPlaybackIntent(
             clickToPlayEnabled = autoPlayOnOpenEnabled,
@@ -668,7 +657,8 @@ internal fun VideoDetailScreenStateHolder(
         ),
         initialPipMode = isInPipMode,
     )
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiStateHandle = viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by uiStateHandle
     val bangumiRedirect = ((uiState as? VideoPlaybackUiState.Error)?.error
         as? com.android.purebilibili.data.model.VideoLoadError.BangumiRedirect)?.url
     val latestOnRedirectToBangumi by rememberUpdatedState(onRedirectToBangumi)
@@ -765,78 +755,7 @@ internal fun VideoDetailScreenStateHolder(
         }
     }
     val playbackActions = remember(viewModel, engagementViewModel, context, presentationState) {
-        VideoDetailPlaybackActions(
-            resolveNextWatch = viewModel::resolveNextWatchSuggestion,
-            playNextWatch = viewModel::playNextWatchSuggestion,
-            changeQuality = viewModel::changeQuality,
-            reloadVideo = viewModel::reloadVideo,
-            retryPlayback = viewModel::retry,
-            switchCdn = viewModel::switchCdn,
-            switchCdnTo = viewModel::switchCdnTo,
-            probeCdnCandidates = viewModel::probeCurrentCdnCandidates,
-            setAudioMode = viewModel::setAudioMode,
-            setSleepTimer = viewModel::setSleepTimer,
-            switchPage = { pageIndex -> viewModel.switchPage(pageIndex) },
-            jumpToLastPlayedPart = viewModel::jumpToLastPlayedPart,
-            dismissPartResumeNotice = viewModel::dismissPartResumeNotice,
-            openDownloadDialog = viewModel::openDownloadDialog,
-            showDanmakuSendDialog = viewModel::showDanmakuSendDialog,
-            sendSameDanmaku = viewModel::sendSameDanmaku,
-            skipSponsorSegment = viewModel::skipCurrentSponsorSegment,
-            skipListedSponsorSegment = viewModel::skipSponsorSegment,
-            dismissSponsorSkipButton = viewModel::dismissSponsorSkipButton,
-            voteSponsorSegment = viewModel::voteCurrentSponsorSegment,
-            openSponsorContributionEditor = viewModel::openSponsorContributionEditor,
-            markWholeVideoAsSponsor = viewModel::markWholeVideoAsSponsor,
-            editSponsorContribution = viewModel::editSponsorContribution,
-            submitSponsorContribution = viewModel::submitSponsorContribution,
-            cancelSponsorContribution = viewModel::cancelSponsorContribution,
-            notifyExplicitSeek = viewModel::notifyPluginsOfExplicitSeek,
-            setVideoCodec = viewModel::setVideoCodec,
-            setVideoSecondCodec = viewModel::setVideoSecondCodec,
-            setAudioQuality = viewModel::setAudioQuality,
-            applyPlaybackSpeed = viewModel::applyPlaybackSpeedFromUi,
-            changeAudioLanguage = viewModel::changeAudioLanguage,
-            saveCover = { viewModel.saveCover(context) },
-            downloadAudio = { viewModel.downloadAudio(context) },
-            selectSubtitleTrack = viewModel::selectSubtitleTrack,
-            showFavoriteFolderDialog = viewModel::showFavoriteFolderDialog,
-            toggleFavoriteFolderSelection = viewModel::toggleFavoriteFolderSelection,
-            saveFavoriteFolderSelection = viewModel::saveFavoriteFolderSelection,
-            dismissFavoriteFolderDialog = viewModel::dismissFavoriteFolderDialog,
-            createFavoriteFolder = viewModel::createFavoriteFolder,
-            retryAiSummary = viewModel::retryAiSummary,
-            createVideoNoteDraftFromAiSummary = viewModel::createVideoNoteDraftFromAiSummary,
-            openVideoNoteWithPostcard = viewModel::openVideoNoteWithPostcard,
-            openVideoNoteEditor = viewModel::openVideoNoteEditor,
-            closeVideoNoteEditor = viewModel::closeVideoNoteEditor,
-            updateVideoNoteEditorDocument = viewModel::updateVideoNoteEditorDocument,
-            currentVideoNoteTimestamp = viewModel::currentVideoNoteTimestamp,
-            seekTo = viewModel::seekTo,
-            saveVideoNote = viewModel::saveVideoNote,
-            deleteVideoNote = viewModel::deleteVideoNote,
-            retryVideoNote = viewModel::retryVideoNote,
-            loadMorePublicVideoNotes = viewModel::loadMorePublicVideoNotes,
-            openRootCommentComposer = viewModel::openRootCommentComposer,
-            replyTo = {
-                viewModel.setReplyingTo(it)
-                viewModel.showCommentInputDialog()
-            },
-            markVideoNotInterested = viewModel::markVideoNotInterested,
-            likeDanmaku = { viewModel.likeDanmaku(it) },
-            likeDanmakuToggle = { dmid, like -> viewModel.likeDanmaku(dmid, like) },
-            likedDanmakuIds = viewModel.likedDanmakuIds,
-            reportDanmaku = { dmid, reason -> viewModel.reportDanmaku(dmid, reason) },
-            recallDanmaku = { viewModel.recallDanmaku(it) },
-            menuActions = com.android.purebilibili.feature.video.ui.overlay.PiliPlayerMenuActions(
-                onWatchLater = engagementViewModel::toggleWatchLater,
-                onReplacePlaybackSources = { expectedBvid, expectedCid, videoUrl, audioUrl ->
-                    if (!viewModel.replacePlaybackSourcesForMenu(expectedBvid, expectedCid, videoUrl, audioUrl)) {
-                        AppStatusPillBus.showOrToast(context, "播放地址未应用，当前视频可能已切换")
-                    }
-                },
-            ),
-        )
+        createVideoDetailPlaybackActions(viewModel, engagementViewModel, context)
     }
     val engagementActions = remember(engagementViewModel, viewModel) {
         VideoDetailEngagementActions(
@@ -862,28 +781,9 @@ internal fun VideoDetailScreenStateHolder(
             toggleWatchLater = engagementViewModel::toggleWatchLater
         )
     }
-    val commentActions = remember(commentViewModel) {
-        VideoDetailCommentActions(
-            loadComments = commentViewModel::loadComments,
-            refreshComments = commentViewModel::refreshComments,
-            setSortMode = commentViewModel::setSortMode,
-            deleteComment = commentViewModel::deleteComment,
-            startDissolve = commentViewModel::startDissolve,
-            loadMoreSubReplies = commentViewModel::loadMoreSubReplies,
-            refreshSubReplies = commentViewModel::refreshSubReplies,
-            setSubReplySortMode = commentViewModel::setSubReplySortMode,
-            openSubReply = commentViewModel::openSubReply,
-            openSubReplyConversation = commentViewModel::openSubReplyConversation,
-            closeSubReplyConversation = commentViewModel::closeSubReplyConversation,
-            closeSubReply = commentViewModel::closeSubReply,
-            startSubDissolve = commentViewModel::startSubDissolve,
-            deleteSubComment = commentViewModel::deleteSubComment,
-            likeComment = commentViewModel::likeComment,
-            hateComment = commentViewModel::hateComment,
-            reportComment = { rpid, reason -> commentViewModel.reportComment(rpid, reason) },
-            toggleTopComment = commentViewModel::toggleTopComment,
-            checkCommentFraud = commentViewModel::checkCommentFraud
-        )
+    val likeComment = rememberCommentLikeAction(commentViewModel::likeComment)
+    val commentActions = remember(commentViewModel, likeComment) {
+        createVideoDetailCommentActions(commentViewModel, likeComment)
     }
 
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
@@ -1378,9 +1278,10 @@ internal fun VideoDetailScreenStateHolder(
     val commentStateHandle = commentViewModel.commentState.collectAsStateWithLifecycle()
     VideoCommentScrollPositionEffects(commentStateHandle, commentListState, landscapeCommentListState)
     val subReplyStateHandle = commentViewModel.subReplyState.collectAsStateWithLifecycle()
-    val subReplyVisible by remember(subReplyStateHandle) {
+    val subReplyVisibleState = remember(subReplyStateHandle) {
         derivedStateOf { subReplyStateHandle.value.visible }
     }
+    val subReplyVisible by subReplyVisibleState
     val subReplyLoading by remember(subReplyStateHandle) {
         derivedStateOf { subReplyStateHandle.value.isLoading }
     }
@@ -1438,15 +1339,16 @@ internal fun VideoDetailScreenStateHolder(
         aid = detailContentState?.info?.aid,
     )
     val sortPreferenceScope = rememberCoroutineScope()
-    val danmakuEnabledForDetail by remember(context) {
+    val entryDanmakuEnabled by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getDanmakuEnabled(
             context,
             com.android.purebilibili.core.store.DanmakuSettingsScope.PORTRAIT
         )
     }.collectAsStateWithLifecycle(
-            initialValue = true,
+            initialValue = null,
             lifecycle = lifecycleOwner.lifecycle
         )
+    val danmakuEnabledForDetail = entryDanmakuEnabled == true
     val showFavoriteFolderDialog by viewModel.favoriteFolderDialogVisible.collectAsStateWithLifecycle()
     val showCommentInput by viewModel.showCommentDialog.collectAsStateWithLifecycle()
     // [Blur] Haze State
@@ -1512,17 +1414,20 @@ internal fun VideoDetailScreenStateHolder(
     // push 到新详情才按入口意图重新初始化；普通入口保持非全屏。
     // 路由全屏意图只作为本次详情的初值；实际方向统一由下方策略按目标视频决定。
     // 不在入场时额外请求横屏，避免竖屏目标先横转、再被目标方向纠正。
-    var fullscreenRequest by rememberSaveable(bvid) {
+    val fullscreenRequestState = rememberSaveable(bvid) {
         mutableStateOf(
             if (startInFullscreen) VideoDetailFullscreenRequest.Default
             else VideoDetailFullscreenRequest.None
         )
     }
+    var fullscreenRequest by fullscreenRequestState
     val userRequestedFullscreen = fullscreenRequest != VideoDetailFullscreenRequest.None
     val singleVideoPortraitFullscreen = fullscreenRequest == VideoDetailFullscreenRequest.SingleVideoPortrait
-    var manualPortraitHoldActive by rememberSaveable { mutableStateOf(false) }
-    var preserveCurrentFrameOnFullscreenChange by remember { mutableStateOf(false) }
-    var pendingFullscreenPositionRestoreMs by remember(currentBvid, playbackTargetCid) {
+    val manualPortraitHoldActiveState = rememberSaveable { mutableStateOf(false) }
+    var manualPortraitHoldActive by manualPortraitHoldActiveState
+    val preserveCurrentFrameOnFullscreenChangeState = remember { mutableStateOf(false) }
+    val preserveCurrentFrameOnFullscreenChange by preserveCurrentFrameOnFullscreenChangeState
+    val pendingFullscreenPositionRestoreMs = remember(currentBvid, playbackTargetCid) {
         mutableLongStateOf(-1L)
     }
     val playerWindowOrientationPolicy = remember(displayContext) {
@@ -1572,54 +1477,19 @@ internal fun VideoDetailScreenStateHolder(
         isPortraitFullscreen = isPortraitFullscreen,
     )
 
-    // 「下一集 / 相关视频」的导航 lambda 定义在 isFullscreenMode 之前，用 state 桥接，
-    // 让它在点击时刻读到最新全屏状态：全屏中 push 新详情页必须继承全屏意图才不会掉出全屏。
-    LaunchedEffect(isFullscreenMode) {
-        relatedNavStartInFullscreen.value = isFullscreenMode
-    }
+    VideoDetailFullscreenWindowEffects(
+        activity = activity,
+        displayContext = displayContext,
+        appOrientationPolicy = appOrientationPolicy,
+        usesInWindowFullscreen = usesInWindowFullscreen,
+        orientationRequestsAllowed = orientationRequestsAllowed,
+        appWindowAdaptiveInfo = appWindowAdaptiveInfo,
+        playerPresentation = playerPresentation,
+        isFullscreenMode = isFullscreenMode,
+        relatedNavStartInFullscreen = relatedNavStartInFullscreen,
+        manualPortraitHoldActiveState = manualPortraitHoldActiveState,
+    )
 
-    var previousDisplayRole by remember {
-        mutableStateOf(displayContext.foldableDisplayRole)
-    }
-    LaunchedEffect(activity, displayContext.foldableDisplayRole, usesInWindowFullscreen, orientationRequestsAllowed) {
-        if (!orientationRequestsAllowed) return@LaunchedEffect
-        val shouldReleaseLock =
-            com.android.purebilibili.core.util.shouldReleaseOrientationLockOnDisplayRoleChange(
-                previousRole = previousDisplayRole,
-                nextRole = displayContext.foldableDisplayRole,
-            )
-        if (shouldReleaseLock || usesInWindowFullscreen) {
-            manualPortraitHoldActive = false
-            activity?.applyPlayerRequestedOrientation(
-                requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
-                    appOrientationPolicy
-                ),
-                displayContext = displayContext,
-            )
-        }
-        previousDisplayRole = displayContext.foldableDisplayRole
-    }
-    LaunchedEffect(appWindowAdaptiveInfo, playerPresentation, isFullscreenMode) {
-        com.android.purebilibili.core.util.Logger.d(
-            "VideoDetailScreen",
-            com.android.purebilibili.core.util.formatAppAdaptiveStrategySnapshot(
-                appWindowAdaptiveInfo.toAdaptiveStrategySnapshot(
-                    playerPresentation = if (playerPresentation.usesInWindowFullscreen) {
-                        "in-window(user=${playerPresentation.userFullscreenIntent}," +
-                            "fullscreen=$isFullscreenMode)"
-                    } else if (
-                        isFullscreenMode && playerPresentation.orientationGeneratedFullscreen
-                    ) {
-                        "orientation-generated"
-                    } else if (isFullscreenMode) {
-                        "user-fullscreen"
-                    } else {
-                        "inline"
-                    },
-                )
-            ),
-        )
-    }
     val landscapeCommentContent = (uiState as? VideoPlaybackUiState.Success)?.takeIf {
         isFullscreenMode && isLandscape && !isPipMode && !isPortraitFullscreen
     }
@@ -1638,6 +1508,13 @@ internal fun VideoDetailScreenStateHolder(
         uiState !is VideoPlaybackUiState.Error
     val entryBodyPlaced = remember { mutableStateOf(false) }
     val entryPlayerPlaced = remember { mutableStateOf(false) }
+    val detailEntryCover = com.android.purebilibili.feature.video.LocalVideoDetailEntryCover.current
+    val playerEntryMediaReady = remember(detailEntryCover, presentationState.currentBvidState) {
+        {
+            detailEntryCover?.takeIf { it.bvid == presentationState.currentBvidState.value }
+                ?.playerMediaReady ?: true
+        }
+    }
     val entryWorkPhase = rememberVideoDetailEntryWorkPhase(
         staggerWork = deferVideoDetailEntryContent,
         contentReady = isTransitionFinished,
@@ -1660,36 +1537,24 @@ internal fun VideoDetailScreenStateHolder(
         isVisible = isVisible,
     )
 
-    val latestOnImmersivePlaybackChanged by rememberUpdatedState(onImmersivePlaybackChanged)
-    // 回调更新不代表退出沉浸播放；只有播放状态变化或详情销毁才交接占屏请求。
-    DisposableEffect(isImmersivePlayback) {
-        latestOnImmersivePlaybackChanged(isImmersivePlayback)
-        onDispose { latestOnImmersivePlaybackChanged(false) }
-    }
-    ManualFullscreenRequestLifecycleEffect(
-        manualFullscreenRequested = userRequestedFullscreen,
+    val latestOnImmersivePlaybackChangedState = rememberUpdatedState(onImmersivePlaybackChanged)
+    VideoDetailFullscreenLifecycleEffects(
+        isImmersivePlayback = isImmersivePlayback,
+        latestOnImmersivePlaybackChangedState = latestOnImmersivePlaybackChangedState,
         isFullscreenMode = isFullscreenMode,
-        requestEnvironmentKey = isOrientationDrivenFullscreen,
-        onReleaseManualFullscreenRequest = { fullscreenRequest = VideoDetailFullscreenRequest.None }
+        userRequestedFullscreen = userRequestedFullscreen,
+        isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
+        fullscreenRequestState = fullscreenRequestState,
+        preserveCurrentFrameOnFullscreenChangeState = preserveCurrentFrameOnFullscreenChangeState,
     )
-    LaunchedEffect(isFullscreenMode) {
-        if (preserveCurrentFrameOnFullscreenChange) {
-            preserveCurrentFrameOnFullscreenChange = false
-        }
-    }
-    var previousPipMode by remember { mutableStateOf(isInPipMode) }
-    LaunchedEffect(isInPipMode) { presentationState.syncPipMode(isInPipMode) }
-    LaunchedEffect(isPipMode, subReplyVisible) {
-        val shouldDismissThreadDetail = shouldDismissCommentThreadDetailForPip(
-            wasInPipMode = previousPipMode,
-            isInPipMode = isPipMode,
-            subReplyVisible = subReplyVisible
-        )
-        previousPipMode = isPipMode
-        if (shouldDismissThreadDetail) {
-            commentViewModel.closeSubReply()
-        }
-    }
+
+    VideoDetailPipModeEffects(
+        presentationState = presentationState,
+        isInPipMode = isInPipMode,
+        subReplyVisibleState = subReplyVisibleState,
+        onCloseSubReply = commentViewModel::closeSubReply,
+    )
+
     val openFavoriteFolders: (VideoFavoriteEntryPoint, Boolean) -> Unit = { entryPoint, isLongPress ->
         when (
             resolveVideoFavoriteAction(
@@ -1725,7 +1590,7 @@ internal fun VideoDetailScreenStateHolder(
     //  [PiP修复] 记录视频播放器在屏幕上的位置，用于PiP窗口只显示视频区域
     val videoPlayerBounds = remember { mutableStateOf<android.graphics.Rect?>(null) }
     val videoPlayerRootBottomPx = remember { mutableIntStateOf(0) }
-    var showPipPermissionDialog by rememberSaveable { mutableStateOf(false) }
+    val showPipPermissionDialog = rememberSaveable { mutableStateOf(false) }
     val returnMediaGeometry = remember(currentBvid) { VideoDetailReturnMediaGeometry() }
 
     // 📱 [优化] isPortraitFullscreen 和 isVerticalVideo 现在从 playerState 获取（见 playerState 定义后）
@@ -2299,6 +2164,7 @@ internal fun VideoDetailScreenStateHolder(
         context = context,
         viewModel = viewModel,
         state = playbackEventState,
+        isPageVisible = isVisible && !isPipMode,
     )
     val danmakuManager = playbackEventState.danmakuManager
 
@@ -2387,62 +2253,13 @@ internal fun VideoDetailScreenStateHolder(
             (entryRelatedReady || uiState is VideoPlaybackUiState.Error),
         playbackSessionActive = playbackSessionActiveForMorph,
     )
-    // 原生与玻璃共用：结束或新的 seek 已取代切屏前的位置，不能再用旧进度覆盖重播。
-    DisposableEffect(playerState.player, currentBvid, playbackTargetCid) {
-        val player = playerState.player
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) {
-                    pendingFullscreenPositionRestoreMs = -1L
-                }
-            }
-
-            override fun onPositionDiscontinuity(
-                oldPosition: Player.PositionInfo,
-                newPosition: Player.PositionInfo,
-                reason: Int
-            ) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                    pendingFullscreenPositionRestoreMs = -1L
-                }
-            }
-        }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
-    }
-    LaunchedEffect(isFullscreenMode, playerState.player, currentBvid, playbackTargetCid) {
-        val restorePositionMs = pendingFullscreenPositionRestoreMs
-        if (restorePositionMs <= 0L) return@LaunchedEffect
-
-        val player = playerState.player
-        kotlinx.coroutines.withTimeoutOrNull(3_000L) {
-            while (isActive) {
-                if (
-                    pendingFullscreenPositionRestoreMs != restorePositionMs ||
-                    player.playbackState == Player.STATE_ENDED
-                ) {
-                    break
-                }
-                if (
-                    player.mediaItemCount > 0 &&
-                    player.playbackState == Player.STATE_READY
-                ) {
-                    val currentPositionMs = player.currentPosition.coerceAtLeast(0L)
-                    if (currentPositionMs + 750L < restorePositionMs) {
-                        player.seekTo(restorePositionMs)
-                        com.android.purebilibili.core.util.Logger.d(
-                            "VideoDetailScreen",
-                            "Restored playback position after fullscreen change: " +
-                                "${currentPositionMs}ms -> ${restorePositionMs}ms"
-                        )
-                    }
-                    break
-                }
-                kotlinx.coroutines.delay(32L)
-            }
-        }
-        pendingFullscreenPositionRestoreMs = -1L
-    }
+    VideoDetailFullscreenPositionRestore(
+        player = playerState.player,
+        currentBvid = currentBvid,
+        playbackTargetCid = playbackTargetCid,
+        isFullscreenMode = isFullscreenMode,
+        pendingFullscreenPositionRestoreMs = pendingFullscreenPositionRestoreMs,
+    )
     VideoDetailKeepScreenOnEffect(
         window = window,
         player = playerState.player,
@@ -2484,8 +2301,8 @@ internal fun VideoDetailScreenStateHolder(
     val hasRenderedFirstFrameForReturn = playerHasRenderedFirstFrame &&
         uiState is VideoPlaybackUiState.Success
     val entryFirstFrameReveal = rememberVideoDetailFirstFrameReveal(
-        bvid = currentBvid,
-        cid = playbackTargetCid,
+        bvid = bvid,
+        cid = cid,
         hasRenderedFirstFrame = hasRenderedFirstFrameForReturn,
         enabled = hasResidentReturnCover &&
             (transitionEnabled || (deferVideoDetailEntryContent && autoPlayOnOpenEnabled)),
@@ -2663,43 +2480,18 @@ internal fun VideoDetailScreenStateHolder(
         shouldDetachSecondaryContentForReturnBudget(returnVisualBudget)
     val suppressOverlayControlsForReturn =
         shouldSuppressOverlayControlsForReturnBudget(returnVisualBudget)
-    val routedCommentInteractionActive =
-        (openCommentRootRpidFromRoute > 0L || openCommentTargetRpidFromRoute > 0L) &&
-            (subReplyVisible || subReplyLoading)
-    val commentInteractionActive =
-        routedCommentInteractionActive || subReplyVisible || showCommentInput
-    LaunchedEffect(commentInteractionActive) {
-        viewModel.setCommentInteractionActive(commentInteractionActive)
-    }
-    DisposableEffect(viewModel) {
-        onDispose {
-            viewModel.setCommentInteractionActive(false)
-        }
-    }
-    var hasAutoPausedForRoutedComment by rememberSaveable(
-        bvid,
-        openCommentRootRpidFromRoute,
-        openCommentTargetRpidFromRoute
-    ) {
-        mutableStateOf(false)
-    }
-    LaunchedEffect(
-        openCommentRootRpidFromRoute,
-        openCommentTargetRpidFromRoute,
-        videoSharedPlaybackIntent,
-        isVideoPlaying,
-        hasAutoPausedForRoutedComment
-    ) {
-        val shouldAutoPause =
-            (openCommentRootRpidFromRoute > 0L || openCommentTargetRpidFromRoute > 0L) &&
-                videoSharedPlaybackIntent == VideoSharedTransitionPlaybackIntent.ImmediatePlayback &&
-                isVideoPlaying &&
-                !hasAutoPausedForRoutedComment
-        if (shouldAutoPause) {
-            com.android.purebilibili.feature.video.usecase.pausePlayerFromUserAction(playerState.player)
-            hasAutoPausedForRoutedComment = true
-        }
-    }
+    VideoDetailCommentInteractionEffects(
+        bvid = bvid,
+        openCommentRootRpidFromRoute = openCommentRootRpidFromRoute,
+        openCommentTargetRpidFromRoute = openCommentTargetRpidFromRoute,
+        subReplyVisible = subReplyVisible,
+        subReplyLoading = subReplyLoading,
+        showCommentInput = showCommentInput,
+        videoSharedPlaybackIntent = videoSharedPlaybackIntent,
+        isVideoPlaying = isVideoPlaying,
+        viewModel = viewModel,
+        player = playerState.player,
+    )
     val isPlaybackPaused by produceState(
         initialValue = resolveIsPlaybackPausedForCollapse(
             playWhenReady = playerState.player.playWhenReady,
@@ -2879,7 +2671,7 @@ internal fun VideoDetailScreenStateHolder(
         orientationPolicyDevice &&
         !isActivityInMultiWindowMode &&
         !isVerticalVideo
-    var continuousPlayerPhase by rememberSaveable(currentBvid) {
+    val continuousPlayerPhaseState = rememberSaveable(currentBvid) {
         mutableStateOf(
             if (isFullscreenMode) {
                 ContinuousPlayerTransitionPhase.Fullscreen
@@ -2888,161 +2680,43 @@ internal fun VideoDetailScreenStateHolder(
             }
         )
     }
+    val continuousPlayerPhase by continuousPlayerPhaseState
     val continuousPlayerProgress = remember(currentBvid) {
         Animatable(if (isFullscreenMode) 1f else 0f)
     }
     val isContinuousPlayerMorphing = continuousFullscreenTransitionEnabled &&
         continuousPlayerPhase == ContinuousPlayerTransitionPhase.Collapsing
 
-    val fullscreenDiagnosticState = remember { object { var last: String? = null } }
-    SideEffect {
-        if (com.android.purebilibili.core.util.Logger.areVerboseRuntimeLogsEnabled()) {
-            val detail = "phase=$continuousPlayerPhase landscape=$isLandscape fullscreen=$isFullscreenMode " +
-                "continuous=$continuousFullscreenTransitionEnabled"
-            if (detail != fullscreenDiagnosticState.last) {
-                fullscreenDiagnosticState.last = detail
-                com.android.purebilibili.core.util.Logger.d("VideoReturnWork",
-                    "monotonic_ns=${System.nanoTime()} stage=fullscreen_state $detail")
-            }
-        }
-    }
-
     fun applyContinuousPlayerDecision(decision: ContinuousPlayerTransitionDecision) {
-        com.android.purebilibili.core.util.Logger.d("VideoReturnWork") {
-            "monotonic_ns=${System.nanoTime()} stage=fullscreen_request from=$continuousPlayerPhase " +
-                "to=${decision.phase} orientation=${decision.orientationRequest} allowed=$orientationRequestsAllowed"
-        }
-        continuousPlayerPhase = decision.phase
-        if (!orientationRequestsAllowed) return
-        when (decision.orientationRequest) {
-            ContinuousPlayerOrientationRequest.None -> Unit
-            ContinuousPlayerOrientationRequest.Landscape -> {
-                fullscreenRequest = VideoDetailFullscreenRequest.Default
-                manualPortraitHoldActive = false
-                activity?.applyPlayerRequestedOrientation(
-                    requestedOrientation = resolvePhoneFullscreenEnterOrientation(
-                        fullscreenMode = fullscreenMode,
-                        isVerticalVideo = false,
-                    ) ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-                    displayContext = displayContext,
-                )
-            }
-            ContinuousPlayerOrientationRequest.Portrait -> {
-                fullscreenRequest = VideoDetailFullscreenRequest.None
-                if (appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.AUTO) {
-                    manualPortraitHoldActive = true
-                    activity?.applyPlayerRequestedOrientation(
-                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-                        displayContext = displayContext,
-                    )
-                } else {
-                    manualPortraitHoldActive = false
-                    activity?.applyPlayerRequestedOrientation(
-                        requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
-                            appOrientationPolicy
-                        ),
-                        displayContext = displayContext,
-                    )
-                }
-            }
-        }
+        applyVideoDetailContinuousFullscreenDecision(
+            decision = decision,
+            continuousPlayerPhaseState = continuousPlayerPhaseState,
+            fullscreenRequestState = fullscreenRequestState,
+            manualPortraitHoldActiveState = manualPortraitHoldActiveState,
+            orientationRequestsAllowed = orientationRequestsAllowed,
+            activity = activity,
+            displayContext = displayContext,
+            fullscreenMode = fullscreenMode,
+            appOrientationPolicy = appOrientationPolicy,
+        )
     }
 
-    LaunchedEffect(
-        continuousFullscreenTransitionEnabled,
-        continuousPlayerPhase,
-        isLandscape,
-        isFullscreenMode,
-        isPortraitFullscreen,
-    ) {
-        // The portrait pager owns the surface and orientation. Keep the landscape host
-        // collapsed even while Configuration still reports its previous landscape bounds.
-        if (isPortraitFullscreen) {
-            fullscreenRequest = VideoDetailFullscreenRequest.None
-            if (isOrientationDrivenFullscreen && orientationRequestsAllowed) {
-                manualPortraitHoldActive = true
-                if (activity?.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
-                    activity?.applyPlayerRequestedOrientation(
-                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-                        displayContext = displayContext,
-                    )
-                }
-            }
-            continuousPlayerProgress.snapTo(0f)
-            continuousPlayerPhase = ContinuousPlayerTransitionPhase.AwaitingPortrait
-            return@LaunchedEffect
-        }
-        // 关闭 continuous morph 时同步到真实全屏层，避免折叠/展开后继承旧方向相位。
-        if (!continuousFullscreenTransitionEnabled) {
-            val target = if (isFullscreenMode) 1f else 0f
-            if (kotlin.math.abs(continuousPlayerProgress.value - target) > 0.001f) {
-                continuousPlayerProgress.snapTo(target)
-            }
-            continuousPlayerPhase = if (isFullscreenMode) {
-                ContinuousPlayerTransitionPhase.Fullscreen
-            } else {
-                ContinuousPlayerTransitionPhase.Inline
-            }
-            return@LaunchedEffect
-        }
-        when {
-            // 系统旋进横屏：从 inline/半途相位直接落到全屏高度。
-            isLandscape &&
-                continuousPlayerPhase != ContinuousPlayerTransitionPhase.Fullscreen &&
-                continuousPlayerPhase != ContinuousPlayerTransitionPhase.AwaitingPortrait -> {
-                continuousPlayerProgress.snapTo(1f)
-                continuousPlayerPhase = ContinuousPlayerTransitionPhase.Fullscreen
-            }
-            // 自动旋回竖屏也从当前进度收起，与手动退出共用连续过渡。
-            // AwaitingLandscape 已请求旋转，但系统窗口方向可能尚未更新，不能提前清理。
-            !isLandscape &&
-                continuousPlayerPhase == ContinuousPlayerTransitionPhase.Fullscreen -> {
-                applyContinuousPlayerDecision(
-                    reduceContinuousPlayerTransition(
-                        phase = continuousPlayerPhase,
-                        event = ContinuousPlayerTransitionEvent.OrientationChanged(false),
-                    )
-                )
-            }
-            // 等待横屏期间保留当前播放器尺寸，不再先播放竖屏铺满动画。
-            // 初始竖屏观测不代表用户退出，不能误派发成「回竖屏」事件。
-            shouldKeepContinuousPlayerEnterPhaseWhilePortrait(
-                phase = continuousPlayerPhase,
-                isLandscape = isLandscape,
-            ) -> Unit
-            else -> applyContinuousPlayerDecision(
-                reduceContinuousPlayerTransition(
-                    phase = continuousPlayerPhase,
-                    event = ContinuousPlayerTransitionEvent.OrientationChanged(isLandscape),
-                )
-            )
-        }
-    }
+    VideoDetailContinuousFullscreenEffects(
+        continuousFullscreenTransitionEnabled = continuousFullscreenTransitionEnabled,
+        continuousPlayerPhaseState = continuousPlayerPhaseState,
+        continuousPlayerProgress = continuousPlayerProgress,
+        isLandscape = isLandscape,
+        isFullscreenMode = isFullscreenMode,
+        isPortraitFullscreenState = presentationState.portraitFullscreenState,
+        isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
+        orientationRequestsAllowed = orientationRequestsAllowed,
+        activity = activity,
+        displayContext = displayContext,
+        fullscreenRequestState = fullscreenRequestState,
+        manualPortraitHoldActiveState = manualPortraitHoldActiveState,
+        applyContinuousPlayerDecision = ::applyContinuousPlayerDecision,
+    )
 
-    LaunchedEffect(continuousFullscreenTransitionEnabled, continuousPlayerPhase, isPortraitFullscreen) {
-        if (!continuousFullscreenTransitionEnabled || isPortraitFullscreen) return@LaunchedEffect
-        when (continuousPlayerPhase) {
-            ContinuousPlayerTransitionPhase.Collapsing -> {
-                val remaining = continuousPlayerProgress.value.coerceIn(0f, 1f)
-                continuousPlayerProgress.animateTo(
-                    targetValue = 0f,
-                    // 系统旋转后立即承接收起，避免慢起步造成第二次停顿。
-                    animationSpec = continuityTween(
-                        (CONTINUOUS_PLAYER_MORPH_DURATION_MILLIS * remaining)
-                            .roundToInt()
-                            .coerceAtLeast(1),
-                    ),
-                )
-                applyContinuousPlayerDecision(
-                    reduceContinuousPlayerTransition(
-                        continuousPlayerPhase,
-                        ContinuousPlayerTransitionEvent.CollapseFinished,
-                    )
-                )
-            }
-            else -> Unit
-        }
-    }
     val activeVideoSharedTransitionVisualSpec = remember(
         sourceRouteForSharedElement,
         sharedTransitionSourceCornerDp,
@@ -3068,98 +2742,35 @@ internal fun VideoDetailScreenStateHolder(
     }
     val lastPhoneAutoRotateLandscapeAppliedAtMsState = remember { mutableStateOf<Long?>(null) }
     val lastPhoneAutoRotatePortraitAppliedAtMsState = remember { mutableStateOf<Long?>(null) }
-    var lastPhoneAutoRotateLandscapeAppliedAtMs by lastPhoneAutoRotateLandscapeAppliedAtMsState
-    var lastPhoneAutoRotatePortraitAppliedAtMs by lastPhoneAutoRotatePortraitAppliedAtMsState
 
-    LaunchedEffect(
-        autoRotateEnabled,
-        sensorAutoRotateEnabled,
-        systemAutoRotateEnabled,
-        appOrientationPolicy,
-        horizontalAdaptationEnabled.value,
-        fullscreenMode,
-        singleVideoPortraitFullscreen,
-        useTabletLayout,
-        isOrientationDrivenFullscreen,
-        isFullscreenMode,
-        orientationPolicyDevice,
-        isActivityInMultiWindowMode,
-        isPipMode,
-        userRequestedFullscreen,
-        manualPortraitHoldActive,
-        isVerticalVideo,
-        isPortraitFullscreen,
-        displayContext,
-        isLandscape,
-        isFullscreenPlayerLocked,
-        orientationRequestsAllowed,
-    ) {
-        if (!orientationRequestsAllowed || isFullscreenPlayerLocked) return@LaunchedEffect
-        if (usesInWindowFullscreen) return@LaunchedEffect
-        val requestedOrientation = resolvePhoneVideoRequestedOrientation(
-            autoRotateEnabled = sensorAutoRotateEnabled,
-            systemAutoRotateEnabled = systemAutoRotateEnabled,
-            fullscreenMode = if (singleVideoPortraitFullscreen) {
-                com.android.purebilibili.core.store.FullscreenMode.VERTICAL
-            } else {
-                fullscreenMode
-            },
-            isCompactDevice = orientationPolicyDevice,
-            isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
-            isFullscreenMode = isFullscreenMode,
-            manualFullscreenRequested = userRequestedFullscreen,
-            manualPortraitHoldActive = manualPortraitHoldActive,
-            isVerticalVideo = isVerticalVideo,
-            isPortraitFullscreen = isPortraitFullscreen,
-            currentRequestedOrientation = activity?.requestedOrientation,
-            isInMultiWindowMode = isActivityInMultiWindowMode,
-            isInPictureInPictureMode = isPipMode,
-            // 展开态折叠屏也应遵循用户选择的默认全屏方向。
-            preferPortraitForFlatFoldable = false,
-            preserveExactLandscapeSide = orientationPolicyDevice ||
-                appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE,
-            isCurrentlyLandscape = isLandscape,
-            appOrientationPolicy = appOrientationPolicy,
-        ) ?: return@LaunchedEffect
-
-        val initialNowMs = SystemClock.elapsedRealtime()
-        val remainingSettleMs = resolvePhoneAutoRotateRemainingSettleMs(
-            candidateOrientation = requestedOrientation,
-            lastLandscapeAppliedAtMs = lastPhoneAutoRotateLandscapeAppliedAtMs,
-            nowMs = initialNowMs,
-            lastPortraitAppliedAtMs = lastPhoneAutoRotatePortraitAppliedAtMs,
-        )
-        if (remainingSettleMs > 0L) {
-            // 若在 500ms 冷却期内发生显式状态变化，等待冷却结束再应用而非静默丢弃；
-            // 若期间有新的状态变化，Compose 会自动取消本次协程。
-            kotlinx.coroutines.delay(remainingSettleMs)
-        }
-        val nowMs = SystemClock.elapsedRealtime()
-        val targetToApply = resolvePhoneAutoRotateTargetToApply(
-            candidateOrientation = requestedOrientation,
-            lastLandscapeAppliedAtMs = lastPhoneAutoRotateLandscapeAppliedAtMs,
-            nowMs = nowMs,
-            lastPortraitAppliedAtMs = lastPhoneAutoRotatePortraitAppliedAtMs,
-        ) ?: return@LaunchedEffect
-
-        val applied = activity?.applyPlayerRequestedOrientation(
-            requestedOrientation = targetToApply,
-            displayContext = displayContext,
-        ) == true
-        if (applied) {
-            if (targetToApply == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
-                lastPhoneAutoRotatePortraitAppliedAtMs = nowMs
-                lastPhoneAutoRotateLandscapeAppliedAtMs = null
-            } else if (isLandscapeRequestedOrientation(targetToApply)) {
-                lastPhoneAutoRotateLandscapeAppliedAtMs = nowMs
-                lastPhoneAutoRotatePortraitAppliedAtMs = null
-            }
-        }
-        com.android.purebilibili.core.util.Logger.d(
-            "VideoDetailScreen",
-            "🔄 Auto-rotate: enabled=$autoRotateEnabled, hold=$manualPortraitHoldActive, mode=$fullscreenMode, horizontal=${horizontalAdaptationEnabled.value}, requested=$targetToApply, fullscreen=$isFullscreenMode, portraitFs=$isPortraitFullscreen, verticalVideo=$isVerticalVideo, isCompactDevice=${windowSizeClass.isCompactDevice}, multiWindow=$isActivityInMultiWindowMode, pip=$isPipMode"
-        )
-    }
+    VideoDetailRequestedOrientationEffect(
+        autoRotateEnabled = autoRotateEnabled,
+        sensorAutoRotateEnabled = sensorAutoRotateEnabled,
+        systemAutoRotateEnabled = systemAutoRotateEnabled,
+        appOrientationPolicy = appOrientationPolicy,
+        horizontalAdaptationEnabled = horizontalAdaptationEnabled,
+        fullscreenMode = fullscreenMode,
+        singleVideoPortraitFullscreen = singleVideoPortraitFullscreen,
+        useTabletLayout = useTabletLayout,
+        isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
+        isFullscreenMode = isFullscreenMode,
+        orientationPolicyDevice = orientationPolicyDevice,
+        isActivityInMultiWindowMode = isActivityInMultiWindowMode,
+        isPipModeState = presentationState.pipModeState,
+        userRequestedFullscreen = userRequestedFullscreen,
+        manualPortraitHoldActiveState = manualPortraitHoldActiveState,
+        isVerticalVideo = isVerticalVideo,
+        isPortraitFullscreenState = presentationState.portraitFullscreenState,
+        displayContext = displayContext,
+        isLandscape = isLandscape,
+        isFullscreenPlayerLocked = isFullscreenPlayerLocked,
+        orientationRequestsAllowed = orientationRequestsAllowed,
+        usesInWindowFullscreen = usesInWindowFullscreen,
+        activity = activity,
+        windowSizeClass = windowSizeClass,
+        lastPhoneAutoRotateLandscapeAppliedAtMsState = lastPhoneAutoRotateLandscapeAppliedAtMsState,
+        lastPhoneAutoRotatePortraitAppliedAtMsState = lastPhoneAutoRotatePortraitAppliedAtMsState,
+    )
 
     VideoDetailPhoneAutoRotateEffects(
         context = context,
@@ -3479,118 +3090,33 @@ internal fun VideoDetailScreenStateHolder(
     // 📲 小窗模式（手机/平板统一逻辑）
     // 横屏退出可能恢复进入详情前的竖屏/未指定方向，跨方向飞入的源/目标不在同一坐标系，
     // 直接落位比让位移动画跨窗口更可靠；明确以横屏进入的入口继续使用原有动效。
-    val miniMotionAllowed by rememberUpdatedState(
+    val miniMotionAllowedState = rememberUpdatedState(
         isVisible && isScreenActive && !isInPipMode && !isReducedActionMotion &&
             !(isLandscape && !isLandscapeRequestedOrientation(entryRequestedOrientation)) &&
             com.android.purebilibili.core.ui.LocalAppThemeConfig.current.uiEntranceAnimationEnabled,
     )
-    fun enterInAppMini() {
-        miniPlayerManager?.let { manager ->
-            // 用户显式点击「小窗」是明确的小窗意图，理应优先于「退出时停止播放」：
-            // 那个设置约束的是普通返回/离开页面，不该把小窗请求改写成退出——
-            // 否则按钮点了等于没点，还会顺手停掉播放（issue #1041 的现象）。
-
-            //  [埋点] PiP 进入事件
-            com.android.purebilibili.core.util.AnalyticsHelper.logPictureInPicture(
-                videoId = currentBvid,
-                action = "enter_mini"
-            )
-
-            // 1. 将当前播放器信息传递给小窗管理器
-            val info = uiState as? VideoPlaybackUiState.Success
-            manager.setVideoInfo(
-                bvid = currentBvid,
-                title = info?.info?.title ?: "",
-                cover = info?.info?.pic ?: "",
-                owner = info?.info?.owner?.name ?: "",
-                cid = info?.info?.cid ?: 0L,
-                aid = info?.info?.aid ?: 0L,
-                externalPlayer = playerState.player
-            )
-
-            // 主动点击仍优先使用小窗，现有设置只决定普通返回时的去向。
-            val openMiniPlayer: () -> Unit = {
-                manager.enterMiniMode(forced = true)
-                presentationState.markNavigatingToMiniMode()
-                latestOnHomeClick()
-            }
-            val movingToMini = miniMotionAllowed && miniPlayerMotion?.tryStart(
-                player = playerState.player,
-                canCommit = { miniMotionAllowed && manager.player === playerState.player },
-                onCommit = { openMiniPlayer() },
-            ) == true
-            if (!movingToMini) openMiniPlayer()
-        } ?: run {
-            // 如果 miniPlayerManager 不存在，直接返回
-            com.android.purebilibili.core.util.Logger.w("VideoDetailScreen", "⚠️ miniPlayerManager 为 null，无法进入小窗")
-            onBack()
-        }
-    }
-
-    fun reportSystemPipEntryFailure() {
-        if (isPictureInPicturePermissionGranted(context)) {
-            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_temp_unavail))
-        } else {
-            showPipPermissionDialog = true
-        }
-    }
-
-    fun enterSystemPip() {
-        val hostActivity = activity ?: return
-        if (hostActivity.isInPictureInPictureMode) return
-        if (!hostActivity.packageManager.hasSystemFeature(
-                android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE
-            )
-        ) {
-            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_unsupported))
-            return
-        }
-
-        val player = playerState.player
-        val mini = miniPlayerManager ?: MiniPlayerManager.getInstance(context)
-        try {
-            val params = android.app.PictureInPictureParams.Builder()
-                .setAspectRatio(
-                    resolveSafeAndroidPipRational(
-                        videoWidth = player.videoSize.width,
-                        videoHeight = player.videoSize.height,
-                    )
-                )
-                .setActions(buildPipPlaybackRemoteActions(context, player))
-                .apply {
-                    videoPlayerBounds.value?.takeUnless { it.isEmpty }?.let(::setSourceRectHint)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        setAutoEnterEnabled(player.isPlaying && mini.shouldEnterPip())
-                        setSeamlessResizeEnabled(true)
-                    }
-                }
-                .build()
-
-            com.android.purebilibili.core.util.AnalyticsHelper.logPictureInPicture(
-                videoId = currentBvid,
-                action = "enter_system_pip",
-            )
-            mini.updatePlaybackRoutePipRequest(true)
-            if (!hostActivity.enterPictureInPictureMode(params)) {
-                mini.updatePlaybackRoutePipRequest(false)
-                reportSystemPipEntryFailure()
-            }
-        } catch (_: IllegalStateException) {
-            mini.updatePlaybackRoutePipRequest(false)
-            reportSystemPipEntryFailure()
-        } catch (_: IllegalArgumentException) {
-            mini.updatePlaybackRoutePipRequest(false)
-            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_params_unsupported))
-        } catch (_: SecurityException) {
-            mini.updatePlaybackRoutePipRequest(false)
-            reportSystemPipEntryFailure()
-        }
-    }
-
     val handlePipClick = {
         when (pipEntryAction) {
-            PlayerPipEntryAction.SystemPip -> enterSystemPip()
-            PlayerPipEntryAction.InAppMini -> enterInAppMini()
+            PlayerPipEntryAction.SystemPip -> enterVideoDetailSystemPip(
+                activity = activity,
+                context = context,
+                miniPlayerManager = miniPlayerManager,
+                player = playerState.player,
+                currentBvid = currentBvid,
+                videoPlayerBounds = videoPlayerBounds,
+                showPipPermissionDialog = showPipPermissionDialog,
+            )
+            PlayerPipEntryAction.InAppMini -> enterVideoDetailInAppMini(
+                miniPlayerManager = miniPlayerManager,
+                miniPlayerMotion = miniPlayerMotion,
+                miniMotionAllowedState = miniMotionAllowedState,
+                player = playerState.player,
+                currentBvid = currentBvid,
+                uiState = uiState,
+                presentationState = presentationState,
+                onHomeClick = { latestOnHomeClick() },
+                onBack = onBack,
+            )
         }
     }
 
@@ -3615,63 +3141,15 @@ internal fun VideoDetailScreenStateHolder(
         }
     }
 
-    //  核心修改：初始化媒体中心信息
-    LaunchedEffect(uiState, isVisible, playerState.player) {
-        if (uiState is VideoPlaybackUiState.Success) {
-            val info = (uiState as VideoPlaybackUiState.Success).info
-            val success = uiState as VideoPlaybackUiState.Success
-            if (!viewModel.isCurrentPlaybackSnapshot(success)) return@LaunchedEffect
-
-            // 📱 [双重验证] 从 API dimension 字段设置预判断值
-            info.dimension?.let { dim ->
-                playerState.setApiDimension(dim.width, dim.height, dim.rotate)
-            }
-
-            if (miniPlayerManager != null && isVisible) {
-                // Returning to a retained page must reclaim the session even when its BVID
-                // has not changed. Cache deduplication must never gate player ownership.
-                val shouldReclaimSession = shouldReclaimVideoPlaybackSession(
-                    isVisible = isVisible,
-                    isSessionActive = miniPlayerManager.isActive,
-                    currentPlayer = miniPlayerManager.player,
-                    currentBvid = miniPlayerManager.currentBvid,
-                    currentCid = miniPlayerManager.currentCid,
-                    pagePlayer = playerState.player,
-                    pageBvid = currentBvid,
-                    pageCid = info.cid,
-                    isLeavingByNavigation = miniPlayerManager.isLeavingByNavigation,
-                )
-                if (shouldReclaimSession) {
-                    miniPlayerManager.setVideoInfo(
-                        bvid = currentBvid,
-                        title = info.title,
-                        cover = info.pic,
-                        owner = info.owner.name,
-                        cid = info.cid,
-                        aid = info.aid,
-                        externalPlayer = playerState.player,
-                        fromLeft = com.android.purebilibili.core.util.CardPositionManager.isCardOnLeft,
-                    )
-                }
-                // This only assigns the state reference; no background serialization is needed.
-                // Keep cache, metadata and player identity in the same main-thread handoff.
-                miniPlayerManager.syncCurrentVideoInfo(
-                    success,
-                    expectedPlayer = playerState.player,
-                    // 返回或重新接管会话时必须重发通知，不能仅凭相同文本跳过。
-                    forceMetadataRefresh = shouldReclaimSession,
-                )
-            } else if (miniPlayerManager == null) {
-                android.util.Log.w("VideoDetailScreen", "miniPlayerManager is null")
-            }
-        } else if (uiState is VideoPlaybackUiState.Loading) {
-            playerState.updateMediaMetadata(
-                title = "加载中...",
-                artist = "",
-                coverUrl = coverUrl
-            )
-        }
-    }
+    VideoDetailPlaybackMetadataEffect(
+        uiState = uiState,
+        isVisible = isVisible,
+        playerState = playerState,
+        viewModel = viewModel,
+        miniPlayerManager = miniPlayerManager,
+        currentBvid = currentBvid,
+        coverUrl = coverUrl,
+    )
 
     val nearbyVideoSuccess = uiState as? VideoPlaybackUiState.Success
     val nearbyVideoCid = nearbyVideoSuccess?.info?.cid ?: 0L
@@ -3724,86 +3202,43 @@ internal fun VideoDetailScreenStateHolder(
     //  弹幕加载逻辑已移至 VideoPlayerState 内部处理
     // 避免在此处重复消耗 InputStream
 
-    // 辅助函数：切换全屏状态
     fun changeFullscreen(event: ContinuousPlayerTransitionEvent) {
-        val activity = context.findActivity()
-        com.android.purebilibili.core.util.Logger.d("VideoInputTrace") {
-            "fullscreen_toggle fullscreen=$isFullscreenMode portraitFs=$isPortraitFullscreen " +
-                "landscape=$isLandscape phase=$continuousPlayerPhase requested=${activity?.requestedOrientation}"
-        }
-        val currentPositionMs = playerState.player.currentPosition.coerceAtLeast(0L)
-        val shouldPreserveCurrentFrame = activity != null &&
-            (!isVerticalVideo || isFullscreenMode) &&
-            shouldPreserveFullscreenPlaybackPosition(
-                playbackState = playerState.player.playbackState,
-                playWhenReady = playerState.player.playWhenReady,
-                positionMs = currentPositionMs
-            )
-        preserveCurrentFrameOnFullscreenChange = shouldPreserveCurrentFrame
-        if (shouldPreserveCurrentFrame) {
-            pendingFullscreenPositionRestoreMs = currentPositionMs
-        } else {
-            pendingFullscreenPositionRestoreMs = -1L
-        }
-        if (continuousFullscreenTransitionEnabled) {
-            applyContinuousPlayerDecision(
-                reduceContinuousPlayerTransition(
-                    phase = continuousPlayerPhase,
-                    event = event,
-                )
-            )
-        } else toggleVideoDetailFullscreen(
-            activity = activity,
-            isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
+        changeVideoDetailFullscreen(
+            event = event,
+            activity = context.findActivity(),
+            player = playerState.player,
             isFullscreenMode = isFullscreenMode,
-            isCompactDevice = orientationPolicyDevice,
-            fullscreenMode = fullscreenMode,
+            isPortraitFullscreenState = presentationState.portraitFullscreenState,
+            isPipModeState = presentationState.pipModeState,
+            isLandscape = isLandscape,
             isVerticalVideo = isVerticalVideo,
-            preferPortraitForFlatFoldable = false,
+            isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
+            orientationPolicyDevice = orientationPolicyDevice,
+            fullscreenMode = fullscreenMode,
             horizontalAdaptationEnabled = effectiveHorizontalAdaptation,
             appOrientationPolicy = appOrientationPolicy,
             displayContext = displayContext,
-            onFullscreenRequestChange = { request ->
-                fullscreenRequest = request
-                if (!isOrientationDrivenFullscreen || request == VideoDetailFullscreenRequest.SingleVideoPortrait) {
-                    latestOnImmersivePlaybackChanged(
-                        request != VideoDetailFullscreenRequest.None || isPortraitFullscreen || isPipMode
-                    )
-                }
-            },
-            onManualPortraitHoldActiveChange = { active -> manualPortraitHoldActive = active }
+            fullscreenRequestState = fullscreenRequestState,
+            manualPortraitHoldActiveState = manualPortraitHoldActiveState,
+            preserveCurrentFrameOnFullscreenChangeState = preserveCurrentFrameOnFullscreenChangeState,
+            pendingFullscreenPositionRestoreMs = pendingFullscreenPositionRestoreMs,
+            continuousFullscreenTransitionEnabled = continuousFullscreenTransitionEnabled,
+            continuousPlayerPhaseState = continuousPlayerPhaseState,
+            applyContinuousPlayerDecision = ::applyContinuousPlayerDecision,
+            latestOnImmersivePlaybackChangedState = latestOnImmersivePlaybackChangedState,
         )
     }
     val toggleFullscreen = { changeFullscreen(ContinuousPlayerTransitionEvent.Toggle) }
 
-    // Fullscreen removes the inline scrollable nodes while retaining their states. A scroll
-    // mutation from the old attachment must not suppress clicks/scrolls after reattachment.
-    // stopScroll cancels the old mutation without changing the saved item/page position.
-    var inlineContentWasFullscreen by remember(currentBvid) {
-        mutableStateOf(isFullscreenMode || isPortraitFullscreen)
-    }
-    LaunchedEffect(currentBvid, isFullscreenMode, isPortraitFullscreen) {
-        val fullscreenNow = isFullscreenMode || isPortraitFullscreen
-        val returningToInline = inlineContentWasFullscreen && !fullscreenNow
-        inlineContentWasFullscreen = fullscreenNow
-        com.android.purebilibili.core.util.Logger.d("VideoInputTrace") {
-            "presentation_changed fullscreen=$fullscreenNow returning=$returningToInline " +
-                "introScrolling=${introListState.isScrollInProgress} commentScrolling=${commentListState.isScrollInProgress} " +
-                "pagerScrolling=${videoContentPagerState.isScrollInProgress} phase=$continuousPlayerPhase"
-        }
-        if (returningToInline) {
-            stopVideoDetailInlineScrolls(
-                introListState = introListState,
-                commentListState = commentListState,
-                pagerState = videoContentPagerState,
-            )
-            com.android.purebilibili.core.util.Logger.d(
-                "VideoDetailScreen",
-                "Inline input restored after fullscreen: introScrolling=${introListState.isScrollInProgress} " +
-                    "commentScrolling=${commentListState.isScrollInProgress} pagerScrolling=${videoContentPagerState.isScrollInProgress}",
-            )
-        }
-    }
+    VideoDetailRestoreInlineInputAfterFullscreen(
+        currentBvid = currentBvid,
+        isFullscreenMode = isFullscreenMode,
+        isPortraitFullscreenState = presentationState.portraitFullscreenState,
+        introListState = introListState,
+        commentListState = commentListState,
+        videoContentPagerState = videoContentPagerState,
+        continuousPlayerPhaseState = continuousPlayerPhaseState,
+    )
 
     fun currentLocalBackTarget() = resolveVideoDetailLocalBackTarget(
         isLandscapeFullscreen = isFullscreenMode,
@@ -4334,55 +3769,24 @@ internal fun VideoDetailScreenStateHolder(
                             if (subReplyVisible) subReplyCoveredBlurProgress else 0f
                         }
                         .onGloballyPositioned(largeScreenGeometry::recordRoot)) {
-                    // Shared movable player content for tablet and large screen.
-                    // onPortraitFullscreen = { enterPortraitFullscreen() }
-                    val continuousPlayerSlot: @Composable (Modifier) -> Unit = remember(
-                        continuousPlayerContent, continuousPlayerUnitState,
-                        largeScreenGeometry, largeScreenTransition, videoCardDepthBackgroundState,
-                        returnMediaGeometry, largeScreenInWindowFullscreenMotion, fullscreenMotion,
-                        entryOwnsMiuixCardTransition, isCommittedCardReturn, residentCoverSource,
-                        uiState is VideoPlaybackUiState.Loading, hasRenderedFirstFrameForReturn,
-                        entryFirstFrameReveal, tabletStatusBarBackdrop,
-                    ) {
-                        { playerModifier ->
-                            LargeScreenVideoPlayerTransitionHost(
-                                geometry = largeScreenGeometry,
-                                mediaGeometry = returnMediaGeometry,
-                                transition = largeScreenTransition.copy(
-                                    enabled = largeScreenTransition.enabled && entryOwnsMiuixCardTransition,
-                                ),
-                                phaseProvider = videoCardDepthBackgroundState.phaseProvider,
-                                isReturningProvider = {
-                                    videoCardDepthBackgroundState.isReturnGestureInProgressProvider() ||
-                                        videoCardDepthBackgroundState.isGestureRestoreInProgressProvider()
-                                },
-                                isCommittedReturn = isCommittedCardReturn,
-                                coverSource = residentCoverSource,
-                                hasRenderedFirstFrame = hasRenderedFirstFrameForReturn,
-                                entryCoverAlphaProvider = { 1f - entryFirstFrameReveal.value },
-                                detailContentLoading = uiState is VideoPlaybackUiState.Loading,
-                                modifier = playerModifier.largeScreenFullscreenExitLayer(
-                                    largeScreenInWindowFullscreenMotion,
-                                ),
-                            ) { viewportWidth ->
-                                CompositionLocalProvider(
-                                    LocalLargeScreenInWindowFullscreenMotion provides fullscreenMotion,
-                                ) {
-                                    continuousPlayerContent(
-                                        ContinuousPlayerHostLayout(
-                                            modifier = Modifier.fillMaxSize(),
-                                            viewportWidth = viewportWidth,
-                                            alpha = continuousPlayerUnitState,
-                                            scale = continuousPlayerUnitState,
-                                            isFullscreen = false,
-                                            contentTopInset = 0.dp,
-                                            statusBarBackdrop = tabletStatusBarBackdrop,
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    val continuousPlayerSlot = rememberVideoDetailTabletPlayerContent(
+                        continuousPlayerContent = continuousPlayerContent,
+                        continuousPlayerUnitState = continuousPlayerUnitState,
+                        largeScreenGeometry = largeScreenGeometry,
+                        largeScreenTransition = largeScreenTransition,
+                        videoCardDepthBackgroundState = videoCardDepthBackgroundState,
+                        returnMediaGeometry = returnMediaGeometry,
+                        largeScreenInWindowFullscreenMotion = largeScreenInWindowFullscreenMotion,
+                        fullscreenMotion = fullscreenMotion,
+                        entryOwnsMiuixCardTransition = entryOwnsMiuixCardTransition,
+                        isCommittedCardReturn = isCommittedCardReturn,
+                        residentCoverSource = residentCoverSource,
+                        uiStateHandle = uiStateHandle,
+                        autoPlayOnOpen = autoPlayOnOpenEnabledState,
+                        playerEntryMediaReady = playerEntryMediaReady,
+                        entryFirstFrameReveal = entryFirstFrameReveal,
+                        tabletStatusBarBackdrop = tabletStatusBarBackdrop,
+                    )
                     //  📐 [大屏适配] 根据设备类型选择布局
                     if (useTabletLayout) {
                         VideoDetailTabletLayoutHost(
@@ -4483,22 +3887,17 @@ internal fun VideoDetailScreenStateHolder(
                         val playerTopInset = resolveVideoDetailPortraitPlayerTopInsetDp(
                             stableStatusBarHeightDp = collapsedSystemBarInset.value,
                             hideStatusBars = systemBarsVisibilityPolicy.hideStatusBars,
-                            immersiveStatusBarBackdropEnabled = true,
-                            isSharedCardTransition = detailShellSharedBoundsEnabled,
-                            displayCutoutTopDp = displayCutoutTopDp,
-                            isFullscreen = isFullscreenMode || isPortraitFullscreen,
                         ).dp
                         val screenWidthDp = effectiveLayoutWidthDp.dp
                         val screenHeightDp = effectiveLayoutHeightDp.dp
                         val inlineVideoAspectRatio =
-                            if (videoSharedPlaybackIntent == VideoSharedTransitionPlaybackIntent.CoverFirst) {
-                                // A route can gain its first CID after the waiting cover is already visible.
-                                remember(currentBvid) {
-                                    resolvePhoneInlineVideoAspectRatio(detailContentState?.info, currentBvid, playbackTargetCid)
-                                }
-                            } else {
-                                resolvePhoneInlineVideoAspectRatio(detailContentState?.info, currentBvid, playbackTargetCid)
-                            }
+                            resolvePhoneInlineVideoAspectRatio(detailContentState?.info, currentBvid, playbackTargetCid)
+                        val entryCover = com.android.purebilibili.feature.video.LocalVideoDetailEntryCover.current
+                        val defaultInlinePreviewPlaced =
+                            entryCover?.takeIf { it.bvid == currentBvid }?.defaultInlinePreviewPlaced == true
+                        val displayedInlineAspectRatio = rememberVideoDetailInlineAspectRatio(
+                            currentBvid, inlineVideoAspectRatio, defaultInlinePreviewPlaced,
+                        )
                         val videoHeight = resolvePhoneInlineVideoViewportHeightDp(
                             windowWidthDp = effectiveLayoutWidthDp,
                             windowHeightDp = effectiveLayoutHeightDp,
@@ -4512,245 +3911,24 @@ internal fun VideoDetailScreenStateHolder(
                             resolveVideoContentTabSwitchAnimationSpec(playerChromeProfile.tabPresentation, liquidGlassTabMotion)
                         }
 
-                        //  读取竖屏播放器滚动缩小模式
-                        val portraitPlayerCollapseMode by remember(context) {
-                            com.android.purebilibili.core.store.SettingsManager.getPortraitPlayerCollapseMode(context)
-                        }.collectAsStateWithLifecycle(initialValue = PortraitPlayerCollapseMode.OFF
-            )
-                        var autoPausedByPlayerCollapse by remember(currentBvid) { mutableStateOf(false) }
-                        var timerVersionAtCollapse by remember(currentBvid) { mutableLongStateOf(0L) }
-                        DisposableEffect(playerState.player, currentBvid) {
-                            val player = playerState.player
-                            val listener = object : Player.Listener {
-                                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                                    // A later manual pause must regain the normal paused layout.
-                                    if (playWhenReady) autoPausedByPlayerCollapse = false
-                                }
-                            }
-                            player.addListener(listener)
-                            onDispose { player.removeListener(listener) }
-                        }
-                        // 自动暂停只改变播放状态，不切换手势范围、评论隐藏终点或紧凑布局。
-                        val isPlaybackPausedForInlineLayout = resolveIsPlaybackPausedForInlineLayout(
+                        val phonePlayerCollapse = rememberVideoDetailPhonePlayerCollapse(
+                            currentBvid = currentBvid,
+                            context = context,
+                            player = playerState.player,
                             isPlaybackPaused = isPlaybackPaused,
-                            wasAutoPausedByCollapse = autoPausedByPlayerCollapse,
-                        )
-                        val hidePausedPlayerForComments = !isPortraitFullscreen &&
-                            shouldHidePausedInlinePlayerForComments(
-                                collapseMode = portraitPlayerCollapseMode,
-                                selectedTabIndex = selectedVideoContentTabIndex,
-                                isPlaybackPaused = isPlaybackPausedForInlineLayout,
-                                isCommentThreadVisible = subReplyVisible,
-                                isVerticalVideo = isVerticalVideo,
-                            )
-                        // 拖动分配是手势语义，不随视觉样式（液态玻璃）变化；否则关闭玻璃时
-                        // 播放器会独占整段位移，评论区在播放器收完前一动不动。
-                        val sharePausedPlayerCommentDrag =
-                            hidePausedPlayerForComments &&
-                            selectedVideoContentTabIndex == 1 &&
-                            !subReplyVisible
-                        // Miuix 在刷新开关切换时会移动列表节点：任何会让刷新宿主卸载的折叠
-                        // 都必须等滚动结束再切，否则拖动中的指针输入会被取消。
-                        val keepCommentRefreshHostDuringScroll =
-                            rememberPresetPrimitiveRenderer() ==
-                                PresetPrimitiveRenderer.MIUIX_BRIDGED
-                        val inlinePortraitScrollEnabled = shouldEnableInlinePortraitScrollTransform(
-                            collapseMode = portraitPlayerCollapseMode,
-                            selectedTabIndex = selectedVideoContentTabIndex,
+                            selectedVideoContentTabIndex = selectedVideoContentTabIndex,
+                            isPortraitFullscreenState = presentationState.portraitFullscreenState,
+                            subReplyVisible = subReplyVisible,
                             isVerticalVideo = isVerticalVideo,
-                            isPlaybackPaused = isPlaybackPausedForInlineLayout,
-                            isCommentThreadVisible = subReplyVisible,
+                            effectiveLayoutWidthDp = effectiveLayoutWidthDp,
+                            effectiveLayoutHeightDp = effectiveLayoutHeightDp,
+                            isFoldableCoverWindow = displayContext.isFoldableCoverWindow,
+                            useOfficialInlinePortraitDetailExperience = useOfficialInlinePortraitDetailExperience,
+                            suppressPhoneDetailBodyForDirectPortrait = suppressPhoneDetailBodyForDirectPortrait,
+                            screenHeightDp = screenHeightDp,
+                            videoHeight = videoHeight,
+                            restoreCollapseEvents = commentBackToTopRestoreFlow,
                         )
-                        val inlinePlayerCollapseState = rememberInlinePortraitPlayerCollapseState(currentBvid)
-                        // 评论区「一键回顶」时恢复被压缩的播放器(共享事件)。
-                        LaunchedEffect(inlinePlayerCollapseState) {
-                            commentBackToTopRestoreFlow.collect {
-                                inlinePlayerCollapseState.restore()
-                            }
-                        }
-                        val expandedPortraitInlineSpec = remember(
-                            effectiveLayoutWidthDp,
-                            effectiveLayoutHeightDp,
-                            displayContext.isFoldableCoverWindow,
-                        ) {
-                            resolvePortraitInlinePlayerLayoutSpec(
-                                screenWidthDp = effectiveLayoutWidthDp,
-                                screenHeightDp = effectiveLayoutHeightDp,
-                                isCollapsed = false,
-                                isFoldableCoverWindow = displayContext.isFoldableCoverWindow,
-                            )
-                        }
-                        val compactInlinePlayerForCommentTab =
-                            shouldUseCompactInlinePortraitPlayerForCommentTab(
-                                useOfficialInlinePortraitDetailExperience = useOfficialInlinePortraitDetailExperience,
-                                selectedTabIndex = selectedVideoContentTabIndex,
-                                isPortraitFullscreen = isPortraitFullscreen,
-                                isCommentThreadVisible = subReplyVisible,
-                                collapseMode = portraitPlayerCollapseMode,
-                                isVerticalVideo = isVerticalVideo,
-                                isPlaybackPaused = isPlaybackPausedForInlineLayout,
-                            )
-                        // 📏 [Collapsing Player] 上滑隐藏播放器逻辑
-                        val collapsedPortraitInlineSpec = remember(
-                            effectiveLayoutWidthDp,
-                            effectiveLayoutHeightDp,
-                            displayContext.isFoldableCoverWindow,
-                        ) {
-                            resolvePortraitInlinePlayerLayoutSpec(
-                                screenWidthDp = effectiveLayoutWidthDp,
-                                screenHeightDp = effectiveLayoutHeightDp,
-                                isCollapsed = true,
-                                isFoldableCoverWindow = displayContext.isFoldableCoverWindow,
-                            )
-                        }
-                        val expandedViewportHeight = when {
-                            suppressPhoneDetailBodyForDirectPortrait -> screenHeightDp
-                            useOfficialInlinePortraitDetailExperience -> expandedPortraitInlineSpec.heightDp.dp
-                            else -> videoHeight
-                        }
-                        val standardCollapsedViewportHeight = when {
-                            hidePausedPlayerForComments -> 56.dp
-                            useOfficialInlinePortraitDetailExperience -> collapsedPortraitInlineSpec.heightDp.dp
-                            portraitPlayerCollapseMode != PortraitPlayerCollapseMode.OFF -> 56.dp
-                            else -> 0.dp
-                        }
-                        val collapsedViewportHeight = resolveInlinePlayerCollapsedViewportHeightDp(
-                            standardCollapsedHeightDp = standardCollapsedViewportHeight.value,
-                            hidePausedPlayerForComments = hidePausedPlayerForComments,
-                            retainPlayToolbar = true,
-                        ).dp
-                        // 两种竖屏内联体验共用同一套位移语义：手势范围始终等于
-                        // “展开高度 - 当前折叠终点”，高度才能只由共享位移推导且保持连续。
-                        val collapseRangePx = with(LocalDensity.current) {
-                            (expandedViewportHeight - collapsedViewportHeight)
-                                .toPx()
-                                .coerceAtLeast(0f)
-                        }
-                        // Hiding increases the gesture range, not the auto-pause threshold;
-                        // otherwise an automatic pause would look like an expansion and resume itself.
-                        val autoPauseCollapseRangePx = with(LocalDensity.current) {
-                            (expandedViewportHeight - standardCollapsedViewportHeight)
-                                .toPx()
-                                .coerceAtLeast(0f)
-                        }
-                        // 简介与评论共享手势高度；横向切页和列表历史位置不得改写折叠位移。
-                        // 关闭折叠时动画展开；仅因页签的折叠终点变小而超界的位移只做收回，
-                        // 由高度动画过渡，不再整段还原成展开态。
-                        LaunchedEffect(inlinePlayerCollapseState, inlinePortraitScrollEnabled, collapseRangePx) {
-                            inlinePlayerCollapseState.reconcileLayout(
-                                collapseEnabled = inlinePortraitScrollEnabled,
-                                collapseRangePx = collapseRangePx,
-                            )
-                        }
-                        var collapseMotionSignalActive by remember(currentBvid) {
-                            mutableStateOf(false)
-                        }
-                        LaunchedEffect(currentBvid, inlinePortraitScrollEnabled, inlinePlayerCollapseState) {
-                            var previousOffsetPx = inlinePlayerCollapseState.offsetPx
-                            snapshotFlow { inlinePlayerCollapseState.offsetPx }.collectLatest { currentOffsetPx ->
-                                val moved = shouldTrackVideoDetailCollapseMotion(
-                                    inlinePortraitScrollEnabled = inlinePortraitScrollEnabled,
-                                    previousOffsetPx = previousOffsetPx,
-                                    currentOffsetPx = currentOffsetPx,
-                                )
-                                previousOffsetPx = currentOffsetPx
-                                collapseMotionSignalActive = moved
-                                if (moved) {
-                                    kotlinx.coroutines.delay(VIDEO_DETAIL_COLLAPSE_SIGNAL_IDLE_TIMEOUT_MS)
-                                    collapseMotionSignalActive = false
-                                }
-                            }
-                        }
-                        TrackJankStateFlag(
-                            stateName = "video_detail:player_swipe_collapse",
-                            isActive = collapseMotionSignalActive,
-                        )
-                        // 顶部材质只在手势实际收起画面后切换，暂停本身不等于已经折叠。
-                        val isPlayerCollapsed by remember(
-                            inlinePlayerCollapseState,
-                            inlinePortraitScrollEnabled,
-                            collapseRangePx,
-                            hidePausedPlayerForComments,
-                        ) {
-                            derivedStateOf {
-                                resolveIsPlayerCollapsed(
-                                    swipeHidePlayerEnabled = inlinePortraitScrollEnabled,
-                                    playerHeightOffsetPx = inlinePlayerCollapseState.offsetPx,
-                                    videoHeightPx = collapseRangePx
-                                )
-                            }
-                        }
-
-                        // 折叠完全由 nestedScroll 接管，切页不再按简介列表阈值强制同步高度。
-                        val skipGesturePlayerCollapse = shouldSkipGesturePlayerCollapseForLayout(
-                            compactForIntroScroll = false,
-                            compactForCommentTab = compactInlinePlayerForCommentTab,
-                            hidePausedPlayerForComments = hidePausedPlayerForComments,
-                            restoreRequested = inlinePlayerCollapseState.restoreRequested,
-                        )
-
-                        // 缩小浏览相关/评论时自动暂停（设置默认开启）；仅恢复本功能触发的暂停。
-                        val pauseOnPlayerCollapseEnabled by remember(context) {
-                            com.android.purebilibili.core.store.SettingsManager.getPauseOnPlayerCollapseEnabled(context)
-                        }.collectAsStateWithLifecycle(initialValue = true)
-                        val playerCollapsedForAutoPause by remember(
-                            inlinePlayerCollapseState,
-                            inlinePortraitScrollEnabled,
-                            autoPauseCollapseRangePx,
-                            compactInlinePlayerForCommentTab,
-                        ) {
-                            derivedStateOf {
-                                // 暂停会改变手势消费规则，但不会解除评论紧凑布局；两者不能共用判定。
-                                resolvePlayerCollapsedForAutoPause(
-                                    swipeHidePlayerEnabled = inlinePortraitScrollEnabled,
-                                    playerHeightOffsetPx = inlinePlayerCollapseState.offsetPx,
-                                    videoHeightPx = autoPauseCollapseRangePx,
-                                    compactForCommentTab = compactInlinePlayerForCommentTab,
-                                    restoreRequested = inlinePlayerCollapseState.restoreRequested,
-                                )
-                            }
-                        }
-                        LaunchedEffect(
-                            playerCollapsedForAutoPause,
-                            pauseOnPlayerCollapseEnabled,
-                            isPortraitFullscreen,
-                            currentBvid,
-                        ) {
-                            val player = playerState.player
-                            if (shouldAutoPauseOnPlayerCollapse(
-                                    autoPauseEnabled = pauseOnPlayerCollapseEnabled,
-                                    isPlayerCollapsed = playerCollapsedForAutoPause,
-                                    isPlaying = player.isPlaying,
-                                    isPortraitFullscreen = isPortraitFullscreen,
-                                )
-                            ) {
-                                timerVersionAtCollapse = PlayerBackgroundPlaybackSessions.timerPauseVersion(player)
-                                autoPausedByPlayerCollapse = true
-                                player.pause()
-                                player.playWhenReady = false
-                                com.android.purebilibili.core.util.Logger.d(
-                                    "VideoDetailScreen",
-                                    "⏸️ 折叠播放器自动暂停 bvid=$currentBvid"
-                                )
-                            } else if (
-                                shouldAutoResumeOnPlayerExpand(
-                                    autoPauseEnabled = pauseOnPlayerCollapseEnabled,
-                                    isPlayerCollapsed = playerCollapsedForAutoPause,
-                                    wasAutoPausedByCollapse = autoPausedByPlayerCollapse &&
-                                        timerVersionAtCollapse == PlayerBackgroundPlaybackSessions.timerPauseVersion(player),
-                                    isPortraitFullscreen = isPortraitFullscreen,
-                                )
-                            ) {
-                                autoPausedByPlayerCollapse = false
-                                player.play()
-                                com.android.purebilibili.core.util.Logger.d(
-                                    "VideoDetailScreen",
-                                    "▶️ 折叠播放器展开后自动继续播放 bvid=$currentBvid"
-                                )
-                            } else if (!playerCollapsedForAutoPause) {
-                                autoPausedByPlayerCollapse = false
-                            }
-                        }
                         val topOverscrollZoomAllowed =
                             selectedVideoContentTabIndex == 0 &&
                                 !subReplyVisible &&
@@ -4764,101 +3942,13 @@ internal fun VideoDetailScreenStateHolder(
                             density = videoCardTransitionDensity.density,
                             viewportSize = returnMediaGeometry.viewportSize,
                         )
-                        val nestedScrollConnection = remember(
-                            inlinePortraitScrollEnabled,
-                            isPortraitFullscreen,
-                            inlinePlayerCollapseState,
-                            skipGesturePlayerCollapse,
-                            sharePausedPlayerCommentDrag,
-                            keepCommentRefreshHostDuringScroll,
-                            commentListState,
-                            collapseRangePx,
-                            topOverscrollZoomAllowed,
-                            topOverscrollZoomState,
-                        ) {
-                            object : NestedScrollConnection {
-                                private fun expandPlayer(deltaY: Float): Float {
-                                    val offsetPx = inlinePlayerCollapseState.offsetPx
-                                    val update = reduceVideoDetailPostScroll(
-                                        currentOffsetPx = offsetPx,
-                                        deltaPx = deltaY,
-                                        minOffsetPx = minOf(-collapseRangePx, offsetPx),
-                                        inlinePortraitScrollEnabled = inlinePortraitScrollEnabled,
-                                        isPortraitFullscreen = isPortraitFullscreen,
-                                        layoutAlreadyCollapsed = skipGesturePlayerCollapse,
-                                    )
-                                    return inlinePlayerCollapseState.consumeScroll(update)
-                                }
-
-                                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                                    val reverseZoomConsumed = if (topOverscrollZoomAllowed) {
-                                        topOverscrollZoomState.consumeReverseDrag(available.y, source)
-                                    } else 0f
-                                    val remainingY = available.y - reverseZoomConsumed
-                                    if (keepCommentRefreshHostDuringScroll && source == NestedScrollSource.UserInput &&
-                                        remainingY > 0f &&
-                                        !commentListState.canScrollBackward && inlinePlayerCollapseState.offsetPx < 0f
-                                    ) {
-                                        // 同一次拖动反向回顶时，先展开播放器，再交给仍挂载的刷新容器。
-                                        return Offset(0f, expandPlayer(remainingY))
-                                    }
-                                    val scrollUpdate = reduceVideoDetailPreScroll(
-                                        currentOffsetPx = inlinePlayerCollapseState.offsetPx,
-                                        deltaPx = remainingY,
-                                        // 切页后位移可能暂时超出新范围；先允许它从当前位置
-                                        // 平滑回到合法范围，避免手势第一帧被硬夹到新终点。
-                                        minOffsetPx = minOf(
-                                            -collapseRangePx,
-                                            inlinePlayerCollapseState.offsetPx,
-                                        ),
-                                        inlinePortraitScrollEnabled = inlinePortraitScrollEnabled,
-                                        isPortraitFullscreen = isPortraitFullscreen,
-                                        layoutAlreadyCollapsed = skipGesturePlayerCollapse,
-                                        shareDragWithCommentList = sharePausedPlayerCommentDrag &&
-                                            commentListState.canScrollForward,
-                                    )
-                                    val collapseConsumed = inlinePlayerCollapseState.consumeScroll(scrollUpdate)
-                                    return Offset(0f, reverseZoomConsumed + collapseConsumed)
-                                }
-
-                                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                                    val collapseConsumed = expandPlayer(available.y)
-                                    val leftoverY = available.y - collapseConsumed
-                                    val zoomConsumed = if (topOverscrollZoomAllowed &&
-                                        !skipGesturePlayerCollapse &&
-                                        inlinePlayerCollapseState.offsetPx >= -0.5f &&
-                                        leftoverY > 0f
-                                    ) {
-                                        topOverscrollZoomState.accumulateTopOverscroll(leftoverY, source)
-                                    } else 0f
-                                    return Offset(0f, collapseConsumed + zoomConsumed)
-                                }
-
-                                override suspend fun onPreFling(
-                                    available: androidx.compose.ui.unit.Velocity,
-                                ): androidx.compose.ui.unit.Velocity {
-                                    if (topOverscrollZoomAllowed) {
-                                        topOverscrollZoomState.releaseDragIfActive(available.y)
-                                    }
-                                    return androidx.compose.ui.unit.Velocity.Zero
-                                }
-
-                                override suspend fun onPostFling(
-                                    consumed: androidx.compose.ui.unit.Velocity,
-                                    available: androidx.compose.ui.unit.Velocity,
-                                ): androidx.compose.ui.unit.Velocity {
-                                    if (topOverscrollZoomAllowed) {
-                                        val playerExpanded = !skipGesturePlayerCollapse &&
-                                            inlinePlayerCollapseState.offsetPx >= -0.5f
-                                        topOverscrollZoomState.onFlingAtTop(
-                                            remainingVelocityY = available.y,
-                                            allowFlingImpulse = playerExpanded,
-                                        )
-                                    }
-                                    return androidx.compose.ui.unit.Velocity.Zero
-                                }
-                            }
-                        }
+                        val nestedScrollConnection = rememberVideoDetailPhoneNestedScrollConnection(
+                            collapse = phonePlayerCollapse,
+                            isPortraitFullscreenState = presentationState.portraitFullscreenState,
+                            commentListState = commentListState,
+                            topOverscrollZoomAllowed = topOverscrollZoomAllowed,
+                            topOverscrollZoomState = topOverscrollZoomState,
+                        )
                         DisposableEffect(nestedScrollConnection) {
                             commentThreadPlayerScrollConnection = nestedScrollConnection
                             onDispose {
@@ -4934,11 +4024,11 @@ internal fun VideoDetailScreenStateHolder(
                             }
                         }
                         val collapseMotion = rememberInlinePlayerCollapseMotion(
-                            collapseState = inlinePlayerCollapseState,
-                            expandedHeight = expandedViewportHeight,
-                            collapseRangePx = collapseRangePx,
-                            compactForCommentTab = compactInlinePlayerForCommentTab,
-                            hidePausedPlayerForComments = hidePausedPlayerForComments,
+                            collapseState = phonePlayerCollapse.inlinePlayerCollapseState,
+                            expandedHeight = phonePlayerCollapse.expandedViewportHeight,
+                            collapseRangePx = phonePlayerCollapse.collapseRangePx,
+                            compactForCommentTab = phonePlayerCollapse.compactInlinePlayerForCommentTab,
+                            hidePausedPlayerForComments = phonePlayerCollapse.hidePausedPlayerForComments,
                             isPortraitFullscreen = isPortraitFullscreen,
                             expandForSharedReturn = expandPlayerForSharedReturn,
                             durationMillis = resolveInlinePortraitPlayerCommentCollapseDurationMillis(
@@ -4949,10 +4039,10 @@ internal fun VideoDetailScreenStateHolder(
                         val canPullToRefreshComments by remember(layoutCollapseProgress) {
                             derivedStateOf { shouldEnableCommentPullToRefresh(layoutCollapseProgress.value) }
                         }
-                        var idleCommentPullToRefreshEnabled by remember(commentListState, keepCommentRefreshHostDuringScroll) {
+                        var idleCommentPullToRefreshEnabled by remember(commentListState, phonePlayerCollapse.keepCommentRefreshHostDuringScroll) {
                             mutableStateOf(canPullToRefreshComments)
                         }
-                        if (keepCommentRefreshHostDuringScroll) {
+                        if (phonePlayerCollapse.keepCommentRefreshHostDuringScroll) {
                             // Miuix 会在开关切换时移动列表节点，等当前滚动结束再切换宿主。
                             LaunchedEffect(commentListState, layoutCollapseProgress) {
                                 snapshotFlow {
@@ -4962,7 +4052,7 @@ internal fun VideoDetailScreenStateHolder(
                                 }
                             }
                         }
-                        val commentPullToRefreshEnabled = if (keepCommentRefreshHostDuringScroll) {
+                        val commentPullToRefreshEnabled = if (phonePlayerCollapse.keepCommentRefreshHostDuringScroll) {
                             idleCommentPullToRefreshEnabled
                         } else {
                             canPullToRefreshComments
@@ -4973,12 +4063,12 @@ internal fun VideoDetailScreenStateHolder(
                         SideEffect { playerChromeCollapsedByScroll = chromeCollapsed }
                         // 返回只覆盖布局折叠进度；不清空手势位移，取消返回后仍保留原收起位置。
                         val expandedViewportWidth = if (useOfficialInlinePortraitDetailExperience) {
-                            expandedPortraitInlineSpec.widthDp.dp
+                            phonePlayerCollapse.expandedPortraitInlineSpec.widthDp.dp
                         } else {
                             screenWidthDp
                         }
                         val collapsedViewportWidth = if (useOfficialInlinePortraitDetailExperience) {
-                            collapsedPortraitInlineSpec.widthDp.dp
+                            phonePlayerCollapse.collapsedPortraitInlineSpec.widthDp.dp
                         } else {
                             screenWidthDp
                         }
@@ -5023,37 +4113,24 @@ internal fun VideoDetailScreenStateHolder(
                                 )
                             }
                         }
-                        val phoneTheaterTargetStageHeight = resolvePhoneTheaterStageHeightDp(
-                            baseInlineHeightDp = collapseMotion.viewportHeight.value.value,
-                            screenHeightDp = screenHeightDp.value.toInt(),
-                            isTheaterMode = isPhoneTheaterActive &&
-                                !expandPlayerForSharedReturn &&
-                                layoutCollapseProgress.value == 0f,
-                        ).dp
-                        val animatedPhoneStageHeight by animateDpAsState(
-                            targetValue = phoneTheaterTargetStageHeight,
-                            label = "phoneTheaterStageHeight",
+                        val usePhoneInlineAspect = !useOfficialInlinePortraitDetailExperience &&
+                            !suppressPhoneDetailBodyForDirectPortrait && !isPhoneTheaterActive
+                        val inlinePlayerHeight = rememberPhoneInlinePlayerHeight(
+                            bvid = currentBvid,
+                            collapseMotion = collapseMotion,
+                            topInset = playerTopInset,
+                            theaterActive = isPhoneTheaterActive,
+                            expandForSharedReturn = expandPlayerForSharedReturn,
+                            windowWidthDp = effectiveLayoutWidthDp,
+                            windowHeightDp = effectiveLayoutHeightDp,
+                            isFoldableCoverWindow = displayContext.isFoldableCoverWindow,
+                            displayedAspectRatio = displayedInlineAspectRatio.takeIf { usePhoneInlineAspect },
+                            targetVideoHeight = videoHeight,
+                            portraitViewportExpansion = if (useOfficialInlinePortraitDetailExperience) {
+                                phonePlayerCollapse.expandedViewportHeight - videoHeight
+                            } else 0.dp,
+                            defaultInlinePreviewPlaced = defaultInlinePreviewPlaced,
                         )
-                        val inlinePlayerHeight = remember(
-                            collapseMotion,
-                            playerTopInset,
-                            isPhoneTheaterActive,
-                            expandPlayerForSharedReturn,
-                            animatedPhoneStageHeight,
-                        ) {
-                            derivedStateOf {
-                                val effectiveViewportHeight = if (
-                                    isPhoneTheaterActive &&
-                                        !expandPlayerForSharedReturn &&
-                                        layoutCollapseProgress.value == 0f
-                                ) {
-                                    animatedPhoneStageHeight
-                                } else {
-                                    collapseMotion.viewportHeight.value
-                                }
-                                effectiveViewportHeight + playerTopInset
-                            }
-                        }
                         // 全屏容器高：全屏（横屏窗口）取窗口高；收起动画起点（竖屏窗口）取
                         // 横屏窗口高的等效几何 ≈ 竖屏窗口宽。此前取 screenHeightDp，旋转回
                         // 竖屏后首帧容器为整屏高、媒体上下大黑边，产生 letterbox 跳变。
@@ -5136,30 +4213,10 @@ internal fun VideoDetailScreenStateHolder(
 
                         // isLeaving：离开态（正文让位等）；封面/播放器 handoff 用 isCommittedCardReturn。
                         val isLeaving = useReturningVideoDetailVisualState
-                        // Exact stationary list cover request (URL + key + size). Never fixImageUrl.
-                        val residentCoverImageRequest = remember(
-                            context,
-                            residentCoverSource?.url,
-                            residentCoverSource?.cacheKey,
-                            residentCoverSource?.decodeWidthPx,
-                            residentCoverSource?.decodeHeightPx,
-                        ) {
-                            val source = residentCoverSource ?: return@remember null
-                            coil3.request.ImageRequest.Builder(context)
-                                .data(source.url)
-                                .homeCoverDecodePolicy()
-                                .apply {
-                                    if (source.decodeWidthPx > 0 && source.decodeHeightPx > 0) {
-                                        size(source.decodeWidthPx, source.decodeHeightPx)
-                                    }
-                                }
-                                .placeholderMemoryCacheKey(source.cacheKey)
-                                .suppressGlobalImagePlaceholder()
-                                .crossfade(false)
-                                .memoryCacheKey(source.cacheKey)
-                                .diskCacheKey(source.cacheKey)
-                                .build()
-                        }
+                        val residentCoverImageRequest = rememberVideoDetailResidentCoverRequest(
+                            context = context,
+                            residentCoverSource = residentCoverSource,
+                        )
                         val residentStatusBarCover = remember(residentCoverImageRequest, currentBvid) {
                             mutableStateOf<InlineStatusBarImage?>(null)
                         }
@@ -5179,237 +4236,53 @@ internal fun VideoDetailScreenStateHolder(
                         val miuixLandingState =
                             com.android.purebilibili.core.ui.transition
                                 .LocalMiuixVideoCardTransitionState.current
-                        val floatingPlayerTopInsetProvider: () -> Dp = {
-                            if (entryOwnsMiuixCardTransition && miuixLandingState.enabled) {
-                                playerTopInset * resolveVideoDetailCardTopInsetFraction(
-                                    miuixLandingState.progressProvider(),
-                                )
-                            } else playerTopInset
-                        }
-                        val removedPlayerTopInsetProvider: () -> Dp = {
-                            playerTopInset - floatingPlayerTopInsetProvider()
-                        }
-                        val landingLayoutForMedia = run {
-                            if (
-                                !entryOwnsMiuixCardTransition ||
-                                !miuixLandingState.enabled
-                            ) return@run null
-                            val viewportW = miuixLandingState.layoutWidthProvider()
-                                .takeIf { it > 1f }
-                                ?: with(videoCardTransitionDensity) {
-                                    configuration.screenWidthDp.dp.toPx()
-                                }
-                            resolveVideoDetailReturnSourceCardLayout(
-                                viewportWidthPx = viewportW,
-                                sourceBounds = miuixLandingState.sourceBoundsProvider(),
-                                sourceCoverBounds = miuixLandingState.sourceCoverBoundsProvider(),
-                                sourceLayout = miuixLandingState.sourceLayout,
-                                sourceInfoBounds = miuixLandingState.sourceInfoBoundsProvider(),
-                            ).takeIf { it.canRender }
-                        }
-                        // A frozen now-playing snapshot contains the whole capsule, not just
-                        // its cover. Land it in the complete source bounds for either bar layout.
-                        val nativeSnapshotTargetBoundsProvider: (() -> Rect?)? =
-                            if (
-                                entryOwnsMiuixCardTransition && miuixLandingState.enabled &&
-                                (miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true ||
-                                    (CardPositionManager.nativeVideoCardBitmapFor(miuixLandingState.sourceChromeSnapshot) != null &&
-                                        miuixLandingState.sourceLayout == VideoCardSourceLayout.COVER_ONLY))
-                            ) {
-                                { miuixLandingState.sourceBoundsProvider() }
-                            } else {
-                                null
-                            }
-                        // Only the source-card endpoint is rounded; the detail player fills its viewport.
-                        // The complete native capsule already has one navigation-shell clip.
-                        // A second media-cover radius exposes the live layer around its baked corners.
-                        val returnMediaClipCornerDp = if (nativeSnapshotTargetBoundsProvider != null) {
-                            0.dp
-                        } else miuixLandingState.sourceChromeSnapshot?.coverPresentation
-                            ?.cornerRadiusDp?.dp ?: AppShapes.mediaCoverCornerDp()
-                        val returnMediaInverseScaleProvider: () ->
-                            com.android.purebilibili.navigation3.predictiveback.MiuixVideoCardInverseScale = {
-                            val landing = landingLayoutForMedia
-                            val frozenX = landing?.sourceScale ?: 1f
-                            if (!entryOwnsMiuixCardTransition || !miuixLandingState.enabled) {
-                                com.android.purebilibili.navigation3.predictiveback
-                                    .MiuixVideoCardInverseScale(1f / frozenX, 1f / frozenX)
-                            } else {
-                                val viewportH = miuixLandingState.layoutHeightProvider()
-                                    .takeIf { it > 1f }
-                                    ?: with(videoCardTransitionDensity) {
-                                        configuration.screenHeightDp.dp.toPx()
-                                    }
-                                val sourceH = miuixLandingState.sourceBoundsProvider()
-                                    ?.height
-                                    ?: landing?.cardHeightPx
-                                    ?: viewportH
-                                val viewportW = miuixLandingState.layoutWidthProvider()
-                                    .takeIf { it > 1f }
-                                    ?: with(videoCardTransitionDensity) { configuration.screenWidthDp.dp.toPx() }
-                                val sourceScaleX = landing?.sourceScale
-                                    ?: ((miuixLandingState.sourceBoundsProvider()?.width ?: viewportW) / viewportW)
-                                val sourceScaleY = (sourceH / viewportH.coerceAtLeast(1f))
-                                    .coerceIn(0.01f, 1f)
-                                com.android.purebilibili.navigation3.predictiveback
-                                    .resolveMiuixVideoCardInverseScaleForDepth(
-                                        sourceScaleX = sourceScaleX,
-                                        sourceScaleY = sourceScaleY,
-                                        depth = miuixLandingState.progressProvider(),
-                                    )
-                            }
-                        }
-                        val flyingSourceChromeAlphaProvider: () -> Float = {
-                            resolveVideoDetailFlyingSourceChromeAlpha(
-                                morphDepthProgress = miuixLandingState.progressProvider(),
-                                phase = videoCardDepthBackgroundState.phaseProvider(),
-                                isReturnGestureInProgress =
-                                    videoCardDepthBackgroundState
-                                        .isReturnGestureInProgressProvider() ||
-                                        videoCardDepthBackgroundState
-                                            .isGestureRestoreInProgressProvider(),
-                                sourceLayout = landingLayoutForMedia?.layout
-                                    ?: miuixLandingState.sourceLayout,
-                                detailContentLoading = uiState is VideoPlaybackUiState.Loading,
-                                isNowPlayingBar =
-                                    miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true,
-                                isCommittedCardReturn = isCommittedCardReturn,
-                                preserveNativeViewport = scopedHeroDriver.enabled &&
-                                    videoCardDepthBackgroundState.motionTierProvider() !=
-                                        com.android.purebilibili.core.ui.adaptive.MotionTier.Reduced,
-                            )
-                        }
-                        val returnMediaHandoffProgressProvider: () -> Float = {
-                            if (!entryOwnsMiuixCardTransition || !miuixLandingState.enabled) {
-                                0f
-                            } else if (isCommittedCardReturn &&
-                                !videoCardDepthBackgroundState.isReturnGestureInProgressProvider() &&
-                                !videoCardDepthBackgroundState.isGestureRestoreInProgressProvider() &&
-                                videoCardDepthBackgroundState.phaseProvider() ==
-                                    VideoCardTransitionBackgroundPhase.IDLE
-                            ) {
-                                // Keep every media path at its source endpoint until the entry leaves.
-                                1f
-                            } else {
-                                if (miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true) {
-                                    com.android.purebilibili.core.ui.transition
-                                        .resolveNowPlayingBarMediaLayoutHandoff(
-                                            miuixLandingState.progressProvider(),
-                                        )
-                                } else if (nativeSnapshotTargetBoundsProvider != null) {
-                                    com.android.purebilibili.core.ui.transition
-                                        .resolveVideoCardReturnSettleFromMorphDepth(
-                                            miuixLandingState.progressProvider(),
-                                        )
-                                } else {
-                                    com.android.purebilibili.core.ui.transition
-                                        .resolveVideoDetailMediaLayoutHandoffProgress(
-                                            morphDepthProgress = miuixLandingState.progressProvider(),
-                                            phase = videoCardDepthBackgroundState.phaseProvider(),
-                                            isReturnGestureInProgress =
-                                                videoCardDepthBackgroundState
-                                                    .isReturnGestureInProgressProvider() ||
-                                                    videoCardDepthBackgroundState
-                                                        .isGestureRestoreInProgressProvider(),
-                                            sourceLayout = landingLayoutForMedia?.layout
-                                                ?: miuixLandingState.sourceLayout,
-                                            sourceChromeAlpha = flyingSourceChromeAlphaProvider(),
-                                            isCommittedCardReturn = isCommittedCardReturn,
-                                            preserveNativeViewport = scopedHeroDriver.enabled &&
-                                                videoCardDepthBackgroundState.motionTierProvider() !=
-                                                    com.android.purebilibili.core.ui.adaptive.MotionTier.Reduced,
-                                        )
-                                }
-                            }
-                        }
-                        val residentCoverContentScale = when {
-                            landingLayoutForMedia != null &&
-                                miuixLandingState.sourceChromeSnapshot?.coverPresentation?.fitImage == true ->
-                                ContentScale.Fit
-                            isVerticalVideo -> ContentScale.Crop
-                            else -> VideoDetailCoverContentScale
-                        }
-                        val nowPlayingMediaAlphaProvider: () -> Float = {
-                            resolveVideoDetailNowPlayingMediaAlpha(
-                                ownsNowPlayingTransition = entryOwnsMiuixCardTransition &&
-                                    miuixLandingState.enabled &&
-                                    miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true,
-                                isCommittedCardReturn = isCommittedCardReturn,
-                                phase = videoCardDepthBackgroundState.phaseProvider(),
-                                sourceChromeAlpha = flyingSourceChromeAlphaProvider(),
-                            )
-                        }
-                        val returnMediaFrameProvider: () -> VideoDetailReturnMediaFrame = {
-                            val returnGestureInProgress =
-                                videoCardDepthBackgroundState.isReturnGestureInProgressProvider() ||
-                                    videoCardDepthBackgroundState
-                                        .isGestureRestoreInProgressProvider()
-                            // 普通入场：手动候播只在播放器未挂载前用常驻封面占位，挂载后交回播放器起播按钮；
-                            // 自动播放则与一镜到底一致，保持常驻封面直到首帧渲染后经 entryFirstFrameReveal 平滑淡出。
-                            val plainAutoPlayOwnsEntryCover =
-                                shouldUseResidentCoverFirstFrameFadeForPlainEntry(
-                                    transitionEnabled = transitionEnabled,
-                                    deferInlinePlayerHost = deferInlinePlayerHost,
-                                    autoPlayOnOpenEnabled = autoPlayOnOpenEnabled,
-                                    isFullscreenMode = isFullscreenMode,
-                                    isPipMode = isPipMode,
-                                )
-                            val holdingPlainEntryCover = !transitionEnabled && deferInlinePlayerHost &&
-                                !autoPlayOnOpenEnabled &&
-                                !continuousPlayerHostMounted.value && !playerHostReady &&
-                                !isFullscreenMode && !isPipMode
-                            // 手动候播交给已挂载的播放器封面，播放按钮和反馈也在这一层。
-                            val residentOwnsEntryCover = plainAutoPlayOwnsEntryCover || (
-                                (entryOwnsMiuixCardTransition ||
-                                    (deferVideoDetailEntryContent && shellSharedBoundsLikely)) &&
-                                    (autoPlayOnOpenEnabled || !continuousPlayerHostMounted.value)
-                                )
-                            resolveVideoDetailReturnMediaFrame(
-                                transitionProgress = resolveVideoDetailReturnVisualProgress(
-                                    animatedVisibilityProgress = detailTransitionProgress.value,
-                                    morphDepthProgress =
-                                        videoCardDepthBackgroundState.progressProvider(),
-                                    liveReturnMorph = liveReturnMorph || entryOwnsMiuixCardTransition,
-                                ),
-                                isCommittedCardReturn = isCommittedCardReturn,
-                                hasResidentCover = hasResidentReturnCover,
-                                liveReturnMorph = liveReturnMorph,
-                                progressiveResidentCover = progressiveResidentCoverReturn,
-                                isReturnGestureInProgress = returnGestureInProgress,
-                                showResidentCoverUntilFirstFrame =
-                                    (holdingPlainEntryCover || residentOwnsEntryCover) &&
-                                        currentBvid == bvid &&
-                                        !hasRenderedFirstFrameForReturn,
-                                entryCoverAlpha = if (currentBvid == bvid && residentOwnsEntryCover) {
-                                    1f - entryFirstFrameReveal.value
-                                } else 0f,
-                            )
-                        }
-                        returnMediaGeometry.frameProvider = {
-                            val viewport = returnMediaGeometry.viewportSize.value
-                            if (viewport.width <= 0 || viewport.height <= 0) null else {
-                                val inverse = returnMediaInverseScaleProvider()
-                                resolveVideoDetailReturnMediaLayoutFrame(
-                                    containerWidthPx = viewport.width,
-                                    containerHeightPx = viewport.height,
-                                    landingLayout = landingLayoutForMedia,
-                                    handoffProgress = returnMediaHandoffProgressProvider(),
-                                    inverseScaleX = inverse.scaleX,
-                                    inverseScaleY = inverse.scaleY,
-                                    contentTopInsetPx = with(videoCardTransitionDensity) {
-                                        floatingPlayerTopInsetProvider().roundToPx()
-                                    },
-                                    nativeSnapshotBounds = nativeSnapshotTargetBoundsProvider?.invoke(),
-                                )
-                            }
-                        }
+                        val phoneReturnGeometry = resolveVideoDetailPhoneReturnGeometry(
+                            miuixLandingState = miuixLandingState,
+                            videoCardDepthBackgroundState = videoCardDepthBackgroundState,
+                            configuration = configuration,
+                            videoCardTransitionDensity = videoCardTransitionDensity,
+                            playerTopInset = playerTopInset,
+                            entryOwnsMiuixCardTransition = entryOwnsMiuixCardTransition,
+                            isCommittedCardReturn = isCommittedCardReturn,
+                            usesNativeViewport = scopedHeroDriver.enabled,
+                            uiStateHandle = uiStateHandle,
+                            isVerticalVideo = isVerticalVideo,
+                        )
+                        val returnMediaFrameProvider = videoDetailPhoneReturnFrameProvider(
+                            videoCardDepthBackgroundState = videoCardDepthBackgroundState,
+                            transitionEnabled = transitionEnabled,
+                            deferInlinePlayerHost = deferInlinePlayerHost,
+                            autoPlayOnOpenEnabledState = autoPlayOnOpenEnabledState,
+                            isFullscreenMode = isFullscreenMode,
+                            isPipModeState = presentationState.pipModeState,
+                            playerEntryMediaReady = playerEntryMediaReady,
+                            playbackFailed = uiState is VideoPlaybackUiState.Error ||
+                                (uiState as? VideoPlaybackUiState.Success)?.mediaSourceFailed == true,
+                            entryOwnsMiuixCardTransition = entryOwnsMiuixCardTransition,
+                            deferVideoDetailEntryContent = deferVideoDetailEntryContent,
+                            shellSharedBoundsLikely = shellSharedBoundsLikely,
+                            detailTransitionProgress = detailTransitionProgress,
+                            liveReturnMorph = liveReturnMorph,
+                            isCommittedCardReturn = isCommittedCardReturn,
+                            hasResidentReturnCover = hasResidentReturnCover,
+                            progressiveResidentCoverReturn = progressiveResidentCoverReturn,
+                            currentBvidState = presentationState.currentBvidState,
+                            bvid = bvid,
+                            hasRenderedFirstFrameForReturn = hasRenderedFirstFrameForReturn,
+                            entryFirstFrameReveal = entryFirstFrameReveal,
+                        )
+                        updateVideoDetailPhoneReturnMediaFrameProvider(
+                            returnMediaGeometry = returnMediaGeometry,
+                            phoneReturnGeometry = phoneReturnGeometry,
+                            videoCardTransitionDensity = videoCardTransitionDensity,
+                        )
                         PlayerAmbientLayout(
                             modifier = Modifier.fillMaxWidth(),
                             fullscreen = isFullscreenMode,
                             playerModifier = playerContainerModifier
                                 .fillMaxWidth()
                                 .then(
-                                    if (hidePausedPlayerForComments && !expandPlayerForSharedReturn) {
+                                    if (phonePlayerCollapse.hidePausedPlayerForComments && !expandPlayerForSharedReturn) {
                                         Modifier.clipToBounds()
                                     } else {
                                         Modifier
@@ -5421,79 +4294,22 @@ internal fun VideoDetailScreenStateHolder(
                                     fullscreenHeight = fullscreenPlayerHeight,
                                     enabled = continuousFullscreenTransitionEnabled,
                                     // Loading cover and playback share the same viewport through the first frame.
-                                    preferLayoutWidthInline = !useOfficialInlinePortraitDetailExperience &&
-                                        !suppressPhoneDetailBodyForDirectPortrait &&
-                                        !isPhoneTheaterActive,
-                                    inlineVideoAspectRatio = inlineVideoAspectRatio,
+                                    preferLayoutWidthInline = usePhoneInlineAspect,
+                                    inlineVideoAspectRatioProvider = { displayedInlineAspectRatio.value },
                                     inlineTopInset = if (!useOfficialInlinePortraitDetailExperience) {
                                         playerTopInset
                                     } else {
                                         0.dp
                                     },
-                                    removedInlineTopInsetProvider = removedPlayerTopInsetProvider,
+                                    removedInlineTopInsetProvider = phoneReturnGeometry.removedPlayerTopInsetProvider,
                                 )
                                 .onSizeChanged { returnMediaGeometry.viewportSize.value = it }
-                                .drawBehind {
-                                    // The compact source is translucent in both plain and glass modes.
-                                    // Do not leave the opaque player backing under its return snapshot.
-                                    val backingAlpha = if (
-                                        miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true
-                                    ) {
-                                        nowPlayingMediaAlphaProvider()
-                                    } else {
-                                        1f
-                                    }
-                                    // The media shrinks inside this still detail-sized viewport.
-                                    // Keep its backing in the same slot so it cannot darken the
-                                    // source title/info band while that band fades in.
-                                    val handoffProgress = returnMediaHandoffProgressProvider()
-                                    val inverseScale = returnMediaInverseScaleProvider()
-                                    val backingFrame = resolveVideoDetailReturnMediaLayoutFrame(
-                                        containerWidthPx = size.width.roundToInt(),
-                                        containerHeightPx = size.height.roundToInt(),
-                                        landingLayout = landingLayoutForMedia,
-                                        handoffProgress = handoffProgress,
-                                        inverseScaleX = inverseScale.scaleX,
-                                        inverseScaleY = inverseScale.scaleY,
-                                        nativeSnapshotBounds = nativeSnapshotTargetBoundsProvider?.invoke(),
-                                    )
-                                    val hasTargetGeometry = landingLayoutForMedia?.canRender == true ||
-                                        nativeSnapshotTargetBoundsProvider?.invoke()
-                                            ?.let { it.width > 1f && it.height > 1f } == true
-                                    val radius = if (hasTargetGeometry) {
-                                        returnMediaClipCornerDp.toPx() * handoffProgress.coerceIn(0f, 1f)
-                                    } else {
-                                        0f
-                                    }
-                                    // The resident cover has its own black loading backing. Only
-                                    // cull its fully opaque interior; live frames, crossfades, rounded
-                                    // corners and the floating top inset retain the original backing.
-                                    val coverAlpha = if (residentCoverImageRequest != null) {
-                                        returnMediaFrameProvider().coverAlpha * nowPlayingMediaAlphaProvider()
-                                    } else 0f
-                                    val opaqueCoverInterior = if (coverAlpha >= 1f) {
-                                        val coverTopInsetPx = floatingPlayerTopInsetProvider().roundToPx()
-                                        val coverFrame = if (coverTopInsetPx == 0) backingFrame else {
-                                            resolveVideoDetailReturnMediaLayoutFrame(
-                                                containerWidthPx = size.width.roundToInt(),
-                                                containerHeightPx = size.height.roundToInt(),
-                                                landingLayout = landingLayoutForMedia,
-                                                handoffProgress = handoffProgress,
-                                                inverseScaleX = inverseScale.scaleX,
-                                                inverseScaleY = inverseScale.scaleY,
-                                                contentTopInsetPx = coverTopInsetPx,
-                                                nativeSnapshotBounds = nativeSnapshotTargetBoundsProvider?.invoke(),
-                                            )
-                                        }
-                                        resolveVideoDetailOpaqueCoverInterior(coverFrame, coverAlpha, radius)
-                                    } else null
-                                    drawVideoDetailMediaBacking(
-                                        frame = backingFrame,
-                                        alpha = backingAlpha,
-                                        cornerRadiusPx = radius,
-                                        opaqueCoverInterior = opaqueCoverInterior,
-                                    )
-                                }
+                                .videoDetailPhoneReturnBacking(
+                                    phoneReturnGeometry = phoneReturnGeometry,
+                                    isNowPlayingSource = miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true,
+                                    hasResidentCoverRequest = residentCoverImageRequest != null,
+                                    returnMediaFrameProvider = returnMediaFrameProvider,
+                                )
                                 //  [PiP修复] 捕获视频播放器在屏幕上的位置
                                 .onSettledVideoPlayerPositioned(
                                     freezeProvider = {
@@ -5537,57 +4353,27 @@ internal fun VideoDetailScreenStateHolder(
                                     videoPlayerBounds.value = nextBounds
                                 }
                         ) {
-                            // 媒体只有两个显式层：上层常驻封面、下层播放器。返回 seek 时两者
-                            // 共享同一帧进度，不再依赖导航 entry alpha 遮挡平台视频 surface。
-                            if (residentCoverImageRequest != null) {
-                                VideoDetailReturnCoverImage(
-                                    request = residentCoverImageRequest,
-                                    contentDescription = "cover",
-                                    onDecoded = { hasDecodedResidentReturnCover = true },
-                                    onCoverImageDecoded = if (currentBvid == bvid) {
-                                        { image -> residentStatusBarCover.value = InlineStatusBarImage(image) }
-                                    } else null,
-                                    landingLayout = landingLayoutForMedia,
-                                    contentTopInsetProvider = floatingPlayerTopInsetProvider,
-                                    nativeSnapshotBoundsProvider = nativeSnapshotTargetBoundsProvider,
-                                    handoffProgressProvider = returnMediaHandoffProgressProvider,
-                                    inverseScaleXProvider = { returnMediaInverseScaleProvider().scaleX },
-                                    inverseScaleYProvider = { returnMediaInverseScaleProvider().scaleY },
-                                    clipCornerDp = returnMediaClipCornerDp,
-                                    alphaProvider = {
-                                        val frameAlpha = returnMediaFrameProvider().coverAlpha
-                                        val mediaAlpha = nowPlayingMediaAlphaProvider()
-                                        frameAlpha * mediaAlpha
-                                    },
-                                    backingColor = Color.Black,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .zIndex(1f)
-                                        .videoDetailTopOverscrollZoom(topOverscrollZoomState),
-                                    contentScale = residentCoverContentScale,
-                                )
-                            }
+                            VideoDetailPhoneReturnCover(
+                                residentCoverImageRequest = residentCoverImageRequest,
+                                phoneReturnGeometry = phoneReturnGeometry,
+                                returnMediaFrameProvider = returnMediaFrameProvider,
+                                onDecoded = { hasDecodedResidentReturnCover = true },
+                                onCoverImageDecoded = if (currentBvid == bvid) {
+                                    { image -> residentStatusBarCover.value = InlineStatusBarImage(image) }
+                                } else null,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(1f)
+                                    .videoDetailTopOverscrollZoom(topOverscrollZoomState),
+                            )
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .videoDetailReturnPlayerLayout(
-                                        landingLayout = landingLayoutForMedia,
-                                        handoffProgressProvider =
-                                            returnMediaHandoffProgressProvider,
-                                        inverseScaleXProvider = {
-                                            returnMediaInverseScaleProvider().scaleX
-                                        },
-                                        inverseScaleYProvider = {
-                                            returnMediaInverseScaleProvider().scaleY
-                                        },
-                                        clipCornerDp = returnMediaClipCornerDp,
-                                        nativeSnapshotBoundsProvider = nativeSnapshotTargetBoundsProvider,
-                                    )
-                                    .videoDetailRemoveFloatingTopInset(removedPlayerTopInsetProvider)
+                                    .videoDetailPhoneReturnPlayerLayout(phoneReturnGeometry)
                                     .zIndex(0f)
                                     .videoDetailTopOverscrollZoom(topOverscrollZoomState)
                                     .graphicsLayer {
-                                        alpha = returnMediaFrameProvider().playerAlpha * nowPlayingMediaAlphaProvider()
+                                        alpha = returnMediaFrameProvider().playerAlpha * phoneReturnGeometry.nowPlayingMediaAlphaProvider()
                                     }
                             ) {
                                 CompositionLocalProvider(
@@ -5625,7 +4411,7 @@ internal fun VideoDetailScreenStateHolder(
                                     modifier = Modifier
                                         .align(Alignment.TopCenter)
                                         .drawWithContent {
-                                            val visibleHeight = floatingPlayerTopInsetProvider().toPx()
+                                            val visibleHeight = phoneReturnGeometry.floatingPlayerTopInsetProvider().toPx()
                                             clipRect(bottom = visibleHeight.coerceIn(0f, size.height)) {
                                                 this@drawWithContent.drawContent()
                                             }
@@ -5633,69 +4419,23 @@ internal fun VideoDetailScreenStateHolder(
                                         .graphicsLayer { alpha = videoCardDetailChromeAlphaProvider() },
                                 )
                             }
-                            if (
-                                miuixVisualAssetsActive &&
-                                shouldDrawFlyingReconstructedSourceChrome(
-                                    phase = videoCardDepthBackgroundState.phaseProvider(),
-                                    isReturnGestureInProgress =
-                                        videoCardDepthBackgroundState
-                                            .isReturnGestureInProgressProvider(),
-                                    isGestureRestoreInProgress =
-                                        videoCardDepthBackgroundState
-                                            .isGestureRestoreInProgressProvider(),
-                                )
-                            ) {
-                                VideoDetailReturnCoverChrome(
-                                    sourceChromeSnapshot = miuixLandingState.sourceChromeSnapshot,
-                                    sourceScale = landingLayoutForMedia?.sourceScale ?: 1f,
-                                    inverseScaleXProvider = {
-                                        returnMediaInverseScaleProvider().scaleX
-                                    },
-                                    inverseScaleYProvider = {
-                                        returnMediaInverseScaleProvider().scaleY
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .videoDetailReturnMediaLayout(
-                                            landingLayout = landingLayoutForMedia,
-                                            // A complete capsule snapshot has its own stable aspect
-                                            // ratio; never interpolate it from the player rectangle.
-                                            handoffProgressProvider = {
-                                                if (miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true) {
-                                                    1f
-                                                } else returnMediaHandoffProgressProvider()
-                                            },
-                                            inverseScaleXProvider = {
-                                                returnMediaInverseScaleProvider().scaleX
-                                            },
-                                            inverseScaleYProvider = {
-                                                if (miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true) {
-                                                    returnMediaInverseScaleProvider().scaleX
-                                                } else returnMediaInverseScaleProvider().scaleY
-                                            },
-                                            nativeSnapshotBoundsProvider =
-                                                nativeSnapshotTargetBoundsProvider,
-                                        )
-                                        .zIndex(1.5f)
-                                        .graphicsLayer {
-                                            val liveHandoff = if (miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true) {
-                                                com.android.purebilibili.core.ui.transition
-                                                    .resolveNowPlayingBarLiveHandoff(miuixLandingState.progressProvider())
-                                            } else 0f
-                                            alpha = flyingSourceChromeAlphaProvider() * (1f - liveHandoff)
-                                        },
-                                )
-                            }
+                            VideoDetailPhoneReturnCoverChrome(
+                                miuixVisualAssetsActive = miuixVisualAssetsActive,
+                                miuixLandingState = miuixLandingState,
+                                videoCardDepthBackgroundState = videoCardDepthBackgroundState,
+                                phoneReturnGeometry = phoneReturnGeometry,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                             // 按最终折叠高度判定适用范围，不能等当前高度到终点才挂载渐显层。
                             val showCollapsedToolbar by remember(
-                                isPlaybackPaused, layoutCollapseProgress, collapsedViewportHeight,
+                                isPlaybackPaused, layoutCollapseProgress, phonePlayerCollapse.collapsedViewportHeight,
                                 isPortraitFullscreen, isFullscreenMode,
                             ) {
                                 derivedStateOf {
                                     shouldShowCollapsedPlayerPlayToolbar(
                                         isPlaybackPaused = isPlaybackPaused,
                                         collapseProgress = layoutCollapseProgress.value,
-                                        collapsedViewportHeightDp = collapsedViewportHeight.value,
+                                        collapsedViewportHeightDp = phonePlayerCollapse.collapsedViewportHeight.value,
                                         isFullscreen = isPortraitFullscreen || isFullscreenMode,
                                     )
                                 }
@@ -5709,7 +4449,7 @@ internal fun VideoDetailScreenStateHolder(
                                         handleTopBarAction(resolveVideoDetailTopBarAction(isHomeButton = true))
                                     },
                                     onPlayClick = {
-                                        inlinePlayerCollapseState.restore()
+                                        phonePlayerCollapse.inlinePlayerCollapseState.restore()
                                         playPlayerFromUserAction(playerState.player)
                                     },
                                     onMoreClick = { collapsedPlayerMoreRequested = true },
@@ -5801,245 +4541,102 @@ internal fun VideoDetailScreenStateHolder(
                                 }
                                 // .nestedScroll(nestedScrollConnection) // [Remove] 移除嵌套滚动，确保 Tabs 正常滑动
                         ) {
-                            // 「竖屏直达」morph 期间不绘制详情 body，避免先露出简介/评论再跳竖全屏。
-                            // 错误态仍展示，避免黑屏无法重试。
-                            key(currentBvid) {
-                                val navigationOwnsContentVisibility =
-                                    detailShellSharedBoundsEnabled || navigationOwnsEntryMotion
-                                val keepContentVisibleAfterBackPreview =
-                                    keepLoadedContentForBackPreview || suppressEnterFadeAfterBackPreview
-                                val detailContentVisible = shouldShowVideoDetailContent(
-                                    isTransitionFinished = isTransitionFinished || keepContentVisibleAfterBackPreview,
-                                    isLeaving = isLeaving,
-                                    rootTransitionOwnsContentAlpha = navigationOwnsContentVisibility,
-                                    keepContentVisibleAfterBackPreview = keepContentVisibleAfterBackPreview,
-                                    deferFreshEntryContent = deferVideoDetailEntryContent,
-                                )
-                                val readyForSkeletonReveal = shouldRevealPhoneDetailContentFromSkeleton(
-                                    hasDetailContent = detailContentState != null,
+                            VideoDetailPhoneBody(
+                                currentBvid = currentBvid,
+                                uiState = uiState,
+                                detailContentState = detailContentState,
+                                detailShellSharedBoundsEnabled = detailShellSharedBoundsEnabled,
+                                navigationOwnsEntryMotion = navigationOwnsEntryMotion,
+                                keepLoadedContentForBackPreview = keepLoadedContentForBackPreview,
+                                suppressEnterFadeAfterBackPreview = suppressEnterFadeAfterBackPreview,
+                                isTransitionFinished = isTransitionFinished,
+                                isLeaving = isLeaving,
+                                deferVideoDetailEntryContent = deferVideoDetailEntryContent,
+                                entryRelatedReady = entryRelatedReady,
+                                danmakuSettingReady = entryDanmakuEnabled != null,
+                                detailRelatedVisibility = detailRelatedVisibility,
+                                suppressPhoneDetailBodyForDirectPortrait = suppressPhoneDetailBodyForDirectPortrait,
+                                detachSecondaryContentForReturn = detachSecondaryContentForReturn,
+                                isPhoneTheaterActive = isPhoneTheaterActive,
+                                phoneTheaterController = phoneTheaterController,
+                                onRetry = viewModel::retry,
+                                modifier = Modifier.fillMaxSize(),
+                            ) { success, detailContentVisible, navigationOwnsContentVisibility, skeletonHandoffReveal, entrySettings ->
+                                VideoDetailPhoneSuccessContentLayer(
+                                    success = success,
+                                    introListState = introListState,
+                                    commentListState = commentListState,
+                                    videoContentPagerState = videoContentPagerState,
+                                    commentStateHandle = commentStateHandle,
+                                    engagementState = engagementState,
+                                    androidNativeLiquidGlassEnabled =
+                                        homeSettings.commentBarGlassEnabled,
+                                    commentMemberDecorationsEnabled = commentMemberDecorationsEnabled,
+                                    playbackActions = playbackActions,
+                                    engagementActions = engagementActions,
+                                    commentActions = commentActions,
+                                    context = context,
+                                    sortPreferenceScope = sortPreferenceScope,
+                                    playerState = playerState,
+                                    hazeState = hazeState,
+                                    relatedContentReady = entryRelatedReady,
+                                    onBodyPlaced = { entryBodyPlaced.value = true },
+                                    entrySettings = entrySettings,
+                                    detailRelatedVisibility = detailRelatedVisibility,
                                     detailContentVisible = detailContentVisible,
-                                    entryRelatedReady = entryRelatedReady,
-                                    relatedAlreadyLoaded = detailContentState?.relatedLoadState ==
-                                        VideoPlaybackUiState.RelatedLoadState.READY,
-                                    showRelatedSection = detailRelatedVisibility == DetailRelatedVisibility.VISIBLE,
-                                )
-                                val skeletonHandoffReveal = rememberVideoDetailLateContentReveal(
-                                    animateOnMount = false,
-                                    contentVisible = readyForSkeletonReveal,
-                                )
-                                val skeletonHandoffActive by remember(skeletonHandoffReveal) {
-                                    derivedStateOf { skeletonHandoffReveal.value < 1f }
-                                }
-                                val showBody = (!suppressPhoneDetailBodyForDirectPortrait &&
-                                    !detachSecondaryContentForReturn) || uiState is VideoPlaybackUiState.Error
-                                val loadingState = uiState as? VideoPlaybackUiState.Loading
-                                val showSkeleton = showBody && if (detailContentState != null) {
-                                    skeletonHandoffActive || (!detailContentVisible && !isLeaving)
-                                } else loadingState?.retryAttempt == 0
-                                val phoneTheaterBodyAlpha by animateFloatAsState(
-                                    targetValue = if (isPhoneTheaterActive) PHONE_THEATER_BODY_DIM_ALPHA else 1f,
-                                    label = "phoneTheaterBodyAlpha",
-                                )
-                                // 保留同一骨架节点直到正文盖住它，避免首帧重新创建与测量整套占位。
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .then(if (isPhoneTheaterActive) Modifier.background(Color.Black) else Modifier)
-                                ) {
-                                    if (isPhoneTheaterActive) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(Color.Black)
-                                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            AppText(
-                                                text = "影院暗场模式",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = Color.White.copy(alpha = 0.72f),
-                                            )
-                                            AppText(
-                                                text = "退出影院",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = Color.White.copy(alpha = 0.9f),
-                                                modifier = Modifier
-                                                    .clip(AppShapes.container(ContainerLevel.Pill))
-                                                    .background(Color.White.copy(alpha = 0.14f))
-                                                    .clickable { phoneTheaterController?.toggle() }
-                                                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                                            )
-                                        }
+                                    isLeaving = isLeaving,
+                                    navigationOwnsContentVisibility = navigationOwnsContentVisibility,
+                                    contentReveal = skeletonHandoffReveal,
+                                    shouldShowExternalPlaylistQueueBar = shouldShowExternalPlaylistQueueBar,
+                                    selectedVideoContentTabIndex = selectedVideoContentTabIndex,
+                                    useTabletLayout = useTabletLayout,
+                                    isFullscreenMode = isFullscreenMode,
+                                    isPortraitFullscreen = isPortraitFullscreen,
+                                    showCommentInput = showCommentInput,
+                                    isCommentThreadVisible = subReplyVisible,
+                                    commentThreadCoveredBlurProgressProvider = { subReplyCoveredBlurProgress },
+                                    showFavoriteFolderDialog = showFavoriteFolderDialog,
+                                    downloadProgress = downloadProgress,
+                                    danmakuEnabledForDetail = effectiveDanmakuEnabledForDetail,
+                                    // 与播放器/Overlay 共用同一弹幕会话：正文层不再自行 acquire。
+                                    danmakuManager = sharedDanmakuManager,
+                                    isQuickReturnLimitedForSharedElements =
+                                        isReturningFromDetail && isQuickReturningFromDetail,
+                                    transitionEnabled = detailChildTransitionEnabled,
+                                    sourceRouteForSharedElement = sourceRouteForSharedElement,
+                                    isPlayerCollapsed = phonePlayerCollapse.isPlayerCollapsed.value,
+                                    commentPullToRefreshEnabled = commentPullToRefreshEnabled,
+                                    onBgmClick = onBgmClick,
+                                    homeUpBadgesVisible = homeUpBadgesVisible,
+                                    isVideoPlaying = isVideoPlaying,
+                                    onSelectedTabChange = presentationState::selectTab,
+                                    openFavoriteFolders = openFavoriteFolders,
+                                    navigateToUserSpaceFromVideo = navigateToUserSpaceFromVideo,
+                                    navigateToRelatedVideo = navigateToRelatedVideo,
+                                    openCommentUrl = openCommentUrl,
+                                    onSearchKeywordClick = navigateToSearchKeywordFromVideo,
+                                    onOpenBilibiliLink = onOpenBilibiliLink,
+                                    externalPlaylistQueueTitle = externalPlaylistQueueTitle,
+                                    playlistItems = playlistItems,
+                                    onShowExternalPlaylistQueueSheet = {
+                                        showExternalPlaylistQueueSheet = true
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth()
-                                            .graphicsLayer { alpha = phoneTheaterBodyAlpha }
-                                    ) {
-                                    if (showSkeleton) {
-                                        // 骨架保持满不透明，由上方带不透明底色的正文 0→1 覆盖淡入，
-                                        // 避免两层同时半透明在 t=0.5 出现 25% 透明下陷闪底色。
-                                        Box(modifier = Modifier.fillMaxSize()) {
-                                            VideoDetailSkeleton(
-                                                animated = shouldAnimateVideoDetailSkeleton(
-                                                    deferEntryContent = deferVideoDetailEntryContent,
-                                                    entryTransitionFinished = entryTransitionFinished,
-                                                    contentRevealStarted = readyForSkeletonReveal,
-                                                ),
-                                                showRelatedSkeleton = detailRelatedVisibility == DetailRelatedVisibility.VISIBLE,
-                                            )
-                                        }
-                                    }
-                                    when {
-                                        !showBody -> Unit
-                                        detailContentState == null && loadingState != null &&
-                                            loadingState.retryAttempt > 0 -> {
-                                            Box(
-                                                modifier = Modifier.fillMaxSize(),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                    AdaptiveLoadingIndicator()
-                                                    Spacer(Modifier.height(16.dp))
-                                                    AppText(
-                                                        text = "正在重试 ${loadingState.retryAttempt}/${loadingState.maxAttempts}...",
-                                                        color = AppContentColors.secondaryText(),
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        detailContentState != null -> {
-                                            val success = detailContentState
-                                            VideoDetailPhoneSuccessContentLayer(
-                                                success = success,
-                                                introListState = introListState,
-                                                commentListState = commentListState,
-                                                videoContentPagerState = videoContentPagerState,
-                                                commentStateHandle = commentStateHandle,
-                                                engagementState = engagementState,
-                                                androidNativeLiquidGlassEnabled =
-                                                    homeSettings.commentBarGlassEnabled,
-                                                commentMemberDecorationsEnabled = commentMemberDecorationsEnabled,
-                                                playbackActions = playbackActions,
-                                                engagementActions = engagementActions,
-                                                commentActions = commentActions,
-                                                context = context,
-                                                sortPreferenceScope = sortPreferenceScope,
-                                                playerState = playerState,
-                                                hazeState = hazeState,
-                                                relatedContentReady = entryRelatedReady,
-                                                onBodyPlaced = { entryBodyPlaced.value = true },
-                                                detailRelatedVisibility = detailRelatedVisibility,
-                                                detailContentVisible = detailContentVisible,
-                                                isLeaving = isLeaving,
-                                                navigationOwnsContentVisibility = navigationOwnsContentVisibility,
-                                                contentReveal = skeletonHandoffReveal,
-                                                shouldShowExternalPlaylistQueueBar = shouldShowExternalPlaylistQueueBar,
-                                                selectedVideoContentTabIndex = selectedVideoContentTabIndex,
-                                                useTabletLayout = useTabletLayout,
-                                                isFullscreenMode = isFullscreenMode,
-                                                isPortraitFullscreen = isPortraitFullscreen,
-                                                showCommentInput = showCommentInput,
-                                                isCommentThreadVisible = subReplyVisible,
-                                                commentThreadCoveredBlurProgressProvider = { subReplyCoveredBlurProgress },
-                                                showFavoriteFolderDialog = showFavoriteFolderDialog,
-                                                downloadProgress = downloadProgress,
-                                                danmakuEnabledForDetail = effectiveDanmakuEnabledForDetail,
-                                                // 与播放器/Overlay 共用同一弹幕会话：正文层不再自行 acquire。
-                                                danmakuManager = sharedDanmakuManager,
-                                                isQuickReturnLimitedForSharedElements =
-                                                    isReturningFromDetail && isQuickReturningFromDetail,
-                                                transitionEnabled = detailChildTransitionEnabled,
-                                                sourceRouteForSharedElement = sourceRouteForSharedElement,
-                                                isPlayerCollapsed = isPlayerCollapsed,
-                                                commentPullToRefreshEnabled = commentPullToRefreshEnabled,
-                                                onBgmClick = onBgmClick,
-                                                homeUpBadgesVisible = homeUpBadgesVisible,
-                                                isVideoPlaying = isVideoPlaying,
-                                                onSelectedTabChange = presentationState::selectTab,
-                                                openFavoriteFolders = openFavoriteFolders,
-                                                navigateToUserSpaceFromVideo = navigateToUserSpaceFromVideo,
-                                                navigateToRelatedVideo = navigateToRelatedVideo,
-                                                openCommentUrl = openCommentUrl,
-                                                onSearchKeywordClick = navigateToSearchKeywordFromVideo,
-                                                onOpenBilibiliLink = onOpenBilibiliLink,
-                                                externalPlaylistQueueTitle = externalPlaylistQueueTitle,
-                                                playlistItems = playlistItems,
-                                                onShowExternalPlaylistQueueSheet = {
-                                                    showExternalPlaylistQueueSheet = true
-                                                }
-                                            )
-                                        } // End of Success block
-
-                                        uiState is VideoPlaybackUiState.Error -> {
-                                            VideoDetailErrorContent(
-                                                errorState = uiState as VideoPlaybackUiState.Error,
-                                                onRetry = { viewModel.retry() },
-                                            )
-                                        }
-                                }
-                                }
+                                )
                             }
-                            }  // Detail body
-                    }  // 📱 手机竖屏布局结束（Column）
-                    }  // phone portrait branch of useTabletLayout
-                    // Keep the flying source facade mounted through opening and return.
-                    // Its draw-phase alpha hands pixels back to the list at the endpoint.
-                    val miuixCardTransitionState =
-                        com.android.purebilibili.core.ui.transition
-                            .LocalMiuixVideoCardTransitionState.current
-                    val sourceCardInfo = (uiState as? VideoPlaybackUiState.Success)?.info
-                    if (
-                        // Nested detail entries share the host CompositionLocals. Only the
-                        // outgoing child owns this session; the retained parent must not draw
-                        // the child's frozen cover/chrome over its related-video list.
-                        miuixVisualAssetsActive &&
-                        miuixCardTransitionState.enabled &&
-                        !suppressPhoneDetailBodyForDirectPortrait &&
-                        shouldDrawFlyingReconstructedSourceChrome(
-                            phase = videoCardDepthBackgroundState.phaseProvider(),
-                            isReturnGestureInProgress =
-                                videoCardDepthBackgroundState
-                                    .isReturnGestureInProgressProvider(),
-                            isGestureRestoreInProgress =
-                                videoCardDepthBackgroundState
-                                    .isGestureRestoreInProgressProvider(),
-                        ) &&
-                        (sourceCardInfo != null ||
-                            miuixCardTransitionState.sourceChromeSnapshot != null)
-                    ) {
-                        VideoDetailReturnSourceCardChrome(
-                            info = sourceCardInfo,
-                            horizontalMediaHandoffEnabled = true,
-                            mediaFrameProvider = { returnMediaGeometry.frameProvider() },
-                            sourceChromeSnapshot = miuixCardTransitionState.sourceChromeSnapshot,
-                            detailContentLoading = uiState is VideoPlaybackUiState.Loading,
-                            sourceLayout = miuixCardTransitionState.sourceLayout,
-                            sourceBounds = miuixCardTransitionState.sourceBoundsProvider(),
-                            sourceCoverBounds =
-                                miuixCardTransitionState.sourceCoverBoundsProvider(),
-                            sourceInfoBounds =
-                                miuixCardTransitionState.sourceInfoBoundsProvider(),
-                            morphDepthProgressProvider =
-                                miuixCardTransitionState.progressProvider,
-                            phaseProvider = videoCardDepthBackgroundState.phaseProvider,
-                            isReturnGestureInProgressProvider = {
-                                videoCardDepthBackgroundState
-                                    .isReturnGestureInProgressProvider() ||
-                                    videoCardDepthBackgroundState
-                                        .isGestureRestoreInProgressProvider()
-                            },
-                            isCommittedCardReturn = isCommittedCardReturn,
-                            modifier = Modifier.align(Alignment.TopStart),
-                        )
-                    }
-                    }  // Full-viewport source-card chrome host (phone + tablet)
-                }  // else shouldUseSplitLayout / immersive parent
-            }  // else targetIsLandscape
+                        }
+                        }  // Phone layout column
+                    VideoDetailPhoneReturnSourceCardChrome(
+                        uiState = uiState,
+                        miuixVisualAssetsActive = miuixVisualAssetsActive,
+                        suppressPhoneDetailBodyForDirectPortrait = suppressPhoneDetailBodyForDirectPortrait,
+                        videoCardDepthBackgroundState = videoCardDepthBackgroundState,
+                        returnMediaGeometry = returnMediaGeometry,
+                        isCommittedCardReturn = isCommittedCardReturn,
+                        modifier = Modifier.align(Alignment.TopStart),
+                    )
+                    }  // Phone layout
+                }  // Inline viewport
+            }  // Inline playback
     }
 
     @Composable
@@ -6209,7 +4806,6 @@ internal fun VideoDetailScreenStateHolder(
             isPortraitFullscreen = isPortraitFullscreen,
             videoPlayerRootBottomPx = videoPlayerRootBottomPx,
             hideStatusBars = systemBarsVisibilityPolicy.hideStatusBars,
-            immersiveStatusBarBackdropEnabled = true,
             currentVideoPositionMsProvider = {
                 playerState.player.currentPosition.coerceAtLeast(0L)
             },
@@ -6301,41 +4897,7 @@ internal fun VideoDetailScreenStateHolder(
     val relatedVideoCardLayout = remember(homeSettings.homeFeedCardStyle) {
         com.android.purebilibili.feature.home.resolveHomeFeedCardLayout(homeSettings.homeFeedCardStyle)
     }
-    if (showPipPermissionDialog) {
-        AppAlertDialog(
-            onDismissRequest = { showPipPermissionDialog = false },
-            title = {
-                AppText(
-                    context.getString(R.string.pb_pip_perm_title),
-                    color = AppContentColors.primaryText(),
-                )
-            },
-            text = {
-                AppText(
-                    context.getString(R.string.pb_pip_perm_message),
-                    color = AppContentColors.secondaryText(),
-                )
-            },
-            confirmButton = {
-                AppDialogAction(
-                    onClick = {
-                        showPipPermissionDialog = false
-                        openPictureInPictureSettings(context)
-                    }
-                ) {
-                    AppText(context.getString(R.string.pb_pip_perm_go_settings))
-                }
-            },
-            dismissButton = {
-                AppDialogAction(onClick = { showPipPermissionDialog = false }) {
-                    AppText(
-                        context.getString(R.string.pb_pip_perm_later),
-                        color = AppContentColors.secondaryText(),
-                    )
-                }
-            },
-        )
-    }
+    VideoDetailPipPermissionDialog(showPipPermissionDialog)
     androidx.compose.runtime.CompositionLocalProvider(
         LocalPlaybackResumeFeedback provides playbackEventState,
         com.android.purebilibili.feature.video.ui.components.LocalVideoDetailLoadingTitle provides
@@ -6383,3 +4945,1002 @@ internal fun VideoDetailScreenStateHolder(
     }
     }
 }
+
+@Composable
+private fun VideoDetailFullscreenWindowEffects(
+    activity: Activity?,
+    displayContext: AppDisplayContext,
+    appOrientationPolicy: AppOrientationPolicy,
+    usesInWindowFullscreen: Boolean,
+    orientationRequestsAllowed: Boolean,
+    appWindowAdaptiveInfo: AppWindowAdaptiveInfo,
+    playerPresentation: PlayerPresentationPolicy,
+    isFullscreenMode: Boolean,
+    relatedNavStartInFullscreen: MutableState<Boolean>,
+    manualPortraitHoldActiveState: MutableState<Boolean>,
+) {
+    var manualPortraitHoldActive by manualPortraitHoldActiveState
+    // 「下一集 / 相关视频」的导航 lambda 定义在 isFullscreenMode 之前，用 state 桥接，
+    // 让它在点击时刻读到最新全屏状态：全屏中 push 新详情页必须继承全屏意图才不会掉出全屏。
+    LaunchedEffect(isFullscreenMode) {
+        relatedNavStartInFullscreen.value = isFullscreenMode
+    }
+
+    var previousDisplayRole by remember {
+        mutableStateOf(displayContext.foldableDisplayRole)
+    }
+    LaunchedEffect(activity, displayContext.foldableDisplayRole, usesInWindowFullscreen, orientationRequestsAllowed) {
+        if (!orientationRequestsAllowed) return@LaunchedEffect
+        val shouldReleaseLock =
+            com.android.purebilibili.core.util.shouldReleaseOrientationLockOnDisplayRoleChange(
+                previousRole = previousDisplayRole,
+                nextRole = displayContext.foldableDisplayRole,
+            )
+        if (shouldReleaseLock || usesInWindowFullscreen) {
+            manualPortraitHoldActive = false
+            activity?.applyPlayerRequestedOrientation(
+                requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                    appOrientationPolicy
+                ),
+                displayContext = displayContext,
+            )
+        }
+        previousDisplayRole = displayContext.foldableDisplayRole
+    }
+    LaunchedEffect(appWindowAdaptiveInfo, playerPresentation, isFullscreenMode) {
+        com.android.purebilibili.core.util.Logger.d(
+            "VideoDetailScreen",
+            com.android.purebilibili.core.util.formatAppAdaptiveStrategySnapshot(
+                appWindowAdaptiveInfo.toAdaptiveStrategySnapshot(
+                    playerPresentation = if (playerPresentation.usesInWindowFullscreen) {
+                        "in-window(user=${playerPresentation.userFullscreenIntent}," +
+                            "fullscreen=$isFullscreenMode)"
+                    } else if (
+                        isFullscreenMode && playerPresentation.orientationGeneratedFullscreen
+                    ) {
+                        "orientation-generated"
+                    } else if (isFullscreenMode) {
+                        "user-fullscreen"
+                    } else {
+                        "inline"
+                    },
+                )
+            ),
+        )
+    }
+}
+
+@Composable
+private fun VideoDetailFullscreenLifecycleEffects(
+    isImmersivePlayback: Boolean,
+    latestOnImmersivePlaybackChangedState: State<(Boolean) -> Unit>,
+    isFullscreenMode: Boolean,
+    userRequestedFullscreen: Boolean,
+    isOrientationDrivenFullscreen: Boolean,
+    fullscreenRequestState: MutableState<VideoDetailFullscreenRequest>,
+    preserveCurrentFrameOnFullscreenChangeState: MutableState<Boolean>,
+) {
+    val latestOnImmersivePlaybackChanged by latestOnImmersivePlaybackChangedState
+    var fullscreenRequest by fullscreenRequestState
+    var preserveCurrentFrameOnFullscreenChange by preserveCurrentFrameOnFullscreenChangeState
+    // 回调更新不代表退出沉浸播放；只有播放状态变化或详情销毁才交接占屏请求。
+    DisposableEffect(isImmersivePlayback) {
+        latestOnImmersivePlaybackChanged(isImmersivePlayback)
+        onDispose { latestOnImmersivePlaybackChanged(false) }
+    }
+    ManualFullscreenRequestLifecycleEffect(
+        manualFullscreenRequested = userRequestedFullscreen,
+        isFullscreenMode = isFullscreenMode,
+        requestEnvironmentKey = isOrientationDrivenFullscreen,
+        onReleaseManualFullscreenRequest = { fullscreenRequest = VideoDetailFullscreenRequest.None }
+    )
+    LaunchedEffect(isFullscreenMode) {
+        if (preserveCurrentFrameOnFullscreenChange) {
+            preserveCurrentFrameOnFullscreenChange = false
+        }
+    }
+}
+
+@Composable
+private fun VideoDetailPipModeEffects(
+    presentationState: VideoDetailPresentationState,
+    isInPipMode: Boolean,
+    subReplyVisibleState: State<Boolean>,
+    onCloseSubReply: () -> Unit,
+) {
+    val isPipMode by presentationState.pipModeState
+    val subReplyVisible by subReplyVisibleState
+    var previousPipMode by remember { mutableStateOf(isInPipMode) }
+    LaunchedEffect(isInPipMode) { presentationState.syncPipMode(isInPipMode) }
+    LaunchedEffect(isPipMode, subReplyVisible) {
+        val shouldDismissThreadDetail = shouldDismissCommentThreadDetailForPip(
+            wasInPipMode = previousPipMode,
+            isInPipMode = isPipMode,
+            subReplyVisible = subReplyVisible
+        )
+        previousPipMode = isPipMode
+        if (shouldDismissThreadDetail) {
+            onCloseSubReply()
+        }
+    }
+}
+
+private fun applyVideoDetailContinuousFullscreenDecision(
+    decision: ContinuousPlayerTransitionDecision,
+    continuousPlayerPhaseState: MutableState<ContinuousPlayerTransitionPhase>,
+    fullscreenRequestState: MutableState<VideoDetailFullscreenRequest>,
+    manualPortraitHoldActiveState: MutableState<Boolean>,
+    orientationRequestsAllowed: Boolean,
+    activity: Activity?,
+    displayContext: AppDisplayContext,
+    fullscreenMode: FullscreenMode,
+    appOrientationPolicy: AppOrientationPolicy,
+) {
+    var continuousPlayerPhase by continuousPlayerPhaseState
+    var fullscreenRequest by fullscreenRequestState
+    var manualPortraitHoldActive by manualPortraitHoldActiveState
+    com.android.purebilibili.core.util.Logger.d("VideoReturnWork") {
+        "monotonic_ns=${System.nanoTime()} stage=fullscreen_request from=$continuousPlayerPhase " +
+            "to=${decision.phase} orientation=${decision.orientationRequest} allowed=$orientationRequestsAllowed"
+    }
+    continuousPlayerPhase = decision.phase
+    if (!orientationRequestsAllowed) return
+    when (decision.orientationRequest) {
+        ContinuousPlayerOrientationRequest.None -> Unit
+        ContinuousPlayerOrientationRequest.Landscape -> {
+            fullscreenRequest = VideoDetailFullscreenRequest.Default
+            manualPortraitHoldActive = false
+            activity?.applyPlayerRequestedOrientation(
+                requestedOrientation = resolvePhoneFullscreenEnterOrientation(
+                    fullscreenMode = fullscreenMode,
+                    isVerticalVideo = false,
+                ) ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                displayContext = displayContext,
+            )
+        }
+        ContinuousPlayerOrientationRequest.Portrait -> {
+            fullscreenRequest = VideoDetailFullscreenRequest.None
+            if (appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.AUTO) {
+                manualPortraitHoldActive = true
+                activity?.applyPlayerRequestedOrientation(
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                    displayContext = displayContext,
+                )
+            } else {
+                manualPortraitHoldActive = false
+                activity?.applyPlayerRequestedOrientation(
+                    requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                        appOrientationPolicy
+                    ),
+                    displayContext = displayContext,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoDetailContinuousFullscreenEffects(
+    continuousFullscreenTransitionEnabled: Boolean,
+    continuousPlayerPhaseState: MutableState<ContinuousPlayerTransitionPhase>,
+    continuousPlayerProgress: Animatable<Float, AnimationVector1D>,
+    isLandscape: Boolean,
+    isFullscreenMode: Boolean,
+    isPortraitFullscreenState: State<Boolean>,
+    isOrientationDrivenFullscreen: Boolean,
+    orientationRequestsAllowed: Boolean,
+    activity: Activity?,
+    displayContext: AppDisplayContext,
+    fullscreenRequestState: MutableState<VideoDetailFullscreenRequest>,
+    manualPortraitHoldActiveState: MutableState<Boolean>,
+    applyContinuousPlayerDecision: (ContinuousPlayerTransitionDecision) -> Unit,
+) {
+    val isPortraitFullscreen by isPortraitFullscreenState
+    var continuousPlayerPhase by continuousPlayerPhaseState
+    var fullscreenRequest by fullscreenRequestState
+    var manualPortraitHoldActive by manualPortraitHoldActiveState
+    val fullscreenDiagnosticState = remember {
+        object {
+            var last: String? = null
+        }
+    }
+    SideEffect {
+        if (com.android.purebilibili.core.util.Logger.areVerboseRuntimeLogsEnabled()) {
+            val detail = "phase=$continuousPlayerPhase landscape=$isLandscape fullscreen=$isFullscreenMode " +
+                "continuous=$continuousFullscreenTransitionEnabled"
+            if (detail != fullscreenDiagnosticState.last) {
+                fullscreenDiagnosticState.last = detail
+                com.android.purebilibili.core.util.Logger.d("VideoReturnWork",
+                    "monotonic_ns=${System.nanoTime()} stage=fullscreen_state $detail")
+            }
+        }
+    }
+
+    LaunchedEffect(
+        continuousFullscreenTransitionEnabled,
+        continuousPlayerPhase,
+        isLandscape,
+        isFullscreenMode,
+        isPortraitFullscreen,
+    ) {
+        // The portrait pager owns the surface and orientation. Keep the landscape host
+        // collapsed even while Configuration still reports its previous landscape bounds.
+        if (isPortraitFullscreen) {
+            fullscreenRequest = VideoDetailFullscreenRequest.None
+            if (isOrientationDrivenFullscreen && orientationRequestsAllowed) {
+                manualPortraitHoldActive = true
+                if (activity?.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+                    activity?.applyPlayerRequestedOrientation(
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                        displayContext = displayContext,
+                    )
+                }
+            }
+            continuousPlayerProgress.snapTo(0f)
+            continuousPlayerPhase = ContinuousPlayerTransitionPhase.AwaitingPortrait
+            return@LaunchedEffect
+        }
+        // 关闭 continuous morph 时同步到真实全屏层，避免折叠/展开后继承旧方向相位。
+        if (!continuousFullscreenTransitionEnabled) {
+            val target = if (isFullscreenMode) 1f else 0f
+            if (kotlin.math.abs(continuousPlayerProgress.value - target) > 0.001f) {
+                continuousPlayerProgress.snapTo(target)
+            }
+            continuousPlayerPhase = if (isFullscreenMode) {
+                ContinuousPlayerTransitionPhase.Fullscreen
+            } else {
+                ContinuousPlayerTransitionPhase.Inline
+            }
+            return@LaunchedEffect
+        }
+        when {
+            // 系统旋进横屏：从 inline/半途相位直接落到全屏高度。
+            isLandscape &&
+                continuousPlayerPhase != ContinuousPlayerTransitionPhase.Fullscreen &&
+                continuousPlayerPhase != ContinuousPlayerTransitionPhase.AwaitingPortrait -> {
+                continuousPlayerProgress.snapTo(1f)
+                continuousPlayerPhase = ContinuousPlayerTransitionPhase.Fullscreen
+            }
+            // 自动旋回竖屏也从当前进度收起，与手动退出共用连续过渡。
+            // AwaitingLandscape 已请求旋转，但系统窗口方向可能尚未更新，不能提前清理。
+            !isLandscape &&
+                continuousPlayerPhase == ContinuousPlayerTransitionPhase.Fullscreen -> {
+                applyContinuousPlayerDecision(
+                    reduceContinuousPlayerTransition(
+                        phase = continuousPlayerPhase,
+                        event = ContinuousPlayerTransitionEvent.OrientationChanged(false),
+                    )
+                )
+            }
+            // 等待横屏期间保留当前播放器尺寸，不再先播放竖屏铺满动画。
+            // 初始竖屏观测不代表用户退出，不能误派发成「回竖屏」事件。
+            shouldKeepContinuousPlayerEnterPhaseWhilePortrait(
+                phase = continuousPlayerPhase,
+                isLandscape = isLandscape,
+            ) -> Unit
+            else -> applyContinuousPlayerDecision(
+                reduceContinuousPlayerTransition(
+                    phase = continuousPlayerPhase,
+                    event = ContinuousPlayerTransitionEvent.OrientationChanged(isLandscape),
+                )
+            )
+        }
+    }
+
+    LaunchedEffect(continuousFullscreenTransitionEnabled, continuousPlayerPhase, isPortraitFullscreen) {
+        if (!continuousFullscreenTransitionEnabled || isPortraitFullscreen) return@LaunchedEffect
+        when (continuousPlayerPhase) {
+            ContinuousPlayerTransitionPhase.Collapsing -> {
+                val remaining = continuousPlayerProgress.value.coerceIn(0f, 1f)
+                continuousPlayerProgress.animateTo(
+                    targetValue = 0f,
+                    // 系统旋转后立即承接收起，避免慢起步造成第二次停顿。
+                    animationSpec = continuityTween(
+                        (CONTINUOUS_PLAYER_MORPH_DURATION_MILLIS * remaining)
+                            .roundToInt()
+                            .coerceAtLeast(1),
+                    ),
+                )
+                applyContinuousPlayerDecision(
+                    reduceContinuousPlayerTransition(
+                        continuousPlayerPhase,
+                        ContinuousPlayerTransitionEvent.CollapseFinished,
+                    )
+                )
+            }
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun VideoDetailRequestedOrientationEffect(
+    autoRotateEnabled: Boolean,
+    sensorAutoRotateEnabled: Boolean,
+    systemAutoRotateEnabled: Boolean,
+    appOrientationPolicy: AppOrientationPolicy,
+    horizontalAdaptationEnabled: State<Boolean>,
+    fullscreenMode: FullscreenMode,
+    singleVideoPortraitFullscreen: Boolean,
+    useTabletLayout: Boolean,
+    isOrientationDrivenFullscreen: Boolean,
+    isFullscreenMode: Boolean,
+    orientationPolicyDevice: Boolean,
+    isActivityInMultiWindowMode: Boolean,
+    isPipModeState: State<Boolean>,
+    userRequestedFullscreen: Boolean,
+    manualPortraitHoldActiveState: State<Boolean>,
+    isVerticalVideo: Boolean,
+    isPortraitFullscreenState: State<Boolean>,
+    displayContext: AppDisplayContext,
+    isLandscape: Boolean,
+    isFullscreenPlayerLocked: Boolean,
+    orientationRequestsAllowed: Boolean,
+    usesInWindowFullscreen: Boolean,
+    activity: Activity?,
+    windowSizeClass: WindowSizeClass,
+    lastPhoneAutoRotateLandscapeAppliedAtMsState: MutableState<Long?>,
+    lastPhoneAutoRotatePortraitAppliedAtMsState: MutableState<Long?>,
+) {
+    val isPortraitFullscreen by isPortraitFullscreenState
+    val isPipMode by isPipModeState
+    val manualPortraitHoldActive by manualPortraitHoldActiveState
+    var lastPhoneAutoRotateLandscapeAppliedAtMs by lastPhoneAutoRotateLandscapeAppliedAtMsState
+    var lastPhoneAutoRotatePortraitAppliedAtMs by lastPhoneAutoRotatePortraitAppliedAtMsState
+    LaunchedEffect(
+        autoRotateEnabled,
+        sensorAutoRotateEnabled,
+        systemAutoRotateEnabled,
+        appOrientationPolicy,
+        horizontalAdaptationEnabled.value,
+        fullscreenMode,
+        singleVideoPortraitFullscreen,
+        useTabletLayout,
+        isOrientationDrivenFullscreen,
+        isFullscreenMode,
+        orientationPolicyDevice,
+        isActivityInMultiWindowMode,
+        isPipMode,
+        userRequestedFullscreen,
+        manualPortraitHoldActive,
+        isVerticalVideo,
+        isPortraitFullscreen,
+        displayContext,
+        isLandscape,
+        isFullscreenPlayerLocked,
+        orientationRequestsAllowed,
+    ) {
+        if (!orientationRequestsAllowed || isFullscreenPlayerLocked) return@LaunchedEffect
+        if (usesInWindowFullscreen) return@LaunchedEffect
+        val requestedOrientation = resolvePhoneVideoRequestedOrientation(
+            autoRotateEnabled = sensorAutoRotateEnabled,
+            systemAutoRotateEnabled = systemAutoRotateEnabled,
+            fullscreenMode = if (singleVideoPortraitFullscreen) {
+                com.android.purebilibili.core.store.FullscreenMode.VERTICAL
+            } else {
+                fullscreenMode
+            },
+            isCompactDevice = orientationPolicyDevice,
+            isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
+            isFullscreenMode = isFullscreenMode,
+            manualFullscreenRequested = userRequestedFullscreen,
+            manualPortraitHoldActive = manualPortraitHoldActive,
+            isVerticalVideo = isVerticalVideo,
+            isPortraitFullscreen = isPortraitFullscreen,
+            currentRequestedOrientation = activity?.requestedOrientation,
+            isInMultiWindowMode = isActivityInMultiWindowMode,
+            isInPictureInPictureMode = isPipMode,
+            // 展开态折叠屏也应遵循用户选择的默认全屏方向。
+            preferPortraitForFlatFoldable = false,
+            preserveExactLandscapeSide = orientationPolicyDevice ||
+                appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE,
+            isCurrentlyLandscape = isLandscape,
+            appOrientationPolicy = appOrientationPolicy,
+        ) ?: return@LaunchedEffect
+
+        val initialNowMs = SystemClock.elapsedRealtime()
+        val remainingSettleMs = resolvePhoneAutoRotateRemainingSettleMs(
+            candidateOrientation = requestedOrientation,
+            lastLandscapeAppliedAtMs = lastPhoneAutoRotateLandscapeAppliedAtMs,
+            nowMs = initialNowMs,
+            lastPortraitAppliedAtMs = lastPhoneAutoRotatePortraitAppliedAtMs,
+        )
+        if (remainingSettleMs > 0L) {
+            // 若在 500ms 冷却期内发生显式状态变化，等待冷却结束再应用而非静默丢弃；
+            // 若期间有新的状态变化，Compose 会自动取消本次协程。
+            kotlinx.coroutines.delay(remainingSettleMs)
+        }
+        val nowMs = SystemClock.elapsedRealtime()
+        val targetToApply = resolvePhoneAutoRotateTargetToApply(
+            candidateOrientation = requestedOrientation,
+            lastLandscapeAppliedAtMs = lastPhoneAutoRotateLandscapeAppliedAtMs,
+            nowMs = nowMs,
+            lastPortraitAppliedAtMs = lastPhoneAutoRotatePortraitAppliedAtMs,
+        ) ?: return@LaunchedEffect
+
+        val applied = activity?.applyPlayerRequestedOrientation(
+            requestedOrientation = targetToApply,
+            displayContext = displayContext,
+        ) == true
+        if (applied) {
+            if (targetToApply == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+                lastPhoneAutoRotatePortraitAppliedAtMs = nowMs
+                lastPhoneAutoRotateLandscapeAppliedAtMs = null
+            } else if (isLandscapeRequestedOrientation(targetToApply)) {
+                lastPhoneAutoRotateLandscapeAppliedAtMs = nowMs
+                lastPhoneAutoRotatePortraitAppliedAtMs = null
+            }
+        }
+        com.android.purebilibili.core.util.Logger.d(
+            "VideoDetailScreen",
+            "🔄 Auto-rotate: enabled=$autoRotateEnabled, hold=$manualPortraitHoldActive, mode=$fullscreenMode, horizontal=${horizontalAdaptationEnabled.value}, requested=$targetToApply, fullscreen=$isFullscreenMode, portraitFs=$isPortraitFullscreen, verticalVideo=$isVerticalVideo, isCompactDevice=${windowSizeClass.isCompactDevice}, multiWindow=$isActivityInMultiWindowMode, pip=$isPipMode"
+        )
+    }
+}
+
+private fun enterVideoDetailInAppMini(
+    miniPlayerManager: MiniPlayerManager?,
+    miniPlayerMotion: VideoMiniPlayerMotion?,
+    miniMotionAllowedState: State<Boolean>,
+    player: ExoPlayer,
+    currentBvid: String,
+    uiState: VideoPlaybackUiState,
+    presentationState: VideoDetailPresentationState,
+    onHomeClick: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val miniMotionAllowed by miniMotionAllowedState
+    miniPlayerManager?.let { manager ->
+        // 用户显式点击「小窗」是明确的小窗意图，理应优先于「退出时停止播放」：
+        // 那个设置约束的是普通返回/离开页面，不该把小窗请求改写成退出——
+        // 否则按钮点了等于没点，还会顺手停掉播放（issue #1041 的现象）。
+
+        //  [埋点] PiP 进入事件
+        com.android.purebilibili.core.util.AnalyticsHelper.logPictureInPicture(
+            videoId = currentBvid,
+            action = "enter_mini"
+        )
+
+        // 1. 将当前播放器信息传递给小窗管理器
+        val info = uiState as? VideoPlaybackUiState.Success
+        manager.setVideoInfo(
+            bvid = currentBvid,
+            title = info?.info?.title ?: "",
+            cover = info?.info?.pic ?: "",
+            owner = info?.info?.owner?.name ?: "",
+            cid = info?.info?.cid ?: 0L,
+            aid = info?.info?.aid ?: 0L,
+            externalPlayer = player
+        )
+
+        // 主动点击仍优先使用小窗，现有设置只决定普通返回时的去向。
+        val openMiniPlayer: () -> Unit = {
+            manager.enterMiniMode(forced = true)
+            presentationState.markNavigatingToMiniMode()
+            onHomeClick()
+        }
+        val movingToMini = miniMotionAllowed && miniPlayerMotion?.tryStart(
+            player = player,
+            canCommit = { miniMotionAllowed && manager.player === player },
+            onCommit = { openMiniPlayer() },
+        ) == true
+        if (!movingToMini) openMiniPlayer()
+    } ?: run {
+        // 如果 miniPlayerManager 不存在，直接返回
+        com.android.purebilibili.core.util.Logger.w("VideoDetailScreen", "⚠️ miniPlayerManager 为 null，无法进入小窗")
+        onBack()
+    }
+}
+
+private fun enterVideoDetailSystemPip(
+    activity: Activity?,
+    context: Context,
+    miniPlayerManager: MiniPlayerManager?,
+    player: Player,
+    currentBvid: String,
+    videoPlayerBounds: State<android.graphics.Rect?>,
+    showPipPermissionDialog: MutableState<Boolean>,
+) {
+    fun reportSystemPipEntryFailure() {
+        if (isPictureInPicturePermissionGranted(context)) {
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_temp_unavail))
+        } else {
+            showPipPermissionDialog.value = true
+        }
+    }
+
+    val hostActivity = activity ?: return
+    if (hostActivity.isInPictureInPictureMode) return
+    if (!hostActivity.packageManager.hasSystemFeature(
+            android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE
+        )
+    ) {
+        AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_unsupported))
+        return
+    }
+
+    val mini = miniPlayerManager ?: MiniPlayerManager.getInstance(context)
+    try {
+        val params = android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(
+                resolveSafeAndroidPipRational(
+                    videoWidth = player.videoSize.width,
+                    videoHeight = player.videoSize.height,
+                )
+            )
+            .setActions(buildPipPlaybackRemoteActions(context, player))
+            .apply {
+                videoPlayerBounds.value?.takeUnless { it.isEmpty }?.let(::setSourceRectHint)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setAutoEnterEnabled(player.isPlaying && mini.shouldEnterPip())
+                    setSeamlessResizeEnabled(true)
+                }
+            }
+            .build()
+
+        com.android.purebilibili.core.util.AnalyticsHelper.logPictureInPicture(
+            videoId = currentBvid,
+            action = "enter_system_pip",
+        )
+        mini.updatePlaybackRoutePipRequest(true)
+        if (!hostActivity.enterPictureInPictureMode(params)) {
+            mini.updatePlaybackRoutePipRequest(false)
+            reportSystemPipEntryFailure()
+        }
+    } catch (_: IllegalStateException) {
+        mini.updatePlaybackRoutePipRequest(false)
+        reportSystemPipEntryFailure()
+    } catch (_: IllegalArgumentException) {
+        mini.updatePlaybackRoutePipRequest(false)
+        AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_pip_params_unsupported))
+    } catch (_: SecurityException) {
+        mini.updatePlaybackRoutePipRequest(false)
+        reportSystemPipEntryFailure()
+    }
+}
+
+private fun changeVideoDetailFullscreen(
+    event: ContinuousPlayerTransitionEvent,
+    activity: Activity?,
+    player: Player,
+    isFullscreenMode: Boolean,
+    isPortraitFullscreenState: State<Boolean>,
+    isPipModeState: State<Boolean>,
+    isLandscape: Boolean,
+    isVerticalVideo: Boolean,
+    isOrientationDrivenFullscreen: Boolean,
+    orientationPolicyDevice: Boolean,
+    fullscreenMode: FullscreenMode,
+    horizontalAdaptationEnabled: Boolean,
+    appOrientationPolicy: AppOrientationPolicy,
+    displayContext: AppDisplayContext,
+    fullscreenRequestState: MutableState<VideoDetailFullscreenRequest>,
+    manualPortraitHoldActiveState: MutableState<Boolean>,
+    preserveCurrentFrameOnFullscreenChangeState: MutableState<Boolean>,
+    pendingFullscreenPositionRestoreMs: MutableLongState,
+    continuousFullscreenTransitionEnabled: Boolean,
+    continuousPlayerPhaseState: State<ContinuousPlayerTransitionPhase>,
+    applyContinuousPlayerDecision: (ContinuousPlayerTransitionDecision) -> Unit,
+    latestOnImmersivePlaybackChangedState: State<(Boolean) -> Unit>,
+) {
+    val isPortraitFullscreen by isPortraitFullscreenState
+    val isPipMode by isPipModeState
+    var fullscreenRequest by fullscreenRequestState
+    var manualPortraitHoldActive by manualPortraitHoldActiveState
+    var preserveCurrentFrameOnFullscreenChange by preserveCurrentFrameOnFullscreenChangeState
+    val continuousPlayerPhase by continuousPlayerPhaseState
+    val latestOnImmersivePlaybackChanged by latestOnImmersivePlaybackChangedState
+    com.android.purebilibili.core.util.Logger.d("VideoInputTrace") {
+        "fullscreen_toggle fullscreen=$isFullscreenMode portraitFs=$isPortraitFullscreen " +
+            "landscape=$isLandscape phase=$continuousPlayerPhase requested=${activity?.requestedOrientation}"
+    }
+    val currentPositionMs = player.currentPosition.coerceAtLeast(0L)
+    val shouldPreserveCurrentFrame = activity != null &&
+        (!isVerticalVideo || isFullscreenMode) &&
+        shouldPreserveFullscreenPlaybackPosition(
+            playbackState = player.playbackState,
+            playWhenReady = player.playWhenReady,
+            positionMs = currentPositionMs
+        )
+    preserveCurrentFrameOnFullscreenChange = shouldPreserveCurrentFrame
+    if (shouldPreserveCurrentFrame) {
+        pendingFullscreenPositionRestoreMs.longValue = currentPositionMs
+    } else {
+        pendingFullscreenPositionRestoreMs.longValue = -1L
+    }
+    if (continuousFullscreenTransitionEnabled) {
+        applyContinuousPlayerDecision(
+            reduceContinuousPlayerTransition(
+                phase = continuousPlayerPhase,
+                event = event,
+            )
+        )
+    } else toggleVideoDetailFullscreen(
+        activity = activity,
+        isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
+        isFullscreenMode = isFullscreenMode,
+        isCompactDevice = orientationPolicyDevice,
+        fullscreenMode = fullscreenMode,
+        isVerticalVideo = isVerticalVideo,
+        preferPortraitForFlatFoldable = false,
+        horizontalAdaptationEnabled = horizontalAdaptationEnabled,
+        appOrientationPolicy = appOrientationPolicy,
+        displayContext = displayContext,
+        onFullscreenRequestChange = { request ->
+            fullscreenRequest = request
+            if (!isOrientationDrivenFullscreen || request == VideoDetailFullscreenRequest.SingleVideoPortrait) {
+                latestOnImmersivePlaybackChanged(
+                    request != VideoDetailFullscreenRequest.None || isPortraitFullscreen || isPipMode
+                )
+            }
+        },
+        onManualPortraitHoldActiveChange = { active -> manualPortraitHoldActive = active }
+    )
+}
+
+@Composable
+private fun VideoDetailRestoreInlineInputAfterFullscreen(
+    currentBvid: String,
+    isFullscreenMode: Boolean,
+    isPortraitFullscreenState: State<Boolean>,
+    introListState: LazyListState,
+    commentListState: LazyListState,
+    videoContentPagerState: PagerState,
+    continuousPlayerPhaseState: State<ContinuousPlayerTransitionPhase>,
+) {
+    val isPortraitFullscreen by isPortraitFullscreenState
+    val continuousPlayerPhase by continuousPlayerPhaseState
+    // Fullscreen removes the inline scrollable nodes while retaining their states. A scroll
+    // mutation from the old attachment must not suppress clicks/scrolls after reattachment.
+    // stopScroll cancels the old mutation without changing the saved item/page position.
+    var inlineContentWasFullscreen by remember(currentBvid) {
+        mutableStateOf(isFullscreenMode || isPortraitFullscreen)
+    }
+    LaunchedEffect(currentBvid, isFullscreenMode, isPortraitFullscreen) {
+        val fullscreenNow = isFullscreenMode || isPortraitFullscreen
+        val returningToInline = inlineContentWasFullscreen && !fullscreenNow
+        inlineContentWasFullscreen = fullscreenNow
+        com.android.purebilibili.core.util.Logger.d("VideoInputTrace") {
+            "presentation_changed fullscreen=$fullscreenNow returning=$returningToInline " +
+                "introScrolling=${introListState.isScrollInProgress} commentScrolling=${commentListState.isScrollInProgress} " +
+                "pagerScrolling=${videoContentPagerState.isScrollInProgress} phase=$continuousPlayerPhase"
+        }
+        if (returningToInline) {
+            stopVideoDetailInlineScrolls(
+                introListState = introListState,
+                commentListState = commentListState,
+                pagerState = videoContentPagerState,
+            )
+            com.android.purebilibili.core.util.Logger.d(
+                "VideoDetailScreen",
+                "Inline input restored after fullscreen: introScrolling=${introListState.isScrollInProgress} " +
+                    "commentScrolling=${commentListState.isScrollInProgress} pagerScrolling=${videoContentPagerState.isScrollInProgress}",
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideoDetailFullscreenPositionRestore(
+    player: Player,
+    currentBvid: String,
+    playbackTargetCid: Long,
+    isFullscreenMode: Boolean,
+    pendingFullscreenPositionRestoreMs: MutableLongState,
+) {
+    // 原生与玻璃共用：结束或新的 seek 已取代切屏前的位置，不能再用旧进度覆盖重播。
+    DisposableEffect(player, currentBvid, playbackTargetCid) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    pendingFullscreenPositionRestoreMs.longValue = -1L
+                }
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    pendingFullscreenPositionRestoreMs.longValue = -1L
+                }
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    LaunchedEffect(isFullscreenMode, player, currentBvid, playbackTargetCid) {
+        val restorePositionMs = pendingFullscreenPositionRestoreMs.longValue
+        if (restorePositionMs <= 0L) return@LaunchedEffect
+
+        kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+            while (isActive) {
+                if (
+                    pendingFullscreenPositionRestoreMs.longValue != restorePositionMs ||
+                    player.playbackState == Player.STATE_ENDED
+                ) {
+                    break
+                }
+                if (
+                    player.mediaItemCount > 0 &&
+                    player.playbackState == Player.STATE_READY
+                ) {
+                    val currentPositionMs = player.currentPosition.coerceAtLeast(0L)
+                    if (currentPositionMs + 750L < restorePositionMs) {
+                        player.seekTo(restorePositionMs)
+                        com.android.purebilibili.core.util.Logger.d(
+                            "VideoDetailScreen",
+                            "Restored playback position after fullscreen change: " +
+                                "${currentPositionMs}ms -> ${restorePositionMs}ms"
+                        )
+                    }
+                    break
+                }
+                kotlinx.coroutines.delay(32L)
+            }
+        }
+        pendingFullscreenPositionRestoreMs.longValue = -1L
+    }
+}
+
+@Composable
+private fun VideoDetailCommentInteractionEffects(
+    bvid: String,
+    openCommentRootRpidFromRoute: Long,
+    openCommentTargetRpidFromRoute: Long,
+    subReplyVisible: Boolean,
+    subReplyLoading: Boolean,
+    showCommentInput: Boolean,
+    videoSharedPlaybackIntent: VideoSharedTransitionPlaybackIntent,
+    isVideoPlaying: Boolean,
+    viewModel: VideoPlaybackViewModel,
+    player: Player,
+) {
+    val routedCommentInteractionActive =
+        (openCommentRootRpidFromRoute > 0L || openCommentTargetRpidFromRoute > 0L) &&
+            (subReplyVisible || subReplyLoading)
+    val commentInteractionActive =
+        routedCommentInteractionActive || subReplyVisible || showCommentInput
+    LaunchedEffect(commentInteractionActive) {
+        viewModel.setCommentInteractionActive(commentInteractionActive)
+    }
+    DisposableEffect(viewModel) {
+        onDispose {
+            viewModel.setCommentInteractionActive(false)
+        }
+    }
+    var hasAutoPausedForRoutedComment by rememberSaveable(
+        bvid,
+        openCommentRootRpidFromRoute,
+        openCommentTargetRpidFromRoute
+    ) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(
+        openCommentRootRpidFromRoute,
+        openCommentTargetRpidFromRoute,
+        videoSharedPlaybackIntent,
+        isVideoPlaying,
+        hasAutoPausedForRoutedComment
+    ) {
+        val shouldAutoPause =
+            (openCommentRootRpidFromRoute > 0L || openCommentTargetRpidFromRoute > 0L) &&
+                videoSharedPlaybackIntent == VideoSharedTransitionPlaybackIntent.ImmediatePlayback &&
+                isVideoPlaying &&
+                !hasAutoPausedForRoutedComment
+        if (shouldAutoPause) {
+            com.android.purebilibili.feature.video.usecase.pausePlayerFromUserAction(player)
+            hasAutoPausedForRoutedComment = true
+        }
+    }
+}
+
+@Composable
+private fun VideoDetailPlaybackMetadataEffect(
+    uiState: VideoPlaybackUiState,
+    isVisible: Boolean,
+    playerState: VideoPlayerState,
+    viewModel: VideoPlaybackViewModel,
+    miniPlayerManager: MiniPlayerManager?,
+    currentBvid: String,
+    coverUrl: String,
+) {
+    LaunchedEffect(uiState, isVisible, playerState.player) {
+        if (uiState is VideoPlaybackUiState.Success) {
+            if (!viewModel.isCurrentPlaybackSnapshot(uiState)) return@LaunchedEffect
+            val info = uiState.info
+
+            // 📱 [双重验证] 从 API dimension 字段设置预判断值
+            info.dimension?.let { dim ->
+                playerState.setApiDimension(dim.width, dim.height, dim.rotate)
+            }
+
+            if (miniPlayerManager != null && isVisible) {
+                // Returning to a retained page must reclaim the session even when its BVID
+                // has not changed. Cache deduplication must never gate player ownership.
+                val shouldReclaimSession = shouldReclaimVideoPlaybackSession(
+                    isVisible = isVisible,
+                    isSessionActive = miniPlayerManager.isActive,
+                    currentPlayer = miniPlayerManager.player,
+                    currentBvid = miniPlayerManager.currentBvid,
+                    currentCid = miniPlayerManager.currentCid,
+                    pagePlayer = playerState.player,
+                    pageBvid = currentBvid,
+                    pageCid = info.cid,
+                    isLeavingByNavigation = miniPlayerManager.isLeavingByNavigation,
+                )
+                if (shouldReclaimSession) {
+                    miniPlayerManager.setVideoInfo(
+                        bvid = currentBvid,
+                        title = info.title,
+                        cover = info.pic,
+                        owner = info.owner.name,
+                        cid = info.cid,
+                        aid = info.aid,
+                        externalPlayer = playerState.player,
+                        fromLeft = com.android.purebilibili.core.util.CardPositionManager.isCardOnLeft,
+                    )
+                }
+                // This only assigns the state reference; no background serialization is needed.
+                // Keep cache, metadata and player identity in the same main-thread handoff.
+                miniPlayerManager.syncCurrentVideoInfo(
+                    uiState,
+                    expectedPlayer = playerState.player,
+                    // 返回或重新接管会话时必须重发通知，不能仅凭相同文本跳过。
+                    forceMetadataRefresh = shouldReclaimSession,
+                )
+            } else if (miniPlayerManager == null) {
+                android.util.Log.w("VideoDetailScreen", "miniPlayerManager is null")
+            }
+        } else if (uiState is VideoPlaybackUiState.Loading) {
+            playerState.updateMediaMetadata(
+                title = "加载中...",
+                artist = "",
+                coverUrl = coverUrl
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideoDetailPipPermissionDialog(showPipPermissionDialog: MutableState<Boolean>) {
+    val context = LocalContext.current
+    if (showPipPermissionDialog.value) {
+        AppAlertDialog(
+            onDismissRequest = { showPipPermissionDialog.value = false },
+            title = {
+                AppText(
+                    context.getString(R.string.pb_pip_perm_title),
+                    color = AppContentColors.primaryText(),
+                )
+            },
+            text = {
+                AppText(
+                    context.getString(R.string.pb_pip_perm_message),
+                    color = AppContentColors.secondaryText(),
+                )
+            },
+            confirmButton = {
+                AppDialogAction(
+                    onClick = {
+                        showPipPermissionDialog.value = false
+                        openPictureInPictureSettings(context)
+                    }
+                ) {
+                    AppText(context.getString(R.string.pb_pip_perm_go_settings))
+                }
+            },
+            dismissButton = {
+                AppDialogAction(onClick = { showPipPermissionDialog.value = false }) {
+                    AppText(
+                        context.getString(R.string.pb_pip_perm_later),
+                        color = AppContentColors.secondaryText(),
+                    )
+                }
+            },
+        )
+    }
+}
+
+private fun createVideoDetailPlaybackActions(
+    viewModel: VideoPlaybackViewModel,
+    engagementViewModel: VideoEngagementViewModel,
+    context: Context,
+): VideoDetailPlaybackActions = VideoDetailPlaybackActions(
+    resolveNextWatch = viewModel::resolveNextWatchSuggestion,
+    playNextWatch = viewModel::playNextWatchSuggestion,
+    changeQuality = viewModel::changeQuality,
+    reloadVideo = viewModel::reloadVideo,
+    retryPlayback = viewModel::retry,
+    switchCdn = viewModel::switchCdn,
+    switchCdnTo = viewModel::switchCdnTo,
+    probeCdnCandidates = viewModel::probeCurrentCdnCandidates,
+    setAudioMode = viewModel::setAudioMode,
+    setSleepTimer = viewModel::setSleepTimer,
+    switchPage = { pageIndex -> viewModel.switchPage(pageIndex) },
+    jumpToLastPlayedPart = viewModel::jumpToLastPlayedPart,
+    dismissPartResumeNotice = viewModel::dismissPartResumeNotice,
+    openDownloadDialog = viewModel::openDownloadDialog,
+    showDanmakuSendDialog = viewModel::showDanmakuSendDialog,
+    sendSameDanmaku = viewModel::sendSameDanmaku,
+    skipSponsorSegment = viewModel::skipCurrentSponsorSegment,
+    skipListedSponsorSegment = viewModel::skipSponsorSegment,
+    dismissSponsorSkipButton = viewModel::dismissSponsorSkipButton,
+    voteSponsorSegment = viewModel::voteCurrentSponsorSegment,
+    openSponsorContributionEditor = viewModel::openSponsorContributionEditor,
+    markWholeVideoAsSponsor = viewModel::markWholeVideoAsSponsor,
+    editSponsorContribution = viewModel::editSponsorContribution,
+    submitSponsorContribution = viewModel::submitSponsorContribution,
+    cancelSponsorContribution = viewModel::cancelSponsorContribution,
+    notifyExplicitSeek = viewModel::notifyPluginsOfExplicitSeek,
+    setVideoCodec = viewModel::setVideoCodec,
+    setVideoSecondCodec = viewModel::setVideoSecondCodec,
+    setAudioQuality = viewModel::setAudioQuality,
+    applyPlaybackSpeed = viewModel::applyPlaybackSpeedFromUi,
+    changeAudioLanguage = viewModel::changeAudioLanguage,
+    saveCover = { viewModel.saveCover(context) },
+    downloadAudio = { viewModel.downloadAudio(context) },
+    selectSubtitleTrack = viewModel::selectSubtitleTrack,
+    showFavoriteFolderDialog = viewModel::showFavoriteFolderDialog,
+    toggleFavoriteFolderSelection = viewModel::toggleFavoriteFolderSelection,
+    saveFavoriteFolderSelection = viewModel::saveFavoriteFolderSelection,
+    dismissFavoriteFolderDialog = viewModel::dismissFavoriteFolderDialog,
+    createFavoriteFolder = viewModel::createFavoriteFolder,
+    retryAiSummary = viewModel::retryAiSummary,
+    createVideoNoteDraftFromAiSummary = viewModel::createVideoNoteDraftFromAiSummary,
+    openVideoNoteWithPostcard = viewModel::openVideoNoteWithPostcard,
+    openVideoNoteEditor = viewModel::openVideoNoteEditor,
+    closeVideoNoteEditor = viewModel::closeVideoNoteEditor,
+    updateVideoNoteEditorDocument = viewModel::updateVideoNoteEditorDocument,
+    currentVideoNoteTimestamp = viewModel::currentVideoNoteTimestamp,
+    seekTo = viewModel::seekTo,
+    saveVideoNote = viewModel::saveVideoNote,
+    deleteVideoNote = viewModel::deleteVideoNote,
+    retryVideoNote = viewModel::retryVideoNote,
+    loadMorePublicVideoNotes = viewModel::loadMorePublicVideoNotes,
+    openRootCommentComposer = viewModel::openRootCommentComposer,
+    replyTo = {
+        viewModel.setReplyingTo(it)
+        viewModel.showCommentInputDialog()
+    },
+    markVideoNotInterested = viewModel::markVideoNotInterested,
+    likeDanmaku = { viewModel.likeDanmaku(it) },
+    likeDanmakuToggle = { dmid, like -> viewModel.likeDanmaku(dmid, like) },
+    likedDanmakuIds = viewModel.likedDanmakuIds,
+    reportDanmaku = { dmid, reason -> viewModel.reportDanmaku(dmid, reason) },
+    recallDanmaku = { viewModel.recallDanmaku(it) },
+    menuActions = com.android.purebilibili.feature.video.ui.overlay.PiliPlayerMenuActions(
+        onWatchLater = engagementViewModel::toggleWatchLater,
+        onReplacePlaybackSources = { expectedBvid, expectedCid, videoUrl, audioUrl ->
+            if (!viewModel.replacePlaybackSourcesForMenu(expectedBvid, expectedCid, videoUrl, audioUrl)) {
+                AppStatusPillBus.showOrToast(context, "播放地址未应用，当前视频可能已切换")
+            }
+        },
+    ),
+)
+
+private fun createVideoDetailCommentActions(
+    commentViewModel: VideoCommentViewModel,
+    likeComment: (Long) -> Unit,
+): VideoDetailCommentActions = VideoDetailCommentActions(
+    loadComments = commentViewModel::loadComments,
+    refreshComments = commentViewModel::refreshComments,
+    setSortMode = commentViewModel::setSortMode,
+    deleteComment = commentViewModel::deleteComment,
+    startDissolve = commentViewModel::startDissolve,
+    loadMoreSubReplies = commentViewModel::loadMoreSubReplies,
+    refreshSubReplies = commentViewModel::refreshSubReplies,
+    setSubReplySortMode = commentViewModel::setSubReplySortMode,
+    openSubReply = commentViewModel::openSubReply,
+    openSubReplyConversation = commentViewModel::openSubReplyConversation,
+    closeSubReplyConversation = commentViewModel::closeSubReplyConversation,
+    closeSubReply = commentViewModel::closeSubReply,
+    startSubDissolve = commentViewModel::startSubDissolve,
+    deleteSubComment = commentViewModel::deleteSubComment,
+    likeComment = likeComment,
+    hateComment = commentViewModel::hateComment,
+    reportComment = { rpid, reason -> commentViewModel.reportComment(rpid, reason) },
+    toggleTopComment = commentViewModel::toggleTopComment,
+    checkCommentFraud = commentViewModel::checkCommentFraud
+)

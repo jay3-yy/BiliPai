@@ -35,160 +35,181 @@ internal fun resolveRemovedNavigation3SaveableStateKeys(
         .filterTo(linkedSetOf()) { it !in retainedStateKeys }
 }
 
+// 按路由族拆分，避免单个 98 分支的 sealed when 在 Lint/K2 穷尽性分析时放大堆峰值；
+// 未归类的后续导航键回退到 routeBase。
 internal fun BiliPaiNavKey.toLegacyRoute(): String {
-    return when (this) {
-        BiliPaiNavKey.MainHost -> "main_host"
-        BiliPaiNavKey.Home -> ScreenRoutes.Home.route
-        BiliPaiNavKey.ListenVideo -> ScreenRoutes.ListenVideo.route
-        BiliPaiNavKey.Dynamic -> ScreenRoutes.Dynamic.route
-        is BiliPaiNavKey.Search -> {
-            if (keyword.isNotEmpty()) {
-                "search?keyword=${encodeRouteValue(keyword)}"
-            } else {
-                ScreenRoutes.Search.route
-            }
-        }
-        BiliPaiNavKey.SearchTrending -> ScreenRoutes.SearchTrending.route
-        is BiliPaiNavKey.TopicDetail -> ScreenRoutes.TopicDetail.createRoute(topicId)
-        BiliPaiNavKey.Settings -> ScreenRoutes.Settings.route
-        is BiliPaiNavKey.SettingsCategory -> "settings_category/${category.name}"
-        BiliPaiNavKey.SettingsSearch -> "settings_search"
-        BiliPaiNavKey.ProcessMemory -> "process_memory"
-        BiliPaiNavKey.PerformanceHistory -> "performance_history"
-        BiliPaiNavKey.OpenSourceLicenses -> ScreenRoutes.OpenSourceLicenses.route
-        BiliPaiNavKey.AppearanceSettings -> ScreenRoutes.AppearanceSettings.route
-        BiliPaiNavKey.HomeSettings -> ScreenRoutes.HomeSettings.route
-        BiliPaiNavKey.IconSettings -> ScreenRoutes.IconSettings.route
-        BiliPaiNavKey.AnimationSettings -> ScreenRoutes.AnimationSettings.route
-        BiliPaiNavKey.PlaybackSettings -> ScreenRoutes.PlaybackSettings.route
-        BiliPaiNavKey.PermissionSettings -> ScreenRoutes.PermissionSettings.route
-        BiliPaiNavKey.SpacePrivacySettings -> ScreenRoutes.SpacePrivacySettings.route
-        BiliPaiNavKey.LoginActivitySettings -> ScreenRoutes.LoginActivitySettings.route
-        BiliPaiNavKey.MessageNotificationSettings -> ScreenRoutes.MessageNotificationSettings.route
-        BiliPaiNavKey.CustomPushSettings -> ScreenRoutes.CustomPushSettings.route
-        is BiliPaiNavKey.PluginsSettings -> ScreenRoutes.PluginsSettings.createRoute(importUrl)
-        is BiliPaiNavKey.BuiltinPluginSettings -> "${routeBase}/${encodeRouteValue(pluginId)}"
-        is BiliPaiNavKey.JsonPluginEditor -> pluginId?.let { "${routeBase}/${encodeRouteValue(it)}" } ?: routeBase
-        BiliPaiNavKey.PluginSkinCatalog,
-        BiliPaiNavKey.ContentFilterHistory -> routeBase
-        is BiliPaiNavKey.JsPluginContent -> ScreenRoutes.JsPluginContent.createRoute(pluginId)
-        is BiliPaiNavKey.ExternalMedia -> ScreenRoutes.ExternalMedia.createRoute(launchId)
-        BiliPaiNavKey.BottomBarSettings -> ScreenRoutes.BottomBarSettings.route
-        BiliPaiNavKey.SettingsShare -> ScreenRoutes.SettingsShare.route
-        BiliPaiNavKey.WebDavBackup -> ScreenRoutes.WebDavBackup.route
-        BiliPaiNavKey.TipsSettings -> ScreenRoutes.TipsSettings.route
-        BiliPaiNavKey.KeyboardShortcutsSettings -> ScreenRoutes.KeyboardShortcutsSettings.route
-        BiliPaiNavKey.GamepadControlSettings -> ScreenRoutes.GamepadControlSettings.route
-        BiliPaiNavKey.BlockedListSettings -> ScreenRoutes.BlockedListSettings.route
-        BiliPaiNavKey.CommentFraudHistorySettings -> ScreenRoutes.CommentFraudHistorySettings.route
-        BiliPaiNavKey.Login -> ScreenRoutes.Login.route
-        BiliPaiNavKey.Profile -> ScreenRoutes.Profile.route
-        BiliPaiNavKey.ProfileAccountEdit -> "profile_account_edit"
-        is BiliPaiNavKey.AccountLedger -> ScreenRoutes.AccountLedger.createRoute(kind)
-        is BiliPaiNavKey.AicuQuery -> ScreenRoutes.AicuQuery.createRoute(uid, category)
-        // 统计快照由类型化导航键持有，不通过字符串路由重建。
-        BiliPaiNavKey.PersonalRecap -> "personal_recap"
-        is BiliPaiNavKey.PersonalRecapUps -> "personal_recap_ups?window=${window.name}"
-        BiliPaiNavKey.History -> ScreenRoutes.History.route
-        is BiliPaiNavKey.HistorySearch -> "history_search?query=${encodeRouteValue(query)}"
-        BiliPaiNavKey.Favorite -> ScreenRoutes.Favorite.route
-        is BiliPaiNavKey.FavoritePgc -> "${ScreenRoutes.Favorite.route}?pgc=${if (cinema) "cinema" else "bangumi"}"
-        BiliPaiNavKey.FavoriteSubscribed -> ScreenRoutes.FavoriteSubscribed.route
-        BiliPaiNavKey.Subscriptions -> ScreenRoutes.Subscriptions.route
-        is BiliPaiNavKey.FavoriteSearch ->
-            "favorite_search?query=${encodeRouteValue(query)}&scope=${scope.name}&subscribed=$subscribed"
-        is BiliPaiNavKey.LikedVideos -> if (mid > 0L) {
-            ScreenRoutes.LikedVideos.createRoute(mid, ownerName, isCoinArchive)
+    return toCoreLegacyRoute()
+        ?: toSettingsLegacyRoute()
+        ?: toAccountLegacyRoute()
+        ?: toMediaLegacyRoute()
+        ?: routeBase
+}
+
+private fun BiliPaiNavKey.toCoreLegacyRoute(): String? = when (this) {
+    BiliPaiNavKey.MainHost -> "main_host"
+    BiliPaiNavKey.Home -> ScreenRoutes.Home.route
+    BiliPaiNavKey.ListenVideo -> ScreenRoutes.ListenVideo.route
+    BiliPaiNavKey.Dynamic -> ScreenRoutes.Dynamic.route
+    is BiliPaiNavKey.Search -> {
+        if (keyword.isNotEmpty()) {
+            "search?keyword=${encodeRouteValue(keyword)}"
         } else {
-            ScreenRoutes.LikedVideos.route
+            ScreenRoutes.Search.route
         }
-        BiliPaiNavKey.WatchLater -> ScreenRoutes.WatchLater.route
-        is BiliPaiNavKey.WatchLaterSearch -> "watch_later_search?query=${encodeRouteValue(query)}"
-        BiliPaiNavKey.Onboarding -> ScreenRoutes.Onboarding.route
-        is BiliPaiNavKey.Following -> if (fans) "fans/$mid" else ScreenRoutes.Following.createRoute(mid)
-        is BiliPaiNavKey.UpowerRank -> "upower_rank?mid=${mid}&name=${encodeRouteValue(name)}&count=$count"
-        BiliPaiNavKey.UpowerRank -> "upower_rank"
-        is BiliPaiNavKey.MemberGuard -> "member_guard?mid=${mid}&name=${encodeRouteValue(name)}&count=$count"
-        BiliPaiNavKey.MemberGuard -> "member_guard"
-        BiliPaiNavKey.DownloadList -> ScreenRoutes.DownloadList.route
-        is BiliPaiNavKey.OfflineVideoPlayer -> ScreenRoutes.OfflineVideoPlayer.createRoute(taskId)
-        BiliPaiNavKey.LiveList -> ScreenRoutes.LiveList.route
-        BiliPaiNavKey.LiveSearch -> ScreenRoutes.LiveSearch.route
-        BiliPaiNavKey.LiveArea -> ScreenRoutes.LiveArea.route
-        is BiliPaiNavKey.LiveAreaDetail -> ScreenRoutes.LiveAreaDetail.createRoute(parentAreaId, areaId, title)
-        BiliPaiNavKey.LiveMatch -> ScreenRoutes.LiveMatch.route
-        is BiliPaiNavKey.MatchInfo -> ScreenRoutes.MatchInfo.createRoute(cid)
-        BiliPaiNavKey.LiveFollowing -> ScreenRoutes.LiveFollowing.route
-        BiliPaiNavKey.Inbox -> ScreenRoutes.Inbox.route
-        BiliPaiNavKey.ReplyMe -> ScreenRoutes.ReplyMe.route
-        BiliPaiNavKey.AtMe -> ScreenRoutes.AtMe.route
-        BiliPaiNavKey.LikeMe -> ScreenRoutes.LikeMe.route
-        BiliPaiNavKey.SystemNotice -> ScreenRoutes.SystemNotice.route
-        is BiliPaiNavKey.Chat -> ScreenRoutes.Chat.createRoute(talkerId, sessionType, userName)
-        BiliPaiNavKey.Partition -> ScreenRoutes.Partition.route
-        is BiliPaiNavKey.Story -> ScreenRoutes.Story.createRoute(
-            bvid = seedBvid,
-            cid = seedCid,
-            cover = seedCover,
-            title = seedTitle
-        )
-        is BiliPaiNavKey.AudioMode -> if (collectionMediaId > 0L || collectionSeasonId > 0L) {
-            "audio_mode?mediaId=$collectionMediaId&seasonId=$collectionSeasonId&title=${encodeRouteValue(collectionTitle)}"
-        } else ScreenRoutes.AudioMode.createRoute(sourceBvid, sourceCid)
-        is BiliPaiNavKey.SpaceWebVideos -> "space_web_videos/$mid?name=${encodeRouteValue(ownerName)}&type=${encodeRouteValue(collectionType)}&id=$collectionId"
-        is BiliPaiNavKey.SeasonSeriesDetail -> ScreenRoutes.SeasonSeriesDetail.createRoute(
-            type = type,
-            id = id,
-            mid = mid,
-            title = title,
-            ownerName = ownerName
-        )
-        is BiliPaiNavKey.Bangumi -> ScreenRoutes.Bangumi.createRoute(initialType)
-        is BiliPaiNavKey.BangumiPlayer -> ScreenRoutes.BangumiPlayer.createRoute(
-            seasonId,
-            epId,
-            resumePositionMs,
-            preferredAid,
-            isCourse
-        )
-        is BiliPaiNavKey.WeeklySeries -> ScreenRoutes.WeeklySeries.createRoute(number)
-        is BiliPaiNavKey.BgmDetail -> ScreenRoutes.BgmDetail.createRoute(musicId, aid, cid, showVideos)
-        is BiliPaiNavKey.MusicDetail -> ScreenRoutes.MusicDetail.createRoute(sid)
-        is BiliPaiNavKey.NativeMusic -> ScreenRoutes.NativeMusic.createRoute(title, bvid, cid)
-        is BiliPaiNavKey.VideoDetail -> VideoRoute.createRoute(
-            bvid = bvid,
-            title = title,
-            cid = cid,
-            coverUrl = coverUrl,
-            startAudio = startAudio,
-            autoPortrait = autoPortrait,
-            fullscreen = fullscreen,
-            resumePositionMs = resumePositionMs,
-            commentRootRpid = commentRootRpid,
-            commentTargetRpid = commentTargetRpid,
-            linkStartPositionMs = linkStartPositionMs,
-            suppressPortraitAutoEnter = suppressPortraitAutoEnter,
-            initialVertical = initialVertical,
-            directPortraitEntry = directPortraitEntry,
-        )
-        is BiliPaiNavKey.ArticleCollection -> ScreenRoutes.ArticleCollection.createRoute(collectionId, title, currentArticleId)
-        is BiliPaiNavKey.ArticleDetail -> ScreenRoutes.ArticleDetail.createRoute(articleId, title, commentRootRpid, commentTargetRpid)
-        is BiliPaiNavKey.DynamicDetail -> ScreenRoutes.DynamicDetail.createRoute(
-            dynamicId = dynamicId,
-            commentRootRpid = commentRootRpid,
-            commentTargetRpid = commentTargetRpid,
-            openComments = openComments,
-        )
-        is BiliPaiNavKey.CommentDetail ->
-            "comment_detail/$oid/$rootId?targetId=$targetId&type=$type&enterUri=${encodeRouteValue(enterUri)}"
-        is BiliPaiNavKey.Space -> ScreenRoutes.Space.createRoute(mid, targetBvid)
-        is BiliPaiNavKey.Category -> ScreenRoutes.Category.createRoute(tid, name)
-        is BiliPaiNavKey.Live -> ScreenRoutes.Live.createRoute(roomId, title, uname, siteId)
-        is BiliPaiNavKey.BangumiDetail -> ScreenRoutes.BangumiDetail.createRoute(seasonId, epId, mediaId)
-        is BiliPaiNavKey.BangumiReview -> ScreenRoutes.BangumiReview.createRoute(mediaId, title)
-        is BiliPaiNavKey.Web -> ScreenRoutes.Web.createRoute(url, title, mobileUserAgent)
-        is BiliPaiNavKey.Unknown -> route
     }
+    BiliPaiNavKey.SearchTrending -> ScreenRoutes.SearchTrending.route
+    is BiliPaiNavKey.TopicDetail -> ScreenRoutes.TopicDetail.createRoute(topicId)
+    BiliPaiNavKey.Settings -> ScreenRoutes.Settings.route
+    is BiliPaiNavKey.SettingsCategory -> "settings_category/${category.name}"
+    BiliPaiNavKey.SettingsSearch -> "settings_search"
+    BiliPaiNavKey.ProcessMemory -> "process_memory"
+    BiliPaiNavKey.PerformanceHistory -> "performance_history"
+    BiliPaiNavKey.OpenSourceLicenses -> ScreenRoutes.OpenSourceLicenses.route
+    BiliPaiNavKey.Inbox -> ScreenRoutes.Inbox.route
+    BiliPaiNavKey.ReplyMe -> ScreenRoutes.ReplyMe.route
+    BiliPaiNavKey.AtMe -> ScreenRoutes.AtMe.route
+    BiliPaiNavKey.LikeMe -> ScreenRoutes.LikeMe.route
+    BiliPaiNavKey.SystemNotice -> ScreenRoutes.SystemNotice.route
+    is BiliPaiNavKey.Chat -> ScreenRoutes.Chat.createRoute(talkerId, sessionType, userName)
+    BiliPaiNavKey.Partition -> ScreenRoutes.Partition.route
+    is BiliPaiNavKey.Unknown -> route
+    else -> null
+}
+
+private fun BiliPaiNavKey.toSettingsLegacyRoute(): String? = when (this) {
+    BiliPaiNavKey.AppearanceSettings -> ScreenRoutes.AppearanceSettings.route
+    BiliPaiNavKey.HomeSettings -> ScreenRoutes.HomeSettings.route
+    BiliPaiNavKey.IconSettings -> ScreenRoutes.IconSettings.route
+    BiliPaiNavKey.AnimationSettings -> ScreenRoutes.AnimationSettings.route
+    BiliPaiNavKey.PlaybackSettings -> ScreenRoutes.PlaybackSettings.route
+    BiliPaiNavKey.PermissionSettings -> ScreenRoutes.PermissionSettings.route
+    BiliPaiNavKey.SpacePrivacySettings -> ScreenRoutes.SpacePrivacySettings.route
+    BiliPaiNavKey.LoginActivitySettings -> ScreenRoutes.LoginActivitySettings.route
+    BiliPaiNavKey.MessageNotificationSettings -> ScreenRoutes.MessageNotificationSettings.route
+    BiliPaiNavKey.CustomPushSettings -> ScreenRoutes.CustomPushSettings.route
+    is BiliPaiNavKey.PluginsSettings -> ScreenRoutes.PluginsSettings.createRoute(importUrl)
+    is BiliPaiNavKey.BuiltinPluginSettings -> "${routeBase}/${encodeRouteValue(pluginId)}"
+    is BiliPaiNavKey.JsonPluginEditor -> pluginId?.let { "${routeBase}/${encodeRouteValue(it)}" } ?: routeBase
+    BiliPaiNavKey.PluginSkinCatalog,
+    BiliPaiNavKey.ContentFilterHistory -> routeBase
+    is BiliPaiNavKey.JsPluginContent -> ScreenRoutes.JsPluginContent.createRoute(pluginId)
+    is BiliPaiNavKey.ExternalMedia -> ScreenRoutes.ExternalMedia.createRoute(launchId)
+    BiliPaiNavKey.BottomBarSettings -> ScreenRoutes.BottomBarSettings.route
+    BiliPaiNavKey.SettingsShare -> ScreenRoutes.SettingsShare.route
+    BiliPaiNavKey.WebDavBackup -> ScreenRoutes.WebDavBackup.route
+    BiliPaiNavKey.TipsSettings -> ScreenRoutes.TipsSettings.route
+    BiliPaiNavKey.KeyboardShortcutsSettings -> ScreenRoutes.KeyboardShortcutsSettings.route
+    BiliPaiNavKey.GamepadControlSettings -> ScreenRoutes.GamepadControlSettings.route
+    BiliPaiNavKey.BlockedListSettings -> ScreenRoutes.BlockedListSettings.route
+    BiliPaiNavKey.CommentFraudHistorySettings -> ScreenRoutes.CommentFraudHistorySettings.route
+    else -> null
+}
+
+private fun BiliPaiNavKey.toAccountLegacyRoute(): String? = when (this) {
+    BiliPaiNavKey.Login -> ScreenRoutes.Login.route
+    BiliPaiNavKey.Profile -> ScreenRoutes.Profile.route
+    BiliPaiNavKey.ProfileAccountEdit -> "profile_account_edit"
+    is BiliPaiNavKey.AccountLedger -> ScreenRoutes.AccountLedger.createRoute(kind)
+    is BiliPaiNavKey.AicuQuery -> ScreenRoutes.AicuQuery.createRoute(uid, category)
+    // 统计快照由类型化导航键持有，不通过字符串路由重建。
+    BiliPaiNavKey.PersonalRecap -> "personal_recap"
+    is BiliPaiNavKey.PersonalRecapUps -> "personal_recap_ups?window=${window.name}"
+    BiliPaiNavKey.History -> ScreenRoutes.History.route
+    is BiliPaiNavKey.HistorySearch -> "history_search?query=${encodeRouteValue(query)}"
+    BiliPaiNavKey.Favorite -> ScreenRoutes.Favorite.route
+    is BiliPaiNavKey.FavoritePgc -> "${ScreenRoutes.Favorite.route}?pgc=${if (cinema) "cinema" else "bangumi"}"
+    BiliPaiNavKey.FavoriteSubscribed -> ScreenRoutes.FavoriteSubscribed.route
+    BiliPaiNavKey.Subscriptions -> ScreenRoutes.Subscriptions.route
+    is BiliPaiNavKey.FavoriteSearch ->
+        "favorite_search?query=${encodeRouteValue(query)}&scope=${scope.name}&subscribed=$subscribed"
+    is BiliPaiNavKey.LikedVideos -> if (mid > 0L) {
+        ScreenRoutes.LikedVideos.createRoute(mid, ownerName, isCoinArchive)
+    } else {
+        ScreenRoutes.LikedVideos.route
+    }
+    BiliPaiNavKey.WatchLater -> ScreenRoutes.WatchLater.route
+    is BiliPaiNavKey.WatchLaterSearch -> "watch_later_search?query=${encodeRouteValue(query)}"
+    BiliPaiNavKey.Onboarding -> ScreenRoutes.Onboarding.route
+    is BiliPaiNavKey.Following -> if (fans) "fans/$mid" else ScreenRoutes.Following.createRoute(mid)
+    is BiliPaiNavKey.UpowerRank -> "upower_rank?mid=${mid}&name=${encodeRouteValue(name)}&count=$count"
+    BiliPaiNavKey.UpowerRank -> "upower_rank"
+    is BiliPaiNavKey.MemberGuard -> "member_guard?mid=${mid}&name=${encodeRouteValue(name)}&count=$count"
+    BiliPaiNavKey.MemberGuard -> "member_guard"
+    is BiliPaiNavKey.Space -> ScreenRoutes.Space.createRoute(mid, targetBvid)
+    is BiliPaiNavKey.SpaceWebVideos -> "space_web_videos/$mid?name=${encodeRouteValue(ownerName)}&type=${encodeRouteValue(collectionType)}&id=$collectionId"
+    else -> null
+}
+
+private fun BiliPaiNavKey.toMediaLegacyRoute(): String? = when (this) {
+    BiliPaiNavKey.DownloadList -> ScreenRoutes.DownloadList.route
+    is BiliPaiNavKey.OfflineVideoPlayer -> ScreenRoutes.OfflineVideoPlayer.createRoute(taskId)
+    BiliPaiNavKey.LiveList -> ScreenRoutes.LiveList.route
+    BiliPaiNavKey.LiveSearch -> ScreenRoutes.LiveSearch.route
+    BiliPaiNavKey.LiveArea -> ScreenRoutes.LiveArea.route
+    is BiliPaiNavKey.LiveAreaDetail -> ScreenRoutes.LiveAreaDetail.createRoute(parentAreaId, areaId, title)
+    BiliPaiNavKey.LiveMatch -> ScreenRoutes.LiveMatch.route
+    is BiliPaiNavKey.MatchInfo -> ScreenRoutes.MatchInfo.createRoute(cid)
+    BiliPaiNavKey.LiveFollowing -> ScreenRoutes.LiveFollowing.route
+    is BiliPaiNavKey.Story -> ScreenRoutes.Story.createRoute(
+        bvid = seedBvid,
+        cid = seedCid,
+        cover = seedCover,
+        title = seedTitle
+    )
+    is BiliPaiNavKey.AudioMode -> if (collectionMediaId > 0L || collectionSeasonId > 0L) {
+        "audio_mode?mediaId=$collectionMediaId&seasonId=$collectionSeasonId&title=${encodeRouteValue(collectionTitle)}"
+    } else ScreenRoutes.AudioMode.createRoute(sourceBvid, sourceCid)
+    is BiliPaiNavKey.SeasonSeriesDetail -> ScreenRoutes.SeasonSeriesDetail.createRoute(
+        type = type,
+        id = id,
+        mid = mid,
+        title = title,
+        ownerName = ownerName
+    )
+    is BiliPaiNavKey.Bangumi -> ScreenRoutes.Bangumi.createRoute(initialType)
+    is BiliPaiNavKey.BangumiPlayer -> ScreenRoutes.BangumiPlayer.createRoute(
+        seasonId,
+        epId,
+        resumePositionMs,
+        preferredAid,
+        isCourse
+    )
+    is BiliPaiNavKey.WeeklySeries -> ScreenRoutes.WeeklySeries.createRoute(number)
+    is BiliPaiNavKey.BgmDetail -> ScreenRoutes.BgmDetail.createRoute(musicId, aid, cid, showVideos)
+    is BiliPaiNavKey.MusicDetail -> ScreenRoutes.MusicDetail.createRoute(sid)
+    is BiliPaiNavKey.NativeMusic -> ScreenRoutes.NativeMusic.createRoute(title, bvid, cid)
+    is BiliPaiNavKey.VideoDetail -> VideoRoute.createRoute(
+        bvid = bvid,
+        title = title,
+        cid = cid,
+        coverUrl = coverUrl,
+        startAudio = startAudio,
+        autoPortrait = autoPortrait,
+        fullscreen = fullscreen,
+        resumePositionMs = resumePositionMs,
+        commentRootRpid = commentRootRpid,
+        commentTargetRpid = commentTargetRpid,
+        linkStartPositionMs = linkStartPositionMs,
+        suppressPortraitAutoEnter = suppressPortraitAutoEnter,
+        initialVertical = initialVertical,
+        directPortraitEntry = directPortraitEntry,
+    )
+    is BiliPaiNavKey.ArticleCollection -> ScreenRoutes.ArticleCollection.createRoute(collectionId, title, currentArticleId)
+    is BiliPaiNavKey.ArticleDetail -> ScreenRoutes.ArticleDetail.createRoute(articleId, title, commentRootRpid, commentTargetRpid)
+    is BiliPaiNavKey.DynamicDetail -> ScreenRoutes.DynamicDetail.createRoute(
+        dynamicId = dynamicId,
+        commentRootRpid = commentRootRpid,
+        commentTargetRpid = commentTargetRpid,
+        openComments = openComments,
+    )
+    is BiliPaiNavKey.CommentDetail ->
+        "comment_detail/$oid/$rootId?targetId=$targetId&type=$type&enterUri=${encodeRouteValue(enterUri)}"
+    is BiliPaiNavKey.Category -> ScreenRoutes.Category.createRoute(tid, name)
+    is BiliPaiNavKey.Live -> ScreenRoutes.Live.createRoute(roomId, title, uname, siteId)
+    is BiliPaiNavKey.BangumiDetail -> ScreenRoutes.BangumiDetail.createRoute(seasonId, epId, mediaId)
+    is BiliPaiNavKey.BangumiReview -> ScreenRoutes.BangumiReview.createRoute(mediaId, title)
+    is BiliPaiNavKey.Web -> ScreenRoutes.Web.createRoute(url, title, mobileUserAgent)
+    else -> null
 }
 
 internal fun legacyRouteToBiliPaiNavKey(route: String?): BiliPaiNavKey {

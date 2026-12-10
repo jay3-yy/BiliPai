@@ -134,6 +134,19 @@ internal fun BangumiIntroductionPanel(
                                     AppText(detail.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 }
                             }
+                            detail.rating?.takeIf { it.score > 0f }?.let { rating ->
+                                item(key = "season_rating") {
+                                    val score = stringResource(R.string.w12_pgm_score_badge_fmt, String.format("%.1f", rating.score))
+                                    val count = if (rating.count > 0) {
+                                        stringResource(R.string.sm_bgm_rating_count, rating.count)
+                                    } else ""
+                                    AppText(
+                                        text = score + count,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = AppContentColors.rating(),
+                                    )
+                                }
+                            }
                             detail.stat?.let { stat ->
                                 item {
                                     AppText(

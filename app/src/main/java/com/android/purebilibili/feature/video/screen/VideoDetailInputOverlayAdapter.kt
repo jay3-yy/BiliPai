@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.runtime.Composable
@@ -94,7 +93,6 @@ internal fun VideoDetailInputOverlayAdapter(
     isPortraitFullscreen: Boolean,
     videoPlayerRootBottomPx: State<Int>,
     hideStatusBars: Boolean,
-    immersiveStatusBarBackdropEnabled: Boolean,
     currentVideoPositionMsProvider: () -> Long,
 ): VideoDetailInputOverlayLayoutInfo {
     val showDanmakuDialog by viewModel.showDanmakuDialog.collectAsStateWithLifecycle()
@@ -111,7 +109,6 @@ internal fun VideoDetailInputOverlayAdapter(
     val visibleStatusBarHeightDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value
     val statusBarIgnoringVisibilityHeightDp = WindowInsets.statusBarsIgnoringVisibility
         .asPaddingValues().calculateTopPadding().value
-    val displayCutoutTopDp = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding().value
     val fallbackPlayerBottomPx = with(LocalDensity.current) {
         val playerHeight = configuration.screenWidthDp.dp * 9f / 16f
         val stableStatusBar = resolveVideoDetailStableStatusBarHeightDp(
@@ -122,9 +119,6 @@ internal fun VideoDetailInputOverlayAdapter(
         val playerTopInset = resolveVideoDetailPortraitPlayerTopInsetDp(
             stableStatusBarHeightDp = stableStatusBar,
             hideStatusBars = hideStatusBars,
-            immersiveStatusBarBackdropEnabled = immersiveStatusBarBackdropEnabled,
-            displayCutoutTopDp = displayCutoutTopDp,
-            isFullscreen = isFullscreenMode || isPortraitFullscreen,
         ).dp
         (playerHeight + playerTopInset).toPx().toInt()
     }

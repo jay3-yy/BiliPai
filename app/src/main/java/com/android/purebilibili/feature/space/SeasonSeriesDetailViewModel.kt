@@ -19,6 +19,7 @@ import com.android.purebilibili.data.model.response.FavFolder
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.repository.FavoriteRepository
 import com.android.purebilibili.feature.list.BaseListViewModel
+import com.android.purebilibili.feature.list.resolveFavoriteErrorMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CancellationException
@@ -220,8 +221,14 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                         current.copy(
                             items = readyItems ?: current.items,
                             isLoading = states.refresh is LoadState.Loading && (showLoading || current.items.isEmpty()),
-                            error = refreshError?.let { error -> error.message ?: localizedString(R.string.w14_load_failed, "加载失败") },
-                            loadMoreError = appendError?.let { error -> error.message ?: localizedString(R.string.w14_load_more_failed, "加载更多失败，请稍后重试") },
+                            error = refreshError?.let { error ->
+                                if (favoriteDetail) resolveFavoriteErrorMessage(error)
+                                else error.message ?: localizedString(R.string.w14_load_failed, "加载失败")
+                            },
+                            loadMoreError = appendError?.let { error ->
+                                if (favoriteDetail) resolveFavoriteErrorMessage(error)
+                                else error.message ?: localizedString(R.string.w14_load_more_failed, "加载更多失败，请稍后重试")
+                            },
                         )
                     }
                     _isLoadingMoreState.value = states.append is LoadState.Loading

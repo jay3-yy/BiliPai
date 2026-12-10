@@ -1079,7 +1079,7 @@
     <string name="home_settings_card_ratio_current">Show the full image with padding when needed.</string>
     <string name="home_settings_card_ratio_official">Fill the frame without stretching. Different ratios are cropped from the center.</string>
     <string name="home_settings_card_ratio_bilipai">Fill a frame between 16:9 and 4:3 with a centered crop.</string>
-    <string name="home_settings_card_ratio_sync">(Applies to video cards on Home, Search, Related, History, Favorites, and Watch Later.)</string>
+    <string name="home_settings_card_ratio_horizontal_fixed">\u0020Horizontal lists use 16:9.</string>
     <string name="home_settings_search_full_card_title">Show full titles</string>
     <string name="home_settings_search_card_ratio_title">Card cover ratio</string>
 

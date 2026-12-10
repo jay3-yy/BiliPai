@@ -7,6 +7,7 @@ import android.view.SurfaceView
 import android.view.TextureView
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import com.android.purebilibili.core.ui.AppTopTabPresentation
@@ -16,6 +17,9 @@ import androidx.media3.ui.PlayerView
 import com.android.purebilibili.core.player.playbackWindowMinimumLifecycle
 import com.android.purebilibili.core.store.DanmakuSettingsScope
 import com.android.purebilibili.core.store.resolveDanmakuSettingsScope
+import com.android.purebilibili.core.util.AppDisplayContext
+import com.android.purebilibili.core.util.AppFoldableDisplayRole
+import com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation
 import com.android.purebilibili.feature.video.playback.session.PlaybackSeekSessionState
 import com.android.purebilibili.feature.video.playback.session.shouldUsePlaybackSeekSessionPosition
 import kotlin.math.abs
@@ -1757,12 +1761,18 @@ internal fun shouldRebindInlineSurfaceAfterPortraitFullscreenExit(
 ): Boolean = wasPortraitFullscreen && !isPortraitFullscreen &&
     shouldBindInlinePlayerView && hasPlayerView
 
+/** 大屏横屏全屏直接使用新宿主尺寸；手机旋转和分屏继续等待原生布局。 */
+internal fun shouldUsePlacedLandscapeFullscreenViewport(
+    displayContext: AppDisplayContext,
+    isLandscape: Boolean,
+): Boolean = isLandscape && !displayContext.isInMultiWindowMode &&
+    (displayContext.foldableDisplayRole == AppFoldableDisplayRole.Standard ||
+        displayContext.foldableDisplayRole == AppFoldableDisplayRole.Inner) &&
+    !shouldUsePhonePlayerOrientation(displayContext)
+
 /**
- * 全屏与内联宿主切换后，是否需要为保留的 PlayerView 显式重绑 surface。
- * 宽屏非分栏（横屏未启用大屏分栏、宽屏竖屏）走窗口内全屏且内联与全屏宿主均通过
- * movableContentOf 原地迁移同一 AndroidView(PlayerView)：脱离旧宿主会触发
- * surfaceDestroyed / onSurfaceTextureDestroyed 清空 ExoPlayer 输出，重新挂载后
- * playerView.player 仍指向同一实例，AndroidView.update 直接赋值是 no-op。
+ * 内联与全屏宿主可能复用同一 PlayerView。旧宿主脱离时会清空视频输出，
+ * 新宿主即使绑定同一个 Player 实例，也需要显式恢复 Surface 输出。
  */
 internal fun shouldRebindInlineSurfaceAfterFullscreenToggle(
     wasFullscreen: Boolean,
@@ -1807,6 +1817,7 @@ internal fun rebindPlayerSurfaceIfNeeded(
     playerView: PlayerView,
     player: Player,
     sdkInt: Int = Build.VERSION.SDK_INT,
+    expectedViewport: IntSize = IntSize.Zero,
 ) {
     val videoSurface = playerView.videoSurfaceView
     // Android 9/native SurfaceView only: avoid clearing a live decoder output merely to
@@ -1845,6 +1856,8 @@ internal fun rebindPlayerSurfaceIfNeeded(
     com.android.purebilibili.feature.video.ui.components.schedulePlayerViewViewportRefresh(
         playerView = playerView,
         resizeMode = playerView.resizeMode,
+        expectedWidth = expectedViewport.width,
+        expectedHeight = expectedViewport.height,
         videoWidth = player.videoSize.width,
         videoHeight = player.videoSize.height,
         force = true,

@@ -56,12 +56,13 @@ class PersonalListLayoutPolicyTest {
 
     @Test
     fun mediaRatios_areStable() {
-        assertEquals(16f / 10f, PERSONAL_LIST_HORIZONTAL_COVER_ASPECT_RATIO)
+        assertEquals(16f / 9f, PERSONAL_LIST_HORIZONTAL_COVER_ASPECT_RATIO)
         assertEquals(140, PERSONAL_LIST_HORIZONTAL_COVER_WIDTH_DP)
         assertEquals(3f / 4f, PERSONAL_LIST_POSTER_ASPECT_RATIO)
         assertEquals(
-            87.5f,
+            78.75f,
             PERSONAL_LIST_HORIZONTAL_COVER_WIDTH_DP / PERSONAL_LIST_HORIZONTAL_COVER_ASPECT_RATIO,
+            absoluteTolerance = 0.001f,
         )
     }
 }

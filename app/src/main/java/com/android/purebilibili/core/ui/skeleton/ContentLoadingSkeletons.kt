@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.feature.home.components.cards.HORIZONTAL_VIDEO_CARD_VERTICAL_PADDING_DP
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 
@@ -212,7 +213,6 @@ fun ContentVideoGridItemSkeleton(
     val colorProvider = blockColorProvider ?: { blockColor }
     if (horizontal) {
         HorizontalContentVideoSkeleton(
-            coverAspectRatio = coverAspectRatio,
             colorProvider = colorProvider,
             modifier = modifier,
         )
@@ -252,7 +252,6 @@ fun ContentVideoGridItemSkeleton(
 /** 单列左封面占位，几何与真实横卡同一套，避免加载完封面从通栏跳到左侧。 */
 @Composable
 private fun HorizontalContentVideoSkeleton(
-    coverAspectRatio: Float,
     colorProvider: () -> Color,
     modifier: Modifier = Modifier,
 ) {
@@ -260,8 +259,7 @@ private fun HorizontalContentVideoSkeleton(
     com.android.purebilibili.feature.home.components.cards.HorizontalVideoCardFrame(
         plainHorizontal = true,
         fillInfoHeight = true,
-        coverAspectRatio = coverAspectRatio,
-        modifier = modifier,
+        modifier = modifier.padding(vertical = HORIZONTAL_VIDEO_CARD_VERTICAL_PADDING_DP.dp),
         trailingContent = { Spacer(Modifier.size(29.dp)) },
         coverContent = {
             ContentSkeletonBlock(
@@ -619,13 +617,9 @@ fun ArticleDetailSkeleton(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(20.dp),
 ) {
-    val animationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate(
-        respectComponentMotion = false, // 扫光使用独立的骨架动效开关。
-    )
-    val pulse = rememberContentSkeletonPulseState(animated = animationGate.active)
-    val blockColor = rememberContentSkeletonBlockColor(pulse)
+    val blockColor = rememberStaticSkeletonBlockColor()
     LazyColumn(
-        modifier = modifier.fillMaxSize().then(animationGate.modifier),
+        modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
         userScrollEnabled = false,
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -663,13 +657,9 @@ fun PosterDetailSkeleton(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
 ) {
-    val animationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate(
-        respectComponentMotion = false, // 扫光使用独立的骨架动效开关。
-    )
-    val pulse = rememberContentSkeletonPulseState(animated = animationGate.active)
-    val blockColor = rememberContentSkeletonBlockColor(pulse)
+    val blockColor = rememberStaticSkeletonBlockColor()
     LazyColumn(
-        modifier = modifier.fillMaxSize().then(animationGate.modifier),
+        modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
         userScrollEnabled = false,
         verticalArrangement = Arrangement.spacedBy(16.dp),

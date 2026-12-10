@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.dynamic
 
+import com.android.purebilibili.feature.comment.rememberDynamicCommentLikeAction
 import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.feature.video.ui.components.commentThreadNavigationBlur
 import com.android.purebilibili.core.util.animateScrollToTop
@@ -198,6 +199,7 @@ fun DynamicDetailScreen(
     contentTransitionReady: Boolean = true,
 ) {
     val interactionViewModel: DynamicViewModel = viewModel()
+    val likeComment = rememberDynamicCommentLikeAction(interactionViewModel::likeComment)
     val detailViewModel: DynamicDetailViewModel = viewModel(key = "dynamic-detail:$dynamicId")
     val screenTitle = stringResource(R.string.dynamic_detail_title)
     val backLabel = stringResource(R.string.common_back)
@@ -641,7 +643,7 @@ fun DynamicDetailScreen(
                             interactionViewModel.openSubReply(reply, target)
                         },
                         onReply = { reply -> interactionViewModel.startCommentReply(reply) },
-                        onLike = { reply -> interactionViewModel.likeComment(reply.rpid) },
+                        onLike = { reply -> likeComment(reply.rpid) },
                         onHate = { reply ->
                             interactionViewModel.hateComment(reply.rpid) { _, message ->
                                 showFeedback(message)
@@ -815,7 +817,7 @@ fun DynamicDetailScreen(
                         // 保持楼中楼可见，避免输入弹层出现前先闪回主评论列表。
                         interactionViewModel.startCommentReply(reply)
                     },
-                    onCommentLike = { rpid -> interactionViewModel.likeComment(rpid) },
+                    onCommentLike = likeComment,
                     onCommentHate = { rpid ->
                         interactionViewModel.hateComment(rpid) { _, message ->
                             showFeedback(message)

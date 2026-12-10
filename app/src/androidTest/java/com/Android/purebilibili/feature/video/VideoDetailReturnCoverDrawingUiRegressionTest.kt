@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -24,14 +23,17 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntRect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import coil3.BitmapImage
 import coil3.asImage
 import coil3.decode.Decoder
 import coil3.imageLoader
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.suppressGlobalImagePlaceholder
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.feature.video.screen.VideoDetailReturnCoverImage
@@ -50,18 +52,23 @@ class VideoDetailReturnCoverDrawingUiRegressionTest {
 
     @Test
     fun residentCoverKeepsTheOpeningPixelsUntilItsOwnImageDecodes() {
+        val openingBitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(android.graphics.Color.BLUE)
+        }
+        val seed = VideoDetailOpeningSeed("BV-entry", openingBitmap, IntRect(0, 0, 32, 32))
         val residentBitmap = mutableStateOf<Bitmap?>(null)
         val decoded = mutableIntStateOf(0)
         rule.setContent {
-            val entryCover = remember {
-                VideoDetailEntryCover("BV-entry").apply { painter = ColorPainter(Color.Blue) }
-            }
+            val entryCover = rememberVideoDetailEntryCover("BV-entry")
             val context = LocalContext.current
             val bitmap = residentBitmap.value
             val request = remember(context, bitmap) {
                 ImageRequest.Builder(context).data(bitmap).size(32, 32).crossfade(false).build()
             }
-            CompositionLocalProvider(LocalVideoDetailEntryCover provides entryCover) {
+            CompositionLocalProvider(
+                LocalVideoDetailEntryCover provides entryCover,
+                LocalVideoDetailOpeningSeed provides seed,
+            ) {
                 VideoDetailReturnCoverImage(
                     request = request,
                     landingLayout = null,
@@ -91,6 +98,54 @@ class VideoDetailReturnCoverDrawingUiRegressionTest {
     }
 
     @Test
+    fun residentCoverKeepsTheDecodedPreviewAfterItsImageSlotIsDisposed() {
+        val opening = mutableStateOf(true)
+        val previewDecoded = mutableStateOf(false)
+        val previewBitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(android.graphics.Color.BLUE)
+        }
+        rule.setContent {
+            val entryCover = rememberVideoDetailEntryCover("BV-entry")
+            val context = LocalContext.current
+            val previewRequest = remember(context) {
+                ImageRequest.Builder(context).data(previewBitmap).size(32, 32).crossfade(false).build()
+            }
+            val residentRequest = remember(context) {
+                ImageRequest.Builder(context).data(null).suppressGlobalImagePlaceholder().build()
+            }
+            CompositionLocalProvider(LocalVideoDetailEntryCover provides entryCover) {
+                if (opening.value) {
+                    PageAwareAsyncImage(
+                        model = previewRequest,
+                        contentDescription = null,
+                        modifier = Modifier.size(100.dp),
+                        onSuccess = { success ->
+                            entryCover.retainPreview(success.result.image as BitmapImage)
+                            previewDecoded.value = true
+                        },
+                    )
+                } else {
+                    VideoDetailReturnCoverImage(
+                        request = residentRequest,
+                        landingLayout = null,
+                        handoffProgressProvider = { 0f },
+                        inverseScaleXProvider = { 1f },
+                        inverseScaleYProvider = { 1f },
+                        alphaProvider = { 1f },
+                        backingColor = Color.Black,
+                        modifier = Modifier.size(100.dp).testTag("resident-after-preview"),
+                    )
+                }
+            }
+        }
+
+        rule.waitUntil(timeoutMillis = 5_000) { previewDecoded.value }
+        rule.runOnIdle { opening.value = false }
+        val pixels = rule.onNodeWithTag("resident-after-preview").captureToImage().toPixelMap()
+        assertTrue(pixels[pixels.width / 2, pixels.height / 2].blue > 0.95f)
+    }
+
+    @Test
     fun cachedCoverSurvivesHandoffWhileBothRequestsAreLoading() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val cache = requireNotNull(context.imageLoader.memoryCache)
@@ -104,7 +159,7 @@ class VideoDetailReturnCoverDrawingUiRegressionTest {
 
         try {
             rule.setContent {
-                val entryCover = remember { VideoDetailEntryCover("BV-entry") }
+                val entryCover = rememberVideoDetailEntryCover("BV-entry")
                 val openingLayer = opening.value
                 val request = remember(openingLayer) {
                     ImageRequest.Builder(context)

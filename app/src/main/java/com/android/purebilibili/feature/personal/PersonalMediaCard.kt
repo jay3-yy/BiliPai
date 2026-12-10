@@ -75,7 +75,7 @@ internal fun PersonalMediaCardFrame(
     selected: Boolean = false,
     stacked: Boolean = false,
     enabled: Boolean = true,
-    coverAspectRatio: Float = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
+    coverAspectRatio: Float? = null,
     allowPortraitCover: Boolean = false,
     horizontalCoverMaxWidthDp: Float? = null,
     supportingContent: (@Composable () -> Unit)? = null,
@@ -108,11 +108,15 @@ internal fun PersonalMediaCardFrame(
     ) {
         Box {
             if (stacked) {
+                val stackedCoverAspectRatio = coverAspectRatio ?: com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
                 Column(
                     modifier = if (stackedSupportingContentAtBottom) Modifier.fillMaxHeight() else Modifier,
                 ) {
                     Box(
-                        modifier = coverModifier.fillMaxWidth().aspectRatio(coverAspectRatio).clip(cardShape),
+                        modifier = coverModifier
+                            .fillMaxWidth()
+                            .aspectRatio(stackedCoverAspectRatio)
+                            .clip(cardShape),
                     ) {
                         coverContent()
                         Box(modifier = Modifier.fillMaxSize().then(coverOverlayModifier)) {

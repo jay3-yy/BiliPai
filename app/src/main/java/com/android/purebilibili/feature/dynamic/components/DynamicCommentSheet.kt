@@ -1,6 +1,7 @@
 // 文件路径: feature/dynamic/components/DynamicCommentSheet.kt
 package com.android.purebilibili.feature.dynamic.components
 
+import com.android.purebilibili.feature.comment.rememberDynamicCommentLikeAction
 import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.feature.video.ui.components.commentThreadNavigationBlur
 import com.android.purebilibili.core.ui.AppContentColors
@@ -110,6 +111,7 @@ fun DynamicCommentOverlayHost(
     onUrlClick: (String) -> Unit,
     onCoveredBlurProgressChange: ((Float) -> Unit)? = null,
 ) {
+    val likeComment = rememberDynamicCommentLikeAction(viewModel::likeComment)
     val selectedDynamicId by viewModel.selectedDynamicId.collectAsStateWithLifecycle()
     val navEntryContentVisible = top.yukonga.miuix.kmp.nav.core.LocalNavEntryContentVisible.current
     val overlayVisible = shouldShowDynamicCommentOverlayWindow(selectedDynamicId, navEntryContentVisible)
@@ -196,7 +198,7 @@ fun DynamicCommentOverlayHost(
             onOpenComposer = viewModel::openCommentComposer,
             onViewReplies = viewModel::openSubReply,
             onReply = { reply -> viewModel.startCommentReply(reply) },
-            onLike = { reply -> viewModel.likeComment(reply.rpid) },
+            onLike = { reply -> likeComment(reply.rpid) },
             onHate = { reply ->
                 viewModel.hateComment(reply.rpid) { _, message ->
                     if (!inspectionMode) AppStatusPillBus.showOrToast(toastContext, message)
@@ -230,7 +232,7 @@ fun DynamicCommentOverlayHost(
             onLoadMoreSubReplies = { viewModel.loadMoreSubReplies() },
             onRefreshSubReplies = { viewModel.refreshSubReplies() },
             onSubReplySortModeChange = { viewModel.setSubReplySortMode(it) },
-            onThreadCommentLike = { rpid -> viewModel.likeComment(rpid) },
+            onThreadCommentLike = likeComment,
             onThreadCommentHate = { rpid ->
                 viewModel.hateComment(rpid) { _, message ->
                     if (!inspectionMode) AppStatusPillBus.showOrToast(toastContext, message)

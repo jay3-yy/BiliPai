@@ -1081,7 +1081,7 @@
     <string name="home_settings_card_ratio_current">等比完整显示，比例不同时留边</string>
     <string name="home_settings_card_ratio_official">等比铺满封面框，比例不同时居中裁切</string>
     <string name="home_settings_card_ratio_bilipai">介于 16:9 与 4:3 之间，居中铺满</string>
-    <string name="home_settings_card_ratio_sync">（首页、搜索、相关推荐、历史、收藏和稍后再看等视频卡片同步）</string>
+    <string name="home_settings_card_ratio_horizontal_fixed">。横向列表固定 16:9。</string>
     <string name="home_settings_search_full_card_title">完整显示标题</string>
     <string name="home_settings_search_card_ratio_title">卡片封面比例</string>
 

@@ -54,6 +54,8 @@ internal data class PortraitPreparedPlayback(
     val playData: PlayUrlData,
     val mediaId: String,
     val source: MediaSource,
+    val streamUrls: PortraitPlaybackStreamUrls,
+    val resolvedUrls: PortraitPlaybackStreamUrls,
     val quality: Int,
     val audioQuality: Int,
     val speed: Float,
@@ -62,6 +64,22 @@ internal data class PortraitPreparedPlayback(
     val cdnPreference: PlaybackCdnPreference,
     val measuredCdnPreference: PlaybackCdnPreference?,
 )
+
+@UnstableApi
+internal fun createPortraitMediaSource(
+    factory: DefaultMediaSourceFactory,
+    mediaId: String,
+    urls: PortraitPlaybackStreamUrls,
+): MediaSource {
+    val video = factory.createMediaSource(
+        MediaItem.Builder().setUri(urls.videoUrl).setMediaId(mediaId).build(),
+    )
+    val audioUrl = urls.audioUrl?.takeIf { it.isNotBlank() } ?: return video
+    val audio = factory.createMediaSource(
+        MediaItem.Builder().setUri(audioUrl).setMediaId("audio_$mediaId").build(),
+    )
+    return MergingMediaSource(video, audio)
+}
 
 /** The calling effect owns warm() and its cancellation. All player operations stay on Main. */
 @UnstableApi
@@ -118,14 +136,10 @@ internal class PortraitWifiPreloadQueue(
                 measuredPreference = measured,
             )
             val mediaId = resolvePortraitMediaId(identity.bvid, info.cid.takeIf { it > 0L } ?: identity.cid)
-            val video = factory.createMediaSource(MediaItem.Builder().setUri(urls.videoUrl).setMediaId(mediaId).build())
-            val source = urls.audioUrl?.takeIf { it.isNotBlank() }?.let { audio ->
-                MergingMediaSource(video, factory.createMediaSource(
-                    MediaItem.Builder().setUri(audio).setMediaId("audio_$mediaId").build()
-                ))
-            } ?: video
+            val source = createPortraitMediaSource(factory, mediaId, urls)
             owned = PortraitPreparedPlayback(
-                info, data, mediaId, source, quality, audioQuality, speed, preferCodec, secondPreferCodec, cdnPreference, measured,
+                info, data, mediaId, source, streams, urls, quality, audioQuality, speed,
+                preferCodec, secondPreferCodec, cdnPreference, measured,
             )
             // Buffer the next item without letting the internal playlist advance ahead of the UI.
             player.setPauseAtEndOfMediaItems(true)

@@ -1,5 +1,9 @@
 package com.android.purebilibili.feature.list
 
+import top.yukonga.miuix.kmp.blur.Backdrop
+import androidx.compose.foundation.pager.PagerState
+import com.android.purebilibili.data.model.response.FavFolder
+import androidx.compose.runtime.MutableState
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.navigation.tabIndicatorPosition
@@ -224,6 +228,8 @@ import com.android.purebilibili.core.util.animateScrollToTop
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.components.LocalAppBulletinController
+import com.android.purebilibili.core.ui.components.showOrToast
 
 internal enum class FavoriteContentMode {
     BASE_LIST,
@@ -431,12 +437,17 @@ fun CommonListScreen(
         ?: remember { mutableStateOf(emptyList()) }
     val isLoadingLikedFolders by likedVideosViewModel?.isLoadingLikedFolders?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(false) }
-    var isLikedBatchMode by rememberSaveable(accountIdentity) { mutableStateOf(false) }
+    val isLikedBatchModeState = rememberSaveable(accountIdentity) { mutableStateOf(false) }
+    var isLikedBatchMode by isLikedBatchModeState
     var likedBatchRemove by rememberSaveable(accountIdentity) { mutableStateOf(false) }
-    var selectedLikedKeys by rememberSaveable(accountIdentity) { mutableStateOf(setOf<String>()) }
-    var pendingLikedRemove by rememberSaveable(accountIdentity) { mutableStateOf(false) }
-    var showLikedFolders by rememberSaveable(accountIdentity) { mutableStateOf(false) }
-    var selectedLikedFolderId by rememberSaveable(accountIdentity) { mutableStateOf<Long?>(null) }
+    val selectedLikedKeysState = rememberSaveable(accountIdentity) { mutableStateOf(setOf<String>()) }
+    var selectedLikedKeys by selectedLikedKeysState
+    val pendingLikedRemoveState = rememberSaveable(accountIdentity) { mutableStateOf(false) }
+    var pendingLikedRemove by pendingLikedRemoveState
+    val showLikedFoldersState = rememberSaveable(accountIdentity) { mutableStateOf(false) }
+    var showLikedFolders by showLikedFoldersState
+    val selectedLikedFolderIdState = rememberSaveable(accountIdentity) { mutableStateOf<Long?>(null) }
+    var selectedLikedFolderId by selectedLikedFolderIdState
     val seasonSeriesDetailViewModel = viewModel as? SeasonSeriesDetailViewModel
     val favoriteFolderInfo by seasonSeriesDetailViewModel?.favoriteFolderInfo?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf<FavoriteInfo?>(null) }
@@ -485,11 +496,15 @@ fun CommonListScreen(
     val canManageFavoriteDetailResources = state.canRemoveItems &&
         seasonSeriesDetailViewModel?.canManageFavoriteResources == true
     val favoriteDetailRenderKey: (VideoItem) -> String = { video -> video.bvid.ifBlank { video.id.toString() } }
-    var isFavoriteDetailBatchMode by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    var selectedFavoriteDetailKeys by rememberSaveable { androidx.compose.runtime.mutableStateOf(setOf<String>()) }
+    val isFavoriteDetailBatchModeState = rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var isFavoriteDetailBatchMode by isFavoriteDetailBatchModeState
+    val selectedFavoriteDetailKeysState = rememberSaveable { androidx.compose.runtime.mutableStateOf(setOf<String>()) }
+    var selectedFavoriteDetailKeys by selectedFavoriteDetailKeysState
     var showFavoriteDetailRemoveConfirm by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    var pendingFavoriteDetailTransferCopy by rememberSaveable { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }
-    var selectedFavoriteDetailTransferFolderId by rememberSaveable { androidx.compose.runtime.mutableStateOf<Long?>(null) }
+    val pendingFavoriteDetailTransferCopyState = rememberSaveable { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }
+    var pendingFavoriteDetailTransferCopy by pendingFavoriteDetailTransferCopyState
+    val selectedFavoriteDetailTransferFolderIdState = rememberSaveable { androidx.compose.runtime.mutableStateOf<Long?>(null) }
+    var selectedFavoriteDetailTransferFolderId by selectedFavoriteDetailTransferFolderIdState
     var pendingFavoriteDetailRemoveKeys by rememberSaveable { androidx.compose.runtime.mutableStateOf<Set<String>?>(null) }
     var commonListBatchDownloadRequest by remember {
         androidx.compose.runtime.mutableStateOf<List<FeedDownloadVideo>?>(null)
@@ -681,15 +696,23 @@ fun CommonListScreen(
             ?: FavoriteCategoryUiState(section = favoriteSection, isLoading = true)
     }
     val isFavoriteCategorySelectionMode = favoriteCategoryState?.isSelecting == true
-    var isFavoriteBatchMode by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    var selectedFavoriteResourceIds by rememberSaveable { androidx.compose.runtime.mutableStateOf(setOf<Long>()) }
+    val isFavoriteBatchModeState = rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var isFavoriteBatchMode by isFavoriteBatchModeState
+    val selectedFavoriteResourceIdsState = rememberSaveable { androidx.compose.runtime.mutableStateOf(setOf<Long>()) }
+    var selectedFavoriteResourceIds by selectedFavoriteResourceIdsState
     var showFavoriteBatchDeleteConfirm by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    var pendingFavoriteTransferCopy by rememberSaveable { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }
-    var showCreateFavoriteFolder by rememberSaveable { mutableStateOf(false) }
-    var showMealtimeGacha by rememberSaveable { mutableStateOf(false) }
-    var favoriteFolderEditorTitle by rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
-    var favoriteFolderEditorIntro by rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
-    var favoriteFolderEditorPrivate by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val pendingFavoriteTransferCopyState = rememberSaveable { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }
+    var pendingFavoriteTransferCopy by pendingFavoriteTransferCopyState
+    val showCreateFavoriteFolderState = rememberSaveable { mutableStateOf(false) }
+    var showCreateFavoriteFolder by showCreateFavoriteFolderState
+    val showMealtimeGachaState = rememberSaveable { mutableStateOf(false) }
+    var showMealtimeGacha by showMealtimeGachaState
+    val favoriteFolderEditorTitleState = rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var favoriteFolderEditorTitle by favoriteFolderEditorTitleState
+    val favoriteFolderEditorIntroState = rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var favoriteFolderEditorIntro by favoriteFolderEditorIntroState
+    val favoriteFolderEditorPrivateState = rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var favoriteFolderEditorPrivate by favoriteFolderEditorPrivateState
     var showFavoriteFolderDeleteConfirm by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var isFavoriteFolderSelectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedFavoriteFolderIds by rememberSaveable { mutableStateOf(setOf<Long>()) }
@@ -2607,28 +2630,6 @@ fun CommonListScreen(
                     }
 
                     if (historyViewModel != null) {
-                        if (isHistoryPaused) {
-                            // PiliPlus：暂停提示为 secondaryContainer 细条
-                            AppSurface(
-                                onClick = historyViewModel::toggleHistoryPause,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = AppSpacingTokens.Medium),
-                                shape = AppShapes.container(ContainerLevel.Pill),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                            ) {
-                                AppText(
-                                    text = stringResource(R.string.pm_lst_history_paused_banner),
-                                    modifier = Modifier.padding(AppSpacingTokens.Medium),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
-                        }
-                        val historyFilterOptions = HistoryContentFilter.entries.map { filter ->
-                            AppSegmentOption(value = filter, label = stringResource(filter.labelRes))
-                        }
                         val onHistoryFilterSelected: (HistoryContentFilter) -> Unit = { filter ->
                             if (filter != historyContentFilter) {
                                 historyContentFilter = filter
@@ -2642,43 +2643,17 @@ fun CommonListScreen(
                                 }
                             }
                         }
-                        AnimatedVisibility(
-                            visible = commonListTabsVisible,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
-                            AppThemeAdaptiveTabRow(
-                                // Glass indicator fills the measured slot; native geometry keeps its defaults.
-                                liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
-                                role = com.android.purebilibili.core.ui.components.AppTabRowRole.FILTER,
-                                options = historyFilterOptions,
-                                selectedValue = historyContentFilter,
-                                onSelectionChange = onHistoryFilterSelected,
-                                enabled = !isHistoryBatchMode,
-                                scrollable = historyFilterChrome.itemWidthDp != null,
-                                // Keep the shared measured-width default when no explicit slot
-                                // width was requested; 0.dp would override that contract.
-                                minTabWidth = historyFilterChrome.itemWidthDp?.dp ?: Dp.Unspecified,
-                                height = historyFilterChrome.heightDp.dp,
-                                indicatorHeight = historyFilterChrome.indicatorHeightDp.dp,
-                                labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(),
-                                dragSelectionEnabled = historyFilterChrome.dragSelectionEnabled,
-                                tapPressRefractionEnabled = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(
-                                        horizontal = historyFilterChrome.horizontalPaddingDp.dp,
-                                    )
-                                    // 仅下移历史页玻璃筛选 Dock，保留 MD3、Miuix 原生间距。
-                                    .padding(top = if (historyFilterChrome.useLiquidDock) 6.dp else 0.dp),
-                                miuixBackdrop = visibleHeaderBackdrop,
-                                indicatorPositionProvider = {
-                                    historyPagerState.tabIndicatorPosition
-                                },
-                                isScrollInProgressProvider = { historyPagerState.isScrollInProgress },
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
+                        CommonListHistoryFilters(
+                            isHistoryPaused = isHistoryPaused,
+                            onToggleHistoryPause = historyViewModel::toggleHistoryPause,
+                            commonListTabsVisible = commonListTabsVisible,
+                            historyContentFilter = historyContentFilter,
+                            onHistoryFilterSelected = onHistoryFilterSelected,
+                            isHistoryBatchMode = isHistoryBatchMode,
+                            historyFilterChrome = historyFilterChrome,
+                            visibleHeaderBackdrop = visibleHeaderBackdrop,
+                            historyPagerState = historyPagerState,
+                        )
                     }
 
                     if (favoriteViewModel != null) {
@@ -2800,60 +2775,19 @@ fun CommonListScreen(
         )
     }
 
-    if (showLikedFolders && likedVideosViewModel != null) {
-        AppAlertDialog(
-            onDismissRequest = { showLikedFolders = false },
-            title = { AppText(stringResource(R.string.pm_lst_collect_to_folder)) },
-            text = {
-                if (isLoadingLikedFolders) {
-                    AppText(stringResource(R.string.pm_lst_loading_folders))
-                } else if (likedFavoriteFolders.isEmpty()) {
-                    AppText(stringResource(R.string.pm_lst_no_folders))
-                } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                        items(likedFavoriteFolders, key = { it.id }) { folder ->
-                            com.android.purebilibili.core.ui.components.AppSingleChoiceRow(
-                                selected = selectedLikedFolderId == folder.id,
-                                onClick = { selectedLikedFolderId = folder.id },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { AppText(folder.title, modifier = Modifier.weight(1f)) }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                AppTextButton(enabled = selectedLikedFolderId != null && !isLoadingLikedFolders && !isManagingLikes, onClick = {
-                    val aids = state.items.filter { favoriteDetailRenderKey(it) in selectedLikedKeys && it.id > 0 }.map { it.id }
-                    val folderId = selectedLikedFolderId ?: return@AppTextButton
-                    showLikedFolders = false
-                    likedVideosViewModel.manageLikedVideos(aids, removeLike = false, folderId = folderId) {
-                        isLikedBatchMode = false
-                        selectedLikedKeys = emptySet()
-                    }
-                }) { AppText(stringResource(R.string.common_confirm)) }
-            },
-            dismissButton = { AppTextButton(onClick = { showLikedFolders = false }) { AppText(stringResource(R.string.common_cancel)) } },
-        )
-    }
-
-    if (pendingLikedRemove && likedVideosViewModel != null) {
-        CommonListConfirmationDialog(
-            title = stringResource(R.string.pm_lst_unlike_title),
-            message = stringResource(R.string.pm_lst_unlike_msg, selectedLikedKeys.size),
-            confirmLabel = stringResource(R.string.pm_aud_unlike),
-            dismissLabel = stringResource(R.string.common_back),
-            confirmEnabled = !isManagingLikes,
-            onDismiss = { pendingLikedRemove = false },
-            onConfirm = {
-                val aids = state.items.filter { favoriteDetailRenderKey(it) in selectedLikedKeys && it.id > 0 }.map { it.id }
-                pendingLikedRemove = false
-                likedVideosViewModel.manageLikedVideos(aids, removeLike = true) {
-                    isLikedBatchMode = false
-                    selectedLikedKeys = emptySet()
-                }
-            },
-        )
-    }
+    LikedVideoManagementDialogs(
+        likedVideosViewModel = likedVideosViewModel,
+        videosProvider = { state.items },
+        favoriteDetailRenderKey = favoriteDetailRenderKey,
+        isManagingLikes = isManagingLikes,
+        isLoadingLikedFolders = isLoadingLikedFolders,
+        likedFavoriteFolders = likedFavoriteFolders,
+        showLikedFoldersState = showLikedFoldersState,
+        selectedLikedFolderIdState = selectedLikedFolderIdState,
+        isLikedBatchModeState = isLikedBatchModeState,
+        selectedLikedKeysState = selectedLikedKeysState,
+        pendingLikedRemoveState = pendingLikedRemoveState,
+    )
 
     if (showFavoriteCleanInvalidConfirm && favoriteViewModel != null && isFavoriteFolderSelectionMode) {
         CommonListConfirmationDialog(
@@ -2869,84 +2803,24 @@ fun CommonListScreen(
         )
     }
 
-    if (showMealtimeGacha) {
-        val gachaSourceItems = when {
-            favoriteViewModel != null -> activeFavoriteItems
-            historyViewModel != null -> state.items
-            else -> emptyList()
-        }
-        val gachaCandidates = remember(gachaSourceItems) {
-            gachaSourceItems.mapNotNull { it.toMealtimeGachaCandidate() }
-        }
-        if (gachaCandidates.isNotEmpty()) {
-            MealtimeGachaSheet(
-                candidates = gachaCandidates,
-                sourceLabel = stringResource(if (historyViewModel != null) R.string.pm_lst_watch_history_label else R.string.pm_lst_cur_folder_label),
-                onPlay = { picked ->
-                    onVideoClick(picked.bvid, picked.cid, picked.coverUrl, picked.isVertical)
-                },
-                onDismiss = { showMealtimeGacha = false },
-            )
-        }
-    }
+    CommonListMealtimeGacha(
+        showMealtimeGachaState = showMealtimeGachaState,
+        isHistory = historyViewModel != null,
+        isFavorite = favoriteViewModel != null,
+        favoriteItemsProvider = { activeFavoriteItems },
+        historyItemsProvider = { state.items },
+        onVideoClick = onVideoClick,
+    )
 
-    if (showCreateFavoriteFolder) {
-        AppAlertDialog(
-            onDismissRequest = { showCreateFavoriteFolder = false },
-            title = { AppText(stringResource(R.string.pm_lst_new_folder_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium)) {
-                    AppTextField(
-                        value = favoriteFolderEditorTitle,
-                        onValueChange = { favoriteFolderEditorTitle = it },
-                        label = stringResource(R.string.pm_lst_folder_name_label),
-                        placeholder = stringResource(R.string.pm_lst_folder_name_hint),
-                    )
-                    AppTextField(
-                        value = favoriteFolderEditorIntro,
-                        onValueChange = { favoriteFolderEditorIntro = it },
-                        label = stringResource(R.string.pm_lst_folder_intro_label),
-                        placeholder = stringResource(R.string.pm_lst_optional_hint),
-                        singleLine = false,
-                        minLines = 2,
-                        maxLines = 4,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        AppText(stringResource(R.string.pm_lst_set_private))
-                        AppSwitch(
-                            checked = favoriteFolderEditorPrivate,
-                            onCheckedChange = { favoriteFolderEditorPrivate = it },
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                AppTextButton(
-                    enabled = favoriteFolderEditorTitle.isNotBlank() && isFavoriteManaging.not(),
-                    onClick = {
-                        favoriteViewModel?.createFavoriteFolder(
-                            title = favoriteFolderEditorTitle,
-                            intro = favoriteFolderEditorIntro,
-                            isPrivate = favoriteFolderEditorPrivate,
-                        )
-                        showCreateFavoriteFolder = false
-        showMealtimeGacha = false
-                    },
-                ) {
-                    AppText(stringResource(R.string.pm_lst_create_btn))
-                }
-            },
-            dismissButton = {
-                AppTextButton(onClick = { showCreateFavoriteFolder = false }) {
-                    AppText(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
+    CreateFavoriteFolderDialogHost(
+        favoriteViewModel = favoriteViewModel,
+        isFavoriteManaging = isFavoriteManaging,
+        showCreateFavoriteFolderState = showCreateFavoriteFolderState,
+        favoriteFolderEditorTitleState = favoriteFolderEditorTitleState,
+        favoriteFolderEditorIntroState = favoriteFolderEditorIntroState,
+        favoriteFolderEditorPrivateState = favoriteFolderEditorPrivateState,
+        showMealtimeGachaState = showMealtimeGachaState,
+    )
 
     if (showFavoriteResourceOrder && canManageFavoriteDetailResources && seasonSeriesDetailViewModel != null) {
         com.android.purebilibili.feature.space.FavoriteResourceOrderDialog(
@@ -3026,49 +2900,14 @@ fun CommonListScreen(
         )
     }
 
-    pendingFavoriteTransferCopy?.let { copy ->
-        AppAlertDialog(
-            onDismissRequest = { pendingFavoriteTransferCopy = null },
-            title = { AppText(stringResource(if (copy) R.string.pm_lst_copy_to_folder else R.string.pm_lst_move_to_folder)) },
-            text = {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
-                ) {
-                    items(
-                        items = foldersState.filterIndexed { index, _ -> index != selectedFolderIndex },
-                        key = { folder -> resolveFavoriteFolderMediaId(folder) },
-                    ) { folder ->
-                        AppSurface(
-                            onClick = {
-                                favoriteViewModel?.copyOrMoveSelectedFavoriteResources(
-                                    resourceIds = selectedFavoriteResourceIds,
-                                    targetMediaId = resolveFavoriteFolderMediaId(folder),
-                                    copy = copy,
-                                )
-                                selectedFavoriteResourceIds = emptySet()
-                                isFavoriteBatchMode = false
-                                pendingFavoriteTransferCopy = null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = AppShapes.container(ContainerLevel.Card),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
-                        ) {
-                            AppText(
-                                text = folder.title,
-                                modifier = Modifier.padding(AppSpacingTokens.Medium),
-                            )
-                        }
-                    }
-                }
-            },
-            dismissButton = {
-                AppTextButton(onClick = { pendingFavoriteTransferCopy = null }) {
-                    AppText(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
+    FavoriteFolderTransferDialogHost(
+        favoriteViewModel = favoriteViewModel,
+        foldersState = foldersState,
+        selectedFolderIndex = selectedFolderIndex,
+        pendingFavoriteTransferCopyState = pendingFavoriteTransferCopyState,
+        selectedFavoriteResourceIdsState = selectedFavoriteResourceIdsState,
+        isFavoriteBatchModeState = isFavoriteBatchModeState,
+    )
 
     if (showHistoryClearConfirm && historyViewModel != null) {
         CommonListConfirmationDialog(
@@ -3130,76 +2969,17 @@ fun CommonListScreen(
         )
     }
 
-    pendingFavoriteDetailTransferCopy?.let { copy ->
-        val detailTransferVm = seasonSeriesDetailViewModel
-        if (detailTransferVm != null && canCopyFavoriteDetailResources && (copy || canManageFavoriteDetailResources)) {
-            AppAlertDialog(
-                onDismissRequest = { pendingFavoriteDetailTransferCopy = null },
-                title = { AppText(stringResource(if (copy) R.string.pm_lst_copy_to_folder else R.string.pm_lst_move_to_folder)) },
-                text = {
-                    val transferFolders by detailTransferVm.transferFolders.collectAsStateWithLifecycle()
-                    if (transferFolders.isEmpty()) {
-                        AppText(stringResource(R.string.pm_lst_loading_folders))
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.heightIn(max = 360.dp),
-                            verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
-                        ) {
-                            items(
-                                items = transferFolders,
-                                key = { folder -> folder.id },
-                            ) { folder ->
-                                AppSurface(
-                                    onClick = { selectedFavoriteDetailTransferFolderId = folder.id },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = AppShapes.container(ContainerLevel.Card),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
-                                ) {
-                                    AppText(
-                                        text = folder.title,
-                                        modifier = Modifier.padding(AppSpacingTokens.Medium),
-                                        color = if (selectedFavoriteDetailTransferFolderId == folder.id) {
-                                            AppContentColors.accent()
-                                        } else {
-                                            AppContentColors.primaryText()
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    AppTextButton(
-                        enabled = selectedFavoriteDetailTransferFolderId != null,
-                        onClick = {
-                            selectedFavoriteDetailTransferFolderId?.let { targetId ->
-                                detailTransferVm.copyOrMoveFavoriteResources(
-                                    resourceIds = resolveFavoriteDetailResourceIds(
-                                        state.items,
-                                        selectedFavoriteDetailKeys,
-                                        favoriteDetailRenderKey
-                                    ),
-                                    targetMediaId = targetId,
-                                    copy = copy,
-                                )
-                            }
-                            selectedFavoriteDetailKeys = emptySet()
-                            isFavoriteDetailBatchMode = false
-                            pendingFavoriteDetailTransferCopy = null
-                        },
-                    ) {
-                        AppText(stringResource(R.string.common_confirm))
-                    }
-                },
-                dismissButton = {
-                    AppTextButton(onClick = { pendingFavoriteDetailTransferCopy = null }) {
-                        AppText(stringResource(R.string.common_cancel))
-                    }
-                },
-            )
-        }
-    }
+    FavoriteDetailTransferDialogHost(
+        seasonSeriesDetailViewModel = seasonSeriesDetailViewModel,
+        canCopyFavoriteDetailResources = canCopyFavoriteDetailResources,
+        canManageFavoriteDetailResources = canManageFavoriteDetailResources,
+        videosProvider = { state.items },
+        favoriteDetailRenderKey = favoriteDetailRenderKey,
+        pendingFavoriteDetailTransferCopyState = pendingFavoriteDetailTransferCopyState,
+        selectedFavoriteDetailTransferFolderIdState = selectedFavoriteDetailTransferFolderIdState,
+        selectedFavoriteDetailKeysState = selectedFavoriteDetailKeysState,
+        isFavoriteDetailBatchModeState = isFavoriteDetailBatchModeState,
+    )
 
     FeedBatchDownloadModalHost(
         request = commonListBatchDownloadRequest,
@@ -4561,4 +4341,412 @@ internal fun localizedFavoriteSectionLabel(section: FavoriteSection): String = w
     FavoriteSection.NOTE -> stringResource(R.string.pm_lst_sec_note)
     FavoriteSection.TOPIC -> stringResource(R.string.pm_lst_sec_topic)
     FavoriteSection.COURSE -> stringResource(R.string.pm_lst_sec_course)
+}
+
+@Composable
+private fun LikedVideoManagementDialogs(
+    likedVideosViewModel: LikedVideosViewModel?,
+    videosProvider: () -> List<VideoItem>,
+    favoriteDetailRenderKey: (VideoItem) -> String,
+    isManagingLikes: Boolean,
+    isLoadingLikedFolders: Boolean,
+    likedFavoriteFolders: List<FavFolder>,
+    showLikedFoldersState: MutableState<Boolean>,
+    selectedLikedFolderIdState: MutableState<Long?>,
+    isLikedBatchModeState: MutableState<Boolean>,
+    selectedLikedKeysState: MutableState<Set<String>>,
+    pendingLikedRemoveState: MutableState<Boolean>,
+) {
+    val context = LocalContext.current
+    val bulletinController = LocalAppBulletinController.current
+    var showLikedFolders by showLikedFoldersState
+    var selectedLikedFolderId by selectedLikedFolderIdState
+    var isLikedBatchMode by isLikedBatchModeState
+    var selectedLikedKeys by selectedLikedKeysState
+    var pendingLikedRemove by pendingLikedRemoveState
+
+    if (showLikedFolders && likedVideosViewModel != null) {
+        AppAlertDialog(
+            onDismissRequest = { showLikedFolders = false },
+            title = { AppText(stringResource(R.string.pm_lst_collect_to_folder)) },
+            text = {
+                if (isLoadingLikedFolders) {
+                    AppText(stringResource(R.string.pm_lst_loading_folders))
+                } else if (likedFavoriteFolders.isEmpty()) {
+                    AppText(stringResource(R.string.pm_lst_no_folders))
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                        items(likedFavoriteFolders, key = { it.id }) { folder ->
+                            com.android.purebilibili.core.ui.components.AppSingleChoiceRow(
+                                selected = selectedLikedFolderId == folder.id,
+                                onClick = { selectedLikedFolderId = folder.id },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { AppText(folder.title, modifier = Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                AppTextButton(enabled = selectedLikedFolderId != null && !isLoadingLikedFolders && !isManagingLikes, onClick = {
+                    val aids = videosProvider().filter { favoriteDetailRenderKey(it) in selectedLikedKeys && it.id > 0 }.map { it.id }
+                    val folderId = selectedLikedFolderId ?: return@AppTextButton
+                    showLikedFolders = false
+                    likedVideosViewModel.manageLikedVideos(aids, removeLike = false, folderId = folderId) { message ->
+                        AppStatusPillBus.showOrToast(context, message)
+                        isLikedBatchMode = false
+                        selectedLikedKeys = emptySet()
+                    }
+                }) { AppText(stringResource(R.string.common_confirm)) }
+            },
+            dismissButton = { AppTextButton(onClick = { showLikedFolders = false }) { AppText(stringResource(R.string.common_cancel)) } },
+        )
+    }
+
+    if (pendingLikedRemove && likedVideosViewModel != null) {
+        CommonListConfirmationDialog(
+            title = stringResource(R.string.pm_lst_unlike_title),
+            message = stringResource(R.string.pm_lst_unlike_msg, selectedLikedKeys.size),
+            confirmLabel = stringResource(R.string.pm_aud_unlike),
+            dismissLabel = stringResource(R.string.common_back),
+            confirmEnabled = !isManagingLikes,
+            onDismiss = { pendingLikedRemove = false },
+            onConfirm = {
+                val aids = videosProvider().filter { favoriteDetailRenderKey(it) in selectedLikedKeys && it.id > 0 }.map { it.id }
+                pendingLikedRemove = false
+                likedVideosViewModel.manageLikedVideos(aids, removeLike = true) { message ->
+                    bulletinController.showOrToast(context, message)
+                    isLikedBatchMode = false
+                    selectedLikedKeys = emptySet()
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CreateFavoriteFolderDialogHost(
+    favoriteViewModel: FavoriteViewModel?,
+    isFavoriteManaging: Boolean,
+    showCreateFavoriteFolderState: MutableState<Boolean>,
+    favoriteFolderEditorTitleState: MutableState<String>,
+    favoriteFolderEditorIntroState: MutableState<String>,
+    favoriteFolderEditorPrivateState: MutableState<Boolean>,
+    showMealtimeGachaState: MutableState<Boolean>,
+) {
+    var showCreateFavoriteFolder by showCreateFavoriteFolderState
+    var favoriteFolderEditorTitle by favoriteFolderEditorTitleState
+    var favoriteFolderEditorIntro by favoriteFolderEditorIntroState
+    var favoriteFolderEditorPrivate by favoriteFolderEditorPrivateState
+    var showMealtimeGacha by showMealtimeGachaState
+
+    if (showCreateFavoriteFolder) {
+        AppAlertDialog(
+            onDismissRequest = { showCreateFavoriteFolder = false },
+            title = { AppText(stringResource(R.string.pm_lst_new_folder_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium)) {
+                    AppTextField(
+                        value = favoriteFolderEditorTitle,
+                        onValueChange = { favoriteFolderEditorTitle = it },
+                        label = stringResource(R.string.pm_lst_folder_name_label),
+                        placeholder = stringResource(R.string.pm_lst_folder_name_hint),
+                    )
+                    AppTextField(
+                        value = favoriteFolderEditorIntro,
+                        onValueChange = { favoriteFolderEditorIntro = it },
+                        label = stringResource(R.string.pm_lst_folder_intro_label),
+                        placeholder = stringResource(R.string.pm_lst_optional_hint),
+                        singleLine = false,
+                        minLines = 2,
+                        maxLines = 4,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        AppText(stringResource(R.string.pm_lst_set_private))
+                        AppSwitch(
+                            checked = favoriteFolderEditorPrivate,
+                            onCheckedChange = { favoriteFolderEditorPrivate = it },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                AppTextButton(
+                    enabled = favoriteFolderEditorTitle.isNotBlank() && isFavoriteManaging.not(),
+                    onClick = {
+                        favoriteViewModel?.createFavoriteFolder(
+                            title = favoriteFolderEditorTitle,
+                            intro = favoriteFolderEditorIntro,
+                            isPrivate = favoriteFolderEditorPrivate,
+                        )
+                        showCreateFavoriteFolder = false
+                    showMealtimeGacha = false
+                    },
+                ) {
+                    AppText(stringResource(R.string.pm_lst_create_btn))
+                }
+            },
+            dismissButton = {
+                AppTextButton(onClick = { showCreateFavoriteFolder = false }) {
+                    AppText(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FavoriteFolderTransferDialogHost(
+    favoriteViewModel: FavoriteViewModel?,
+    foldersState: List<FavFolder>,
+    selectedFolderIndex: Int,
+    pendingFavoriteTransferCopyState: MutableState<Boolean?>,
+    selectedFavoriteResourceIdsState: MutableState<Set<Long>>,
+    isFavoriteBatchModeState: MutableState<Boolean>,
+) {
+    var pendingFavoriteTransferCopy by pendingFavoriteTransferCopyState
+    var selectedFavoriteResourceIds by selectedFavoriteResourceIdsState
+    var isFavoriteBatchMode by isFavoriteBatchModeState
+
+    pendingFavoriteTransferCopy?.let { copy ->
+        AppAlertDialog(
+            onDismissRequest = { pendingFavoriteTransferCopy = null },
+            title = { AppText(stringResource(if (copy) R.string.pm_lst_copy_to_folder else R.string.pm_lst_move_to_folder)) },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
+                ) {
+                    items(
+                        items = foldersState.filterIndexed { index, _ -> index != selectedFolderIndex },
+                        key = { folder -> resolveFavoriteFolderMediaId(folder) },
+                    ) { folder ->
+                        AppSurface(
+                            onClick = {
+                                favoriteViewModel?.copyOrMoveSelectedFavoriteResources(
+                                    resourceIds = selectedFavoriteResourceIds,
+                                    targetMediaId = resolveFavoriteFolderMediaId(folder),
+                                    copy = copy,
+                                )
+                                selectedFavoriteResourceIds = emptySet()
+                                isFavoriteBatchMode = false
+                                pendingFavoriteTransferCopy = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = AppShapes.container(ContainerLevel.Card),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                        ) {
+                            AppText(
+                                text = folder.title,
+                                modifier = Modifier.padding(AppSpacingTokens.Medium),
+                            )
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                AppTextButton(onClick = { pendingFavoriteTransferCopy = null }) {
+                    AppText(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FavoriteDetailTransferDialogHost(
+    seasonSeriesDetailViewModel: SeasonSeriesDetailViewModel?,
+    canCopyFavoriteDetailResources: Boolean,
+    canManageFavoriteDetailResources: Boolean,
+    videosProvider: () -> List<VideoItem>,
+    favoriteDetailRenderKey: (VideoItem) -> String,
+    pendingFavoriteDetailTransferCopyState: MutableState<Boolean?>,
+    selectedFavoriteDetailTransferFolderIdState: MutableState<Long?>,
+    selectedFavoriteDetailKeysState: MutableState<Set<String>>,
+    isFavoriteDetailBatchModeState: MutableState<Boolean>,
+) {
+    var pendingFavoriteDetailTransferCopy by pendingFavoriteDetailTransferCopyState
+    var selectedFavoriteDetailTransferFolderId by selectedFavoriteDetailTransferFolderIdState
+    var selectedFavoriteDetailKeys by selectedFavoriteDetailKeysState
+    var isFavoriteDetailBatchMode by isFavoriteDetailBatchModeState
+
+    pendingFavoriteDetailTransferCopy?.let { copy ->
+        val detailTransferVm = seasonSeriesDetailViewModel
+        if (detailTransferVm != null && canCopyFavoriteDetailResources && (copy || canManageFavoriteDetailResources)) {
+            AppAlertDialog(
+                onDismissRequest = { pendingFavoriteDetailTransferCopy = null },
+                title = { AppText(stringResource(if (copy) R.string.pm_lst_copy_to_folder else R.string.pm_lst_move_to_folder)) },
+                text = {
+                    val transferFolders by detailTransferVm.transferFolders.collectAsStateWithLifecycle()
+                    if (transferFolders.isEmpty()) {
+                        AppText(stringResource(R.string.pm_lst_loading_folders))
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 360.dp),
+                            verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
+                        ) {
+                            items(
+                                items = transferFolders,
+                                key = { folder -> folder.id },
+                            ) { folder ->
+                                AppSurface(
+                                    onClick = { selectedFavoriteDetailTransferFolderId = folder.id },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = AppShapes.container(ContainerLevel.Card),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                                ) {
+                                    AppText(
+                                        text = folder.title,
+                                        modifier = Modifier.padding(AppSpacingTokens.Medium),
+                                        color = if (selectedFavoriteDetailTransferFolderId == folder.id) {
+                                            AppContentColors.accent()
+                                        } else {
+                                            AppContentColors.primaryText()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    AppTextButton(
+                        enabled = selectedFavoriteDetailTransferFolderId != null,
+                        onClick = {
+                            selectedFavoriteDetailTransferFolderId?.let { targetId ->
+                                detailTransferVm.copyOrMoveFavoriteResources(
+                                    resourceIds = resolveFavoriteDetailResourceIds(
+                                        videosProvider(),
+                                        selectedFavoriteDetailKeys,
+                                        favoriteDetailRenderKey
+                                    ),
+                                    targetMediaId = targetId,
+                                    copy = copy,
+                                )
+                            }
+                            selectedFavoriteDetailKeys = emptySet()
+                            isFavoriteDetailBatchMode = false
+                            pendingFavoriteDetailTransferCopy = null
+                        },
+                    ) {
+                        AppText(stringResource(R.string.common_confirm))
+                    }
+                },
+                dismissButton = {
+                    AppTextButton(onClick = { pendingFavoriteDetailTransferCopy = null }) {
+                        AppText(stringResource(R.string.common_cancel))
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommonListMealtimeGacha(
+    showMealtimeGachaState: MutableState<Boolean>,
+    isHistory: Boolean,
+    isFavorite: Boolean,
+    favoriteItemsProvider: () -> List<VideoItem>,
+    historyItemsProvider: () -> List<VideoItem>,
+    onVideoClick: (String, Long, String, Boolean) -> Unit,
+) {
+    var showMealtimeGacha by showMealtimeGachaState
+
+    if (showMealtimeGacha) {
+        val gachaSourceItems = when {
+            isFavorite -> favoriteItemsProvider()
+            isHistory -> historyItemsProvider()
+            else -> emptyList()
+        }
+        val gachaCandidates = remember(gachaSourceItems) {
+            gachaSourceItems.mapNotNull { it.toMealtimeGachaCandidate() }
+        }
+        if (gachaCandidates.isNotEmpty()) {
+            MealtimeGachaSheet(
+                candidates = gachaCandidates,
+                sourceLabel = stringResource(if (isHistory) R.string.pm_lst_watch_history_label else R.string.pm_lst_cur_folder_label),
+                onPlay = { picked ->
+                    onVideoClick(picked.bvid, picked.cid, picked.coverUrl, picked.isVertical)
+                },
+                onDismiss = { showMealtimeGacha = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommonListHistoryFilters(
+    isHistoryPaused: Boolean,
+    onToggleHistoryPause: () -> Unit,
+    commonListTabsVisible: Boolean,
+    historyContentFilter: HistoryContentFilter,
+    onHistoryFilterSelected: (HistoryContentFilter) -> Unit,
+    isHistoryBatchMode: Boolean,
+    historyFilterChrome: HistoryFilterTabChromeSpec,
+    visibleHeaderBackdrop: Backdrop?,
+    historyPagerState: PagerState,
+) {
+    if (isHistoryPaused) {
+        // PiliPlus：暂停提示为 secondaryContainer 细条
+        AppSurface(
+            onClick = onToggleHistoryPause,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacingTokens.Medium),
+            shape = AppShapes.container(ContainerLevel.Pill),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            AppText(
+                text = stringResource(R.string.pm_lst_history_paused_banner),
+                modifier = Modifier.padding(AppSpacingTokens.Medium),
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
+    }
+    val historyFilterOptions = HistoryContentFilter.entries.map { filter ->
+        AppSegmentOption(value = filter, label = stringResource(filter.labelRes))
+    }
+    AnimatedVisibility(
+        visible = commonListTabsVisible,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        AppThemeAdaptiveTabRow(
+            // Glass indicator fills the measured slot; native geometry keeps its defaults.
+            liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
+            role = com.android.purebilibili.core.ui.components.AppTabRowRole.FILTER,
+            options = historyFilterOptions,
+            selectedValue = historyContentFilter,
+            onSelectionChange = onHistoryFilterSelected,
+            enabled = !isHistoryBatchMode,
+            scrollable = historyFilterChrome.itemWidthDp != null,
+            // Keep the shared measured-width default when no explicit slot
+            // width was requested; 0.dp would override that contract.
+            minTabWidth = historyFilterChrome.itemWidthDp?.dp ?: Dp.Unspecified,
+            height = historyFilterChrome.heightDp.dp,
+            indicatorHeight = historyFilterChrome.indicatorHeightDp.dp,
+            labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(),
+            dragSelectionEnabled = historyFilterChrome.dragSelectionEnabled,
+            tapPressRefractionEnabled = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = historyFilterChrome.horizontalPaddingDp.dp,
+                )
+                // 仅下移历史页玻璃筛选 Dock，保留 MD3、Miuix 原生间距。
+                .padding(top = if (historyFilterChrome.useLiquidDock) 6.dp else 0.dp),
+            miuixBackdrop = visibleHeaderBackdrop,
+            indicatorPositionProvider = {
+                historyPagerState.tabIndicatorPosition
+            },
+            isScrollInProgressProvider = { historyPagerState.isScrollInProgress },
+        )
+    }
+    Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
 }

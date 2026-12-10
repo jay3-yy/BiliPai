@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.video.ui.components
 import com.android.purebilibili.data.model.response.ReplyItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SubReplyThreadRowsTest {
     @Test
@@ -13,15 +15,38 @@ class SubReplyThreadRowsTest {
 
         val partial = buildSubReplyThreadRows(rootId = 10L, links = firstPage.subReplyThreadLinks())
         assertEquals(firstPage, partial.map { firstPage[it.sourceIndex] })
+        assertTrue(partial.first().parentUnavailable)
+        assertFalse(partial.first().showsParentElbow)
+        assertTrue(partial.first().hasNextSibling)
 
         val parent = ReplyItem(rpid = 20L, parent = 10L)
         val loaded = firstPage + parent
         val complete = buildSubReplyThreadRows(rootId = 10L, links = loaded.subReplyThreadLinks())
         assertEquals(listOf(sibling, parent, child), complete.map { loaded[it.sourceIndex] })
+        assertTrue(complete.last().showsParentElbow)
+        assertEquals(parent, complete.last().parentSourceIndex?.let { loaded[it] })
         assertEquals(
             listOf(sibling, parent),
             complete.visibleThreadRows(setOf(parent.rpid)).map { loaded[it.sourceIndex] },
         )
+    }
+
+    @Test
+    fun `deep replies point to their direct parent without sharing its elbow`() {
+        val links = listOf(
+            SubReplyThreadLink(20L, 10L),
+            SubReplyThreadLink(30L, 20L),
+            SubReplyThreadLink(40L, 30L),
+            SubReplyThreadLink(50L, 40L),
+            SubReplyThreadLink(60L, 20L),
+        )
+        val rows = buildSubReplyThreadRows(10L, links)
+
+        assertEquals(listOf(20L, 30L, 40L, 50L, 60L), rows.map { it.replyId })
+        assertEquals(listOf(true, true, false, false, true), rows.map { it.showsParentElbow })
+        assertEquals(listOf(30L, 40L), rows.subList(2, 4).map { row ->
+            row.parentSourceIndex?.let { links[it].replyId }
+        })
     }
 
     @Test

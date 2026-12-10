@@ -171,13 +171,20 @@ class BackgroundPlaybackPolicyTest {
     }
 
     @Test
-    fun audioBarKeepsDetailPlaybackAcrossNavigationExit() {
-        assertTrue(
+    fun audioBarDoesNotKeepDefaultModePlayingAcrossNavigationExit() {
+        assertFalse(
             shouldContinueBackgroundAudioByPolicy(
                 backgroundPlaybackEnabled = false,
                 mode = SettingsManager.MiniPlayerMode.OFF,
                 isActive = true,
                 isLeavingByNavigation = true,
+                stopPlaybackOnExit = false,
+                keepForAudioNowPlaying = true,
+            )
+        )
+        assertTrue(
+            shouldClearPlaybackNotificationOnNavigationExit(
+                mode = SettingsManager.MiniPlayerMode.OFF,
                 stopPlaybackOnExit = false,
                 keepForAudioNowPlaying = true,
             )

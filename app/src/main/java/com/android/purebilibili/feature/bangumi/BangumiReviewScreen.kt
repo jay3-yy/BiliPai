@@ -78,6 +78,7 @@ fun BangumiReviewScreen(
 ) {
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
+    val bulletinController = LocalAppBulletinController.current
     val darkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme()
     val scope = rememberCoroutineScope()
     val reviewTypes = remember { listOf(BangumiReviewType.LONG, BangumiReviewType.SHORT) }
@@ -266,7 +267,7 @@ fun BangumiReviewScreen(
                     }
                 }
                 .onFailure { error ->
-                    AppStatusPillBus.showOrToast(
+                    bulletinController.showOrToast(
                         context,
                         error.message ?: context.getString(R.string.w12_like_failed))
                 }

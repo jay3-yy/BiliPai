@@ -114,7 +114,7 @@ internal fun SpaceWebVideosScreen(
                 ) {
                     items(state.items, key = { it.bvid }, contentType = { "space_video" }) { video ->
                         HomeStyleSingleColumnVideoCard(
-                            video = video, sourceRoute = "space_web_videos/$mid", coverAspectRatio = 16f / 9f,
+                            video = video, sourceRoute = "space_web_videos/$mid",
                             transitionEnabled = false, showPublishTime = true,
                             onClick = { onVideoClick(video) },
                         )

@@ -16,7 +16,7 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
 import com.android.purebilibili.data.model.response.BgmInfo
 import com.android.purebilibili.feature.video.LocalVideoDetailEntryCover
-import com.android.purebilibili.feature.video.VideoDetailEntryCover
+import com.android.purebilibili.feature.video.rememberVideoDetailEntryCover
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.state.shouldReuseMiniPlayerAtEntry
 import com.android.purebilibili.feature.video.ui.components.LocalPlayerPipEntryAction
@@ -118,7 +118,7 @@ internal fun VideoDetailScreen(
             horizontalAdaptationEnabled = horizontalAdaptationEnabled.value,
             appOrientationPolicy = appOrientationPolicy,
         )
-    val entryCover = remember(bvid) { VideoDetailEntryCover(bvid) }
+    val entryCover = rememberVideoDetailEntryCover(bvid)
     if (!reuseAtEntry && pending == null) {
         VideoDetailOpeningPreview(
             entryCover = entryCover,
@@ -133,6 +133,7 @@ internal fun VideoDetailScreen(
                 )
             ),
             horizontalAdaptationEnabled = effectiveHorizontalAdaptation,
+            directPortraitEntry = directPortraitEntryFromRoute,
         )
         return
     }

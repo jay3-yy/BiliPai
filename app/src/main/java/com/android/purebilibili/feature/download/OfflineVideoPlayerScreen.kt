@@ -889,7 +889,7 @@ fun OfflineVideoPlayerScreen(
         isLongPressing = isLongPressing,
         longPressSpeedLocked = longPressSpeedLocked,
         slideMode = longPressSlideMode,
-        effectiveLongPressSpeed = effectiveLongPressSpeed,
+        effectiveLongPressSpeedProvider = { effectiveLongPressSpeed },
         observedPlaybackSpeed = observedPlaybackSpeed,
         onApplySpeed = { speed -> player.playbackParameters = originalPlaybackParameters.withSpeed(speed) },
     )

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.android.purebilibili.core.ui.components.LocalAppBulletinController
+import com.android.purebilibili.core.ui.components.showOrToast
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
@@ -93,6 +95,7 @@ private fun ArticleInteractionSession(
     onCoveredBlurProgressChange: ((Float) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val bulletinController = LocalAppBulletinController.current
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf<ArticleInfoData?>(null) }
     var infoLoading by remember { mutableStateOf(true) }
@@ -176,7 +179,10 @@ private fun ArticleInteractionSession(
 
     fun onLikeClick() {
         if (likeBusy || infoLoading) return
-        if (TokenManager.csrfCache.isNullOrBlank()) { notify(context.getString(R.string.w15_please_login)); return }
+        if (TokenManager.csrfCache.isNullOrBlank()) {
+            bulletinController.showOrToast(context, context.getString(R.string.w15_please_login))
+            return
+        }
         val current = info
         if (current == null) { retry++; return }
         likeBusy = true
@@ -187,9 +193,14 @@ private fun ArticleInteractionSession(
                     onSuccess = {
                         val latest = info ?: current
                         info = latest.copy(like = next)
-                        notify(context.getString(if (next) R.string.w15_like_ok else R.string.w15_like_removed))
+                        bulletinController.showOrToast(
+                            context,
+                            context.getString(if (next) R.string.w15_like_ok else R.string.w15_like_removed),
+                        )
                     },
-                    onFailure = { notify(it.message ?: context.getString(R.string.w15_like_fail)) },
+                    onFailure = {
+                        bulletinController.showOrToast(context, it.message ?: context.getString(R.string.w15_like_fail))
+                    },
                 )
             } finally { likeBusy = false }
         }

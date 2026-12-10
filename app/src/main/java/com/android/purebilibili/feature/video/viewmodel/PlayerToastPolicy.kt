@@ -3,7 +3,8 @@ package com.android.purebilibili.feature.video.viewmodel
 enum class PlayerToastPresentation {
     Standard,
     CenteredHighlight,
-    PlaybackResume
+    PlaybackResume,
+    LikeFeedback,
 }
 
 data class PlayerToastMessage(

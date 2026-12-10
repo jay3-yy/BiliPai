@@ -4,4 +4,6 @@
         <item quantity="other">展开 %d 条回复</item>
     </plurals>
     <string name="sub_reply_thread_collapse">收起回复</string>
+    <string name="sub_reply_thread_parent_unavailable">上一级回复暂不可见</string>
+    <string name="sub_reply_thread_reply_to">回复 @%1$s</string>
 </resources>

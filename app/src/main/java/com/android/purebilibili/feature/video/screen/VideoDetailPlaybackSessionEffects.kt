@@ -7,8 +7,10 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.compositionLocalOf
+import com.android.purebilibili.core.ui.components.LocalAppBulletinController
 import com.android.purebilibili.feature.video.danmaku.DanmakuManager
 import com.android.purebilibili.feature.video.danmaku.rememberDanmakuManager
 import com.android.purebilibili.feature.video.viewmodel.PlayerToastMessage
@@ -42,7 +44,11 @@ internal fun VideoDetailPlaybackEventEffects(
     context: Context,
     viewModel: VideoPlaybackViewModel,
     state: VideoDetailPlaybackEventState,
+    isPageVisible: Boolean,
 ) {
+    val likeBulletinController by rememberUpdatedState(
+        LocalAppBulletinController.current.takeIf { isPageVisible },
+    )
     LaunchedEffect(viewModel, state, "resume-identity") {
         viewModel.subjectSnapshot.collect { subject ->
             val pending = state.resumeMessage
@@ -65,6 +71,11 @@ internal fun VideoDetailPlaybackEventEffects(
             if (message.presentation == PlayerToastPresentation.PlaybackResume) {
                 state.resumeMessageDeadlineMs = null
                 state.resumeMessage = message
+                return@collect
+            }
+            val bulletin = likeBulletinController
+            if (message.presentation == PlayerToastPresentation.LikeFeedback && bulletin != null) {
+                bulletin.show(message = message.message)
                 return@collect
             }
             state.popupMessage = message

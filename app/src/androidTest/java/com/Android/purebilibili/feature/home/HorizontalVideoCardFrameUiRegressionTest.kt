@@ -25,6 +25,7 @@ import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.AppThemeConfig
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.core.ui.LocalVideoCardCoverAspectRatio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -78,8 +79,8 @@ class HorizontalVideoCardFrameUiRegressionTest {
         }
         val initialCover = bounds("card_cover")
         val initialInfoWidth = bounds("card_info").width
-        assertEquals(160f, initialCover.width, 1f)
-        assertEquals(100f, initialCover.height, 1f)
+        assertEquals(140f, initialCover.width, 1f)
+        assertEquals(78f, initialCover.height, 1f)
         assertEquals(bounds("card").bottom, initialCover.bottom, 1f)
 
         rule.runOnIdle { widthDp.value = 480 }
@@ -109,49 +110,58 @@ class HorizontalVideoCardFrameUiRegressionTest {
     }
 
     @Test
-    fun coverAndDurationReachCardBottomAcrossMaterialsAndRatios() {
-        val material = mutableStateOf(0)
+    fun horizontalCoverIgnoresGridRatioAcrossMaterials() {
+        val uiStyle = mutableStateOf(AppUiStyle.MATERIAL3)
+        val liquidGlassEnabled = mutableStateOf(false)
         val ratio = mutableStateOf(16f / 9f)
         rule.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(1.25f, 1f),
-                LocalAppThemeConfig provides AppThemeConfig(liquidGlassEnabled = material.value == 2),
-                LocalAppUiStyle provides if (material.value == 1) AppUiStyle.MIUIX else AppUiStyle.MATERIAL3,
+                LocalAppThemeConfig provides AppThemeConfig(liquidGlassEnabled = liquidGlassEnabled.value),
+                LocalAppUiStyle provides uiStyle.value,
+                LocalVideoCardCoverAspectRatio provides ratio.value,
             ) {
                 MaterialTheme {
-                    card("card", "两行视频标题用于检查封面底部背景", ratio = ratio.value)
+                    card("card", "两行视频标题用于检查封面底部背景")
                 }
             }
         }
-        for (style in 0..2) {
-            for (aspect in listOf(16f / 9f, 16f / 10f, 4f / 3f)) {
-                rule.runOnIdle { material.value = style; ratio.value = aspect }
-                val cover = bounds("card_cover")
-                val card = bounds("card")
-                assertTrue(cover.height <= 126f)
-                assertEquals(aspect, cover.width / cover.height, 0.02f)
-                assertEquals(card.bottom, cover.bottom, 1f)
-                assertEquals(cover.bottom, bounds("card_duration").bottom, 1f)
-                assertEquals(cover.right + 13f, bounds("card_info").left, 1f)
+        for (style in listOf(AppUiStyle.MATERIAL3, AppUiStyle.MIUIX)) {
+            for (glass in listOf(false, true)) {
+                for (aspect in listOf(16f / 9f, 16f / 10f, 4f / 3f)) {
+                    rule.runOnIdle {
+                        uiStyle.value = style
+                        liquidGlassEnabled.value = glass
+                        ratio.value = aspect
+                    }
+                    val cover = bounds("card_cover")
+                    assertEquals(175f, cover.width, 1f)
+                    assertEquals(16f / 9f, cover.width / cover.height, 0.02f)
+                    assertEquals(cover.bottom, bounds("card_duration").bottom, 1f)
+                    assertEquals(cover.right + 13f, bounds("card_info").left, 1f)
+                }
             }
         }
     }
 
     @Test
-    fun compactAndStackedLayoutsKeepTheirCoverRatio() {
+    fun stackedLayoutUsesGridRatioWhileCompactHorizontalStaysWidescreen() {
         val stacked = mutableStateOf(false)
         rule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f, 1f),
+                LocalVideoCardCoverAspectRatio provides (4f / 3f),
+            ) {
                 MaterialTheme {
                     card("card", "视频标题", compact = true, stacked = stacked.value)
                 }
             }
         }
         val compactCover = bounds("card_cover")
-        assertEquals(16f / 10f, compactCover.width / compactCover.height, 0.02f)
+        assertEquals(16f / 9f, compactCover.width / compactCover.height, 0.02f)
         rule.runOnIdle { stacked.value = true }
         val stackedCover = bounds("card_cover")
-        assertEquals(16f / 10f, stackedCover.width / stackedCover.height, 0.02f)
+        assertEquals(4f / 3f, stackedCover.width / stackedCover.height, 0.02f)
         assertTrue(bounds("card_info").top >= stackedCover.bottom)
     }
 
@@ -200,7 +210,6 @@ class HorizontalVideoCardFrameUiRegressionTest {
                         "完整标题在大字体和窄窗口下仍应全部显示，不能通过固定卡片高度裁掉文字",
                         maxLines = Int.MAX_VALUE,
                         widthDp = 260,
-                        ratio = 4f / 3f,
                     )
                 }
             }
@@ -208,7 +217,7 @@ class HorizontalVideoCardFrameUiRegressionTest {
         val cover = bounds("card_cover")
         val info = bounds("card_info")
         val card = bounds("card")
-        assertEquals(4f / 3f, cover.width / cover.height, 0.02f)
+        assertEquals(16f / 9f, cover.width / cover.height, 0.02f)
         assertTrue(info.left >= cover.right)
         assertTrue(info.bottom > cover.bottom)
         assertTrue(card.bottom >= info.bottom)
@@ -313,7 +322,6 @@ class HorizontalVideoCardFrameUiRegressionTest {
         metadata: String = "10-29 UP主\n播放 13.3万 弹幕 19",
         maxLines: Int = 2,
         widthDp: Int = 320,
-        ratio: Float = 16f / 10f,
         compact: Boolean = false,
         stacked: Boolean = false,
     ) {
@@ -322,7 +330,6 @@ class HorizontalVideoCardFrameUiRegressionTest {
             modifier = Modifier.width(widthDp.dp).testTag(tag),
             coverModifier = Modifier.testTag("${tag}_cover"),
             infoModifier = Modifier.testTag("${tag}_info"),
-            coverAspectRatio = ratio,
             compactPartition = compact,
             stacked = stacked,
             fillInfoHeight = true,

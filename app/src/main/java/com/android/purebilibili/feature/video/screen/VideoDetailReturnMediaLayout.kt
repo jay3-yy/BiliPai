@@ -1,5 +1,19 @@
 package com.android.purebilibili.feature.video.screen
 
+import android.content.res.Configuration
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Density
+import com.android.purebilibili.core.ui.AppShapes
+import com.android.purebilibili.core.ui.transition.MiuixVideoCardTransitionState
+import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundPhase
+import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundState
+import com.android.purebilibili.core.util.CardPositionManager
+import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
+import com.android.purebilibili.navigation3.predictiveback.MiuixVideoCardInverseScale
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -538,3 +552,381 @@ internal fun Modifier.videoDetailReturnPlayerLayout(
         }
     }
 }
+
+internal class VideoDetailPhoneReturnGeometry(
+    val floatingPlayerTopInsetProvider: () -> Dp,
+    val removedPlayerTopInsetProvider: () -> Dp,
+    val landingLayoutForMedia: VideoDetailReturnSourceCardLayout?,
+    val nativeSnapshotTargetBoundsProvider: (() -> Rect?)?,
+    val returnMediaClipCornerDp: Dp,
+    val returnMediaInverseScaleProvider: () -> MiuixVideoCardInverseScale,
+    val flyingSourceChromeAlphaProvider: () -> Float,
+    val returnMediaHandoffProgressProvider: () -> Float,
+    val residentCoverContentScale: ContentScale,
+    val nowPlayingMediaAlphaProvider: () -> Float,
+)
+
+@Composable
+internal fun resolveVideoDetailPhoneReturnGeometry(
+    miuixLandingState: MiuixVideoCardTransitionState,
+    videoCardDepthBackgroundState: VideoCardTransitionBackgroundState,
+    configuration: Configuration,
+    videoCardTransitionDensity: Density,
+    playerTopInset: Dp,
+    entryOwnsMiuixCardTransition: Boolean,
+    isCommittedCardReturn: Boolean,
+    usesNativeViewport: Boolean,
+    uiStateHandle: State<VideoPlaybackUiState>,
+    isVerticalVideo: Boolean,
+): VideoDetailPhoneReturnGeometry {
+    val uiState by uiStateHandle
+    val floatingPlayerTopInsetProvider: () -> Dp = {
+        if (entryOwnsMiuixCardTransition && miuixLandingState.enabled) {
+            playerTopInset * resolveVideoDetailCardTopInsetFraction(
+                miuixLandingState.progressProvider(),
+            )
+        } else playerTopInset
+    }
+    val removedPlayerTopInsetProvider: () -> Dp = {
+        playerTopInset - floatingPlayerTopInsetProvider()
+    }
+    val landingLayoutForMedia = run {
+        if (
+            !entryOwnsMiuixCardTransition ||
+            !miuixLandingState.enabled
+        ) return@run null
+        val viewportW = miuixLandingState.layoutWidthProvider()
+            .takeIf { it > 1f }
+            ?: with(videoCardTransitionDensity) {
+                configuration.screenWidthDp.dp.toPx()
+            }
+        resolveVideoDetailReturnSourceCardLayout(
+            viewportWidthPx = viewportW,
+            sourceBounds = miuixLandingState.sourceBoundsProvider(),
+            sourceCoverBounds = miuixLandingState.sourceCoverBoundsProvider(),
+            sourceLayout = miuixLandingState.sourceLayout,
+            sourceInfoBounds = miuixLandingState.sourceInfoBoundsProvider(),
+        ).takeIf { it.canRender }
+    }
+    // A frozen now-playing snapshot contains the whole capsule, not just
+    // its cover. Land it in the complete source bounds for either bar layout.
+    val nativeSnapshotTargetBoundsProvider: (() -> Rect?)? =
+        if (
+            entryOwnsMiuixCardTransition && miuixLandingState.enabled &&
+            (miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true ||
+                (CardPositionManager.nativeVideoCardBitmapFor(miuixLandingState.sourceChromeSnapshot) != null &&
+                    miuixLandingState.sourceLayout == VideoCardSourceLayout.COVER_ONLY))
+        ) {
+            { miuixLandingState.sourceBoundsProvider() }
+        } else {
+            null
+        }
+    // Only the source-card endpoint is rounded; the detail player fills its viewport.
+    // The complete native capsule already has one navigation-shell clip.
+    // A second media-cover radius exposes the live layer around its baked corners.
+    val returnMediaClipCornerDp = if (nativeSnapshotTargetBoundsProvider != null) {
+        0.dp
+    } else miuixLandingState.sourceChromeSnapshot?.coverPresentation
+        ?.cornerRadiusDp?.dp ?: AppShapes.mediaCoverCornerDp()
+    val returnMediaInverseScaleProvider: () -> MiuixVideoCardInverseScale = {
+        val landing = landingLayoutForMedia
+        val frozenX = landing?.sourceScale ?: 1f
+        if (!entryOwnsMiuixCardTransition || !miuixLandingState.enabled) {
+            com.android.purebilibili.navigation3.predictiveback
+                .MiuixVideoCardInverseScale(1f / frozenX, 1f / frozenX)
+        } else {
+            val viewportH = miuixLandingState.layoutHeightProvider()
+                .takeIf { it > 1f }
+                ?: with(videoCardTransitionDensity) {
+                    configuration.screenHeightDp.dp.toPx()
+                }
+            val sourceH = miuixLandingState.sourceBoundsProvider()
+                ?.height
+                ?: landing?.cardHeightPx
+                ?: viewportH
+            val viewportW = miuixLandingState.layoutWidthProvider()
+                .takeIf { it > 1f }
+                ?: with(videoCardTransitionDensity) { configuration.screenWidthDp.dp.toPx() }
+            val sourceScaleX = landing?.sourceScale
+                ?: ((miuixLandingState.sourceBoundsProvider()?.width ?: viewportW) / viewportW)
+            val sourceScaleY = (sourceH / viewportH.coerceAtLeast(1f))
+                .coerceIn(0.01f, 1f)
+            com.android.purebilibili.navigation3.predictiveback
+                .resolveMiuixVideoCardInverseScaleForDepth(
+                    sourceScaleX = sourceScaleX,
+                    sourceScaleY = sourceScaleY,
+                    depth = miuixLandingState.progressProvider(),
+                )
+        }
+    }
+    val flyingSourceChromeAlphaProvider: () -> Float = {
+        resolveVideoDetailFlyingSourceChromeAlpha(
+            morphDepthProgress = miuixLandingState.progressProvider(),
+            phase = videoCardDepthBackgroundState.phaseProvider(),
+            isReturnGestureInProgress =
+                videoCardDepthBackgroundState
+                    .isReturnGestureInProgressProvider() ||
+                    videoCardDepthBackgroundState
+                        .isGestureRestoreInProgressProvider(),
+            sourceLayout = landingLayoutForMedia?.layout
+                ?: miuixLandingState.sourceLayout,
+            detailContentLoading = uiState is VideoPlaybackUiState.Loading,
+            isNowPlayingBar =
+                miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true,
+            isCommittedCardReturn = isCommittedCardReturn,
+            preserveNativeViewport = usesNativeViewport &&
+                videoCardDepthBackgroundState.motionTierProvider() !=
+                    com.android.purebilibili.core.ui.adaptive.MotionTier.Reduced,
+        )
+    }
+    val returnMediaHandoffProgressProvider: () -> Float = {
+        if (!entryOwnsMiuixCardTransition || !miuixLandingState.enabled) {
+            0f
+        } else if (isCommittedCardReturn &&
+            !videoCardDepthBackgroundState.isReturnGestureInProgressProvider() &&
+            !videoCardDepthBackgroundState.isGestureRestoreInProgressProvider() &&
+            videoCardDepthBackgroundState.phaseProvider() ==
+                VideoCardTransitionBackgroundPhase.IDLE
+        ) {
+            // Keep every media path at its source endpoint until the entry leaves.
+            1f
+        } else {
+            if (miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true) {
+                com.android.purebilibili.core.ui.transition
+                    .resolveNowPlayingBarMediaLayoutHandoff(
+                        miuixLandingState.progressProvider(),
+                    )
+            } else if (nativeSnapshotTargetBoundsProvider != null) {
+                com.android.purebilibili.core.ui.transition
+                    .resolveVideoCardReturnSettleFromMorphDepth(
+                        miuixLandingState.progressProvider(),
+                    )
+            } else {
+                com.android.purebilibili.core.ui.transition
+                    .resolveVideoDetailMediaLayoutHandoffProgress(
+                        morphDepthProgress = miuixLandingState.progressProvider(),
+                        phase = videoCardDepthBackgroundState.phaseProvider(),
+                        isReturnGestureInProgress =
+                            videoCardDepthBackgroundState
+                                .isReturnGestureInProgressProvider() ||
+                                videoCardDepthBackgroundState
+                                    .isGestureRestoreInProgressProvider(),
+                        sourceLayout = landingLayoutForMedia?.layout
+                            ?: miuixLandingState.sourceLayout,
+                        sourceChromeAlpha = flyingSourceChromeAlphaProvider(),
+                        isCommittedCardReturn = isCommittedCardReturn,
+                        preserveNativeViewport = usesNativeViewport &&
+                            videoCardDepthBackgroundState.motionTierProvider() !=
+                                com.android.purebilibili.core.ui.adaptive.MotionTier.Reduced,
+                    )
+            }
+        }
+    }
+    val residentCoverContentScale = when {
+        landingLayoutForMedia != null &&
+            miuixLandingState.sourceChromeSnapshot?.coverPresentation?.fitImage == true ->
+            ContentScale.Fit
+        isVerticalVideo -> ContentScale.Crop
+        else -> VideoDetailCoverContentScale
+    }
+    val nowPlayingMediaAlphaProvider: () -> Float = {
+        resolveVideoDetailNowPlayingMediaAlpha(
+            ownsNowPlayingTransition = entryOwnsMiuixCardTransition &&
+                miuixLandingState.enabled &&
+                miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true,
+            isCommittedCardReturn = isCommittedCardReturn,
+            phase = videoCardDepthBackgroundState.phaseProvider(),
+            sourceChromeAlpha = flyingSourceChromeAlphaProvider(),
+        )
+    }
+    return VideoDetailPhoneReturnGeometry(
+        floatingPlayerTopInsetProvider = floatingPlayerTopInsetProvider,
+        removedPlayerTopInsetProvider = removedPlayerTopInsetProvider,
+        landingLayoutForMedia = landingLayoutForMedia,
+        nativeSnapshotTargetBoundsProvider = nativeSnapshotTargetBoundsProvider,
+        returnMediaClipCornerDp = returnMediaClipCornerDp,
+        returnMediaInverseScaleProvider = returnMediaInverseScaleProvider,
+        flyingSourceChromeAlphaProvider = flyingSourceChromeAlphaProvider,
+        returnMediaHandoffProgressProvider = returnMediaHandoffProgressProvider,
+        residentCoverContentScale = residentCoverContentScale,
+        nowPlayingMediaAlphaProvider = nowPlayingMediaAlphaProvider,
+    )
+}
+
+internal fun videoDetailPhoneReturnFrameProvider(
+    videoCardDepthBackgroundState: VideoCardTransitionBackgroundState,
+    transitionEnabled: Boolean,
+    deferInlinePlayerHost: Boolean,
+    autoPlayOnOpenEnabledState: State<Boolean>,
+    isFullscreenMode: Boolean,
+    isPipModeState: State<Boolean>,
+    playerEntryMediaReady: () -> Boolean,
+    playbackFailed: Boolean,
+    entryOwnsMiuixCardTransition: Boolean,
+    deferVideoDetailEntryContent: Boolean,
+    shellSharedBoundsLikely: Boolean,
+    detailTransitionProgress: State<Float>,
+    liveReturnMorph: Boolean,
+    isCommittedCardReturn: Boolean,
+    hasResidentReturnCover: Boolean,
+    progressiveResidentCoverReturn: Boolean,
+    currentBvidState: State<String>,
+    bvid: String,
+    hasRenderedFirstFrameForReturn: Boolean,
+    entryFirstFrameReveal: State<Float>,
+): () -> VideoDetailReturnMediaFrame {
+    val currentBvid by currentBvidState
+    val isPipMode by isPipModeState
+    val autoPlayOnOpenEnabled by autoPlayOnOpenEnabledState
+    return {
+        val returnGestureInProgress =
+            videoCardDepthBackgroundState.isReturnGestureInProgressProvider() ||
+                videoCardDepthBackgroundState
+                    .isGestureRestoreInProgressProvider()
+        // 普通入场：手动候播由播放器出画后接管常驻封面；
+        // 自动播放则与一镜到底一致，保持常驻封面直到首帧渲染后经 entryFirstFrameReveal 平滑淡出。
+        val plainAutoPlayOwnsEntryCover =
+            shouldUseResidentCoverFirstFrameFadeForPlainEntry(
+                transitionEnabled = transitionEnabled,
+                deferInlinePlayerHost = deferInlinePlayerHost,
+                autoPlayOnOpenEnabled = autoPlayOnOpenEnabled,
+                isFullscreenMode = isFullscreenMode,
+                isPipMode = isPipMode,
+            )
+        val sharedEntryOwnsCover = entryOwnsMiuixCardTransition ||
+            (deferVideoDetailEntryContent && shellSharedBoundsLikely)
+        val residentOwnsEntryCover = if (autoPlayOnOpenEnabled) {
+            plainAutoPlayOwnsEntryCover || sharedEntryOwnsCover
+        } else {
+            ((!transitionEnabled && deferInlinePlayerHost) || sharedEntryOwnsCover) &&
+                !isFullscreenMode && !isPipMode
+        }
+        val entryCoverAlpha = if (currentBvid == bvid && residentOwnsEntryCover) {
+            resolveVideoDetailEntryCoverAlpha(
+                autoPlay = autoPlayOnOpenEnabled,
+                playerMediaReady = playerEntryMediaReady(),
+                playbackFailed = playbackFailed,
+                firstFrameReveal = entryFirstFrameReveal.value,
+            )
+        } else 0f
+        resolveVideoDetailReturnMediaFrame(
+            transitionProgress = resolveVideoDetailReturnVisualProgress(
+                animatedVisibilityProgress = detailTransitionProgress.value,
+                morphDepthProgress =
+                    videoCardDepthBackgroundState.progressProvider(),
+                liveReturnMorph = liveReturnMorph || entryOwnsMiuixCardTransition,
+            ),
+            isCommittedCardReturn = isCommittedCardReturn,
+            hasResidentCover = hasResidentReturnCover,
+            liveReturnMorph = liveReturnMorph,
+            progressiveResidentCover = progressiveResidentCoverReturn,
+            isReturnGestureInProgress = returnGestureInProgress,
+            showResidentCoverUntilFirstFrame = entryCoverAlpha == 1f &&
+                (!autoPlayOnOpenEnabled || !hasRenderedFirstFrameForReturn),
+            entryCoverAlpha = entryCoverAlpha,
+        )
+    }
+}
+
+internal fun updateVideoDetailPhoneReturnMediaFrameProvider(
+    returnMediaGeometry: VideoDetailReturnMediaGeometry,
+    phoneReturnGeometry: VideoDetailPhoneReturnGeometry,
+    videoCardTransitionDensity: Density,
+) {
+    returnMediaGeometry.frameProvider = {
+        val viewport = returnMediaGeometry.viewportSize.value
+        if (viewport.width <= 0 || viewport.height <= 0) null else {
+            val inverse = phoneReturnGeometry.returnMediaInverseScaleProvider()
+            resolveVideoDetailReturnMediaLayoutFrame(
+                containerWidthPx = viewport.width,
+                containerHeightPx = viewport.height,
+                landingLayout = phoneReturnGeometry.landingLayoutForMedia,
+                handoffProgress = phoneReturnGeometry.returnMediaHandoffProgressProvider(),
+                inverseScaleX = inverse.scaleX,
+                inverseScaleY = inverse.scaleY,
+                contentTopInsetPx = with(videoCardTransitionDensity) {
+                    phoneReturnGeometry.floatingPlayerTopInsetProvider().roundToPx()
+                },
+                nativeSnapshotBounds = phoneReturnGeometry.nativeSnapshotTargetBoundsProvider?.invoke(),
+            )
+        }
+    }
+}
+
+internal fun Modifier.videoDetailPhoneReturnBacking(
+    phoneReturnGeometry: VideoDetailPhoneReturnGeometry,
+    isNowPlayingSource: Boolean,
+    hasResidentCoverRequest: Boolean,
+    returnMediaFrameProvider: () -> VideoDetailReturnMediaFrame,
+): Modifier {
+    return drawBehind {
+        // The compact source is translucent in both plain and glass modes.
+        // Do not leave the opaque player backing under its return snapshot.
+        val backingAlpha = if (isNowPlayingSource) {
+            phoneReturnGeometry.nowPlayingMediaAlphaProvider()
+        } else {
+            1f
+        }
+        // The media shrinks inside this still detail-sized viewport.
+        // Keep its backing in the same slot so it cannot darken the
+        // source title/info band while that band fades in.
+        val handoffProgress = phoneReturnGeometry.returnMediaHandoffProgressProvider()
+        val inverseScale = phoneReturnGeometry.returnMediaInverseScaleProvider()
+        val backingFrame = resolveVideoDetailReturnMediaLayoutFrame(
+            containerWidthPx = size.width.roundToInt(),
+            containerHeightPx = size.height.roundToInt(),
+            landingLayout = phoneReturnGeometry.landingLayoutForMedia,
+            handoffProgress = handoffProgress,
+            inverseScaleX = inverseScale.scaleX,
+            inverseScaleY = inverseScale.scaleY,
+            nativeSnapshotBounds = phoneReturnGeometry.nativeSnapshotTargetBoundsProvider?.invoke(),
+        )
+        val hasTargetGeometry = phoneReturnGeometry.landingLayoutForMedia?.canRender == true ||
+            phoneReturnGeometry.nativeSnapshotTargetBoundsProvider?.invoke()
+                ?.let { it.width > 1f && it.height > 1f } == true
+        val radius = if (hasTargetGeometry) {
+            phoneReturnGeometry.returnMediaClipCornerDp.toPx() * handoffProgress.coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        // The resident cover has its own black loading backing. Only
+        // cull its fully opaque interior; live frames, crossfades, rounded
+        // corners and the floating top inset retain the original backing.
+        val coverAlpha = if (hasResidentCoverRequest) {
+            returnMediaFrameProvider().coverAlpha * phoneReturnGeometry.nowPlayingMediaAlphaProvider()
+        } else 0f
+        val opaqueCoverInterior = if (coverAlpha >= 1f) {
+            val coverTopInsetPx = phoneReturnGeometry.floatingPlayerTopInsetProvider().roundToPx()
+            val coverFrame = if (coverTopInsetPx == 0) backingFrame else {
+                resolveVideoDetailReturnMediaLayoutFrame(
+                    containerWidthPx = size.width.roundToInt(),
+                    containerHeightPx = size.height.roundToInt(),
+                    landingLayout = phoneReturnGeometry.landingLayoutForMedia,
+                    handoffProgress = handoffProgress,
+                    inverseScaleX = inverseScale.scaleX,
+                    inverseScaleY = inverseScale.scaleY,
+                    contentTopInsetPx = coverTopInsetPx,
+                    nativeSnapshotBounds = phoneReturnGeometry.nativeSnapshotTargetBoundsProvider?.invoke(),
+                )
+            }
+            resolveVideoDetailOpaqueCoverInterior(coverFrame, coverAlpha, radius)
+        } else null
+        drawVideoDetailMediaBacking(
+            frame = backingFrame,
+            alpha = backingAlpha,
+            cornerRadiusPx = radius,
+            opaqueCoverInterior = opaqueCoverInterior,
+        )
+    }
+}
+
+internal fun Modifier.videoDetailPhoneReturnPlayerLayout(
+    phoneReturnGeometry: VideoDetailPhoneReturnGeometry,
+): Modifier = videoDetailReturnPlayerLayout(
+    landingLayout = phoneReturnGeometry.landingLayoutForMedia,
+    handoffProgressProvider = phoneReturnGeometry.returnMediaHandoffProgressProvider,
+    inverseScaleXProvider = { phoneReturnGeometry.returnMediaInverseScaleProvider().scaleX },
+    inverseScaleYProvider = { phoneReturnGeometry.returnMediaInverseScaleProvider().scaleY },
+    clipCornerDp = phoneReturnGeometry.returnMediaClipCornerDp,
+    nativeSnapshotBoundsProvider = phoneReturnGeometry.nativeSnapshotTargetBoundsProvider,
+).videoDetailRemoveFloatingTopInset(phoneReturnGeometry.removedPlayerTopInsetProvider)

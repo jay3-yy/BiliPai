@@ -1,5 +1,8 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.core.ui.transition.MiuixVideoCardTransitionState
+import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundState
+import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.foundation.background
@@ -1174,5 +1177,127 @@ private fun LandingOwnerMetadata(
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
+    }
+}
+
+@Composable
+internal fun VideoDetailPhoneReturnCoverChrome(
+    miuixVisualAssetsActive: Boolean,
+    miuixLandingState: MiuixVideoCardTransitionState,
+    videoCardDepthBackgroundState: VideoCardTransitionBackgroundState,
+    phoneReturnGeometry: VideoDetailPhoneReturnGeometry,
+    modifier: Modifier,
+) {
+    if (
+        miuixVisualAssetsActive &&
+        shouldDrawFlyingReconstructedSourceChrome(
+            phase = videoCardDepthBackgroundState.phaseProvider(),
+            isReturnGestureInProgress =
+                videoCardDepthBackgroundState
+                    .isReturnGestureInProgressProvider(),
+            isGestureRestoreInProgress =
+                videoCardDepthBackgroundState
+                    .isGestureRestoreInProgressProvider(),
+        )
+    ) {
+        VideoDetailReturnCoverChrome(
+            sourceChromeSnapshot = miuixLandingState.sourceChromeSnapshot,
+            sourceScale = phoneReturnGeometry.landingLayoutForMedia?.sourceScale ?: 1f,
+            inverseScaleXProvider = {
+                phoneReturnGeometry.returnMediaInverseScaleProvider().scaleX
+            },
+            inverseScaleYProvider = {
+                phoneReturnGeometry.returnMediaInverseScaleProvider().scaleY
+            },
+            modifier = modifier
+                .videoDetailReturnMediaLayout(
+                    landingLayout = phoneReturnGeometry.landingLayoutForMedia,
+                    // A complete capsule snapshot has its own stable aspect
+                    // ratio; never interpolate it from the player rectangle.
+                    handoffProgressProvider = {
+                        if (miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true) {
+                            1f
+                        } else phoneReturnGeometry.returnMediaHandoffProgressProvider()
+                    },
+                    inverseScaleXProvider = {
+                        phoneReturnGeometry.returnMediaInverseScaleProvider().scaleX
+                    },
+                    inverseScaleYProvider = {
+                        if (miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true) {
+                            phoneReturnGeometry.returnMediaInverseScaleProvider().scaleX
+                        } else phoneReturnGeometry.returnMediaInverseScaleProvider().scaleY
+                    },
+                    nativeSnapshotBoundsProvider =
+                        phoneReturnGeometry.nativeSnapshotTargetBoundsProvider,
+                )
+                .zIndex(1.5f)
+                .graphicsLayer {
+                    val liveHandoff = if (miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true) {
+                        com.android.purebilibili.core.ui.transition
+                            .resolveNowPlayingBarLiveHandoff(miuixLandingState.progressProvider())
+                    } else 0f
+                    alpha = phoneReturnGeometry.flyingSourceChromeAlphaProvider() * (1f - liveHandoff)
+                },
+        )
+    }
+}
+
+@Composable
+internal fun BoxScope.VideoDetailPhoneReturnSourceCardChrome(
+    uiState: VideoPlaybackUiState,
+    miuixVisualAssetsActive: Boolean,
+    suppressPhoneDetailBodyForDirectPortrait: Boolean,
+    videoCardDepthBackgroundState: VideoCardTransitionBackgroundState,
+    returnMediaGeometry: VideoDetailReturnMediaGeometry,
+    isCommittedCardReturn: Boolean,
+    modifier: Modifier,
+) {
+    // Keep the flying source facade mounted through opening and return.
+    // Its draw-phase alpha hands pixels back to the list at the endpoint.
+    val miuixCardTransitionState = LocalMiuixVideoCardTransitionState.current
+    val sourceCardInfo = (uiState as? VideoPlaybackUiState.Success)?.info
+    if (
+        // Nested detail entries share the host CompositionLocals. Only the
+        // outgoing child owns this session; the retained parent must not draw
+        // the child's frozen cover/chrome over its related-video list.
+        miuixVisualAssetsActive &&
+        miuixCardTransitionState.enabled &&
+        !suppressPhoneDetailBodyForDirectPortrait &&
+        shouldDrawFlyingReconstructedSourceChrome(
+            phase = videoCardDepthBackgroundState.phaseProvider(),
+            isReturnGestureInProgress =
+                videoCardDepthBackgroundState
+                    .isReturnGestureInProgressProvider(),
+            isGestureRestoreInProgress =
+                videoCardDepthBackgroundState
+                    .isGestureRestoreInProgressProvider(),
+        ) &&
+        (sourceCardInfo != null ||
+            miuixCardTransitionState.sourceChromeSnapshot != null)
+    ) {
+        VideoDetailReturnSourceCardChrome(
+            info = sourceCardInfo,
+            horizontalMediaHandoffEnabled = true,
+            mediaFrameProvider = { returnMediaGeometry.frameProvider() },
+            sourceChromeSnapshot = miuixCardTransitionState.sourceChromeSnapshot,
+            detailContentLoading = uiState is VideoPlaybackUiState.Loading,
+            sourceLayout = miuixCardTransitionState.sourceLayout,
+            sourceBounds = miuixCardTransitionState.sourceBoundsProvider(),
+            sourceCoverBounds =
+                miuixCardTransitionState.sourceCoverBoundsProvider(),
+            sourceInfoBounds =
+                miuixCardTransitionState.sourceInfoBoundsProvider(),
+            morphDepthProgressProvider =
+                miuixCardTransitionState.progressProvider,
+            phaseProvider = videoCardDepthBackgroundState.phaseProvider,
+            isReturnGestureInProgressProvider = {
+                videoCardDepthBackgroundState
+                    .isReturnGestureInProgressProvider() ||
+                    videoCardDepthBackgroundState
+                        .isGestureRestoreInProgressProvider()
+            },
+            isCommittedCardReturn = isCommittedCardReturn,
+            modifier = modifier,
+        )
     }
 }

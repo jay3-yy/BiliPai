@@ -417,7 +417,6 @@ internal fun HistoryPersonalCard(
                 onLongClick = onLongClick,
             )
             .onGloballyPositioned { transition.bounds.cardBounds = it.videoCardSourceBoundsInRoot() },
-        coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
         coverModifier = Modifier.onGloballyPositioned {
             transition.bounds.coverBounds = it.videoCardSourceBoundsInRoot()
         },

@@ -11,14 +11,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import com.android.purebilibili.core.ui.skeleton.skeletonBackground
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -36,38 +33,6 @@ import com.android.purebilibili.R
  */
 
 internal val LocalVideoDetailLoadingTitle = staticCompositionLocalOf { "" }
-
-private val LocalVideoSkeletonPulse = staticCompositionLocalOf<androidx.compose.runtime.State<Float>?> { null }
-internal val LocalVideoSkeletonAnimationAllowed = staticCompositionLocalOf { true }
-
-// 基础 Shimmer 容器
-@Composable
-fun ShimmerContainer(
-    modifier: Modifier = Modifier,
-    animated: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val animationAllowed = animated && LocalVideoSkeletonAnimationAllowed.current
-    val inheritedPulse = LocalVideoSkeletonPulse.current
-    val animationGate = if (animationAllowed && inheritedPulse == null) {
-        com.android.purebilibili.core.ui.rememberDecorativeAnimationGate(respectComponentMotion = false)
-    } else null
-    val pulse = when {
-        !animationAllowed -> androidx.compose.runtime.rememberUpdatedState(Float.NaN)
-        inheritedPulse != null -> inheritedPulse
-        else -> com.android.purebilibili.core.ui.skeleton.rememberSkeletonSweepState(
-            animated = animationGate?.active == true,
-        )
-    }
-    CompositionLocalProvider(
-        LocalVideoSkeletonPulse provides pulse,
-        LocalVideoSkeletonAnimationAllowed provides animationAllowed,
-    ) {
-        Box(modifier = modifier.then(animationGate?.modifier ?: Modifier)) {
-            content()
-        }
-    }
-}
 
 // 骨架方块
 @Composable
@@ -93,32 +58,26 @@ fun SkeletonCircle(size: Dp = 48.dp) {
  */
 @Composable
 fun VideoDetailSkeleton(
-    animated: Boolean = true,
     showRelatedSkeleton: Boolean = true,
 ) {
-    ShimmerContainer(
-        modifier = Modifier.fillMaxSize(),
-        animated = animated,
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
     ) {
+        VideoDetailTabBarSkeleton()
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
         ) {
-            VideoDetailTabBarSkeleton()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-            ) {
-                VideoDetailUpInfoSkeleton()
-                VideoDetailTitleInfoSkeleton()
-                VideoDetailActionButtonsSkeleton()
-            }
-            if (showRelatedSkeleton) {
-                repeat(RELATED_VIDEO_SKELETON_ROW_COUNT) {
-                    RelatedVideoGridRowSkeleton()
-                }
+            VideoDetailUpInfoSkeleton()
+            VideoDetailTitleInfoSkeleton()
+            VideoDetailActionButtonsSkeleton()
+        }
+        if (showRelatedSkeleton) {
+            repeat(RELATED_VIDEO_SKELETON_ROW_COUNT) {
+                RelatedVideoGridRowSkeleton()
             }
         }
     }
@@ -127,13 +86,11 @@ fun VideoDetailSkeleton(
 /** Loading content follows the pane bounds when a foldable changes posture. */
 @Composable
 internal fun VideoDetailInfoPaneSkeleton(modifier: Modifier = Modifier) {
-    ShimmerContainer(modifier = modifier) {
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            item {
-                VideoDetailUpInfoSkeleton()
-                VideoDetailTitleInfoSkeleton()
-                VideoDetailActionButtonsSkeleton()
-            }
+    LazyColumn(modifier = modifier.fillMaxSize()) {
+        item {
+            VideoDetailUpInfoSkeleton()
+            VideoDetailTitleInfoSkeleton()
+            VideoDetailActionButtonsSkeleton()
         }
     }
 }
@@ -144,25 +101,23 @@ internal fun VideoDetailSecondaryPaneSkeleton(
     modifier: Modifier = Modifier,
     showIntro: Boolean = false,
 ) {
-    ShimmerContainer(modifier = modifier) {
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            item { VideoDetailTabBarSkeleton() }
-            if (showIntro) {
-                item {
-                    VideoDetailUpInfoSkeleton()
-                    VideoDetailTitleInfoSkeleton()
-                    VideoDetailActionButtonsSkeleton()
-                }
-            } else items(
-                count = if (showComments) 6 else RELATED_VIDEO_SKELETON_ROW_COUNT,
-                key = { index -> if (showComments) "comment_skeleton_$index" else "related_skeleton_$index" },
-                contentType = { if (showComments) "comment_skeleton" else "related_skeleton" },
-            ) {
-                if (showComments) {
-                    com.android.purebilibili.core.ui.skeleton.CommentListItemSkeleton()
-                } else {
-                    RelatedVideoGridRowSkeleton()
-                }
+    LazyColumn(modifier = modifier.fillMaxSize()) {
+        item { VideoDetailTabBarSkeleton() }
+        if (showIntro) {
+            item {
+                VideoDetailUpInfoSkeleton()
+                VideoDetailTitleInfoSkeleton()
+                VideoDetailActionButtonsSkeleton()
+            }
+        } else items(
+            count = if (showComments) 6 else RELATED_VIDEO_SKELETON_ROW_COUNT,
+            key = { index -> if (showComments) "comment_skeleton_$index" else "related_skeleton_$index" },
+            contentType = { if (showComments) "comment_skeleton" else "related_skeleton" },
+        ) {
+            if (showComments) {
+                com.android.purebilibili.core.ui.skeleton.CommentListItemSkeleton()
+            } else {
+                RelatedVideoGridRowSkeleton()
             }
         }
     }
@@ -313,50 +268,24 @@ internal fun RelatedVideoGridRowSkeleton(
     modifier: Modifier = Modifier,
     cardPresentation: RelatedVideoCardLayout? = null,
 ) {
-    val animationGate = if (LocalVideoSkeletonAnimationAllowed.current) {
-        com.android.purebilibili.core.ui.rememberDecorativeAnimationGate()
-    } else null
-    val inheritedPulse = LocalVideoSkeletonPulse.current
-    val pulse = when {
-        animationGate?.active != true -> androidx.compose.runtime.rememberUpdatedState(Float.NaN)
-        inheritedPulse != null -> inheritedPulse
-        else -> rememberRelatedSkeletonSweepState()
-    }
     val rowModifier = modifier
         .fillMaxWidth()
-        .then(animationGate?.modifier ?: Modifier)
         .clearAndSetSemantics { }
-        .padding(horizontal = cardLayout.outerPaddingDp.dp, vertical = 2.dp)
+        .padding(horizontal = cardLayout.outerPaddingDp.dp)
     val row: @Composable (RelatedVideoCardLayout) -> Unit = { presentation ->
+        val stacked = presentation == RelatedVideoCardLayout.STACKED
         RelatedVideoItemSkeleton(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-            coverAspectRatio = cardLayout.coverAspectRatio,
-            stacked = presentation == RelatedVideoCardLayout.STACKED,
+            modifier = Modifier.fillMaxWidth().padding(vertical = if (stacked) 7.dp else 6.dp),
+            coverAspectRatio = cardLayout.coverAspectRatio.takeIf { stacked },
+            stacked = stacked,
         )
     }
-    CompositionLocalProvider(LocalVideoSkeletonPulse provides pulse) {
-        // 列表已经按栏宽解析卡片样式时，直接测量行内容。
-        if (cardPresentation != null) {
-            Box(modifier = rowModifier) { row(cardPresentation) }
-        } else {
-            BoxWithConstraints(modifier = rowModifier) {
-                row(resolveRelatedVideoCardLayout(maxWidth.value.toInt()))
-            }
-        }
-    }
-}
-
-/** 可见行共用帧时间作为扫光相位，移出视口后停止逐帧工作。 */
-@Composable
-private fun rememberRelatedSkeletonSweepState(): androidx.compose.runtime.State<Float> {
-    val enabled = com.android.purebilibili.core.ui.skeleton.rememberSkeletonBreathingEnabled()
-    if (!enabled) return androidx.compose.runtime.rememberUpdatedState(Float.NaN)
-    return androidx.compose.runtime.produceState(initialValue = Float.NaN) {
-        while (true) {
-            androidx.compose.animation.core.withInfiniteAnimationFrameNanos { frameTime ->
-                val phase = (frameTime % 1_500_000_000L).toFloat() / 1_500_000_000f
-                value = -1.5f + phase * 3f
-            }
+    // 列表已经按栏宽解析卡片样式时，直接测量行内容。
+    if (cardPresentation != null) {
+        Box(modifier = rowModifier) { row(cardPresentation) }
+    } else {
+        BoxWithConstraints(modifier = rowModifier) {
+            row(resolveRelatedVideoCardLayout(maxWidth.value.toInt()))
         }
     }
 }
@@ -365,7 +294,7 @@ private fun rememberRelatedSkeletonSweepState(): androidx.compose.runtime.State<
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun RelatedVideoItemSkeleton(
     modifier: Modifier = Modifier,
-    coverAspectRatio: Float = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
+    coverAspectRatio: Float?,
     stacked: Boolean = false,
 ) {
     val typography = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography()
@@ -383,10 +312,13 @@ private fun RelatedVideoItemSkeleton(
             )
         },
         infoContent = {
+            val title = stringResource(R.string.w10v_skeleton_title)
+            val titleLines = if (stacked) 1 else minOf(2, videoCardTitleMaxLines())
             RelatedSkeletonText(
-                text = stringResource(R.string.w10v_skeleton_title),
+                text = if (titleLines == 1) title else "$title\n$title",
                 style = typography.title,
-                maxLines = videoCardTitleMaxLines(),
+                maxLines = titleLines,
+                minLines = titleLines,
                 modifier = Modifier.fillMaxWidth(),
             )
         },
@@ -421,14 +353,16 @@ private fun RelatedSkeletonText(
     style: androidx.compose.ui.text.TextStyle,
     modifier: Modifier = Modifier,
     maxLines: Int = 1,
+    minLines: Int = 1,
 ) {
-    val color = rememberVideoSkeletonBlockColor()
+    val color = videoSkeletonBlockColor()
     com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
         text = text,
         style = style,
-        colorProvider = color,
+        colorProvider = remember(color) { { color } },
         modifier = modifier,
         maxLines = maxLines,
+        minLines = minLines,
     )
 }
 
@@ -437,28 +371,11 @@ private fun SkeletonBlock(
     modifier: Modifier,
     shape: Shape = AppShapes.container(ContainerLevel.Chip)
 ) {
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .skeletonBackground(rememberVideoSkeletonBlockColor())
-    )
+    Box(modifier.background(videoSkeletonBlockColor(), shape))
 }
 
 @Composable
-private fun rememberVideoSkeletonBlockColor(): () -> Color {
-    val pulse = LocalVideoSkeletonPulse.current
+private fun videoSkeletonBlockColor(): Color {
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val base = AppContentColors.primaryText()
-    return androidx.compose.runtime.remember(pulse, isDarkTheme, base) {
-        com.android.purebilibili.core.ui.skeleton.skeletonFill(
-            base = base.copy(alpha = if (isDarkTheme) VIDEO_SKELETON_DARK_MIN_ALPHA else VIDEO_SKELETON_LIGHT_MAX_ALPHA),
-            highlight = base.copy(alpha = if (isDarkTheme) VIDEO_SKELETON_DARK_MAX_ALPHA else VIDEO_SKELETON_LIGHT_MIN_ALPHA),
-            position = { pulse?.value ?: Float.NaN },
-        )
-    }
+    return AppContentColors.primaryText().copy(alpha = if (isDarkTheme) 0.10f else 0.11f)
 }
-
-private const val VIDEO_SKELETON_LIGHT_MIN_ALPHA = 0.06f
-private const val VIDEO_SKELETON_LIGHT_MAX_ALPHA = 0.11f
-private const val VIDEO_SKELETON_DARK_MIN_ALPHA = 0.10f
-private const val VIDEO_SKELETON_DARK_MAX_ALPHA = 0.16f

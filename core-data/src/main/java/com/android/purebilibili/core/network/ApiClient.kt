@@ -334,7 +334,8 @@ interface BilibiliApi {
     @retrofit2.http.FormUrlEncoded
     @POST("x/v2/history/report")
     suspend fun reportHistory(
-        @retrofit2.http.FieldMap fields: Map<String, String>
+        @retrofit2.http.FieldMap fields: Map<String, String>,
+        @retrofit2.http.Tag session: AccountCookieSession? = null,
     ): SimpleApiResponse
 
     @retrofit2.http.FormUrlEncoded

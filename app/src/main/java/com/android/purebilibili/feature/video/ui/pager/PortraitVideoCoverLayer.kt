@@ -1,7 +1,9 @@
 package com.android.purebilibili.feature.video.ui.pager
 
-import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
-import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,11 +21,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.media3.ui.AspectRatioFrameLayout
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
+import com.android.purebilibili.core.ui.motion.continuityTween
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
 import com.android.purebilibili.feature.video.ui.overlay.BiliTvAnimatedBufferingIndicator
+import com.android.purebilibili.feature.video.ui.section.resolveVideoPlayerRevealMotionSpec
 import kotlin.math.roundToInt
 
 /** Match the video's content rectangle even when its poster has a different aspect ratio. */
@@ -41,6 +48,8 @@ internal fun resolvePortraitCoverImageSize(viewport: Size, videoAspect: Float, r
 /** Poster and player share viewport, material-specific offset and fit settings. */
 @Composable
 internal fun PortraitVideoCoverLayer(
+    visible: Boolean,
+    animateReveal: Boolean,
     cover: String,
     currentVideoAspect: Float,
     viewportAspect: Float,
@@ -52,55 +61,67 @@ internal fun PortraitVideoCoverLayer(
     showBuffering: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.background(Color.Black)) {
-        PortraitVideoViewportContainer(
-            currentVideoAspect = viewportAspect,
-            fillContainer = fillContainer,
-            aspectRatio = aspectRatio,
-            videoWidth = videoWidth,
-            videoHeight = videoHeight,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
-                val context = LocalContext.current
-                val density = LocalDensity.current
-                val imageLoadingAllowed = LocalPageImageLoadingAllowed.current
-                val imageSize = with(density) {
-                    resolvePortraitCoverImageSize(
-                        Size(maxWidth.toPx(), maxHeight.toPx()), currentVideoAspect, resizeMode,
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = EnterTransition.None,
+        exit = if (animateReveal && cover.isNotBlank()) {
+            fadeOut(continuityTween(resolveVideoPlayerRevealMotionSpec().surfaceRevealDurationMillis))
+        } else {
+            ExitTransition.None
+        },
+    ) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            PortraitVideoViewportContainer(
+                currentVideoAspect = viewportAspect,
+                fillContainer = fillContainer,
+                aspectRatio = aspectRatio,
+                videoWidth = videoWidth,
+                videoHeight = videoHeight,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
+                    val context = LocalContext.current
+                    val density = LocalDensity.current
+                    val imageLoadingAllowed = LocalPageImageLoadingAllowed.current
+                    val imageSize = with(density) {
+                        resolvePortraitCoverImageSize(
+                            Size(maxWidth.toPx(), maxHeight.toPx()), currentVideoAspect, resizeMode,
+                        )
+                    }
+                    val targetWidthPx = imageSize.width.roundToInt().coerceAtLeast(1)
+                    val targetHeightPx = imageSize.height.roundToInt().coerceAtLeast(1)
+                    val coverUrl = remember(cover) { FormatUtils.fixImageUrl(cover) }
+                    val imageModel = remember(context, coverUrl, imageLoadingAllowed, targetWidthPx, targetHeightPx) {
+                        if (!imageLoadingAllowed || coverUrl.isBlank()) {
+                            null
+                        } else {
+                            ImageRequest.Builder(context)
+                                .data(coverUrl)
+                                .size(targetWidthPx, targetHeightPx)
+                            .crossfade(false)
+                                .build()
+                        }
+                    }
+                    PageAwareAsyncImage(
+                        colorFilter = rememberContentImageDimFilter(),
+                        model = imageModel,
+                        contentDescription = null,
+                        modifier = Modifier.requiredSize(
+                            with(density) { imageSize.width.toDp() },
+                            with(density) { imageSize.height.toDp() },
+                        ),
+                        // Thumbnail dimensions are independent of the actual video format.
+                        contentScale = ContentScale.Crop,
                     )
                 }
-                val targetWidthPx = imageSize.width.roundToInt().coerceAtLeast(1)
-                val targetHeightPx = imageSize.height.roundToInt().coerceAtLeast(1)
-                val coverUrl = remember(cover) { FormatUtils.fixImageUrl(cover) }
-                val imageModel = remember(context, coverUrl, imageLoadingAllowed, targetWidthPx, targetHeightPx) {
-                    if (!imageLoadingAllowed || coverUrl.isBlank()) {
-                        null
-                    } else {
-                        ImageRequest.Builder(context)
-                            .data(coverUrl)
-                            .size(targetWidthPx, targetHeightPx)
-                            .build()
-                    }
-                }
-                PageAwareAsyncImage(
-                    colorFilter = rememberContentImageDimFilter(),
-                    model = imageModel,
-                    contentDescription = null,
-                    modifier = Modifier.requiredSize(
-                        with(density) { imageSize.width.toDp() },
-                        with(density) { imageSize.height.toDp() },
-                    ),
-                    // Thumbnail dimensions are independent of the actual video format.
-                    contentScale = ContentScale.Crop,
+            }
+            if (showBuffering) {
+                BiliTvAnimatedBufferingIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    tint = AppContentColors.accent(),
                 )
             }
-        }
-        if (showBuffering) {
-            BiliTvAnimatedBufferingIndicator(
-                modifier = Modifier.align(Alignment.Center),
-                tint = AppContentColors.accent(),
-            )
         }
     }
 }

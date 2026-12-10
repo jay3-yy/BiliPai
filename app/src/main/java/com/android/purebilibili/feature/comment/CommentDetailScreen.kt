@@ -225,7 +225,7 @@ fun CommentDetailScreen(
                         menuCallbacks = viewModel.replyMenuCallbacks { message ->
                             AppStatusPillBus.showOrToast(context, message)
                         },
-                        onCommentLike = viewModel::likeComment,
+                        onCommentLike = rememberCommentLikeAction(viewModel::likeComment),
                         onCommentHate = viewModel::hateComment,
                         likedComments = likedComments,
                         hatedComments = hatedComments,

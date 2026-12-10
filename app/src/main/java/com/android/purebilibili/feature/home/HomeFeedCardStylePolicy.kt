@@ -36,7 +36,7 @@ internal fun resolveHomeFeedCoverContentScale(coverAspectRatio: Float): ContentS
     if (coverAspectRatio == HOME_FEED_FULL_COVER_ASPECT_RATIO) ContentScale.Fit else ContentScale.Crop
 
 /**
- * 解析首页/相关推荐等视频卡封面框比例。
+ * 解析网格和通栏视频卡封面框比例。
  */
 @Suppress("UNUSED_PARAMETER") // Column count and window size affect layout, never the selected cover ratio.
 internal fun resolveHomeFeedCoverAspectRatio(

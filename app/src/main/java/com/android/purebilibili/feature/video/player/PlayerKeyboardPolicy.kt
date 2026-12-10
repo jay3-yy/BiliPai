@@ -4,12 +4,15 @@ import android.content.Context
 import android.media.AudioManager
 import androidx.compose.foundation.focusable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -22,11 +25,14 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.Player
+import com.android.purebilibili.core.ui.rememberVisualWorkActive
 import com.android.purebilibili.core.ui.adaptive.CustomKeyBinding
 import com.android.purebilibili.core.ui.adaptive.CustomShortcutOverrides
 import com.android.purebilibili.core.ui.adaptive.CustomShortcutSlot
 import com.android.purebilibili.core.ui.adaptive.LocalKeyboardShortcutOverrides
 import com.android.purebilibili.core.ui.adaptive.normalizeShortcutModifiers
+import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
+import com.android.purebilibili.feature.video.usecase.togglePlayerPlaybackFromUserAction
 
 sealed interface PlayerKeyAction {
     data object PlayPause : PlayerKeyAction
@@ -160,6 +166,15 @@ internal fun calculateSeekTargetPositionMs(
     }
 }
 
+@Composable
+internal fun rememberPlayerKeyboardFocusRequester(shouldRequestFocus: Boolean): FocusRequester {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(focusRequester, shouldRequestFocus) {
+        if (shouldRequestFocus) focusRequester.requestFocus()
+    }
+    return focusRequester
+}
+
 /**
  * 为番剧、离线等独立播放页面提供统一的硬件键盘快捷键支持（空格播放/暂停、
  * 方向键快进退/音量、M 静音、F/Enter 全屏、D 弹幕、Shift+1/2 倍速、0-9 进度跳转）。
@@ -173,6 +188,12 @@ internal fun Modifier.basicPlayerKeyboardShortcuts(
     onToggleDanmaku: (() -> Unit)? = null,
 ): Modifier {
     val context = LocalContext.current
+    val pageActive = rememberVisualWorkActive()
+    val keyboardConnected = LocalAppWindowAdaptiveInfo.current.hardwareKeyboardConnected
+    val focusRequester = rememberPlayerKeyboardFocusRequester(
+        shouldRequestFocus = pageActive && keyboardConnected && player != null &&
+            !isInPipMode && !isTextInputActive,
+    )
     var volumeBeforeMute by remember { mutableFloatStateOf(1f) }
     val currentPlayer by rememberUpdatedState(player)
     val currentInPip by rememberUpdatedState(isInPipMode)
@@ -182,7 +203,7 @@ internal fun Modifier.basicPlayerKeyboardShortcuts(
     val currentOverrides by rememberUpdatedState(LocalKeyboardShortcutOverrides.current)
 
     return this
-        .focusable()
+        .focusRequester(focusRequester)
         .onKeyEvent { event ->
             val targetPlayer = currentPlayer ?: return@onKeyEvent false
             val action = resolvePlayerKeyAction(
@@ -194,7 +215,7 @@ internal fun Modifier.basicPlayerKeyboardShortcuts(
 
             when (action) {
                 PlayerKeyAction.PlayPause -> {
-                    if (targetPlayer.isPlaying) targetPlayer.pause() else targetPlayer.play()
+                    togglePlayerPlaybackFromUserAction(targetPlayer)
                     true
                 }
                 is PlayerKeyAction.SeekRelative,
@@ -247,4 +268,5 @@ internal fun Modifier.basicPlayerKeyboardShortcuts(
                 else -> false
             }
         }
+        .focusable()
 }

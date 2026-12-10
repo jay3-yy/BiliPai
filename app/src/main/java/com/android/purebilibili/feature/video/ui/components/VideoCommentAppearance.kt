@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.TextUnit
+import com.android.purebilibili.core.theme.ACCESSIBLE_UI_MIN_CONTRAST
+import com.android.purebilibili.core.theme.resolveAccessibleContainerColors
 
 internal enum class VideoCommentTextRole { AUTHOR, METADATA, BODY, ACTION, ACTION_COUNT, SUB_REPLY }
 
@@ -90,6 +92,21 @@ internal fun resolveVideoCommentAppearance(
         toggleUncheckedContentColor = onSurfaceVariantColor
     )
 }
+
+internal fun VideoCommentAppearance.resolveThreadConnectorColor(): Color =
+    resolveAccessibleContainerColors(
+        containerColor = panelColor,
+        contentColor = dividerColor,
+        backgroundColor = panelColor,
+        fallbackContentColors = listOf(
+            secondaryTextColor.copy(alpha = 0.6f),
+            secondaryTextColor,
+            primaryTextColor,
+            Color.Black,
+            Color.White,
+        ),
+        minimumContrast = ACCESSIBLE_UI_MIN_CONTRAST,
+    ).contentColor
 
 @Composable
 internal fun rememberVideoCommentAppearance(): VideoCommentAppearance {

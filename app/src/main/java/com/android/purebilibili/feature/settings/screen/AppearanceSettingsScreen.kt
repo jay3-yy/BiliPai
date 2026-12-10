@@ -2031,7 +2031,7 @@ fun AppearanceSettingsContent(
                                 HomeFeedCardStyle.CURRENT -> R.string.home_settings_card_ratio_current
                                 HomeFeedCardStyle.OFFICIAL -> R.string.home_settings_card_ratio_official
                                 HomeFeedCardStyle.BILIPAI -> R.string.home_settings_card_ratio_bilipai
-                            }) + context.getString(R.string.home_settings_card_ratio_sync),
+                            }) + context.getString(R.string.home_settings_card_ratio_horizontal_fixed),
                             options = HomeFeedCardStyle.entries.map {
                                 AppSegmentOption(it, context.getString(when (it) {
                                     HomeFeedCardStyle.CURRENT -> R.string.appearance_home_card_ratio_current_label

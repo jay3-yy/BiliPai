@@ -6,13 +6,37 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
+import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
+import com.android.purebilibili.core.ui.motion.continuityTween
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
+import kotlinx.coroutines.flow.first
 
 // Local effects budget, independent of navigation speed and material geometry.
 // 150ms follows Material's short effects tier; this is not an Apple HIG constant.
 internal const val VIDEO_DETAIL_ENTRY_REVEAL_DURATION_MS = 150
 private const val VIDEO_DETAIL_REDUCED_REVEAL_DURATION_MS = 100
+
+/** Keep cover, media and body on one measured aspect path while late metadata arrives. */
+@Composable
+internal fun rememberVideoDetailInlineAspectRatio(
+    bvid: String,
+    target: Float,
+    defaultInlinePreviewPlaced: Boolean,
+): State<Float> {
+    val animate = LocalComponentMotionEnabled.current && !rememberSystemReduceMotion()
+    val aspect = remember(bvid) {
+        Animatable(if (animate && defaultInlinePreviewPlaced) PHONE_DETAIL_VIDEO_ASPECT_RATIO else target)
+    }
+    LaunchedEffect(aspect, target, animate) {
+        if (aspect.value == target) return@LaunchedEffect
+        if (animate) aspect.animateTo(target, continuityTween(VIDEO_DETAIL_ENTRY_REVEAL_DURATION_MS))
+        else aspect.snapTo(target)
+    }
+    return aspect.asState()
+}
 
 /** Return State so animation ticks are consumed only by the media draw/layer providers. */
 @Composable
@@ -25,20 +49,25 @@ internal fun rememberVideoDetailFirstFrameReveal(
     val reduceMotion = rememberSystemReduceMotion()
     val reveal = remember(bvid, cid) {
         // Reused/live players already showing a frame must never acquire a new cover.
-        Animatable(if (!enabled || hasRenderedFirstFrame) 1f else 0f)
+        Animatable(if (hasRenderedFirstFrame) 1f else 0f)
     }
-    LaunchedEffect(reveal, enabled, hasRenderedFirstFrame, reduceMotion) {
-        when {
-            !enabled -> reveal.snapTo(1f)
-            !hasRenderedFirstFrame -> reveal.snapTo(0f)
-            else -> reveal.animateTo(
-                1f,
-                tween(
-                    durationMillis = if (reduceMotion) VIDEO_DETAIL_REDUCED_REVEAL_DURATION_MS
-                    else VIDEO_DETAIL_ENTRY_REVEAL_DURATION_MS,
-                    easing = AppMotionEasing.Md3StandardDecelerate,
-                ),
-            )
+    val latestFirstFrame = rememberUpdatedState(hasRenderedFirstFrame)
+    val latestEnabled = rememberUpdatedState(enabled)
+    LaunchedEffect(reveal, reduceMotion) {
+        if (reveal.value < 1f) {
+            snapshotFlow { latestFirstFrame.value }.first { it }
+            if (latestEnabled.value) {
+                reveal.animateTo(
+                    1f,
+                    tween(
+                        durationMillis = if (reduceMotion) VIDEO_DETAIL_REDUCED_REVEAL_DURATION_MS
+                        else VIDEO_DETAIL_ENTRY_REVEAL_DURATION_MS,
+                        easing = AppMotionEasing.Md3StandardDecelerate,
+                    ),
+                )
+            } else {
+                reveal.snapTo(1f)
+            }
         }
     }
     return reveal.asState()
@@ -93,22 +122,9 @@ internal fun shouldRevealPhoneDetailContentFromSkeleton(
 }
 
 /**
- * 骨架扫光门控：入场延迟期间保持静态，且一旦正文开始覆盖淡入就停止扫光，
- * 避免数据已到时骨架在淡出的最后 150ms 才突然闪一下高光。
- */
-internal fun shouldAnimateVideoDetailSkeleton(
-    deferEntryContent: Boolean,
-    entryTransitionFinished: Boolean,
-    contentRevealStarted: Boolean,
-): Boolean {
-    if (contentRevealStarted) return false
-    return !deferEntryContent || entryTransitionFinished
-}
-
-/**
  * 关闭一镜到底时的自动播放首帧封面衔接：
  * 自动播放场景下常驻封面持续覆盖到首帧渲染后再经 `entryFirstFrameReveal` 平滑淡出，
- * 避免播放器刚挂载未出首帧时硬切封面导致黑闪；手动候播仍交给播放器自身封面与起播按钮。
+ * 手动候播则等播放器封面实际绘制，再交给播放器的起播按钮。
  */
 internal fun shouldUseResidentCoverFirstFrameFadeForPlainEntry(
     transitionEnabled: Boolean,
@@ -121,3 +137,16 @@ internal fun shouldUseResidentCoverFirstFrameFadeForPlainEntry(
     autoPlayOnOpenEnabled &&
     !isFullscreenMode &&
     !isPipMode
+
+/** Keep the resident cover until the player has drawn its cover or shown a frame. */
+internal fun resolveVideoDetailEntryCoverAlpha(
+    autoPlay: Boolean,
+    playerMediaReady: Boolean,
+    playbackFailed: Boolean,
+    firstFrameReveal: Float,
+): Float = when {
+    playbackFailed -> 0f
+    !playerMediaReady -> 1f
+    !autoPlay -> 0f
+    else -> 1f - firstFrameReveal
+}

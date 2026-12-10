@@ -3,6 +3,7 @@
 // 文件路径: feature/bangumi/ui/player/BangumiPlayerContent.kt
 package com.android.purebilibili.feature.bangumi.ui.player
 
+import com.android.purebilibili.feature.comment.rememberCommentLikeAction
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
@@ -661,7 +662,7 @@ fun BangumiPlayerContent(
                         BangumiSeasonPoster(
                             detail = detail,
                             onPreviewCover = { showCoverPreview = true },
-                            modifier = Modifier.width(68.dp),
+                            modifier = Modifier.width(BangumiCompactPosterWidth),
                         )
                     }
                     Column(Modifier.weight(1f)) { playbackHeading() }
@@ -1185,7 +1186,7 @@ fun BangumiPlayerContent(
         onLoadMore = commentViewModel::loadMoreSubReplies,
         onRefresh = commentViewModel::refreshSubReplies,
         onSortModeChange = commentViewModel::setSubReplySortMode,
-        onCommentLike = commentViewModel::likeComment,
+        onCommentLike = rememberCommentLikeAction(commentViewModel::likeComment),
         onCommentHate = commentViewModel::hateComment,
         hatedComments = commentState.hatedComments,
         onDeleteComment = commentViewModel::deleteComment,

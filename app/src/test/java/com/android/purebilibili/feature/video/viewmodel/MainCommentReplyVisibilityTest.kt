@@ -104,8 +104,11 @@ class MainCommentReplyVisibilityTest {
         model.refreshComments()
         runCurrent()
         coEvery { CommentRepository.likeCommentForSubject(any(), any(), any(), any()) } returns Result.success(Unit)
-        model.likeComment(root.rpid)
+        val confirmations = mutableListOf<Boolean>()
+        model.likeComment(root.rpid) { confirmations.add(it) }
+        assertTrue(confirmations.isEmpty())
         runCurrent()
+        assertEquals(listOf(false), confirmations)
         assertFalse(root.rpid in model.commentState.value.likedComments)
         coVerify { CommentRepository.likeCommentForSubject(1001L, 1, root.rpid, false) }
         model.refreshComments()
@@ -118,13 +121,15 @@ class MainCommentReplyVisibilityTest {
         val first = CompletableDeferred<Result<Unit>>()
         coEvery { CommentRepository.likeCommentForSubject(any(), any(), 10L, any()) } coAnswers { first.await() }
         coEvery { CommentRepository.likeCommentForSubject(any(), any(), 20L, any()) } returns Result.success(Unit)
-        model.likeComment(10L)
-        model.likeComment(20L)
+        val confirmations = mutableListOf<Pair<Long, Boolean>>()
+        model.likeComment(10L) { confirmations.add(10L to it) }
+        model.likeComment(20L) { confirmations.add(20L to it) }
         runCurrent()
         first.complete(Result.failure(IllegalStateException("offline")))
         runCurrent()
         assertFalse(10L in model.commentState.value.likedComments)
         assertTrue(20L in model.commentState.value.likedComments)
+        assertEquals(listOf(20L to true), confirmations)
     }
 
     @Test

@@ -1,14 +1,25 @@
 package com.android.purebilibili.feature.video
 
 import android.graphics.Bitmap
+import android.view.View
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.IntRect
+import coil3.BitmapImage
+import com.android.purebilibili.core.ui.components.LocalPageImageMemory
+import com.android.purebilibili.core.ui.components.PageImageSlot
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.navigation3.VideoCardTransitionSession
 import kotlin.math.roundToInt
@@ -24,11 +35,50 @@ internal val LocalVideoDetailOpeningSeed = staticCompositionLocalOf<VideoDetailO
 
 /** 入场预览、常驻封面与播放器交接时复用当前稿件可绘制的封面像素。 */
 @Stable
-internal class VideoDetailEntryCover(val bvid: String) {
+internal class VideoDetailEntryCover(
+    val bvid: String,
+    private val previewSlot: State<PageImageSlot>,
+) {
     var painter by mutableStateOf<Painter?>(null)
+    var defaultInlinePreviewPlaced = false
+    var playerMediaReady by mutableStateOf(false)
+        private set
+
+    val previewPainter: Painter? get() = previewSlot.value.retained
+    private var playerCoverDrawPosted = false
+
+    fun retainPreview(image: BitmapImage) {
+        // The opening composable's PageAwareAsyncImage releases its painter on disposal.
+        val slot = previewSlot.value
+        slot.retain(slot.hold(image, BitmapPainter(image.bitmap.asImageBitmap())))
+    }
+
+    fun onPlayerCoverDrawn(view: View) {
+        if (playerMediaReady || playerCoverDrawPosted) return
+        playerCoverDrawPosted = true
+        // Draw recording must finish before removing the cover above this layer.
+        view.post { playerMediaReady = true }
+    }
+
+    fun onPlayerFrameVisible() {
+        playerMediaReady = true
+    }
 }
 
 internal val LocalVideoDetailEntryCover = staticCompositionLocalOf<VideoDetailEntryCover?> { null }
+
+@Composable
+internal fun rememberVideoDetailEntryCover(bvid: String): VideoDetailEntryCover {
+    val memory = LocalPageImageMemory.current
+    val slot = remember(bvid, memory, memory.generation) { PageImageSlot(memory) }
+    val previewSlot = rememberUpdatedState(slot)
+    val cover = remember(bvid) { VideoDetailEntryCover(bvid, previewSlot) }
+    DisposableEffect(memory, slot) {
+        memory.register(slot)
+        onDispose { memory.unregister(slot) }
+    }
+    return cover
+}
 
 internal fun videoDetailOpeningSeed(
     bitmap: Bitmap,

@@ -84,8 +84,8 @@ internal fun PlayerSeekPreview(
     videoshotData: com.android.purebilibili.data.model.response.VideoshotData?,
     player: Player,
     isPortraitFullscreen: Boolean,
-    seekTargetTime: Long,
-    startPosition: Long,
+    seekTargetTime: () -> Long,
+    startPosition: () -> Long,
     modifier: Modifier = Modifier,
 ) {
     if (visible) {
@@ -99,7 +99,7 @@ internal fun PlayerSeekPreview(
                 if (isPortraitFullscreen) {
                     com.android.purebilibili.feature.video.ui.components.CompactSeekPreview(
                         videoshotData = videoshotData,
-                        targetPositionMs = seekTargetTime,
+                        targetPositionMs = seekTargetTime(),
                         durationMs = player.duration,
                         // 使用播放器实际视频宽比，避免横屏内容预览被压扁/裁切
                         videoAspectRatio = player.videoSize.takeIf { it.width > 0 && it.height > 0 }
@@ -111,8 +111,8 @@ internal fun PlayerSeekPreview(
                     // 普通播放器保留横向预览；竖屏全屏统一使用大尺寸 9:16 预览。
                     com.android.purebilibili.feature.video.ui.components.SeekPreviewBubble(
                         videoshotData = videoshotData,
-                        targetPositionMs = seekTargetTime,
-                        currentPositionMs = startPosition,
+                        targetPositionMs = seekTargetTime(),
+                        currentPositionMs = startPosition(),
                         durationMs = player.duration,
                         offsetX = 0f,
                         containerWidth = 0f,
@@ -122,8 +122,8 @@ internal fun PlayerSeekPreview(
                 }
             } else {
                 com.android.purebilibili.feature.video.ui.components.SeekPreviewBubbleSimple(
-                    targetPositionMs = seekTargetTime,
-                    currentPositionMs = startPosition,
+                    targetPositionMs = seekTargetTime(),
+                    currentPositionMs = startPosition(),
                     offsetX = 0f,
                     containerWidth = 0f,
                     placement = com.android.purebilibili.feature.video.ui.components.SeekPreviewBubblePlacement.Centered
@@ -885,10 +885,11 @@ internal fun BindLongPressSlideSpeedEffects(
     isLongPressing: Boolean,
     longPressSpeedLocked: Boolean,
     slideMode: LongPressSpeedSlideMode,
-    effectiveLongPressSpeed: Float,
+    effectiveLongPressSpeedProvider: () -> Float,
     observedPlaybackSpeed: Float,
     onApplySpeed: (Float) -> Unit,
 ) {
+    val effectiveLongPressSpeed = effectiveLongPressSpeedProvider()
     LaunchedEffect(session.manualFeedbackGeneration) {
         if (session.manualFeedbackGeneration > 0L) {
             delay(950L)

@@ -4,4 +4,6 @@
         <item quantity="other">展開 %d 則回覆</item>
     </plurals>
     <string name="sub_reply_thread_collapse">收起回覆</string>
+    <string name="sub_reply_thread_parent_unavailable">上一層回覆暫時無法顯示</string>
+    <string name="sub_reply_thread_reply_to">回覆 @%1$s</string>
 </resources>

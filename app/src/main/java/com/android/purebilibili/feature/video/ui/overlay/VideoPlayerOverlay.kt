@@ -1,6 +1,8 @@
 // 文件路径: feature/video/VideoPlayerOverlay.kt
 package com.android.purebilibili.feature.video.ui.overlay
 
+import kotlinx.coroutines.CoroutineScope
+import androidx.compose.ui.unit.Dp
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
@@ -733,11 +735,14 @@ private fun VideoPlayerOverlayContent(
         )
     }
     var showChapterList by remember { mutableStateOf(false) }  // 📖 章节列表
-    var showCastDialog by remember { mutableStateOf(false) }   // 📺 投屏对话框
-    var activeCastPlugin by remember { mutableStateOf<CastPluginApi?>(null) }
-    var activeCastRoute by remember { mutableStateOf<CastPluginRoute?>(null) }
-    var lastCastMediaSignature by remember { mutableStateOf<CastMediaSourceSignature?>(null) }
-    var lastCastMediaUrl by remember { mutableStateOf<String?>(null) }
+    val showCastDialogState = remember { mutableStateOf(false) }   // 📺 投屏对话框
+    var showCastDialog by showCastDialogState
+    val activeCastPluginState = remember { mutableStateOf<CastPluginApi?>(null) }
+    var activeCastPlugin by activeCastPluginState
+    val activeCastRouteState = remember { mutableStateOf<CastPluginRoute?>(null) }
+    var activeCastRoute by activeCastRouteState
+    val lastCastMediaSignatureState = remember { mutableStateOf<CastMediaSourceSignature?>(null) }
+    val lastCastMediaUrlState = remember { mutableStateOf<String?>(null) }
     val pluginPlaybackState = produceState(CastPluginPlaybackState(), activeCastPlugin) {
         val plugin = activeCastPlugin
         if (plugin != null) {
@@ -757,7 +762,8 @@ private fun VideoPlayerOverlayContent(
     var showCollectionOnly by remember(bvid, cid) { mutableStateOf(false) }
     var showEpisodeSourceMenu by remember { mutableStateOf(false) }
     var bottomControlFloatingPanelVisible by remember { mutableStateOf(false) }
-    var showCdnDiagnostics by remember { mutableStateOf(false) }
+    val showCdnDiagnosticsState = remember { mutableStateOf(false) }
+    var showCdnDiagnostics by showCdnDiagnosticsState
     // 换集后强制关掉分集/菜单等全屏遮罩，避免 Dialog/Sheet 残留挡触摸。
     LaunchedEffect(bvid, cid, isFullscreen) {
         showEpisodeMenu = false
@@ -917,7 +923,8 @@ private fun VideoPlayerOverlayContent(
             consumeMoreMenuRequest()
         }
     }
-    var showInsightDetails by remember(player, bvid, cid) { mutableStateOf(false) }
+    val showInsightDetailsState = remember(player, bvid, cid) { mutableStateOf(false) }
+    var showInsightDetails by showInsightDetailsState
     val visualWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
     // 可见性属于当前布局节点；媒体身份变化不会重新触发仍在视口内的可见性回调。
     // 进度快照与采样会话仍在 rememberVideoPlayerOverlayProgress 内按媒体身份重建。
@@ -2106,179 +2113,41 @@ private fun VideoPlayerOverlayContent(
                 ),
         )
 
-        val showInsightHud = shouldShowPlaybackInsightHud(
-            mode = insightMode,
+        PlaybackInsightOverlay(
+            insightMode = insightMode,
             hasMeasuredData = debugRows.isNotEmpty(),
-            controlsVisible = isVisible,
-            screenLocked = isScreenLocked,
-            level = insightPresentation.level
+            isVisible = isVisible,
+            isScreenLocked = isScreenLocked,
+            insightPresentation = insightPresentation,
+            isFullscreen = isFullscreen,
+            insightDetailsState = showInsightDetailsState,
+            topSecondaryOverlayPaddingTop = topSecondaryOverlayPaddingTop,
+            overlayVisualPolicy = overlayVisualPolicy,
+            diagnosticEvents = diagnosticEvents,
+            playerDiagnosticLoggingEnabled = playerDiagnosticLoggingEnabled,
+            drawerHazeState = drawerHazeState,
+            insightPanelLayoutPolicy = insightPanelLayoutPolicy,
+            presentationProvider = {
+                val localProgress = progressState.value
+                resolvePlaybackInsightPresentation(
+                    effectiveDebugInfo.copy(
+                        forwardBuffer = "${(localProgress.buffered - localProgress.current).coerceAtLeast(0L)} ms",
+                    ),
+                    context,
+                )
+            },
+            exportDiagnosticReport = exportDiagnosticReport,
         )
-        if (showInsightHud) {
-            AppSurface(
-                onClick = { showInsightDetails = true },
-                color = if (isFullscreen) Color.Transparent else Color.Black.copy(alpha = 0.68f),
-                contentColor = Color.White,
-                shape = AppShapes.container(ContainerLevel.Dialog),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(
-                        top = topSecondaryOverlayPaddingTop,
-                        end = overlayVisualPolicy.statsEndPaddingDp.dp
-                    )
-                    .heightIn(min = 48.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .background(
-                                color = when (insightPresentation.level) {
-                                    PlaybackInsightLevel.LIVE -> MediaContrastPalette.Success
-                                    PlaybackInsightLevel.ATTENTION -> MediaContrastPalette.Warning
-                                    PlaybackInsightLevel.UNAVAILABLE -> MediaContrastPalette.SecondaryForeground
-                                },
-                                shape = CircleShape
-                            )
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        AppText(
-                            text = insightPresentation.summary,
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontSize = overlayVisualPolicy.statsFontSp.sp,
-                            maxLines = 1
-                        )
-                        AppText(
-                            text = insightPresentation.statusText,
-                            color = Color.White.copy(alpha = 0.7f),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = (overlayVisualPolicy.statsFontSp - 1f).coerceAtLeast(9f).sp
-                        )
-                    }
-                }
-            }
-        }
 
-        if (showInsightDetails) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(Color.Black.copy(alpha = 0.12f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { showInsightDetails = false }
-                    )
-            )
-            PlaybackInsightPanel(
-                presentation = insightPresentation,
-                presentationProvider = {
-                    val localProgress = progressState.value
-                    resolvePlaybackInsightPresentation(
-                        effectiveDebugInfo.copy(
-                            forwardBuffer = "${(localProgress.buffered - localProgress.current).coerceAtLeast(0L)} ms",
-                        ),
-                        context,
-                    )
-                },
-                diagnosticEvents = diagnosticEvents,
-                onCopyReport = if (playerDiagnosticLoggingEnabled) {
-                    {
-                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                            as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(
-                            ClipData.newPlainText(
-                                "BiliPai Player Diagnostics",
-                                exportDiagnosticReport(null)
-                            )
-                        )
-                        AppStatusPillBus.showOrToast(
-                            context,
-                            context.getString(R.string.vp_ov_diag_copied))
-                    }
-                } else {
-                    null
-                },
-                onDismiss = { showInsightDetails = false },
-                hazeState = drawerHazeState,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(insightPanelLayoutPolicy.edgePaddingDp.dp)
-                    .width(insightPanelLayoutPolicy.widthDp.dp)
-                    .heightIn(max = insightPanelLayoutPolicy.maxHeightDp.dp)
-            )
-        }
-
-        if (playerDiagnosticLoggingEnabled) playbackIssueSignal?.let { signal ->
-            AnimatedVisibility(
-                visible = true,
-                enter = fadeIn(OverlayControlFadeSpec) + slideInVertically(OverlayControlSlideSpec) { -it / 2 },
-                exit = fadeOut(OverlayControlFadeSpec) + slideOutVertically(OverlayControlSlideSpec) { -it / 2 },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                AppSurface(
-                    shape = AppShapes.container(ContainerLevel.Card),
-                    color = Color.Black.copy(alpha = 0.82f),
-                    contentColor = Color.White,
-                    tonalElevation = 0.dp
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(start = 14.dp, end = 4.dp)
-                    ) {
-                        AppText(
-                            text = signal.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        AppTextButton(
-                            onClick = {
-                                showInsightDetails = true
-                                dismissedPlaybackIssueTypes = dismissedPlaybackIssueTypes + signal.type
-                                playbackIssueSignal = null
-                            }
-                        ) {
-                            AppText(stringResource(R.string.vp_ov_view))
-                        }
-                        AppTextButton(
-                            onClick = {
-                                val savedPath = Logger.exportPlayerDiagnostic(
-                                    context = context,
-                                    content = exportDiagnosticReport(signal)
-                                )
-                                AppStatusPillBus.showOrToast(
-                                    context = context,
-                                    message = if (savedPath != null) context.getString(R.string.vp_ov_exported_to, savedPath) else context.getString(R.string.vp_ov_export_failed),
-                                    longDuration = savedPath != null,
-                                )
-                                dismissedPlaybackIssueTypes = dismissedPlaybackIssueTypes + signal.type
-                                playbackIssueSignal = null
-                            }
-                        ) {
-                            AppText(stringResource(R.string.vp_ov_export))
-                        }
-                        AppIconButton(
-                            onClick = {
-                                dismissedPlaybackIssueTypes = dismissedPlaybackIssueTypes + signal.type
-                                playbackIssueSignal = null
-                            }
-                        ) {
-                            AppIcon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.vp_ov_dismiss_stutter)
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        PlaybackIssueBanner(
+            playbackIssueSignal = if (playerDiagnosticLoggingEnabled) playbackIssueSignal else null,
+            exportDiagnosticReport = exportDiagnosticReport,
+            onOpenDetails = { showInsightDetails = true },
+            onDismissIssue = { signal ->
+                dismissedPlaybackIssueTypes = dismissedPlaybackIssueTypes + signal.type
+                playbackIssueSignal = null
+            },
+        )
 
         val loadingIndicatorsActive = visualWorkActive && progressInViewport
         val showRebufferingIndicator = loadingIndicatorsActive && shouldShowBufferingIndicator(
@@ -2473,36 +2342,15 @@ private fun VideoPlayerOverlayContent(
         }
 
         // --- 9.  [新增] 视频设置面板 ---
-        if (showCdnDiagnostics) {
-            AppModalBottomSheet(
-                onDismissRequest = { showCdnDiagnostics = false },
-                presentationOverride = AppModalPresentation.BottomSheet,
-            ) {
-                AppSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = AppShapes.container(ContainerLevel.Sheet),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .heightIn(max = (configuration.screenHeightDp * 0.8f).dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        AppText(stringResource(R.string.vp_ov_cdn_speed_title), style = MaterialTheme.typography.titleLarge)
-                        PlaybackCdnDiagnostics(
-                            diagnostics = cdnLineDiagnostics,
-                            checking = isCdnProbing,
-                            canCheck = cdnCount > 0 && !isCdnProbing,
-                            onCheck = onProbeCdnCandidates,
-                            onSwitchTo = onSwitchCdnTo,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        AppTextButton(onClick = { showCdnDiagnostics = false }) { AppText(stringResource(R.string.common_close)) }
-                    }
-                }
-            }
-        }
+        PlaybackCdnDiagnosticsSheet(
+            showCdnDiagnosticsState = showCdnDiagnosticsState,
+            screenHeightDp = configuration.screenHeightDp,
+            cdnLineDiagnostics = cdnLineDiagnostics,
+            isCdnProbing = isCdnProbing,
+            cdnCount = cdnCount,
+            onProbeCdnCandidates = onProbeCdnCandidates,
+            onSwitchCdnTo = onSwitchCdnTo,
+        )
 
         if (showPortraitMore || showPortraitMoreEditor) {
             val menuConfiguration = rememberPlayerMenuConfiguration(PlayerMenuStore.PORTRAIT)
@@ -2867,7 +2715,7 @@ private fun VideoPlayerOverlayContent(
                     onLoadSubtitle = subtitleTools.onLoadSubtitle,
                     onSaveSubtitle = subtitleTools.onSaveSubtitle.takeIf { subtitleControlState.trackAvailable },
                     onShowPlaybackInfo = onShowPlaybackInfo,
-                    onCast = onCastClickAction,
+                    onCast = onCastClickAction.takeIf { playerControlVisibility.showCastButton },
                     onEnterPip = onPipClick,
                     enterPipLabel = pipActionLabel,
                     onShare = { onShare?.invoke() ?: openVideoShareSheet() },
@@ -3122,131 +2970,28 @@ private fun VideoPlayerOverlayContent(
             }
         }
 
-        // --- 12. 📺 投屏对话框 ---
-        val currentCastSignature = remember(currentAid, cid, currentQuality, currentVideoUrl, currentAudioUrl) {
-            buildCastMediaSourceSignature(currentAid, cid, currentQuality, currentVideoUrl, currentAudioUrl)
-        }
-        if (showCastDialog) {
-            com.android.purebilibili.feature.video.ui.components.PlayerNativeMenuTheme {
-            DeviceListDialog(
-                onDismissRequest = { showCastDialog = false },
-                onPluginCastDeviceSelected = { plugin, route ->
-                    showCastDialog = false
-                    AppStatusPillBus.loading(
-                        message = "正在投屏到 ${route.name.ifBlank { "设备" }}...",
-                        replaceKey = "cast_session",
-                    )
-                    scope.launch {
-                        val resolution = resolveCastPlayUrl(
-                            context = context,
-                            currentAid = currentAid,
-                            cid = cid,
-                            currentQuality = currentQuality,
-                            currentVideoUrl = currentVideoUrl,
-                            currentEpId = currentEpId,
-                            currentAudioUrl = currentAudioUrl,
-                        )
-                        if (resolution == null) {
-                            showCastDialog = false
-                            AppStatusPillBus.showOrToast(
-                                context = context,
-                                message = context.getString(R.string.vp_ov_cast_url_failed),
-                                replaceKey = "cast_session",
-                            )
-                            return@launch
-                        }
-                        val pluginCastUrl = resolution.url
-                        val mediaRequest = CastPluginMediaRequest(
-                            url = pluginCastUrl,
-                            title = videoTitle,
-                            creator = videoOwnerName,
-                            contentType = resolution.contentType,
-                            startPositionMs = player.currentPosition.coerceAtLeast(0L),
-                        )
-                        val result = plugin.cast(context, route, mediaRequest)
-                        if (result.isSuccess) {
-                            val state = plugin.playbackState.value
-                            if (shouldActivatePluginPlaybackAfterCast(state)) {
-                                player.pause()
-                                activeCastPlugin = plugin
-                                activeCastRoute = route
-                                lastCastMediaSignature = currentCastSignature
-                                lastCastMediaUrl = pluginCastUrl
-                            } else {
-                                activeCastPlugin = null
-                                activeCastRoute = null
-                                lastCastMediaSignature = null
-                                lastCastMediaUrl = null
-                            }
-                        }
-                        val message = if (result.isSuccess) {
-                            context.getString(R.string.vp_ov_cast_sent)
-                        } else {
-                            context.getString(R.string.vp_ov_cast_failed, result.exceptionOrNull()?.message ?: context.getString(R.string.plug_unknown_error))
-                        }
-                        AppStatusPillBus.showOrToast(
-                            context = context,
-                            message = message,
-                            replaceKey = "cast_session",
-                        )
-                    }
-                }
-            )
-            }
-        }
+        PlayerCastPlaybackHost(
+            player = player,
+            scope = scope,
+            currentAid = currentAid,
+            cid = cid,
+            currentQuality = currentQuality,
+            currentVideoUrl = currentVideoUrl,
+            currentAudioUrl = currentAudioUrl,
+            currentEpId = currentEpId,
+            videoTitle = videoTitle,
+            videoOwnerName = videoOwnerName,
+            pluginPlaybackState = pluginPlaybackState,
+            isRemotePlaybackActive = pluginPlaybackStatus.first,
+            nativePickerTheme = true,
+            showCastDialogState = showCastDialogState,
+            activeCastPluginState = activeCastPluginState,
+            activeCastRouteState = activeCastRouteState,
+            lastCastMediaSignatureState = lastCastMediaSignatureState,
+            lastCastMediaUrlState = lastCastMediaUrlState,
+        )
 
-        // --- 13. 🔄 Active Cast quality/source reload ---
-        LaunchedEffect(currentCastSignature, activeCastPlugin, activeCastRoute, pluginPlaybackStatus.first) {
-            val plugin = activeCastPlugin ?: return@LaunchedEffect
-            val route = activeCastRoute ?: return@LaunchedEffect
-            if (!shouldReloadActiveCastAfterMediaSourceChange(
-                    activePluginExists = true,
-                    activeRouteExists = true,
-                    pluginState = pluginPlaybackState.value,
-                    currentSignature = currentCastSignature,
-                    lastCastSignature = lastCastMediaSignature
-                )) {
-                return@LaunchedEffect
-            }
 
-            val resolution = resolveCastPlayUrl(
-                context = context,
-                currentAid = currentAid,
-                cid = cid,
-                currentQuality = currentQuality,
-                currentVideoUrl = currentVideoUrl,
-                currentEpId = currentEpId,
-                currentAudioUrl = currentAudioUrl,
-            )
-            if (resolution == null) {
-                AppStatusPillBus.showOrToast(context, context.getString(R.string.vp_ov_cast_url_failed))
-                return@LaunchedEffect
-            }
-
-            if (resolution.url == lastCastMediaUrl) {
-                lastCastMediaSignature = currentCastSignature
-                return@LaunchedEffect
-            }
-
-            val request = CastPluginMediaRequest(
-                url = resolution.url,
-                title = videoTitle,
-                creator = videoOwnerName,
-                contentType = resolution.contentType,
-                startPositionMs = pluginPlaybackState.value.currentPositionMs.coerceAtLeast(0L),
-                autoplay = pluginPlaybackState.value.isPlaying
-            )
-
-            val result = plugin.cast(context, route, request)
-            if (result.isSuccess) {
-                lastCastMediaSignature = currentCastSignature
-                lastCastMediaUrl = resolution.url
-            } else {
-                AppStatusPillBus.showOrToast(
-                    context,
-                    context.getString(R.string.vp_ov_cast_quality_failed, result.exceptionOrNull()?.message ?: context.getString(R.string.plug_unknown_error)))
-            }
-        }
     }
 }
 
@@ -4241,5 +3986,410 @@ private fun LandscapeEpisodeItem(
                 // 暂时只显示时长 (上面已经显示在封面上了) 或保持空白
             }
         }
+    }
+}
+
+@Composable
+internal fun BoxScope.PlaybackInsightOverlay(
+    insightMode: PlayerSettingsStore.PlayerInsightMode,
+    hasMeasuredData: Boolean,
+    isVisible: Boolean,
+    isScreenLocked: Boolean,
+    insightPresentation: PlaybackInsightPresentation,
+    isFullscreen: Boolean,
+    insightDetailsState: MutableState<Boolean>,
+    topSecondaryOverlayPaddingTop: Dp,
+    overlayVisualPolicy: VideoPlayerOverlayVisualPolicy,
+    diagnosticEvents: List<String>,
+    playerDiagnosticLoggingEnabled: Boolean,
+    drawerHazeState: HazeState?,
+    insightPanelLayoutPolicy: PlaybackInsightPanelLayoutPolicy,
+    presentationProvider: () -> PlaybackInsightPresentation,
+    exportDiagnosticReport: (PlaybackIssueSignal?) -> String,
+) {
+    val context = LocalContext.current
+    var showInsightDetails by insightDetailsState
+    val showInsightHud = shouldShowPlaybackInsightHud(
+        mode = insightMode,
+        hasMeasuredData = hasMeasuredData,
+        controlsVisible = isVisible,
+        screenLocked = isScreenLocked,
+        level = insightPresentation.level
+    )
+    if (showInsightHud) {
+        AppSurface(
+            onClick = { showInsightDetails = true },
+            color = if (isFullscreen) Color.Transparent else Color.Black.copy(alpha = 0.68f),
+            contentColor = Color.White,
+            shape = AppShapes.container(ContainerLevel.Dialog),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(
+                    top = topSecondaryOverlayPaddingTop,
+                    end = overlayVisualPolicy.statsEndPaddingDp.dp
+                )
+                .heightIn(min = 48.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(
+                            color = when (insightPresentation.level) {
+                                PlaybackInsightLevel.LIVE -> MediaContrastPalette.Success
+                                PlaybackInsightLevel.ATTENTION -> MediaContrastPalette.Warning
+                                PlaybackInsightLevel.UNAVAILABLE -> MediaContrastPalette.SecondaryForeground
+                            },
+                            shape = CircleShape
+                        )
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    AppText(
+                        text = insightPresentation.summary,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = overlayVisualPolicy.statsFontSp.sp,
+                        maxLines = 1
+                    )
+                    AppText(
+                        text = insightPresentation.statusText,
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = (overlayVisualPolicy.statsFontSp - 1f).coerceAtLeast(9f).sp
+                    )
+                }
+            }
+        }
+    }
+
+    if (showInsightDetails) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(Color.Black.copy(alpha = 0.12f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { showInsightDetails = false }
+                )
+        )
+        PlaybackInsightPanel(
+            presentation = insightPresentation,
+            presentationProvider = presentationProvider,
+            diagnosticEvents = diagnosticEvents,
+            onCopyReport = if (playerDiagnosticLoggingEnabled) {
+                {
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(
+                        ClipData.newPlainText(
+                            "BiliPai Player Diagnostics",
+                            exportDiagnosticReport(null)
+                        )
+                    )
+                    AppStatusPillBus.showOrToast(
+                        context,
+                        context.getString(R.string.vp_ov_diag_copied))
+                }
+            } else {
+                null
+            },
+            onDismiss = { showInsightDetails = false },
+            hazeState = drawerHazeState,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(insightPanelLayoutPolicy.edgePaddingDp.dp)
+                .width(insightPanelLayoutPolicy.widthDp.dp)
+                .heightIn(max = insightPanelLayoutPolicy.maxHeightDp.dp)
+        )
+    }
+}
+
+@Composable
+internal fun BoxScope.PlaybackIssueBanner(
+    playbackIssueSignal: PlaybackIssueSignal?,
+    exportDiagnosticReport: (PlaybackIssueSignal?) -> String,
+    onOpenDetails: () -> Unit,
+    onDismissIssue: (PlaybackIssueSignal) -> Unit,
+) {
+    val context = LocalContext.current
+    playbackIssueSignal?.let { signal ->
+        AnimatedVisibility(
+            visible = true,
+            enter = fadeIn(OverlayControlFadeSpec) + slideInVertically(OverlayControlSlideSpec) { -it / 2 },
+            exit = fadeOut(OverlayControlFadeSpec) + slideOutVertically(OverlayControlSlideSpec) { -it / 2 },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            AppSurface(
+                shape = AppShapes.container(ContainerLevel.Card),
+                color = Color.Black.copy(alpha = 0.82f),
+                contentColor = Color.White,
+                tonalElevation = 0.dp
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(start = 14.dp, end = 4.dp)
+                ) {
+                    AppText(
+                        text = signal.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AppTextButton(
+                        onClick = {
+                            onOpenDetails()
+                            onDismissIssue(signal)
+                        }
+                    ) {
+                        AppText(stringResource(R.string.vp_ov_view))
+                    }
+                    AppTextButton(
+                        onClick = {
+                            val savedPath = Logger.exportPlayerDiagnostic(
+                                context = context,
+                                content = exportDiagnosticReport(signal)
+                            )
+                            AppStatusPillBus.showOrToast(
+                                context = context,
+                                message = if (savedPath != null) context.getString(R.string.vp_ov_exported_to, savedPath) else context.getString(R.string.vp_ov_export_failed),
+                                longDuration = savedPath != null,
+                            )
+                            onDismissIssue(signal)
+                        }
+                    ) {
+                        AppText(stringResource(R.string.vp_ov_export))
+                    }
+                    AppIconButton(
+                        onClick = {
+                            onDismissIssue(signal)
+                        }
+                    ) {
+                        AppIcon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.vp_ov_dismiss_stutter)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PlaybackCdnDiagnosticsSheet(
+    showCdnDiagnosticsState: MutableState<Boolean>,
+    screenHeightDp: Int,
+    cdnLineDiagnostics: List<CdnLineDiagnostic>,
+    isCdnProbing: Boolean,
+    cdnCount: Int,
+    onProbeCdnCandidates: () -> Unit,
+    onSwitchCdnTo: (Int) -> Unit,
+) {
+    var showCdnDiagnostics by showCdnDiagnosticsState
+    if (showCdnDiagnostics) {
+        AppModalBottomSheet(
+            onDismissRequest = { showCdnDiagnostics = false },
+            presentationOverride = AppModalPresentation.BottomSheet,
+        ) {
+            AppSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = AppShapes.container(ContainerLevel.Sheet),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = (screenHeightDp * 0.8f).dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AppText(stringResource(R.string.vp_ov_cdn_speed_title), style = MaterialTheme.typography.titleLarge)
+                    PlaybackCdnDiagnostics(
+                        diagnostics = cdnLineDiagnostics,
+                        checking = isCdnProbing,
+                        canCheck = cdnCount > 0 && !isCdnProbing,
+                        onCheck = onProbeCdnCandidates,
+                        onSwitchTo = onSwitchCdnTo,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    AppTextButton(onClick = { showCdnDiagnostics = false }) { AppText(stringResource(R.string.common_close)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlayerCastPlaybackHost(
+    player: Player,
+    scope: CoroutineScope,
+    currentAid: Long,
+    cid: Long,
+    currentQuality: Int,
+    currentVideoUrl: String,
+    currentAudioUrl: String,
+    currentEpId: Long,
+    videoTitle: String,
+    videoOwnerName: String,
+    pluginPlaybackState: State<CastPluginPlaybackState>,
+    isRemotePlaybackActive: Boolean,
+    nativePickerTheme: Boolean,
+    showCastDialogState: MutableState<Boolean>,
+    activeCastPluginState: MutableState<CastPluginApi?>,
+    activeCastRouteState: MutableState<CastPluginRoute?>,
+    lastCastMediaSignatureState: MutableState<CastMediaSourceSignature?>,
+    lastCastMediaUrlState: MutableState<String?>,
+) {
+    val context = LocalContext.current
+    var showCastDialog by showCastDialogState
+    var activeCastPlugin by activeCastPluginState
+    var activeCastRoute by activeCastRouteState
+    var lastCastMediaSignature by lastCastMediaSignatureState
+    var lastCastMediaUrl by lastCastMediaUrlState
+
+    val currentCastSignature = remember(currentAid, cid, currentQuality, currentVideoUrl, currentAudioUrl) {
+        buildCastMediaSourceSignature(currentAid, cid, currentQuality, currentVideoUrl, currentAudioUrl)
+    }
+    if (showCastDialog) {
+        CastDevicePicker(nativePickerTheme) {
+            DeviceListDialog(
+                onDismissRequest = { showCastDialog = false },
+                onPluginCastDeviceSelected = { plugin, route ->
+                    showCastDialog = false
+                    AppStatusPillBus.loading(
+                        message = "正在投屏到 ${route.name.ifBlank { "设备" }}...",
+                        replaceKey = "cast_session",
+                    )
+                    scope.launch {
+                        val resolution = resolveCastPlayUrl(
+                            context = context,
+                            currentAid = currentAid,
+                            cid = cid,
+                            currentQuality = currentQuality,
+                            currentVideoUrl = currentVideoUrl,
+                            currentEpId = currentEpId,
+                            currentAudioUrl = currentAudioUrl,
+                        )
+                        if (resolution == null) {
+                            showCastDialog = false
+                            AppStatusPillBus.showOrToast(
+                                context = context,
+                                message = context.getString(R.string.vp_ov_cast_url_failed),
+                                replaceKey = "cast_session",
+                            )
+                            return@launch
+                        }
+                        val pluginCastUrl = resolution.url
+                        val mediaRequest = CastPluginMediaRequest(
+                            url = pluginCastUrl,
+                            title = videoTitle,
+                            creator = videoOwnerName,
+                            contentType = resolution.contentType,
+                            startPositionMs = player.currentPosition.coerceAtLeast(0L),
+                        )
+                        val result = plugin.cast(context, route, mediaRequest)
+                        if (result.isSuccess) {
+                            val state = plugin.playbackState.value
+                            if (shouldActivatePluginPlaybackAfterCast(state)) {
+                                player.pause()
+                                activeCastPlugin = plugin
+                                activeCastRoute = route
+                                lastCastMediaSignature = currentCastSignature
+                                lastCastMediaUrl = pluginCastUrl
+                            } else {
+                                activeCastPlugin = null
+                                activeCastRoute = null
+                                lastCastMediaSignature = null
+                                lastCastMediaUrl = null
+                            }
+                        }
+                        val message = if (result.isSuccess) {
+                            context.getString(R.string.vp_ov_cast_sent)
+                        } else {
+                            context.getString(R.string.vp_ov_cast_failed, result.exceptionOrNull()?.message ?: context.getString(R.string.plug_unknown_error))
+                        }
+                        AppStatusPillBus.showOrToast(
+                            context = context,
+                            message = message,
+                            replaceKey = "cast_session",
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    // 播放源变化时同步当前远程会话。
+    LaunchedEffect(currentCastSignature, activeCastPlugin, activeCastRoute, isRemotePlaybackActive) {
+        val plugin = activeCastPlugin ?: return@LaunchedEffect
+        val route = activeCastRoute ?: return@LaunchedEffect
+        if (!shouldReloadActiveCastAfterMediaSourceChange(
+                activePluginExists = true,
+                activeRouteExists = true,
+                pluginState = pluginPlaybackState.value,
+                currentSignature = currentCastSignature,
+                lastCastSignature = lastCastMediaSignature
+            )) {
+            return@LaunchedEffect
+        }
+
+        val resolution = resolveCastPlayUrl(
+            context = context,
+            currentAid = currentAid,
+            cid = cid,
+            currentQuality = currentQuality,
+            currentVideoUrl = currentVideoUrl,
+            currentEpId = currentEpId,
+            currentAudioUrl = currentAudioUrl,
+        )
+        if (resolution == null) {
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.vp_ov_cast_url_failed))
+            return@LaunchedEffect
+        }
+
+        if (resolution.url == lastCastMediaUrl) {
+            lastCastMediaSignature = currentCastSignature
+            return@LaunchedEffect
+        }
+
+        val request = CastPluginMediaRequest(
+            url = resolution.url,
+            title = videoTitle,
+            creator = videoOwnerName,
+            contentType = resolution.contentType,
+            startPositionMs = pluginPlaybackState.value.currentPositionMs.coerceAtLeast(0L),
+            autoplay = pluginPlaybackState.value.isPlaying
+        )
+
+        val result = plugin.cast(context, route, request)
+        if (result.isSuccess) {
+            lastCastMediaSignature = currentCastSignature
+            lastCastMediaUrl = resolution.url
+        } else {
+            AppStatusPillBus.showOrToast(
+                context,
+                context.getString(R.string.vp_ov_cast_quality_failed, result.exceptionOrNull()?.message ?: context.getString(R.string.plug_unknown_error)))
+        }
+    }
+}
+
+@Composable
+private fun CastDevicePicker(
+    nativeTheme: Boolean,
+    content: @Composable () -> Unit,
+) {
+    if (nativeTheme) {
+        com.android.purebilibili.feature.video.ui.components.PlayerNativeMenuTheme {
+            content()
+        }
+    } else {
+        content()
     }
 }

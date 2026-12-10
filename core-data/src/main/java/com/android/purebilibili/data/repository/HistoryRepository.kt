@@ -1,7 +1,13 @@
 package com.android.purebilibili.data.repository
 
 import com.android.purebilibili.core.network.AccountCookieSession
+import com.android.purebilibili.core.network.AccountCookieStore
 import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.core.network.purposeAccount
+import com.android.purebilibili.core.store.AccountPurpose
+import com.android.purebilibili.core.store.AccountSessionIdentity
+import com.android.purebilibili.core.store.AccountSessionStore
+import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.HistoryData
 import com.android.purebilibili.data.model.response.HistoryCursor
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +28,21 @@ data class HistoryCursorQuery(
     val viewAt: Long?,
     val business: String?
 )
+
+data class WatchHistoryAccountScope internal constructor(
+    val purposeMid: Long?,
+    val mainAccount: AccountSessionIdentity?,
+)
+
+fun watchHistoryAccountScope(): WatchHistoryAccountScope {
+    val purposeMid = NetworkModule.appContext?.let {
+        AccountSessionStore.getPurposeAccountMid(it, AccountPurpose.WATCH_HISTORY)
+    }
+    return WatchHistoryAccountScope(
+        purposeMid = purposeMid,
+        mainAccount = if (purposeMid == null) TokenManager.accountIdentity.value else null,
+    )
+}
 
 fun resolveHistoryCursorQuery(
     max: Long,
@@ -264,9 +285,28 @@ object HistoryRepository {
         durationMs: Long,
         startTsSec: Long,
         scene: String = "front",
+        expectedAccount: WatchHistoryAccountScope? = null,
     ): Result<Unit> = dataRequest {
         val context = com.android.purebilibili.core.network.NetworkModule.appContext
         if (context != null && com.android.purebilibili.core.network.CoreNetworkRuntime.config.isPrivacyModeEnabled(context)) return@dataRequest
+        val session = expectedAccount?.let { expected ->
+            if (watchHistoryAccountScope() != expected) return@dataRequest
+            val resolved = if (expected.purposeMid == null) {
+                AccountCookieSession.main()
+            } else {
+                purposeAccount(AccountPurpose.WATCH_HISTORY)
+                    ?.takeIf { it.mid == expected.purposeMid }
+                    ?.let { AccountCookieSession.from(it) }
+                    ?: return@dataRequest
+            }
+            if (watchHistoryAccountScope() != expected || resolved.sessData.isBlank()) return@dataRequest
+            resolved
+        }
+        val csrf = if (session == null) {
+            TokenManager.csrfCache.orEmpty()
+        } else {
+            AccountCookieStore.read(context, session)["bili_jct"].orEmpty()
+        }
         val fields = buildVideoHistoryReportFields(
             aid = aid,
             cid = cid,
@@ -274,11 +314,11 @@ object HistoryRepository {
             durationMs = durationMs,
             startTsSec = startTsSec,
             deviceTsSec = System.currentTimeMillis() / 1000L,
-            csrf = com.android.purebilibili.core.store.TokenManager.csrfCache.orEmpty(),
+            csrf = csrf,
             scene = scene,
         )
         if (fields == null) return@dataRequest
-        val response = api.reportHistory(fields)
+        val response = api.reportHistory(fields, session)
         com.android.purebilibili.core.util.CoreLogger.d("HistoryReport",
             "response code=${response.code} msg=${response.message} aid=$aid cid=$cid",
         )

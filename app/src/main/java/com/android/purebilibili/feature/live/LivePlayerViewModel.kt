@@ -177,6 +177,7 @@ sealed class LivePlayerState {
 
 sealed interface LivePlayerEvent {
     data class Toast(val message: String) : LivePlayerEvent
+    data class LikeFeedback(val message: String) : LivePlayerEvent
     data class DanmakuSent(val message: String) : LivePlayerEvent
     data object EmoticonSent : LivePlayerEvent
 }
@@ -1393,7 +1394,7 @@ class LivePlayerViewModel : ViewModel() {
         val roomId = currentRoomId
         val account = TokenManager.accountIdentity.value
         if ((account.mid ?: 0L) <= 0L) {
-            _events.tryEmit(LivePlayerEvent.Toast(localizedString(R.string.w12_not_logged_in, "账号未登录")))
+            _events.tryEmit(LivePlayerEvent.LikeFeedback(localizedString(R.string.w12_not_logged_in, "账号未登录")))
             return
         }
         if (roomId <= 0L || clickTime <= 0) return
@@ -1404,7 +1405,7 @@ class LivePlayerViewModel : ViewModel() {
                     onSuccess = { localizedString(R.string.w12_like_success, "点赞成功") },
                     onFailure = { it.message ?: localizedString(R.string.w12_like_failed, "点赞失败") },
                 )
-                _events.tryEmit(LivePlayerEvent.Toast(message))
+                _events.tryEmit(LivePlayerEvent.LikeFeedback(message))
             }
         }
     }

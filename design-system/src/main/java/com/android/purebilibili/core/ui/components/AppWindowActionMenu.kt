@@ -50,6 +50,7 @@ import top.yukonga.miuix.kmp.window.WindowListPopup
  * An action exposed from a page-level overflow menu.
  *
  * [children] open a secondary level inside the same window popup (for example a sort order).
+ * Set [waitForGlassDismissal] to false to dispatch an action as soon as it is selected.
  */
 @Immutable
 data class AppWindowAction(
@@ -61,6 +62,7 @@ data class AppWindowAction(
     val enabled: Boolean = true,
     val selected: Boolean = false,
     val children: List<AppWindowAction> = emptyList(),
+    val waitForGlassDismissal: Boolean = true,
     val iconContent: (@Composable (Modifier) -> Unit)? = null,
 )
 
@@ -396,7 +398,7 @@ private fun AppCascadingActionMenuBody(
                             text = action.label,
                             summary = action.summary,
                             selected = action.selected,
-                            dismissOnClick = action.children.isEmpty(),
+                            dismissOnClick = action.children.isEmpty() && action.waitForGlassDismissal,
                             enabled = action.enabled,
                             leadingIcon = action.iconContent?.let { content -> { content(Modifier) } } ?: action.icon?.let { icon ->
                                 {
@@ -464,7 +466,7 @@ private fun AppCascadingActionMenuBody(
                             },
                             enabled = action.enabled,
                             selected = action.selected,
-                            dismissOnClick = action.children.isEmpty(),
+                            dismissOnClick = action.children.isEmpty() && action.waitForGlassDismissal,
                             onClick = {
                                 if (action.children.isNotEmpty()) onPushLevel(action) else onLeafAction(action)
                             },

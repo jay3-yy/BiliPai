@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -16,8 +15,6 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
-import com.android.purebilibili.feature.video.ui.components.LocalVideoSkeletonAnimationAllowed
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +25,6 @@ class VideoDetailSkeletonHandoffUiTest {
     @Test
     fun seededDetailsWaitBehindStaticSkeletonWithoutAnExtraRevealOnRelease() {
         val entryReady = mutableStateOf(false)
-        var skeletonAnimationAllowed = true
         rule.setContent {
             MaterialTheme {
                 VideoDetailSkeletonHandoff(
@@ -37,18 +33,13 @@ class VideoDetailSkeletonHandoffUiTest {
                     loading = false,
                     entryContentReady = entryReady.value,
                     modifier = Modifier.size(200.dp),
-                    skeleton = {
-                        val allowed = LocalVideoSkeletonAnimationAllowed.current
-                        SideEffect { skeletonAnimationAllowed = allowed }
-                        Box(Modifier.size(100.dp).testTag("skeleton"))
-                    },
+                    skeleton = { Box(Modifier.size(100.dp).testTag("skeleton")) },
                     content = { Box(Modifier.size(100.dp).testTag("content")) },
                 )
             }
         }
         rule.onNodeWithTag("skeleton").assertIsDisplayed()
         rule.onNodeWithTag("content").assertDoesNotExist()
-        rule.runOnIdle { assertFalse(skeletonAnimationAllowed) }
 
         rule.mainClock.autoAdvance = false
         rule.runOnIdle { entryReady.value = true }

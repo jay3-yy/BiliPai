@@ -1708,6 +1708,12 @@ internal fun TabletSecondaryContent(
                     val visibleRelatedVideos = success.related
                     val relatedVideoCardLayout = rememberRelatedVideoCardLayout()
                     val relatedListState = rememberLazyListState()
+                    val relatedReveal = androidx.compose.runtime.key(success.info.bvid) {
+                        rememberVideoDetailLateContentReveal(
+                            animateOnMount = false,
+                            contentVisible = visibleRelatedVideos.isNotEmpty(),
+                        )
+                    }
                     StatusBarScrollableContent(relatedListState)
                     RelatedVideoList(
                         cardLayout = relatedVideoCardLayout,
@@ -1755,22 +1761,28 @@ internal fun TabletSecondaryContent(
                                             LocalVideoCardSharedElementSourceRoute.current, success.info.bvid,
                                         )
                                 ) {
-                                    RelatedVideoGridRow(
-                                        videos = row,
+                                    com.android.purebilibili.feature.video.ui.components.RelatedVideoRowHandoff(
                                         cardLayout = relatedVideoCardLayout,
                                         cardPresentation = cardPresentation,
-                                        followingMids = success.followingMids,
-                                        showUpBadge = showUpBadge,
-                                        onVideoClick = { video ->
-                                            val navOptions = buildVideoNavigationOptions(
-                                                targetCid = video.cid,
-                                                coverUrl = video.pic,
-                                                fromRecommendation = true,
-                                            ) ?: android.os.Bundle.EMPTY
-                                            onRelatedVideoClick(video.bvid, navOptions)
-                                        },
-                                        onUpClick = onUpClick,
-                                    )
+                                        reveal = relatedReveal,
+                                    ) {
+                                        RelatedVideoGridRow(
+                                            videos = row,
+                                            cardLayout = relatedVideoCardLayout,
+                                            cardPresentation = cardPresentation,
+                                            followingMids = success.followingMids,
+                                            showUpBadge = showUpBadge,
+                                            onVideoClick = { video ->
+                                                val navOptions = buildVideoNavigationOptions(
+                                                    targetCid = video.cid,
+                                                    coverUrl = video.pic,
+                                                    fromRecommendation = true,
+                                                ) ?: android.os.Bundle.EMPTY
+                                                onRelatedVideoClick(video.bvid, navOptions)
+                                            },
+                                            onUpClick = onUpClick,
+                                        )
+                                    }
                                 }
                             }
                     }

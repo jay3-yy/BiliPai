@@ -27,16 +27,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.ExoPlayer
+import coil3.BitmapImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.android.purebilibili.core.lifecycle.PendingResource
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.TabletCommentPanelWidthPreset
 import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.core.ui.LocalHideGlobalStatusBar
 import com.android.purebilibili.core.ui.components.suppressGlobalImagePlaceholder
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
@@ -102,6 +105,7 @@ internal fun VideoDetailOpeningPreview(
     isVertical: Boolean,
     fullscreen: Boolean,
     horizontalAdaptationEnabled: Boolean,
+    directPortraitEntry: Boolean,
 ) {
     val openingCover = rememberVideoDetailOpeningCoverImage(entryCover.bvid)
     val display = LocalAppWindowAdaptiveInfo.current.displayContext
@@ -123,14 +127,26 @@ internal fun VideoDetailOpeningPreview(
                 commentWidthPreset = rememberTabletCommentPanelWidthPreset(LocalContext.current).value,
             )
         } else null
-        val insets = if (fullscreen || metrics != null) 0.dp else maxOf(
+        val insets = if (fullscreen || metrics != null || LocalHideGlobalStatusBar.current) 0.dp else maxOf(
             WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding(),
             WindowInsets.displayCutout.asPaddingValues().calculateTopPadding(),
         )
         val coverWidth = metrics?.playerWidthDp?.dp ?: width
+        val usePortraitInline = shouldUseOfficialInlinePortraitDetailExperience(
+            useTabletLayout = useLargeLayout,
+            isVerticalVideo = isVertical,
+            portraitExperienceEnabled = shouldEnablePortraitExperience(),
+            directPortraitEntry = directPortraitEntry,
+        )
         val coverHeight = when {
             fullscreen -> height
             metrics != null -> metrics.playerHeightDp.dp
+            usePortraitInline -> resolvePortraitInlinePlayerLayoutSpec(
+                screenWidthDp = width.value,
+                screenHeightDp = height.value,
+                isCollapsed = false,
+                isFoldableCoverWindow = display.isFoldableCoverWindow,
+            ).heightDp.dp
             else -> resolvePhoneInlineVideoViewportHeightDp(
                 width.value, height.value, display.isFoldableCoverWindow,
             ).dp
@@ -145,7 +161,10 @@ internal fun VideoDetailOpeningPreview(
                 .width(coverWidth)
                 .background(Color.Black)
                 .padding(top = insets)
-                .height(coverHeight),
+                .height(coverHeight)
+                .onPlaced {
+                    entryCover.defaultInlinePreviewPlaced = !fullscreen && metrics == null && !usePortraitInline
+                },
         ) {
             if (openingCover != null) {
                 Image(openingCover.painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -164,7 +183,9 @@ internal fun VideoDetailOpeningPreview(
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
-                    onSuccess = { entryCover.painter = it.painter },
+                    onSuccess = { success ->
+                        (success.result.image as? BitmapImage)?.let(entryCover::retainPreview)
+                    },
                 )
             }
         }

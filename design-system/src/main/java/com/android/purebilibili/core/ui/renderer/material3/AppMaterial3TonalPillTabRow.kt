@@ -101,11 +101,15 @@ fun <T> AppTonalPillTabRow(
         remember(options, textStyle, density, textMeasurer) {
             options.map { option ->
                 with(density) {
+                    val measurementLabel = option.measurementLabel
+                    val labelForWidth = if (option.fixedMeasurementLabelWidth) {
+                        measurementLabel ?: option.label
+                    } else option.label
                     val labelWidthPx = textMeasurer.measure(
-                        option.label, style = textStyle, maxLines = 1, softWrap = false,
+                        labelForWidth, style = textStyle, maxLines = 1, softWrap = false,
                     ).size.width
-                    val measurementWidthPx = option.measurementLabel
-                        ?.takeIf { it != option.label }
+                    val measurementWidthPx = measurementLabel
+                        ?.takeIf { it != labelForWidth }
                         ?.let { candidate ->
                             textMeasurer.measure(
                                 candidate, style = textStyle, maxLines = 1, softWrap = false,

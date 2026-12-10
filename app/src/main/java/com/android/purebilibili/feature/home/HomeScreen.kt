@@ -1,6 +1,12 @@
 // 文件路径: feature/home/HomeScreen.kt
 package com.android.purebilibili.feature.home
 
+import com.android.purebilibili.feature.plugin.QuickContentFilterTarget
+import com.android.purebilibili.core.ui.components.AppBulletinController
+import com.android.purebilibili.feature.home.components.LiquidGlassTuning
+import com.android.purebilibili.feature.home.components.HomeUiSkinDecoration
+import androidx.compose.material3.DrawerState
+import android.view.View
 import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 
@@ -375,7 +381,8 @@ internal fun HomeScreen(
     val downloadSelection = remember(currentCategory, popularSubCategory, downloadAccount) { HomeDownloadSelection() }
     val targetVideoItemState = remember { mutableStateOf<VideoItem?>(null) }
     var dissolvingNotInterestedVideo by remember { mutableStateOf<VideoItem?>(null) }
-    var pendingNotInterestedVideo by remember { mutableStateOf<VideoItem?>(null) }
+    val pendingNotInterestedVideoState = remember { mutableStateOf<VideoItem?>(null) }
+    var pendingNotInterestedVideo by pendingNotInterestedVideoState
     val pendingVideoShare = remember {
         mutableStateOf<com.android.purebilibili.feature.video.share.VideoSharePayload?>(null)
     }
@@ -648,43 +655,14 @@ internal fun HomeScreen(
     //  [新增] JSON 插件过滤提示
     val snackbarHostState = remember { SnackbarHostState() }
     val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
-    LaunchedEffect(viewModel, bulletinController, context) {
-        viewModel.watchLaterAddedEvents.collect {
-            val addedMessage = context.getString(com.android.purebilibili.R.string.watch_later_added_toast)
-            val viewAction = context.getString(com.android.purebilibili.R.string.watch_later_view_action)
-            if (bulletinController != null) {
-                bulletinController.show(
-                    message = addedMessage,
-                    tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
-                    leadingIcon = Icons.Outlined.PlaylistPlay,
-                    actionLabel = viewAction,
-                    onAction = onWatchLaterClick,
-                )
-            } else {
-                snackbarHostState.currentSnackbarData?.dismiss()
-                val result = snackbarHostState.showSnackbar(
-                    message = addedMessage,
-                    actionLabel = viewAction,
-                    duration = SnackbarDuration.Short,
-                )
-                if (result == SnackbarResult.ActionPerformed) {
-                    onWatchLaterClick()
-                }
-            }
-        }
-    }
-    //  [埋点] 页面浏览追踪
-    LaunchedEffect(Unit) {
-        com.android.purebilibili.core.util.AnalyticsHelper.logScreenView("HomeScreen")
-    }
-
-    //  [埋点] 分类切换追踪
-    LaunchedEffect(currentCategory) {
-        com.android.purebilibili.core.util.AnalyticsHelper.logCategoryView(
-            categoryName = currentCategory.label,
-            categoryId = currentCategory.tid
-        )
-    }
+    HomeFeedFeedbackEffects(
+        viewModel = viewModel,
+        bulletinController = bulletinController,
+        context = context,
+        snackbarHostState = snackbarHostState,
+        onWatchLaterClick = onWatchLaterClick,
+        currentCategory = currentCategory,
+    )
 
     // [New] Broadcast Scroll Offset for Liquid Glass Effect & Parallax
     // Create the state here and provide it
@@ -759,45 +737,19 @@ internal fun HomeScreen(
             }
         }
     }
-    LaunchedEffect(
-        viewModel,
-        isTopLevelActive,
-        pageOnScreen,
-        homeFeedWorkAllowed,
-        isReturningFromVideoDetail,
-        videoCardReturnGestureInProgress,
-        settledRefreshEntry,
-        displayedTabEntryFromState,
-        currentCategory,
-        popularSubCategory,
-    ) {
-        viewModel.foregroundAutoRefreshDeadlineElapsedMs.collect { deadline ->
-            if (deadline == null) return@collect
-            if (isReturningFromVideoDetail || videoCardReturnGestureInProgress) {
-                viewModel.clearPendingForegroundAutoRefresh()
-                return@collect
-            }
-            if (!isTopLevelActive || !pageOnScreen) return@collect
-            val entry = settledRefreshEntry ?: return@collect
-            if (entry != displayedTabEntryFromState) return@collect
-            val category = resolveForegroundAutoRefreshCategory(entry)
-            if (category == null) {
-                viewModel.clearPendingForegroundAutoRefresh()
-                return@collect
-            }
-            if (category != currentCategory) return@collect
-            viewModel.consumePendingForegroundAutoRefresh(
-                nowElapsedMs = android.os.SystemClock.elapsedRealtime(),
-                isTopLevelActive = isTopLevelActive,
-                pageOnScreen = pageOnScreen,
-                homeFeedWorkAllowed = homeFeedWorkAllowed,
-                isReturningFromVideoDetail = isReturningFromVideoDetail,
-                videoCardReturnGestureInProgress = videoCardReturnGestureInProgress,
-                category = category,
-                popularSubCategory = popularSubCategory,
-            )
-        }
-    }
+    HomeForegroundAutoRefreshEffect(
+        viewModel = viewModel,
+        isTopLevelActive = isTopLevelActive,
+        pageOnScreen = pageOnScreen,
+        homeFeedWorkAllowed = homeFeedWorkAllowed,
+        isReturningFromVideoDetail = isReturningFromVideoDetail,
+        videoCardReturnGestureInProgress = videoCardReturnGestureInProgress,
+        settledRefreshEntry = { settledRefreshEntry },
+        displayedTabEntryFromState = { displayedTabEntryFromState },
+        currentCategory = currentCategory,
+        popularSubCategory = popularSubCategory,
+    )
+
     val foregroundSettling by com.android.purebilibili.core.lifecycle.ForegroundSettleBudget
         .isSettling
         .collectAsStateWithLifecycle()
@@ -852,45 +804,19 @@ internal fun HomeScreen(
         bulletinController = bulletinController,
     )
 
-    // 仅在推荐页检测“刷新后是否已下滑”，用于激活旧内容分割线
-    LaunchedEffect(
-        currentCategory,
-        refreshNewItemsKey,
-        refreshNewItemsCount,
-        recommendOldContentAnchorBvid,
-        recommendOldContentRevealKey,
-        useRegularHomeGrid,
-        homeFeedWorkAllowed,
-        homeVisualWorkActive,
-        homeSettings.homeRefreshTipVisible,
-    ) {
-        if (!homeFeedWorkAllowed || !homeVisualWorkActive) return@LaunchedEffect
-        if (currentCategory != HomeCategory.RECOMMEND) return@LaunchedEffect
-        if (!homeSettings.homeRefreshTipVisible) return@LaunchedEffect
-        if ((refreshNewItemsCount ?: 0) <= 0) return@LaunchedEffect
-        val targetKey = refreshNewItemsKey
-        if (targetKey <= 0L || recommendOldContentRevealKey == targetKey) return@LaunchedEffect
-
-        val anchorBvid = recommendOldContentAnchorBvid ?: return@LaunchedEffect
-        val recommendState = gridStates[HomeCategory.RECOMMEND] ?: return@LaunchedEffect
-        viewModel.getCategoryState(HomeCategory.RECOMMEND)
-            .mapFlow { content ->
-                content.videos.indexOfFirst { it.bvid == anchorBvid } to
-                    resolveHomeCategoryVideoGridKeys(content.videos)
-            }
-            .distinctUntilChanged()
-            .collectLatest { (anchorIndex, videoKeys) ->
-                if (anchorIndex <= 0) return@collectLatest
-                val videoIndicesByKey = videoKeys.withIndex().associate { it.value to it.index }
-                snapshotFlow {
-                    // Grid indices also include chrome, carousel and divider rows.
-                    recommendState.anyVisibleItem { key ->
-                        (videoIndicesByKey[key] ?: -1) >= anchorIndex
-                    }
-                }.first { it }
-                viewModel.markRecommendOldContentDividerRevealed(targetKey)
-            }
-    }
+    HomeOldContentRevealEffect(
+        viewModel = viewModel,
+        currentCategory = currentCategory,
+        refreshNewItemsKey = refreshNewItemsKey,
+        refreshNewItemsCount = refreshNewItemsCount,
+        recommendOldContentAnchorBvid = recommendOldContentAnchorBvid,
+        recommendOldContentRevealKey = recommendOldContentRevealKey,
+        useRegularHomeGrid = useRegularHomeGrid,
+        homeFeedWorkAllowed = homeFeedWorkAllowed,
+        homeVisualWorkActive = homeVisualWorkActive,
+        homeRefreshTipVisible = homeSettings.homeRefreshTipVisible,
+        gridStates = gridStates,
+    )
 
     //  [修复] 确保首页显示时 WindowInsets 配置正确，防止从视频页返回时布局跳动
     val view = androidx.compose.ui.platform.LocalView.current
@@ -967,11 +893,12 @@ internal fun HomeScreen(
             }
         }
     }
-    var pendingQuickFilterFeedback by remember {
-        mutableStateOf<com.android.purebilibili.feature.plugin.QuickContentFilterTarget?>(null)
+    val pendingQuickFilterFeedbackState = remember {
+        mutableStateOf<QuickContentFilterTarget?>(null)
     }
-    var editingQuickFilterTarget by remember {
-        mutableStateOf<com.android.purebilibili.feature.plugin.QuickContentFilterTarget?>(null)
+    var pendingQuickFilterFeedback by pendingQuickFilterFeedbackState
+    val editingQuickFilterTargetState = remember {
+        mutableStateOf<QuickContentFilterTarget?>(null)
     }
     val confirmNotInterested: (VideoItem, RecommendationFeedbackReason) -> Unit = { video, reason ->
         pendingNotInterestedVideo = null
@@ -1263,41 +1190,14 @@ internal fun HomeScreen(
         (homeWallpaperBackdropSource ?: globalWallpaperBackdrop)?.takeIf { it.isReady }?.backdrop
 
     val hideGlobalStatusBar = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
-    if (!view.isInEditMode && shouldApplyHomeSystemBars(isTopLevelActive)) {
-        LaunchedEffect(view, isTopLevelActive, useDarkStatusBarIcons, isLightBackground, hideGlobalStatusBar) {
-            val window = (context as? android.app.Activity)?.window ?: return@LaunchedEffect
-            val insetsController = androidx.core.view.WindowCompat.getInsetsController(window, view)
-            //  根据背景亮度设置状态栏/导航栏图标颜色。
-            //  [关键] 图标明暗必须在系统栏隐藏时也照常写入：从沉浸播放页返回的瞬间
-            //  系统栏尚未恢复可见，若因此跳过，insets 恢复不会触发重组，图标会停留
-            //  在上一页的明暗（浅色模式下白色图标压白底不可见）。隐藏时写入不可见，
-            //  且沉浸页面的 effect 会在自己的重组中重新 assert，无竞争副作用。
-            if (insetsController.isAppearanceLightStatusBars != useDarkStatusBarIcons) {
-                insetsController.isAppearanceLightStatusBars = useDarkStatusBarIcons
-            }
-            if (insetsController.isAppearanceLightNavigationBars != isLightBackground) {
-                insetsController.isAppearanceLightNavigationBars = isLightBackground
-            }
-            //  沉浸式播放覆盖层（小窗全屏播放等）隐藏系统栏期间，首页不得抢权恢复
-            //  系统栏可见性/滑出行为，否则会打断播放器的沉浸；覆盖层退出时会通过
-            //  快照自行还原。仅 show() 与 behavior 需要这层守卫。
-            val barVisibilityType = if (hideGlobalStatusBar) {
-                androidx.core.view.WindowInsetsCompat.Type.navigationBars()
-            } else {
-                androidx.core.view.WindowInsetsCompat.Type.systemBars()
-            }
-            val systemBarsVisible = androidx.core.view.ViewCompat.getRootWindowInsets(view)
-                ?.isVisible(barVisibilityType) ?: true
-            if (!systemBarsVisible) return@LaunchedEffect
-            com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
-                insetsController = insetsController,
-                hideGlobalStatusBar = hideGlobalStatusBar,
-            )
-            com.android.purebilibili.core.ui.setWindowStatusBarColor(window, android.graphics.Color.TRANSPARENT)
-            //  [修复] 导航栏也设为透明，确保底栏隐藏时手势区域沉浸
-            com.android.purebilibili.core.ui.setWindowNavigationBarColor(window, android.graphics.Color.TRANSPARENT)
-        }
-    }
+    HomeSystemBarsEffect(
+        view = view,
+        context = context,
+        isTopLevelActive = isTopLevelActive,
+        useDarkStatusBarIcons = useDarkStatusBarIcons,
+        isLightBackground = isLightBackground,
+        hideGlobalStatusBar = hideGlobalStatusBar,
+    )
 
     //  [修复] 动态计算内容顶部边距，防止被头部遮挡
     // 首页在沉浸播放页下仍保留状态栏占位，返回时顶栏、列表和卡片落点不随可见性跳动；
@@ -1349,70 +1249,18 @@ internal fun HomeScreen(
     // content padding does not shift during tab/detail navigation.
     val homeListBottomPadding = LocalBottomBarContentPadding.current
 
-    //  [新增] 滚动方向检测逻辑
-    LaunchedEffect(
-        currentCategory,
-        popularSubCategory,
-        bottomBarVisibilityMode,
-        useSideNavigation,
-        homeFeedWorkAllowed,
-        useRegularHomeGrid,
-    ) {
-        if (!homeFeedWorkAllowed) return@LaunchedEffect
-        resolveHomeBottomBarBaseVisibility(
-            useSideNavigation = useSideNavigation,
-            mode = bottomBarVisibilityMode
-        )?.let { isVisible ->
-            setBottomBarVisible(isVisible)
-            return@LaunchedEffect
-        }
-
-        // 向下浏览时隐藏模式：监听滚动方向
-        val currentGridState = if (currentCategory == HomeCategory.POPULAR) {
-            popularGridStates[popularSubCategory]
-        } else {
-            gridStates[currentCategory]
-        } ?: return@LaunchedEffect
-        var previousScrollState = HomeBottomBarScrollState(
-            firstVisibleItem = currentGridState.firstVisibleItemIndex,
-            scrollOffset = currentGridState.firstVisibleItemScrollOffset
-        )
-        // 滚动中 snapshotFlow 每帧都会重算；只有跨过采样门槛的帧才推进序号并结算，
-        // 避免列表滚动全程每帧跑一次 reduce 与 Pair 分配（见 shouldEmitBottomBarScrollSample）。
-        var lastEmittedState = previousScrollState
-        var emittedSampleSequence = 0L
-        snapshotFlow {
-            val firstVisibleItem = currentGridState.firstVisibleItemIndex
-            val scrollOffset = currentGridState.firstVisibleItemScrollOffset
-            if (shouldEmitBottomBarScrollSample(
-                    previousEmittedItem = lastEmittedState.firstVisibleItem,
-                    previousEmittedOffset = lastEmittedState.scrollOffset,
-                    firstVisibleItem = firstVisibleItem,
-                    scrollOffset = scrollOffset,
-                )
-            ) {
-                lastEmittedState = HomeBottomBarScrollState(firstVisibleItem, scrollOffset)
-                emittedSampleSequence += 1L
-            }
-            emittedSampleSequence
-        }
-        .collect { _ ->
-            val scrollUpdate = reduceHomeBottomBarListScroll(
-                previousState = previousScrollState,
-                firstVisibleItem = lastEmittedState.firstVisibleItem,
-                scrollOffset = lastEmittedState.scrollOffset,
-                isVideoNavigating = returnState.videoNavigationInProgress,
-                contentInteractionRestored = returnState.contentInteractionRestored
-            )
-
-            previousScrollState = scrollUpdate.state
-            when (scrollUpdate.visibilityIntent) {
-                BottomBarVisibilityIntent.SHOW -> setBottomBarVisible(true)
-                BottomBarVisibilityIntent.HIDE -> setBottomBarVisible(false)
-                null -> Unit
-            }
-        }
-    }
+    HomeBottomBarScrollEffect(
+        currentCategory = currentCategory,
+        popularSubCategory = popularSubCategory,
+        bottomBarVisibilityMode = bottomBarVisibilityMode,
+        useSideNavigation = useSideNavigation,
+        homeFeedWorkAllowed = homeFeedWorkAllowed,
+        useRegularHomeGrid = useRegularHomeGrid,
+        setBottomBarVisible = setBottomBarVisible,
+        gridStates = gridStates,
+        popularGridStates = popularGridStates,
+        returnState = returnState,
+    )
 
     // [New] State for side drawer
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -2160,7 +2008,6 @@ internal fun HomeScreen(
                             shouldAllowHomeFirstTabSwipeToOpenDrawer(
                                 isSwipeDrawerEnabled = homeSettings.homeTopTabSwipeDrawerEnabled,
                                 isHomeDrawerAvailable = isHomeDrawerEnabled,
-                                hideTopTabs = effectiveHomeSettings.hideTopTabs,
                                 isTopLevelActive = isTopLevelActive,
                                 currentPage = pagerState.currentPage,
                                 isDrawerClosed = drawerState.currentValue == DrawerValue.Closed &&
@@ -2177,7 +2024,7 @@ internal fun HomeScreen(
                             canOpen
                         }
                         val drawerSwipeConfigured = homeSettings.homeTopTabSwipeDrawerEnabled &&
-                            isHomeDrawerEnabled && !effectiveHomeSettings.hideTopTabs
+                            isHomeDrawerEnabled
                         val pagerGesture = if (useNativeHomePager) {
                             if (drawerSwipeConfigured && homeTopPagerSwipeEnabled) {
                                 Modifier.homeNativePagerDrawerGesture(
@@ -3106,59 +2953,6 @@ internal fun HomeScreen(
         } // VideoPreviewPeekSession scope
     }
 
-    val scaffoldContent: @Composable () -> Unit = {
-        if (isHomeDrawerEnabled) {
-            val shouldReserveDrawerBottomOverlay = bottomBarVisibleBeforeDrawer == true || bottomBarVisible
-            val drawerBottomOverlayHeight = if (shouldReserveDrawerBottomOverlay) {
-                homeListBottomPadding
-            } else {
-                AppSpacingTokens.None
-            }
-            AppModalNavigationDrawer(
-                drawerState = drawerState,
-                // 关闭时由头像或分页边界发起打开，抽屉宿主只处理打开后的拖动。
-                gesturesEnabled = isDrawerStateOpenOrOpening,
-                scrimColor = MaterialTheme.colorScheme.scrim.copy(
-                    alpha = resolveHomeDrawerScrimAlpha(isHeaderBlurEnabled),
-                ),
-                drawerContent = {
-                    MineSideDrawer(
-                        drawerState = drawerState,
-                        user = user,
-                        onLogout = resolveHomeDrawerLogoutAction(
-                            onLogout = onLogout,
-                            onProfileClick = onProfileClick
-                        ),
-                        onHistoryClick = onHistoryClick,
-                        onFavoriteClick = onFavoriteClick,
-                        onLikedVideosClick = onLikedVideosClick,
-                        onBangumiClick = { onBangumiClick(1) },
-                        onDownloadClick = onDownloadClick,
-                        onWatchLaterClick = onWatchLaterClick,
-                        onInboxClick = onInboxClick,
-                        onSettingsClick = onSettingsClick,
-                        onProfileClick = onDrawerProfileClick,
-                        onAccountSwitchClick = onAccountSwitchClick,
-                        hazeState = readyHomeHaze,
-                        isBlurEnabled = isHeaderBlurEnabled,
-                        bottomOverlayHeight = drawerBottomOverlayHeight,
-                        miuixBackdrop = readyHomeMiuixBackdrop,
-                        liquidGlassEnabled = isLiquidGlassEnabled,
-                        liquidGlassTuning = homeLiquidGlassTuning,
-                        skinBackgroundImagePath = homeUiSkinDecoration?.sideBackgroundImagePath,
-                        skinBottomTrimImagePath = homeUiSkinDecoration?.sideBottomTrimImagePath,
-                        skinBackgroundTint = homeUiSkinDecoration?.sideBackgroundTint,
-                    )
-                }
-            ) {
-                scaffoldLayout()
-            }
-        } else {
-            scaffoldLayout()
-        }
-    }
-
-
     // 首页实际活跃时刷新角标，沿用账号请求归属与在途请求合并。
     val unreadBadgeLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(unreadBadgeLifecycleOwner, viewModel, isTopLevelActive, pageOnScreen) {
@@ -3174,13 +2968,6 @@ internal fun HomeScreen(
         bottomBarVisible = bottomBarVisible,
         onBottomBarVisibleChange = setBottomBarVisible,
     )
-
-    //  滚动方向（简化版 - 不再需要复杂检测，因为标签页只在顶部显示）
-    val isScrollingUp = true  // 保留参数兼容性
-
-    //  PullToRefreshBox 自动处理下拉刷新逻辑
-
-    //  [已移除] 特殊分类（ANIME, MOVIE等）不再在首页切换，直接导航到独立页面
 
     // 嵌入直播页由 LiveListViewModel 管理；返回只看实际可见页，不读取旧直播关注状态。
     val liveTabBackTargetPage = resolveHomeLiveTabBackTargetPage(
@@ -3198,50 +2985,44 @@ internal fun HomeScreen(
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
-        scaffoldContent()
-        val video = pendingNotInterestedVideo
-        if (video != null) {
-            val reasons = resolveHomeNotInterestedReasons(video)
-            HomeNotInterestedReasonSheet(
-                video = video,
-                reasons = reasons,
-                onReasonSelected = { reason ->
-                    confirmNotInterested(video, reason)
-                },
-                onQuickFilterClick = {
-                    val defaultReason = reasons.firstOrNull()
-                    if (defaultReason != null) {
-                        confirmNotInterested(video, defaultReason)
-                    } else {
-                        pendingNotInterestedVideo = null
-                    }
-                    pendingQuickFilterFeedback = null
-                    editingQuickFilterTarget = com.android.purebilibili.feature.plugin.QuickContentFilterTarget.fromVideo(video)
-                },
-                onDismissRequest = {
-                    pendingNotInterestedVideo = null
-                }
-            )
-        }
-        com.android.purebilibili.feature.plugin.QuickContentFilterHost(
-            pendingFeedback = pendingQuickFilterFeedback,
-            onDismissFeedback = { pendingQuickFilterFeedback = null },
-            editingTarget = editingQuickFilterTarget,
-            onOpenEditor = { editingQuickFilterTarget = it },
-            onDismissEditor = { editingQuickFilterTarget = null },
-            modifier = Modifier.align(Alignment.BottomCenter),
+        HomeDrawerHost(
+            isHomeDrawerEnabled = isHomeDrawerEnabled,
+            bottomBarVisibleBeforeDrawer = bottomBarVisibleBeforeDrawer,
+            bottomBarVisible = bottomBarVisible,
+            homeListBottomPadding = homeListBottomPadding,
+            drawerState = drawerState,
+            isDrawerStateOpenOrOpening = isDrawerStateOpenOrOpening,
+            isHeaderBlurEnabled = isHeaderBlurEnabled,
+            user = user,
+            onLogout = onLogout,
+            onProfileClick = onProfileClick,
+            onHistoryClick = onHistoryClick,
+            onFavoriteClick = onFavoriteClick,
+            onLikedVideosClick = onLikedVideosClick,
+            onBangumiClick = onBangumiClick,
+            onDownloadClick = onDownloadClick,
+            onWatchLaterClick = onWatchLaterClick,
+            onInboxClick = onInboxClick,
+            onSettingsClick = onSettingsClick,
+            onDrawerProfileClick = onDrawerProfileClick,
+            onAccountSwitchClick = onAccountSwitchClick,
+            readyHomeHaze = readyHomeHaze,
+            readyHomeMiuixBackdrop = readyHomeMiuixBackdrop,
+            isLiquidGlassEnabled = isLiquidGlassEnabled,
+            homeLiquidGlassTuning = homeLiquidGlassTuning,
+            homeUiSkinDecoration = homeUiSkinDecoration,
+            content = scaffoldLayout,
         )
-        if (bulletinController == null) {
-            val homeSnackbarBottomPadding = com.android.purebilibili.core.ui.LocalBottomBarContentPadding.current
-            com.android.purebilibili.core.ui.components.AppSnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .padding(bottom = homeSnackbarBottomPadding),
-            )
-        }
+        HomeFeedActionOverlays(
+            pendingNotInterestedVideoState = pendingNotInterestedVideoState,
+            pendingQuickFilterFeedbackState = pendingQuickFilterFeedbackState,
+            editingQuickFilterTargetState = editingQuickFilterTargetState,
+            confirmNotInterested = confirmNotInterested,
+            showLocalSnackbar = bulletinController == null,
+            snackbarHostState = snackbarHostState,
+        )
+
+
     }
 }
 
@@ -3376,5 +3157,425 @@ private fun HomePopularPagerContent(
                     .padding(horizontal = subBarHorizontalPadding, vertical = AppSpacingTokens.None),
             )
         }
+    }
+}
+
+@Composable
+private fun HomeFeedFeedbackEffects(
+    viewModel: HomeViewModel,
+    bulletinController: AppBulletinController?,
+    context: Context,
+    snackbarHostState: SnackbarHostState,
+    onWatchLaterClick: () -> Unit,
+    currentCategory: HomeCategory,
+) {
+    LaunchedEffect(viewModel, bulletinController, context) {
+        viewModel.watchLaterAddedEvents.collect {
+            val addedMessage = context.getString(com.android.purebilibili.R.string.watch_later_added_toast)
+            val viewAction = context.getString(com.android.purebilibili.R.string.watch_later_view_action)
+            if (bulletinController != null) {
+                bulletinController.show(
+                    message = addedMessage,
+                    tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
+                    leadingIcon = Icons.Outlined.PlaylistPlay,
+                    actionLabel = viewAction,
+                    onAction = onWatchLaterClick,
+                )
+            } else {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result = snackbarHostState.showSnackbar(
+                    message = addedMessage,
+                    actionLabel = viewAction,
+                    duration = SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    onWatchLaterClick()
+                }
+            }
+        }
+    }
+    //  [埋点] 页面浏览追踪
+    LaunchedEffect(Unit) {
+        com.android.purebilibili.core.util.AnalyticsHelper.logScreenView("HomeScreen")
+    }
+
+    //  [埋点] 分类切换追踪
+    LaunchedEffect(currentCategory) {
+        com.android.purebilibili.core.util.AnalyticsHelper.logCategoryView(
+            categoryName = currentCategory.label,
+            categoryId = currentCategory.tid
+        )
+    }
+}
+
+@Composable
+private fun HomeSystemBarsEffect(
+    view: View,
+    context: Context,
+    isTopLevelActive: Boolean,
+    useDarkStatusBarIcons: Boolean,
+    isLightBackground: Boolean,
+    hideGlobalStatusBar: Boolean,
+) {
+    if (!view.isInEditMode && shouldApplyHomeSystemBars(isTopLevelActive)) {
+        LaunchedEffect(view, isTopLevelActive, useDarkStatusBarIcons, isLightBackground, hideGlobalStatusBar) {
+            val window = (context as? android.app.Activity)?.window ?: return@LaunchedEffect
+            val insetsController = androidx.core.view.WindowCompat.getInsetsController(window, view)
+            //  根据背景亮度设置状态栏/导航栏图标颜色。
+            //  [关键] 图标明暗必须在系统栏隐藏时也照常写入：从沉浸播放页返回的瞬间
+            //  系统栏尚未恢复可见，若因此跳过，insets 恢复不会触发重组，图标会停留
+            //  在上一页的明暗（浅色模式下白色图标压白底不可见）。隐藏时写入不可见，
+            //  且沉浸页面的 effect 会在自己的重组中重新 assert，无竞争副作用。
+            if (insetsController.isAppearanceLightStatusBars != useDarkStatusBarIcons) {
+                insetsController.isAppearanceLightStatusBars = useDarkStatusBarIcons
+            }
+            if (insetsController.isAppearanceLightNavigationBars != isLightBackground) {
+                insetsController.isAppearanceLightNavigationBars = isLightBackground
+            }
+            //  沉浸式播放覆盖层（小窗全屏播放等）隐藏系统栏期间，首页不得抢权恢复
+            //  系统栏可见性/滑出行为，否则会打断播放器的沉浸；覆盖层退出时会通过
+            //  快照自行还原。仅 show() 与 behavior 需要这层守卫。
+            val barVisibilityType = if (hideGlobalStatusBar) {
+                androidx.core.view.WindowInsetsCompat.Type.navigationBars()
+            } else {
+                androidx.core.view.WindowInsetsCompat.Type.systemBars()
+            }
+            val systemBarsVisible = androidx.core.view.ViewCompat.getRootWindowInsets(view)
+                ?.isVisible(barVisibilityType) ?: true
+            if (!systemBarsVisible) return@LaunchedEffect
+            com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
+                insetsController = insetsController,
+                hideGlobalStatusBar = hideGlobalStatusBar,
+            )
+            com.android.purebilibili.core.ui.setWindowStatusBarColor(window, android.graphics.Color.TRANSPARENT)
+            //  [修复] 导航栏也设为透明，确保底栏隐藏时手势区域沉浸
+            com.android.purebilibili.core.ui.setWindowNavigationBarColor(window, android.graphics.Color.TRANSPARENT)
+        }
+    }
+}
+
+@Composable
+private fun HomeBottomBarScrollEffect(
+    currentCategory: HomeCategory,
+    popularSubCategory: PopularSubCategory,
+    bottomBarVisibilityMode: SettingsManager.BottomBarVisibilityMode,
+    useSideNavigation: Boolean,
+    homeFeedWorkAllowed: Boolean,
+    useRegularHomeGrid: Boolean,
+    setBottomBarVisible: (Boolean) -> Unit,
+    gridStates: Map<HomeCategory, HomeFeedGridState>,
+    popularGridStates: Map<PopularSubCategory, HomeFeedGridState>,
+    returnState: HomeReturnState,
+) {
+    //  [新增] 滚动方向检测逻辑
+    LaunchedEffect(
+        currentCategory,
+        popularSubCategory,
+        bottomBarVisibilityMode,
+        useSideNavigation,
+        homeFeedWorkAllowed,
+        useRegularHomeGrid,
+    ) {
+        if (!homeFeedWorkAllowed) return@LaunchedEffect
+        resolveHomeBottomBarBaseVisibility(
+            useSideNavigation = useSideNavigation,
+            mode = bottomBarVisibilityMode
+        )?.let { isVisible ->
+            setBottomBarVisible(isVisible)
+            return@LaunchedEffect
+        }
+
+        // 向下浏览时隐藏模式：监听滚动方向
+        val currentGridState = if (currentCategory == HomeCategory.POPULAR) {
+            popularGridStates[popularSubCategory]
+        } else {
+            gridStates[currentCategory]
+        } ?: return@LaunchedEffect
+        var previousScrollState = HomeBottomBarScrollState(
+            firstVisibleItem = currentGridState.firstVisibleItemIndex,
+            scrollOffset = currentGridState.firstVisibleItemScrollOffset
+        )
+        // 滚动中 snapshotFlow 每帧都会重算；只有跨过采样门槛的帧才推进序号并结算，
+        // 避免列表滚动全程每帧跑一次 reduce 与 Pair 分配（见 shouldEmitBottomBarScrollSample）。
+        var lastEmittedState = previousScrollState
+        var emittedSampleSequence = 0L
+        snapshotFlow {
+            val firstVisibleItem = currentGridState.firstVisibleItemIndex
+            val scrollOffset = currentGridState.firstVisibleItemScrollOffset
+            if (shouldEmitBottomBarScrollSample(
+                    previousEmittedItem = lastEmittedState.firstVisibleItem,
+                    previousEmittedOffset = lastEmittedState.scrollOffset,
+                    firstVisibleItem = firstVisibleItem,
+                    scrollOffset = scrollOffset,
+                )
+            ) {
+                lastEmittedState = HomeBottomBarScrollState(firstVisibleItem, scrollOffset)
+                emittedSampleSequence += 1L
+            }
+            emittedSampleSequence
+        }
+        .collect { _ ->
+            val scrollUpdate = reduceHomeBottomBarListScroll(
+                previousState = previousScrollState,
+                firstVisibleItem = lastEmittedState.firstVisibleItem,
+                scrollOffset = lastEmittedState.scrollOffset,
+                isVideoNavigating = returnState.videoNavigationInProgress,
+                contentInteractionRestored = returnState.contentInteractionRestored
+            )
+
+            previousScrollState = scrollUpdate.state
+            when (scrollUpdate.visibilityIntent) {
+                BottomBarVisibilityIntent.SHOW -> setBottomBarVisible(true)
+                BottomBarVisibilityIntent.HIDE -> setBottomBarVisible(false)
+                null -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeDrawerHost(
+    isHomeDrawerEnabled: Boolean,
+    bottomBarVisibleBeforeDrawer: Boolean?,
+    bottomBarVisible: Boolean,
+    homeListBottomPadding: Dp,
+    drawerState: DrawerState,
+    isDrawerStateOpenOrOpening: Boolean,
+    isHeaderBlurEnabled: Boolean,
+    user: UserState,
+    onLogout: (() -> Unit)?,
+    onProfileClick: () -> Unit,
+    onHistoryClick: () -> Unit,
+    onFavoriteClick: () -> Unit,
+    onLikedVideosClick: () -> Unit,
+    onBangumiClick: (Int) -> Unit,
+    onDownloadClick: () -> Unit,
+    onWatchLaterClick: () -> Unit,
+    onInboxClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onDrawerProfileClick: (Dp) -> Unit,
+    onAccountSwitchClick: (() -> Unit)?,
+    readyHomeHaze: HazeState?,
+    readyHomeMiuixBackdrop: MiuixBackdrop?,
+    isLiquidGlassEnabled: Boolean,
+    homeLiquidGlassTuning: LiquidGlassTuning,
+    homeUiSkinDecoration: HomeUiSkinDecoration?,
+    content: @Composable () -> Unit,
+) {
+    if (isHomeDrawerEnabled) {
+        val shouldReserveDrawerBottomOverlay = bottomBarVisibleBeforeDrawer == true || bottomBarVisible
+        val drawerBottomOverlayHeight = if (shouldReserveDrawerBottomOverlay) {
+            homeListBottomPadding
+        } else {
+            AppSpacingTokens.None
+        }
+        AppModalNavigationDrawer(
+            drawerState = drawerState,
+            // 关闭时由头像或分页边界发起打开，抽屉宿主只处理打开后的拖动。
+            gesturesEnabled = isDrawerStateOpenOrOpening,
+            scrimColor = MaterialTheme.colorScheme.scrim.copy(
+                alpha = resolveHomeDrawerScrimAlpha(isHeaderBlurEnabled),
+            ),
+            drawerContent = {
+                MineSideDrawer(
+                    drawerState = drawerState,
+                    user = user,
+                    onLogout = resolveHomeDrawerLogoutAction(
+                        onLogout = onLogout,
+                        onProfileClick = onProfileClick
+                    ),
+                    onHistoryClick = onHistoryClick,
+                    onFavoriteClick = onFavoriteClick,
+                    onLikedVideosClick = onLikedVideosClick,
+                    onBangumiClick = { onBangumiClick(1) },
+                    onDownloadClick = onDownloadClick,
+                    onWatchLaterClick = onWatchLaterClick,
+                    onInboxClick = onInboxClick,
+                    onSettingsClick = onSettingsClick,
+                    onProfileClick = onDrawerProfileClick,
+                    onAccountSwitchClick = onAccountSwitchClick,
+                    hazeState = readyHomeHaze,
+                    isBlurEnabled = isHeaderBlurEnabled,
+                    bottomOverlayHeight = drawerBottomOverlayHeight,
+                    miuixBackdrop = readyHomeMiuixBackdrop,
+                    liquidGlassEnabled = isLiquidGlassEnabled,
+                    liquidGlassTuning = homeLiquidGlassTuning,
+                    skinBackgroundImagePath = homeUiSkinDecoration?.sideBackgroundImagePath,
+                    skinBottomTrimImagePath = homeUiSkinDecoration?.sideBottomTrimImagePath,
+                    skinBackgroundTint = homeUiSkinDecoration?.sideBackgroundTint,
+                )
+            }
+        ) {
+            content()
+        }
+    } else {
+        content()
+    }
+}
+
+@Composable
+private fun BoxScope.HomeFeedActionOverlays(
+    pendingNotInterestedVideoState: MutableState<VideoItem?>,
+    pendingQuickFilterFeedbackState: MutableState<QuickContentFilterTarget?>,
+    editingQuickFilterTargetState: MutableState<QuickContentFilterTarget?>,
+    confirmNotInterested: (VideoItem, RecommendationFeedbackReason) -> Unit,
+    showLocalSnackbar: Boolean,
+    snackbarHostState: SnackbarHostState,
+) {
+    var pendingNotInterestedVideo by pendingNotInterestedVideoState
+    var pendingQuickFilterFeedback by pendingQuickFilterFeedbackState
+    var editingQuickFilterTarget by editingQuickFilterTargetState
+
+    val video = pendingNotInterestedVideo
+    if (video != null) {
+        val reasons = resolveHomeNotInterestedReasons(video)
+        HomeNotInterestedReasonSheet(
+            video = video,
+            reasons = reasons,
+            onReasonSelected = { reason ->
+                confirmNotInterested(video, reason)
+            },
+            onQuickFilterClick = {
+                val defaultReason = reasons.firstOrNull()
+                if (defaultReason != null) {
+                    confirmNotInterested(video, defaultReason)
+                } else {
+                    pendingNotInterestedVideo = null
+                }
+                pendingQuickFilterFeedback = null
+                editingQuickFilterTarget = com.android.purebilibili.feature.plugin.QuickContentFilterTarget.fromVideo(video)
+            },
+            onDismissRequest = {
+                pendingNotInterestedVideo = null
+            }
+        )
+    }
+    com.android.purebilibili.feature.plugin.QuickContentFilterHost(
+        pendingFeedback = pendingQuickFilterFeedback,
+        onDismissFeedback = { pendingQuickFilterFeedback = null },
+        editingTarget = editingQuickFilterTarget,
+        onOpenEditor = { editingQuickFilterTarget = it },
+        onDismissEditor = { editingQuickFilterTarget = null },
+        modifier = Modifier.align(Alignment.BottomCenter),
+    )
+    if (showLocalSnackbar) {
+        val homeSnackbarBottomPadding = com.android.purebilibili.core.ui.LocalBottomBarContentPadding.current
+        com.android.purebilibili.core.ui.components.AppSnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(bottom = homeSnackbarBottomPadding),
+        )
+    }
+}
+
+@Composable
+private fun HomeForegroundAutoRefreshEffect(
+    viewModel: HomeViewModel,
+    isTopLevelActive: Boolean,
+    pageOnScreen: Boolean,
+    homeFeedWorkAllowed: Boolean,
+    isReturningFromVideoDetail: Boolean,
+    videoCardReturnGestureInProgress: Boolean,
+    settledRefreshEntry: () -> HomeTopTabEntry?,
+    displayedTabEntryFromState: () -> HomeTopTabEntry?,
+    currentCategory: HomeCategory,
+    popularSubCategory: PopularSubCategory,
+) {
+    LaunchedEffect(
+        viewModel,
+        isTopLevelActive,
+        pageOnScreen,
+        homeFeedWorkAllowed,
+        isReturningFromVideoDetail,
+        videoCardReturnGestureInProgress,
+        settledRefreshEntry(),
+        displayedTabEntryFromState(),
+        currentCategory,
+        popularSubCategory,
+    ) {
+        viewModel.foregroundAutoRefreshDeadlineElapsedMs.collect { deadline ->
+            if (deadline == null) return@collect
+            if (isReturningFromVideoDetail || videoCardReturnGestureInProgress) {
+                viewModel.clearPendingForegroundAutoRefresh()
+                return@collect
+            }
+            if (!isTopLevelActive || !pageOnScreen) return@collect
+            val entry = settledRefreshEntry() ?: return@collect
+            if (entry != displayedTabEntryFromState()) return@collect
+            val category = resolveForegroundAutoRefreshCategory(entry)
+            if (category == null) {
+                viewModel.clearPendingForegroundAutoRefresh()
+                return@collect
+            }
+            if (category != currentCategory) return@collect
+            viewModel.consumePendingForegroundAutoRefresh(
+                nowElapsedMs = android.os.SystemClock.elapsedRealtime(),
+                isTopLevelActive = isTopLevelActive,
+                pageOnScreen = pageOnScreen,
+                homeFeedWorkAllowed = homeFeedWorkAllowed,
+                isReturningFromVideoDetail = isReturningFromVideoDetail,
+                videoCardReturnGestureInProgress = videoCardReturnGestureInProgress,
+                category = category,
+                popularSubCategory = popularSubCategory,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeOldContentRevealEffect(
+    viewModel: HomeViewModel,
+    currentCategory: HomeCategory,
+    refreshNewItemsKey: Long,
+    refreshNewItemsCount: Int?,
+    recommendOldContentAnchorBvid: String?,
+    recommendOldContentRevealKey: Long,
+    useRegularHomeGrid: Boolean,
+    homeFeedWorkAllowed: Boolean,
+    homeVisualWorkActive: Boolean,
+    homeRefreshTipVisible: Boolean,
+    gridStates: Map<HomeCategory, HomeFeedGridState>,
+) {
+    // 仅在推荐页检测“刷新后是否已下滑”，用于激活旧内容分割线
+    LaunchedEffect(
+        currentCategory,
+        refreshNewItemsKey,
+        refreshNewItemsCount,
+        recommendOldContentAnchorBvid,
+        recommendOldContentRevealKey,
+        useRegularHomeGrid,
+        homeFeedWorkAllowed,
+        homeVisualWorkActive,
+        homeRefreshTipVisible,
+    ) {
+        if (!homeFeedWorkAllowed || !homeVisualWorkActive) return@LaunchedEffect
+        if (currentCategory != HomeCategory.RECOMMEND) return@LaunchedEffect
+        if (!homeRefreshTipVisible) return@LaunchedEffect
+        if ((refreshNewItemsCount ?: 0) <= 0) return@LaunchedEffect
+        val targetKey = refreshNewItemsKey
+        if (targetKey <= 0L || recommendOldContentRevealKey == targetKey) return@LaunchedEffect
+
+        val anchorBvid = recommendOldContentAnchorBvid ?: return@LaunchedEffect
+        val recommendState = gridStates[HomeCategory.RECOMMEND] ?: return@LaunchedEffect
+        viewModel.getCategoryState(HomeCategory.RECOMMEND)
+            .mapFlow { content ->
+                content.videos.indexOfFirst { it.bvid == anchorBvid } to
+                    resolveHomeCategoryVideoGridKeys(content.videos)
+            }
+            .distinctUntilChanged()
+            .collectLatest { (anchorIndex, videoKeys) ->
+                if (anchorIndex <= 0) return@collectLatest
+                val videoIndicesByKey = videoKeys.withIndex().associate { it.value to it.index }
+                snapshotFlow {
+                    // Grid indices also include chrome, carousel and divider rows.
+                    recommendState.anyVisibleItem { key ->
+                        (videoIndicesByKey[key] ?: -1) >= anchorIndex
+                    }
+                }.first { it }
+                viewModel.markRecommendOldContentDividerRevealed(targetKey)
+            }
     }
 }

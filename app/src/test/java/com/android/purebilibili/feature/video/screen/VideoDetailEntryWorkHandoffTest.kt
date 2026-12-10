@@ -15,6 +15,32 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class VideoDetailEntryWorkHandoffTest {
     @Test
+    fun manualEntryKeepsTheResidentCoverUntilPlayerMediaIsDrawn() {
+        fun coverAlpha(ready: Boolean, failed: Boolean = false) =
+            resolveVideoDetailEntryCoverAlpha(
+                autoPlay = false, playerMediaReady = ready, playbackFailed = failed, firstFrameReveal = 0f,
+            )
+
+        kotlin.test.assertEquals(1f, coverAlpha(ready = false))
+        kotlin.test.assertEquals(0f, coverAlpha(ready = true))
+        kotlin.test.assertEquals(0f, coverAlpha(ready = false, failed = true))
+    }
+
+    @Test
+    fun autoplayKeepsCoverUntilPlayerCanDrawAndFadesAcrossTheFirstFrame() {
+        fun coverAlpha(reveal: Float, ready: Boolean = true, failed: Boolean = false) =
+            resolveVideoDetailEntryCoverAlpha(
+                autoPlay = true, playerMediaReady = ready, playbackFailed = failed, firstFrameReveal = reveal,
+            )
+
+        kotlin.test.assertEquals(1f, coverAlpha(0f))
+        kotlin.test.assertEquals(1f, coverAlpha(1f, ready = false))
+        kotlin.test.assertEquals(0.5f, coverAlpha(0.5f))
+        kotlin.test.assertEquals(0f, coverAlpha(1f))
+        kotlin.test.assertEquals(0f, coverAlpha(0f, failed = true))
+    }
+
+    @Test
     fun frameCallbacksCannotReleaseWorkBeforeThePreviousLayout() = runTest {
         val clock = BroadcastFrameClock()
         val bodyPlaced = mutableStateOf(false)
@@ -243,21 +269,6 @@ class VideoDetailEntryWorkHandoffTest {
                 entryRelatedReady = false,
                 relatedAlreadyLoaded = true,
                 showRelatedSection = false,
-            ),
-        )
-        // 正文一旦开始揭开，骨架立即停止扫光，避免在淡出期闪一下高光。
-        kotlin.test.assertFalse(
-            shouldAnimateVideoDetailSkeleton(
-                deferEntryContent = true,
-                entryTransitionFinished = true,
-                contentRevealStarted = true,
-            ),
-        )
-        kotlin.test.assertTrue(
-            shouldAnimateVideoDetailSkeleton(
-                deferEntryContent = true,
-                entryTransitionFinished = true,
-                contentRevealStarted = false,
             ),
         )
         // 关闭一镜到底 + 自动播放时启用常驻封面首帧平滑淡出；手动候播仍交给播放器。

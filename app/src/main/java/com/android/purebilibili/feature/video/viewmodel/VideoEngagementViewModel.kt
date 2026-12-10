@@ -123,7 +123,10 @@ data class VideoEngagementUiState(
 }
 
 sealed interface VideoEngagementEvent {
-    data class Message(val text: String) : VideoEngagementEvent
+    data class Message(
+        val text: String,
+        val isLikeFeedback: Boolean = false,
+    ) : VideoEngagementEvent
     data class CoinSucceeded(
         val subject: VideoSubjectSnapshot,
         val accountSession: Any,
@@ -554,7 +557,12 @@ class VideoEngagementViewModel(
                         query = { actions.queryLikeStatus(targetAid) },
                     ).getOrElse {
                         it.rethrowCancellation()
-                        if (isCurrent(state, session)) emitMessage(w10bStr(com.android.purebilibili.R.string.w10b_like_status_failed, "点赞状态获取失败，请稍后重试"))
+                        if (isCurrent(state, session)) {
+                            emitMessage(
+                                w10bStr(com.android.purebilibili.R.string.w10b_like_status_failed, "点赞状态获取失败，请稍后重试"),
+                                isLikeFeedback = true,
+                            )
+                        }
                         return@withLock
                     }
                     if (!isCurrent(state, session)) return@withLock
@@ -587,14 +595,21 @@ class VideoEngagementViewModel(
                         }
                         onResult?.invoke(liked)
                         val easterEggEnabled = appContext?.let(SettingsManager::isEasterEggEnabledSync) == true
-                        emitMessage(
-                            if (liked && easterEggEnabled) EasterEggs.getLikeMessage()
-                            else if (liked) w10bStr(com.android.purebilibili.R.string.w10b_liked, "已点赞") else w10bStr(com.android.purebilibili.R.string.w10b_unliked, "已取消点赞")
-                        )
+                        val message = when {
+                            liked && easterEggEnabled -> EasterEggs.getLikeMessage()
+                            liked -> w10bStr(com.android.purebilibili.R.string.w10b_liked, "已点赞")
+                            else -> w10bStr(com.android.purebilibili.R.string.w10b_unliked, "已取消点赞")
+                        }
+                        emitMessage(message, isLikeFeedback = true)
                     }
                     .onFailure {
                         it.rethrowCancellation()
-                        if (isCurrent(state, session)) emitMessage(it.message ?: w10bStr(com.android.purebilibili.R.string.w10b_op_failed, "操作失败"))
+                        if (isCurrent(state, session)) {
+                            emitMessage(
+                                it.message ?: w10bStr(com.android.purebilibili.R.string.w10b_op_failed, "操作失败"),
+                                isLikeFeedback = true,
+                            )
+                        }
                     }
             }
         }
@@ -946,8 +961,8 @@ class VideoEngagementViewModel(
         }
     }
 
-    internal fun emitMessage(message: String) {
-        viewModelScope.launch { _events.send(VideoEngagementEvent.Message(message)) }
+    internal fun emitMessage(message: String, isLikeFeedback: Boolean = false) {
+        viewModelScope.launch { _events.send(VideoEngagementEvent.Message(message, isLikeFeedback)) }
     }
 }
 
