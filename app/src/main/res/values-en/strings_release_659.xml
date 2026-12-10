@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release659_hl_sponsorblock_d">Supports four AI-generated content labels. List badges and the player share community lookups and pause requests when the server rate-limits them.</string>
+</resources>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release659_hl_sponsorblock_d">支持四类 AI 生成标注，列表角标与播放页共用社区查询，服务器限流时自动暂停请求。</string>
+</resources>

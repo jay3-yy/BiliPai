@@ -254,20 +254,22 @@ class UpdateHighlightPolicyTest {
     }
 
     @Test
-    fun build658ShowsSupportFirstForManualAndAutomaticHighlights() {
-        val highlights = latestReleaseHighlights(658)
+    fun build659ShowsSupportFirstAfterUpgradingFromEither0127Build() {
+        val highlights = latestReleaseHighlights(659)
         assertEquals(UpdateHighlightAction.OPEN_DONATE, highlights.first().action)
-        assertTrue(highlights.all { it.introducedVersionCode == 658 })
+        assertTrue(highlights.all { it.introducedVersionCode == 659 })
 
-        val upgraded = prepareUpdateHighlights(
-            history = UpdateHighlightHistory(lastVersionCode = 657),
-            currentVersionCode = 658,
-            isExistingInstall = true,
-        )
-        assertEquals(
-            highlights,
-            resolveAutomaticReleaseHighlights(658, upgraded.pendingIds, AppThemeSettings()),
-        )
+        for (previousVersion in listOf(657, 658)) {
+            val upgraded = prepareUpdateHighlights(
+                history = UpdateHighlightHistory(lastVersionCode = previousVersion),
+                currentVersionCode = 659,
+                isExistingInstall = true,
+            )
+            assertEquals(
+                highlights,
+                resolveAutomaticReleaseHighlights(659, upgraded.pendingIds, AppThemeSettings()),
+            )
+        }
     }
 
     @Test

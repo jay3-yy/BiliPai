@@ -1492,9 +1492,12 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         badge = localizedString(R.string.release657_hl_space_opus_badge, "空间文集"),
         icon = UpdateHighlightIcon.CREATOR_PROFILE,
     ),
+) + communityReleaseHighlights(658) + communityReleaseHighlights(659)
+
+private fun communityReleaseHighlights(versionCode: Int): List<UpdateHighlight> = listOf(
     UpdateHighlight(
-        id = "support_author_polish_658",
-        introducedVersionCode = 658,
+        id = "support_author_polish_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release653_hl_support_author_t, "支持作者继续打磨应用"),
         description = localizedString(R.string.release653_hl_support_author_d, "如果 BiliPai 对你有帮助，欢迎在赞赏页面支持作者继续打磨应用体验。"),
         action = UpdateHighlightAction.OPEN_DONATE,
@@ -1503,8 +1506,8 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         icon = UpdateHighlightIcon.FAVORITE,
     ),
     UpdateHighlight(
-        id = "playback_658",
-        introducedVersionCode = 658,
+        id = "playback_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release658_hl_playback_t, "视频详情与播放器衔接"),
         description = localizedString(R.string.release658_hl_playback_d, "打开或返回视频详情时，封面、骨架和播放器画面更连贯。隐藏状态栏时，顶部控制仍避开屏幕开孔。"),
         action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
@@ -1512,29 +1515,29 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         icon = UpdateHighlightIcon.PLAY_CIRCLE,
     ),
     UpdateHighlight(
-        id = "portrait_658",
-        introducedVersionCode = 658,
+        id = "portrait_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release658_hl_portrait_t, "竖屏视频续播与历史"),
         description = localizedString(R.string.release658_hl_portrait_d, "上下切换竖屏视频时按稿件保留续播进度，观看记录按观看历史所用账号写入。"),
         icon = UpdateHighlightIcon.HISTORY,
     ),
     UpdateHighlight(
-        id = "comments_658",
-        introducedVersionCode = 658,
+        id = "comments_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release658_hl_comments_t, "楼中楼回复更容易追踪"),
         description = localizedString(R.string.release658_hl_comments_d, "楼中楼显示回复关系，父评论不可用时仍可阅读当前回复。评论点赞成功后会显示反馈。"),
         icon = UpdateHighlightIcon.VIDEO_COMPANION,
     ),
     UpdateHighlight(
-        id = "search_658",
-        introducedVersionCode = 658,
+        id = "search_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release658_hl_search_t, "紧凑型搜索联想"),
         description = localizedString(R.string.release658_hl_search_d, "可在设置中切换紧凑圆角联想样式，搭配液态玻璃或原生主题使用。打开输入法时联想列表会避让键盘。"),
         icon = UpdateHighlightIcon.SEARCH,
     ),
     UpdateHighlight(
-        id = "downloads_658",
-        introducedVersionCode = 658,
+        id = "downloads_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release658_hl_downloads_t, "缓存按 UP 主导出"),
         description = localizedString(R.string.release658_hl_downloads_d, "导出文件按 UP 主归档，文件名包含 UP 主名称，两层目录中的字幕也可以补导。"),
         action = UpdateHighlightAction.OPEN_DOWNLOAD_LIST,
@@ -1542,16 +1545,20 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         icon = UpdateHighlightIcon.DOWNLOAD,
     ),
     UpdateHighlight(
-        id = "sponsorblock_658",
-        introducedVersionCode = 658,
+        id = "sponsorblock_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release658_hl_sponsorblock_t, "空降助手支持 AI 生成标注"),
-        description = localizedString(R.string.release658_hl_sponsorblock_d, "更新社区查询接口，支持 AI 配音、文案、画面和整体生成四类标注。"),
+        description = if (versionCode == 659) {
+            localizedString(R.string.release659_hl_sponsorblock_d, "支持四类 AI 生成标注，列表角标与播放页共用社区查询，服务器限流时自动暂停请求。")
+        } else {
+            localizedString(R.string.release658_hl_sponsorblock_d, "更新社区查询接口，支持 AI 配音、文案、画面和整体生成四类标注。")
+        },
         action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
         icon = UpdateHighlightIcon.CONTENT_CUT,
     ),
     UpdateHighlight(
-        id = "covers_658",
-        introducedVersionCode = 658,
+        id = "covers_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release658_hl_covers_t, "横向列表统一封面比例"),
         description = localizedString(R.string.release658_hl_covers_d, "横向列表封面统一使用 16:9，网格与通栏卡片仍跟随封面比例设置。"),
         action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
