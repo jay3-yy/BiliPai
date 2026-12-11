@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release661_hl_home_t">播放後回到原首頁</string>
+    <string name="release661_hl_home_d">從首頁開啟影片後，回到原來的推薦清單和瀏覽位置。</string>
+    <string name="release661_hl_danmaku_t">彈幕載入與雲端封鎖</string>
+    <string name="release661_hl_danmaku_d">快轉或切換播放來源時依播放位置載入彈幕，雲端封鎖等級在放開滑桿後生效。</string>
+    <string name="release661_hl_live_t">直播彈幕封鎖更一致</string>
+    <string name="release661_hl_live_d">歷史與即時彈幕統一依直播間的等級和正式會員規則篩選。</string>
+    <string name="release661_hl_sponsorblock_t">空降助手社群伺服器</string>
+    <string name="release661_hl_sponsorblock_d">可選擇主伺服器、備用伺服器或自訂網址，連線測試和儲存分開操作。</string>
+    <string name="release661_hl_playback_t">播放畫面與版面銜接</string>
+    <string name="release661_hl_playback_d">調整手機播放頁的橫直向版面，改善全螢幕和畫面比例切換時的尺寸同步。</string>
+    <string name="release661_hl_car_t">車載音訊佇列修正</string>
+    <string name="release661_hl_car_d">在 Android Auto 等媒體用戶端中，可再次開啟瀏覽過的音訊並從所選項目開始播放。</string>
+</resources>

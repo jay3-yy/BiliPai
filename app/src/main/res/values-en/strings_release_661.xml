@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release661_hl_home_t">Back to your Home feed</string>
+    <string name="release661_hl_home_d">After opening a video from Home, return to the same recommendations and scroll position.</string>
+    <string name="release661_hl_danmaku_t">Danmaku loading and cloud filtering</string>
+    <string name="release661_hl_danmaku_d">Danmaku loads for the current position after seeking or switching sources. Cloud filter changes apply when you release the slider.</string>
+    <string name="release661_hl_live_t">Consistent live chat filtering</string>
+    <string name="release661_hl_live_d">Chat history and incoming messages both follow the room’s user-level and full-member filters.</string>
+    <string name="release661_hl_sponsorblock_t">SponsorBlock community servers</string>
+    <string name="release661_hl_sponsorblock_d">Choose the primary server, the backup server, or a custom URL. Test the connection before saving.</string>
+    <string name="release661_hl_playback_t">Player layout and resizing</string>
+    <string name="release661_hl_playback_d">Updated phone layouts keep the video sized correctly when switching fullscreen or changing the aspect ratio.</string>
+    <string name="release661_hl_car_t">In-car audio queue fixes</string>
+    <string name="release661_hl_car_d">In Android Auto and other media clients, reopen previously browsed tracks and start playback from the selected item.</string>
+</resources>

@@ -76,6 +76,7 @@ internal data class UpdateHighlight(
  * Each release adds entries tagged with its `introducedVersionCode` (matching `app/build.gradle.kts`).
  * `latestReleaseHighlights(versionCode)` always resolves only the highest `introducedVersionCode <= versionCode`,
  * so every new version automatically replaces the previous release's preview cards.
+ * 每版的赞赏入口默认放在第一位。只有点击「支持作者」时才打开赞赏弹窗。
  */
 internal val updateHighlightCatalog: List<UpdateHighlight>
     get() = listOf(
@@ -1492,19 +1493,71 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         badge = localizedString(R.string.release657_hl_space_opus_badge, "空间文集"),
         icon = UpdateHighlightIcon.CREATOR_PROFILE,
     ),
-) + communityReleaseHighlights(658) + communityReleaseHighlights(659) + communityReleaseHighlights(660)
+) + communityReleaseHighlights(658) + communityReleaseHighlights(659) + communityReleaseHighlights(660) +
+    release661Highlights()
+
+private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
+    id = "support_author_polish_$versionCode",
+    introducedVersionCode = versionCode,
+    title = localizedString(R.string.release653_hl_support_author_t, "支持作者继续打磨应用"),
+    description = localizedString(R.string.release653_hl_support_author_d, "如果 BiliPai 对你有帮助，欢迎在赞赏页面支持作者继续打磨应用体验。"),
+    action = UpdateHighlightAction.OPEN_DONATE,
+    badge = localizedString(R.string.release653_hl_support_author_badge, "赞赏支持"),
+    actionLabel = localizedString(R.string.release653_hl_support_author_action, "支持作者"),
+    icon = UpdateHighlightIcon.FAVORITE,
+)
+
+private fun release661Highlights(): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(661),
+    UpdateHighlight(
+        id = "home_return_661",
+        introducedVersionCode = 661,
+        title = localizedString(R.string.release661_hl_home_t, "播放后回到原首页"),
+        description = localizedString(R.string.release661_hl_home_d, "从首页打开视频后，回到原来的推荐列表和浏览位置。"),
+        icon = UpdateHighlightIcon.HOME,
+    ),
+    UpdateHighlight(
+        id = "danmaku_segments_661",
+        introducedVersionCode = 661,
+        title = localizedString(R.string.release661_hl_danmaku_t, "弹幕加载与云屏蔽"),
+        description = localizedString(R.string.release661_hl_danmaku_d, "快进或切换播放源时按播放位置加载弹幕，云屏蔽等级在松手后生效。"),
+        icon = UpdateHighlightIcon.CHAPTER_SEGMENTS,
+    ),
+    UpdateHighlight(
+        id = "live_danmaku_filter_661",
+        introducedVersionCode = 661,
+        title = localizedString(R.string.release661_hl_live_t, "直播弹幕屏蔽更一致"),
+        description = localizedString(R.string.release661_hl_live_d, "历史与实时弹幕统一按直播间的等级和正式会员规则过滤。"),
+        icon = UpdateHighlightIcon.NETWORK_SHIELD,
+    ),
+    UpdateHighlight(
+        id = "sponsorblock_servers_661",
+        introducedVersionCode = 661,
+        title = localizedString(R.string.release661_hl_sponsorblock_t, "空降助手社区服务器"),
+        description = localizedString(R.string.release661_hl_sponsorblock_d, "可选择主服务器、备用服务器或自定义地址，连接检测和保存分开操作。"),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        icon = UpdateHighlightIcon.CONTENT_CUT,
+    ),
+    UpdateHighlight(
+        id = "playback_layout_661",
+        introducedVersionCode = 661,
+        title = localizedString(R.string.release661_hl_playback_t, "播放画面与布局衔接"),
+        description = localizedString(R.string.release661_hl_playback_d, "调整手机播放页的横竖屏布局，改善全屏和画面比例切换时的尺寸同步。"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "car_audio_queue_661",
+        introducedVersionCode = 661,
+        title = localizedString(R.string.release661_hl_car_t, "车载音频队列修复"),
+        description = localizedString(R.string.release661_hl_car_d, "在 Android Auto 等媒体客户端中，可再次打开已浏览的音频并从所选条目开始播放。"),
+        icon = UpdateHighlightIcon.PLAYBACK_QUEUE,
+    ),
+)
 
 private fun communityReleaseHighlights(versionCode: Int): List<UpdateHighlight> = listOf(
-    UpdateHighlight(
-        id = "support_author_polish_$versionCode",
-        introducedVersionCode = versionCode,
-        title = localizedString(R.string.release653_hl_support_author_t, "支持作者继续打磨应用"),
-        description = localizedString(R.string.release653_hl_support_author_d, "如果 BiliPai 对你有帮助，欢迎在赞赏页面支持作者继续打磨应用体验。"),
-        action = UpdateHighlightAction.OPEN_DONATE,
-        badge = localizedString(R.string.release653_hl_support_author_badge, "赞赏支持"),
-        actionLabel = localizedString(R.string.release653_hl_support_author_action, "支持作者"),
-        icon = UpdateHighlightIcon.FAVORITE,
-    ),
+    supportAuthorHighlight(versionCode),
     UpdateHighlight(
         id = "playback_$versionCode",
         introducedVersionCode = versionCode,
