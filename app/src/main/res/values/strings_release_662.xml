@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release662_hl_search_t">修复液态玻璃搜索联想</string>
+    <string name="release662_hl_search_d">顶部紧凑联想和底栏搜索联想可以正常显示。玻璃弹层不可用时，仍可使用原生联想框。</string>
+    <string name="release662_hl_live_t">修复直播弹幕全局屏蔽</string>
+    <string name="release662_hl_live_d">全局屏蔽统一保存规则并只提示一次。等级阈值按账号保存，重启后自动恢复。</string>
+</resources>

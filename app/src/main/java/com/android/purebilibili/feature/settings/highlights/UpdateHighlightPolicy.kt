@@ -1494,7 +1494,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         icon = UpdateHighlightIcon.CREATOR_PROFILE,
     ),
 ) + communityReleaseHighlights(658) + communityReleaseHighlights(659) + communityReleaseHighlights(660) +
-    release661Highlights()
+    release0129Highlights(661) + release0129Highlights(662)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1507,40 +1507,51 @@ private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHi
     icon = UpdateHighlightIcon.FAVORITE,
 )
 
-private fun release661Highlights(): List<UpdateHighlight> = listOf(
-    supportAuthorHighlight(661),
+private fun release0129Highlights(versionCode: Int): List<UpdateHighlight> = listOfNotNull(
+    supportAuthorHighlight(versionCode),
+    if (versionCode >= 662) UpdateHighlight(
+        id = "glass_search_suggestions_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release662_hl_search_t, "修复液态玻璃搜索联想"),
+        description = localizedString(R.string.release662_hl_search_d, "顶部紧凑联想和底栏搜索联想可以正常显示。玻璃弹层不可用时，仍可使用原生联想框。"),
+        icon = UpdateHighlightIcon.SEARCH,
+    ) else null,
     UpdateHighlight(
-        id = "home_return_661",
-        introducedVersionCode = 661,
+        id = "home_return_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release661_hl_home_t, "播放后回到原首页"),
         description = localizedString(R.string.release661_hl_home_d, "从首页打开视频后，回到原来的推荐列表和浏览位置。"),
         icon = UpdateHighlightIcon.HOME,
     ),
     UpdateHighlight(
-        id = "danmaku_segments_661",
-        introducedVersionCode = 661,
+        id = "danmaku_segments_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release661_hl_danmaku_t, "弹幕加载与云屏蔽"),
         description = localizedString(R.string.release661_hl_danmaku_d, "快进或切换播放源时按播放位置加载弹幕，云屏蔽等级在松手后生效。"),
         icon = UpdateHighlightIcon.CHAPTER_SEGMENTS,
     ),
     UpdateHighlight(
-        id = "live_danmaku_filter_661",
-        introducedVersionCode = 661,
-        title = localizedString(R.string.release661_hl_live_t, "直播弹幕屏蔽更一致"),
-        description = localizedString(R.string.release661_hl_live_d, "历史与实时弹幕统一按直播间的等级和正式会员规则过滤。"),
+        id = "live_danmaku_filter_$versionCode",
+        introducedVersionCode = versionCode,
+        title = if (versionCode >= 662) {
+            localizedString(R.string.release662_hl_live_t, "修复直播弹幕全局屏蔽")
+        } else localizedString(R.string.release661_hl_live_t, "直播弹幕屏蔽更一致"),
+        description = if (versionCode >= 662) {
+            localizedString(R.string.release662_hl_live_d, "全局屏蔽统一保存规则并只提示一次。等级阈值按账号保存，重启后自动恢复。")
+        } else localizedString(R.string.release661_hl_live_d, "历史与实时弹幕统一按直播间的等级和正式会员规则过滤。"),
         icon = UpdateHighlightIcon.NETWORK_SHIELD,
     ),
     UpdateHighlight(
-        id = "sponsorblock_servers_661",
-        introducedVersionCode = 661,
+        id = "sponsorblock_servers_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release661_hl_sponsorblock_t, "空降助手社区服务器"),
         description = localizedString(R.string.release661_hl_sponsorblock_d, "可选择主服务器、备用服务器或自定义地址，连接检测和保存分开操作。"),
         action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
         icon = UpdateHighlightIcon.CONTENT_CUT,
     ),
     UpdateHighlight(
-        id = "playback_layout_661",
-        introducedVersionCode = 661,
+        id = "playback_layout_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release661_hl_playback_t, "播放画面与布局衔接"),
         description = localizedString(R.string.release661_hl_playback_d, "调整手机播放页的横竖屏布局，改善全屏和画面比例切换时的尺寸同步。"),
         action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
@@ -1548,8 +1559,8 @@ private fun release661Highlights(): List<UpdateHighlight> = listOf(
         icon = UpdateHighlightIcon.PLAY_CIRCLE,
     ),
     UpdateHighlight(
-        id = "car_audio_queue_661",
-        introducedVersionCode = 661,
+        id = "car_audio_queue_$versionCode",
+        introducedVersionCode = versionCode,
         title = localizedString(R.string.release661_hl_car_t, "车载音频队列修复"),
         description = localizedString(R.string.release661_hl_car_d, "在 Android Auto 等媒体客户端中，可再次打开已浏览的音频并从所选条目开始播放。"),
         icon = UpdateHighlightIcon.PLAYBACK_QUEUE,

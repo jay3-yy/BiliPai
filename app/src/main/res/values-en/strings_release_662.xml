@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release662_hl_search_t">Liquid Glass search suggestions fixed</string>
+    <string name="release662_hl_search_d">Compact suggestions at the top and search suggestions in the bottom bar now appear correctly. Native suggestions are available when the glass popup cannot open.</string>
+    <string name="release662_hl_live_t">Global live danmaku blocking fixed</string>
+    <string name="release662_hl_live_d">Global blocking saves rules together and shows one result. The level threshold is saved per account and restored after restarting.</string>
+</resources>

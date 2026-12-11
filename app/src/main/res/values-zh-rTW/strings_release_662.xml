@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release662_hl_search_t">修正液態玻璃搜尋建議</string>
+    <string name="release662_hl_search_d">頂部精簡搜尋建議與底部搜尋建議可正常顯示。玻璃彈出視窗無法使用時，仍可顯示原生搜尋建議。</string>
+    <string name="release662_hl_live_t">修正直播彈幕全域封鎖</string>
+    <string name="release662_hl_live_d">全域封鎖統一儲存規則並只提示一次。等級門檻依帳號儲存，重新啟動後自動還原。</string>
+</resources>

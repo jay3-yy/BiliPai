@@ -273,16 +273,25 @@ class UpdateHighlightPolicyTest {
     }
 
     @Test
-    fun build661ShowsNewReleaseHighlightsWithSupportFirstAfterUpgrade() {
-        val highlights = latestReleaseHighlights(661)
-        assertEquals(UpdateHighlightAction.OPEN_DONATE, highlights.first().action)
-        assertTrue(highlights.all { it.introducedVersionCode == 661 })
-        val upgraded = prepareUpdateHighlights(
-            history = UpdateHighlightHistory(lastVersionCode = 660),
-            currentVersionCode = 661,
-            isExistingInstall = true,
-        )
-        assertEquals(highlights, resolveAutomaticReleaseHighlights(661, upgraded.pendingIds, AppThemeSettings()))
+    fun builds661And662ShowSupportFirstEvenAfterPreviousHighlightsWereRead() {
+        for (versionCode in listOf(661, 662)) {
+            val highlights = latestReleaseHighlights(versionCode)
+            assertEquals(UpdateHighlightAction.OPEN_DONATE, highlights.first().action)
+            assertTrue(highlights.all { it.introducedVersionCode == versionCode })
+            val previousCode = versionCode - 1
+            val upgraded = prepareUpdateHighlights(
+                history = UpdateHighlightHistory(
+                    lastVersionCode = previousCode,
+                    handledIds = latestReleaseHighlights(previousCode).map { it.id }.toSet(),
+                ),
+                currentVersionCode = versionCode,
+                isExistingInstall = true,
+            )
+            assertEquals(
+                highlights,
+                resolveAutomaticReleaseHighlights(versionCode, upgraded.pendingIds, AppThemeSettings()),
+            )
+        }
     }
 
     @Test
