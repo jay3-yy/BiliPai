@@ -152,11 +152,21 @@ fun AppGlassMenu(
     var measuredAnchor by remember { mutableStateOf<Rect?>(null) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val retainedAnchor = remember { arrayOfNulls<Rect>(1) }
+    // 线锚点（零高度或零宽度）是合法输入：搜索联想框只声明输入框下沿那条水平线，
+    // 底栏联想只声明胶囊上方那条水平线，宿主全靠 anchor.top / anchor.right 定位。
+    // 只有宽高同时为零的未测量占位矩形才代表「没有锚点」，不能用 Rect.isEmpty 判定。
     val resolvedAnchor = if (expanded) {
-        (anchorBounds ?: activeSource?.bounds ?: measuredAnchor)?.takeUnless { it.isEmpty }?.translate(
-            with(density) { Offset(offset.x.toPx(), offset.y.toPx()) },
-        ) ?: retainedAnchor[0]
+        (anchorBounds ?: activeSource?.bounds ?: measuredAnchor)
+            ?.takeIf { isUsableAppGlassMenuAnchor(it.left, it.top, it.right, it.bottom) }
+            ?.translate(with(density) { Offset(offset.x.toPx(), offset.y.toPx()) })
+            ?: retainedAnchor[0]
     } else retainedAnchor[0]
+    // 与下方 LaunchedEffect 的展示条件保持一致：宿主只在拿到锚点（或非锚点布局）时才会 show。
+    // 只有「显式锚点已给、却不可用、也没有来源可补」这一种情况才报告未接管；
+    // 锚点/来源下一帧才测量出来的调用点仍按接管处理，避免首帧闪回调用点的原生外观。
+    val willPresent = resolvedAnchor != null ||
+        placement != AppGlassMenuPlacement.ANCHOR_END ||
+        anchorBounds == null || source?.enabled == true
     SideEffect {
         if (expanded) retainedAnchor[0] = resolvedAnchor
         // 下次打开重新测量，避免列表已经滚动后先使用上次的坐标。
@@ -243,7 +253,10 @@ fun AppGlassMenu(
         generation[0]++
         presenter.dismiss(owner)
     } }
-    return true
+    // 返回真实接管结果：宿主拿不到锚点、也不会再补测时不会展示任何内容，
+    // 调用点必须继续走自己的原生兜底，否则就是「声称已接管、但屏幕上什么都没有」的隐形菜单。
+    // 关闭态没有可回退的外观，保持原值以维持既有的退场语义。
+    return !expanded || willPresent
 }
 
 /**
