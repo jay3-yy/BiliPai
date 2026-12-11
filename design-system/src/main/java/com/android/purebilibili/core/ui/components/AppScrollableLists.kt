@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -85,10 +87,13 @@ fun AppLazyColumn(
             maxOverscrollPx = { state.layoutInfo.viewportSize.height * 0.35f },
         )
     } else null
+    val parentAuxiliaryWorkAllowed = LocalListAuxiliaryWorkAllowed.current
+    val listAuxiliaryWorkAllowed = remember(parentAuxiliaryWorkAllowed, state) {
+        derivedStateOf { parentAuxiliaryWorkAllowed.value && !state.isScrollInProgress }
+    }
     Box(modifier, propagateMinConstraints = true) {
         CompositionLocalProvider(
-            LocalListAuxiliaryWorkAllowed provides
-                (LocalListAuxiliaryWorkAllowed.current && !state.isScrollInProgress),
+            LocalListAuxiliaryWorkAllowed provides listAuxiliaryWorkAllowed,
         ) {
             LazyColumn(
                 modifier = (if (userScrollEnabled) {
@@ -143,10 +148,13 @@ fun AppLazyVerticalGrid(
     overscrollEffect: OverscrollEffect? = rememberOverscrollEffect(),
     content: LazyGridScope.() -> Unit,
 ) {
+    val parentAuxiliaryWorkAllowed = LocalListAuxiliaryWorkAllowed.current
+    val listAuxiliaryWorkAllowed = remember(parentAuxiliaryWorkAllowed, state) {
+        derivedStateOf { parentAuxiliaryWorkAllowed.value && !state.isScrollInProgress }
+    }
     Box(modifier, propagateMinConstraints = true) {
         CompositionLocalProvider(
-            LocalListAuxiliaryWorkAllowed provides
-                (LocalListAuxiliaryWorkAllowed.current && !state.isScrollInProgress),
+            LocalListAuxiliaryWorkAllowed provides listAuxiliaryWorkAllowed,
         ) {
             LazyVerticalGrid(
                 modifier = if (userScrollEnabled) {

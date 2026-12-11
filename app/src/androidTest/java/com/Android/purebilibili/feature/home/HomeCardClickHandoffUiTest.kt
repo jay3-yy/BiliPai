@@ -183,7 +183,7 @@ class HomeCardClickHandoffUiTest {
                 CompositionLocalProvider(
                     LocalHomeScrollTickProvider provides if (homeSource) ({ 0 }) else null,
                     LocalHomeCardScrolling provides scrolling,
-                    LocalHomeCardAuxiliaryWorkAllowed provides false,
+                    LocalHomeCardAuxiliaryWorkAllowed provides remember { mutableStateOf(false) },
                     LocalHomeCardVisibility provides if (sharedHomeVisibility) visibility else null,
                     LocalPageImageLoadingAllowed provides
                         (imageLoadingAllowed ?: (!sharedHomeVisibility || visibility.visible)),

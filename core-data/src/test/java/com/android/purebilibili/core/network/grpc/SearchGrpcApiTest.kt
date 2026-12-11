@@ -148,7 +148,7 @@ class SearchGrpcApiTest {
                     ProtoWire.int32(8, 8888),
                     ProtoWire.int32(9, 123),
                     ProtoWire.string(10, "作者A"),
-                    ProtoWire.string(12, "05:30"),
+                    ProtoWire.string(12, "共3集 135:32"),
                     ProtoWire.int64(14, 1001L),
                     ProtoWire.int64(23, 1700000000L),
                 ),
@@ -231,7 +231,7 @@ class SearchGrpcApiTest {
         val parsed = parseSearchAllReply(response, requestedKeyword = "错词")
         assertEquals(1, parsed.videos.size)
         assertEquals(expectedBvid, parsed.videos.single().bvid)
-        assertEquals(330, parsed.videos.single().duration)
+        assertEquals(8_132, parsed.videos.single().duration)
         assertEquals("高赞推荐", parsed.videos.single().badges.first().text)
         assertEquals(1, parsed.ups.size)
         assertEquals(2002L, parsed.ups.single().mid)

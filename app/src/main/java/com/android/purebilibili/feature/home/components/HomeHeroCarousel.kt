@@ -334,9 +334,10 @@ private fun HomeHeroCarouselCard(
     val sourceInteraction = remember(video.bvid, video.cid, sourceRoute) {
         VideoCardSourceInteraction()
     }
-    val sourceInteractionAllowed = LocalPageImageLoadingAllowed.current &&
+    val homeCardScrolling = LocalHomeCardScrolling.current
+    val sourceBaseAllowed = LocalPageImageLoadingAllowed.current &&
         com.android.purebilibili.core.ui.rememberVisualWorkActive() &&
-        LocalHomeCardScrolling.current?.value != true && !isDissolving
+        !isDissolving
     val ownsSharedTransitionSource = isVideoCardSharedSourceInstanceOwner(
         sourceInstanceId = sharedSourceInstanceId,
         lastClickedSourceInstanceId = CardPositionManager.lastClickedVideoSourceInstanceId,
@@ -344,7 +345,8 @@ private fun HomeHeroCarouselCard(
     val isSharedReturnTarget = ownsSharedTransitionSource && isVideoCardSharedReturnTarget(
         video.bvid, sourceRoute, CardPositionManager.lastClickedVideoSourceKey,
     )
-    val preparingInput = sourceInteractionAllowed && (isPressed || sourceInteraction.preparing)
+    val preparingInput = (isPressed || sourceInteraction.preparing) &&
+        sourceBaseAllowed && homeCardScrolling?.value != true
     val prepareCardTransition = sourceEnabled && (preparingInput || isSharedReturnTarget)
     val captureState = if (prepareCardTransition) rememberVideoCardCaptureState(video.bvid) else null
     val captureScope = if (prepareCardTransition) rememberCoroutineScope() else null
@@ -474,7 +476,10 @@ private fun HomeHeroCarouselCard(
     }
     if (sourceInteraction.preparing) {
         VideoCardPreparedClickEffect(
-            sourceInteraction, captureState, sourceEnabled && sourceInteractionAllowed, clickAction,
+            sourceInteraction,
+            captureState,
+            sourceEnabled && sourceBaseAllowed && homeCardScrolling?.value != true,
+            clickAction,
         )
     }
     val pressProgressState = animateFloatAsState(

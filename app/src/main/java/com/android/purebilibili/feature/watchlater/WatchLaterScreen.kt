@@ -31,6 +31,7 @@ import com.android.purebilibili.core.ui.components.AppLinearProgressIndicator
 import com.android.purebilibili.core.ui.components.AppText
 
 import com.android.purebilibili.feature.home.components.cards.VideoCardCoverDurationText
+import com.android.purebilibili.feature.home.components.cards.PersonalVideoCardCoverMetadata
 
 import android.app.Application
 import androidx.compose.animation.AnimatedVisibility
@@ -91,7 +92,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.purebilibili.core.ui.LocalUpBadgeVisibility
-import com.android.purebilibili.core.ui.MediaContrastPalette
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.UpBadgeName
 import com.android.purebilibili.core.ui.feedContentTypography
@@ -180,6 +181,7 @@ import androidx.compose.material.icons.rounded.Close
 import com.android.purebilibili.feature.personal.MealtimeGachaSheet
 import com.android.purebilibili.feature.personal.toMealtimeGachaCandidate
 import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.core.util.LocalizedFormatUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.animation.gl.isThanosEffectSupported
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
@@ -191,11 +193,6 @@ import com.android.purebilibili.core.ui.AppStatusPillBus
 // 辅助函数：格式化时长
 private fun formatDuration(seconds: Int): String {
     return FormatUtils.formatDuration(seconds)
-}
-
-// 辅助函数：格式化数字
-private fun formatNumber(context: android.content.Context, num: Int): String {
-    return com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(context, num.toLong())
 }
 
 // 辅助函数：修复封面 URL 协议（B站API可能返回http或缺少协议的URL）
@@ -2126,13 +2123,23 @@ private fun WatchLaterVideoCard(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val (view, danmaku) = item.resolvePlaybackCounts()
+    val playText = view?.let { LocalizedFormatUtils.formatStat(context, it) }.orEmpty()
+    val danmakuText = danmaku?.let { LocalizedFormatUtils.formatStat(context, it) }.orEmpty()
     val statPlacement = resolvePersonalCardPlaybackStatPlacement(
-        enabled = true,
+        enabled = (view != null || danmaku != null) &&
+            !LocalAppThemeConfig.current.focusViewingHideStatsEnabled,
         compactOnCover = compactStatsOnCover,
     )
     val coverStatStyle = feedContentTypography().coverBadge.merge(
         TextStyle(shadow = resolveVideoCardCoverOverlayTextShadow()),
     )
+    val progressState = com.android.purebilibili.data.model.resolveWatchLaterDisplayProgressState(item)
+    val durationText = if (progressState.progressSec == -1) {
+        stringResource(R.string.w13_wl_watched)
+    } else {
+        formatDuration(item.duration)
+    }
     val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(item.bvid)
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -2206,9 +2213,9 @@ private fun WatchLaterVideoCard(
                 title = item.title,
                 ownerName = item.owner.name.ifBlank { context.getString(R.string.w13_unknown_up) },
                 ownerFaceUrl = item.owner.face,
-                viewText = formatNumber(context, item.stat.view),
-                danmakuText = formatNumber(context, item.stat.danmaku),
-                durationText = formatDuration(item.duration),
+                viewText = playText,
+                danmakuText = danmakuText,
+                durationText = durationText,
                 infoPresentation = com.android.purebilibili.core.ui.transition
                     .resolveVideoCardSourceInfoPresentation(
                         publishTimeText = "",
@@ -2216,13 +2223,11 @@ private fun WatchLaterVideoCard(
                         showOverflowMenu = false,
                     ),
                 coverPresentation = VideoCardSourceCoverPresentation(
+                    showStatsOnCover = statPlacement == PersonalCardPlaybackStatPlacement.COVER,
+                    usePersonalCoverMetadata = true,
                     showDurationOnCover = true,
-                    showHistoryProgressBar = item.duration > 0 && item.progress > 0,
-                    historyProgressFraction = if (item.duration > 0) {
-                        (item.progress.toFloat() / item.duration).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    },
+                    showHistoryProgressBar = progressState.showProgressBar,
+                    historyProgressFraction = progressState.progressFraction,
                 ),
                 coverUrl = stationaryCoverUrl,
                 coverCacheKey = stationaryCoverUrl,
@@ -2304,8 +2309,8 @@ private fun WatchLaterVideoCard(
                     ) {
                         if (statPlacement == PersonalCardPlaybackStatPlacement.INFO) {
                             HorizontalVideoStatRow(
-                                playText = formatNumber(androidx.compose.ui.platform.LocalContext.current, item.stat.view),
-                                danmakuText = formatNumber(androidx.compose.ui.platform.LocalContext.current, item.stat.danmaku),
+                                playText = playText,
+                                danmakuText = danmakuText,
                                 modifier = Modifier.weight(1f),
                             )
                         } else {
@@ -2343,26 +2348,17 @@ private fun WatchLaterVideoCard(
                 labels = item.statusLabels + listOfNotNull(sponsorStatusLabel),
                 modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacingTokens.ExtraSmall),
             )
-            val progressState = com.android.purebilibili.data.model.resolveWatchLaterDisplayProgressState(item)
-            if (statPlacement == PersonalCardPlaybackStatPlacement.COVER) {
-                HorizontalVideoStatRow(
-                    playText = formatNumber(androidx.compose.ui.platform.LocalContext.current, item.stat.view),
-                    danmakuText = formatNumber(androidx.compose.ui.platform.LocalContext.current, item.stat.danmaku),
-                    contentColor = MediaContrastPalette.Foreground,
-                    textStyle = coverStatStyle,
-                    singleLine = true,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(start = AppSpacingTokens.ExtraSmall, end = 72.dp, bottom = AppSpacingTokens.ExtraSmall),
-                )
-            }
-            VideoCardCoverDurationText(
-                text = if (progressState.progressSec == -1) stringResource(R.string.w13_wl_watched) else formatDuration(item.duration),
+            PersonalVideoCardCoverMetadata(
+                playText = playText.takeIf { statPlacement == PersonalCardPlaybackStatPlacement.COVER }.orEmpty(),
+                danmakuText = danmakuText.takeIf { statPlacement == PersonalCardPlaybackStatPlacement.COVER }.orEmpty(),
+                textStyle = coverStatStyle,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
                     .padding(AppSpacingTokens.ExtraSmall),
-            )
+            ) {
+                VideoCardCoverDurationText(text = durationText)
+            }
             if (progressState.showProgressBar) {
                 AppLinearProgressIndicator(
                     progress = { progressState.progressFraction },

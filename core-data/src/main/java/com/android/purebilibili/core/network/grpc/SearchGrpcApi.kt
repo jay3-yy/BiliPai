@@ -23,6 +23,7 @@ import com.android.purebilibili.data.model.response.VideoContentBadge
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.model.response.cleanSearchText
 import com.android.purebilibili.data.model.response.normalizeSearchImageUrl
+import com.android.purebilibili.data.model.response.parseSearchDurationSeconds
 import com.android.purebilibili.data.repository.SearchDuration
 import com.android.purebilibili.data.repository.SearchOrder
 import com.android.purebilibili.data.repository.SearchOrderSort
@@ -626,7 +627,7 @@ private fun parseVideoCard(
             view = card.integer(8).toInt(),
             danmaku = card.integer(9).toInt(),
         ),
-        duration = parseDurationSeconds(card.text(12)),
+        duration = parseSearchDurationSeconds(card.text(12)),
         pubdate = card.integer(23),
         contentType = gotoType.ifBlank { "av" },
         navigationUrl = uri,
@@ -664,7 +665,7 @@ private fun parseUgcInlineCard(
             view = card.integer(8).toInt(),
             danmaku = card.integer(4).toInt(),
         ),
-        duration = parseDurationSeconds(inline.text(24)),
+        duration = parseSearchDurationSeconds(inline.text(24)),
         contentType = "av",
         navigationUrl = inlineUri,
     )
@@ -698,7 +699,7 @@ private fun parseDoubleColumnCard(
             view = card.integer(5).toInt(),
             danmaku = card.integer(6).toInt(),
         ),
-        duration = parseDurationSeconds(card.text(9)),
+        duration = parseSearchDurationSeconds(card.text(9)),
         pubdate = card.integer(15),
         contentType = gotoType.ifBlank { "av" },
         navigationUrl = uri,
@@ -1040,20 +1041,6 @@ private fun parseBangumiBadge(fields: List<ProtoWire.Field>): BangumiSearchBadge
         borderColorNight = fields.text(7),
         bgStyle = fields.integer(8).toInt(),
     )
-}
-
-private fun parseDurationSeconds(raw: String): Int {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return 0
-    if (trimmed.all { it.isDigit() }) return trimmed.toIntOrNull() ?: 0
-    val parts = trimmed.split(":")
-    return when (parts.size) {
-        2 -> (parts[0].toIntOrNull() ?: 0) * 60 + (parts[1].toIntOrNull() ?: 0)
-        3 -> (parts[0].toIntOrNull() ?: 0) * 3600 +
-            (parts[1].toIntOrNull() ?: 0) * 60 +
-            (parts[2].toIntOrNull() ?: 0)
-        else -> 0
-    }
 }
 
 private val BVID_IN_TEXT_REGEX = Regex("""BV[0-9A-Za-z]{10}""")

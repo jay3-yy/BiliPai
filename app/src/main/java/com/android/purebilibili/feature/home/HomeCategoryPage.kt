@@ -102,6 +102,8 @@ import com.android.purebilibili.navigation3.rememberSystemWindowControlNeighborM
 import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
 import com.android.purebilibili.core.util.responsiveContentWidth
 import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableSet
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.home.components.FeedRefreshDivider
 import com.android.purebilibili.feature.home.components.BottomBarLiquidSegmentedControl
@@ -582,7 +584,7 @@ internal fun HomeCategoryPageContent(
         componentMotionEnabled && !reduceMotion &&
         com.android.purebilibili.core.ui.LocalAppThemeConfig.current.uiEntranceAnimationEnabled
     val refreshOffset = remember(gridState) { Animatable(0f) }
-    var liftingCardKeys by remember(gridState) { mutableStateOf(emptySet<String>()) }
+    var liftingCardKeys by remember(gridState) { mutableStateOf<ImmutableSet<String>>(persistentSetOf()) }
     val refreshLiftPx = with(LocalDensity.current) { 14.dp.toPx() }
     LaunchedEffect(refreshedCardKeys, gridState, refreshMotionAllowed, refreshLiftPx) {
         if (refreshedCardKeys == null || !refreshMotionAllowed) return@LaunchedEffect
@@ -593,7 +595,7 @@ internal fun HomeCategoryPageContent(
                     visibleLazyItemKeys.value.asSequence().filterIsInstance<String>().filter { key ->
                         val index = latestVideoRanges[key]?.first ?: return@filter false
                         HomeFeedMergePolicy.keyOf(latestGridVideos[index]) in newKeys
-                    }.toSet()
+                    }.toImmutableSet()
                 }.first { it.isNotEmpty() }
             } ?: return@collectLatest
             refreshOffset.snapTo(0f)
@@ -602,13 +604,13 @@ internal fun HomeCategoryPageContent(
                 refreshOffset.animateTo(-refreshLiftPx, continuityTween(90))
                 refreshOffset.animateTo(0f, scrollCompactExpansionSpring())
             } finally {
-                liftingCardKeys = emptySet()
+                liftingCardKeys = persistentSetOf()
             }
         }
     }
-    val auxiliaryWorkAllowed = rememberHomeCardAuxiliaryWorkAllowed(
+    val auxiliaryWorkAllowed = rememberHomeCardAuxiliaryWorkAllowedState(
         pageActive = pageImageWorkAllowed,
-        isScrolling = gridState.isScrollInProgress || pageScrollInProgress?.value == true,
+        isScrollingProvider = { gridState.isScrollInProgress || pageScrollInProgress?.value == true },
         visualWorkActive = visualWorkActive,
     )
     val baseElegantCardStyleConfig = remember(
@@ -1069,7 +1071,7 @@ private fun HomeCategoryVideoCardSlot(
     quickReturningFromDetail: State<Boolean>,
     coverLoadRange: State<IntRange?>,
     coverLoadingActive: Boolean,
-    auxiliaryWorkAllowed: Boolean,
+    auxiliaryWorkAllowed: State<Boolean>,
     downloadSelection: HomeDownloadSelection?,
     dissolvingVideos: ImmutableSet<String>,
     onDissolveComplete: (String) -> Unit,
@@ -1080,7 +1082,7 @@ private fun HomeCategoryVideoCardSlot(
     regularLayout: Boolean,
     firstGridItemModifier: Modifier,
     refreshMotionAllowed: Boolean,
-    liftingCardKeys: Set<String>,
+    liftingCardKeys: ImmutableSet<String>,
     visibleLazyItemKeys: State<Set<Any>>,
     refreshOffsetProvider: () -> Float,
     displayMode: Int,
@@ -1130,11 +1132,15 @@ private fun HomeCategoryVideoCardSlot(
                 } else Modifier
             )
     ) {
+        val latestCardImageWorkAllowed = rememberUpdatedState(cardImageWorkAllowed)
+        val cardAuxiliaryWorkAllowed = remember(auxiliaryWorkAllowed) {
+            derivedStateOf { latestCardImageWorkAllowed.value && auxiliaryWorkAllowed.value }
+        }
         CompositionLocalProvider(
             LocalHomeCardVisibility provides cardVisibility,
             LocalPageImageLoadingAllowed provides cardImageWorkAllowed,
             LocalHomeCardCoverLoadingAllowed provides cardCoverWorkAllowed,
-            LocalHomeCardAuxiliaryWorkAllowed provides (cardImageWorkAllowed && auxiliaryWorkAllowed),
+            LocalHomeCardAuxiliaryWorkAllowed provides cardAuxiliaryWorkAllowed,
         ) {
             val selectToggleLabel = stringResource(if (selectedForDownload) R.string.w8h_deselect_download else R.string.w8h_select_download)
             Box(
@@ -1334,7 +1340,7 @@ private fun HomeCategoryHeroCarouselSlot(
     visibleLazyItemKeys: State<Set<Any>>,
     pageImageWorkAllowed: Boolean,
     visualWorkActive: Boolean,
-    auxiliaryWorkAllowed: Boolean,
+    auxiliaryWorkAllowed: State<Boolean>,
     componentMotionEnabled: Boolean,
     reduceMotion: Boolean,
     firstGridItemModifier: Modifier,
@@ -1354,7 +1360,7 @@ private fun HomeCategoryHeroCarouselSlot(
     val heroVisible = "home_hero_carousel" in visibleLazyItemKeys.value
     val heroWorkAllowed = pageImageWorkAllowed && heroVisible && visualWorkActive
     // Visible covers resume first; automatic motion shares the existing quiet window.
-    val heroMotionAllowed = heroWorkAllowed && auxiliaryWorkAllowed &&
+    val heroMotionAllowed = heroWorkAllowed && auxiliaryWorkAllowed.value &&
         componentMotionEnabled && !reduceMotion
     val heroModifier = firstGridItemModifier.homeHeroCarouselDrawerGesture(
         pagerState = heroPagerState,

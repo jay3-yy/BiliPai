@@ -239,7 +239,7 @@ data class SearchVideoItem(
             pic = if (pic.startsWith("//")) "https:$pic" else pic,
             owner = Owner(mid = mid, name = author),
             stat = Stat(view = play, danmaku = video_review),
-            duration = parseDuration(duration),
+            duration = parseSearchDurationSeconds(duration),
             //  传递发布时间
             pubdate = pubdate,
             contentType = type,
@@ -258,17 +258,19 @@ data class SearchVideoItem(
             tid = typeId
         )
     }
+}
 
-    private fun parseDuration(raw: String): Int {
-        if (raw.isBlank()) return 0
-        if (raw.all { it.isDigit() }) return raw.toIntOrNull() ?: 0
-        val parts = raw.split(":")
-        return when (parts.size) {
-            2 -> (parts[0].toIntOrNull() ?: 0) * 60 + (parts[1].toIntOrNull() ?: 0)
-            3 -> (parts[0].toIntOrNull() ?: 0) * 3600 + (parts[1].toIntOrNull() ?: 0) * 60 + (parts[2].toIntOrNull() ?: 0)
-            else -> 0
-        }
+private val searchEpisodeCountPrefix = Regex("""^共[0-9]+集\s*""")
+
+internal fun parseSearchDurationSeconds(raw: String): Int {
+    // 多分集投稿会附带集数，例如「共3集 135:32」，两段格式的分钟数可以超过 59。
+    val parts = searchEpisodeCountPrefix.replaceFirst(raw.trim(), "").split(':')
+    if (parts.size > 3) return 0
+    val total = parts.fold(0L) { seconds, part ->
+        val value = part.toIntOrNull()?.takeIf { it >= 0 } ?: return 0
+        seconds * 60 + value
     }
+    return if (total <= Int.MAX_VALUE) total.toInt() else 0
 }
 
 fun cleanSearchText(raw: String): String {

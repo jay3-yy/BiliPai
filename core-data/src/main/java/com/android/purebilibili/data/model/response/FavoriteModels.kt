@@ -175,6 +175,7 @@ data class FavoriteData(
             pic = cover,
             owner = Owner(mid = resolvedOwnerMid, name = resolvedOwnerName, face = resolvedOwnerFace),
             stat = Stat(view = cnt_info?.play ?: 0, danmaku = cnt_info?.danmaku ?: 0),
+            playbackCounts = VideoPlaybackCounts(view = cnt_info?.play, danmaku = cnt_info?.danmaku),
             duration = duration,
             progress = progress,
             view_at = view_at,
@@ -209,8 +210,8 @@ data class Upper(
 
 @Serializable
 data class CntInfo(
-    val play: Int = 0,
-    val danmaku: Int = 0,
+    val play: Int? = null,
+    val danmaku: Int? = null,
     val collect: Int = 0
 )
 
@@ -259,7 +260,50 @@ data class WatchLaterItem(
     val elecArcType: Int = 0,
     @SerialName("charging_pay") val chargingPay: WatchLaterChargingPay? = null,
     val rights: WatchLaterRights? = null,
-)
+) {
+    fun toVideoItem(): VideoItem = VideoItem(
+        id = aid,
+        aid = aid,
+        bvid = bvid.orEmpty(),
+        cid = cid ?: 0L,
+        title = title.orEmpty(),
+        pic = pic.orEmpty(),
+        duration = duration ?: 0,
+        progress = progress ?: -1,
+        owner = Owner(
+            mid = owner?.mid ?: 0L,
+            name = owner?.name.orEmpty(),
+            face = owner?.face.orEmpty(),
+        ),
+        stat = Stat(
+            view = stat?.view ?: 0,
+            danmaku = stat?.danmaku ?: 0,
+            reply = stat?.reply ?: 0,
+            like = stat?.like ?: 0,
+            coin = stat?.coin ?: 0,
+            favorite = stat?.favorite ?: 0,
+            share = stat?.share ?: 0,
+        ),
+        playbackCounts = VideoPlaybackCounts(view = stat?.view, danmaku = stat?.danmaku),
+        pubdate = pubdate ?: 0L,
+        rights = VideoRights(
+            pay = rights?.pay ?: 0,
+            arcPay = rights?.arcPay ?: 0,
+            ugcPay = rights?.ugcPay ?: 0,
+            ugcPayPreview = rights?.ugcPayPreview ?: 0,
+            isCooperation = rights?.isCooperation ?: 0,
+            isSteinGate = rights?.isSteinGate ?: 0,
+        ),
+        isLessonVideo = isPugv == true,
+        isChargingArc = isChargingArc,
+        isUpowerExclusive = isUpowerExclusive,
+        isUpowerExclusiveWithQa = isUpowerExclusiveWithQa,
+        elecArcType = elecArcType,
+        chargingPay = chargingPay,
+        pgcLabel = pgcLabel,
+        navigationUrl = redirectUrl.orEmpty(),
+    )
+}
 
 @Serializable
 data class WatchLaterChargingPay(val level: Int? = null)

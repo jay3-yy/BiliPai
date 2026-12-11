@@ -2,8 +2,21 @@ package com.android.purebilibili.data.model.response
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlinx.serialization.json.Json
 
 class HistoryModelsMappingTest {
+
+    @Test
+    fun `history distinguishes missing playback stats from counts of zero`() {
+        val missing = Json.decodeFromString<HistoryData>("""{"history":{"business":"archive"}}""")
+        val present = Json.decodeFromString<HistoryData>(
+            """{"history":{"business":"archive"},"stat":{"view":0,"danmaku":0}}""",
+        )
+
+        assertNull(missing.toHistoryItem().playbackStats)
+        assertEquals(Stat(view = 0, danmaku = 0), present.toHistoryItem().playbackStats)
+    }
 
     @Test
     fun `toVideoItem keeps cid for multi page resume`() {

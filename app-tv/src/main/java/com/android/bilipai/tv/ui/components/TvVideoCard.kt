@@ -76,14 +76,11 @@ internal fun TvVideoCard(
     val authorStyle = FeedContentTextRoles.author(MaterialTheme.typography.labelSmall)
     val statisticStyle = FeedContentTextRoles.statistic(MaterialTheme.typography.labelSmall)
     val context = androidx.compose.ui.platform.LocalContext.current
-    val stats = resolveVideoCardStatsTexts(video)
-    val primaryStatText = if (video.stat.view > 0) {
-        tvFormatStat(context, video.stat.view.toLong())
-    } else {
-        tvFormatProgress(context, video.progress, video.duration)
-    }
-    val commentCount = video.stat.reply.takeIf { it > 0 } ?: video.stat.danmaku
-    val secondaryStatText = commentCount.takeIf { it > 0 }?.let { tvFormatStat(context, it.toLong()) }
+    val stats = resolveVideoCardStatsTexts(
+        video = video,
+        formatCount = { count -> tvFormatStat(context, count) },
+        formatProgress = { progress, duration -> tvFormatProgress(context, progress, duration) },
+    )
     val progressState: VideoProgressDisplayState? = if (showCoverProgress) {
         resolveVideoDisplayProgressState(
             serverProgressSec = video.progress,
@@ -133,8 +130,8 @@ internal fun TvVideoCard(
         )
         Spacer(Modifier.height(AppSpacingTokens.ExtraSmall))
         TvVideoStatRow(
-            primaryStatText = primaryStatText,
-            secondaryStatText = secondaryStatText,
+            primaryStatText = stats.primaryStatText,
+            secondaryStatText = stats.secondaryStatText,
             contentColor = colors.onSurfaceVariant,
             textStyle = statisticStyle,
             modifier = Modifier.padding(horizontal = TvUiTokens.cardPadding),
@@ -202,7 +199,9 @@ private fun TvVideoStatRow(
         horizontalArrangement = Arrangement.spacedBy(STAT_ROW_SPACING),
         verticalArrangement = Arrangement.spacedBy(STAT_WRAP_SPACING),
     ) {
-        TvVideoStatItem(Icons.Outlined.PlayCircleOutline, primaryStatText, contentColor, textStyle)
+        if (primaryStatText.isNotBlank()) {
+            TvVideoStatItem(Icons.Outlined.PlayCircleOutline, primaryStatText, contentColor, textStyle)
+        }
         if (!secondaryStatText.isNullOrBlank()) {
             TvVideoStatItem(Icons.Outlined.Subtitles, secondaryStatText, contentColor, textStyle)
         }

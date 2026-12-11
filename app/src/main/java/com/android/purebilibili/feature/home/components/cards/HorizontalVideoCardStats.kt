@@ -50,7 +50,9 @@ internal fun HorizontalVideoStatRow(
     }
     if (singleLine) {
         Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(spacing)) {
-            HorizontalVideoStatItem(playIcon, playText, Modifier.weight(1f, fill = false), contentColor, textStyle, constrainText = true)
+            if (playText.isNotBlank()) {
+                HorizontalVideoStatItem(playIcon, playText, Modifier.weight(1f, fill = false), contentColor, textStyle, constrainText = true)
+            }
             if (danmakuText.isNotBlank()) {
                 HorizontalVideoStatItem(danmakuIcon, danmakuText, Modifier.weight(1f, fill = false), contentColor, textStyle, constrainText = true)
             }
@@ -63,12 +65,14 @@ internal fun HorizontalVideoStatRow(
         horizontalArrangement = Arrangement.spacedBy(spacing),
         verticalArrangement = Arrangement.spacedBy(HORIZONTAL_VIDEO_STAT_WRAP_SPACING_DP.dp),
     ) {
-        HorizontalVideoStatItem(
-            icon = playIcon,
-            text = playText,
-            contentColor = contentColor,
-            textStyle = textStyle,
-        )
+        if (playText.isNotBlank()) {
+            HorizontalVideoStatItem(
+                icon = playIcon,
+                text = playText,
+                contentColor = contentColor,
+                textStyle = textStyle,
+            )
+        }
         if (danmakuText.isNotBlank()) {
             HorizontalVideoStatItem(
                 icon = danmakuIcon,

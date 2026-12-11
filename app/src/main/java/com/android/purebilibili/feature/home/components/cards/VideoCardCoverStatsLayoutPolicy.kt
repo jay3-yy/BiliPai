@@ -86,7 +86,7 @@ internal fun resolveVideoCardCompactCoverStatsLayout(
     return VideoCardCompactCoverStatsLayout(
         primaryMinWidthDp = primaryMinWidth,
         secondaryMinWidthDp = secondaryMinWidth,
-        // 保留评论数入口；封面布局预留时长宽度，统计文字在剩余空间内省略。
+        // 弹幕数保留在统计行，可随实际可用宽度换行。
         showSecondaryStat = showSecondary,
         showOnlineCount = hasOnlineCount && statsAvailableWidth >= requiredWithOnline,
         statsEndPaddingDp = durationReserveWidth

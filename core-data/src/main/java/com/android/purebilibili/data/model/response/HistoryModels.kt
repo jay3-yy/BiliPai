@@ -121,7 +121,8 @@ data class HistoryData(
             roomId = if (business == HistoryBusiness.LIVE) (history?.oid ?: 0) else 0,
             cid = history?.cid ?: 0,
             page = history?.page ?: 1,
-            progress = progress
+            progress = progress,
+            playbackStats = stat,
         )
     }
 }
@@ -174,5 +175,6 @@ data class HistoryItem(
     val roomId: Long = 0,         // 直播间 ID
     val cid: Long = 0,            // 历史分P CID
     val page: Int = 1,            // 历史分P号
-    val progress: Int = -1        // 服务端历史进度（秒）
+    val progress: Int = -1,       // 服务端历史进度（秒）
+    val playbackStats: Stat? = null // 历史接口缺少 stat 时保留未知状态
 )

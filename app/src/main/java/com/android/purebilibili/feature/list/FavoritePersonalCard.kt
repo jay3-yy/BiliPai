@@ -3,7 +3,7 @@ package com.android.purebilibili.feature.list
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.text.TextStyle
 import com.android.purebilibili.core.ui.LocalUpBadgeVisibility
-import com.android.purebilibili.core.ui.MediaContrastPalette
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.components.VideoStatusBadges
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.feedContentTypography
@@ -58,6 +58,7 @@ import com.android.purebilibili.core.ui.transition.shouldUseVideoCardShellShared
 import com.android.purebilibili.core.ui.transition.withMeasuredCoverDecodeSize
 import com.android.purebilibili.core.util.CardPositionManager
 import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.core.util.LocalizedFormatUtils
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.personal.PersonalCardSelectMask
 import com.android.purebilibili.feature.plugin.rememberSponsorFeedBadgeLabel
@@ -65,6 +66,7 @@ import com.android.purebilibili.feature.personal.rememberPersonalCardVideoTransi
 import com.android.purebilibili.feature.personal.PersonalMediaCardFrame
 import com.android.purebilibili.feature.home.components.cards.HorizontalVideoStatRow
 import com.android.purebilibili.feature.home.components.cards.VideoCardCoverDurationText
+import com.android.purebilibili.feature.home.components.cards.PersonalVideoCardCoverMetadata
 import kotlin.math.roundToInt
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
@@ -120,9 +122,19 @@ internal fun FavoritePersonalCard(
             .build()
     }
     val cardCornerRadiusDp = AppShapes.containerCornerDp(ContainerLevel.Card).value.roundToInt()
-    val playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.view.toLong())
-    val danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.danmaku.toLong())
-    val statPlacement = resolvePersonalCardPlaybackStatPlacement(enabled = true, compactOnCover = compactStatsOnCover)
+    val (view, danmaku) = item.resolvePlaybackCounts()
+    val playText = view?.let { LocalizedFormatUtils.formatStat(lfmtContext, it) }.orEmpty()
+    val danmakuText = danmaku?.let { LocalizedFormatUtils.formatStat(lfmtContext, it) }.orEmpty()
+    val statPlacement = resolvePersonalCardPlaybackStatPlacement(
+        enabled = (view != null || danmaku != null) &&
+            !LocalAppThemeConfig.current.focusViewingHideStatsEnabled,
+        compactOnCover = compactStatsOnCover,
+    )
+    val durationText = if (progressState.progressSec > 0 || progressState.progressSec == -1) {
+        resolveHistoryProgressLabel(progressState.progressSec, item.duration)
+    } else {
+        FormatUtils.formatDuration(item.duration)
+    }
     val coverStatStyle = feedContentTypography().coverBadge.merge(
         TextStyle(shadow = resolveVideoCardCoverOverlayTextShadow()),
     )
@@ -138,7 +150,7 @@ internal fun FavoritePersonalCard(
                     ownerFaceUrl = item.owner.face,
                     viewText = playText,
                     danmakuText = danmakuText,
-                    durationText = FormatUtils.formatDuration(item.duration),
+                    durationText = durationText,
                     infoPresentation = com.android.purebilibili.core.ui.transition
                         .resolveVideoCardSourceInfoPresentation(
                             publishTimeText = resolveFavoriteDateLabel(item.view_at) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(context, ts, now) },
@@ -147,6 +159,8 @@ internal fun FavoritePersonalCard(
                             showOverflowMenu = !batchMode && canRemove && onRemove != null,
                         ),
                     coverPresentation = VideoCardSourceCoverPresentation(
+                        showStatsOnCover = statPlacement == PersonalCardPlaybackStatPlacement.COVER,
+                        usePersonalCoverMetadata = true,
                         showDurationOnCover = true,
                         showHistoryProgressBar = progressState.showProgressBar,
                         historyProgressFraction = progressState.progressFraction,
@@ -227,29 +241,17 @@ internal fun FavoritePersonalCard(
                 labels = item.statusLabels + listOfNotNull(sponsorStatusLabel),
                 modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacingTokens.ExtraSmall),
             )
-            if (statPlacement == PersonalCardPlaybackStatPlacement.COVER) {
-                HorizontalVideoStatRow(
-                    playText = playText,
-                    danmakuText = danmakuText,
-                    contentColor = MediaContrastPalette.Foreground,
-                    textStyle = coverStatStyle,
-                    singleLine = true,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(start = AppSpacingTokens.ExtraSmall, end = 72.dp, bottom = AppSpacingTokens.ExtraSmall),
-                )
-            }
-            VideoCardCoverDurationText(
-                text = if (progressState.progressSec > 0 || progressState.progressSec == -1) {
-                    resolveHistoryProgressLabel(progressState.progressSec, item.duration)
-                } else {
-                    FormatUtils.formatDuration(item.duration)
-                },
+            PersonalVideoCardCoverMetadata(
+                playText = playText.takeIf { statPlacement == PersonalCardPlaybackStatPlacement.COVER }.orEmpty(),
+                danmakuText = danmakuText.takeIf { statPlacement == PersonalCardPlaybackStatPlacement.COVER }.orEmpty(),
+                textStyle = coverStatStyle,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
                     .padding(AppSpacingTokens.ExtraSmall),
-            )
+            ) {
+                VideoCardCoverDurationText(text = durationText)
+            }
             if (progressState.showProgressBar) {
                 AppLinearProgressIndicator(
                     progress = { progressState.progressFraction },

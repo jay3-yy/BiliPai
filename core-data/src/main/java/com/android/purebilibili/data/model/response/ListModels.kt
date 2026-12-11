@@ -248,7 +248,14 @@ data class VideoItem(
     val badges: List<VideoContentBadge> = emptyList(),
     val recommendationReason: String = "",
     val episodeId: Long = 0L,
+    /** 收藏和稍后再看的接口可分别省略两个计数。 */
+    val playbackCounts: VideoPlaybackCounts? = null,
 ) {
+    fun resolvePlaybackCounts(): VideoPlaybackCounts = playbackCounts ?: VideoPlaybackCounts(
+        view = stat.view.takeIf { it > 0 },
+        danmaku = stat.danmaku.takeIf { it > 0 },
+    )
+
     val isCooperation: Boolean
         get() = cooperation || isUnionVideo == 1 || rights?.isCooperation == 1
 
@@ -271,6 +278,12 @@ data class VideoItem(
                 },
         )
 }
+
+@Serializable
+data class VideoPlaybackCounts(
+    val view: Int? = null,
+    val danmaku: Int? = null,
+)
 
 @Serializable
 data class RecommendationFeedbackMetadata(

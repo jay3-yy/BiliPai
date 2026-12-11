@@ -3,9 +3,11 @@ package com.android.purebilibili.feature.home.components.cards
 import com.android.purebilibili.core.ui.wallpaper.WallpaperReadabilityProfile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -67,8 +69,14 @@ val LocalHomeScrollTickProvider = staticCompositionLocalOf<(() -> Int)?> { null 
 val LocalHomeCardScrolling = compositionLocalOf<State<Boolean>?> { null }
 val LocalHomeCardTransitionRunning = compositionLocalOf<State<Boolean>?> { null }
 
-/** Only home defers optional network/color work; other card callers keep normal behavior. */
-internal val LocalHomeCardAuxiliaryWorkAllowed = compositionLocalOf { true }
+private val AlwaysAllowedHomeCardAuxiliaryWorkState: State<Boolean> = mutableStateOf(true)
+
+/**
+ * Only home defers optional network/color work; other card callers keep normal behavior.
+ * Provided as a stable State holder so scroll start/stop and settle windows do not recompose cards.
+ */
+internal val LocalHomeCardAuxiliaryWorkAllowed: ProvidableCompositionLocal<State<Boolean>> =
+    staticCompositionLocalOf { AlwaysAllowedHomeCardAuxiliaryWorkState }
 
 /**
  * 纯 Kotlin 采样区域定义（无 Android 运行库依赖，便于快速单元测试）

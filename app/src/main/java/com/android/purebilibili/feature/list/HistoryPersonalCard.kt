@@ -13,7 +13,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import com.android.purebilibili.core.ui.components.appCombinedClickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,6 +67,10 @@ import com.android.purebilibili.core.ui.LocalUpBadgeVisibility
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.UpBadgeName
 import com.android.purebilibili.feature.home.components.cards.HorizontalVideoStatRow
+import com.android.purebilibili.feature.home.components.cards.PersonalVideoCardCoverMetadata
+import com.android.purebilibili.feature.home.components.cards.rememberVideoCardVisibility
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.core.util.LocalizedFormatUtils
 import com.android.purebilibili.core.ui.feedContentTypography
 import com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock
 import com.android.purebilibili.core.ui.skeleton.rememberContentSkeletonBlockColor
@@ -225,9 +228,15 @@ internal fun HistoryPersonalCard(
             .diskCacheKey(stationaryCoverUrl)
             .build()
     }
-    val playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong())
-    val danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong())
-    val statPlacement = resolvePersonalCardPlaybackStatPlacement(showPlaybackStats, compactStatsOnCover)
+    val statsEnabled = showPlaybackStats && !LocalAppThemeConfig.current.focusViewingHideStatsEnabled
+    val needsStatsLookup = statsEnabled && item.playbackStats == null &&
+        item.business == HistoryBusiness.ARCHIVE
+    val visibility = if (needsStatsLookup) rememberVideoCardVisibility(video.bvid, video.cid) else null
+    val stats = if (statsEnabled) rememberHistoryPlaybackStats(item, visibility?.visible == true) else null
+    val playText = stats?.let { LocalizedFormatUtils.formatStat(lfmtContext, it.view) }.orEmpty()
+    val danmakuText = stats?.let { LocalizedFormatUtils.formatStat(lfmtContext, it.danmaku) }.orEmpty()
+    val statPlacement = resolvePersonalCardPlaybackStatPlacement(stats != null, compactStatsOnCover)
+    val cardModifier = modifier.then(visibility?.observerModifier ?: Modifier)
     val legacyTriggerClick = {
         if (transitionEnabled && usesVideoTransition) {
             transition.recordPosition(
@@ -342,7 +351,7 @@ internal fun HistoryPersonalCard(
             stacked = true,
             stackedSupportingContentAtBottom = matchRowHeight,
             selected = selected,
-            modifier = modifier
+            modifier = cardModifier
                 .then(contentContainer?.modifier ?: transition.shellModifier)
                 .onGloballyPositioned { transition.bounds.cardBounds = it.videoCardSourceBoundsInRoot() },
             nativeSnapshotModifier = transition.nativeCardSnapshot.modifier,
@@ -378,18 +387,17 @@ internal fun HistoryPersonalCard(
                     labels = video.statusLabels + listOfNotNull(sponsorStatusLabel),
                     modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacingTokens.ExtraSmall),
                 )
-                HistoryCoverPlaybackStats(
+                HistoryCoverMetadata(
                     placement = statPlacement,
                     playText = playText,
                     danmakuText = danmakuText,
+                    progressText = resolveHistoryProgressLabel(progressState.progressSec, video.duration),
                     textStyle = contentTypography.coverBadge.merge(coverOverlayTextStyle),
-                    aboveProgressBar = progressState.showProgressBar,
-                )
-                AppText(
-                    text = resolveHistoryProgressLabel(item.progress, video.duration),
-                    color = MediaContrastPalette.Foreground,
-                    style = contentTypography.coverBadge.merge(coverOverlayTextStyle),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(
+                        start = 6.dp,
+                        end = 6.dp,
+                        bottom = if (progressState.showProgressBar) 10.dp else 6.dp,
+                    ),
                 )
                 if (progressState.showProgressBar) {
                     AppLinearProgressIndicator(progress = { progressState.progressFraction },
@@ -406,7 +414,7 @@ internal fun HistoryPersonalCard(
 
     HorizontalVideoCardFrame(
         fillInfoHeight = true,
-        modifier = modifier
+        modifier = cardModifier
             .fillMaxWidth()
             .then(contentContainer?.modifier ?: transition.shellModifier)
             .clip(coverShape)
@@ -435,26 +443,19 @@ internal fun HistoryPersonalCard(
                 labels = video.statusLabels + listOfNotNull(sponsorStatusLabel),
                 modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacingTokens.ExtraSmall),
             )
-            HistoryCoverPlaybackStats(
+            HistoryCoverMetadata(
                 placement = statPlacement,
                 playText = playText,
                 danmakuText = danmakuText,
+                progressText = resolveHistoryProgressLabel(progressState.progressSec, video.duration),
                 textStyle = feedContentTypography().coverBadge
                     .copy(fontWeight = FontWeight.Medium)
                     .merge(coverOverlayTextStyle),
-                aboveProgressBar = progressState.showProgressBar,
-            )
-            AppText(
-                text = resolveHistoryProgressLabel(progressState.progressSec, video.duration),
-                color = MediaContrastPalette.Foreground,
-                style = feedContentTypography().coverBadge
-                    .copy(fontWeight = FontWeight.Medium)
-                    .merge(coverOverlayTextStyle),
-                maxLines = 1,
-                tapToCopyEnabled = false,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(start = 6.dp, end = 6.dp, bottom = 8.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(
+                    start = 6.dp,
+                    end = 6.dp,
+                    bottom = if (progressState.showProgressBar) 10.dp else 8.dp,
+                ),
             )
             if (progressState.showProgressBar) {
                 AppLinearProgressIndicator(
@@ -536,29 +537,28 @@ private fun HistoryOwnerMetadata(
 }
 
 @Composable
-private fun BoxScope.HistoryCoverPlaybackStats(
+private fun HistoryCoverMetadata(
     placement: PersonalCardPlaybackStatPlacement,
     playText: String,
     danmakuText: String,
+    progressText: String,
     textStyle: TextStyle,
-    aboveProgressBar: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    if (placement != PersonalCardPlaybackStatPlacement.COVER) return
-    HorizontalVideoStatRow(
-        playText = playText,
-        danmakuText = danmakuText,
-        contentColor = MediaContrastPalette.Foreground,
+    PersonalVideoCardCoverMetadata(
+        playText = playText.takeIf { placement == PersonalCardPlaybackStatPlacement.COVER }.orEmpty(),
+        danmakuText = danmakuText.takeIf { placement == PersonalCardPlaybackStatPlacement.COVER }.orEmpty(),
         textStyle = textStyle,
-        singleLine = true,
-        modifier = Modifier
-            .align(Alignment.BottomStart)
-            .fillMaxWidth()
-            .padding(
-                start = 6.dp,
-                end = 72.dp,
-                bottom = if (aboveProgressBar) 10.dp else 6.dp,
-            ),
-    )
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        AppText(
+            text = progressText,
+            color = MediaContrastPalette.Foreground,
+            style = textStyle,
+            maxLines = 1,
+            tapToCopyEnabled = false,
+        )
+    }
 }
 
 @Composable

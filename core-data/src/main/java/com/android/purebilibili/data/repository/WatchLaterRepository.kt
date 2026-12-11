@@ -1,12 +1,9 @@
 package com.android.purebilibili.data.repository
 
-import com.android.purebilibili.data.model.response.VideoRights
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.network.WbiKeyManager
 import com.android.purebilibili.core.network.WbiUtils
 import com.android.purebilibili.core.store.TokenManager
-import com.android.purebilibili.data.model.response.Owner
-import com.android.purebilibili.data.model.response.Stat
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.model.response.WatchLaterItem
 import kotlinx.coroutines.CancellationException
@@ -107,49 +104,7 @@ object WatchLaterRepository {
             val response = api.getWatchLaterPage(WbiUtils.sign(params, keys.first, keys.second))
             if (response.code != 0) throw ContentRequestException(response.code, response.message)
             val data = response.data
-            val items = data?.list.orEmpty().map { item ->
-                VideoItem(
-                    id = item.aid,
-                    aid = item.aid,
-                    bvid = item.bvid.orEmpty(),
-                    cid = item.cid ?: 0L,
-                    title = item.title.orEmpty(),
-                    pic = item.pic.orEmpty(),
-                    duration = item.duration ?: 0,
-                    progress = item.progress ?: -1,
-                    owner = Owner(
-                        mid = item.owner?.mid ?: 0L,
-                        name = item.owner?.name.orEmpty(),
-                        face = item.owner?.face.orEmpty(),
-                    ),
-                    stat = Stat(
-                        view = item.stat?.view ?: 0,
-                        danmaku = item.stat?.danmaku ?: 0,
-                        reply = item.stat?.reply ?: 0,
-                        like = item.stat?.like ?: 0,
-                        coin = item.stat?.coin ?: 0,
-                        favorite = item.stat?.favorite ?: 0,
-                        share = item.stat?.share ?: 0,
-                    ),
-                    pubdate = item.pubdate ?: 0L,
-                    rights = VideoRights(
-                        pay = item.rights?.pay ?: 0,
-                        arcPay = item.rights?.arcPay ?: 0,
-                        ugcPay = item.rights?.ugcPay ?: 0,
-                        ugcPayPreview = item.rights?.ugcPayPreview ?: 0,
-                        isCooperation = item.rights?.isCooperation ?: 0,
-                        isSteinGate = item.rights?.isSteinGate ?: 0,
-                    ),
-                    isLessonVideo = item.isPugv == true,
-                    isChargingArc = item.isChargingArc,
-                    isUpowerExclusive = item.isUpowerExclusive,
-                    isUpowerExclusiveWithQa = item.isUpowerExclusiveWithQa,
-                    elecArcType = item.elecArcType,
-                    chargingPay = item.chargingPay,
-                    pgcLabel = item.pgcLabel,
-                    navigationUrl = item.redirectUrl.orEmpty(),
-                )
-            }
+            val items = data?.list.orEmpty().map(WatchLaterItem::toVideoItem)
             val total = data?.count?.coerceAtLeast(items.size) ?: items.size
             WatchLaterPage(
                 items = items,

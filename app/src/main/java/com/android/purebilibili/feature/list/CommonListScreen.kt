@@ -685,81 +685,47 @@ fun CommonListScreen(
     }
     var showFavoriteCleanInvalidConfirm by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var showFavoriteDynamicShareConfirm by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    var favoriteSection by rememberSaveable(initialFavoriteSection) { mutableStateOf(initialFavoriteSection) }
-    val favoriteCategoryViewModel = if (favoriteViewModel != null && favoriteSection != FavoriteSection.VIDEO) {
-        androidx.lifecycle.viewmodel.compose.viewModel<FavoriteCategoryViewModel>(
-            key = "favorite_category:${favoriteSection.name}",
-        )
-    } else null
-    val favoriteCategoryState = favoriteCategoryViewModel?.uiState?.collectAsStateWithLifecycle()?.value?.let { category ->
-        category.takeIf { it.section == favoriteSection }
-            ?: FavoriteCategoryUiState(section = favoriteSection, isLoading = true)
-    }
-    val isFavoriteCategorySelectionMode = favoriteCategoryState?.isSelecting == true
-    val isFavoriteBatchModeState = rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val favoriteUiState = rememberCommonListFavoriteUiState(
+        favoriteViewModel = favoriteViewModel,
+        initialFavoriteSection = initialFavoriteSection,
+        initialSearchQuery = initialSearchQuery,
+        foldersState = foldersState,
+        accountIdentity = accountIdentity,
+        favoriteBrowseSection = favoriteBrowseSection,
+        isCurrentPage = isCurrentPage,
+        onClearFavoriteCleanInvalidConfirm = { showFavoriteCleanInvalidConfirm = false },
+    )
+    var favoriteSection by favoriteUiState.favoriteSectionState
+    val favoriteCategoryViewModel = favoriteUiState.favoriteCategoryViewModel
+    val favoriteCategoryState = favoriteUiState.favoriteCategoryState
+    val isFavoriteCategorySelectionMode = favoriteUiState.isFavoriteCategorySelectionMode
+    val isFavoriteBatchModeState = favoriteUiState.isFavoriteBatchModeState
     var isFavoriteBatchMode by isFavoriteBatchModeState
-    val selectedFavoriteResourceIdsState = rememberSaveable { androidx.compose.runtime.mutableStateOf(setOf<Long>()) }
+    val selectedFavoriteResourceIdsState = favoriteUiState.selectedFavoriteResourceIdsState
     var selectedFavoriteResourceIds by selectedFavoriteResourceIdsState
-    var showFavoriteBatchDeleteConfirm by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    val pendingFavoriteTransferCopyState = rememberSaveable { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }
+    var showFavoriteBatchDeleteConfirm by favoriteUiState.showFavoriteBatchDeleteConfirmState
+    val pendingFavoriteTransferCopyState = favoriteUiState.pendingFavoriteTransferCopyState
     var pendingFavoriteTransferCopy by pendingFavoriteTransferCopyState
-    val showCreateFavoriteFolderState = rememberSaveable { mutableStateOf(false) }
+    val showCreateFavoriteFolderState = favoriteUiState.showCreateFavoriteFolderState
     var showCreateFavoriteFolder by showCreateFavoriteFolderState
-    val showMealtimeGachaState = rememberSaveable { mutableStateOf(false) }
+    val showMealtimeGachaState = favoriteUiState.showMealtimeGachaState
     var showMealtimeGacha by showMealtimeGachaState
-    val favoriteFolderEditorTitleState = rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    val favoriteFolderEditorTitleState = favoriteUiState.favoriteFolderEditorTitleState
     var favoriteFolderEditorTitle by favoriteFolderEditorTitleState
-    val favoriteFolderEditorIntroState = rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    val favoriteFolderEditorIntroState = favoriteUiState.favoriteFolderEditorIntroState
     var favoriteFolderEditorIntro by favoriteFolderEditorIntroState
-    val favoriteFolderEditorPrivateState = rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val favoriteFolderEditorPrivateState = favoriteUiState.favoriteFolderEditorPrivateState
     var favoriteFolderEditorPrivate by favoriteFolderEditorPrivateState
-    var showFavoriteFolderDeleteConfirm by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    var isFavoriteFolderSelectionMode by rememberSaveable { mutableStateOf(false) }
-    var selectedFavoriteFolderIds by rememberSaveable { mutableStateOf(setOf<Long>()) }
-    val selectedFavoriteFolders = remember(foldersState, selectedFavoriteFolderIds) {
-        foldersState.filter { resolveFavoriteFolderMediaId(it) in selectedFavoriteFolderIds }
-    }
-    val favoriteFolderPermissions = favoriteFolderBatchPermissions(
-        selectedFavoriteFolders,
-        foldersState.firstOrNull()?.let(::resolveFavoriteFolderMediaId),
-        accountIdentity.mid,
-    )
-    val exitFavoriteFolderSelection: () -> Unit = {
-        isFavoriteFolderSelectionMode = false
-        selectedFavoriteFolderIds = emptySet()
-        showFavoriteFolderDeleteConfirm = false
-        showFavoriteCleanInvalidConfirm = false
-    }
-    LaunchedEffect(favoriteBrowseSection, favoriteSection, accountIdentity) {
-        exitFavoriteFolderSelection()
-    }
-    LaunchedEffect(foldersState) {
-        val validIds = foldersState.mapTo(HashSet(), ::resolveFavoriteFolderMediaId)
-        selectedFavoriteFolderIds = selectedFavoriteFolderIds.intersect(validIds)
-    }
-    // 浏览分区由入口和用户操作决定。目录并行加载，不能用暂时为空的收藏夹列表切换到订阅。
-    val isSubscribedBrowse = favoriteViewModel != null &&
-        favoriteSection == FavoriteSection.VIDEO &&
-        favoriteBrowseSection == FavoriteBrowseSection.SUBSCRIBED
-    // 搜索关键词提前声明：滚动状态、顶栏加载态与内容区都要按"是否展示收藏视频搜索结果"联动，
-    // 不能只看 isSearchDestination，否则底栏 scoped 搜索写进来的词不会触发视频搜索。
-    var searchQuery by rememberSaveable { androidx.compose.runtime.mutableStateOf(initialSearchQuery) }
-    val canSearchFavoriteVideos = supportsFavoriteVideoSearch(
-        favoriteViewModelAvailable = favoriteViewModel != null,
-        isSubscribedBrowse = isSubscribedBrowse,
-        favoriteSection = favoriteSection,
-    )
-    val shouldShowFavoriteSearchResults = shouldRunFavoriteVideoSearch(
-        favoriteViewModelAvailable = favoriteViewModel != null,
-        isSubscribedBrowse = isSubscribedBrowse,
-        favoriteSection = favoriteSection,
-        searchQuery = searchQuery,
-    )
-    LaunchedEffect(favoriteViewModel, isSubscribedBrowse, isCurrentPage, accountIdentity) {
-        if (isSubscribedBrowse && isCurrentPage) {
-            favoriteViewModel?.ensureSubscribedFoldersLoaded()
-        }
-    }
+    var showFavoriteFolderDeleteConfirm by favoriteUiState.showFavoriteFolderDeleteConfirmState
+    var isFavoriteFolderSelectionMode by favoriteUiState.isFavoriteFolderSelectionModeState
+    var selectedFavoriteFolderIds by favoriteUiState.selectedFavoriteFolderIdsState
+    val selectedFavoriteFolders = favoriteUiState.selectedFavoriteFolders
+    val favoriteFolderPermissions = favoriteUiState.favoriteFolderPermissions
+    val exitFavoriteFolderSelection = favoriteUiState.exitFavoriteFolderSelection
+    val isSubscribedBrowse = favoriteUiState.isSubscribedBrowse
+    var searchQuery by favoriteUiState.searchQueryState
+    val canSearchFavoriteVideos = favoriteUiState.canSearchFavoriteVideos
+    val shouldShowFavoriteSearchResults = favoriteUiState.shouldShowFavoriteSearchResults
     val loadMoreOwner = resolveCommonListLoadMoreOwner(
         isSubscribedBrowse = isSubscribedBrowse,
         hasFavoriteViewModel = favoriteViewModel != null,
@@ -846,145 +812,48 @@ fun CommonListScreen(
         )
     } else null
     val favoriteCategoryGridState = pgcGridState ?: genericFavoriteCategoryGridState
-    val liveCommonListBottomPadding = LocalBottomBarContentPadding.current
-    val isBottomBarVisibleForPadding = com.android.purebilibili.core.ui.LocalBottomBarVisible.current
-    val bottomOverlayPadding = com.android.purebilibili.core.ui.rememberStickyBottomBarContentPadding(
-        autoHideEnabled = shouldAutoHideBottomBar,
-        liveBottomPadding = liveCommonListBottomPadding,
-        isBottomBarVisible = isBottomBarVisibleForPadding,
-    ) + if (com.android.purebilibili.core.ui.rememberNowPlayingBarOverlayVisible()) {
-        // 听视频小横条悬浮在内容上方时统一上浮避让（与首页/稍后再看一致）
-        com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding
-    } else {
-        0.dp
-    }
-    val commonListBottomPadding = bottomOverlayPadding +
-        if (isFavoriteBatchMode || isHistoryBatchMode || isFavoriteDetailBatchMode || isFavoriteFolderSelectionMode || isLikedBatchMode) 80.dp else 0.dp
-    val activeCommonListScrollState = remember(
-        favoriteViewModel,
-        favoriteSection,
-        isSubscribedBrowse,
-        shouldShowFavoriteSearchResults,
-        historyViewModel,
-        historyPagerState.currentPage,
-        primaryGridState,
-        subscribedFolderListState,
-        favoriteFolderListState,
-        favoriteCategoryGridState,
-        historyPagerGridStates
-    ) {
-        {
-            when {
-                favoriteViewModel != null && favoriteSection != FavoriteSection.VIDEO ->
-                    CommonListScrollState.Grid(favoriteCategoryGridState)
-                shouldShowFavoriteSearchResults ->
-                    CommonListScrollState.Grid(primaryGridState)
-                isSubscribedBrowse -> CommonListScrollState.List(subscribedFolderListState)
-                // 视频 Tab 是收藏夹卡片列表；不要再跟已废弃的 HorizontalPager 网格状态。
-                favoriteViewModel != null -> CommonListScrollState.List(favoriteFolderListState)
-                historyViewModel != null -> {
-                    historyPagerGridStates[historyPagerState.currentPage]?.let(CommonListScrollState::Grid)
-                        ?: CommonListScrollState.Grid(primaryGridState)
-                }
-                else -> CommonListScrollState.Grid(primaryGridState)
-            }
-        }
-    }
-    LaunchedEffect(activeCommonListScrollState) {
-        snapshotFlow {
-            when (val scrollState = activeCommonListScrollState()) {
-                is CommonListScrollState.Grid -> Pair(
-                    scrollState.state.firstVisibleItemIndex,
-                    scrollState.state.firstVisibleItemScrollOffset
-                )
-                is CommonListScrollState.List -> Pair(
-                    scrollState.state.firstVisibleItemIndex,
-                    scrollState.state.firstVisibleItemScrollOffset
-                )
-            }
-        }
-            .distinctUntilChanged()
-            .collect { (firstVisibleItem, scrollOffset) ->
-                val listCollapseMode = homeSettings.commonListHeaderCollapseMode
-                if (firstVisibleItem == 0 && scrollOffset < 100) {
-                    commonListTabsVisible =
-                        listCollapseMode != CommonListHeaderCollapseMode.ALWAYS_VISIBLE
-                } else {
-                    val isScrollingDown = when {
-                        firstVisibleItem > lastFirstVisibleItem -> true
-                        firstVisibleItem < lastFirstVisibleItem -> false
-                        else -> scrollOffset > lastScrollOffset + 50
-                    }
-                    val isScrollingUp = when {
-                        firstVisibleItem < lastFirstVisibleItem -> true
-                        firstVisibleItem > lastFirstVisibleItem -> false
-                        else -> scrollOffset < lastScrollOffset - 50
-                    }
-                    when (listCollapseMode) {
-                        CommonListHeaderCollapseMode.SHOW_AT_TOP_ONLY -> commonListTabsVisible = false
-                        CommonListHeaderCollapseMode.SHOW_ON_REVERSE_SCROLL -> {
-                            if (isScrollingDown) commonListTabsVisible = false
-                            if (isScrollingUp) commonListTabsVisible = true
-                        }
-                        CommonListHeaderCollapseMode.ALWAYS_VISIBLE -> Unit
-                    }
-                }
-                lastFirstVisibleItem = firstVisibleItem
-                lastScrollOffset = scrollOffset
-            }
-    }
-
-    val shouldShowBackToTop by remember(activeCommonListScrollState) {
-        derivedStateOf {
-            when (val scrollState = activeCommonListScrollState()) {
-                is CommonListScrollState.Grid -> shouldShowCommonListBackToTop(
-                    firstVisibleItemIndex = scrollState.state.firstVisibleItemIndex,
-                    firstVisibleItemScrollOffset = scrollState.state.firstVisibleItemScrollOffset
-                )
-                is CommonListScrollState.List -> shouldShowCommonListBackToTop(
-                    firstVisibleItemIndex = scrollState.state.firstVisibleItemIndex,
-                    firstVisibleItemScrollOffset = scrollState.state.firstVisibleItemScrollOffset
-                )
-            }
-        }
-    }
-
-    suspend fun scrollCommonListToTop() {
-        when (val scrollState = activeCommonListScrollState()) {
-            is CommonListScrollState.Grid -> scrollState.state.animateScrollToTop()
-            is CommonListScrollState.List -> scrollState.state.animateScrollToTop()
-        }
-    }
-
-    LaunchedEffect(scrollToTopChannel) {
-        scrollToTopChannel?.receiveAsFlow()?.collect {
-            scrollCommonListToTop()
-        }
-    }
+    val scrollAndBackToTopState = rememberCommonListScrollAndBackToTopState(
+        shouldAutoHideBottomBar = shouldAutoHideBottomBar,
+        isAnyBatchOrSelectionMode = isFavoriteBatchMode || isHistoryBatchMode || isFavoriteDetailBatchMode || isFavoriteFolderSelectionMode || isLikedBatchMode,
+        favoriteViewModel = favoriteViewModel,
+        favoriteSection = favoriteSection,
+        isSubscribedBrowse = isSubscribedBrowse,
+        shouldShowFavoriteSearchResults = shouldShowFavoriteSearchResults,
+        historyViewModel = historyViewModel,
+        historyPagerCurrentPage = historyPagerState.currentPage,
+        primaryGridState = primaryGridState,
+        subscribedFolderListState = subscribedFolderListState,
+        favoriteFolderListState = favoriteFolderListState,
+        favoriteCategoryGridState = favoriteCategoryGridState,
+        historyPagerGridStates = historyPagerGridStates,
+        listCollapseModeProvider = { homeSettings.commonListHeaderCollapseMode },
+        onCommonListTabsVisibleChange = { commonListTabsVisible = it },
+        lastFirstVisibleItemProvider = { lastFirstVisibleItem },
+        lastScrollOffsetProvider = { lastScrollOffset },
+        onLastScrollPositionChange = { item, offset ->
+            lastFirstVisibleItem = item
+            lastScrollOffset = offset
+        },
+        scrollToTopChannel = scrollToTopChannel,
+    )
+    val bottomOverlayPadding = scrollAndBackToTopState.bottomOverlayPadding
+    val commonListBottomPadding = scrollAndBackToTopState.commonListBottomPadding
+    val activeCommonListScrollState = scrollAndBackToTopState.activeCommonListScrollState
+    val shouldShowBackToTop = scrollAndBackToTopState.shouldShowBackToTop
+    suspend fun scrollCommonListToTop() = scrollAndBackToTopState.scrollToTop()
 
     // [Fix] 协程作用域 (用于 UI 事件触发的滚动)
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
 
     // 双指缩放列数：换档震动 + HUD 胶囊提示
-    val hapticFeedback = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.REFRESH)
-    var pinchPillVisible by remember { mutableStateOf(false) }
-    var pinchPillDismissJob by remember { androidx.compose.runtime.mutableStateOf<Job?>(null) }
-    val onPinchColumnsChange: (Int) -> Unit = { newColumns ->
-        gridColumnPreference.onChange(newColumns)
-        hapticFeedback.performHapticFeedback(
-            androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
-        )
-        pinchPillVisible = true
-        pinchPillDismissJob?.cancel()
-    }
-    val onPinchColumnsEnd: (Int) -> Unit = { finalColumns ->
-        gridColumnPreference.onGestureEnd(finalColumns)
-        pinchPillDismissJob?.cancel()
-        pinchPillDismissJob = coroutineScope.launch {
-            kotlinx.coroutines.delay(1000)
-            pinchPillVisible = false
-        }
-    }
+    val pinchColumnsUi = rememberCommonListPinchColumnsUi(
+        coroutineScope = coroutineScope,
+        onChangeColumn = gridColumnPreference.onChange,
+        onGestureEndColumn = gridColumnPreference.onGestureEnd,
+    )
+    val pinchPillVisible = pinchColumnsUi.pillVisible
+    val onPinchColumnsChange = pinchColumnsUi.onChange
+    val onPinchColumnsEnd = pinchColumnsUi.onGestureEnd
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
@@ -1078,12 +947,7 @@ fun CommonListScreen(
     var headerHeightPx by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var fixedTopBarHeightPx by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val headerHeightDp = with(LocalDensity.current) { headerHeightPx.toDp() }
-    var commonListHeaderOffsetPx by remember { mutableFloatStateOf(0f) }
-    var commonListHeaderSettleJob by remember { androidx.compose.runtime.mutableStateOf<Job?>(null) }
-    var commonListHeaderSettleTargetPx by remember { mutableFloatStateOf(0f) }
     val commonListHeaderCollapseMode = homeSettings.commonListHeaderCollapseMode
-    // 只由滚动回调写、收尾时读，不让逐帧方向记录触发重组。
-    val headerScrollDirection = remember(commonListHeaderCollapseMode, activeCommonListScrollState) { floatArrayOf(0f) }
     val commonListHeaderCollapseEnabled = supportsCollapsibleCommonListHeader &&
         commonListHeaderCollapseMode != CommonListHeaderCollapseMode.ALWAYS_VISIBLE
     // 历史页始终保留状态栏位置；竖屏播放器隐藏系统栏时，返回背景不能跟着收缩。
@@ -1096,213 +960,29 @@ fun CommonListScreen(
     val statusBarHeightPx = with(LocalDensity.current) {
         commonListStatusBarInsets.asPaddingValues().calculateTopPadding().toPx()
     }
-    val commonListHeaderMaxCollapsePx = if (commonListHeaderCollapseEnabled) {
-        (headerHeightPx.toFloat() - statusBarHeightPx).coerceAtLeast(0f)
-    } else {
-        0f
-    }
-    fun animateCommonListHeaderOffsetTo(targetOffsetPx: Float) {
-        // 相同目标继续当前动画，避免回顶滚动和位置校正反复重启缓动。
-        if (commonListHeaderSettleJob?.isActive == true && commonListHeaderSettleTargetPx == targetOffsetPx) return
-        commonListHeaderSettleJob?.cancel()
-        commonListHeaderSettleJob = null
-        commonListHeaderSettleTargetPx = targetOffsetPx
-        if (kotlin.math.abs(commonListHeaderOffsetPx - targetOffsetPx) <= 0.5f) {
-            commonListHeaderOffsetPx = targetOffsetPx
-            return
-        }
-        commonListHeaderSettleJob = scope.launch {
-            animate(
-                initialValue = commonListHeaderOffsetPx,
-                targetValue = targetOffsetPx,
-                animationSpec = headerSettleMotionSpec
-            ) { value, _ ->
-                commonListHeaderOffsetPx = value
-            }
-        }.also { job ->
-            job.invokeOnCompletion {
-                if (commonListHeaderSettleJob === job) {
-                    commonListHeaderSettleJob = null
-                }
-            }
-        }
-    }
-    val isCommonListAtTop by remember(activeCommonListScrollState) {
-        derivedStateOf {
-            when (val scrollState = activeCommonListScrollState()) {
-                is CommonListScrollState.Grid ->
-                    scrollState.state.firstVisibleItemIndex == 0 &&
-                        scrollState.state.firstVisibleItemScrollOffset == 0
-                is CommonListScrollState.List ->
-                    scrollState.state.firstVisibleItemIndex == 0 &&
-                        scrollState.state.firstVisibleItemScrollOffset == 0
-            }
-        }
-    }
-    val bottomBarScrollHideConnection =
-        com.android.purebilibili.core.ui.rememberBottomBarScrollHideConnection(
-            chromeScrollOffset = bottomBarChromeScrollOffset,
-            autoHideEnabled = shouldAutoHideBottomBar,
-            isAtTop = {
-                when (val scrollState = activeCommonListScrollState()) {
-                    is CommonListScrollState.Grid ->
-                        scrollState.state.firstVisibleItemIndex == 0 &&
-                            scrollState.state.firstVisibleItemScrollOffset <
-                            com.android.purebilibili.core.ui.BottomBarScrollHideTopRevealPx
-                    is CommonListScrollState.List ->
-                        scrollState.state.firstVisibleItemIndex == 0 &&
-                            scrollState.state.firstVisibleItemScrollOffset <
-                            com.android.purebilibili.core.ui.BottomBarScrollHideTopRevealPx
-                }
-            },
-            isActivePage = isCurrentPage,
-            onVisibilityIntent = { intent ->
-                when (intent) {
-                    com.android.purebilibili.core.ui.BottomBarScrollHideIntent.SHOW ->
-                        setBottomBarVisible(true)
-                    com.android.purebilibili.core.ui.BottomBarScrollHideIntent.HIDE ->
-                        setBottomBarVisible(false)
-                }
-            },
-        )
-    LaunchedEffect(shouldAutoHideBottomBar) {
-        if (!shouldAutoHideBottomBar) {
-            setBottomBarVisible(true)
-            bottomBarChromeScrollOffset.value = 0f
-        }
-    }
-
-    val isCommonListScrollInProgress by remember(activeCommonListScrollState) {
-        derivedStateOf {
-            when (val scrollState = activeCommonListScrollState()) {
-                is CommonListScrollState.Grid -> scrollState.state.isScrollInProgress
-                is CommonListScrollState.List -> scrollState.state.isScrollInProgress
-            }
-        }
-    }
-    // 与推荐页共用「列表正在滑」信号，驱动底栏搜索胶囊展开/收起。
-    val globalFeedScrollInProgress = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
-    if (isCurrentPage) {
-        SideEffect {
-            globalFeedScrollInProgress.value = isCommonListScrollInProgress
-        }
-    }
-    DisposableEffect(isCurrentPage) {
-        if (!isCurrentPage) {
-            globalFeedScrollInProgress.value = false
-        }
-        onDispose {
-            if (isCurrentPage) {
-                globalFeedScrollInProgress.value = false
-            }
-        }
-    }
-    LaunchedEffect(
-        commonListHeaderCollapseMode,
-        isCommonListAtTop,
-        isCommonListScrollInProgress,
-        headerHeightPx,
-        supportsCollapsibleCommonListHeader,
-        favoriteContentMode,
-        pagerState.isScrollInProgress,
-        historyViewModel,
-        historyPagerState.isScrollInProgress
-    ) {
-        if (favoriteContentMode == FavoriteContentMode.PAGER && pagerState.isScrollInProgress) {
-            return@LaunchedEffect
-        }
-        if (historyViewModel != null && historyPagerState.isScrollInProgress) {
-            return@LaunchedEffect
-        }
-        if (
-            !supportsCollapsibleCommonListHeader ||
-            commonListHeaderCollapseMode == CommonListHeaderCollapseMode.ALWAYS_VISIBLE ||
-            (isCommonListAtTop && !isCommonListScrollInProgress)
-        ) {
-            animateCommonListHeaderOffsetTo(0f)
-        }
-    }
-    LaunchedEffect(
-        commonListHeaderCollapseMode,
-        commonListHeaderMaxCollapsePx,
-        supportsCollapsibleCommonListHeader,
-        isSubscribedBrowse,
-        favoriteContentMode,
-        pagerState.settledPage,
-        favoritePagerGridStates.size,
-        activeCommonListScrollState,
-    ) {
-        snapshotFlow {
-            when (val scrollState = activeCommonListScrollState()) {
-                is CommonListScrollState.Grid -> Triple(
-                    scrollState.state.firstVisibleItemIndex,
-                    scrollState.state.firstVisibleItemScrollOffset,
-                    scrollState.state.isScrollInProgress,
-                )
-                is CommonListScrollState.List -> Triple(
-                    scrollState.state.firstVisibleItemIndex,
-                    scrollState.state.firstVisibleItemScrollOffset,
-                    scrollState.state.isScrollInProgress,
-                )
-            }
-        }
-            .distinctUntilChanged()
-            .collect { (firstVisibleItemIndex, firstVisibleItemScrollOffset, isScrollInProgress) ->
-                // 手势期间由 nestedScroll 保持跟手；停止后以 Lazy 列表的真实位置校正，
-                // 避免部分 Scaffold 实现未把 pre-scroll 继续传给外层时顶栏永久停在展开态。
-                if (!isScrollInProgress) {
-                    val targetOffsetPx = resolveCommonListHeaderOffsetForSettledContent(
-                        firstVisibleItemIndex = firstVisibleItemIndex,
-                        firstVisibleItemScrollOffset = firstVisibleItemScrollOffset,
-                        maxCollapsePx = commonListHeaderMaxCollapsePx,
-                        currentOffsetPx = commonListHeaderOffsetPx,
-                        lastScrollDeltaYPx = headerScrollDirection[0],
-                        mode = if (supportsCollapsibleCommonListHeader) {
-                            commonListHeaderCollapseMode
-                        } else {
-                            CommonListHeaderCollapseMode.ALWAYS_VISIBLE
-                        }
-                    )
-                    animateCommonListHeaderOffsetTo(targetOffsetPx)
-                }
-            }
-    }
-    val commonListHeaderScrollConnection = remember(
-        commonListHeaderCollapseMode,
-        commonListHeaderMaxCollapsePx,
-        isCommonListAtTop,
-        supportsCollapsibleCommonListHeader,
-        headerScrollDirection,
-    ) {
-        object : NestedScrollConnection {
-            // 与首页一致，在内容消费滚动前更新顶部位移，保证 Dock 与手势同帧跟随。
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (
-                    !supportsCollapsibleCommonListHeader ||
-                    kotlin.math.abs(available.y) < 0.5f ||
-                    kotlin.math.abs(available.y) < kotlin.math.abs(available.x)
-                ) {
-                    return Offset.Zero
-                }
-                // 到顶后的剩余滚动交给展开动画，避免直接归零或被连续回调打断。
-                headerScrollDirection[0] = available.y
-                if (isCommonListAtTop && available.y > 0f) {
-                    animateCommonListHeaderOffsetTo(0f)
-                    return Offset.Zero
-                }
-                commonListHeaderSettleJob?.cancel()
-                commonListHeaderSettleJob = null
-                commonListHeaderOffsetPx = resolveCommonListHeaderOffsetAfterContentScroll(
-                    currentOffsetPx = commonListHeaderOffsetPx,
-                    contentConsumedDeltaYPx = available.y,
-                    maxCollapsePx = commonListHeaderMaxCollapsePx,
-                    isAtTop = isCommonListAtTop,
-                    mode = commonListHeaderCollapseMode
-                )
-                return Offset.Zero
-            }
-        }
-    }
+    val headerCollapseCoordinator = rememberCommonListHeaderCollapseCoordinator(
+        scope = scope,
+        headerSettleMotionSpec = headerSettleMotionSpec,
+        supportsCollapsibleCommonListHeader = supportsCollapsibleCommonListHeader,
+        commonListHeaderCollapseMode = commonListHeaderCollapseMode,
+        commonListHeaderCollapseEnabled = commonListHeaderCollapseEnabled,
+        headerHeightPx = headerHeightPx,
+        statusBarHeightPx = statusBarHeightPx,
+        activeCommonListScrollState = activeCommonListScrollState,
+        bottomBarChromeScrollOffset = bottomBarChromeScrollOffset,
+        shouldAutoHideBottomBar = shouldAutoHideBottomBar,
+        isCurrentPage = isCurrentPage,
+        setBottomBarVisible = setBottomBarVisible,
+        favoriteContentMode = favoriteContentMode,
+        pagerState = pagerState,
+        historyViewModel = historyViewModel,
+        historyPagerState = historyPagerState,
+        isSubscribedBrowse = isSubscribedBrowse,
+        favoritePagerGridStatesSize = favoritePagerGridStates.size,
+    )
+    val commonListHeaderOffsetPxState = headerCollapseCoordinator.headerOffsetPxState
+    val bottomBarScrollHideConnection = headerCollapseCoordinator.bottomBarScrollHideConnection
+    val commonListHeaderScrollConnection = headerCollapseCoordinator.headerScrollConnection
 
     // [Feature] Header Blur Optimization
     val isHeaderBlurEnabled = remember(homeSettings) {
@@ -1978,12 +1658,12 @@ fun CommonListScreen(
                     .zIndex(1f)
                     .align(Alignment.TopCenter)
                     .graphicsLayer {
-                        translationY = if (supportsCollapsibleCommonListHeader) 0f else commonListHeaderOffsetPx
+                        translationY = if (supportsCollapsibleCommonListHeader) 0f else commonListHeaderOffsetPxState.floatValue
                     }
                     .then(topBarBackgroundModifier)
                     .onGloballyPositioned { coordinates ->
                         val measuredHeight = coordinates.size.height
-                        if ((!supportsCollapsibleCommonListHeader || commonListHeaderOffsetPx >= -0.5f) &&
+                        if ((!supportsCollapsibleCommonListHeader || commonListHeaderOffsetPxState.floatValue >= -0.5f) &&
                             headerHeightPx != measuredHeight
                         ) {
                             headerHeightPx = measuredHeight
@@ -2560,79 +2240,29 @@ fun CommonListScreen(
                         Spacer(modifier = Modifier.height(favoriteHeaderLayout.headerBottomPaddingDp.dp))
                     }
                     },
-                ) { measurables, constraints ->
-                    val boundedMaxWidth = if (constraints.hasBoundedWidth) {
-                        constraints.maxWidth
-                    } else {
-                        commonListViewportWidthPx
-                    }
-                    val childConstraints = constraints.copy(
-                        minWidth = 0,
-                        maxWidth = boundedMaxWidth,
-                        minHeight = 0,
-                    )
-                    val placeables = measurables.map { it.measure(childConstraints) }
-                    val width = placeables.maxOfOrNull { it.width }
-                        ?.coerceIn(constraints.minWidth, boundedMaxWidth)
-                        ?: constraints.minWidth
-                    if (supportsCollapsibleCommonListHeader && placeables.isNotEmpty()) {
-                        val offset = commonListHeaderOffsetPx.toInt()
-                        val height = (placeables.sumOf { it.height } + offset)
-                            .coerceIn(statusBarHeightPx.toInt().coerceAtLeast(constraints.minHeight), constraints.maxHeight)
-                        layout(width, height) {
-                            var y = offset
-                            placeables.forEach { placeable ->
-                                placeable.placeRelative(0, y)
-                                y += placeable.height
-                            }
-                        }
-                    } else {
-                        val height = placeables.sumOf { it.height }
-                            .coerceIn(constraints.minHeight, constraints.maxHeight)
-                        layout(width, height) {
-                            var y = 0
-                            placeables.forEach { placeable ->
-                                placeable.placeRelative(0, y)
-                                y += placeable.height
-                            }
-                        }
-                    }
-                }
+                    measurePolicy = rememberCommonListHeaderMeasurePolicy(
+                        supportsCollapsibleCommonListHeader = supportsCollapsibleCommonListHeader,
+                        commonListViewportWidthPx = commonListViewportWidthPx,
+                        statusBarHeightPx = statusBarHeightPx,
+                        headerOffsetPxState = commonListHeaderOffsetPxState,
+                    ),
+                )
             }
 
-            if (isBatchActionMode && !isFavoriteCategorySelectionMode) {
-                AppFloatingToolbar(
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                        .padding(start = 12.dp, end = 12.dp, bottom = bottomOverlayPadding + 12.dp),
-                ) {
-                    batchActions()
-                }
-            }
-
-            AppLiquidGlassBackToTopButton(
-                visible = !isBatchActionMode && rememberBackToTopButtonEnabled() && shouldShowBackToTop,
-                statusBarCanScroll = {
-                    isCurrentPage && !isBatchActionMode && when (val scrollState = activeCommonListScrollState()) {
-                        is CommonListScrollState.Grid -> scrollState.state.canScrollBackward
-                        is CommonListScrollState.List -> scrollState.state.canScrollBackward
-                    }
-                },
-                onClick = {
-                    coroutineScope.launch {
-                        scrollCommonListToTop()
-                    }
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall, bottom = commonListBottomPadding + AppSpacingTokens.Medium),
-                backdrop = commonListChromeBackdrop,
-            )
-
-            GridPinchColumnHudPill(
-                visible = pinchPillVisible,
-                columns = pinchListColumns,
-                backdrop = commonListChromeBackdrop,
-                modifier = Modifier.align(Alignment.Center),
+            CommonListBottomOverlays(
+                isBatchActionMode = isBatchActionMode,
+                isFavoriteCategorySelectionMode = isFavoriteCategorySelectionMode,
+                bottomOverlayPadding = bottomOverlayPadding,
+                batchActions = batchActions,
+                shouldShowBackToTop = shouldShowBackToTop,
+                isCurrentPage = isCurrentPage,
+                activeCommonListScrollState = activeCommonListScrollState,
+                coroutineScope = coroutineScope,
+                scrollCommonListToTop = ::scrollCommonListToTop,
+                commonListBottomPadding = commonListBottomPadding,
+                commonListChromeBackdrop = commonListChromeBackdrop,
+                pinchPillVisible = pinchPillVisible,
+                pinchListColumns = pinchListColumns,
             )
 
         }
@@ -2725,6 +2355,384 @@ fun CommonListScreen(
         commonListBatchDownloadReport = commonListBatchDownloadReport,
         onCommonListBatchDownloadReportChange = { commonListBatchDownloadReport = it },
         onVideoClick = onVideoClick,
+    )
+}
+
+private class CommonListPinchColumnsUi(
+    val pillVisible: Boolean,
+    val onChange: (Int) -> Unit,
+    val onGestureEnd: (Int) -> Unit,
+)
+
+@Composable
+private fun rememberCommonListPinchColumnsUi(
+    coroutineScope: kotlinx.coroutines.CoroutineScope,
+    onChangeColumn: (Int) -> Unit,
+    onGestureEndColumn: (Int) -> Unit,
+): CommonListPinchColumnsUi {
+    val hapticFeedback = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.REFRESH)
+    var pinchPillVisible by remember { mutableStateOf(false) }
+    var pinchPillDismissJob by remember { androidx.compose.runtime.mutableStateOf<Job?>(null) }
+    return CommonListPinchColumnsUi(
+        pillVisible = pinchPillVisible,
+        onChange = { newColumns ->
+            onChangeColumn(newColumns)
+            hapticFeedback.performHapticFeedback(
+                androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+            )
+            pinchPillVisible = true
+            pinchPillDismissJob?.cancel()
+        },
+        onGestureEnd = { finalColumns ->
+            onGestureEndColumn(finalColumns)
+            pinchPillDismissJob?.cancel()
+            pinchPillDismissJob = coroutineScope.launch {
+                kotlinx.coroutines.delay(1000)
+                pinchPillVisible = false
+            }
+        },
+    )
+}
+
+@Composable
+private fun rememberCommonListHeaderMeasurePolicy(
+    supportsCollapsibleCommonListHeader: Boolean,
+    commonListViewportWidthPx: Int,
+    statusBarHeightPx: Float,
+    headerOffsetPxState: androidx.compose.runtime.MutableFloatState,
+): androidx.compose.ui.layout.MeasurePolicy = remember(
+    supportsCollapsibleCommonListHeader,
+    commonListViewportWidthPx,
+    statusBarHeightPx,
+    headerOffsetPxState,
+) {
+    androidx.compose.ui.layout.MeasurePolicy { measurables, constraints ->
+        val boundedMaxWidth = if (constraints.hasBoundedWidth) {
+            constraints.maxWidth
+        } else {
+            commonListViewportWidthPx
+        }
+        val childConstraints = constraints.copy(
+            minWidth = 0,
+            maxWidth = boundedMaxWidth,
+            minHeight = 0,
+        )
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val width = placeables.maxOfOrNull { it.width }
+            ?.coerceIn(constraints.minWidth, boundedMaxWidth)
+            ?: constraints.minWidth
+        if (supportsCollapsibleCommonListHeader && placeables.isNotEmpty()) {
+            val offset = headerOffsetPxState.floatValue.toInt()
+            val height = (placeables.sumOf { it.height } + offset)
+                .coerceIn(statusBarHeightPx.toInt().coerceAtLeast(constraints.minHeight), constraints.maxHeight)
+            layout(width, height) {
+                var y = offset
+                placeables.forEach { placeable ->
+                    placeable.placeRelative(0, y)
+                    y += placeable.height
+                }
+            }
+        } else {
+            val height = placeables.sumOf { it.height }
+                .coerceIn(constraints.minHeight, constraints.maxHeight)
+            layout(width, height) {
+                var y = 0
+                placeables.forEach { placeable ->
+                    placeable.placeRelative(0, y)
+                    y += placeable.height
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.CommonListBottomOverlays(
+    isBatchActionMode: Boolean,
+    isFavoriteCategorySelectionMode: Boolean,
+    bottomOverlayPadding: Dp,
+    batchActions: @Composable () -> Unit,
+    shouldShowBackToTop: Boolean,
+    isCurrentPage: Boolean,
+    activeCommonListScrollState: () -> CommonListScrollState,
+    coroutineScope: kotlinx.coroutines.CoroutineScope,
+    scrollCommonListToTop: suspend () -> Unit,
+    commonListBottomPadding: Dp,
+    commonListChromeBackdrop: Backdrop?,
+    pinchPillVisible: Boolean,
+    pinchListColumns: Int,
+) {
+    if (isBatchActionMode && !isFavoriteCategorySelectionMode) {
+        AppFloatingToolbar(
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .padding(start = 12.dp, end = 12.dp, bottom = bottomOverlayPadding + 12.dp),
+        ) {
+            batchActions()
+        }
+    }
+
+    AppLiquidGlassBackToTopButton(
+        visible = !isBatchActionMode && rememberBackToTopButtonEnabled() && shouldShowBackToTop,
+        statusBarCanScroll = {
+            isCurrentPage && !isBatchActionMode && when (val scrollState = activeCommonListScrollState()) {
+                is CommonListScrollState.Grid -> scrollState.state.canScrollBackward
+                is CommonListScrollState.List -> scrollState.state.canScrollBackward
+            }
+        },
+        onClick = {
+            coroutineScope.launch {
+                scrollCommonListToTop()
+            }
+        },
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall, bottom = commonListBottomPadding + AppSpacingTokens.Medium),
+        backdrop = commonListChromeBackdrop,
+    )
+
+    GridPinchColumnHudPill(
+        visible = pinchPillVisible,
+        columns = pinchListColumns,
+        backdrop = commonListChromeBackdrop,
+        modifier = Modifier.align(Alignment.Center),
+    )
+}
+
+private class CommonListHeaderCollapseCoordinator(
+    val headerOffsetPxState: androidx.compose.runtime.MutableFloatState,
+    val bottomBarScrollHideConnection: NestedScrollConnection,
+    val headerScrollConnection: NestedScrollConnection,
+)
+
+@Composable
+private fun rememberCommonListHeaderCollapseCoordinator(
+    scope: kotlinx.coroutines.CoroutineScope,
+    headerSettleMotionSpec: androidx.compose.animation.core.AnimationSpec<Float>,
+    supportsCollapsibleCommonListHeader: Boolean,
+    commonListHeaderCollapseMode: CommonListHeaderCollapseMode,
+    commonListHeaderCollapseEnabled: Boolean,
+    headerHeightPx: Int,
+    statusBarHeightPx: Float,
+    activeCommonListScrollState: () -> CommonListScrollState,
+    bottomBarChromeScrollOffset: androidx.compose.runtime.MutableFloatState,
+    shouldAutoHideBottomBar: Boolean,
+    isCurrentPage: Boolean,
+    setBottomBarVisible: (Boolean) -> Unit,
+    favoriteContentMode: FavoriteContentMode,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    historyViewModel: HistoryViewModel?,
+    historyPagerState: androidx.compose.foundation.pager.PagerState,
+    isSubscribedBrowse: Boolean,
+    favoritePagerGridStatesSize: Int,
+): CommonListHeaderCollapseCoordinator {
+    val headerOffsetPxState = remember { mutableFloatStateOf(0f) }
+    var commonListHeaderSettleJob by remember { androidx.compose.runtime.mutableStateOf<Job?>(null) }
+    var commonListHeaderSettleTargetPx by remember { mutableFloatStateOf(0f) }
+    val headerScrollDirection = remember(commonListHeaderCollapseMode, activeCommonListScrollState) { floatArrayOf(0f) }
+    val commonListHeaderMaxCollapsePx = if (commonListHeaderCollapseEnabled) {
+        (headerHeightPx.toFloat() - statusBarHeightPx).coerceAtLeast(0f)
+    } else {
+        0f
+    }
+    fun animateCommonListHeaderOffsetTo(targetOffsetPx: Float) {
+        if (commonListHeaderSettleJob?.isActive == true && commonListHeaderSettleTargetPx == targetOffsetPx) return
+        commonListHeaderSettleJob?.cancel()
+        commonListHeaderSettleJob = null
+        commonListHeaderSettleTargetPx = targetOffsetPx
+        if (kotlin.math.abs(headerOffsetPxState.floatValue - targetOffsetPx) <= 0.5f) {
+            headerOffsetPxState.floatValue = targetOffsetPx
+            return
+        }
+        commonListHeaderSettleJob = scope.launch {
+            animate(
+                initialValue = headerOffsetPxState.floatValue,
+                targetValue = targetOffsetPx,
+                animationSpec = headerSettleMotionSpec,
+            ) { value, _ ->
+                headerOffsetPxState.floatValue = value
+            }
+        }.also { job ->
+            job.invokeOnCompletion {
+                if (commonListHeaderSettleJob === job) {
+                    commonListHeaderSettleJob = null
+                }
+            }
+        }
+    }
+    val isCommonListAtTop by remember(activeCommonListScrollState) {
+        derivedStateOf {
+            when (val scrollState = activeCommonListScrollState()) {
+                is CommonListScrollState.Grid ->
+                    scrollState.state.firstVisibleItemIndex == 0 &&
+                        scrollState.state.firstVisibleItemScrollOffset == 0
+                is CommonListScrollState.List ->
+                    scrollState.state.firstVisibleItemIndex == 0 &&
+                        scrollState.state.firstVisibleItemScrollOffset == 0
+            }
+        }
+    }
+    val bottomBarScrollHideConnection =
+        com.android.purebilibili.core.ui.rememberBottomBarScrollHideConnection(
+            chromeScrollOffset = bottomBarChromeScrollOffset,
+            autoHideEnabled = shouldAutoHideBottomBar,
+            isAtTop = {
+                when (val scrollState = activeCommonListScrollState()) {
+                    is CommonListScrollState.Grid ->
+                        scrollState.state.firstVisibleItemIndex == 0 &&
+                            scrollState.state.firstVisibleItemScrollOffset <
+                            com.android.purebilibili.core.ui.BottomBarScrollHideTopRevealPx
+                    is CommonListScrollState.List ->
+                        scrollState.state.firstVisibleItemIndex == 0 &&
+                            scrollState.state.firstVisibleItemScrollOffset <
+                            com.android.purebilibili.core.ui.BottomBarScrollHideTopRevealPx
+                }
+            },
+            isActivePage = isCurrentPage,
+            onVisibilityIntent = { intent ->
+                when (intent) {
+                    com.android.purebilibili.core.ui.BottomBarScrollHideIntent.SHOW ->
+                        setBottomBarVisible(true)
+                    com.android.purebilibili.core.ui.BottomBarScrollHideIntent.HIDE ->
+                        setBottomBarVisible(false)
+                }
+            },
+        )
+    LaunchedEffect(shouldAutoHideBottomBar) {
+        if (!shouldAutoHideBottomBar) {
+            setBottomBarVisible(true)
+            bottomBarChromeScrollOffset.value = 0f
+        }
+    }
+    val isCommonListScrollInProgress by remember(activeCommonListScrollState) {
+        derivedStateOf {
+            when (val scrollState = activeCommonListScrollState()) {
+                is CommonListScrollState.Grid -> scrollState.state.isScrollInProgress
+                is CommonListScrollState.List -> scrollState.state.isScrollInProgress
+            }
+        }
+    }
+    val globalFeedScrollInProgress = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
+    if (isCurrentPage) {
+        SideEffect {
+            globalFeedScrollInProgress.value = isCommonListScrollInProgress
+        }
+    }
+    DisposableEffect(isCurrentPage) {
+        if (!isCurrentPage) {
+            globalFeedScrollInProgress.value = false
+        }
+        onDispose {
+            if (isCurrentPage) {
+                globalFeedScrollInProgress.value = false
+            }
+        }
+    }
+    LaunchedEffect(
+        commonListHeaderCollapseMode,
+        isCommonListAtTop,
+        isCommonListScrollInProgress,
+        headerHeightPx,
+        supportsCollapsibleCommonListHeader,
+        favoriteContentMode,
+        pagerState.isScrollInProgress,
+        historyViewModel,
+        historyPagerState.isScrollInProgress,
+    ) {
+        if (favoriteContentMode == FavoriteContentMode.PAGER && pagerState.isScrollInProgress) {
+            return@LaunchedEffect
+        }
+        if (historyViewModel != null && historyPagerState.isScrollInProgress) {
+            return@LaunchedEffect
+        }
+        if (
+            !supportsCollapsibleCommonListHeader ||
+            commonListHeaderCollapseMode == CommonListHeaderCollapseMode.ALWAYS_VISIBLE ||
+            (isCommonListAtTop && !isCommonListScrollInProgress)
+        ) {
+            animateCommonListHeaderOffsetTo(0f)
+        }
+    }
+    LaunchedEffect(
+        commonListHeaderCollapseMode,
+        commonListHeaderMaxCollapsePx,
+        supportsCollapsibleCommonListHeader,
+        isSubscribedBrowse,
+        favoriteContentMode,
+        pagerState.settledPage,
+        favoritePagerGridStatesSize,
+        activeCommonListScrollState,
+    ) {
+        snapshotFlow {
+            when (val scrollState = activeCommonListScrollState()) {
+                is CommonListScrollState.Grid -> Triple(
+                    scrollState.state.firstVisibleItemIndex,
+                    scrollState.state.firstVisibleItemScrollOffset,
+                    scrollState.state.isScrollInProgress,
+                )
+                is CommonListScrollState.List -> Triple(
+                    scrollState.state.firstVisibleItemIndex,
+                    scrollState.state.firstVisibleItemScrollOffset,
+                    scrollState.state.isScrollInProgress,
+                )
+            }
+        }
+            .distinctUntilChanged()
+            .collect { (firstVisibleItemIndex, firstVisibleItemScrollOffset, isScrollInProgress) ->
+                if (!isScrollInProgress) {
+                    val targetOffsetPx = resolveCommonListHeaderOffsetForSettledContent(
+                        firstVisibleItemIndex = firstVisibleItemIndex,
+                        firstVisibleItemScrollOffset = firstVisibleItemScrollOffset,
+                        maxCollapsePx = commonListHeaderMaxCollapsePx,
+                        currentOffsetPx = headerOffsetPxState.floatValue,
+                        lastScrollDeltaYPx = headerScrollDirection[0],
+                        mode = if (supportsCollapsibleCommonListHeader) {
+                            commonListHeaderCollapseMode
+                        } else {
+                            CommonListHeaderCollapseMode.ALWAYS_VISIBLE
+                        },
+                    )
+                    animateCommonListHeaderOffsetTo(targetOffsetPx)
+                }
+            }
+    }
+    val headerScrollConnection = remember(
+        commonListHeaderCollapseMode,
+        commonListHeaderMaxCollapsePx,
+        isCommonListAtTop,
+        supportsCollapsibleCommonListHeader,
+        headerScrollDirection,
+    ) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (
+                    !supportsCollapsibleCommonListHeader ||
+                    kotlin.math.abs(available.y) < 0.5f ||
+                    kotlin.math.abs(available.y) < kotlin.math.abs(available.x)
+                ) {
+                    return Offset.Zero
+                }
+                headerScrollDirection[0] = available.y
+                if (isCommonListAtTop && available.y > 0f) {
+                    animateCommonListHeaderOffsetTo(0f)
+                    return Offset.Zero
+                }
+                commonListHeaderSettleJob?.cancel()
+                commonListHeaderSettleJob = null
+                headerOffsetPxState.floatValue = resolveCommonListHeaderOffsetAfterContentScroll(
+                    currentOffsetPx = headerOffsetPxState.floatValue,
+                    contentConsumedDeltaYPx = available.y,
+                    maxCollapsePx = commonListHeaderMaxCollapsePx,
+                    isAtTop = isCommonListAtTop,
+                    mode = commonListHeaderCollapseMode,
+                )
+                return Offset.Zero
+            }
+        }
+    }
+    return CommonListHeaderCollapseCoordinator(
+        headerOffsetPxState = headerOffsetPxState,
+        bottomBarScrollHideConnection = bottomBarScrollHideConnection,
+        headerScrollConnection = headerScrollConnection,
     )
 }
 
@@ -5005,4 +5013,290 @@ private fun CommonListHistoryFilters(
         )
     }
     Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
+}
+
+@androidx.compose.runtime.Stable
+private class CommonListFavoriteUiState(
+    val favoriteSectionState: MutableState<FavoriteSection>,
+    val favoriteCategoryViewModel: FavoriteCategoryViewModel?,
+    val favoriteCategoryState: FavoriteCategoryUiState?,
+    val isFavoriteCategorySelectionMode: Boolean,
+    val isFavoriteBatchModeState: MutableState<Boolean>,
+    val selectedFavoriteResourceIdsState: MutableState<Set<Long>>,
+    val showFavoriteBatchDeleteConfirmState: MutableState<Boolean>,
+    val pendingFavoriteTransferCopyState: MutableState<Boolean?>,
+    val showCreateFavoriteFolderState: MutableState<Boolean>,
+    val showMealtimeGachaState: MutableState<Boolean>,
+    val favoriteFolderEditorTitleState: MutableState<String>,
+    val favoriteFolderEditorIntroState: MutableState<String>,
+    val favoriteFolderEditorPrivateState: MutableState<Boolean>,
+    val showFavoriteFolderDeleteConfirmState: MutableState<Boolean>,
+    val isFavoriteFolderSelectionModeState: MutableState<Boolean>,
+    val selectedFavoriteFolderIdsState: MutableState<Set<Long>>,
+    val selectedFavoriteFolders: List<com.android.purebilibili.data.model.response.FavFolder>,
+    val favoriteFolderPermissions: FavoriteFolderBatchPermissions,
+    val exitFavoriteFolderSelection: () -> Unit,
+    val isSubscribedBrowse: Boolean,
+    val searchQueryState: MutableState<String>,
+    val canSearchFavoriteVideos: Boolean,
+    val shouldShowFavoriteSearchResults: Boolean,
+)
+
+@Composable
+private fun rememberCommonListFavoriteUiState(
+    favoriteViewModel: FavoriteViewModel?,
+    initialFavoriteSection: FavoriteSection,
+    initialSearchQuery: String,
+    foldersState: List<com.android.purebilibili.data.model.response.FavFolder>,
+    accountIdentity: com.android.purebilibili.core.store.AccountSessionIdentity,
+    favoriteBrowseSection: FavoriteBrowseSection,
+    isCurrentPage: Boolean,
+    onClearFavoriteCleanInvalidConfirm: () -> Unit,
+): CommonListFavoriteUiState {
+    val favoriteSectionState = rememberSaveable(initialFavoriteSection) { mutableStateOf(initialFavoriteSection) }
+    val favoriteSection = favoriteSectionState.value
+    val favoriteCategoryViewModel = if (favoriteViewModel != null && favoriteSection != FavoriteSection.VIDEO) {
+        androidx.lifecycle.viewmodel.compose.viewModel<FavoriteCategoryViewModel>(
+            key = "favorite_category:${favoriteSection.name}",
+        )
+    } else null
+    val favoriteCategoryState = favoriteCategoryViewModel?.uiState?.collectAsStateWithLifecycle()?.value?.let { category ->
+        category.takeIf { it.section == favoriteSection }
+            ?: FavoriteCategoryUiState(section = favoriteSection, isLoading = true)
+    }
+    val isFavoriteCategorySelectionMode = favoriteCategoryState?.isSelecting == true
+    val isFavoriteBatchModeState = rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val selectedFavoriteResourceIdsState = rememberSaveable { androidx.compose.runtime.mutableStateOf(setOf<Long>()) }
+    val showFavoriteBatchDeleteConfirmState = rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val pendingFavoriteTransferCopyState = rememberSaveable { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }
+    val showCreateFavoriteFolderState = rememberSaveable { mutableStateOf(false) }
+    val showMealtimeGachaState = rememberSaveable { mutableStateOf(false) }
+    val favoriteFolderEditorTitleState = rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    val favoriteFolderEditorIntroState = rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    val favoriteFolderEditorPrivateState = rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val showFavoriteFolderDeleteConfirmState = rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val isFavoriteFolderSelectionModeState = rememberSaveable { mutableStateOf(false) }
+    val selectedFavoriteFolderIdsState = rememberSaveable { mutableStateOf(setOf<Long>()) }
+    val selectedFavoriteFolders = remember(foldersState, selectedFavoriteFolderIdsState.value) {
+        foldersState.filter { resolveFavoriteFolderMediaId(it) in selectedFavoriteFolderIdsState.value }
+    }
+    val favoriteFolderPermissions = favoriteFolderBatchPermissions(
+        selectedFavoriteFolders,
+        foldersState.firstOrNull()?.let(::resolveFavoriteFolderMediaId),
+        accountIdentity.mid,
+    )
+    val exitFavoriteFolderSelection: () -> Unit = {
+        isFavoriteFolderSelectionModeState.value = false
+        selectedFavoriteFolderIdsState.value = emptySet()
+        showFavoriteFolderDeleteConfirmState.value = false
+        onClearFavoriteCleanInvalidConfirm()
+    }
+    LaunchedEffect(favoriteBrowseSection, favoriteSection, accountIdentity) {
+        exitFavoriteFolderSelection()
+    }
+    LaunchedEffect(foldersState) {
+        val validIds = foldersState.mapTo(HashSet(), ::resolveFavoriteFolderMediaId)
+        selectedFavoriteFolderIdsState.value = selectedFavoriteFolderIdsState.value.intersect(validIds)
+    }
+    val isSubscribedBrowse = favoriteViewModel != null &&
+        favoriteSection == FavoriteSection.VIDEO &&
+        favoriteBrowseSection == FavoriteBrowseSection.SUBSCRIBED
+    val searchQueryState = rememberSaveable { androidx.compose.runtime.mutableStateOf(initialSearchQuery) }
+    val canSearchFavoriteVideos = supportsFavoriteVideoSearch(
+        favoriteViewModelAvailable = favoriteViewModel != null,
+        isSubscribedBrowse = isSubscribedBrowse,
+        favoriteSection = favoriteSection,
+    )
+    val shouldShowFavoriteSearchResults = shouldRunFavoriteVideoSearch(
+        favoriteViewModelAvailable = favoriteViewModel != null,
+        isSubscribedBrowse = isSubscribedBrowse,
+        favoriteSection = favoriteSection,
+        searchQuery = searchQueryState.value,
+    )
+    LaunchedEffect(favoriteViewModel, isSubscribedBrowse, isCurrentPage, accountIdentity) {
+        if (isSubscribedBrowse && isCurrentPage) {
+            favoriteViewModel?.ensureSubscribedFoldersLoaded()
+        }
+    }
+    return CommonListFavoriteUiState(
+        favoriteSectionState = favoriteSectionState,
+        favoriteCategoryViewModel = favoriteCategoryViewModel,
+        favoriteCategoryState = favoriteCategoryState,
+        isFavoriteCategorySelectionMode = isFavoriteCategorySelectionMode,
+        isFavoriteBatchModeState = isFavoriteBatchModeState,
+        selectedFavoriteResourceIdsState = selectedFavoriteResourceIdsState,
+        showFavoriteBatchDeleteConfirmState = showFavoriteBatchDeleteConfirmState,
+        pendingFavoriteTransferCopyState = pendingFavoriteTransferCopyState,
+        showCreateFavoriteFolderState = showCreateFavoriteFolderState,
+        showMealtimeGachaState = showMealtimeGachaState,
+        favoriteFolderEditorTitleState = favoriteFolderEditorTitleState,
+        favoriteFolderEditorIntroState = favoriteFolderEditorIntroState,
+        favoriteFolderEditorPrivateState = favoriteFolderEditorPrivateState,
+        showFavoriteFolderDeleteConfirmState = showFavoriteFolderDeleteConfirmState,
+        isFavoriteFolderSelectionModeState = isFavoriteFolderSelectionModeState,
+        selectedFavoriteFolderIdsState = selectedFavoriteFolderIdsState,
+        selectedFavoriteFolders = selectedFavoriteFolders,
+        favoriteFolderPermissions = favoriteFolderPermissions,
+        exitFavoriteFolderSelection = exitFavoriteFolderSelection,
+        isSubscribedBrowse = isSubscribedBrowse,
+        searchQueryState = searchQueryState,
+        canSearchFavoriteVideos = canSearchFavoriteVideos,
+        shouldShowFavoriteSearchResults = shouldShowFavoriteSearchResults,
+    )
+}
+
+@androidx.compose.runtime.Stable
+private class CommonListScrollAndBackToTopState(
+    val bottomOverlayPadding: Dp,
+    val commonListBottomPadding: Dp,
+    val activeCommonListScrollState: () -> CommonListScrollState,
+    val shouldShowBackToTop: Boolean,
+) {
+    suspend fun scrollToTop() {
+        when (val scrollState = activeCommonListScrollState()) {
+            is CommonListScrollState.Grid -> scrollState.state.animateScrollToTop()
+            is CommonListScrollState.List -> scrollState.state.animateScrollToTop()
+        }
+    }
+}
+
+@Composable
+private fun rememberCommonListScrollAndBackToTopState(
+    shouldAutoHideBottomBar: Boolean,
+    isAnyBatchOrSelectionMode: Boolean,
+    favoriteViewModel: FavoriteViewModel?,
+    favoriteSection: FavoriteSection,
+    isSubscribedBrowse: Boolean,
+    shouldShowFavoriteSearchResults: Boolean,
+    historyViewModel: HistoryViewModel?,
+    historyPagerCurrentPage: Int,
+    primaryGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
+    subscribedFolderListState: androidx.compose.foundation.lazy.LazyListState,
+    favoriteFolderListState: androidx.compose.foundation.lazy.LazyListState,
+    favoriteCategoryGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
+    historyPagerGridStates: Map<Int, androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState>,
+    listCollapseModeProvider: () -> CommonListHeaderCollapseMode,
+    onCommonListTabsVisibleChange: (Boolean) -> Unit,
+    lastFirstVisibleItemProvider: () -> Int,
+    lastScrollOffsetProvider: () -> Int,
+    onLastScrollPositionChange: (Int, Int) -> Unit,
+    scrollToTopChannel: Channel<Unit>?,
+): CommonListScrollAndBackToTopState {
+    val liveCommonListBottomPadding = LocalBottomBarContentPadding.current
+    val isBottomBarVisibleForPadding = com.android.purebilibili.core.ui.LocalBottomBarVisible.current
+    val bottomOverlayPadding = com.android.purebilibili.core.ui.rememberStickyBottomBarContentPadding(
+        autoHideEnabled = shouldAutoHideBottomBar,
+        liveBottomPadding = liveCommonListBottomPadding,
+        isBottomBarVisible = isBottomBarVisibleForPadding,
+    ) + if (com.android.purebilibili.core.ui.rememberNowPlayingBarOverlayVisible()) {
+        com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding
+    } else {
+        0.dp
+    }
+    val commonListBottomPadding = bottomOverlayPadding + if (isAnyBatchOrSelectionMode) 80.dp else 0.dp
+    val activeCommonListScrollState = remember(
+        favoriteViewModel,
+        favoriteSection,
+        isSubscribedBrowse,
+        shouldShowFavoriteSearchResults,
+        historyViewModel,
+        historyPagerCurrentPage,
+        primaryGridState,
+        subscribedFolderListState,
+        favoriteFolderListState,
+        favoriteCategoryGridState,
+        historyPagerGridStates,
+    ) {
+        {
+            when {
+                favoriteViewModel != null && favoriteSection != FavoriteSection.VIDEO ->
+                    CommonListScrollState.Grid(favoriteCategoryGridState)
+                shouldShowFavoriteSearchResults ->
+                    CommonListScrollState.Grid(primaryGridState)
+                isSubscribedBrowse -> CommonListScrollState.List(subscribedFolderListState)
+                favoriteViewModel != null -> CommonListScrollState.List(favoriteFolderListState)
+                historyViewModel != null -> {
+                    historyPagerGridStates[historyPagerCurrentPage]?.let(CommonListScrollState::Grid)
+                        ?: CommonListScrollState.Grid(primaryGridState)
+                }
+                else -> CommonListScrollState.Grid(primaryGridState)
+            }
+        }
+    }
+    val latestCollapseModeProvider by androidx.compose.runtime.rememberUpdatedState(listCollapseModeProvider)
+    val latestOnTabsVisibleChange by androidx.compose.runtime.rememberUpdatedState(onCommonListTabsVisibleChange)
+    val latestLastFirstVisibleItem by androidx.compose.runtime.rememberUpdatedState(lastFirstVisibleItemProvider)
+    val latestLastScrollOffset by androidx.compose.runtime.rememberUpdatedState(lastScrollOffsetProvider)
+    val latestOnLastScrollPositionChange by androidx.compose.runtime.rememberUpdatedState(onLastScrollPositionChange)
+    LaunchedEffect(activeCommonListScrollState) {
+        snapshotFlow {
+            when (val scrollState = activeCommonListScrollState()) {
+                is CommonListScrollState.Grid -> Pair(
+                    scrollState.state.firstVisibleItemIndex,
+                    scrollState.state.firstVisibleItemScrollOffset,
+                )
+                is CommonListScrollState.List -> Pair(
+                    scrollState.state.firstVisibleItemIndex,
+                    scrollState.state.firstVisibleItemScrollOffset,
+                )
+            }
+        }
+            .distinctUntilChanged()
+            .collect { (firstVisibleItem, scrollOffset) ->
+                val listCollapseMode = latestCollapseModeProvider()
+                val lastFirstVisibleItem = latestLastFirstVisibleItem()
+                val lastScrollOffset = latestLastScrollOffset()
+                if (firstVisibleItem == 0 && scrollOffset < 100) {
+                    latestOnTabsVisibleChange(
+                        listCollapseMode != CommonListHeaderCollapseMode.ALWAYS_VISIBLE,
+                    )
+                } else {
+                    val isScrollingDown = when {
+                        firstVisibleItem > lastFirstVisibleItem -> true
+                        firstVisibleItem < lastFirstVisibleItem -> false
+                        else -> scrollOffset > lastScrollOffset + 50
+                    }
+                    val isScrollingUp = when {
+                        firstVisibleItem < lastFirstVisibleItem -> true
+                        firstVisibleItem > lastFirstVisibleItem -> false
+                        else -> scrollOffset < lastScrollOffset - 50
+                    }
+                    when (listCollapseMode) {
+                        CommonListHeaderCollapseMode.SHOW_AT_TOP_ONLY -> latestOnTabsVisibleChange(false)
+                        CommonListHeaderCollapseMode.SHOW_ON_REVERSE_SCROLL -> {
+                            if (isScrollingDown) latestOnTabsVisibleChange(false)
+                            if (isScrollingUp) latestOnTabsVisibleChange(true)
+                        }
+                        CommonListHeaderCollapseMode.ALWAYS_VISIBLE -> Unit
+                    }
+                }
+                latestOnLastScrollPositionChange(firstVisibleItem, scrollOffset)
+            }
+    }
+    val shouldShowBackToTop by remember(activeCommonListScrollState) {
+        derivedStateOf {
+            when (val scrollState = activeCommonListScrollState()) {
+                is CommonListScrollState.Grid -> shouldShowCommonListBackToTop(
+                    firstVisibleItemIndex = scrollState.state.firstVisibleItemIndex,
+                    firstVisibleItemScrollOffset = scrollState.state.firstVisibleItemScrollOffset,
+                )
+                is CommonListScrollState.List -> shouldShowCommonListBackToTop(
+                    firstVisibleItemIndex = scrollState.state.firstVisibleItemIndex,
+                    firstVisibleItemScrollOffset = scrollState.state.firstVisibleItemScrollOffset,
+                )
+            }
+        }
+    }
+    val result = CommonListScrollAndBackToTopState(
+        bottomOverlayPadding = bottomOverlayPadding,
+        commonListBottomPadding = commonListBottomPadding,
+        activeCommonListScrollState = activeCommonListScrollState,
+        shouldShowBackToTop = shouldShowBackToTop,
+    )
+    LaunchedEffect(scrollToTopChannel, activeCommonListScrollState) {
+        scrollToTopChannel?.receiveAsFlow()?.collect {
+            result.scrollToTop()
+        }
+    }
+    return result
 }

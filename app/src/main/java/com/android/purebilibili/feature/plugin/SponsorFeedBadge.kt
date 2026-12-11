@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.coroutines.AppScope
@@ -26,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -171,13 +174,30 @@ internal fun rememberSponsorFeedBadgeLabel(bvid: String): String? {
         SponsorFeedBadgeStore.peekCachedRemoteBadge(bvid, gate.config)
     }
     if (cachedRemote != null) return cachedRemote.label
-    val workAllowed = rememberVisualWorkActive() && LocalPageImageLoadingAllowed.current &&
-        LocalListAuxiliaryWorkAllowed.current && LocalHomeCardAuxiliaryWorkAllowed.current
+    val visualWorkActive = rememberVisualWorkActive()
+    val pageImageLoadingAllowed = LocalPageImageLoadingAllowed.current
+    val listAuxiliaryWorkAllowed = LocalListAuxiliaryWorkAllowed.current
+    val homeCardAuxiliaryWorkAllowed = LocalHomeCardAuxiliaryWorkAllowed.current
+    val latestBaseAllowed = rememberUpdatedState(visualWorkActive && pageImageLoadingAllowed)
     return key(bvid) {
-        produceState<String?>(initialValue = null, bvid, gate, workAllowed) {
-            if (!workAllowed) return@produceState
-            delay(180L)
-            value = SponsorFeedBadgeStore.badgeLabel(context, bvid, gate.config)
+        produceState<String?>(
+            initialValue = null,
+            bvid,
+            gate,
+            listAuxiliaryWorkAllowed,
+            homeCardAuxiliaryWorkAllowed,
+        ) {
+            snapshotFlow {
+                latestBaseAllowed.value &&
+                    listAuxiliaryWorkAllowed.value &&
+                    homeCardAuxiliaryWorkAllowed.value
+            }
+                .distinctUntilChanged()
+                .collectLatest { allowed ->
+                    if (!allowed) return@collectLatest
+                    delay(180L)
+                    value = SponsorFeedBadgeStore.badgeLabel(context, bvid, gate.config)
+                }
         }.value
     }
 }
