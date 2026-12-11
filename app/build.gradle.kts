@@ -310,7 +310,11 @@ android {
                 "BiliPaiHardcodedSurface",
             )
             val selectedIssues = when (ciChecks) {
-                "performance" -> setOf("BiliPaiFrameBlurAllocation", "BiliPaiModelStability")
+                "performance" -> setOf(
+                    "BiliPaiFrameBlurAllocation",
+                    "BiliPaiOversizedComposable",
+                    "BiliPaiModelStability",
+                )
                 "style" -> styleIssues
                 else -> throw GradleException("bili.ciChecks must be performance or style")
             }

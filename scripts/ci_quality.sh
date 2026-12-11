@@ -15,6 +15,7 @@ case "$MODE" in
     GRADLE_TASKS=(
       :ci-lint:test
         --tests 'com.android.purebilibili.lint.PerformanceDetectorTest'
+        --tests 'com.android.purebilibili.lint.OversizedComposableDetectorTest'
         --tests 'com.android.purebilibili.lint.ModelStabilityDetectorTest'
       :app:lintDebug -Pbili.ciChecks=performance
       :app:testDebugUnitTest

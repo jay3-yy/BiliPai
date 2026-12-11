@@ -18,6 +18,7 @@ public final class CiIssueRegistry extends IssueRegistry {
     private static List<Issue> issues() {
         List<Issue> issues = new ArrayList<>(StyleDetector.ISSUES);
         issues.add(PerformanceDetector.ISSUE);
+        issues.add(OversizedComposableDetector.ISSUE);
         issues.add(ModelStabilityDetector.ISSUE);
         return List.copyOf(issues);
     }

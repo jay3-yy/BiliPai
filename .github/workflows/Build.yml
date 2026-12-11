@@ -139,6 +139,12 @@ jobs:
           else
             ./gradlew "${COMMON_ARGS[@]}" assembleDev
           fi
+
+      - name: Check Release DEX method size ceiling
+        if: steps.set_build_type.outputs.build_type == 'release'
+        run: |
+          python3 scripts/check_dex_method_size.py \
+            --summary-md "$GITHUB_STEP_SUMMARY"
   
       # Keep mapping outside public release assets; upload even if Firebase upload fails.
       - name: Preserve release mapping
