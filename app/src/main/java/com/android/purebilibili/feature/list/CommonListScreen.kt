@@ -1910,159 +1910,59 @@ fun CommonListScreen(
                 exitBatchActionMode()
             }
             val batchActions: @Composable () -> Unit = {
-                if (isLikedBatchMode && likedVideosViewModel != null) {
-                    val selectable = filterCommonListVideosByQuery(state.items, searchQuery)
-                        .filter { it.id > 0 }.map(favoriteDetailRenderKey).toSet()
-                    val allSelected = selectable.isNotEmpty() && selectedLikedKeys.containsAll(selectable)
-                    AppTextButton(enabled = !isManagingLikes, onClick = {
-                        selectedLikedKeys = if (allSelected) emptySet() else selectable
-                    }) { AppText(stringResource(if (allSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all)) }
-                    AppTextButton(enabled = selectedLikedKeys.isNotEmpty() && !isManagingLikes, onClick = {
-                        if (likedBatchRemove) {
-                            pendingLikedRemove = true
-                        } else {
-                            selectedLikedFolderId = null
-                            showLikedFolders = true
-                            likedVideosViewModel.loadLikedFavoriteFolders()
-                        }
-                    }) {
-                        if (likedBatchRemove) AppText(stringResource(R.string.pm_aud_unlike), color = AppContentColors.error()) else AppText(stringResource(R.string.pm_lst_collect))
-                    }
-                }
-                if (isFavoriteFolderSelectionMode) {
-                    FavoriteFolderBatchActions(
-                        folders = filterFavoriteFoldersByQuery(foldersState, searchQuery),
-                        selectedIds = selectedFavoriteFolderIds,
-                        permissions = favoriteFolderPermissions,
-                        busy = isFavoriteManaging,
-                        onSelectionChange = { selectedFavoriteFolderIds = it },
-                        onDelete = { showFavoriteFolderDeleteConfirm = true },
-                        onClean = { showFavoriteCleanInvalidConfirm = true },
-                        onShare = {
-                            com.android.purebilibili.core.util.ShareUtils.shareText(
-                                context = context,
-                                subject = context.getString(R.string.pm_lst_share_folder),
-                                text = favoriteFolderShareText(selectedFavoriteFolders),
-                                chooserTitle = context.getString(R.string.pm_lst_share_folder),
-                            )
-                            exitFavoriteFolderSelection()
-                        },
-                    )
-                }
-                if (isFavoriteBatchMode) {
-                    val selectableIds = activeFavoriteItems
-                        .filterNot { it.isCollectionResource }
-                        .map { it.id }
-                        .filter { it > 0L }
-                        .toSet()
-                    val allSelected = selectableIds.isNotEmpty() &&
-                        selectedFavoriteResourceIds.containsAll(selectableIds)
-                    AppTextButton(
-                        onClick = {
-                            selectedFavoriteResourceIds = if (allSelected) emptySet() else selectableIds
-                        }
-                    ) {
-                        AppText(stringResource(if (allSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all))
-                    }
-                    // PiliPlus 批量操作以文字按钮平铺，删除类动作红色
-                    AppTextButton(
-                        enabled = selectedFavoriteResourceIds.isNotEmpty() && !isFavoriteManaging,
-                        onClick = { pendingFavoriteTransferCopy = true },
-                    ) {
-                        AppText(stringResource(R.string.pm_lst_copy_btn))
-                    }
-                    AppTextButton(
-                        enabled = selectedFavoriteResourceIds.isNotEmpty() && !isFavoriteManaging,
-                        onClick = { pendingFavoriteTransferCopy = false },
-                    ) {
-                        AppText(stringResource(R.string.pm_lst_move_btn))
-                    }
-                    AppTextButton(
-                        enabled = selectedFavoriteResourceIds.isNotEmpty() && !isFavoriteManaging,
-                        onClick = { showFavoriteBatchDeleteConfirm = true },
-                    ) {
-                        AppText(
-                            stringResource(R.string.common_delete),
-                            color = AppContentColors.error(),
-                        )
-                    }
-                }
-                if (historyViewModel != null && isHistoryBatchMode && visibleHistoryItems.isNotEmpty()) {
-                    val visibleHistoryKeys = visibleHistoryItems
-                        .map(historyViewModel::resolveHistoryRenderKey)
-                        .toSet()
-                    val allSelected = visibleHistoryKeys.isNotEmpty() &&
-                        selectedHistoryKeys.containsAll(visibleHistoryKeys)
-                    AppTextButton(
-                        onClick = {
-                            selectedHistoryKeys = if (allSelected) {
-                                emptySet()
-                            } else {
-                                visibleHistoryKeys
-                            }
-                        }
-                    ) {
-                        AppText(stringResource(if (allSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all))
-                    }
-                    // PiliPlus：批量删除直接以红色文字按钮呈现
-                    AppTextButton(
-                        enabled = selectedHistoryKeys.isNotEmpty(),
-                        onClick = { showHistoryBatchDeleteConfirm = true }
-                    ) {
-                        AppText(
-                            stringResource(R.string.pm_lst_remove_btn),
-                            color = AppContentColors.error(),
-                        )
-                    }
-                }
-                if (canCopyFavoriteDetailResources && isFavoriteDetailBatchMode) {
-                    val detailVm = requireNotNull(seasonSeriesDetailViewModel)
-                    val detailKeys = state.items
-                        .map(favoriteDetailRenderKey)
-                        .filter { it.isNotBlank() }
-                        .toSet()
-                    val detailAllSelected = detailKeys.isNotEmpty() &&
-                        selectedFavoriteDetailKeys.containsAll(detailKeys)
-                    AppTextButton(
-                        onClick = {
-                            selectedFavoriteDetailKeys =
-                                if (detailAllSelected) emptySet() else detailKeys
-                        }
-                    ) {
-                        AppText(stringResource(if (detailAllSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all))
-                    }
-                    AppTextButton(
-                        enabled = selectedFavoriteDetailKeys.isNotEmpty() && !isFavoriteDetailManaging,
-                        onClick = {
-                            pendingFavoriteDetailTransferCopy = true
-                            selectedFavoriteDetailTransferFolderId = null
-                            detailVm.loadTransferFolders()
-                        },
-                    ) {
-                        AppText(stringResource(R.string.pm_lst_copy_btn))
-                    }
-                    if (canManageFavoriteDetailResources) {
-                        AppTextButton(
-                            enabled = selectedFavoriteDetailKeys.isNotEmpty() && !isFavoriteDetailManaging,
-                            onClick = {
-                                pendingFavoriteDetailTransferCopy = false
-                                selectedFavoriteDetailTransferFolderId = null
-                                detailVm.loadTransferFolders()
-                            },
-                        ) {
-                            AppText(stringResource(R.string.pm_lst_move_btn))
-                        }
-                        AppTextButton(
-                            enabled = selectedFavoriteDetailKeys.isNotEmpty() && !isFavoriteDetailManaging,
-                            onClick = { showFavoriteDetailRemoveConfirm = true },
-                        ) {
-                            AppText(
-                                stringResource(R.string.pm_lst_remove_btn),
-                                color = AppContentColors.error(),
-                            )
-                        }
-                    }
-                }
+                CommonListBatchActionButtons(
+                    context = context,
+                    state = state,
+                    searchQuery = searchQuery,
+                    favoriteDetailRenderKey = favoriteDetailRenderKey,
+                    isLikedBatchMode = isLikedBatchMode,
+                    likedVideosViewModel = likedVideosViewModel,
+                    isManagingLikes = isManagingLikes,
+                    likedBatchRemove = likedBatchRemove,
+                    selectedLikedKeys = selectedLikedKeys,
+                    onSelectedLikedKeysChange = { selectedLikedKeys = it },
+                    onPendingLikedRemove = { pendingLikedRemove = true },
+                    onOpenLikedFolders = {
+                        selectedLikedFolderId = null
+                        showLikedFolders = true
+                        likedVideosViewModel?.loadLikedFavoriteFolders()
+                    },
+                    isFavoriteFolderSelectionMode = isFavoriteFolderSelectionMode,
+                    foldersState = foldersState,
+                    selectedFavoriteFolderIds = selectedFavoriteFolderIds,
+                    selectedFavoriteFolders = selectedFavoriteFolders,
+                    favoriteFolderPermissions = favoriteFolderPermissions,
+                    isFavoriteManaging = isFavoriteManaging,
+                    onSelectedFavoriteFolderIdsChange = { selectedFavoriteFolderIds = it },
+                    onShowFavoriteFolderDeleteConfirm = { showFavoriteFolderDeleteConfirm = true },
+                    onShowFavoriteCleanInvalidConfirm = { showFavoriteCleanInvalidConfirm = true },
+                    exitFavoriteFolderSelection = exitFavoriteFolderSelection,
+                    isFavoriteBatchMode = isFavoriteBatchMode,
+                    activeFavoriteItems = activeFavoriteItems,
+                    selectedFavoriteResourceIds = selectedFavoriteResourceIds,
+                    onSelectedFavoriteResourceIdsChange = { selectedFavoriteResourceIds = it },
+                    onStartFavoriteTransfer = { copy -> pendingFavoriteTransferCopy = copy },
+                    onShowFavoriteBatchDeleteConfirm = { showFavoriteBatchDeleteConfirm = true },
+                    historyViewModel = historyViewModel,
+                    isHistoryBatchMode = isHistoryBatchMode,
+                    visibleHistoryItems = visibleHistoryItems,
+                    selectedHistoryKeys = selectedHistoryKeys,
+                    onSelectedHistoryKeysChange = { selectedHistoryKeys = it },
+                    onShowHistoryBatchDeleteConfirm = { showHistoryBatchDeleteConfirm = true },
+                    canCopyFavoriteDetailResources = canCopyFavoriteDetailResources,
+                    canManageFavoriteDetailResources = canManageFavoriteDetailResources,
+                    isFavoriteDetailBatchMode = isFavoriteDetailBatchMode,
+                    isFavoriteDetailManaging = isFavoriteDetailManaging,
+                    seasonSeriesDetailViewModel = seasonSeriesDetailViewModel,
+                    selectedFavoriteDetailKeys = selectedFavoriteDetailKeys,
+                    onSelectedFavoriteDetailKeysChange = { selectedFavoriteDetailKeys = it },
+                    onStartFavoriteDetailTransfer = { copy ->
+                        pendingFavoriteDetailTransferCopy = copy
+                        selectedFavoriteDetailTransferFolderId = null
+                        seasonSeriesDetailViewModel?.loadTransferFolders()
+                    },
+                    onShowFavoriteDetailRemoveConfirm = { showFavoriteDetailRemoveConfirm = true },
+                )
             }
             BiliPaiImmersiveTopBar(
                 backdrop = commonListChromeBackdrop,
@@ -2739,12 +2639,370 @@ fun CommonListScreen(
         }
     }
 
+    CommonListManagementDialogsHost(
+        context = context,
+        coroutineScope = coroutineScope,
+        state = state,
+        searchQuery = searchQuery,
+        accountIdentity = accountIdentity,
+        personalListColumns = personalListColumns,
+        showFullVideoCardContent = homeSettings.showFullVideoCardContent,
+        primaryGridState = primaryGridState,
+        historyViewModel = historyViewModel,
+        historyPagerState = historyPagerState,
+        historyFilters = historyFilters,
+        historyPagerGridStates = historyPagerGridStates,
+        showHistoryBatchDeleteConfirm = showHistoryBatchDeleteConfirm,
+        onDismissHistoryBatchDeleteConfirm = { showHistoryBatchDeleteConfirm = false },
+        selectedHistoryKeys = selectedHistoryKeys,
+        onClearHistoryBatchSelection = {
+            selectedHistoryKeys = emptySet()
+            isHistoryBatchMode = false
+        },
+        showHistoryClearConfirm = showHistoryClearConfirm,
+        onDismissHistoryClearConfirm = { showHistoryClearConfirm = false },
+        pendingHistorySingleDeleteKey = pendingHistorySingleDeleteKey,
+        onClearPendingHistorySingleDeleteKey = { pendingHistorySingleDeleteKey = null },
+        likedVideosViewModel = likedVideosViewModel,
+        favoriteDetailRenderKey = favoriteDetailRenderKey,
+        isManagingLikes = isManagingLikes,
+        isLoadingLikedFolders = isLoadingLikedFolders,
+        likedFavoriteFolders = likedFavoriteFolders,
+        showLikedFoldersState = showLikedFoldersState,
+        selectedLikedFolderIdState = selectedLikedFolderIdState,
+        isLikedBatchModeState = isLikedBatchModeState,
+        selectedLikedKeysState = selectedLikedKeysState,
+        pendingLikedRemoveState = pendingLikedRemoveState,
+        favoriteViewModel = favoriteViewModel,
+        foldersState = foldersState,
+        selectedFolderIndex = selectedFolderIndex,
+        activeFavoriteItems = activeFavoriteItems,
+        isFavoriteFolderSelectionMode = isFavoriteFolderSelectionMode,
+        selectedFavoriteFolderIds = selectedFavoriteFolderIds,
+        favoriteFolderPermissions = favoriteFolderPermissions,
+        isFavoriteManaging = isFavoriteManaging,
+        exitFavoriteFolderSelection = exitFavoriteFolderSelection,
+        showFavoriteCleanInvalidConfirm = showFavoriteCleanInvalidConfirm,
+        onDismissFavoriteCleanInvalidConfirm = { showFavoriteCleanInvalidConfirm = false },
+        showFavoriteFolderDeleteConfirm = showFavoriteFolderDeleteConfirm,
+        onDismissFavoriteFolderDeleteConfirm = { showFavoriteFolderDeleteConfirm = false },
+        showFavoriteBatchDeleteConfirm = showFavoriteBatchDeleteConfirm,
+        onDismissFavoriteBatchDeleteConfirm = { showFavoriteBatchDeleteConfirm = false },
+        selectedFavoriteResourceIdsState = selectedFavoriteResourceIdsState,
+        isFavoriteBatchModeState = isFavoriteBatchModeState,
+        pendingFavoriteTransferCopyState = pendingFavoriteTransferCopyState,
+        showMealtimeGachaState = showMealtimeGachaState,
+        showCreateFavoriteFolderState = showCreateFavoriteFolderState,
+        favoriteFolderEditorTitleState = favoriteFolderEditorTitleState,
+        favoriteFolderEditorIntroState = favoriteFolderEditorIntroState,
+        favoriteFolderEditorPrivateState = favoriteFolderEditorPrivateState,
+        seasonSeriesDetailViewModel = seasonSeriesDetailViewModel,
+        canCopyFavoriteDetailResources = canCopyFavoriteDetailResources,
+        canManageFavoriteDetailResources = canManageFavoriteDetailResources,
+        canEditFavoriteDetail = canEditFavoriteDetail,
+        favoriteFolderInfo = favoriteFolderInfo,
+        isFavoriteDetailManaging = isFavoriteDetailManaging,
+        isFavoriteDetailBusy = isFavoriteDetailBusy,
+        showFavoriteResourceOrder = showFavoriteResourceOrder,
+        onDismissFavoriteResourceOrder = { showFavoriteResourceOrder = false },
+        showFavoriteDetailEditor = showFavoriteDetailEditor,
+        onDismissFavoriteDetailEditor = { showFavoriteDetailEditor = false },
+        showFavoriteDynamicShareConfirm = showFavoriteDynamicShareConfirm,
+        onDismissFavoriteDynamicShareConfirm = { showFavoriteDynamicShareConfirm = false },
+        showFavoriteDetailRemoveConfirm = showFavoriteDetailRemoveConfirm,
+        onDismissFavoriteDetailRemoveConfirm = { showFavoriteDetailRemoveConfirm = false },
+        pendingFavoriteDetailRemoveKeys = pendingFavoriteDetailRemoveKeys,
+        onClearPendingFavoriteDetailRemoveKeys = { pendingFavoriteDetailRemoveKeys = null },
+        pendingFavoriteDetailTransferCopyState = pendingFavoriteDetailTransferCopyState,
+        selectedFavoriteDetailTransferFolderIdState = selectedFavoriteDetailTransferFolderIdState,
+        selectedFavoriteDetailKeysState = selectedFavoriteDetailKeysState,
+        isFavoriteDetailBatchModeState = isFavoriteDetailBatchModeState,
+        commonListBatchDownloadRequest = commonListBatchDownloadRequest,
+        commonListBatchDownloadTitle = commonListBatchDownloadTitle,
+        commonListBatchDownloadGroupKey = commonListBatchDownloadGroupKey,
+        commonListBatchDownloadGroupTitle = commonListBatchDownloadGroupTitle,
+        onDismissCommonListBatchDownloadRequest = { commonListBatchDownloadRequest = null },
+        commonListBatchDownloadReport = commonListBatchDownloadReport,
+        onCommonListBatchDownloadReportChange = { commonListBatchDownloadReport = it },
+        onVideoClick = onVideoClick,
+    )
+}
+
+@Composable
+private fun CommonListBatchActionButtons(
+    context: android.content.Context,
+    state: ListUiState,
+    searchQuery: String,
+    favoriteDetailRenderKey: (VideoItem) -> String,
+    isLikedBatchMode: Boolean,
+    likedVideosViewModel: LikedVideosViewModel?,
+    isManagingLikes: Boolean,
+    likedBatchRemove: Boolean,
+    selectedLikedKeys: Set<String>,
+    onSelectedLikedKeysChange: (Set<String>) -> Unit,
+    onPendingLikedRemove: () -> Unit,
+    onOpenLikedFolders: () -> Unit,
+    isFavoriteFolderSelectionMode: Boolean,
+    foldersState: List<FavFolder>,
+    selectedFavoriteFolderIds: Set<Long>,
+    selectedFavoriteFolders: List<FavFolder>,
+    favoriteFolderPermissions: FavoriteFolderBatchPermissions,
+    isFavoriteManaging: Boolean,
+    onSelectedFavoriteFolderIdsChange: (Set<Long>) -> Unit,
+    onShowFavoriteFolderDeleteConfirm: () -> Unit,
+    onShowFavoriteCleanInvalidConfirm: () -> Unit,
+    exitFavoriteFolderSelection: () -> Unit,
+    isFavoriteBatchMode: Boolean,
+    activeFavoriteItems: List<VideoItem>,
+    selectedFavoriteResourceIds: Set<Long>,
+    onSelectedFavoriteResourceIdsChange: (Set<Long>) -> Unit,
+    onStartFavoriteTransfer: (Boolean) -> Unit,
+    onShowFavoriteBatchDeleteConfirm: () -> Unit,
+    historyViewModel: HistoryViewModel?,
+    isHistoryBatchMode: Boolean,
+    visibleHistoryItems: List<VideoItem>,
+    selectedHistoryKeys: Set<String>,
+    onSelectedHistoryKeysChange: (Set<String>) -> Unit,
+    onShowHistoryBatchDeleteConfirm: () -> Unit,
+    canCopyFavoriteDetailResources: Boolean,
+    canManageFavoriteDetailResources: Boolean,
+    isFavoriteDetailBatchMode: Boolean,
+    isFavoriteDetailManaging: Boolean,
+    seasonSeriesDetailViewModel: SeasonSeriesDetailViewModel?,
+    selectedFavoriteDetailKeys: Set<String>,
+    onSelectedFavoriteDetailKeysChange: (Set<String>) -> Unit,
+    onStartFavoriteDetailTransfer: (Boolean) -> Unit,
+    onShowFavoriteDetailRemoveConfirm: () -> Unit,
+) {
+    if (isLikedBatchMode && likedVideosViewModel != null) {
+        val selectable = filterCommonListVideosByQuery(state.items, searchQuery)
+            .filter { it.id > 0 }.map(favoriteDetailRenderKey).toSet()
+        val allSelected = selectable.isNotEmpty() && selectedLikedKeys.containsAll(selectable)
+        AppTextButton(enabled = !isManagingLikes, onClick = {
+            onSelectedLikedKeysChange(if (allSelected) emptySet() else selectable)
+        }) { AppText(stringResource(if (allSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all)) }
+        AppTextButton(enabled = selectedLikedKeys.isNotEmpty() && !isManagingLikes, onClick = {
+            if (likedBatchRemove) {
+                onPendingLikedRemove()
+            } else {
+                onOpenLikedFolders()
+            }
+        }) {
+            if (likedBatchRemove) AppText(stringResource(R.string.pm_aud_unlike), color = AppContentColors.error())
+            else AppText(stringResource(R.string.pm_lst_collect))
+        }
+    }
+    if (isFavoriteFolderSelectionMode) {
+        FavoriteFolderBatchActions(
+            folders = filterFavoriteFoldersByQuery(foldersState, searchQuery),
+            selectedIds = selectedFavoriteFolderIds,
+            permissions = favoriteFolderPermissions,
+            busy = isFavoriteManaging,
+            onSelectionChange = onSelectedFavoriteFolderIdsChange,
+            onDelete = onShowFavoriteFolderDeleteConfirm,
+            onClean = onShowFavoriteCleanInvalidConfirm,
+            onShare = {
+                com.android.purebilibili.core.util.ShareUtils.shareText(
+                    context = context,
+                    subject = context.getString(R.string.pm_lst_share_folder),
+                    text = favoriteFolderShareText(selectedFavoriteFolders),
+                    chooserTitle = context.getString(R.string.pm_lst_share_folder),
+                )
+                exitFavoriteFolderSelection()
+            },
+        )
+    }
+    if (isFavoriteBatchMode) {
+        val selectableIds = activeFavoriteItems
+            .filterNot { it.isCollectionResource }
+            .map { it.id }
+            .filter { it > 0L }
+            .toSet()
+        val allSelected = selectableIds.isNotEmpty() &&
+            selectedFavoriteResourceIds.containsAll(selectableIds)
+        AppTextButton(
+            onClick = {
+                onSelectedFavoriteResourceIdsChange(if (allSelected) emptySet() else selectableIds)
+            }
+        ) {
+            AppText(stringResource(if (allSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all))
+        }
+        AppTextButton(
+            enabled = selectedFavoriteResourceIds.isNotEmpty() && !isFavoriteManaging,
+            onClick = { onStartFavoriteTransfer(true) },
+        ) {
+            AppText(stringResource(R.string.pm_lst_copy_btn))
+        }
+        AppTextButton(
+            enabled = selectedFavoriteResourceIds.isNotEmpty() && !isFavoriteManaging,
+            onClick = { onStartFavoriteTransfer(false) },
+        ) {
+            AppText(stringResource(R.string.pm_lst_move_btn))
+        }
+        AppTextButton(
+            enabled = selectedFavoriteResourceIds.isNotEmpty() && !isFavoriteManaging,
+            onClick = onShowFavoriteBatchDeleteConfirm,
+        ) {
+            AppText(
+                stringResource(R.string.common_delete),
+                color = AppContentColors.error(),
+            )
+        }
+    }
+    if (historyViewModel != null && isHistoryBatchMode && visibleHistoryItems.isNotEmpty()) {
+        val visibleHistoryKeys = visibleHistoryItems
+            .map(historyViewModel::resolveHistoryRenderKey)
+            .toSet()
+        val allSelected = visibleHistoryKeys.isNotEmpty() &&
+            selectedHistoryKeys.containsAll(visibleHistoryKeys)
+        AppTextButton(
+            onClick = {
+                onSelectedHistoryKeysChange(if (allSelected) emptySet() else visibleHistoryKeys)
+            }
+        ) {
+            AppText(stringResource(if (allSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all))
+        }
+        AppTextButton(
+            enabled = selectedHistoryKeys.isNotEmpty(),
+            onClick = onShowHistoryBatchDeleteConfirm,
+        ) {
+            AppText(
+                stringResource(R.string.pm_lst_remove_btn),
+                color = AppContentColors.error(),
+            )
+        }
+    }
+    if (canCopyFavoriteDetailResources && isFavoriteDetailBatchMode && seasonSeriesDetailViewModel != null) {
+        val detailKeys = state.items
+            .map(favoriteDetailRenderKey)
+            .filter { it.isNotBlank() }
+            .toSet()
+        val detailAllSelected = detailKeys.isNotEmpty() &&
+            selectedFavoriteDetailKeys.containsAll(detailKeys)
+        AppTextButton(
+            onClick = {
+                onSelectedFavoriteDetailKeysChange(if (detailAllSelected) emptySet() else detailKeys)
+            }
+        ) {
+            AppText(stringResource(if (detailAllSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all))
+        }
+        AppTextButton(
+            enabled = selectedFavoriteDetailKeys.isNotEmpty() && !isFavoriteDetailManaging,
+            onClick = { onStartFavoriteDetailTransfer(true) },
+        ) {
+            AppText(stringResource(R.string.pm_lst_copy_btn))
+        }
+        if (canManageFavoriteDetailResources) {
+            AppTextButton(
+                enabled = selectedFavoriteDetailKeys.isNotEmpty() && !isFavoriteDetailManaging,
+                onClick = { onStartFavoriteDetailTransfer(false) },
+            ) {
+                AppText(stringResource(R.string.pm_lst_move_btn))
+            }
+            AppTextButton(
+                enabled = selectedFavoriteDetailKeys.isNotEmpty() && !isFavoriteDetailManaging,
+                onClick = onShowFavoriteDetailRemoveConfirm,
+            ) {
+                AppText(
+                    stringResource(R.string.pm_lst_remove_btn),
+                    color = AppContentColors.error(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommonListManagementDialogsHost(
+    context: android.content.Context,
+    coroutineScope: kotlinx.coroutines.CoroutineScope,
+    state: ListUiState,
+    searchQuery: String,
+    accountIdentity: com.android.purebilibili.core.store.AccountSessionIdentity,
+    personalListColumns: Int,
+    showFullVideoCardContent: Boolean,
+    primaryGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
+    historyViewModel: HistoryViewModel?,
+    historyPagerState: androidx.compose.foundation.pager.PagerState,
+    historyFilters: List<HistoryContentFilter>,
+    historyPagerGridStates: Map<Int, androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState>,
+    showHistoryBatchDeleteConfirm: Boolean,
+    onDismissHistoryBatchDeleteConfirm: () -> Unit,
+    selectedHistoryKeys: Set<String>,
+    onClearHistoryBatchSelection: () -> Unit,
+    showHistoryClearConfirm: Boolean,
+    onDismissHistoryClearConfirm: () -> Unit,
+    pendingHistorySingleDeleteKey: String?,
+    onClearPendingHistorySingleDeleteKey: () -> Unit,
+    likedVideosViewModel: LikedVideosViewModel?,
+    favoriteDetailRenderKey: (VideoItem) -> String,
+    isManagingLikes: Boolean,
+    isLoadingLikedFolders: Boolean,
+    likedFavoriteFolders: List<FavFolder>,
+    showLikedFoldersState: MutableState<Boolean>,
+    selectedLikedFolderIdState: MutableState<Long?>,
+    isLikedBatchModeState: MutableState<Boolean>,
+    selectedLikedKeysState: MutableState<Set<String>>,
+    pendingLikedRemoveState: MutableState<Boolean>,
+    favoriteViewModel: FavoriteViewModel?,
+    foldersState: List<FavFolder>,
+    selectedFolderIndex: Int,
+    activeFavoriteItems: List<VideoItem>,
+    isFavoriteFolderSelectionMode: Boolean,
+    selectedFavoriteFolderIds: Set<Long>,
+    favoriteFolderPermissions: FavoriteFolderBatchPermissions,
+    isFavoriteManaging: Boolean,
+    exitFavoriteFolderSelection: () -> Unit,
+    showFavoriteCleanInvalidConfirm: Boolean,
+    onDismissFavoriteCleanInvalidConfirm: () -> Unit,
+    showFavoriteFolderDeleteConfirm: Boolean,
+    onDismissFavoriteFolderDeleteConfirm: () -> Unit,
+    showFavoriteBatchDeleteConfirm: Boolean,
+    onDismissFavoriteBatchDeleteConfirm: () -> Unit,
+    selectedFavoriteResourceIdsState: MutableState<Set<Long>>,
+    isFavoriteBatchModeState: MutableState<Boolean>,
+    pendingFavoriteTransferCopyState: MutableState<Boolean?>,
+    showMealtimeGachaState: MutableState<Boolean>,
+    showCreateFavoriteFolderState: MutableState<Boolean>,
+    favoriteFolderEditorTitleState: MutableState<String>,
+    favoriteFolderEditorIntroState: MutableState<String>,
+    favoriteFolderEditorPrivateState: MutableState<Boolean>,
+    seasonSeriesDetailViewModel: SeasonSeriesDetailViewModel?,
+    canCopyFavoriteDetailResources: Boolean,
+    canManageFavoriteDetailResources: Boolean,
+    canEditFavoriteDetail: Boolean,
+    favoriteFolderInfo: FavoriteInfo?,
+    isFavoriteDetailManaging: Boolean,
+    isFavoriteDetailBusy: Boolean,
+    showFavoriteResourceOrder: Boolean,
+    onDismissFavoriteResourceOrder: () -> Unit,
+    showFavoriteDetailEditor: Boolean,
+    onDismissFavoriteDetailEditor: () -> Unit,
+    showFavoriteDynamicShareConfirm: Boolean,
+    onDismissFavoriteDynamicShareConfirm: () -> Unit,
+    showFavoriteDetailRemoveConfirm: Boolean,
+    onDismissFavoriteDetailRemoveConfirm: () -> Unit,
+    pendingFavoriteDetailRemoveKeys: Set<String>?,
+    onClearPendingFavoriteDetailRemoveKeys: () -> Unit,
+    pendingFavoriteDetailTransferCopyState: MutableState<Boolean?>,
+    selectedFavoriteDetailTransferFolderIdState: MutableState<Long?>,
+    selectedFavoriteDetailKeysState: MutableState<Set<String>>,
+    isFavoriteDetailBatchModeState: MutableState<Boolean>,
+    commonListBatchDownloadRequest: List<FeedDownloadVideo>?,
+    commonListBatchDownloadTitle: String?,
+    commonListBatchDownloadGroupKey: String?,
+    commonListBatchDownloadGroupTitle: String?,
+    onDismissCommonListBatchDownloadRequest: () -> Unit,
+    commonListBatchDownloadReport: FeedBatchDownloadReport?,
+    onCommonListBatchDownloadReportChange: (FeedBatchDownloadReport?) -> Unit,
+    onVideoClick: (String, Long, String, Boolean) -> Unit,
+) {
     if (showHistoryBatchDeleteConfirm && historyViewModel != null) {
         CommonListConfirmationDialog(
             title = stringResource(R.string.pm_lst_batch_del_history_title),
             message = stringResource(R.string.pm_lst_batch_del_history_msg, selectedHistoryKeys.size),
             confirmLabel = stringResource(R.string.common_delete),
-            onDismiss = { showHistoryBatchDeleteConfirm = false },
+            onDismiss = onDismissHistoryBatchDeleteConfirm,
             onConfirm = {
                 val targetKeys = selectedHistoryKeys
                 val pageIndex = historyPagerState.currentPage
@@ -2759,7 +3017,7 @@ fun CommonListScreen(
                 val historyRenderKeys = resolveCommonListRenderKeys(filteredItems.map(historyViewModel::resolveHistoryRenderKey))
                 val visibleItemKeys = historyPagerGridStates[pageIndex]?.layoutInfo
                     ?.visibleItemsInfo.orEmpty().map { it.key.toString() }.toSet()
-                val visibleIndices = if (personalListColumns > 1 && !homeSettings.showFullVideoCardContent) {
+                val visibleIndices = if (personalListColumns > 1 && !showFullVideoCardContent) {
                     resolveCommonListAlignedRows(filteredItems, historyRenderKeys, personalListColumns)
                         .filter { it.key in visibleItemKeys }
                         .flatMap { it.indices.toList() }
@@ -2768,9 +3026,8 @@ fun CommonListScreen(
                 }
                 val visibleKeys = visibleIndices.map { historyViewModel.resolveHistoryRenderKey(filteredItems[it]) }.toSet()
                 historyViewModel.startVideosDissolve(targetKeys, visibleKeys)
-                selectedHistoryKeys = emptySet()
-                isHistoryBatchMode = false
-                showHistoryBatchDeleteConfirm = false
+                onClearHistoryBatchSelection()
+                onDismissHistoryBatchDeleteConfirm()
             },
         )
     }
@@ -2795,10 +3052,10 @@ fun CommonListScreen(
             message = stringResource(R.string.pm_lst_clean_invalid_msg, selectedFavoriteFolderIds.size),
             confirmLabel = stringResource(R.string.pm_lst_clean_confirm),
             confirmEnabled = favoriteFolderPermissions.canClean && !isFavoriteManaging,
-            onDismiss = { showFavoriteCleanInvalidConfirm = false },
+            onDismiss = onDismissFavoriteCleanInvalidConfirm,
             onConfirm = {
                 favoriteViewModel.cleanInvalidFavoriteFolders(selectedFavoriteFolderIds, exitFavoriteFolderSelection)
-                showFavoriteCleanInvalidConfirm = false
+                onDismissFavoriteCleanInvalidConfirm()
             },
         )
     }
@@ -2826,7 +3083,7 @@ fun CommonListScreen(
         com.android.purebilibili.feature.space.FavoriteResourceOrderDialog(
             folderId = seasonSeriesDetailViewModel.favoriteOrderFolderId,
             ownerMid = seasonSeriesDetailViewModel.favoriteOrderOwnerMid,
-            onDismiss = { showFavoriteResourceOrder = false },
+            onDismiss = onDismissFavoriteResourceOrder,
             onSaved = { savedIdentity ->
                 if (savedIdentity == com.android.purebilibili.core.store.TokenManager.accountIdentity.value) {
                     seasonSeriesDetailViewModel.onFavoriteResourceOrderSaved()
@@ -2842,14 +3099,14 @@ fun CommonListScreen(
                 folder = folder,
                 accountKey = accountIdentity,
                 isSaving = isFavoriteDetailManaging,
-                onDismiss = { showFavoriteDetailEditor = false },
+                onDismiss = onDismissFavoriteDetailEditor,
                 onSave = { title, intro, isPrivate, coverUri ->
                     seasonSeriesDetailViewModel?.saveFavoriteFolder(
                         title = title,
                         intro = intro,
                         isPrivate = isPrivate,
                         coverUri = coverUri,
-                        onSuccess = { showFavoriteDetailEditor = false },
+                        onSuccess = onDismissFavoriteDetailEditor,
                     )
                 },
             )
@@ -2862,10 +3119,10 @@ fun CommonListScreen(
             message = stringResource(R.string.pm_lst_del_folder_msg, selectedFavoriteFolderIds.size),
             confirmLabel = stringResource(R.string.common_delete),
             confirmEnabled = favoriteFolderPermissions.canDelete && !isFavoriteManaging,
-            onDismiss = { showFavoriteFolderDeleteConfirm = false },
+            onDismiss = onDismissFavoriteFolderDeleteConfirm,
             onConfirm = {
                 favoriteViewModel.deleteFavoriteFolders(selectedFavoriteFolderIds, exitFavoriteFolderSelection)
-                showFavoriteFolderDeleteConfirm = false
+                onDismissFavoriteFolderDeleteConfirm()
             },
         )
     }
@@ -2876,10 +3133,10 @@ fun CommonListScreen(
             message = stringResource(R.string.pm_lst_share_to_dyn_msg, state.title),
             confirmLabel = stringResource(R.string.pm_lst_publish_btn),
             confirmEnabled = !isFavoriteDetailBusy && seasonSeriesDetailViewModel.canShareFavoriteFolder,
-            onDismiss = { showFavoriteDynamicShareConfirm = false },
+            onDismiss = onDismissFavoriteDynamicShareConfirm,
             onConfirm = {
                 seasonSeriesDetailViewModel.shareFavoriteFolderToDynamic()
-                showFavoriteDynamicShareConfirm = false
+                onDismissFavoriteDynamicShareConfirm()
             },
         )
     }
@@ -2887,15 +3144,15 @@ fun CommonListScreen(
     if (showFavoriteBatchDeleteConfirm && favoriteViewModel != null) {
         CommonListConfirmationDialog(
             title = stringResource(R.string.pm_lst_batch_del_fav_title),
-            message = stringResource(R.string.pm_lst_batch_del_fav_msg, selectedFavoriteResourceIds.size),
+            message = stringResource(R.string.pm_lst_batch_del_fav_msg, selectedFavoriteResourceIdsState.value.size),
             confirmLabel = stringResource(R.string.common_delete),
-            confirmEnabled = selectedFavoriteResourceIds.isNotEmpty(),
-            onDismiss = { showFavoriteBatchDeleteConfirm = false },
+            confirmEnabled = selectedFavoriteResourceIdsState.value.isNotEmpty(),
+            onDismiss = onDismissFavoriteBatchDeleteConfirm,
             onConfirm = {
-                favoriteViewModel.deleteSelectedFavoriteResources(selectedFavoriteResourceIds)
-                selectedFavoriteResourceIds = emptySet()
-                isFavoriteBatchMode = false
-                showFavoriteBatchDeleteConfirm = false
+                favoriteViewModel.deleteSelectedFavoriteResources(selectedFavoriteResourceIdsState.value)
+                selectedFavoriteResourceIdsState.value = emptySet()
+                isFavoriteBatchModeState.value = false
+                onDismissFavoriteBatchDeleteConfirm()
             },
         )
     }
@@ -2914,12 +3171,11 @@ fun CommonListScreen(
             title = stringResource(R.string.pm_lst_clear_history_title),
             message = resolveHistoryClearConfirmText(state.items.size),
             confirmLabel = stringResource(R.string.pm_aud_clear_queue),
-            onDismiss = { showHistoryClearConfirm = false },
+            onDismiss = onDismissHistoryClearConfirm,
             onConfirm = {
                 historyViewModel.clearAllHistory()
-                selectedHistoryKeys = emptySet()
-                isHistoryBatchMode = false
-                showHistoryClearConfirm = false
+                onClearHistoryBatchSelection()
+                onDismissHistoryClearConfirm()
             },
         )
     }
@@ -2929,10 +3185,10 @@ fun CommonListScreen(
             title = stringResource(R.string.pm_lst_del_single_history_title),
             message = stringResource(R.string.pm_lst_del_single_history_msg),
             confirmLabel = stringResource(R.string.common_delete),
-            onDismiss = { pendingHistorySingleDeleteKey = null },
+            onDismiss = onClearPendingHistorySingleDeleteKey,
             onConfirm = {
-                pendingHistorySingleDeleteKey?.let { historyViewModel.startVideoDissolve(it) }
-                pendingHistorySingleDeleteKey = null
+                historyViewModel.startVideoDissolve(pendingHistorySingleDeleteKey)
+                onClearPendingHistorySingleDeleteKey()
             },
         )
     }
@@ -2940,16 +3196,16 @@ fun CommonListScreen(
     if (showFavoriteDetailRemoveConfirm && canManageFavoriteDetailResources && seasonSeriesDetailViewModel != null) {
         CommonListConfirmationDialog(
             title = stringResource(R.string.pm_lst_unfav_title),
-            message = stringResource(R.string.pm_lst_unfav_multi_msg, selectedFavoriteDetailKeys.size),
+            message = stringResource(R.string.pm_lst_unfav_multi_msg, selectedFavoriteDetailKeysState.value.size),
             confirmLabel = stringResource(R.string.pm_lst_remove_btn),
-            onDismiss = { showFavoriteDetailRemoveConfirm = false },
+            onDismiss = onDismissFavoriteDetailRemoveConfirm,
             onConfirm = {
                 seasonSeriesDetailViewModel.removeFavoriteResources(
-                    resolveFavoriteDetailResourceIds(state.items, selectedFavoriteDetailKeys, favoriteDetailRenderKey)
+                    resolveFavoriteDetailResourceIds(state.items, selectedFavoriteDetailKeysState.value, favoriteDetailRenderKey)
                 )
-                selectedFavoriteDetailKeys = emptySet()
-                isFavoriteDetailBatchMode = false
-                showFavoriteDetailRemoveConfirm = false
+                selectedFavoriteDetailKeysState.value = emptySet()
+                isFavoriteDetailBatchModeState.value = false
+                onDismissFavoriteDetailRemoveConfirm()
             },
         )
     }
@@ -2959,12 +3215,12 @@ fun CommonListScreen(
             title = stringResource(R.string.pm_lst_unfav_title),
             message = stringResource(R.string.pm_lst_unfav_single_msg),
             confirmLabel = stringResource(R.string.pm_lst_unfav_confirm),
-            onDismiss = { pendingFavoriteDetailRemoveKeys = null },
+            onDismiss = onClearPendingFavoriteDetailRemoveKeys,
             onConfirm = {
                 seasonSeriesDetailViewModel?.removeFavoriteResources(
                     resolveFavoriteDetailResourceIds(state.items, removeKeys, favoriteDetailRenderKey)
                 )
-                pendingFavoriteDetailRemoveKeys = null
+                onClearPendingFavoriteDetailRemoveKeys()
             },
         )
     }
@@ -2986,10 +3242,10 @@ fun CommonListScreen(
         dialogTitle = commonListBatchDownloadTitle,
         groupKeyOverride = commonListBatchDownloadGroupKey,
         groupTitleOverride = commonListBatchDownloadGroupTitle,
-        onDismissRequest = { commonListBatchDownloadRequest = null },
+        onDismissRequest = onDismissCommonListBatchDownloadRequest,
         onCompleted = { completed ->
             if (completed.failures.isNotEmpty()) {
-                commonListBatchDownloadReport = completed
+                onCommonListBatchDownloadReportChange(completed)
             } else {
                 AppStatusPillBus.showOrToast(
                     context,
@@ -3001,7 +3257,7 @@ fun CommonListScreen(
     commonListBatchDownloadReport?.let { completed ->
         BatchDownloadReportDialog(
             report = completed,
-            onDismiss = { commonListBatchDownloadReport = null },
+            onDismiss = { onCommonListBatchDownloadReportChange(null) },
         )
     }
 }

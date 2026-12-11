@@ -749,16 +749,6 @@ internal fun ElegantVideoCard(
     val isDataSaverActive = styleConfig.isDataSaverActive
     val preferLowQualityCover = styleConfig.preferLowQualityCover
     val coverRequestSpec = styleConfig.coverRequestSpec
-    val glassEnabled = styleConfig.glassEnabled
-    val blurEnabled = styleConfig.blurEnabled
-    val compactStatsOnCover = styleConfig.compactStatsOnCover
-    val showCoverGlassBadges = styleConfig.showCoverGlassBadges
-    val showInfoGlassBadges = styleConfig.showInfoGlassBadges
-    val badgeEffectMode = styleConfig.badgeEffectMode
-    val infoGlassMode = styleConfig.infoGlassMode
-    val wallpaperTintEnabled = styleConfig.wallpaperTintEnabled
-    val wallpaperEffectMode = styleConfig.wallpaperEffectMode
-    val homeDurationStyle = styleConfig.homeDurationStyle
     val coverAspectRatio = styleConfig.coverAspectRatio
     val compactMetadata = styleConfig.compactMetadata
     val titleMinLines = styleConfig.titleMinLines
@@ -772,9 +762,8 @@ internal fun ElegantVideoCard(
     val cardWidthDp = styleConfig.cardWidthDp
     val cardCornerRadiusDp = styleConfig.cardCornerRadiusDp
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
-    val globalWallpaperSource = LocalGlobalWallpaperBackdropSource.current
     val globalCardWallpaperVisible = isGlobalWallpaperVisibleForHomeCard()
-    val resolvedWallpaperTintEnabled = wallpaperTintEnabled || globalCardWallpaperVisible
+    val resolvedWallpaperTintEnabled = styleConfig.wallpaperTintEnabled || globalCardWallpaperVisible
     val isLongPressEnabled = com.android.purebilibili.core.ui.LocalVideoCardLongPressEnabled.current
     // 单列窗口菜单与网格下拉菜单共用操作及对话框。
     val context = LocalContext.current
@@ -848,154 +837,39 @@ internal fun ElegantVideoCard(
     val durationStatMinWidthDp = remember(durationText) {
         resolveVideoCardDurationStatMinWidthDp(durationText)
     }
-    val showDurationOnCover = homeDurationStyle == HomeDurationStyle.OVERLAY_TEXT_ONLY
-    val coverOverlayTextShadow = remember { resolveVideoCardCoverOverlayTextShadow() }
-    val coverOverlayTextStyle = remember(coverOverlayTextShadow) {
-        TextStyle(shadow = coverOverlayTextShadow)
-    }
-    val showDurationOutside = homeDurationStyle == HomeDurationStyle.OUTSIDE_COVER
-    val inlinePillBaseColor = AppSurfaceTokens.cardContainer()
-    val wallpaperHazeState = LocalWallpaperHazeState.current
-        ?: globalWallpaperSource?.takeIf { globalCardWallpaperVisible && it.isReady }?.backdrop
-    val homeWallpaperBackdropReady = LocalHomeWallpaperBackdropReady.current ||
-        (globalCardWallpaperVisible && globalWallpaperSource?.isReady == true)
-    val homeWallpaperIsStatic = LocalHomeWallpaperIsStatic.current || globalCardWallpaperVisible
-    val badgeEffectVisual = remember(badgeEffectMode, wallpaperHazeState != null) {
-        resolveHomeCardBadgeEffectVisual(
-            mode = badgeEffectMode,
-            scrollLiteModeEnabled = false,
-            hasHazeState = wallpaperHazeState != null
-        )
-    }
-    val effectiveGlassEnabled = badgeEffectVisual.glassEnabled && glassEnabled
-    val effectiveBlurEnabled = badgeEffectVisual.blurEnabled && blurEnabled
-    val pillColors = remember(effectiveGlassEnabled, effectiveBlurEnabled, inlinePillBaseColor) {
-        resolveVideoCardPillColors(
-            glassEnabled = effectiveGlassEnabled,
-            blurEnabled = effectiveBlurEnabled,
-            inlineBaseColor = inlinePillBaseColor
-        )
-    }
-    val coverPillColors = pillColors.cover
-    val inlinePillColors = pillColors.inline
-    val isDarkCardTheme = AppSurfaceTokens.chromeBackground().luminance() < 0.5f
-    val wallpaperPalette = LocalWallpaperPalette.current
-    val fixedCardBlur = LocalHomeCardFixedBlurEnabled.current
-    val homeCardDynamicTintEnabled = LocalHomeCardDynamicTintEnabled.current && !fixedCardBlur
-    val homeCardFrostedGlassEnabled = LocalHomeCardFrostedGlassEnabled.current
-    val useCardEffectSurface = homeCardDynamicTintEnabled || fixedCardBlur || homeCardFrostedGlassEnabled
-    val lowBlurBudgetForced = isLowBlurBudgetForced()
-    val homeWallpaperSurfaceMode = remember(
-        homeCardDynamicTintEnabled,
-        homeCardFrostedGlassEnabled,
-        fixedCardBlur,
-        resolvedWallpaperTintEnabled,
-        homeWallpaperIsStatic,
-        homeWallpaperBackdropReady,
-        blurEnabled,
-        isDataSaverActive,
-        lowBlurBudgetForced,
-        Build.VERSION.SDK_INT,
-    ) {
-        resolveHomeCardWallpaperSurfaceMode(
-            dynamicTintEnabled = homeCardDynamicTintEnabled,
-            frostedGlassEnabled = homeCardFrostedGlassEnabled || fixedCardBlur,
-            wallpaperVisible = resolvedWallpaperTintEnabled,
-            wallpaperIsStatic = homeWallpaperIsStatic,
-            backdropReady = homeWallpaperBackdropReady,
-            blurEnabled = blurEnabled,
-            isDataSaverActive = isDataSaverActive,
-            lowBlurBudgetForced = lowBlurBudgetForced,
-            sdkInt = Build.VERSION.SDK_INT,
-        )
-    }
-    // 仅首页的壁纸也可复用整窗底图，分屏尺寸不同时继续从首页自己的壁纸层采样。
-    val homeWallpaperViewport = LocalHomeWallpaperViewport.current
-    val cachedWallpaperBlur = wallpaperPalette?.blurredViewport?.takeIf { sample ->
-        globalCardWallpaperVisible || (wallpaperTintEnabled && homeWallpaperIsStatic &&
-            useCardEffectSurface && sample.viewport == homeWallpaperViewport)
-    }
-    // 固定模式只使用缓存的壁纸或封面高斯底图，滚动时无需逐卡实时模糊。
-    val useRealtimeWallpaperBackdrop = !fixedCardBlur && cachedWallpaperBlur == null &&
-        homeWallpaperSurfaceMode == HomeCardWallpaperSurfaceMode.REALTIME_FROSTED
-    val infoLayoutCoordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val homeScrollTickProvider = LocalHomeScrollTickProvider.current
-    // 其他列表没有首页滚动驱动，继续用位置回调保持原有壁纸跟随行为。
-    val nonHomeCardYFraction = if (homeScrollTickProvider == null && resolvedWallpaperTintEnabled) {
-        remember { mutableFloatStateOf(0.5f) }
-    } else null
-    val infoSurfaceAppearance = remember(
-        resolvedWallpaperTintEnabled,
-        wallpaperEffectMode,
-        isDarkCardTheme,
-        isDataSaverActive,
-        infoGlassMode,
-        wallpaperHazeState != null,
-        blurEnabled
-    ) {
-        resolveHomeCardInfoSurfaceAppearance(
-            wallpaperTintEnabled = resolvedWallpaperTintEnabled,
-            wallpaperEffectMode = wallpaperEffectMode,
-            isDarkTheme = isDarkCardTheme,
-            isDataSaverActive = isDataSaverActive,
-            infoGlassMode = infoGlassMode,
-            hasWallpaperHazeState = wallpaperHazeState != null,
-            hasLayerBackdrop = false,
-            blurEnabled = blurEnabled
-        )
-    }
-    val useRealtimeInfoHaze = !fixedCardBlur && cachedWallpaperBlur == null && !useRealtimeWallpaperBackdrop &&
-        homeCardFrostedGlassEnabled &&
-        infoSurfaceAppearance.useRealtimeHaze && wallpaperHazeState != null &&
-        !lowBlurBudgetForced && Build.VERSION.SDK_INT >= 31 &&
-        com.android.purebilibili.core.ui.LocalAppThemeConfig.current.bottomBarBlurEnabled
-    val hasWallpaperInfoBlur = cachedWallpaperBlur != null || useRealtimeWallpaperBackdrop || useRealtimeInfoHaze
-    // 模糊不可用时，关闭动态取色的卡片必须保持中性实色，不能透出壁纸伪装成模糊。
-    val useWallpaperInfoBacking = resolvedWallpaperTintEnabled &&
-        (homeCardDynamicTintEnabled || hasWallpaperInfoBlur)
-    val scrollLitePolicy = remember(compactStatsOnCover) {
-        resolveVideoCardScrollLiteVisualPolicy(
-            scrollLiteModeEnabled = false,
-            compactStatsOnCover = compactStatsOnCover
-        )
-    }
-    val badgeStylePolicy = remember(badgeEffectVisual, showCoverGlassBadges, showInfoGlassBadges) {
-        HomeVideoGlassBadgeStylePolicy(
-            coverStyle = if (showCoverGlassBadges) {
-                badgeEffectVisual.coverStyle
-            } else {
-                HomeVideoBadgeStyle.PLAIN
-            },
-            infoStyle = if (showInfoGlassBadges) {
-                badgeEffectVisual.infoStyle
-            } else {
-                HomeVideoBadgeStyle.PLAIN
-            }
-        )
-    }
-    val historyProgressState = remember(video.bvid, video.cid, video.view_at, video.duration, video.progress, refreshKey) {
-        val localPositionMs = if (video.bvid.isNotBlank()) {
-            playbackProgressManager.getCachedPosition(video.bvid, video.cid)
-        } else {
-            0L
-        }
-        resolveVideoCardHistoryProgressState(
-            viewAt = video.view_at,
-            durationSec = video.duration,
-            progressSec = video.progress,
-            localPositionMs = localPositionMs
-        )
-    }
-    val showHistoryProgressBar = historyProgressState.showProgressBar
-    val historyProgressFraction = historyProgressState.progressFraction
-    val historyProgressBarColor = resolveVideoCardHistoryProgressBarColor(
-        themePrimary = AppContentColors.accent()
+    val visualEnv = rememberVideoCardVisualEnv(
+        video = video,
+        styleConfig = styleConfig,
+        refreshKey = refreshKey,
+        playbackProgressManager = playbackProgressManager,
+        globalCardWallpaperVisible = globalCardWallpaperVisible,
+        resolvedWallpaperTintEnabled = resolvedWallpaperTintEnabled,
     )
-    val coverOverlayBottomLayout = remember(scrollLitePolicy.showHistoryProgressBar, showHistoryProgressBar) {
-        resolveVideoCardCoverOverlayBottomLayout(
-            showHistoryProgressBar = scrollLitePolicy.showHistoryProgressBar && showHistoryProgressBar
-        )
-    }
+    val showDurationOnCover = visualEnv.showDurationOnCover
+    val coverOverlayTextStyle = visualEnv.coverOverlayTextStyle
+    val showDurationOutside = visualEnv.showDurationOutside
+    val badgeEffectVisual = visualEnv.badgeEffectVisual
+    val coverPillColors = visualEnv.coverPillColors
+    val inlinePillColors = visualEnv.inlinePillColors
+    val isDarkCardTheme = visualEnv.isDarkCardTheme
+    val wallpaperPalette = visualEnv.wallpaperPalette
+    val homeCardDynamicTintEnabled = visualEnv.homeCardDynamicTintEnabled
+    val homeCardFrostedGlassEnabled = visualEnv.homeCardFrostedGlassEnabled
+    val useCardEffectSurface = visualEnv.useCardEffectSurface
+    val cachedWallpaperBlur = visualEnv.cachedWallpaperBlur
+    val useRealtimeWallpaperBackdrop = visualEnv.useRealtimeWallpaperBackdrop
+    val infoLayoutCoordinates = visualEnv.infoLayoutCoordinates
+    val nonHomeCardYFraction = visualEnv.nonHomeCardYFraction
+    val infoSurfaceAppearance = visualEnv.infoSurfaceAppearance
+    val useRealtimeInfoHaze = visualEnv.useRealtimeInfoHaze
+    val hasWallpaperInfoBlur = visualEnv.hasWallpaperInfoBlur
+    val useWallpaperInfoBacking = visualEnv.useWallpaperInfoBacking
+    val scrollLitePolicy = visualEnv.scrollLitePolicy
+    val badgeStylePolicy = visualEnv.badgeStylePolicy
+    val showHistoryProgressBar = visualEnv.showHistoryProgressBar
+    val historyProgressFraction = visualEnv.historyProgressFraction
+    val historyProgressBarColor = visualEnv.historyProgressBarColor
+    val coverOverlayBottomLayout = visualEnv.coverOverlayBottomLayout
 
     // No popup anchor or menu content is composed until the first open.
     var menuState by remember(video.bvid, video.cid) { mutableStateOf<VideoCardMenuState?>(null) }
@@ -1037,131 +911,23 @@ internal fun ElegantVideoCard(
     }
     val cardVisibility = rememberVideoCardVisibility(video.bvid, video.cid)
     val homeCardScrolling = LocalHomeCardScrolling.current
-    val useCoverInfoBlur = !hasWallpaperInfoBlur &&
-        (fixedCardBlur || (homeCardDynamicTintEnabled && !resolvedWallpaperTintEnabled))
-    val coverSurfaceState = if (useCoverInfoBlur) {
-        remember(coverCacheKey, homeCardDynamicTintEnabled) {
-            mutableStateOf(VideoCardCoverColorStore.getCachedSurface(coverCacheKey, homeCardDynamicTintEnabled))
-        }
-    } else null
-    val coverSurface = coverSurfaceState?.value
-    val coverTint = coverSurface?.color
-    val wallpaperColorBounds = cachedWallpaperBlur?.colorBounds
-    val frostedForeground = if (isDarkCardTheme) Color.White else Color.Black
-    val primaryText = AppContentColors.primaryText()
-    val secondaryText = AppContentColors.secondaryText()
-    // 固定模糊底图上加深文字本身，从而让整个信息区保留更多底图颜色。
-    val defaultOnSurface = if (wallpaperColorBounds != null) {
-        lerp(primaryText, frostedForeground, 0.24f).copy(alpha = 1f)
-    } else primaryText
-    val defaultOnSurfaceVariant = if (wallpaperColorBounds != null) {
-        lerp(secondaryText, frostedForeground, 0.55f).copy(alpha = 1f)
-    } else secondaryText
-    val infoBaseContainerColor = AppSurfaceTokens.videoCardContainer(glassEnabled = useCardEffectSurface)
-    val coverBlurReady = coverSurface != null
-    val coverPlate = remember(
-        coverTint, coverBlurReady, fixedCardBlur, infoBaseContainerColor, defaultOnSurface, defaultOnSurfaceVariant,
-    ) {
-        when {
-            fixedCardBlur && coverBlurReady -> resolveNeutralFrostedCardTint(
-                defaultContainerColor = infoBaseContainerColor,
-                titleColor = defaultOnSurface,
-                subtitleColor = defaultOnSurfaceVariant,
-            )
-            coverTint != null -> resolveCoverCardTint(
-                coverColor = coverTint,
-                defaultContainerColor = infoBaseContainerColor,
-                titleColor = defaultOnSurface,
-                subtitleColor = defaultOnSurfaceVariant,
-                blurredCover = true,
-            )
-            else -> null
-        }
-    }
-    val targetCoverPlate = coverPlate?.copy(alpha = 1f) ?: infoBaseContainerColor.copy(alpha = 0f)
-    val animatedCoverPlate = if (useCoverInfoBlur) {
-        val tintAnimation = remember(coverCacheKey, infoBaseContainerColor, fixedCardBlur) {
-            androidx.compose.animation.Animatable(targetCoverPlate)
-        }
-        val needsTintTransition = Snapshot.withoutReadObservation { tintAnimation.value != targetCoverPlate }
-        val tintMotionAllowed = if (needsTintTransition) {
-            !scrollLiteModeEnabled && homeCardScrolling?.value != true &&
-                cardVisibility.visible && LocalPageImageLoadingAllowed.current && LocalWindowInfo.current.isWindowFocused &&
-                com.android.purebilibili.core.ui.rememberVisualWorkActive() &&
-                !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current &&
-                com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
-        } else false
-        if (needsTintTransition) {
-            LaunchedEffect(tintAnimation, targetCoverPlate, tintMotionAllowed) {
-                val currentPlate = tintAnimation.value
-                if (currentPlate == targetCoverPlate) return@LaunchedEffect
-                val duration = resolveCardTintAnimationMillis(
-                    isFirstColorForCard = currentPlate.alpha == 0f,
-                    motionAllowed = tintMotionAllowed,
-                )
-                if (duration == 0) tintAnimation.snapTo(targetCoverPlate)
-                else tintAnimation.animateTo(targetCoverPlate, tween(durationMillis = duration))
-            }
-        }
-        if (tintMotionAllowed) tintAnimation.asState() else null
-    } else null
-
-    fun currentCoverPlate(): Color = animatedCoverPlate?.value ?: targetCoverPlate
-
-    val wallpaperSurfacePalette = remember(
-        wallpaperPalette, infoBaseContainerColor, defaultOnSurface, defaultOnSurfaceVariant,
-        hasWallpaperInfoBlur, useWallpaperInfoBacking, homeCardDynamicTintEnabled, wallpaperColorBounds,
-    ) {
-        if (useWallpaperInfoBacking && homeCardDynamicTintEnabled) {
-            resolveWallpaperCardSurfacePalette(
-                palette = wallpaperPalette ?: WallpaperPalette(infoBaseContainerColor, infoBaseContainerColor),
-                defaultContainerColor = infoBaseContainerColor,
-                titleColor = defaultOnSurface,
-                subtitleColor = defaultOnSurfaceVariant,
-                frostedGlassEnabled = hasWallpaperInfoBlur,
-                isDataSaverActive = false,
-                backdropColorBounds = wallpaperColorBounds,
-            )
-        } else null
-    }
-    val neutralWallpaperPlate = remember(
-        hasWallpaperInfoBlur, useWallpaperInfoBacking, homeCardDynamicTintEnabled,
-        infoBaseContainerColor, defaultOnSurface, defaultOnSurfaceVariant, wallpaperColorBounds,
-    ) {
-        if (hasWallpaperInfoBlur && useWallpaperInfoBacking && !homeCardDynamicTintEnabled) {
-            resolveNeutralFrostedCardTint(
-                defaultContainerColor = infoBaseContainerColor,
-                titleColor = defaultOnSurface,
-                subtitleColor = defaultOnSurfaceVariant,
-                backdropColorBounds = wallpaperColorBounds,
-            )
-        } else infoBaseContainerColor
-    }
-    val adaptiveContentColors = remember(
-        wallpaperPalette,
-        isDarkCardTheme,
-        defaultOnSurface,
-        defaultOnSurfaceVariant,
-        useCardEffectSurface,
-        homeCardFrostedGlassEnabled,
-        useWallpaperInfoBacking,
-    ) {
-        resolveVideoCardAdaptiveContentColors(
-            wallpaperPalette = wallpaperPalette,
-            coverTint = null,
-            wallpaperTintEnabled = useWallpaperInfoBacking,
-            isDarkTheme = isDarkCardTheme,
-            defaultOnSurface = defaultOnSurface,
-            defaultOnSurfaceVariant = defaultOnSurfaceVariant,
-            homeCardDynamicTintEnabled = useCardEffectSurface,
-            wallpaperSurfaceToned = useWallpaperInfoBacking,
-            wallpaperGlassAlpha = resolveWallpaperGlassAlpha(
-                frostedGlassEnabled = homeCardFrostedGlassEnabled,
-                isDarkTheme = isDarkCardTheme
-            )
-        )
-    }
     val cardVisibleInWindow = cardVisibility.visible
+    val surfaceTints = rememberVideoCardSurfaceTints(
+        coverCacheKey = coverCacheKey,
+        scrollLiteModeEnabled = scrollLiteModeEnabled,
+        cardVisibleInWindow = cardVisibleInWindow,
+        resolvedWallpaperTintEnabled = resolvedWallpaperTintEnabled,
+        visualEnv = visualEnv,
+    )
+    val useCoverInfoBlur = surfaceTints.useCoverInfoBlur
+    val coverSurfaceState = surfaceTints.coverSurfaceState
+    val coverSurface = surfaceTints.coverSurface
+    val infoBaseContainerColor = surfaceTints.infoBaseContainerColor
+    val coverPlate = surfaceTints.coverPlate
+    val wallpaperSurfacePalette = surfaceTints.wallpaperSurfacePalette
+    val neutralWallpaperPlate = surfaceTints.neutralWallpaperPlate
+    val adaptiveContentColors = surfaceTints.adaptiveContentColors
+    fun currentCoverPlate(): Color = surfaceTints.currentCoverPlate()
     var measuredCoverSize by remember(coverCacheKey) {
         mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
     }
@@ -1287,144 +1053,60 @@ internal fun ElegantVideoCard(
             // 防抖窗口内的点击注定被导航层拒绝；不得覆写在飞转场的全局记录与冻结像素。
             return@appActionWithFeedback
         }
-        cardCoordsRef.value?.takeIf { it.isAttached }?.videoCardSourceBoundsInRoot()?.let { bounds ->
-            val sourceCoverBounds = coverCoordsRef.value
-                ?.takeIf { it.isAttached }
-                ?.videoCardSourceBoundsInRoot()
-            val frozenCompactStatsLayout = resolveVideoCardCompactCoverStatsLayout(
-                availableWidthDp = sourceCoverBounds?.let { coverBounds ->
-                    (
-                        coverBounds.width / screenMetrics.density -
-                            (AppSpacingTokens.Small.value * 2f)
-                        ).coerceAtLeast(0f)
-                } ?: Float.MAX_VALUE,
-                primaryStatText = primaryStatText,
-                secondaryStatText = secondaryStatText,
-                hasOnlineCount = onlineCount.isNotEmpty(),
-                durationBadgeMinWidthDp = if (showDurationOnCover) {
-                    durationBadgeMinWidth.value
-                } else {
-                    0f
-                },
-                durationStatMinWidthDp = if (showDurationOutside) {
-                    durationStatMinWidthDp
-                } else {
-                    0f
-                },
-            )
-            CardPositionManager.recordVideoCardPosition(
-                bvid = video.bvid,
-                sourceRoute = effectiveSharedElementSourceRoute,
-                bounds = bounds,
-                screenWidth = screenMetrics.widthPx,
-                screenHeight = screenMetrics.heightPx,
-                density = screenMetrics.density,
-                sourceCornerDp = cardCornerRadius.value.roundToInt(),
-                coverBounds = sourceCoverBounds,
-                // Dual-column home cards are cover-over-meta; freeze chrome so return text
-                // survives Loading and does not wait for destination ViewInfo.
-                sourceLayout = VideoCardSourceLayout.STACKED,
-                sourceChromeSnapshot = VideoCardSourceChromeSnapshot(
-                    hasWallpaperBackdrop = resolvedWallpaperTintEnabled,
-                    nativeInfoBounds = nativeCardCoordsRef.value?.takeIf { it.isAttached }?.let { card ->
-                        infoLayoutCoordinates.value?.takeIf { it.isAttached }?.let { info ->
-                            card.localBoundingBoxOf(info, clipBounds = false)
-                        }
-                    },
-                    infoContainerColor = if (useCardEffectSurface && resolvedWallpaperTintEnabled && !useCoverInfoBlur) {
-                        val infoY = infoLayoutCoordinates.value
-                            ?.takeIf { it.isAttached }?.positionInRoot()?.y
-                        val fraction = if (infoY != null && screenMetrics.heightPx > 0f) {
-                            (infoY / screenMetrics.heightPx).coerceIn(0f, 1f)
-                        } else currentCoverYFraction()
-                        val backing = resolvedInfoBackingColor(fraction)
-                        val plate = if (homeCardDynamicTintEnabled) {
-                            resolveVideoCardAmbientDrawSpec(
-                                wallpaperPalette = wallpaperPalette,
-                                wallpaperSurfacePalette = wallpaperSurfacePalette,
-                                yFraction = fraction,
-                                coverTint = null,
-                                wallpaperTintEnabled = resolvedWallpaperTintEnabled,
-                                isDarkTheme = isDarkCardTheme,
-                                defaultContainerColor = infoBaseContainerColor,
-                                defaultBorderColor = MediaContrastPalette.Foreground,
-                                isDataSaverActive = isDataSaverActive,
-                                frostedGlassEnabled = homeCardFrostedGlassEnabled,
-                                dynamicTintEnabled = true,
-                            ).containerColor
-                        } else {
-                            neutralWallpaperPlate
-                        }
-                        plate.compositeOver(backing)
-                    } else if (useCoverInfoBlur) {
-                        currentCoverPlate().compositeOver(infoBaseContainerColor)
-                    } else null,
-                    title = video.title,
-                    ownerName = if (replaceOwnerWithPublishTime) publishTimeSourceText else video.owner.name,
-                    ownerFaceUrl = video.owner.face,
-                    recommendationReason = video.recommendationReason,
-                    viewText = if (video.stat.view > 0) {
-                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong())
-                    } else {
-                        primaryStatText
-                    },
-                    danmakuText = secondaryStatText
-                        ?: com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()),
-                    durationText = durationText,
-                    followed = isFollowing || video.isFollowed,
-                    // Remember what the list info column actually paints (not cover badges).
-                    infoPresentation = com.android.purebilibili.core.ui.transition
-                        .resolveVideoCardSourceInfoPresentation(
-                            publishTimeText = publishTimeRowText,
-                            showStatsInInfo = scrollLitePolicy.showSecondaryStatsRow,
-                            ownerBeforeStats = true,
-                            showDurationInInfo = showDurationOutside && !scrollLitePolicy.showCompactStatsOnCover,
-                            useTintedInfoSurface = useCardEffectSurface,
-                            showOverflowMenu = hasOverflowMenu,
-                            singleLineMetadata = regularGridMetadata,
-                            onlineCountText = if (scrollLitePolicy.showSecondaryStatsRow &&
-                                (onlineCount.isNotEmpty() || (regularGridMetadata && showOnlineCount))
-                            ) onlineCount.ifEmpty { "—" } else "",
-                        ),
-                    coverPresentation = VideoCardSourceCoverPresentation(
-                        showGradientMask = scrollLitePolicy.showCoverGradientMask,
-                        fitImage = coverContentScale == ContentScale.Fit,
-                        showStatsOnCover = scrollLitePolicy.showCompactStatsOnCover,
-                        showSecondaryStatOnCover = scrollLitePolicy.showCompactStatsOnCover &&
-                            frozenCompactStatsLayout.showSecondaryStat,
-                        showOnlineCountOnCover = scrollLitePolicy.showCompactStatsOnCover &&
-                            frozenCompactStatsLayout.showOnlineCount,
-                        showDurationOnCover = showDurationOnCover,
-                        showDurationAsStat = scrollLitePolicy.showCompactStatsOnCover &&
-                            showDurationOutside,
-                        useGlassStats = badgeStylePolicy.coverStyle == HomeVideoBadgeStyle.GLASS,
-                        onlineCountText = onlineCount,
-                        premiumBadgeText = premiumBadgeLabel.orEmpty(),
-                        showHistoryProgressBar = scrollLitePolicy.showHistoryProgressBar &&
-                            showHistoryProgressBar,
-                        historyProgressFraction = historyProgressFraction,
-                    ),
-                    // Exact stationary list cover request (URL + key + Coil size).
-                    coverUrl = coverUrl,
-                    coverCacheKey = coverCacheKey,
-                    coverDecodeWidthPx = coverRequestSpec?.widthPx ?: 0,
-                    coverDecodeHeightPx = coverRequestSpec?.heightPx ?: 0,
-                ),
-                sourceInstanceId = sharedSourceInstanceId,
-                // 点击时冻结的信息面矩形：重建壳的信息板按它落位，而不是「卡底 − 封面底」。
-                infoBounds = infoLayoutCoordinates.value
-                    ?.takeIf { it.isAttached }
-                    ?.videoCardSourceBoundsInRoot(),
-            )
-            // Freeze synchronously before navigation; deferred readback stays in the mounted
-            // source scope and is cancelled if the source leaves composition.
-            if (captureState != null && wholeCardCaptureScope != null) {
-                val owner = captureState.freezeOnClick()
-                if (owner != null) {
-                    wholeCardCaptureScope.launch { captureState.captureAfterEntry(owner) }
-                }
-            }
-        }
+        recordVideoCardClickSnapshot(
+            lfmtContext = lfmtContext,
+            video = video,
+            effectiveSharedElementSourceRoute = effectiveSharedElementSourceRoute,
+            sharedSourceInstanceId = sharedSourceInstanceId,
+            cardCoords = cardCoordsRef.value,
+            coverCoords = coverCoordsRef.value,
+            nativeCardCoords = nativeCardCoordsRef.value,
+            infoCoords = infoLayoutCoordinates.value,
+            screenMetrics = screenMetrics,
+            cardCornerRadius = cardCornerRadius,
+            primaryStatText = primaryStatText,
+            secondaryStatText = secondaryStatText,
+            onlineCount = onlineCount,
+            durationText = durationText,
+            showDurationOnCover = showDurationOnCover,
+            showDurationOutside = showDurationOutside,
+            durationBadgeMinWidth = durationBadgeMinWidth,
+            durationStatMinWidthDp = durationStatMinWidthDp,
+            useCardEffectSurface = useCardEffectSurface,
+            resolvedWallpaperTintEnabled = resolvedWallpaperTintEnabled,
+            useCoverInfoBlur = useCoverInfoBlur,
+            homeCardDynamicTintEnabled = homeCardDynamicTintEnabled,
+            homeCardFrostedGlassEnabled = homeCardFrostedGlassEnabled,
+            isDataSaverActive = isDataSaverActive,
+            isDarkCardTheme = isDarkCardTheme,
+            wallpaperPalette = wallpaperPalette,
+            wallpaperSurfacePalette = wallpaperSurfacePalette,
+            infoBaseContainerColor = infoBaseContainerColor,
+            neutralWallpaperPlate = neutralWallpaperPlate,
+            currentCoverYFraction = ::currentCoverYFraction,
+            resolvedInfoBackingColor = ::resolvedInfoBackingColor,
+            currentCoverPlate = ::currentCoverPlate,
+            replaceOwnerWithPublishTime = replaceOwnerWithPublishTime,
+            publishTimeSourceText = publishTimeSourceText,
+            publishTimeRowText = publishTimeRowText,
+            isFollowing = isFollowing,
+            showSecondaryStatsRow = scrollLitePolicy.showSecondaryStatsRow,
+            showCompactStatsOnCover = scrollLitePolicy.showCompactStatsOnCover,
+            showCoverGradientMask = scrollLitePolicy.showCoverGradientMask,
+            showHistoryProgressBar = scrollLitePolicy.showHistoryProgressBar && showHistoryProgressBar,
+            historyProgressFraction = historyProgressFraction,
+            hasOverflowMenu = hasOverflowMenu,
+            regularGridMetadata = regularGridMetadata,
+            showOnlineCount = showOnlineCount,
+            coverContentScale = coverContentScale,
+            useGlassStats = badgeStylePolicy.coverStyle == HomeVideoBadgeStyle.GLASS,
+            premiumBadgeLabel = premiumBadgeLabel,
+            coverUrl = coverUrl,
+            coverCacheKey = coverCacheKey,
+            coverRequestSpec = coverRequestSpec,
+            captureState = captureState,
+            wholeCardCaptureScope = wholeCardCaptureScope,
+        )
         onClick(video.bvid, video.cid)
     })
     val requestCardClick by rememberUpdatedState {
@@ -1491,91 +1173,25 @@ internal fun ElegantVideoCard(
                 cardCoordsRef.value = coordinates
             }
     ) {
-        //  尝试获取共享元素作用域。首页点击视频时，由卡片主容器承载整体放大/回收。
-        val sharedTransitionScope = LocalSharedTransitionScope.current
-        val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-        val sharedTransitionSpeedSettings = LocalVideoSharedTransitionSpeedSettings.current
-        val transitionAdaptiveInfo = com.android.purebilibili.core.ui.transition
-            .LocalVideoTransitionAdaptiveInfo.current
         val effectiveTransitionEnabled = prepareCardTransition
-        val coverSharedEnabled = shouldEnableVideoCoverSharedTransition(
-            transitionEnabled = effectiveTransitionEnabled && LocalSharedTransitionEnabled.current,
-            hasSharedTransitionScope = sharedTransitionScope != null,
-            hasAnimatedVisibilityScope = animatedVisibilityScope != null
+        val sharedTransitionState = rememberVideoCardSharedTransitionState(
+            videoBvid = video.bvid,
+            effectiveSharedElementSourceRoute = effectiveSharedElementSourceRoute,
+            effectiveTransitionEnabled = effectiveTransitionEnabled,
+            cardCornerRadius = cardCornerRadius,
+            isReturningFromVideoDetail = isReturningFromVideoDetail,
+            isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
+            sourceEnabled = sourceEnabled,
+            sourcePreparing = sourceInteraction.preparing,
+            sharedSourceInstanceId = sharedSourceInstanceId,
+            coverUrl = coverUrl,
+            coverCacheKey = coverCacheKey,
         )
-        val isQuickReturnLimited = isReturningFromVideoDetail && isQuickReturningFromVideoDetail
-        val sharedTransitionOwnership = resolveVideoSharedTransitionOwnership(
-            sourceRoute = effectiveSharedElementSourceRoute,
-            coverSharedEnabled = coverSharedEnabled,
-            isQuickReturnLimited = isQuickReturnLimited
-        )
-        val autoPlayOnOpenEnabled = LocalClickToPlayEnabled.current
-        val videoSharedPlaybackIntent = remember(autoPlayOnOpenEnabled) {
-            resolveVideoSharedTransitionPlaybackIntent(
-                clickToPlayEnabled = autoPlayOnOpenEnabled
-            )
-        }
-        val homeSharedTransitionSpecs = remember(
-            effectiveSharedElementSourceRoute,
-            effectiveTransitionEnabled,
-            cardCornerRadius,
-            sharedTransitionSpeedSettings,
-            videoSharedPlaybackIntent,
-            transitionAdaptiveInfo,
-        ) {
-            VideoCardSharedTransitionSpecs(
-                motion = resolveVideoCardSharedTransitionMotionSpec(
-                    sourceRoute = effectiveSharedElementSourceRoute,
-                    transitionEnabled = effectiveTransitionEnabled,
-                    speedSettings = sharedTransitionSpeedSettings,
-                    adaptiveInfo = transitionAdaptiveInfo,
-                ),
-                visual = resolveVideoSharedTransitionVisualSpec(
-                    sourceRoute = effectiveSharedElementSourceRoute,
-                    sourceCornerDp = cardCornerRadius.value.roundToInt(),
-                    playbackIntent = videoSharedPlaybackIntent,
-                    adaptiveInfo = transitionAdaptiveInfo,
-                )
-            )
-        }
-        val homeSharedTransitionMotionSpec = homeSharedTransitionSpecs.motion
-        val homeSharedTransitionVisualSpec = homeSharedTransitionSpecs.visual
-        val routeMatchesSharedReturnTarget = remember(
-            video.bvid,
-            effectiveSharedElementSourceRoute,
-            CardPositionManager.lastClickedVideoSourceKey,
-        ) {
-            isVideoCardSharedReturnTarget(
-                bvid = video.bvid,
-                sourceRoute = effectiveSharedElementSourceRoute,
-                lastClickedVideoSourceKey = CardPositionManager.lastClickedVideoSourceKey,
-            )
-        }
-        val sharedSourceOwnershipAllowed = (sourceEnabled && sourceInteraction.preparing) || isVideoCardSharedSourceInstanceOwner(
-            sourceInstanceId = sharedSourceInstanceId,
-            lastClickedSourceInstanceId = CardPositionManager.lastClickedVideoSourceInstanceId,
-        )
-        val isCoverSharedReturnTarget = routeMatchesSharedReturnTarget && sharedSourceOwnershipAllowed
-        val useCardShellSharedBounds = sharedTransitionOwnership.useCardContainerSharedBounds &&
-            sharedSourceOwnershipAllowed
-        val miuixCardPixelOwnership =
-            LocalMiuixVideoCardTransitionState.current.enabled && isCoverSharedReturnTarget
-        val coverCrossfadeEnabled = shouldEnableVideoCardCoverCrossfade(
-            isScrollInProgress = false,
-            isReturningFromDetail = isReturningFromVideoDetail,
-            useCoverSharedBounds = useCardShellSharedBounds || miuixCardPixelOwnership,
-            isSharedReturnTarget = isCoverSharedReturnTarget
-        )
-        // lastClicked 生命周期内钉住点击时的封面源，避免返回途中换 URL/质量触发重解码闪烁。
-        val pinnedSharedReturnCover = remember(isCoverSharedReturnTarget) {
-            if (shouldPinVideoCardCoverForSharedReturn(isCoverSharedReturnTarget)) {
-                coverUrl to coverCacheKey
-            } else {
-                null
-            }
-        }
-        val requestCoverUrl = pinnedSharedReturnCover?.first ?: coverUrl
-        val requestCoverCacheKey = pinnedSharedReturnCover?.second ?: coverCacheKey
+        val homeSharedTransitionMotionSpec = sharedTransitionState.homeSharedTransitionMotionSpec
+        val useCardShellSharedBounds = sharedTransitionState.useCardShellSharedBounds
+        val coverCrossfadeEnabled = sharedTransitionState.coverCrossfadeEnabled
+        val requestCoverUrl = sharedTransitionState.requestCoverUrl
+        val requestCoverCacheKey = sharedTransitionState.requestCoverCacheKey
         val cardShellShape = adaptiveHoverShape
         // sharedBounds 与卡片底色拆开：
         // - 外层 Box 量尺寸 + 画 surface（只在源布局层，不进 overlay）
@@ -1618,160 +1234,45 @@ internal fun ElegantVideoCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-
                     .clip(cardShellShape)
             ) {
-        //  [性能优化] 封面圆角形状缓存（避免重组时重复创建）
-        val coverShape = remember(cardCornerRadius) {
-            AppShapes.topRounded(cardCornerRadius)
-        }
-
-        val coverSharedBoundsEnabled = shouldEnableVideoCoverSharedTransition(
-            transitionEnabled = sharedTransitionOwnership.useCoverSharedBounds,
-            hasSharedTransitionScope = sharedTransitionScope != null,
-            hasAnimatedVisibilityScope = animatedVisibilityScope != null,
-        ) && !useCardShellSharedBounds && sharedSourceOwnershipAllowed
-        val coverSharedBoundsModifier = if (coverSharedBoundsEnabled) {
-            with(requireNotNull(sharedTransitionScope)) {
-                Modifier.sharedBounds(
-                    sharedContentState = rememberSharedContentState(
-                        key = videoCoverSharedElementKey(
-                            bvid = video.bvid,
-                            sourceRoute = effectiveSharedElementSourceRoute,
-                        )
-                    ),
-                    animatedVisibilityScope = requireNotNull(animatedVisibilityScope),
-                    boundsTransform = { initialBounds, targetBounds ->
-                        videoSharedElementBoundsTransformSpec(
-                            motion = homeSharedTransitionMotionSpec,
-                            initialBounds = initialBounds,
-                            targetBounds = targetBounds,
-                        )
-                    },
-                    // 禁止默认 Center：非首页预测返回中间态会往屏幕中心飞。
-                    resizeMode = resolveVideoCardSharedBoundsResizeMode(),
-                    clipInOverlayDuringTransition = OverlayClip(coverShape),
-                )
-            }
-        } else {
-            Modifier
-        }
-
-        val previewPeekSession = com.android.purebilibili.feature.home.components.LocalVideoPreviewPeekSession.current
-
-        // 鼠标右键与长按共用同一入口（预览/操作菜单），触屏路径不受影响。
-        val handleCoverLongPress: (Offset) -> Unit = { pressOffset ->
-            val hasPreviewAction = isLongPressEnabled && onLongClick != null
-            val hasLongPressMenu = isLongPressEnabled && (onDismiss != null || onWatchLater != null || onUnfavorite != null)
-            if (hasPreviewAction) {
-                previewPeekSession?.captureSource(
-                    coverCoordsRef.value?.takeIf { it.isAttached }?.boundsInRoot(),
-                )
-                longPressHaptic(HapticType.HEAVY)
-                onLongClick(video)
-            } else if (shouldOpenLongPressMenu(hasPreviewAction, hasLongPressMenu)) {
-                longPressHaptic(HapticType.HEAVY)
-                if (onUnfavorite != null && onDismiss == null && onWatchLater == null) {
-                    showUnfavoriteDialog = true
-                } else {
-                    openDismissMenu(coverCoordsRef.value, pressOffset)
-                }
-            }
-        }
-        val hasCoverLongPressAction = isLongPressEnabled &&
-            (onLongClick != null || onDismiss != null || onWatchLater != null || onUnfavorite != null)
-        val latestHandleCoverLongPress by rememberUpdatedState(handleCoverLongPress)
-        val latestRequestCardClick by rememberUpdatedState(requestCardClick)
-        val latestSourcePreparationAllowed by rememberUpdatedState(sourcePreparationAllowed)
-        val coverSecondaryClickModifier = if (hasCoverLongPressAction) {
-            Modifier.onSecondaryClick(handleCoverLongPress)
-        } else {
-            Modifier
-        }
-
-        Box(
-            modifier = coverSharedBoundsModifier
-                .fillMaxWidth()
-                .adaptiveExternalTextDragSource(
-                    label = video.bvid.ifBlank { "BiliPai" },
-                    textProvider = { buildVideoDragShareText(video.bvid, video.title) },
-                    previewTitleProvider = { video.title.ifBlank { video.bvid } },
-                )
-                .videoCardShellReturnCoverAlpha(
-                    enabled = useCardShellSharedBounds,
-                    bvid = video.bvid,
-                    sourceRoute = effectiveSharedElementSourceRoute,
-                    isReturningFromDetail = isReturningFromVideoDetail,
-                )
-                .testTag("home_video_cover")
-                .let { mod ->
-                    val playLabel = stringResource(R.string.w8h_play_video)
-                    mod.semantics { semanticClick(label = playLabel) { requestCardClick(); true } }
-                }
-                .aspectRatio(coverAspectRatio)
-                .clip(coverShape)
-                .onPlaced { coordinates -> coverCoordsRef.value = coordinates }
-                .then(if (coverRequestSpec == null) {
-                    Modifier.onSizeChanged { measuredCoverSize = it }
-                } else Modifier)
-                .then(
-                    if (nonHomeCardYFraction != null) Modifier.onGloballyPositioned { coordinates ->
-                        if (screenMetrics.heightPx > 0f) {
-                            nonHomeCardYFraction.floatValue =
-                                (coordinates.boundsInRoot().top / screenMetrics.heightPx).coerceIn(0f, 1f)
-                        }
-                    } else Modifier
-                )
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                //  [交互优化] 封面区域：点击跳转，右键复用长按菜单
-                .then(coverSecondaryClickModifier)
-                .pointerInput(hasCoverLongPressAction, sourceEnabled, sourceInteraction) {
-                    detectTapGestures(
-                        onPress = {
-                            if (sourceEnabled && latestSourcePreparationAllowed) sourceInteraction.press()
-                            try {
-                                tryAwaitRelease()
-                            } finally {
-                                sourceInteraction.release()
-                            }
-                        },
-                        onLongPress = if (hasCoverLongPressAction) {
-                            { pressOffset -> latestHandleCoverLongPress(pressOffset) }
-                        } else null,
-                        onTap = {
-                            latestRequestCardClick()
-                        }
-                    )
-                }
-        ) {
-            VideoCardCoverImage(
-                requestCoverUrl = requestCoverUrl,
-                requestCoverCacheKey = requestCoverCacheKey,
-                coverCacheKey = coverCacheKey,
-                coverRequestSpec = coverRequestSpec,
-                coverContentScale = coverContentScale,
-                coverCrossfadeEnabled = coverCrossfadeEnabled,
-                coverSurfaceState = coverSurfaceState,
-                coverSurface = coverSurface,
-                homeCardDynamicTintEnabled = homeCardDynamicTintEnabled,
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .recordNativeVideoCardLayer(
-                        layer = captureState?.coverOverlayLayer,
-                        freezeProvider = {
-                            captureState?.freezeCover() == true
-                        },
-                        bvid = video.bvid,
-                        sourceRoute = effectiveSharedElementSourceRoute,
-                        enabled = effectiveTransitionEnabled,
-                        onRecorded = captureState?.let { { it.onCoverRecorded() } },
-                    ),
-            ) {
-                VideoCardCoverBadges(
+                VideoCardCoverSection(
                     video = video,
+                    cardCornerRadius = cardCornerRadius,
+                    coverAspectRatio = coverAspectRatio,
+                    coverSharedBoundsEnabled = sharedTransitionState.coverSharedBoundsEnabled,
+                    effectiveSharedElementSourceRoute = effectiveSharedElementSourceRoute,
+                    effectiveTransitionEnabled = effectiveTransitionEnabled,
+                    homeSharedTransitionMotionSpec = homeSharedTransitionMotionSpec,
+                    useCardShellSharedBounds = useCardShellSharedBounds,
+                    isReturningFromVideoDetail = isReturningFromVideoDetail,
+                    isLongPressEnabled = isLongPressEnabled,
+                    onLongClick = onLongClick,
+                    onDismiss = onDismiss,
+                    onWatchLater = onWatchLater,
+                    onUnfavorite = onUnfavorite,
+                    longPressHaptic = longPressHaptic,
+                    onShowUnfavoriteDialog = { showUnfavoriteDialog = true },
+                    openDismissMenu = openDismissMenu,
+                    requestCardClick = requestCardClick,
+                    sourceEnabled = sourceEnabled,
+                    sourcePreparationAllowed = sourcePreparationAllowed,
+                    sourceInteraction = sourceInteraction,
+                    coverCoordsProvider = { coverCoordsRef.value },
+                    onCoverPlaced = { coverCoordsRef.value = it },
+                    coverRequestSpec = coverRequestSpec,
+                    onMeasuredCoverSize = { measuredCoverSize = it },
+                    nonHomeCardYFraction = nonHomeCardYFraction,
+                    screenHeightPx = screenMetrics.heightPx,
+                    requestCoverUrl = requestCoverUrl,
+                    requestCoverCacheKey = requestCoverCacheKey,
+                    coverCacheKey = coverCacheKey,
+                    coverContentScale = coverContentScale,
+                    coverCrossfadeEnabled = coverCrossfadeEnabled,
+                    coverSurfaceState = coverSurfaceState,
+                    coverSurface = coverSurface,
+                    homeCardDynamicTintEnabled = homeCardDynamicTintEnabled,
+                    captureState = captureState,
                     sponsorStatusLabel = sponsorStatusLabel,
                     premiumBadgeLabel = premiumBadgeLabel,
                     showCoverGradientMask = scrollLitePolicy.showCoverGradientMask,
@@ -1787,305 +1288,96 @@ internal fun ElegantVideoCard(
                     showDurationOutside = showDurationOutside,
                     durationBadgeMinWidth = durationBadgeMinWidth,
                     durationStatMinWidthDp = durationStatMinWidthDp,
-                    badgeStyle = badgeStylePolicy.coverStyle,
+                    coverBadgeStyle = badgeStylePolicy.coverStyle,
                     useRealtimeHaze = badgeEffectVisual.useRealtimeHaze,
                     coverPillColors = coverPillColors,
                     coverOverlayTextStyle = coverOverlayTextStyle,
                 )
-            }
 
-        }
-
-        val infoSurfaceShape = remember(cardCornerRadius) {
-            AppShapes.bottomRounded(cardCornerRadius)
-        }
-        val infoContainerModifier = when {
-            useCoverInfoBlur -> videoCardCoverInfoBackground(
-                infoSurfaceShape = infoSurfaceShape,
-                infoBaseContainerColor = infoBaseContainerColor,
-                isDarkCardTheme = isDarkCardTheme,
-                coverSurface = coverSurface,
-                coverPlateAlpha = coverPlate?.alpha ?: 1f,
-                currentCoverPlate = { currentCoverPlate() },
-            )
-            useCardEffectSurface -> videoCardWallpaperInfoBackground(
-                infoSurfaceShape = infoSurfaceShape,
-                infoBaseContainerColor = infoBaseContainerColor,
-                isDarkCardTheme = isDarkCardTheme,
-                cachedWallpaperBlur = cachedWallpaperBlur,
-                globalCardWallpaperVisible = globalCardWallpaperVisible,
-                useRealtimeWallpaperBackdrop = useRealtimeWallpaperBackdrop,
-                useRealtimeInfoHaze = useRealtimeInfoHaze,
-                useWallpaperInfoBacking = useWallpaperInfoBacking,
-                hasWallpaperInfoBlur = hasWallpaperInfoBlur,
-                resolvedWallpaperTintEnabled = resolvedWallpaperTintEnabled,
-                wallpaperPalette = wallpaperPalette,
-                wallpaperSurfacePalette = wallpaperSurfacePalette,
-                neutralWallpaperPlate = neutralWallpaperPlate,
-                infoSurfaceAppearance = infoSurfaceAppearance,
-                infoLayoutCoordinates = infoLayoutCoordinates,
-                screenHeightPx = screenMetrics.heightPx,
-                homeCardDynamicTintEnabled = homeCardDynamicTintEnabled,
-                homeCardFrostedGlassEnabled = homeCardFrostedGlassEnabled,
-                isDataSaverActive = isDataSaverActive,
-                currentCoverYFraction = { currentCoverYFraction() },
-                resolvedInfoBackingColor = { resolvedInfoBackingColor(it) },
-            )
-            else -> Modifier.fillMaxWidth()
-        }
-
-        val infoBottomPadding = if (compactMetadata) {
-            AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro
-        } else {
-            AppSpacingTokens.Small
-        }
-        val nativeMiuix = com.android.purebilibili.core.ui.isMiuixNonGlassEnabled()
-        val infoHorizontalPadding = if (nativeMiuix) AppSpacingTokens.Small else 6.dp
-        val infoTopPadding = if (nativeMiuix) AppSpacingTokens.Small else infoBottomPadding
-        val cornerActionSize = 29.dp
-        val nativeActionSize = top.yukonga.miuix.kmp.basic.IconButtonDefaults.MinWidth
-        val cornerActionWidth = if (nativeMiuix) nativeActionSize else cornerActionSize
-        val trailingActionCount = (if (onUnfavorite != null) 1 else 0) + (if (hasOverflowMenu) 1 else 0)
-        // 数据贴封面时，时长已随统计行显示，不再在信息区重复。
-        val footerDuration = durationText
-            .takeIf { showDurationOutside && !scrollLitePolicy.showCompactStatsOnCover }
-            .orEmpty()
-        val reservePublishTimeLine = compactCornerFooter && showPublishTime &&
-            !replaceOwnerWithPublishTime && video.canFetchVideoCardPublishTime()
-        val hasCompactFooter = compactCornerFooter &&
-            (reservePublishTimeLine || publishTimeRowText.isNotBlank() || footerDuration.isNotBlank())
-        val cornerActionClearance = if (hasTrailingCardAction) {
-            cornerActionWidth * trailingActionCount - infoHorizontalPadding + AppSpacingTokens.Micro
-        } else AppSpacingTokens.None
-        // 保留原生按钮的触控区域，图标与其他材质使用同一个右下角视觉落点。
-        val nativeCornerOffset = (nativeActionSize - cornerActionSize) / 2
-        val nativeGlyphModifier = if (compactCornerFooter) {
-            Modifier.offset(x = nativeCornerOffset, y = nativeCornerOffset)
-        } else Modifier
-        val nativeTrailingActions: @Composable RowScope.() -> Unit = {
-            if (onUnfavorite != null) {
-                AppIconButton(onClick = { showUnfavoriteDialog = true }) {
-                    AppIcon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.w8h_remove_from_favorites_desc),
-                        modifier = nativeGlyphModifier.size(AppSpacingTokens.Large),
-                        tint = adaptiveContentColors.subtitleColor.copy(alpha = 0.7f),
-                    )
-                }
-            }
-            if (hasOverflowMenu) {
-                AppIconButton(
-                    onClick = { openDismissMenu(menuButtonCoordsRef.value, null) },
-                    modifier = Modifier.onPlaced { menuButtonCoordsRef.value = it },
-                ) {
-                    AppIcon(
-                        imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = stringResource(R.string.w8h_more_actions),
-                        tint = adaptiveContentColors.subtitleColor,
-                        modifier = nativeGlyphModifier.size(17.dp),
-                    )
-                }
-            }
-        }
-
-        // 鼠标右键与长按共用同一入口（预览/操作菜单），触屏路径不受影响。
-        val handleInfoLongPress: (Offset) -> Unit = { pressOffset ->
-            val hasPreviewAction = isLongPressEnabled && onLongClick != null
-            val hasLongPressMenu = isLongPressEnabled && (onDismiss != null || onWatchLater != null || onUnfavorite != null)
-            if (hasPreviewAction) {
-                previewPeekSession?.captureSource(
-                    (coverCoordsRef.value?.takeIf { it.isAttached }
-                        ?: infoLayoutCoordinates.value?.takeIf { it.isAttached })?.boundsInRoot(),
+                VideoCardInfoSection(
+                    video = video,
+                    styleConfig = styleConfig,
+                    cardCornerRadius = cardCornerRadius,
+                    useCoverInfoBlur = useCoverInfoBlur,
+                    useCardEffectSurface = useCardEffectSurface,
+                    infoBaseContainerColor = infoBaseContainerColor,
+                    isDarkCardTheme = isDarkCardTheme,
+                    coverSurface = coverSurface,
+                    coverPlateAlpha = coverPlate?.alpha ?: 1f,
+                    currentCoverPlate = ::currentCoverPlate,
+                    cachedWallpaperBlur = cachedWallpaperBlur,
+                    globalCardWallpaperVisible = globalCardWallpaperVisible,
+                    useRealtimeWallpaperBackdrop = useRealtimeWallpaperBackdrop,
+                    useRealtimeInfoHaze = useRealtimeInfoHaze,
+                    useWallpaperInfoBacking = useWallpaperInfoBacking,
+                    hasWallpaperInfoBlur = hasWallpaperInfoBlur,
+                    resolvedWallpaperTintEnabled = resolvedWallpaperTintEnabled,
+                    wallpaperPalette = wallpaperPalette,
+                    wallpaperSurfacePalette = wallpaperSurfacePalette,
+                    neutralWallpaperPlate = neutralWallpaperPlate,
+                    infoSurfaceAppearance = infoSurfaceAppearance,
+                    infoLayoutCoordinates = infoLayoutCoordinates,
+                    screenHeightPx = screenMetrics.heightPx,
+                    homeCardDynamicTintEnabled = homeCardDynamicTintEnabled,
+                    homeCardFrostedGlassEnabled = homeCardFrostedGlassEnabled,
+                    isDataSaverActive = isDataSaverActive,
+                    currentCoverYFraction = ::currentCoverYFraction,
+                    resolvedInfoBackingColor = ::resolvedInfoBackingColor,
+                    compactMetadata = compactMetadata,
+                    bottomAlignedMetadata = bottomAlignedMetadata,
+                    compactCornerFooter = compactCornerFooter,
+                    showPublishTime = showPublishTime,
+                    replaceOwnerWithPublishTime = replaceOwnerWithPublishTime,
+                    showDurationOutside = showDurationOutside,
+                    showCompactStatsOnCover = scrollLitePolicy.showCompactStatsOnCover,
+                    showSecondaryStatsRowEnabled = scrollLitePolicy.showSecondaryStatsRow,
+                    durationText = durationText,
+                    publishTimeSourceText = publishTimeSourceText,
+                    publishTimeRowText = publishTimeRowText,
+                    emphasizePublishTime = emphasizePublishTime,
+                    hasTrailingCardAction = hasTrailingCardAction,
+                    hasOverflowMenu = hasOverflowMenu,
+                    onUnfavorite = onUnfavorite,
+                    onShowUnfavoriteDialog = { showUnfavoriteDialog = true },
+                    openDismissMenu = openDismissMenu,
+                    menuButtonCoordsProvider = { menuButtonCoordsRef.value },
+                    onMenuButtonPlaced = { menuButtonCoordsRef.value = it },
+                    overflowMenuSource = overflowMenuSource,
+                    adaptiveContentColors = adaptiveContentColors,
+                    contentTypography = contentTypography,
+                    highlightedTitle = highlightedTitle,
+                    titleMaxLines = titleMaxLines,
+                    titleMinLines = titleMinLines,
+                    cardTexts = cardTexts,
+                    onlineCount = onlineCount,
+                    infoBadgeStyle = badgeStylePolicy.infoStyle,
+                    useRealtimeHaze = badgeEffectVisual.useRealtimeHaze,
+                    inlinePillColors = inlinePillColors,
+                    isFollowing = isFollowing,
+                    upFollowerCount = upFollowerCount,
+                    upVideoCount = upVideoCount,
+                    onUpClick = onUpClick,
+                    resolvedCardWidthDp = resolvedCardWidthDp,
+                    useCardShellSharedBounds = useCardShellSharedBounds,
+                    effectiveSharedElementSourceRoute = effectiveSharedElementSourceRoute,
+                    isReturningFromVideoDetail = isReturningFromVideoDetail,
+                    isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
+                    isLongPressEnabled = isLongPressEnabled,
+                    onLongClick = onLongClick,
+                    onDismiss = onDismiss,
+                    onWatchLater = onWatchLater,
+                    longPressHaptic = longPressHaptic,
+                    haptic = haptic,
+                    coverCoordsProvider = { coverCoordsRef.value },
+                    titleCoordsProvider = { titleCoordsRef.value },
+                    onTitlePlaced = { titleCoordsRef.value = it },
+                    sourceEnabled = sourceEnabled,
+                    sourcePreparationAllowed = sourcePreparationAllowed,
+                    sourceInteraction = sourceInteraction,
+                    requestCardClick = requestCardClick,
                 )
-                longPressHaptic(HapticType.HEAVY)
-                onLongClick(video)
-            } else if (shouldOpenLongPressMenu(hasPreviewAction, hasLongPressMenu)) {
-                longPressHaptic(HapticType.HEAVY)
-                if (onUnfavorite != null && onDismiss == null && onWatchLater == null) {
-                    showUnfavoriteDialog = true
-                } else {
-                    openDismissMenu(infoLayoutCoordinates.value ?: titleCoordsRef.value, pressOffset)
-                }
             }
         }
-        val infoSecondaryClickModifier = if (
-            isLongPressEnabled && (onLongClick != null || onDismiss != null || onWatchLater != null || onUnfavorite != null)
-        ) {
-            Modifier.onSecondaryClick(handleInfoLongPress)
-        } else {
-            Modifier
-        }
-
-        Box(
-            modifier = infoContainerModifier
-                .then(if (bottomAlignedMetadata) Modifier.weight(1f) else Modifier)
-                .onPlaced {
-                infoLayoutCoordinates.value = it
-            }.videoCardShellReturnChromeAlpha(
-                enabled = useCardShellSharedBounds,
-                bvid = video.bvid,
-                sourceRoute = effectiveSharedElementSourceRoute,
-                isReturningFromDetail = isReturningFromVideoDetail,
-                isQuickReturnFromDetail = isQuickReturningFromVideoDetail,
-            )
-                .then(infoSecondaryClickModifier)
-                .pointerInput(isLongPressEnabled, onLongClick, onDismiss, onWatchLater, onUnfavorite, sourceEnabled, sourceInteraction) {
-                    val hasPreviewAction = isLongPressEnabled && onLongClick != null
-                    val hasLongPressMenu = isLongPressEnabled && (onDismiss != null || onWatchLater != null || onUnfavorite != null)
-                    detectTapGestures(
-                        onPress = {
-                            if (sourceEnabled && sourcePreparationAllowed) sourceInteraction.press()
-                            try {
-                                tryAwaitRelease()
-                            } finally {
-                                sourceInteraction.release()
-                            }
-                        },
-                        onLongPress = if (isLongPressEnabled && (hasPreviewAction || hasLongPressMenu)) {
-                            { pressOffset -> handleInfoLongPress(pressOffset) }
-                        } else null,
-                        onTap = {
-                            requestCardClick()
-                        }
-                    )
-                }
-        ) {
-        // Text keeps its inset; the trailing action aligns to the full info surface.
-        Column(
-            modifier = Modifier
-                .then(if (bottomAlignedMetadata) Modifier.fillMaxHeight() else Modifier)
-                .padding(
-                    start = infoHorizontalPadding,
-                    top = if (useCardEffectSurface) infoTopPadding else AppSpacingTokens.None,
-                    end = infoHorizontalPadding,
-                    bottom = infoBottomPadding,
-                )
-        ) {
-        if (!useCardEffectSurface) {
-            Spacer(modifier = Modifier.height(infoTopPadding))
-        }
-
-        AppText(
-            text = highlightedTitle ?: AnnotatedString(video.title),
-            maxLines = videoCardTitleMaxLines(titleMaxLines),
-            minLines = titleMinLines,
-            overflow = videoCardTitleOverflow(),
-            style = contentTypography.title.copy(
-                color = adaptiveContentColors.titleColor
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .let { mod ->
-                    val titleA11y = stringResource(R.string.w8h_video_title_a11y, video.title)
-                    val playLabel = stringResource(R.string.w8h_play_video)
-                    mod.semantics {
-                        contentDescription = titleA11y
-                        semanticClick(label = playLabel) { requestCardClick(); true }
-                    }
-                }
-                .onPlaced { coordinates ->
-                    titleCoordsRef.value = coordinates
-                }
-        )
-
-        if (bottomAlignedMetadata) Spacer(modifier = Modifier.weight(1f))
-        Spacer(modifier = Modifier.height(if (compactMetadata) AppSpacingTokens.ExtraSmall else AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro))
-
-        VideoCardMetadata(
-            video = video,
-            styleConfig = styleConfig,
-            contentTypography = contentTypography,
-            adaptiveContentColors = adaptiveContentColors,
-            showSecondaryStatsRowEnabled = scrollLitePolicy.showSecondaryStatsRow,
-            cardTexts = cardTexts,
-            onlineCount = onlineCount,
-            badgeStyle = badgeStylePolicy.infoStyle,
-            useRealtimeHaze = badgeEffectVisual.useRealtimeHaze,
-            inlinePillColors = inlinePillColors,
-            isFollowing = isFollowing,
-            upFollowerCount = upFollowerCount,
-            upVideoCount = upVideoCount,
-            onUpClick = onUpClick,
-            compactCardWidth = resolvedCardWidthDp < 210f,
-            hasCompactFooter = hasCompactFooter,
-            cornerActionClearance = cornerActionClearance,
-            nativeMiuix = nativeMiuix,
-            trailingActionCount = trailingActionCount,
-            publishTimeSourceText = publishTimeSourceText,
-            publishTimeRowText = publishTimeRowText,
-            emphasizePublishTime = emphasizePublishTime,
-            footerDuration = footerDuration,
-            reservePublishTimeLine = reservePublishTimeLine,
-            trailingContent = nativeTrailingActions.takeIf { nativeMiuix && !compactCornerFooter && hasTrailingCardAction },
-        )
-        }
-
-        if (hasTrailingCardAction && (compactCornerFooter || !nativeMiuix)) {
-            Row(
-                modifier = Modifier.align(Alignment.BottomEnd),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (nativeMiuix) {
-                    nativeTrailingActions()
-                } else {
-                    if (onUnfavorite != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(cornerActionSize)
-                                .appActionClickable {
-                                    haptic(HapticType.MEDIUM)
-                                    showUnfavoriteDialog = true
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            // 语义是“从收藏夹移除”，用 ✕ 而不是 ThumbUp——
-                            // 后者会被理解为点赞，与行为不符。
-                            AppIcon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.w8h_remove_from_favorites_desc),
-                                modifier = Modifier.size(AppSpacingTokens.Large),
-                                tint = adaptiveContentColors.subtitleColor.copy(alpha = 0.7f)
-                            )
-                        }
-                    }
-
-                    if (hasOverflowMenu) {
-                        Box(
-                            modifier = Modifier
-                                .size(cornerActionSize)
-                                .let { mod ->
-                                    val moreDesc = stringResource(R.string.w8h_more_actions)
-                                    mod.semantics { contentDescription = moreDesc }
-                                }
-                                .onPlaced { coordinates ->
-                                    menuButtonCoordsRef.value = coordinates
-                                }
-                                .then(if (overflowMenuSource != null) {
-                                    Modifier.appGlassMenuSource(overflowMenuSource)
-                                } else Modifier)
-                                .appActionClickable {
-                                    haptic(HapticType.LIGHT)
-                                    openDismissMenu(menuButtonCoordsRef.value, null)
-                                },
-                            // 两种材质共用此布局；图标居中留出内边距，避开卡片右下圆角裁切。
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AppIcon(
-                                imageVector = Icons.Outlined.MoreVert,
-                                contentDescription = null,
-                                tint = adaptiveContentColors.subtitleColor,
-                                modifier = Modifier
-                                    .size(17.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-            }
-        }
-    }
 
         VideoCardOverflowMenu(
             menuState = menuState,
@@ -2104,28 +1396,1319 @@ internal fun ElegantVideoCard(
     }
 
     if (showUnfavoriteDialog) {
-        AppAlertDialog(
-            onDismissRequest = { showUnfavoriteDialog = false },
-            title = { AppText(stringResource(R.string.w8h_unfavorite)) },
-            text = { AppText(stringResource(R.string.w8h_unfavorite_confirm_body)) },
-            confirmButton = {
-                AppTextButton(
-                    onClick = {
-                        showUnfavoriteDialog = false
-                        onUnfavorite?.invoke()
-                    }
-                ) {
-                    AppText(stringResource(R.string.w8h_remove), color = AppContentColors.error())
-                }
+        VideoCardUnfavoriteDialog(
+            onDismiss = { showUnfavoriteDialog = false },
+            onConfirm = {
+                showUnfavoriteDialog = false
+                onUnfavorite?.invoke()
             },
-            dismissButton = {
-                AppTextButton(onClick = { showUnfavoriteDialog = false }) {
-                    AppText(stringResource(R.string.w8h_cancel))
-                }
+        )
+    }
+}
+
+private class VideoCardVisualEnv(
+    val showDurationOnCover: Boolean,
+    val coverOverlayTextStyle: TextStyle,
+    val showDurationOutside: Boolean,
+    val badgeEffectVisual: HomeCardBadgeEffectVisual,
+    val coverPillColors: HomeGlassResolvedColors,
+    val inlinePillColors: HomeGlassResolvedColors,
+    val isDarkCardTheme: Boolean,
+    val wallpaperPalette: WallpaperPalette?,
+    val fixedCardBlur: Boolean,
+    val homeCardDynamicTintEnabled: Boolean,
+    val homeCardFrostedGlassEnabled: Boolean,
+    val useCardEffectSurface: Boolean,
+    val cachedWallpaperBlur: WallpaperBlurSample?,
+    val useRealtimeWallpaperBackdrop: Boolean,
+    val infoLayoutCoordinates: MutableState<LayoutCoordinates?>,
+    val nonHomeCardYFraction: MutableFloatState?,
+    val infoSurfaceAppearance: HomeCardInfoSurfaceAppearance,
+    val useRealtimeInfoHaze: Boolean,
+    val hasWallpaperInfoBlur: Boolean,
+    val useWallpaperInfoBacking: Boolean,
+    val scrollLitePolicy: VideoCardScrollLiteVisualPolicy,
+    val badgeStylePolicy: HomeVideoGlassBadgeStylePolicy,
+    val showHistoryProgressBar: Boolean,
+    val historyProgressFraction: Float,
+    val historyProgressBarColor: Color,
+    val coverOverlayBottomLayout: VideoCardCoverOverlayBottomLayout,
+)
+
+@Composable
+private fun rememberVideoCardVisualEnv(
+    video: VideoItem,
+    styleConfig: VideoCardStyleConfig,
+    refreshKey: Long,
+    playbackProgressManager: PlaybackProgressManager,
+    globalCardWallpaperVisible: Boolean,
+    resolvedWallpaperTintEnabled: Boolean,
+): VideoCardVisualEnv {
+    val glassEnabled = styleConfig.glassEnabled
+    val blurEnabled = styleConfig.blurEnabled
+    val isDataSaverActive = styleConfig.isDataSaverActive
+    val compactStatsOnCover = styleConfig.compactStatsOnCover
+    val showCoverGlassBadges = styleConfig.showCoverGlassBadges
+    val showInfoGlassBadges = styleConfig.showInfoGlassBadges
+    val badgeEffectMode = styleConfig.badgeEffectMode
+    val infoGlassMode = styleConfig.infoGlassMode
+    val wallpaperTintEnabled = styleConfig.wallpaperTintEnabled
+    val wallpaperEffectMode = styleConfig.wallpaperEffectMode
+    val homeDurationStyle = styleConfig.homeDurationStyle
+
+    val globalWallpaperSource = LocalGlobalWallpaperBackdropSource.current
+    val showDurationOnCover = homeDurationStyle == HomeDurationStyle.OVERLAY_TEXT_ONLY
+    val coverOverlayTextShadow = remember { resolveVideoCardCoverOverlayTextShadow() }
+    val coverOverlayTextStyle = remember(coverOverlayTextShadow) {
+        TextStyle(shadow = coverOverlayTextShadow)
+    }
+    val showDurationOutside = homeDurationStyle == HomeDurationStyle.OUTSIDE_COVER
+    val inlinePillBaseColor = AppSurfaceTokens.cardContainer()
+    val wallpaperHazeState = LocalWallpaperHazeState.current
+        ?: globalWallpaperSource?.takeIf { globalCardWallpaperVisible && it.isReady }?.backdrop
+    val homeWallpaperBackdropReady = LocalHomeWallpaperBackdropReady.current ||
+        (globalCardWallpaperVisible && globalWallpaperSource?.isReady == true)
+    val homeWallpaperIsStatic = LocalHomeWallpaperIsStatic.current || globalCardWallpaperVisible
+    val badgeEffectVisual = remember(badgeEffectMode, wallpaperHazeState != null) {
+        resolveHomeCardBadgeEffectVisual(
+            mode = badgeEffectMode,
+            scrollLiteModeEnabled = false,
+            hasHazeState = wallpaperHazeState != null
+        )
+    }
+    val effectiveGlassEnabled = badgeEffectVisual.glassEnabled && glassEnabled
+    val effectiveBlurEnabled = badgeEffectVisual.blurEnabled && blurEnabled
+    val pillColors = remember(effectiveGlassEnabled, effectiveBlurEnabled, inlinePillBaseColor) {
+        resolveVideoCardPillColors(
+            glassEnabled = effectiveGlassEnabled,
+            blurEnabled = effectiveBlurEnabled,
+            inlineBaseColor = inlinePillBaseColor
+        )
+    }
+    val isDarkCardTheme = AppSurfaceTokens.chromeBackground().luminance() < 0.5f
+    val wallpaperPalette = LocalWallpaperPalette.current
+    val fixedCardBlur = LocalHomeCardFixedBlurEnabled.current
+    val homeCardDynamicTintEnabled = LocalHomeCardDynamicTintEnabled.current && !fixedCardBlur
+    val homeCardFrostedGlassEnabled = LocalHomeCardFrostedGlassEnabled.current
+    val useCardEffectSurface = homeCardDynamicTintEnabled || fixedCardBlur || homeCardFrostedGlassEnabled
+    val lowBlurBudgetForced = isLowBlurBudgetForced()
+    val homeWallpaperSurfaceMode = remember(
+        homeCardDynamicTintEnabled,
+        homeCardFrostedGlassEnabled,
+        fixedCardBlur,
+        resolvedWallpaperTintEnabled,
+        homeWallpaperIsStatic,
+        homeWallpaperBackdropReady,
+        blurEnabled,
+        isDataSaverActive,
+        lowBlurBudgetForced,
+        Build.VERSION.SDK_INT,
+    ) {
+        resolveHomeCardWallpaperSurfaceMode(
+            dynamicTintEnabled = homeCardDynamicTintEnabled,
+            frostedGlassEnabled = homeCardFrostedGlassEnabled || fixedCardBlur,
+            wallpaperVisible = resolvedWallpaperTintEnabled,
+            wallpaperIsStatic = homeWallpaperIsStatic,
+            backdropReady = homeWallpaperBackdropReady,
+            blurEnabled = blurEnabled,
+            isDataSaverActive = isDataSaverActive,
+            lowBlurBudgetForced = lowBlurBudgetForced,
+            sdkInt = Build.VERSION.SDK_INT,
+        )
+    }
+    // 仅首页的壁纸也可复用整窗底图，分屏尺寸不同时继续从首页自己的壁纸层采样。
+    val homeWallpaperViewport = LocalHomeWallpaperViewport.current
+    val cachedWallpaperBlur = wallpaperPalette?.blurredViewport?.takeIf { sample ->
+        globalCardWallpaperVisible || (wallpaperTintEnabled && homeWallpaperIsStatic &&
+            useCardEffectSurface && sample.viewport == homeWallpaperViewport)
+    }
+    // 固定模式只使用缓存的壁纸或封面高斯底图，滚动时无需逐卡实时模糊。
+    val useRealtimeWallpaperBackdrop = !fixedCardBlur && cachedWallpaperBlur == null &&
+        homeWallpaperSurfaceMode == HomeCardWallpaperSurfaceMode.REALTIME_FROSTED
+    val infoLayoutCoordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val homeScrollTickProvider = LocalHomeScrollTickProvider.current
+    // 其他列表没有首页滚动驱动，继续用位置回调保持原有壁纸跟随行为。
+    val nonHomeCardYFraction = if (homeScrollTickProvider == null && resolvedWallpaperTintEnabled) {
+        remember { mutableFloatStateOf(0.5f) }
+    } else null
+    val infoSurfaceAppearance = remember(
+        resolvedWallpaperTintEnabled,
+        wallpaperEffectMode,
+        isDarkCardTheme,
+        isDataSaverActive,
+        infoGlassMode,
+        wallpaperHazeState != null,
+        blurEnabled
+    ) {
+        resolveHomeCardInfoSurfaceAppearance(
+            wallpaperTintEnabled = resolvedWallpaperTintEnabled,
+            wallpaperEffectMode = wallpaperEffectMode,
+            isDarkTheme = isDarkCardTheme,
+            isDataSaverActive = isDataSaverActive,
+            infoGlassMode = infoGlassMode,
+            hasWallpaperHazeState = wallpaperHazeState != null,
+            hasLayerBackdrop = false,
+            blurEnabled = blurEnabled
+        )
+    }
+    val useRealtimeInfoHaze = !fixedCardBlur && cachedWallpaperBlur == null && !useRealtimeWallpaperBackdrop &&
+        homeCardFrostedGlassEnabled &&
+        infoSurfaceAppearance.useRealtimeHaze && wallpaperHazeState != null &&
+        !lowBlurBudgetForced && Build.VERSION.SDK_INT >= 31 &&
+        com.android.purebilibili.core.ui.LocalAppThemeConfig.current.bottomBarBlurEnabled
+    val hasWallpaperInfoBlur = cachedWallpaperBlur != null || useRealtimeWallpaperBackdrop || useRealtimeInfoHaze
+    // 模糊不可用时，关闭动态取色的卡片必须保持中性实色，不能透出壁纸伪装成模糊。
+    val useWallpaperInfoBacking = resolvedWallpaperTintEnabled &&
+        (homeCardDynamicTintEnabled || hasWallpaperInfoBlur)
+    val scrollLitePolicy = remember(compactStatsOnCover) {
+        resolveVideoCardScrollLiteVisualPolicy(
+            scrollLiteModeEnabled = false,
+            compactStatsOnCover = compactStatsOnCover
+        )
+    }
+    val badgeStylePolicy = remember(badgeEffectVisual, showCoverGlassBadges, showInfoGlassBadges) {
+        HomeVideoGlassBadgeStylePolicy(
+            coverStyle = if (showCoverGlassBadges) {
+                badgeEffectVisual.coverStyle
+            } else {
+                HomeVideoBadgeStyle.PLAIN
+            },
+            infoStyle = if (showInfoGlassBadges) {
+                badgeEffectVisual.infoStyle
+            } else {
+                HomeVideoBadgeStyle.PLAIN
             }
         )
     }
+    val historyProgressState = remember(video.bvid, video.cid, video.view_at, video.duration, video.progress, refreshKey) {
+        val localPositionMs = if (video.bvid.isNotBlank()) {
+            playbackProgressManager.getCachedPosition(video.bvid, video.cid)
+        } else {
+            0L
+        }
+        resolveVideoCardHistoryProgressState(
+            viewAt = video.view_at,
+            durationSec = video.duration,
+            progressSec = video.progress,
+            localPositionMs = localPositionMs
+        )
+    }
+    val showHistoryProgressBar = historyProgressState.showProgressBar
+    val historyProgressFraction = historyProgressState.progressFraction
+    val historyProgressBarColor = resolveVideoCardHistoryProgressBarColor(
+        themePrimary = AppContentColors.accent()
+    )
+    val coverOverlayBottomLayout = remember(scrollLitePolicy.showHistoryProgressBar, showHistoryProgressBar) {
+        resolveVideoCardCoverOverlayBottomLayout(
+            showHistoryProgressBar = scrollLitePolicy.showHistoryProgressBar && showHistoryProgressBar
+        )
+    }
+    return VideoCardVisualEnv(
+        showDurationOnCover = showDurationOnCover,
+        coverOverlayTextStyle = coverOverlayTextStyle,
+        showDurationOutside = showDurationOutside,
+        badgeEffectVisual = badgeEffectVisual,
+        coverPillColors = pillColors.cover,
+        inlinePillColors = pillColors.inline,
+        isDarkCardTheme = isDarkCardTheme,
+        wallpaperPalette = wallpaperPalette,
+        fixedCardBlur = fixedCardBlur,
+        homeCardDynamicTintEnabled = homeCardDynamicTintEnabled,
+        homeCardFrostedGlassEnabled = homeCardFrostedGlassEnabled,
+        useCardEffectSurface = useCardEffectSurface,
+        cachedWallpaperBlur = cachedWallpaperBlur,
+        useRealtimeWallpaperBackdrop = useRealtimeWallpaperBackdrop,
+        infoLayoutCoordinates = infoLayoutCoordinates,
+        nonHomeCardYFraction = nonHomeCardYFraction,
+        infoSurfaceAppearance = infoSurfaceAppearance,
+        useRealtimeInfoHaze = useRealtimeInfoHaze,
+        hasWallpaperInfoBlur = hasWallpaperInfoBlur,
+        useWallpaperInfoBacking = useWallpaperInfoBacking,
+        scrollLitePolicy = scrollLitePolicy,
+        badgeStylePolicy = badgeStylePolicy,
+        showHistoryProgressBar = showHistoryProgressBar,
+        historyProgressFraction = historyProgressFraction,
+        historyProgressBarColor = historyProgressBarColor,
+        coverOverlayBottomLayout = coverOverlayBottomLayout,
+    )
+}
 
+private class VideoCardSurfaceTints(
+    val useCoverInfoBlur: Boolean,
+    val coverSurfaceState: MutableState<CoverCardSurface?>?,
+    val coverSurface: CoverCardSurface?,
+    val infoBaseContainerColor: Color,
+    val coverPlate: Color?,
+    val targetCoverPlate: Color,
+    val animatedCoverPlate: State<Color>?,
+    val wallpaperSurfacePalette: WallpaperPalette?,
+    val neutralWallpaperPlate: Color,
+    val adaptiveContentColors: VideoCardAdaptiveContentColors,
+) {
+    fun currentCoverPlate(): Color = animatedCoverPlate?.value ?: targetCoverPlate
+}
+
+@Composable
+private fun rememberVideoCardSurfaceTints(
+    coverCacheKey: String,
+    scrollLiteModeEnabled: Boolean,
+    cardVisibleInWindow: Boolean,
+    resolvedWallpaperTintEnabled: Boolean,
+    visualEnv: VideoCardVisualEnv,
+): VideoCardSurfaceTints {
+    val homeCardScrolling = LocalHomeCardScrolling.current
+    val hasWallpaperInfoBlur = visualEnv.hasWallpaperInfoBlur
+    val fixedCardBlur = visualEnv.fixedCardBlur
+    val homeCardDynamicTintEnabled = visualEnv.homeCardDynamicTintEnabled
+    val homeCardFrostedGlassEnabled = visualEnv.homeCardFrostedGlassEnabled
+    val useCardEffectSurface = visualEnv.useCardEffectSurface
+    val useWallpaperInfoBacking = visualEnv.useWallpaperInfoBacking
+    val wallpaperPalette = visualEnv.wallpaperPalette
+    val cachedWallpaperBlur = visualEnv.cachedWallpaperBlur
+    val isDarkCardTheme = visualEnv.isDarkCardTheme
+
+    val useCoverInfoBlur = !hasWallpaperInfoBlur &&
+        (fixedCardBlur || (homeCardDynamicTintEnabled && !resolvedWallpaperTintEnabled))
+    val coverSurfaceState = if (useCoverInfoBlur) {
+        remember(coverCacheKey, homeCardDynamicTintEnabled) {
+            mutableStateOf(VideoCardCoverColorStore.getCachedSurface(coverCacheKey, homeCardDynamicTintEnabled))
+        }
+    } else null
+    val coverSurface = coverSurfaceState?.value
+    val coverTint = coverSurface?.color
+    val wallpaperColorBounds = cachedWallpaperBlur?.colorBounds
+    val frostedForeground = if (isDarkCardTheme) Color.White else Color.Black
+    val primaryText = AppContentColors.primaryText()
+    val secondaryText = AppContentColors.secondaryText()
+    // 固定模糊底图上加深文字本身，从而让整个信息区保留更多底图颜色。
+    val defaultOnSurface = if (wallpaperColorBounds != null) {
+        lerp(primaryText, frostedForeground, 0.24f).copy(alpha = 1f)
+    } else primaryText
+    val defaultOnSurfaceVariant = if (wallpaperColorBounds != null) {
+        lerp(secondaryText, frostedForeground, 0.55f).copy(alpha = 1f)
+    } else secondaryText
+    val infoBaseContainerColor = AppSurfaceTokens.videoCardContainer(glassEnabled = useCardEffectSurface)
+    val coverBlurReady = coverSurface != null
+    val coverPlate = remember(
+        coverTint, coverBlurReady, fixedCardBlur, infoBaseContainerColor, defaultOnSurface, defaultOnSurfaceVariant,
+    ) {
+        when {
+            fixedCardBlur && coverBlurReady -> resolveNeutralFrostedCardTint(
+                defaultContainerColor = infoBaseContainerColor,
+                titleColor = defaultOnSurface,
+                subtitleColor = defaultOnSurfaceVariant,
+            )
+            coverTint != null -> resolveCoverCardTint(
+                coverColor = coverTint,
+                defaultContainerColor = infoBaseContainerColor,
+                titleColor = defaultOnSurface,
+                subtitleColor = defaultOnSurfaceVariant,
+                blurredCover = true,
+            )
+            else -> null
+        }
+    }
+    val targetCoverPlate = coverPlate?.copy(alpha = 1f) ?: infoBaseContainerColor.copy(alpha = 0f)
+    val animatedCoverPlate = if (useCoverInfoBlur) {
+        val tintAnimation = remember(coverCacheKey, infoBaseContainerColor, fixedCardBlur) {
+            androidx.compose.animation.Animatable(targetCoverPlate)
+        }
+        val needsTintTransition = Snapshot.withoutReadObservation { tintAnimation.value != targetCoverPlate }
+        val tintMotionAllowed = if (needsTintTransition) {
+            !scrollLiteModeEnabled && homeCardScrolling?.value != true &&
+                cardVisibleInWindow && LocalPageImageLoadingAllowed.current && LocalWindowInfo.current.isWindowFocused &&
+                com.android.purebilibili.core.ui.rememberVisualWorkActive() &&
+                !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current &&
+                com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
+        } else false
+        if (needsTintTransition) {
+            LaunchedEffect(tintAnimation, targetCoverPlate, tintMotionAllowed) {
+                val currentPlate = tintAnimation.value
+                if (currentPlate == targetCoverPlate) return@LaunchedEffect
+                val duration = resolveCardTintAnimationMillis(
+                    isFirstColorForCard = currentPlate.alpha == 0f,
+                    motionAllowed = tintMotionAllowed,
+                )
+                if (duration == 0) tintAnimation.snapTo(targetCoverPlate)
+                else tintAnimation.animateTo(targetCoverPlate, tween(durationMillis = duration))
+            }
+        }
+        if (tintMotionAllowed) tintAnimation.asState() else null
+    } else null
+
+    val wallpaperSurfacePalette = remember(
+        wallpaperPalette, infoBaseContainerColor, defaultOnSurface, defaultOnSurfaceVariant,
+        hasWallpaperInfoBlur, useWallpaperInfoBacking, homeCardDynamicTintEnabled, wallpaperColorBounds,
+    ) {
+        if (useWallpaperInfoBacking && homeCardDynamicTintEnabled) {
+            resolveWallpaperCardSurfacePalette(
+                palette = wallpaperPalette ?: WallpaperPalette(infoBaseContainerColor, infoBaseContainerColor),
+                defaultContainerColor = infoBaseContainerColor,
+                titleColor = defaultOnSurface,
+                subtitleColor = defaultOnSurfaceVariant,
+                frostedGlassEnabled = hasWallpaperInfoBlur,
+                isDataSaverActive = false,
+                backdropColorBounds = wallpaperColorBounds,
+            )
+        } else null
+    }
+    val neutralWallpaperPlate = remember(
+        hasWallpaperInfoBlur, useWallpaperInfoBacking, homeCardDynamicTintEnabled,
+        infoBaseContainerColor, defaultOnSurface, defaultOnSurfaceVariant, wallpaperColorBounds,
+    ) {
+        if (hasWallpaperInfoBlur && useWallpaperInfoBacking && !homeCardDynamicTintEnabled) {
+            resolveNeutralFrostedCardTint(
+                defaultContainerColor = infoBaseContainerColor,
+                titleColor = defaultOnSurface,
+                subtitleColor = defaultOnSurfaceVariant,
+                backdropColorBounds = wallpaperColorBounds,
+            )
+        } else infoBaseContainerColor
+    }
+    val adaptiveContentColors = remember(
+        wallpaperPalette,
+        isDarkCardTheme,
+        defaultOnSurface,
+        defaultOnSurfaceVariant,
+        useCardEffectSurface,
+        homeCardFrostedGlassEnabled,
+        useWallpaperInfoBacking,
+    ) {
+        resolveVideoCardAdaptiveContentColors(
+            wallpaperPalette = wallpaperPalette,
+            coverTint = null,
+            wallpaperTintEnabled = useWallpaperInfoBacking,
+            isDarkTheme = isDarkCardTheme,
+            defaultOnSurface = defaultOnSurface,
+            defaultOnSurfaceVariant = defaultOnSurfaceVariant,
+            homeCardDynamicTintEnabled = useCardEffectSurface,
+            wallpaperSurfaceToned = useWallpaperInfoBacking,
+            wallpaperGlassAlpha = resolveWallpaperGlassAlpha(
+                frostedGlassEnabled = homeCardFrostedGlassEnabled,
+                isDarkTheme = isDarkCardTheme
+            )
+        )
+    }
+    return VideoCardSurfaceTints(
+        useCoverInfoBlur = useCoverInfoBlur,
+        coverSurfaceState = coverSurfaceState,
+        coverSurface = coverSurface,
+        infoBaseContainerColor = infoBaseContainerColor,
+        coverPlate = coverPlate,
+        targetCoverPlate = targetCoverPlate,
+        animatedCoverPlate = animatedCoverPlate,
+        wallpaperSurfacePalette = wallpaperSurfacePalette,
+        neutralWallpaperPlate = neutralWallpaperPlate,
+        adaptiveContentColors = adaptiveContentColors,
+    )
+}
+
+private class VideoCardSharedTransitionState(
+    val coverSharedBoundsEnabled: Boolean,
+    val homeSharedTransitionMotionSpec: com.android.purebilibili.core.ui.transition.VideoSharedTransitionMotionSpec,
+    val useCardShellSharedBounds: Boolean,
+    val coverCrossfadeEnabled: Boolean,
+    val requestCoverUrl: String,
+    val requestCoverCacheKey: String,
+)
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun rememberVideoCardSharedTransitionState(
+    videoBvid: String,
+    effectiveSharedElementSourceRoute: String?,
+    effectiveTransitionEnabled: Boolean,
+    cardCornerRadius: Dp,
+    isReturningFromVideoDetail: Boolean,
+    isQuickReturningFromVideoDetail: Boolean,
+    sourceEnabled: Boolean,
+    sourcePreparing: Boolean,
+    sharedSourceInstanceId: Long,
+    coverUrl: String,
+    coverCacheKey: String,
+): VideoCardSharedTransitionState {
+    // 尝试获取共享元素作用域。首页点击视频时，由卡片主容器承载整体放大/回收。
+    val sharedTransitionScope = LocalSharedTransitionScope.current
+    val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
+    val sharedTransitionSpeedSettings = LocalVideoSharedTransitionSpeedSettings.current
+    val transitionAdaptiveInfo = com.android.purebilibili.core.ui.transition
+        .LocalVideoTransitionAdaptiveInfo.current
+    val coverSharedEnabled = shouldEnableVideoCoverSharedTransition(
+        transitionEnabled = effectiveTransitionEnabled && LocalSharedTransitionEnabled.current,
+        hasSharedTransitionScope = sharedTransitionScope != null,
+        hasAnimatedVisibilityScope = animatedVisibilityScope != null
+    )
+    val isQuickReturnLimited = isReturningFromVideoDetail && isQuickReturningFromVideoDetail
+    val sharedTransitionOwnership = resolveVideoSharedTransitionOwnership(
+        sourceRoute = effectiveSharedElementSourceRoute,
+        coverSharedEnabled = coverSharedEnabled,
+        isQuickReturnLimited = isQuickReturnLimited
+    )
+    val autoPlayOnOpenEnabled = LocalClickToPlayEnabled.current
+    val videoSharedPlaybackIntent = remember(autoPlayOnOpenEnabled) {
+        resolveVideoSharedTransitionPlaybackIntent(
+            clickToPlayEnabled = autoPlayOnOpenEnabled
+        )
+    }
+    val homeSharedTransitionSpecs = remember(
+        effectiveSharedElementSourceRoute,
+        effectiveTransitionEnabled,
+        cardCornerRadius,
+        sharedTransitionSpeedSettings,
+        videoSharedPlaybackIntent,
+        transitionAdaptiveInfo,
+    ) {
+        VideoCardSharedTransitionSpecs(
+            motion = resolveVideoCardSharedTransitionMotionSpec(
+                sourceRoute = effectiveSharedElementSourceRoute,
+                transitionEnabled = effectiveTransitionEnabled,
+                speedSettings = sharedTransitionSpeedSettings,
+                adaptiveInfo = transitionAdaptiveInfo,
+            ),
+            visual = resolveVideoSharedTransitionVisualSpec(
+                sourceRoute = effectiveSharedElementSourceRoute,
+                sourceCornerDp = cardCornerRadius.value.roundToInt(),
+                playbackIntent = videoSharedPlaybackIntent,
+                adaptiveInfo = transitionAdaptiveInfo,
+            )
+        )
+    }
+    val routeMatchesSharedReturnTarget = remember(
+        videoBvid,
+        effectiveSharedElementSourceRoute,
+        CardPositionManager.lastClickedVideoSourceKey,
+    ) {
+        isVideoCardSharedReturnTarget(
+            bvid = videoBvid,
+            sourceRoute = effectiveSharedElementSourceRoute,
+            lastClickedVideoSourceKey = CardPositionManager.lastClickedVideoSourceKey,
+        )
+    }
+    val sharedSourceOwnershipAllowed = (sourceEnabled && sourcePreparing) || isVideoCardSharedSourceInstanceOwner(
+        sourceInstanceId = sharedSourceInstanceId,
+        lastClickedSourceInstanceId = CardPositionManager.lastClickedVideoSourceInstanceId,
+    )
+    val isCoverSharedReturnTarget = routeMatchesSharedReturnTarget && sharedSourceOwnershipAllowed
+    val useCardShellSharedBounds = sharedTransitionOwnership.useCardContainerSharedBounds &&
+        sharedSourceOwnershipAllowed
+    val miuixCardPixelOwnership =
+        LocalMiuixVideoCardTransitionState.current.enabled && isCoverSharedReturnTarget
+    val coverCrossfadeEnabled = shouldEnableVideoCardCoverCrossfade(
+        isScrollInProgress = false,
+        isReturningFromDetail = isReturningFromVideoDetail,
+        useCoverSharedBounds = useCardShellSharedBounds || miuixCardPixelOwnership,
+        isSharedReturnTarget = isCoverSharedReturnTarget
+    )
+    // lastClicked 生命周期内钉住点击时的封面源，避免返回途中换 URL/质量触发重解码闪烁。
+    val pinnedSharedReturnCover = remember(isCoverSharedReturnTarget) {
+        if (shouldPinVideoCardCoverForSharedReturn(isCoverSharedReturnTarget)) {
+            coverUrl to coverCacheKey
+        } else {
+            null
+        }
+    }
+    val coverSharedBoundsEnabled = shouldEnableVideoCoverSharedTransition(
+        transitionEnabled = sharedTransitionOwnership.useCoverSharedBounds,
+        hasSharedTransitionScope = sharedTransitionScope != null,
+        hasAnimatedVisibilityScope = animatedVisibilityScope != null,
+    ) && !useCardShellSharedBounds && sharedSourceOwnershipAllowed
+    return VideoCardSharedTransitionState(
+        coverSharedBoundsEnabled = coverSharedBoundsEnabled,
+        homeSharedTransitionMotionSpec = homeSharedTransitionSpecs.motion,
+        useCardShellSharedBounds = useCardShellSharedBounds,
+        coverCrossfadeEnabled = coverCrossfadeEnabled,
+        requestCoverUrl = pinnedSharedReturnCover?.first ?: coverUrl,
+        requestCoverCacheKey = pinnedSharedReturnCover?.second ?: coverCacheKey,
+    )
+}
+
+private fun recordVideoCardClickSnapshot(
+    lfmtContext: android.content.Context,
+    video: VideoItem,
+    effectiveSharedElementSourceRoute: String?,
+    sharedSourceInstanceId: Long,
+    cardCoords: LayoutCoordinates?,
+    coverCoords: LayoutCoordinates?,
+    nativeCardCoords: LayoutCoordinates?,
+    infoCoords: LayoutCoordinates?,
+    screenMetrics: VideoCardScreenMetrics,
+    cardCornerRadius: Dp,
+    primaryStatText: String,
+    secondaryStatText: String?,
+    onlineCount: String,
+    durationText: String,
+    showDurationOnCover: Boolean,
+    showDurationOutside: Boolean,
+    durationBadgeMinWidth: Dp,
+    durationStatMinWidthDp: Float,
+    useCardEffectSurface: Boolean,
+    resolvedWallpaperTintEnabled: Boolean,
+    useCoverInfoBlur: Boolean,
+    homeCardDynamicTintEnabled: Boolean,
+    homeCardFrostedGlassEnabled: Boolean,
+    isDataSaverActive: Boolean,
+    isDarkCardTheme: Boolean,
+    wallpaperPalette: WallpaperPalette?,
+    wallpaperSurfacePalette: WallpaperPalette?,
+    infoBaseContainerColor: Color,
+    neutralWallpaperPlate: Color,
+    currentCoverYFraction: () -> Float,
+    resolvedInfoBackingColor: (Float) -> Color,
+    currentCoverPlate: () -> Color,
+    replaceOwnerWithPublishTime: Boolean,
+    publishTimeSourceText: String,
+    publishTimeRowText: String,
+    isFollowing: Boolean,
+    showSecondaryStatsRow: Boolean,
+    showCompactStatsOnCover: Boolean,
+    showCoverGradientMask: Boolean,
+    showHistoryProgressBar: Boolean,
+    historyProgressFraction: Float,
+    hasOverflowMenu: Boolean,
+    regularGridMetadata: Boolean,
+    showOnlineCount: Boolean,
+    coverContentScale: ContentScale,
+    useGlassStats: Boolean,
+    premiumBadgeLabel: String?,
+    coverUrl: String,
+    coverCacheKey: String,
+    coverRequestSpec: HomeCoverRequestSpec?,
+    captureState: VideoCardCaptureState?,
+    wholeCardCaptureScope: kotlinx.coroutines.CoroutineScope?,
+) {
+    cardCoords?.takeIf { it.isAttached }?.videoCardSourceBoundsInRoot()?.let { bounds ->
+        val sourceCoverBounds = coverCoords
+            ?.takeIf { it.isAttached }
+            ?.videoCardSourceBoundsInRoot()
+        val frozenCompactStatsLayout = resolveVideoCardCompactCoverStatsLayout(
+            availableWidthDp = sourceCoverBounds?.let { coverBounds ->
+                (
+                    coverBounds.width / screenMetrics.density -
+                        (AppSpacingTokens.Small.value * 2f)
+                    ).coerceAtLeast(0f)
+            } ?: Float.MAX_VALUE,
+            primaryStatText = primaryStatText,
+            secondaryStatText = secondaryStatText,
+            hasOnlineCount = onlineCount.isNotEmpty(),
+            durationBadgeMinWidthDp = if (showDurationOnCover) {
+                durationBadgeMinWidth.value
+            } else {
+                0f
+            },
+            durationStatMinWidthDp = if (showDurationOutside) {
+                durationStatMinWidthDp
+            } else {
+                0f
+            },
+        )
+        CardPositionManager.recordVideoCardPosition(
+            bvid = video.bvid,
+            sourceRoute = effectiveSharedElementSourceRoute,
+            bounds = bounds,
+            screenWidth = screenMetrics.widthPx,
+            screenHeight = screenMetrics.heightPx,
+            density = screenMetrics.density,
+            sourceCornerDp = cardCornerRadius.value.roundToInt(),
+            coverBounds = sourceCoverBounds,
+            sourceLayout = VideoCardSourceLayout.STACKED,
+            sourceChromeSnapshot = VideoCardSourceChromeSnapshot(
+                hasWallpaperBackdrop = resolvedWallpaperTintEnabled,
+                nativeInfoBounds = nativeCardCoords?.takeIf { it.isAttached }?.let { card ->
+                    infoCoords?.takeIf { it.isAttached }?.let { info ->
+                        card.localBoundingBoxOf(info, clipBounds = false)
+                    }
+                },
+                infoContainerColor = if (useCardEffectSurface && resolvedWallpaperTintEnabled && !useCoverInfoBlur) {
+                    val infoY = infoCoords?.takeIf { it.isAttached }?.positionInRoot()?.y
+                    val fraction = if (infoY != null && screenMetrics.heightPx > 0f) {
+                        (infoY / screenMetrics.heightPx).coerceIn(0f, 1f)
+                    } else currentCoverYFraction()
+                    val backing = resolvedInfoBackingColor(fraction)
+                    val plate = if (homeCardDynamicTintEnabled) {
+                        resolveVideoCardAmbientDrawSpec(
+                            wallpaperPalette = wallpaperPalette,
+                            wallpaperSurfacePalette = wallpaperSurfacePalette,
+                            yFraction = fraction,
+                            coverTint = null,
+                            wallpaperTintEnabled = resolvedWallpaperTintEnabled,
+                            isDarkTheme = isDarkCardTheme,
+                            defaultContainerColor = infoBaseContainerColor,
+                            defaultBorderColor = MediaContrastPalette.Foreground,
+                            isDataSaverActive = isDataSaverActive,
+                            frostedGlassEnabled = homeCardFrostedGlassEnabled,
+                            dynamicTintEnabled = true,
+                        ).containerColor
+                    } else {
+                        neutralWallpaperPlate
+                    }
+                    plate.compositeOver(backing)
+                } else if (useCoverInfoBlur) {
+                    currentCoverPlate().compositeOver(infoBaseContainerColor)
+                } else null,
+                title = video.title,
+                ownerName = if (replaceOwnerWithPublishTime) publishTimeSourceText else video.owner.name,
+                ownerFaceUrl = video.owner.face,
+                recommendationReason = video.recommendationReason,
+                viewText = if (video.stat.view > 0) {
+                    com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong())
+                } else {
+                    primaryStatText
+                },
+                danmakuText = secondaryStatText
+                    ?: com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()),
+                durationText = durationText,
+                followed = isFollowing || video.isFollowed,
+                infoPresentation = com.android.purebilibili.core.ui.transition
+                    .resolveVideoCardSourceInfoPresentation(
+                        publishTimeText = publishTimeRowText,
+                        showStatsInInfo = showSecondaryStatsRow,
+                        ownerBeforeStats = true,
+                        showDurationInInfo = showDurationOutside && !showCompactStatsOnCover,
+                        useTintedInfoSurface = useCardEffectSurface,
+                        showOverflowMenu = hasOverflowMenu,
+                        singleLineMetadata = regularGridMetadata,
+                        onlineCountText = if (showSecondaryStatsRow &&
+                            (onlineCount.isNotEmpty() || (regularGridMetadata && showOnlineCount))
+                        ) onlineCount.ifEmpty { "—" } else "",
+                    ),
+                coverPresentation = VideoCardSourceCoverPresentation(
+                    showGradientMask = showCoverGradientMask,
+                    fitImage = coverContentScale == ContentScale.Fit,
+                    showStatsOnCover = showCompactStatsOnCover,
+                    showSecondaryStatOnCover = showCompactStatsOnCover &&
+                        frozenCompactStatsLayout.showSecondaryStat,
+                    showOnlineCountOnCover = showCompactStatsOnCover &&
+                        frozenCompactStatsLayout.showOnlineCount,
+                    showDurationOnCover = showDurationOnCover,
+                    showDurationAsStat = showCompactStatsOnCover && showDurationOutside,
+                    useGlassStats = useGlassStats,
+                    onlineCountText = onlineCount,
+                    premiumBadgeText = premiumBadgeLabel.orEmpty(),
+                    showHistoryProgressBar = showHistoryProgressBar,
+                    historyProgressFraction = historyProgressFraction,
+                ),
+                coverUrl = coverUrl,
+                coverCacheKey = coverCacheKey,
+                coverDecodeWidthPx = coverRequestSpec?.widthPx ?: 0,
+                coverDecodeHeightPx = coverRequestSpec?.heightPx ?: 0,
+            ),
+            sourceInstanceId = sharedSourceInstanceId,
+            infoBounds = infoCoords?.takeIf { it.isAttached }?.videoCardSourceBoundsInRoot(),
+        )
+        if (captureState != null && wholeCardCaptureScope != null) {
+            val owner = captureState.freezeOnClick()
+            if (owner != null) {
+                wholeCardCaptureScope.launch { captureState.captureAfterEntry(owner) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun VideoCardCoverSection(
+    video: VideoItem,
+    cardCornerRadius: Dp,
+    coverAspectRatio: Float,
+    coverSharedBoundsEnabled: Boolean,
+    effectiveSharedElementSourceRoute: String?,
+    effectiveTransitionEnabled: Boolean,
+    homeSharedTransitionMotionSpec: com.android.purebilibili.core.ui.transition.VideoSharedTransitionMotionSpec,
+    useCardShellSharedBounds: Boolean,
+    isReturningFromVideoDetail: Boolean,
+    isLongPressEnabled: Boolean,
+    onLongClick: ((VideoItem) -> Unit)?,
+    onDismiss: (() -> Unit)?,
+    onWatchLater: (() -> Unit)?,
+    onUnfavorite: (() -> Unit)?,
+    longPressHaptic: (HapticType) -> Unit,
+    onShowUnfavoriteDialog: () -> Unit,
+    openDismissMenu: (LayoutCoordinates?, Offset?) -> Unit,
+    requestCardClick: () -> Unit,
+    sourceEnabled: Boolean,
+    sourcePreparationAllowed: Boolean,
+    sourceInteraction: VideoCardSourceInteraction,
+    coverCoordsProvider: () -> LayoutCoordinates?,
+    onCoverPlaced: (LayoutCoordinates) -> Unit,
+    coverRequestSpec: HomeCoverRequestSpec?,
+    onMeasuredCoverSize: (IntSize) -> Unit,
+    nonHomeCardYFraction: MutableFloatState?,
+    screenHeightPx: Float,
+    requestCoverUrl: String,
+    requestCoverCacheKey: String,
+    coverCacheKey: String,
+    coverContentScale: ContentScale,
+    coverCrossfadeEnabled: Boolean,
+    coverSurfaceState: MutableState<CoverCardSurface?>?,
+    coverSurface: CoverCardSurface?,
+    homeCardDynamicTintEnabled: Boolean,
+    captureState: VideoCardCaptureState?,
+    sponsorStatusLabel: String?,
+    premiumBadgeLabel: String?,
+    showCoverGradientMask: Boolean,
+    showHistoryProgressBar: Boolean,
+    showCompactStatsOnCover: Boolean,
+    coverOverlayBottomLayout: VideoCardCoverOverlayBottomLayout,
+    historyProgressFraction: Float,
+    historyProgressBarColor: Color,
+    compactStatsAvailableWidthDp: Float,
+    cardTexts: VideoCardStatsTexts,
+    onlineCount: String,
+    showDurationOnCover: Boolean,
+    showDurationOutside: Boolean,
+    durationBadgeMinWidth: Dp,
+    durationStatMinWidthDp: Float,
+    coverBadgeStyle: HomeVideoBadgeStyle,
+    useRealtimeHaze: Boolean,
+    coverPillColors: HomeGlassResolvedColors,
+    coverOverlayTextStyle: TextStyle,
+) {
+    val coverShape = remember(cardCornerRadius) {
+        AppShapes.topRounded(cardCornerRadius)
+    }
+    val sharedTransitionScope = LocalSharedTransitionScope.current
+    val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
+    val coverSharedBoundsModifier = if (coverSharedBoundsEnabled && sharedTransitionScope != null && animatedVisibilityScope != null) {
+        with(sharedTransitionScope) {
+            Modifier.sharedBounds(
+                sharedContentState = rememberSharedContentState(
+                    key = videoCoverSharedElementKey(
+                        bvid = video.bvid,
+                        sourceRoute = effectiveSharedElementSourceRoute,
+                    )
+                ),
+                animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = { initialBounds, targetBounds ->
+                    videoSharedElementBoundsTransformSpec(
+                        motion = homeSharedTransitionMotionSpec,
+                        initialBounds = initialBounds,
+                        targetBounds = targetBounds,
+                    )
+                },
+                resizeMode = resolveVideoCardSharedBoundsResizeMode(),
+                clipInOverlayDuringTransition = OverlayClip(coverShape),
+            )
+        }
+    } else {
+        Modifier
+    }
+
+    val previewPeekSession = com.android.purebilibili.feature.home.components.LocalVideoPreviewPeekSession.current
+    val handleCoverLongPress: (Offset) -> Unit = { pressOffset ->
+        val hasPreviewAction = isLongPressEnabled && onLongClick != null
+        val hasLongPressMenu = isLongPressEnabled && (onDismiss != null || onWatchLater != null || onUnfavorite != null)
+        if (hasPreviewAction) {
+            previewPeekSession?.captureSource(
+                coverCoordsProvider()?.takeIf { it.isAttached }?.boundsInRoot(),
+            )
+            longPressHaptic(HapticType.HEAVY)
+            onLongClick(video)
+        } else if (shouldOpenLongPressMenu(hasPreviewAction, hasLongPressMenu)) {
+            longPressHaptic(HapticType.HEAVY)
+            if (onUnfavorite != null && onDismiss == null && onWatchLater == null) {
+                onShowUnfavoriteDialog()
+            } else {
+                openDismissMenu(coverCoordsProvider(), pressOffset)
+            }
+        }
+    }
+    val hasCoverLongPressAction = isLongPressEnabled &&
+        (onLongClick != null || onDismiss != null || onWatchLater != null || onUnfavorite != null)
+    val latestHandleCoverLongPress by rememberUpdatedState(handleCoverLongPress)
+    val latestRequestCardClick by rememberUpdatedState(requestCardClick)
+    val latestSourcePreparationAllowed by rememberUpdatedState(sourcePreparationAllowed)
+    val coverSecondaryClickModifier = if (hasCoverLongPressAction) {
+        Modifier.onSecondaryClick(handleCoverLongPress)
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = coverSharedBoundsModifier
+            .fillMaxWidth()
+            .adaptiveExternalTextDragSource(
+                label = video.bvid.ifBlank { "BiliPai" },
+                textProvider = { buildVideoDragShareText(video.bvid, video.title) },
+                previewTitleProvider = { video.title.ifBlank { video.bvid } },
+            )
+            .videoCardShellReturnCoverAlpha(
+                enabled = useCardShellSharedBounds,
+                bvid = video.bvid,
+                sourceRoute = effectiveSharedElementSourceRoute,
+                isReturningFromDetail = isReturningFromVideoDetail,
+            )
+            .testTag("home_video_cover")
+            .let { mod ->
+                val playLabel = stringResource(R.string.w8h_play_video)
+                mod.semantics { semanticClick(label = playLabel) { requestCardClick(); true } }
+            }
+            .aspectRatio(coverAspectRatio)
+            .clip(coverShape)
+            .onPlaced(onCoverPlaced)
+            .then(if (coverRequestSpec == null) {
+                Modifier.onSizeChanged(onMeasuredCoverSize)
+            } else Modifier)
+            .then(
+                if (nonHomeCardYFraction != null) Modifier.onGloballyPositioned { coordinates ->
+                    if (screenHeightPx > 0f) {
+                        nonHomeCardYFraction.floatValue =
+                            (coordinates.boundsInRoot().top / screenHeightPx).coerceIn(0f, 1f)
+                    }
+                } else Modifier
+            )
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .then(coverSecondaryClickModifier)
+            .pointerInput(hasCoverLongPressAction, sourceEnabled, sourceInteraction) {
+                detectTapGestures(
+                    onPress = {
+                        if (sourceEnabled && latestSourcePreparationAllowed) sourceInteraction.press()
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            sourceInteraction.release()
+                        }
+                    },
+                    onLongPress = if (hasCoverLongPressAction) {
+                        { pressOffset -> latestHandleCoverLongPress(pressOffset) }
+                    } else null,
+                    onTap = {
+                        latestRequestCardClick()
+                    },
+                )
+            },
+    ) {
+        VideoCardCoverImage(
+            requestCoverUrl = requestCoverUrl,
+            requestCoverCacheKey = requestCoverCacheKey,
+            coverCacheKey = coverCacheKey,
+            coverRequestSpec = coverRequestSpec,
+            coverContentScale = coverContentScale,
+            coverCrossfadeEnabled = coverCrossfadeEnabled,
+            coverSurfaceState = coverSurfaceState,
+            coverSurface = coverSurface,
+            homeCardDynamicTintEnabled = homeCardDynamicTintEnabled,
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .recordNativeVideoCardLayer(
+                    layer = captureState?.coverOverlayLayer,
+                    freezeProvider = {
+                        captureState?.freezeCover() == true
+                    },
+                    bvid = video.bvid,
+                    sourceRoute = effectiveSharedElementSourceRoute,
+                    enabled = effectiveTransitionEnabled,
+                    onRecorded = captureState?.let { { it.onCoverRecorded() } },
+                ),
+        ) {
+            VideoCardCoverBadges(
+                video = video,
+                sponsorStatusLabel = sponsorStatusLabel,
+                premiumBadgeLabel = premiumBadgeLabel,
+                showCoverGradientMask = showCoverGradientMask,
+                showHistoryProgressBar = showHistoryProgressBar,
+                showCompactStatsOnCover = showCompactStatsOnCover,
+                coverOverlayBottomLayout = coverOverlayBottomLayout,
+                historyProgressFraction = historyProgressFraction,
+                historyProgressBarColor = historyProgressBarColor,
+                compactStatsAvailableWidthDp = compactStatsAvailableWidthDp,
+                cardTexts = cardTexts,
+                onlineCount = onlineCount,
+                showDurationOnCover = showDurationOnCover,
+                showDurationOutside = showDurationOutside,
+                durationBadgeMinWidth = durationBadgeMinWidth,
+                durationStatMinWidthDp = durationStatMinWidthDp,
+                badgeStyle = coverBadgeStyle,
+                useRealtimeHaze = useRealtimeHaze,
+                coverPillColors = coverPillColors,
+                coverOverlayTextStyle = coverOverlayTextStyle,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.VideoCardInfoSection(
+    video: VideoItem,
+    styleConfig: VideoCardStyleConfig,
+    cardCornerRadius: Dp,
+    useCoverInfoBlur: Boolean,
+    useCardEffectSurface: Boolean,
+    infoBaseContainerColor: Color,
+    isDarkCardTheme: Boolean,
+    coverSurface: CoverCardSurface?,
+    coverPlateAlpha: Float,
+    currentCoverPlate: () -> Color,
+    cachedWallpaperBlur: WallpaperBlurSample?,
+    globalCardWallpaperVisible: Boolean,
+    useRealtimeWallpaperBackdrop: Boolean,
+    useRealtimeInfoHaze: Boolean,
+    useWallpaperInfoBacking: Boolean,
+    hasWallpaperInfoBlur: Boolean,
+    resolvedWallpaperTintEnabled: Boolean,
+    wallpaperPalette: WallpaperPalette?,
+    wallpaperSurfacePalette: WallpaperPalette?,
+    neutralWallpaperPlate: Color,
+    infoSurfaceAppearance: HomeCardInfoSurfaceAppearance,
+    infoLayoutCoordinates: MutableState<LayoutCoordinates?>,
+    screenHeightPx: Float,
+    homeCardDynamicTintEnabled: Boolean,
+    homeCardFrostedGlassEnabled: Boolean,
+    isDataSaverActive: Boolean,
+    currentCoverYFraction: () -> Float,
+    resolvedInfoBackingColor: (Float) -> Color,
+    compactMetadata: Boolean,
+    bottomAlignedMetadata: Boolean,
+    compactCornerFooter: Boolean,
+    showPublishTime: Boolean,
+    replaceOwnerWithPublishTime: Boolean,
+    showDurationOutside: Boolean,
+    showCompactStatsOnCover: Boolean,
+    showSecondaryStatsRowEnabled: Boolean,
+    durationText: String,
+    publishTimeSourceText: String,
+    publishTimeRowText: String,
+    emphasizePublishTime: Boolean,
+    hasTrailingCardAction: Boolean,
+    hasOverflowMenu: Boolean,
+    onUnfavorite: (() -> Unit)?,
+    onShowUnfavoriteDialog: () -> Unit,
+    openDismissMenu: (LayoutCoordinates?, Offset?) -> Unit,
+    menuButtonCoordsProvider: () -> LayoutCoordinates?,
+    onMenuButtonPlaced: (LayoutCoordinates) -> Unit,
+    overflowMenuSource: AppGlassMenuSource?,
+    adaptiveContentColors: VideoCardAdaptiveContentColors,
+    contentTypography: FeedContentTypography,
+    highlightedTitle: AnnotatedString?,
+    titleMaxLines: Int,
+    titleMinLines: Int,
+    cardTexts: VideoCardStatsTexts,
+    onlineCount: String,
+    infoBadgeStyle: HomeVideoBadgeStyle,
+    useRealtimeHaze: Boolean,
+    inlinePillColors: HomeGlassResolvedColors,
+    isFollowing: Boolean,
+    upFollowerCount: Int?,
+    upVideoCount: Int?,
+    onUpClick: ((Long) -> Unit)?,
+    resolvedCardWidthDp: Float,
+    useCardShellSharedBounds: Boolean,
+    effectiveSharedElementSourceRoute: String?,
+    isReturningFromVideoDetail: Boolean,
+    isQuickReturningFromVideoDetail: Boolean,
+    isLongPressEnabled: Boolean,
+    onLongClick: ((VideoItem) -> Unit)?,
+    onDismiss: (() -> Unit)?,
+    onWatchLater: (() -> Unit)?,
+    longPressHaptic: (HapticType) -> Unit,
+    haptic: (HapticType) -> Unit,
+    coverCoordsProvider: () -> LayoutCoordinates?,
+    titleCoordsProvider: () -> LayoutCoordinates?,
+    onTitlePlaced: (LayoutCoordinates) -> Unit,
+    sourceEnabled: Boolean,
+    sourcePreparationAllowed: Boolean,
+    sourceInteraction: VideoCardSourceInteraction,
+    requestCardClick: () -> Unit,
+) {
+    val infoSurfaceShape = remember(cardCornerRadius) {
+        AppShapes.bottomRounded(cardCornerRadius)
+    }
+    val infoContainerModifier = when {
+        useCoverInfoBlur -> videoCardCoverInfoBackground(
+            infoSurfaceShape = infoSurfaceShape,
+            infoBaseContainerColor = infoBaseContainerColor,
+            isDarkCardTheme = isDarkCardTheme,
+            coverSurface = coverSurface,
+            coverPlateAlpha = coverPlateAlpha,
+            currentCoverPlate = currentCoverPlate,
+        )
+        useCardEffectSurface -> videoCardWallpaperInfoBackground(
+            infoSurfaceShape = infoSurfaceShape,
+            infoBaseContainerColor = infoBaseContainerColor,
+            isDarkCardTheme = isDarkCardTheme,
+            cachedWallpaperBlur = cachedWallpaperBlur,
+            globalCardWallpaperVisible = globalCardWallpaperVisible,
+            useRealtimeWallpaperBackdrop = useRealtimeWallpaperBackdrop,
+            useRealtimeInfoHaze = useRealtimeInfoHaze,
+            useWallpaperInfoBacking = useWallpaperInfoBacking,
+            hasWallpaperInfoBlur = hasWallpaperInfoBlur,
+            resolvedWallpaperTintEnabled = resolvedWallpaperTintEnabled,
+            wallpaperPalette = wallpaperPalette,
+            wallpaperSurfacePalette = wallpaperSurfacePalette,
+            neutralWallpaperPlate = neutralWallpaperPlate,
+            infoSurfaceAppearance = infoSurfaceAppearance,
+            infoLayoutCoordinates = infoLayoutCoordinates,
+            screenHeightPx = screenHeightPx,
+            homeCardDynamicTintEnabled = homeCardDynamicTintEnabled,
+            homeCardFrostedGlassEnabled = homeCardFrostedGlassEnabled,
+            isDataSaverActive = isDataSaverActive,
+            currentCoverYFraction = currentCoverYFraction,
+            resolvedInfoBackingColor = resolvedInfoBackingColor,
+        )
+        else -> Modifier.fillMaxWidth()
+    }
+
+    val infoBottomPadding = if (compactMetadata) {
+        AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro
+    } else {
+        AppSpacingTokens.Small
+    }
+    val nativeMiuix = com.android.purebilibili.core.ui.isMiuixNonGlassEnabled()
+    val infoHorizontalPadding = if (nativeMiuix) AppSpacingTokens.Small else 6.dp
+    val infoTopPadding = if (nativeMiuix) AppSpacingTokens.Small else infoBottomPadding
+    val cornerActionSize = 29.dp
+    val nativeActionSize = top.yukonga.miuix.kmp.basic.IconButtonDefaults.MinWidth
+    val cornerActionWidth = if (nativeMiuix) nativeActionSize else cornerActionSize
+    val trailingActionCount = (if (onUnfavorite != null) 1 else 0) + (if (hasOverflowMenu) 1 else 0)
+    val footerDuration = durationText
+        .takeIf { showDurationOutside && !showCompactStatsOnCover }
+        .orEmpty()
+    val reservePublishTimeLine = compactCornerFooter && showPublishTime &&
+        !replaceOwnerWithPublishTime && video.canFetchVideoCardPublishTime()
+    val hasCompactFooter = compactCornerFooter &&
+        (reservePublishTimeLine || publishTimeRowText.isNotBlank() || footerDuration.isNotBlank())
+    val cornerActionClearance = if (hasTrailingCardAction) {
+        cornerActionWidth * trailingActionCount - infoHorizontalPadding + AppSpacingTokens.Micro
+    } else AppSpacingTokens.None
+    val nativeCornerOffset = (nativeActionSize - cornerActionSize) / 2
+    val nativeGlyphModifier = if (compactCornerFooter) {
+        Modifier.offset(x = nativeCornerOffset, y = nativeCornerOffset)
+    } else Modifier
+    val nativeTrailingActions: @Composable RowScope.() -> Unit = {
+        if (onUnfavorite != null) {
+            AppIconButton(onClick = onShowUnfavoriteDialog) {
+                AppIcon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.w8h_remove_from_favorites_desc),
+                    modifier = nativeGlyphModifier.size(AppSpacingTokens.Large),
+                    tint = adaptiveContentColors.subtitleColor.copy(alpha = 0.7f),
+                )
+            }
+        }
+        if (hasOverflowMenu) {
+            AppIconButton(
+                onClick = { openDismissMenu(menuButtonCoordsProvider(), null) },
+                modifier = Modifier.onPlaced(onMenuButtonPlaced),
+            ) {
+                AppIcon(
+                    imageVector = Icons.Outlined.MoreVert,
+                    contentDescription = stringResource(R.string.w8h_more_actions),
+                    tint = adaptiveContentColors.subtitleColor,
+                    modifier = nativeGlyphModifier.size(17.dp),
+                )
+            }
+        }
+    }
+
+    val previewPeekSession = com.android.purebilibili.feature.home.components.LocalVideoPreviewPeekSession.current
+    val handleInfoLongPress: (Offset) -> Unit = { pressOffset ->
+        val hasPreviewAction = isLongPressEnabled && onLongClick != null
+        val hasLongPressMenu = isLongPressEnabled && (onDismiss != null || onWatchLater != null || onUnfavorite != null)
+        if (hasPreviewAction) {
+            previewPeekSession?.captureSource(
+                (coverCoordsProvider()?.takeIf { it.isAttached }
+                    ?: infoLayoutCoordinates.value?.takeIf { it.isAttached })?.boundsInRoot(),
+            )
+            longPressHaptic(HapticType.HEAVY)
+            onLongClick(video)
+        } else if (shouldOpenLongPressMenu(hasPreviewAction, hasLongPressMenu)) {
+            longPressHaptic(HapticType.HEAVY)
+            if (onUnfavorite != null && onDismiss == null && onWatchLater == null) {
+                onShowUnfavoriteDialog()
+            } else {
+                openDismissMenu(infoLayoutCoordinates.value ?: titleCoordsProvider(), pressOffset)
+            }
+        }
+    }
+    val infoSecondaryClickModifier = if (
+        isLongPressEnabled && (onLongClick != null || onDismiss != null || onWatchLater != null || onUnfavorite != null)
+    ) {
+        Modifier.onSecondaryClick(handleInfoLongPress)
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = infoContainerModifier
+            .then(if (bottomAlignedMetadata) Modifier.weight(1f) else Modifier)
+            .onPlaced { infoLayoutCoordinates.value = it }
+            .videoCardShellReturnChromeAlpha(
+                enabled = useCardShellSharedBounds,
+                bvid = video.bvid,
+                sourceRoute = effectiveSharedElementSourceRoute,
+                isReturningFromDetail = isReturningFromVideoDetail,
+                isQuickReturnFromDetail = isQuickReturningFromVideoDetail,
+            )
+            .then(infoSecondaryClickModifier)
+            .pointerInput(isLongPressEnabled, onLongClick, onDismiss, onWatchLater, onUnfavorite, sourceEnabled, sourceInteraction) {
+                val hasPreviewAction = isLongPressEnabled && onLongClick != null
+                val hasLongPressMenu = isLongPressEnabled && (onDismiss != null || onWatchLater != null || onUnfavorite != null)
+                detectTapGestures(
+                    onPress = {
+                        if (sourceEnabled && sourcePreparationAllowed) sourceInteraction.press()
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            sourceInteraction.release()
+                        }
+                    },
+                    onLongPress = if (isLongPressEnabled && (hasPreviewAction || hasLongPressMenu)) {
+                        { pressOffset -> handleInfoLongPress(pressOffset) }
+                    } else null,
+                    onTap = {
+                        requestCardClick()
+                    },
+                )
+            },
+    ) {
+        Column(
+            modifier = Modifier
+                .then(if (bottomAlignedMetadata) Modifier.fillMaxHeight() else Modifier)
+                .padding(
+                    start = infoHorizontalPadding,
+                    top = if (useCardEffectSurface) infoTopPadding else AppSpacingTokens.None,
+                    end = infoHorizontalPadding,
+                    bottom = infoBottomPadding,
+                ),
+        ) {
+            if (!useCardEffectSurface) {
+                Spacer(modifier = Modifier.height(infoTopPadding))
+            }
+
+            AppText(
+                text = highlightedTitle ?: AnnotatedString(video.title),
+                maxLines = videoCardTitleMaxLines(titleMaxLines),
+                minLines = titleMinLines,
+                overflow = videoCardTitleOverflow(),
+                style = contentTypography.title.copy(
+                    color = adaptiveContentColors.titleColor,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .let { mod ->
+                        val titleA11y = stringResource(R.string.w8h_video_title_a11y, video.title)
+                        val playLabel = stringResource(R.string.w8h_play_video)
+                        mod.semantics {
+                            contentDescription = titleA11y
+                            semanticClick(label = playLabel) { requestCardClick(); true }
+                        }
+                    }
+                    .onPlaced(onTitlePlaced),
+            )
+
+            if (bottomAlignedMetadata) Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(if (compactMetadata) AppSpacingTokens.ExtraSmall else AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro))
+
+            VideoCardMetadata(
+                video = video,
+                styleConfig = styleConfig,
+                contentTypography = contentTypography,
+                adaptiveContentColors = adaptiveContentColors,
+                showSecondaryStatsRowEnabled = showSecondaryStatsRowEnabled,
+                cardTexts = cardTexts,
+                onlineCount = onlineCount,
+                badgeStyle = infoBadgeStyle,
+                useRealtimeHaze = useRealtimeHaze,
+                inlinePillColors = inlinePillColors,
+                isFollowing = isFollowing,
+                upFollowerCount = upFollowerCount,
+                upVideoCount = upVideoCount,
+                onUpClick = onUpClick,
+                compactCardWidth = resolvedCardWidthDp < 210f,
+                hasCompactFooter = hasCompactFooter,
+                cornerActionClearance = cornerActionClearance,
+                nativeMiuix = nativeMiuix,
+                trailingActionCount = trailingActionCount,
+                publishTimeSourceText = publishTimeSourceText,
+                publishTimeRowText = publishTimeRowText,
+                emphasizePublishTime = emphasizePublishTime,
+                footerDuration = footerDuration,
+                reservePublishTimeLine = reservePublishTimeLine,
+                trailingContent = nativeTrailingActions.takeIf { nativeMiuix && !compactCornerFooter && hasTrailingCardAction },
+            )
+        }
+
+        if (hasTrailingCardAction && (compactCornerFooter || !nativeMiuix)) {
+            Row(
+                modifier = Modifier.align(Alignment.BottomEnd),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (nativeMiuix) {
+                    nativeTrailingActions()
+                } else {
+                    if (onUnfavorite != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(cornerActionSize)
+                                .appActionClickable {
+                                    haptic(HapticType.MEDIUM)
+                                    onShowUnfavoriteDialog()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppIcon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.w8h_remove_from_favorites_desc),
+                                modifier = Modifier.size(AppSpacingTokens.Large),
+                                tint = adaptiveContentColors.subtitleColor.copy(alpha = 0.7f),
+                            )
+                        }
+                    }
+
+                    if (hasOverflowMenu) {
+                        Box(
+                            modifier = Modifier
+                                .size(cornerActionSize)
+                                .let { mod ->
+                                    val moreDesc = stringResource(R.string.w8h_more_actions)
+                                    mod.semantics { contentDescription = moreDesc }
+                                }
+                                .onPlaced(onMenuButtonPlaced)
+                                .then(if (overflowMenuSource != null) {
+                                    Modifier.appGlassMenuSource(overflowMenuSource)
+                                } else Modifier)
+                                .appActionClickable {
+                                    haptic(HapticType.LIGHT)
+                                    openDismissMenu(menuButtonCoordsProvider(), null)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppIcon(
+                                imageVector = Icons.Outlined.MoreVert,
+                                contentDescription = null,
+                                tint = adaptiveContentColors.subtitleColor,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoCardUnfavoriteDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { AppText(stringResource(R.string.w8h_unfavorite)) },
+        text = { AppText(stringResource(R.string.w8h_unfavorite_confirm_body)) },
+        confirmButton = {
+            AppTextButton(onClick = onConfirm) {
+                AppText(stringResource(R.string.w8h_remove), color = AppContentColors.error())
+            }
+        },
+        dismissButton = {
+            AppTextButton(onClick = onDismiss) {
+                AppText(stringResource(R.string.w8h_cancel))
+            }
+        },
+    )
 }
 
 @Composable

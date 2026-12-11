@@ -1406,112 +1406,31 @@ private fun LightweightHomeTopTabs(
             effectiveMaxDockWidth
         }
         if (useFloatingBottomBarDock) {
-            // Compact text geometry belongs only to liquid glass; native and icon layouts retain their sizes.
-            val floatingDockHeight = if (isLiquidGlassEnabled && showText && !showIcon) {
-                AppChromeSizeTokens.BottomBarMatchedSegmentedControlHeightDp.dp
-            } else {
-                resolveHomeTopDockShellHeight(isFloatingStyle)
-            }
-            val floatingDockWidth = resolveHomeTopTabFloatingDockWidth(
-                containerWidth = effectiveMaxDockWidth.dp,
-                itemCount = categories.size,
-                labelMode = normalizedLabelMode,
-                shellHeight = floatingDockHeight,
-            )
-            val activeTypography = MaterialTheme.typography
-            val activeUiStyle = com.android.purebilibili.core.theme.LocalAppUiStyle.current
-            val floatingLabelFontSize = resolveFloatingDockLabelFontSize(
+            LightweightTopTabFloatingDockBranch(
+                categories = categories,
+                categoryKeys = categoryKeys,
+                selectedIndex = selectedIndex,
+                onCategorySelected = onCategorySelected,
+                reselectCurrentCategory = reselectCurrentCategory,
                 showIcon = showIcon,
                 showText = showText,
-                fontScale = density.fontScale,
-                typography = activeTypography,
+                topTabIconFamily = topTabIconFamily,
+                normalizedLabelMode = normalizedLabelMode,
+                isFloatingStyle = isFloatingStyle,
+                isLiquidGlassEnabled = isLiquidGlassEnabled,
+                isViewportSyncEnabled = isViewportSyncEnabled,
+                effectiveMaxDockWidth = effectiveMaxDockWidth,
+                dockHorizontalPadding = dockHorizontalPadding,
+                hingeAlignment = topTabHingeSlot.alignment,
+                miuixBackdrop = miuixBackdrop,
+                liquidGlassPreset = liquidGlassPreset,
+                resolvedLiquidGlassTuning = resolvedLiquidGlassTuning,
+                currentPositionProvider = currentPositionProvider,
+                pagerScrollingProvider = pagerScrollingProvider,
+                pagerIsDragging = pagerIsDragging,
+                pagerTargetPage = pagerState?.targetPage ?: selectedIndex,
+                density = density,
             )
-            // MD3 原生纯文字顶栏在未开玻璃时略小，仅对非 Miuix 保留 +2sp 补偿；Miuix 直接使用原生 headline2 字阶。
-            val resolvedFloatingLabelFontSize = if (
-                !isLiquidGlassEnabled &&
-                activeUiStyle != com.android.purebilibili.core.theme.AppUiStyle.MIUIX &&
-                showText &&
-                !showIcon
-            ) {
-                (floatingLabelFontSize.value + 2f).sp
-            } else {
-                floatingLabelFontSize
-            }
-            val minimumSlotWidth = com.android.purebilibili.core.ui.components.rememberMeasuredTabMinWidth(
-                // Only glass reserves a horizontal capsule; native MD3/Miuix retain their widths.
-                requestedMinWidth = resolveHomeTopDockMinimumSlotWidth(
-                    shellHeight = floatingDockHeight,
-                    liquidGlassEnabled = isLiquidGlassEnabled,
-                    contentMinWidth = maxOf(
-                        (floatingDockHeight - AppSpacingTokens.ExtraSmall * 2).coerceAtLeast(0.dp),
-                        if (showIcon) resolveHomeTopDockIconSizeDp(
-                            if (showText) 0 else 1,
-                            liquidGlassEnabled = isLiquidGlassEnabled,
-                        ).dp +
-                            AppSpacingTokens.Small * 2 else AppChromeSizeTokens.MinimumTouchTarget,
-                    ),
-                ),
-                labels = if (showText) categories else emptyList(),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = resolvedFloatingLabelFontSize,
-                    fontWeight = FontWeight.Bold,
-                ),
-            )
-            val dockContentPadding = dockHorizontalPadding * 2
-            val minimumContentWidth = minimumSlotWidth * categories.size + dockContentPadding
-            val needsDockScroll = minimumContentWidth > effectiveMaxDockWidth.dp
-            val visibleSlotCount = kotlin.math.floor(
-                ((effectiveMaxDockWidth.dp - dockContentPadding) / minimumSlotWidth).toDouble(),
-            ).toInt().coerceIn(1, categories.size.coerceAtLeast(1))
-            val scrollingSlotWidth = ((effectiveMaxDockWidth.dp - dockContentPadding) /
-                visibleSlotCount).coerceAtLeast(minimumSlotWidth)
-            val fittedDockWidth = maxOf(floatingDockWidth, minimumContentWidth)
-                .coerceAtMost(effectiveMaxDockWidth.dp)
-            val dockScrollState = androidx.compose.foundation.rememberScrollState()
-            if (needsDockScroll && isViewportSyncEnabled) {
-                com.android.purebilibili.core.ui.components.KeepScrollableTabSelectionVisible(
-                    scrollState = dockScrollState,
-                    selectedIndex = selectedIndex,
-                    itemWidthPx = with(density) { scrollingSlotWidth.toPx() },
-                    contentPaddingPx = with(density) { dockHorizontalPadding.toPx() },
-                    focusPosition = currentPositionProvider,
-                    continuousFollow = pagerScrollingProvider,
-                    centerSelection = true,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(),
-                contentAlignment = topTabHingeSlot.alignment,
-            ) {
-                HomeTopTabFloatingDock(
-                    categories = categories,
-                    categoryKeys = categoryKeys,
-                    selectedIndex = selectedIndex,
-                    onSelected = onCategorySelected,
-                    onReselected = reselectCurrentCategory,
-                    showIcon = showIcon,
-                    showText = showText,
-                    iconFamily = topTabIconFamily,
-                    itemWidth = scrollingSlotWidth.takeIf { needsDockScroll },
-                    dockHeight = floatingDockHeight,
-                    horizontalPadding = dockHorizontalPadding,
-                    scrollState = dockScrollState.takeIf { needsDockScroll },
-                    labelFontSize = resolvedFloatingLabelFontSize,
-                    liquidGlassEffectsEnabled = isLiquidGlassEnabled,
-                    miuixBackdrop = miuixBackdrop,
-                    liquidGlassPreset = liquidGlassPreset,
-                    liquidGlassTuning = resolvedLiquidGlassTuning,
-                    indicatorPositionProvider = currentPositionProvider,
-                    isScrollInProgressProvider = pagerScrollingProvider,
-                    isPagerDraggingProvider = { pagerIsDragging },
-                    pagerTargetPositionProvider = { (pagerState?.targetPage ?: selectedIndex).toFloat() },
-                    modifier = Modifier
-                        .width(if (needsDockScroll) effectiveMaxDockWidth.dp else fittedDockWidth)
-                        .height(floatingDockHeight),
-                )
-            }
         } else {
         // Match the bottom bar's actual app-surface luminance. The system theme can differ
         // from the active app theme and previously produced a dark gray capture on light pages.
@@ -2115,180 +2034,68 @@ private fun LightweightHomeTopTabs(
                     modifier = Modifier.fillMaxSize()
                         .then(topTabCaptureHighlight?.gestureModifier ?: Modifier),
                 ) {
-                // Match the bottom bar's resting-indicator capture height. Sampling the
-                // full shell erases the narrow material boundary used by rim dispersion.
-                // Capture layer: BiliPai-style tabsBackdrop (export-tinted glyphs under glass).
                 if (shouldPrimeTopTabLiquidGlassCapture) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(topTabCaptureHeight)
-                            .align(Alignment.Center)
-                            .clearAndSetSemantics {}
-                            .zIndex(0f)
-                            .then(topTabCaptureSource?.modifier ?: Modifier)
-                            .run {
-                                if (miuixBackdrop != null) {
-                                    graphicsLayer {
-                                        // Only mirror LazyRow content origin (padding - scroll).
-                                        translationX =
-                                            topTabHorizontalPaddingPx -
-                                                topTabListScrollOffsetPxProvider()
-                                    }
-                                        .biliPaiFloatingDockCaptureSurface(
-                                            backdrop = miuixBackdrop,
-                                            containerColor = topTabIndicatorCaptureSurfaceColor,
-                                            shape = resolveTopTabIndicatorShape(
-                                                showIcon = showIcon,
-                                                showText = showText,
-                                                isMiuixNonGlass = isMiuixOfficialTabs,
-                                            ),
-                                            liquidGlassTuning = resolvedLiquidGlassTuning,
-                                        )
-                                } else {
-                                    // No page backdrop: still record local tint layer for indicator.
-                                    graphicsLayer {
-                                        translationX =
-                                            topTabHorizontalPaddingPx -
-                                                topTabListScrollOffsetPxProvider()
-                                    }
-                                        .background(topTabIndicatorCaptureSurfaceColor)
-                                }
-                            }
-                            .then(topTabCaptureHighlight?.backgroundModifier ?: Modifier),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Row(
-                            // 隐藏玻璃采样中，背景和触摸高光刷新只重放文字指令。
-                            // 不裁剪图标溢出；文字、图标及主题自身失效仍更新该层。
-                            modifier = Modifier.graphicsLayer { clip = false },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Start
-                        ) {
-                            categories.forEachIndexed { index, category ->
-                                val categoryKey = categoryKeys.getOrNull(index) ?: category
-                                LightweightTopTabItem(
-                                    presentation = effectivePresentation,
-                                    iconFamily = topTabIconFamily,
-                                    category = category,
-                                    categoryKey = categoryKey,
-                                    index = index,
-                                    selectionFraction = 1f,
-                                    selectedIndex = visualSelectedIndex,
-                                    showIcon = showIcon,
-                                    showText = showText,
-                                    itemWidth = itemWidth,
-                                    skinPlainStyle = false,
-                                    drawContainer = false,
-                                    skinIconPaths = null,
-                                    hasSkinStickerIcon = false,
-                                    useClickIndication = false,
-                                    colorMode = TopTabLiquidColorMode.GLASS_EXPORT,
-                                    exportMonochromeColor = topTabExportMonochromeColor,
-                                    modifier = Modifier.graphicsLayer(
-                                        colorFilter = ColorFilter.tint(topTabExportTintColor)
-                                    ),
-                                    onClick = {}
-                                )
-                            }
-                        }
-                    }
+                    LightweightTopTabGlassCaptureLayer(
+                        topTabCaptureHeight = topTabCaptureHeight,
+                        topTabCaptureSource = topTabCaptureSource,
+                        miuixBackdrop = miuixBackdrop,
+                        topTabHorizontalPaddingPx = topTabHorizontalPaddingPx,
+                        topTabListScrollOffsetPxProvider = topTabListScrollOffsetPxProvider,
+                        topTabIndicatorCaptureSurfaceColor = topTabIndicatorCaptureSurfaceColor,
+                        showIcon = showIcon,
+                        showText = showText,
+                        isMiuixOfficialTabs = isMiuixOfficialTabs,
+                        resolvedLiquidGlassTuning = resolvedLiquidGlassTuning,
+                        topTabCaptureHighlight = topTabCaptureHighlight,
+                        categories = categories,
+                        categoryKeys = categoryKeys,
+                        effectivePresentation = effectivePresentation,
+                        topTabIconFamily = topTabIconFamily,
+                        visualSelectedIndex = visualSelectedIndex,
+                        itemWidth = itemWidth,
+                        topTabExportMonochromeColor = topTabExportMonochromeColor,
+                        topTabExportTintColor = topTabExportTintColor,
+                    )
                 }
-                LazyRow(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        // At rest, keep glyphs visible above the idle capsule. During the
-                        // glass motion path they must sit below it, so exported tint moves
-                        // with the indicator instead of leaving the old glyph color on top.
-                        .zIndex(topTabVisibleContentZIndex),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Start,
-                    // Stretch overscroll transforms only the visible LazyRow, not the hidden
-                    // backdrop export row. That mismatch duplicates selected glyphs and makes the
-                    // entire top strip shake at its bounds, so this chrome has no edge rebound.
-                    overscrollEffect = null,
-                    contentPadding = topTabContentPadding
-                ) {
-                    itemsIndexed(
-                        items = categories,
-                        key = { index, category -> categoryKeys.getOrNull(index) ?: category }
-                    ) { index, category ->
-                        val categoryKey = categoryKeys.getOrNull(index) ?: category
-                        val selectionFraction by remember(effectiveTopTabContentPositionState, index) {
-                            derivedStateOf {
-                                (1f - abs(effectiveTopTabContentPositionState.value - index.toFloat())).coerceIn(0f, 1f)
-                            }
+                LightweightTopTabVisibleLazyRow(
+                    listState = listState,
+                    topTabVisibleContentZIndex = topTabVisibleContentZIndex,
+                    topTabContentPadding = topTabContentPadding,
+                    categories = categories,
+                    categoryKeys = categoryKeys,
+                    effectiveTopTabContentPositionState = effectiveTopTabContentPositionState,
+                    effectivePresentation = effectivePresentation,
+                    skinPlainStyle = skinPlainStyle,
+                    hasSkinStickerIcons = hasSkinStickerIcons,
+                    isLiquidGlassEnabled = isLiquidGlassEnabled,
+                    shouldUseMovingIosCapsule = shouldUseMovingIosCapsule,
+                    shouldUseMd3LiquidCapsule = shouldUseMd3LiquidCapsule,
+                    shouldUseMd3DockBackedCapsule = shouldUseMd3DockBackedCapsule,
+                    selectedIndex = selectedIndex,
+                    visualSelectedIndex = visualSelectedIndex,
+                    onSelectedItemLeftMeasured = { selectedItemLeftInWindowPx = it },
+                    topTabIconFamily = topTabIconFamily,
+                    showIcon = showIcon,
+                    showText = showText,
+                    itemWidth = itemWidth,
+                    skinPlainContentColor = skinPlainContentColor,
+                    topTabSkinIconPaths = topTabSkinIconPaths,
+                    useTopTabGlassColorPath = useTopTabGlassColorPath,
+                    adaptiveTopTabContentColor = adaptiveTopTabContentColor,
+                    adaptiveReadabilityEnabled = adaptiveReadabilityEnabled,
+                    haptic = haptic,
+                    onSelectCategory = { index ->
+                        if (shouldUseLiquidGlassIndicator) {
+                            if (glassTapTarget == null) glassTapMotion.snapTo(currentPositionProvider())
+                            topTabIndicatorSettlingTarget = null
+                            glassTapTarget = index
+                            glassTapMotion.animateToValue(index.toFloat())
                         }
-                        val drawItemContainer = shouldDrawLightweightTopTabItemContainer(
-                            presentation = effectivePresentation,
-                            skinPlainStyle = skinPlainStyle,
-                            hasSkinStickerIcon = hasSkinStickerIcons
-                        )
-                        val measuredItemModifier = if (!isLiquidGlassEnabled && shouldUseMovingIosCapsule && index == selectedIndex) {
-                            Modifier.onGloballyPositioned { coordinates ->
-                                selectedItemLeftInWindowPx = coordinates.boundsInWindow().left
-                            }
-                        } else {
-                            Modifier
-                        }
-                        LightweightTopTabItem(
-                            presentation = effectivePresentation,
-                            iconFamily = topTabIconFamily,
-                            category = category,
-                            categoryKey = categoryKey,
-                            index = index,
-                            selectionFraction = selectionFraction,
-                            selectedIndex = visualSelectedIndex,
-                            showIcon = showIcon,
-                            showText = showText,
-                            itemWidth = itemWidth,
-                            skinPlainStyle = skinPlainStyle,
-                            skinPlainContentColor = skinPlainContentColor,
-                            drawContainer = drawItemContainer,
-                            skinIconPaths = topTabSkinIconPaths[categoryKey.trim().uppercase()],
-                            hasSkinStickerIcon = hasSkinStickerIcons,
-                            useClickIndication = shouldUseLightweightTopTabItemClickIndication(
-                                presentation = effectivePresentation,
-                                skinPlainStyle = skinPlainStyle,
-                                usesCapsuleIndicator = shouldUseMovingIosCapsule ||
-                                    shouldUseMd3LiquidCapsule ||
-                                    shouldUseMd3DockBackedCapsule
-                            ),
-                            // Glass path: neutral glyphs under the BiliPai indicator.
-                            colorMode = if (useTopTabGlassColorPath) {
-                                TopTabLiquidColorMode.GLASS_VISIBLE
-                            } else {
-                                TopTabLiquidColorMode.NORMAL
-                            },
-                            adaptiveContentColorOverride = adaptiveTopTabContentColor
-                                .takeIf { adaptiveReadabilityEnabled },
-                            modifier = measuredItemModifier.graphicsLayer {
-                                alpha = resolveTopTabVisibleContentAlpha(
-                                    useGlassColorPath = useTopTabGlassColorPath,
-                                    selectionFraction = selectionFraction,
-                                )
-                            },
-                            onClick = {
-                                performHomeTopBarTap(haptic = haptic, onClick = {
-                                    when (resolveTopTabClickAction(index, visualSelectedIndex)) {
-                                        TopTabClickAction.SELECT_TAB -> {
-                                            if (shouldUseLiquidGlassIndicator) {
-                                                if (glassTapTarget == null) glassTapMotion.snapTo(currentPositionProvider())
-                                                topTabIndicatorSettlingTarget = null
-                                                glassTapTarget = index
-                                                glassTapMotion.animateToValue(index.toFloat())
-                                            }
-                                            md3UnderlineTargetIndex = index
-                                            onCategorySelected(index)
-                                        }
-                                        TopTabClickAction.SCROLL_TO_TOP -> reselectCurrentCategory()
-                                    }
-                                })
-                            }
-                        )
-                    }
-                }
+                        md3UnderlineTargetIndex = index
+                        onCategorySelected(index)
+                    },
+                    onReselectCurrentCategory = reselectCurrentCategory,
+                )
                 // Continuous motion is consumed by the indicator's layout, layers and optics.
                 LightweightTopTabIndicatorOverlay(
                     positionState = topTabIndicatorPositionState,
@@ -2414,56 +2221,435 @@ private fun LightweightHomeTopTabs(
             }
 
             if (showPartitionAction) {
-                val partitionShape = RoundedCornerShape(actionButtonCorner)
-                val partitionControl = com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl(
-                    com.android.purebilibili.navigation3.BiliPaiNavKey.Partition,
-                    partitionShape,
-                    onPartitionClick,
+                LightweightTopTabPartitionAction(
+                    actionButtonCorner = actionButtonCorner,
+                    actionButtonSize = actionButtonSize,
+                    actionIconSize = actionIconSize,
+                    skinPlainStyle = skinPlainStyle,
+                    partitionSkinIconPath = partitionSkinIconPath,
+                    topTabIconFamily = topTabIconFamily,
+                    skinPlainContentColor = skinPlainContentColor,
+                    haptic = haptic,
+                    onPartitionClick = onPartitionClick,
                 )
-                Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
-
-                Box(
-                    modifier = Modifier
-                        .size(actionButtonSize)
-                        .then(partitionControl.modifier)
-                        .then(
-                            if (skinPlainStyle) {
-                                Modifier
-                            } else {
-                                Modifier.clip(partitionShape)
-                            }
-                        )
-                        .appActionClickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = LocalIndication.current
-                        ) {
-                            performHomeTopBarTap(haptic = haptic, onClick = partitionControl.onClick)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!partitionSkinIconPath.isNullOrBlank()) {
-                        PageAwareAsyncImage(
-                            model = File(partitionSkinIconPath),
-                            contentDescription = stringResource(R.string.home_browse_all_partitions),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(resolveTopTabSkinPartitionIconSize())
-                        )
-                    } else {
-                        AppIcon(
-                            resolveTopTabPartitionIcon(topTabIconFamily),
-                            contentDescription = stringResource(R.string.home_browse_all_partitions),
-                            tint = skinPlainContentColor ?: AppContentColors.secondaryText(),
-                            modifier = Modifier.size(actionIconSize)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro))
             }
         }
         }
         }
     }
+}
+
+@Composable
+private fun LightweightTopTabFloatingDockBranch(
+    categories: List<String>,
+    categoryKeys: List<String>,
+    selectedIndex: Int,
+    onCategorySelected: (Int) -> Unit,
+    reselectCurrentCategory: () -> Unit,
+    showIcon: Boolean,
+    showText: Boolean,
+    topTabIconFamily: AppSemanticIconFamily,
+    normalizedLabelMode: Int,
+    isFloatingStyle: Boolean,
+    isLiquidGlassEnabled: Boolean,
+    isViewportSyncEnabled: Boolean,
+    effectiveMaxDockWidth: Float,
+    dockHorizontalPadding: Dp,
+    hingeAlignment: Alignment,
+    miuixBackdrop: MiuixBackdrop?,
+    liquidGlassPreset: BottomBarLiquidGlassPreset,
+    resolvedLiquidGlassTuning: LiquidGlassTuning,
+    currentPositionProvider: () -> Float,
+    pagerScrollingProvider: () -> Boolean,
+    pagerIsDragging: Boolean,
+    pagerTargetPage: Int,
+    density: androidx.compose.ui.unit.Density,
+) {
+    // Compact text geometry belongs only to liquid glass; native and icon layouts retain their sizes.
+    val floatingDockHeight = if (isLiquidGlassEnabled && showText && !showIcon) {
+        AppChromeSizeTokens.BottomBarMatchedSegmentedControlHeightDp.dp
+    } else {
+        resolveHomeTopDockShellHeight(isFloatingStyle)
+    }
+    val floatingDockWidth = resolveHomeTopTabFloatingDockWidth(
+        containerWidth = effectiveMaxDockWidth.dp,
+        itemCount = categories.size,
+        labelMode = normalizedLabelMode,
+        shellHeight = floatingDockHeight,
+    )
+    val activeTypography = MaterialTheme.typography
+    val activeUiStyle = com.android.purebilibili.core.theme.LocalAppUiStyle.current
+    val floatingLabelFontSize = resolveFloatingDockLabelFontSize(
+        showIcon = showIcon,
+        showText = showText,
+        fontScale = density.fontScale,
+        typography = activeTypography,
+    )
+    // MD3 原生纯文字顶栏在未开玻璃时略小，仅对非 Miuix 保留 +2sp 补偿；Miuix 直接使用原生 headline2 字阶。
+    val resolvedFloatingLabelFontSize = if (
+        !isLiquidGlassEnabled &&
+        activeUiStyle != com.android.purebilibili.core.theme.AppUiStyle.MIUIX &&
+        showText &&
+        !showIcon
+    ) {
+        (floatingLabelFontSize.value + 2f).sp
+    } else {
+        floatingLabelFontSize
+    }
+    val minimumSlotWidth = com.android.purebilibili.core.ui.components.rememberMeasuredTabMinWidth(
+        // Only glass reserves a horizontal capsule; native MD3/Miuix retain their widths.
+        requestedMinWidth = resolveHomeTopDockMinimumSlotWidth(
+            shellHeight = floatingDockHeight,
+            liquidGlassEnabled = isLiquidGlassEnabled,
+            contentMinWidth = maxOf(
+                (floatingDockHeight - AppSpacingTokens.ExtraSmall * 2).coerceAtLeast(0.dp),
+                if (showIcon) resolveHomeTopDockIconSizeDp(
+                    if (showText) 0 else 1,
+                    liquidGlassEnabled = isLiquidGlassEnabled,
+                ).dp +
+                    AppSpacingTokens.Small * 2 else AppChromeSizeTokens.MinimumTouchTarget,
+            ),
+        ),
+        labels = if (showText) categories else emptyList(),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
+            fontSize = resolvedFloatingLabelFontSize,
+            fontWeight = FontWeight.Bold,
+        ),
+    )
+    val dockContentPadding = dockHorizontalPadding * 2
+    val minimumContentWidth = minimumSlotWidth * categories.size + dockContentPadding
+    val needsDockScroll = minimumContentWidth > effectiveMaxDockWidth.dp
+    val visibleSlotCount = kotlin.math.floor(
+        ((effectiveMaxDockWidth.dp - dockContentPadding) / minimumSlotWidth).toDouble(),
+    ).toInt().coerceIn(1, categories.size.coerceAtLeast(1))
+    val scrollingSlotWidth = ((effectiveMaxDockWidth.dp - dockContentPadding) /
+        visibleSlotCount).coerceAtLeast(minimumSlotWidth)
+    val fittedDockWidth = maxOf(floatingDockWidth, minimumContentWidth)
+        .coerceAtMost(effectiveMaxDockWidth.dp)
+    val dockScrollState = androidx.compose.foundation.rememberScrollState()
+    if (needsDockScroll && isViewportSyncEnabled) {
+        com.android.purebilibili.core.ui.components.KeepScrollableTabSelectionVisible(
+            scrollState = dockScrollState,
+            selectedIndex = selectedIndex,
+            itemWidthPx = with(density) { scrollingSlotWidth.toPx() },
+            contentPaddingPx = with(density) { dockHorizontalPadding.toPx() },
+            focusPosition = currentPositionProvider,
+            continuousFollow = pagerScrollingProvider,
+            centerSelection = true,
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(),
+        contentAlignment = hingeAlignment,
+    ) {
+        HomeTopTabFloatingDock(
+            categories = categories,
+            categoryKeys = categoryKeys,
+            selectedIndex = selectedIndex,
+            onSelected = onCategorySelected,
+            onReselected = reselectCurrentCategory,
+            showIcon = showIcon,
+            showText = showText,
+            iconFamily = topTabIconFamily,
+            itemWidth = scrollingSlotWidth.takeIf { needsDockScroll },
+            dockHeight = floatingDockHeight,
+            horizontalPadding = dockHorizontalPadding,
+            scrollState = dockScrollState.takeIf { needsDockScroll },
+            labelFontSize = resolvedFloatingLabelFontSize,
+            liquidGlassEffectsEnabled = isLiquidGlassEnabled,
+            miuixBackdrop = miuixBackdrop,
+            liquidGlassPreset = liquidGlassPreset,
+            liquidGlassTuning = resolvedLiquidGlassTuning,
+            indicatorPositionProvider = currentPositionProvider,
+            isScrollInProgressProvider = pagerScrollingProvider,
+            isPagerDraggingProvider = { pagerIsDragging },
+            pagerTargetPositionProvider = { pagerTargetPage.toFloat() },
+            modifier = Modifier
+                .width(if (needsDockScroll) effectiveMaxDockWidth.dp else fittedDockWidth)
+                .height(floatingDockHeight),
+        )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.LightweightTopTabGlassCaptureLayer(
+    topTabCaptureHeight: Dp,
+    topTabCaptureSource: com.android.purebilibili.core.ui.blur.ChromeBackdropSource?,
+    miuixBackdrop: MiuixBackdrop?,
+    topTabHorizontalPaddingPx: Float,
+    topTabListScrollOffsetPxProvider: () -> Float,
+    topTabIndicatorCaptureSurfaceColor: Color,
+    showIcon: Boolean,
+    showText: Boolean,
+    isMiuixOfficialTabs: Boolean,
+    resolvedLiquidGlassTuning: LiquidGlassTuning,
+    topTabCaptureHighlight: com.android.purebilibili.feature.home.components.miuix.InteractiveHighlight?,
+    categories: List<String>,
+    categoryKeys: List<String>,
+    effectivePresentation: AppTopTabPresentation,
+    topTabIconFamily: AppSemanticIconFamily,
+    visualSelectedIndex: Int,
+    itemWidth: Dp,
+    topTabExportMonochromeColor: Color,
+    topTabExportTintColor: Color,
+) {
+    // Match the bottom bar's resting-indicator capture height. Sampling the
+    // full shell erases the narrow material boundary used by rim dispersion.
+    // Capture layer: BiliPai-style tabsBackdrop (export-tinted glyphs under glass).
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(topTabCaptureHeight)
+            .align(Alignment.Center)
+            .clearAndSetSemantics {}
+            .zIndex(0f)
+            .then(topTabCaptureSource?.modifier ?: Modifier)
+            .run {
+                if (miuixBackdrop != null) {
+                    graphicsLayer {
+                        // Only mirror LazyRow content origin (padding - scroll).
+                        translationX =
+                            topTabHorizontalPaddingPx -
+                                topTabListScrollOffsetPxProvider()
+                    }
+                        .biliPaiFloatingDockCaptureSurface(
+                            backdrop = miuixBackdrop,
+                            containerColor = topTabIndicatorCaptureSurfaceColor,
+                            shape = resolveTopTabIndicatorShape(
+                                showIcon = showIcon,
+                                showText = showText,
+                                isMiuixNonGlass = isMiuixOfficialTabs,
+                            ),
+                            liquidGlassTuning = resolvedLiquidGlassTuning,
+                        )
+                } else {
+                    // No page backdrop: still record local tint layer for indicator.
+                    graphicsLayer {
+                        translationX =
+                            topTabHorizontalPaddingPx -
+                                topTabListScrollOffsetPxProvider()
+                    }
+                        .background(topTabIndicatorCaptureSurfaceColor)
+                }
+            }
+            .then(topTabCaptureHighlight?.backgroundModifier ?: Modifier),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            // 隐藏玻璃采样中，背景和触摸高光刷新只重放文字指令。
+            // 不裁剪图标溢出；文字、图标及主题自身失效仍更新该层。
+            modifier = Modifier.graphicsLayer { clip = false },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Start
+        ) {
+            categories.forEachIndexed { index, category ->
+                val categoryKey = categoryKeys.getOrNull(index) ?: category
+                LightweightTopTabItem(
+                    presentation = effectivePresentation,
+                    iconFamily = topTabIconFamily,
+                    category = category,
+                    categoryKey = categoryKey,
+                    index = index,
+                    selectionFraction = 1f,
+                    selectedIndex = visualSelectedIndex,
+                    showIcon = showIcon,
+                    showText = showText,
+                    itemWidth = itemWidth,
+                    skinPlainStyle = false,
+                    drawContainer = false,
+                    skinIconPaths = null,
+                    hasSkinStickerIcon = false,
+                    useClickIndication = false,
+                    colorMode = TopTabLiquidColorMode.GLASS_EXPORT,
+                    exportMonochromeColor = topTabExportMonochromeColor,
+                    modifier = Modifier.graphicsLayer(
+                        colorFilter = ColorFilter.tint(topTabExportTintColor)
+                    ),
+                    onClick = {}
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LightweightTopTabVisibleLazyRow(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    topTabVisibleContentZIndex: Float,
+    topTabContentPadding: androidx.compose.foundation.layout.PaddingValues,
+    categories: List<String>,
+    categoryKeys: List<String>,
+    effectiveTopTabContentPositionState: androidx.compose.runtime.State<Float>,
+    effectivePresentation: AppTopTabPresentation,
+    skinPlainStyle: Boolean,
+    hasSkinStickerIcons: Boolean,
+    isLiquidGlassEnabled: Boolean,
+    shouldUseMovingIosCapsule: Boolean,
+    shouldUseMd3LiquidCapsule: Boolean,
+    shouldUseMd3DockBackedCapsule: Boolean,
+    selectedIndex: Int,
+    visualSelectedIndex: Int,
+    onSelectedItemLeftMeasured: (Float) -> Unit,
+    topTabIconFamily: AppSemanticIconFamily,
+    showIcon: Boolean,
+    showText: Boolean,
+    itemWidth: Dp,
+    skinPlainContentColor: Color?,
+    topTabSkinIconPaths: Map<String, TopTabSkinIconPaths>,
+    useTopTabGlassColorPath: Boolean,
+    adaptiveTopTabContentColor: Color,
+    adaptiveReadabilityEnabled: Boolean,
+    haptic: (HapticType) -> Unit,
+    onSelectCategory: (Int) -> Unit,
+    onReselectCurrentCategory: () -> Unit,
+) {
+    LazyRow(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            // At rest, keep glyphs visible above the idle capsule. During the
+            // glass motion path they must sit below it, so exported tint moves
+            // with the indicator instead of leaving the old glyph color on top.
+            .zIndex(topTabVisibleContentZIndex),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Start,
+        // Stretch overscroll transforms only the visible LazyRow, not the hidden
+        // backdrop export row. That mismatch duplicates selected glyphs and makes the
+        // entire top strip shake at its bounds, so this chrome has no edge rebound.
+        overscrollEffect = null,
+        contentPadding = topTabContentPadding
+    ) {
+        itemsIndexed(
+            items = categories,
+            key = { index, category -> categoryKeys.getOrNull(index) ?: category }
+        ) { index, category ->
+            val categoryKey = categoryKeys.getOrNull(index) ?: category
+            val selectionFraction by remember(effectiveTopTabContentPositionState, index) {
+                derivedStateOf {
+                    (1f - abs(effectiveTopTabContentPositionState.value - index.toFloat())).coerceIn(0f, 1f)
+                }
+            }
+            val drawItemContainer = shouldDrawLightweightTopTabItemContainer(
+                presentation = effectivePresentation,
+                skinPlainStyle = skinPlainStyle,
+                hasSkinStickerIcon = hasSkinStickerIcons
+            )
+            val measuredItemModifier = if (!isLiquidGlassEnabled && shouldUseMovingIosCapsule && index == selectedIndex) {
+                Modifier.onGloballyPositioned { coordinates ->
+                    onSelectedItemLeftMeasured(coordinates.boundsInWindow().left)
+                }
+            } else {
+                Modifier
+            }
+            LightweightTopTabItem(
+                presentation = effectivePresentation,
+                iconFamily = topTabIconFamily,
+                category = category,
+                categoryKey = categoryKey,
+                index = index,
+                selectionFraction = selectionFraction,
+                selectedIndex = visualSelectedIndex,
+                showIcon = showIcon,
+                showText = showText,
+                itemWidth = itemWidth,
+                skinPlainStyle = skinPlainStyle,
+                skinPlainContentColor = skinPlainContentColor,
+                drawContainer = drawItemContainer,
+                skinIconPaths = topTabSkinIconPaths[categoryKey.trim().uppercase()],
+                hasSkinStickerIcon = hasSkinStickerIcons,
+                useClickIndication = shouldUseLightweightTopTabItemClickIndication(
+                    presentation = effectivePresentation,
+                    skinPlainStyle = skinPlainStyle,
+                    usesCapsuleIndicator = shouldUseMovingIosCapsule ||
+                        shouldUseMd3LiquidCapsule ||
+                        shouldUseMd3DockBackedCapsule
+                ),
+                // Glass path: neutral glyphs under the BiliPai indicator.
+                colorMode = if (useTopTabGlassColorPath) {
+                    TopTabLiquidColorMode.GLASS_VISIBLE
+                } else {
+                    TopTabLiquidColorMode.NORMAL
+                },
+                adaptiveContentColorOverride = adaptiveTopTabContentColor
+                    .takeIf { adaptiveReadabilityEnabled },
+                modifier = measuredItemModifier.graphicsLayer {
+                    alpha = resolveTopTabVisibleContentAlpha(
+                        useGlassColorPath = useTopTabGlassColorPath,
+                        selectionFraction = selectionFraction,
+                    )
+                },
+                onClick = {
+                    performHomeTopBarTap(haptic = haptic, onClick = {
+                        when (resolveTopTabClickAction(index, visualSelectedIndex)) {
+                            TopTabClickAction.SELECT_TAB -> onSelectCategory(index)
+                            TopTabClickAction.SCROLL_TO_TOP -> onReselectCurrentCategory()
+                        }
+                    })
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.LightweightTopTabPartitionAction(
+    actionButtonCorner: Dp,
+    actionButtonSize: Dp,
+    actionIconSize: Dp,
+    skinPlainStyle: Boolean,
+    partitionSkinIconPath: String?,
+    topTabIconFamily: AppSemanticIconFamily,
+    skinPlainContentColor: Color?,
+    haptic: (HapticType) -> Unit,
+    onPartitionClick: () -> Unit,
+) {
+    val partitionShape = RoundedCornerShape(actionButtonCorner)
+    val partitionControl = com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl(
+        com.android.purebilibili.navigation3.BiliPaiNavKey.Partition,
+        partitionShape,
+        onPartitionClick,
+    )
+    Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
+
+    Box(
+        modifier = Modifier
+            .size(actionButtonSize)
+            .then(partitionControl.modifier)
+            .then(
+                if (skinPlainStyle) {
+                    Modifier
+                } else {
+                    Modifier.clip(partitionShape)
+                }
+            )
+            .appActionClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = LocalIndication.current
+            ) {
+                performHomeTopBarTap(haptic = haptic, onClick = partitionControl.onClick)
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (!partitionSkinIconPath.isNullOrBlank()) {
+            PageAwareAsyncImage(
+                model = File(partitionSkinIconPath),
+                contentDescription = stringResource(R.string.home_browse_all_partitions),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(resolveTopTabSkinPartitionIconSize())
+            )
+        } else {
+            AppIcon(
+                resolveTopTabPartitionIcon(topTabIconFamily),
+                contentDescription = stringResource(R.string.home_browse_all_partitions),
+                tint = skinPlainContentColor ?: AppContentColors.secondaryText(),
+                modifier = Modifier.size(actionIconSize)
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro))
 }
 
 @Composable

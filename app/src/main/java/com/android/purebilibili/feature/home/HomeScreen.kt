@@ -2382,77 +2382,19 @@ internal fun HomeScreen(
                                   category = category,
                                   categoryState = categoryState,
                               )
-                              // [性能优化] 脉冲 state 只包进 provider,值在骨架卡 draw 阶段读取,
-                              // 骨架期间屏幕级组合作用域不再逐帧失效;非骨架期不启动无限动画。
-                              val skeletonPulseState = if (showInitialSkeleton) {
-                                  rememberHomeFeedSkeletonPulseState(animated = skeletonAnimationGate.active)
-                              } else {
-                                  remember { mutableStateOf(0f) }
-                              }
-                              // remember 住骨架 provider：它的身份稳定，内容网格才不会因为
-                              // 每次重组换新 lambda 而反复重组。
-                              val initialSkeletonContent: (HomeFeedGridScope.() -> Unit)? = remember(
-                                  showInitialSkeleton,
-                                  category,
-                                  homeSettings.homeHeroCarouselEnabled,
-                                  effectiveGridColumns,
-                                  homeWallpaperBackdropAppearance.visible,
-                                  homeSettings.homeWallpaperEffectMode,
-                                  isDataSaverActive,
-                                  homeFeedCoverAspectRatio,
-                                  homeFeedCardLayout,
-                                  useRegularHomeGrid,
-                                  displayMode,
-                                  homeSettings.compactVideoStatsOnCover,
-                                  homeSettings.showHomePublishTime,
-                                  homeSettings.singleColumnCardStyle,
-                                  skeletonPulseState,
-                              ) {
-                                  if (!showInitialSkeleton) return@remember null
-                                  {
-                                      // [新增] 用户启用首页横幅时，骨架顶部渲染横幅占位，
-                                      // 与加载完成后的 HomeHeroCarousel 布局对齐
-                                      if (category == HomeCategory.RECOMMEND && homeSettings.homeHeroCarouselEnabled) {
-                                          item(
-                                              key = "home_hero_carousel_skeleton",
-                                              contentType = "home_hero_carousel_skeleton",
-                                              fullLine = true
-                                          ) {
-                                              HomeFeedHeroCarouselSkeleton(
-                                                  pulse = { skeletonPulseState.value }
-                                              )
-                                          }
-                                      }
-                                      // [Fix] Dynamic skeleton count to fill tablet screens (at least 5 rows)
-                                      val skeletonItemCount = effectiveGridColumns * 5
-                                      items(
-                                          count = skeletonItemCount,
-                                          key = { it },
-                                          contentType = { "home_feed_skeleton_card" }
-                                      ) {
-                                          HomeFeedSkeletonCard(
-                                              modifier = animateItemModifier(),
-                                              pulse = { skeletonPulseState.value },
-                                              wallpaperTintEnabled = homeWallpaperBackdropAppearance.visible,
-                                              wallpaperEffectMode = homeSettings.homeWallpaperEffectMode,
-                                              isDataSaverActive = isDataSaverActive,
-                                              coverAspectRatio = homeFeedCoverAspectRatio,
-                                              compactMetadata = homeFeedCardLayout.compactMetadata,
-                                              compactStatsOnCover = homeSettings.compactVideoStatsOnCover || homeFeedCardLayout.compactStatsOnCover,
-                                              titleMinLines = if (useRegularHomeGrid) homeFeedCardLayout.titleMaxLines else homeFeedCardLayout.titleMinLines,
-                                              showPublishTime = homeSettings.showHomePublishTime,
-                                              compactCornerFooter = displayMode != 1,
-                                              storyStyle = displayMode == 1,
-                                              storyHorizontalPadding = homeFeedCardLayout.storyCardHorizontalPaddingDp.dp,
-                                              cardCornerRadiusDp = homeFeedCardLayout.cardCornerOverrideDp,
-                                              horizontal = useHorizontalSingleColumnCard(
-                                                  effectiveGridColumns,
-                                                  homeSettings.singleColumnCardStyle,
-                                              ) && displayMode != 1,
-                                          )
-                                      }
-                                  }
-                              }
+                              val initialSkeletonContent = rememberHomeInitialSkeletonContent(
+                                  showInitialSkeleton = showInitialSkeleton,
+                                  animated = skeletonAnimationGate.active,
+                                  category = category,
+                                  homeSettings = homeSettings,
+                                  effectiveGridColumns = effectiveGridColumns,
+                                  wallpaperTintEnabled = homeWallpaperBackdropAppearance.visible,
+                                  isDataSaverActive = isDataSaverActive,
+                                  homeFeedCoverAspectRatio = homeFeedCoverAspectRatio,
+                                  homeFeedCardLayout = homeFeedCardLayout,
+                                  useRegularHomeGrid = useRegularHomeGrid,
+                                  displayMode = displayMode,
+                              )
                               val categoryError = categoryState.error
                                  if (category != HomeCategory.POPULAR && categoryError != null && categoryState.videos.isEmpty()) {
                                  // Error State per page
@@ -2484,39 +2426,9 @@ internal fun HomeScreen(
                                           null
                                       }
                                   }
-                                 val onLiveClickCallback = feedNavigation.onLiveClick
-                                 val onTodayWatchModeChange = remember(viewModel) { { mode: TodayWatchMode -> viewModel.switchTodayWatchMode(mode) } }
-                                 val onTodayWatchStrategyChange = remember(viewModel) {
-                                     { strategy: com.android.purebilibili.plugin.sdk.RecommendationStrategy ->
-                                         viewModel.switchTodayWatchStrategy(strategy)
-                                     }
-                                 }
-                                 val onTodayWatchCollapsedChange = remember(viewModel) { { collapsed: Boolean -> viewModel.setTodayWatchCollapsed(collapsed) } }
-                                 val onTodayWatchRefresh = remember(viewModel) { { viewModel.refreshTodayWatchOnly() } }
-                                 val onTodayWatchVideoDismiss: (VideoItem) -> Unit = remember(viewModel) {
-                                     { video -> viewModel.dismissTodayWatchVideo(video, blockCreator = false) }
-                                 }
-                                 val onTodayWatchCreatorDismiss: (VideoItem) -> Unit = remember(viewModel) {
-                                     { video -> viewModel.dismissTodayWatchVideo(video, blockCreator = true) }
-                                 }
-                                 val onTodayWatchUndoCreator: (Long) -> Unit = remember(viewModel) {
-                                     { mid -> viewModel.undoTodayWatchDislikedCreator(mid) }
-                                 }
-                                 val onTodayWatchUndoVideo: (String) -> Unit = remember(viewModel) {
-                                     { bvid -> viewModel.undoTodayWatchDislikedVideo(bvid) }
-                                 }
-                                 val onTodayWatchUndoKeyword: (String) -> Unit = remember(viewModel) {
-                                     { keyword -> viewModel.undoTodayWatchDislikedKeyword(keyword) }
-                                 }
-                                 val onTodayWatchClearFeedback: () -> Unit = remember(viewModel) {
-                                     { viewModel.clearTodayWatchNegativeFeedback() }
-                                 }
-                                 val onTodayWatchUpClick = feedNavigation.onUpClick
-                                 val onHomeFeedUpClick = feedNavigation.onUpClick
                                  val onPopularSubCategoryChange = remember(viewModel) {
                                      { subCategory: PopularSubCategory -> viewModel.switchPopularSubCategory(subCategory) }
                                  }
-
                                  val renderHomeCategoryPage: @Composable (
                                      CategoryContent,
                                      HomeFeedGridState,
@@ -2525,44 +2437,34 @@ internal fun HomeScreen(
                                      Boolean,
                                      Dp,
                                  ) -> Unit = { pageCategoryState, contentGridState, selectedPopularSubCategory, onPageLoadMore, activeSubPage, extraTopPadding ->
-                                 val activeContent = pageWork.runActiveWork && activeSubPage
-                                 val pageShowsHeroCarousel = shouldShowHomeHeroCarousel(
-                                     enabled = homeSettings.homeHeroCarouselEnabled,
-                                     category = category,
-                                     itemCount = pageCategoryState.videos.size
-                                 )
-                                 val pageContentPadding = PaddingValues(
-                                     bottom = homeListBottomPadding + if (category == currentCategory && downloadSelection.active) 64.dp else 0.dp,
-                                     start = homeFeedCardLayout.outerPaddingDp.dp,
-                                     end = homeFeedCardLayout.outerPaddingDp.dp,
-                                     top = resolveHomeFeedTopPaddingDp(
-                                         reservedTopPaddingDp = listTopPadding.value,
-                                         showHeroCarousel = pageShowsHeroCarousel
-                                     ).dp + extraTopPadding
-                                 )
-                                 var guestLoginBannerDismissed by rememberSaveable { mutableStateOf(false) }
-                                 HomeTodayWatchContentHost(viewModel, category, pageWork.collectUpdates) { todayWatch ->
-                                     HomeCategoryPageContent(
+                                     HomeScreenCategoryPageHost(
+                                         viewModel = viewModel,
                                          category = category,
-                                         benchmarkFeedAnchorEnabled = benchmarkNativePager != null &&
-                                             category == HomeCategory.RECOMMEND,
-                                         showGuestLoginBanner = shouldShowHomeGuestLoginBanner(
-                                             category = category,
-                                             isUserLoggedIn = user.isLogin,
-                                             hasStoredSession = downloadAccount.mid != null ||
-                                                 !com.android.purebilibili.core.store.TokenManager.sessDataCache.isNullOrBlank(),
-                                             isSessionRestored = tokenSessionRestored,
-                                             dismissed = guestLoginBannerDismissed,
-                                         ),
-                                         onGuestLoginClick = {
-                                             onHeaderNavigate(
-                                                 com.android.purebilibili.navigation3.BiliPaiNavKey.Login,
-                                                 HomeHeaderControl.AVATAR,
-                                             ) { false }
-                                         },
-                                         onGuestLoginDismiss = { guestLoginBannerDismissed = true },
-                                         categoryState = pageCategoryState,
-                                         memoryRecovery = pendingMemoryRecovery,
+                                         currentCategory = currentCategory,
+                                         page = page,
+                                         pageCategoryState = pageCategoryState,
+                                         contentGridState = contentGridState,
+                                         selectedPopularSubCategory = selectedPopularSubCategory,
+                                         onPageLoadMore = onPageLoadMore,
+                                         activeSubPage = activeSubPage,
+                                         extraTopPadding = extraTopPadding,
+                                         pageWorkRunActive = pageWork.runActiveWork,
+                                         pageWorkVisible = pageWork.visible,
+                                         pageWorkCollectUpdates = pageWork.collectUpdates,
+                                         homeSettings = homeSettings,
+                                         homeListBottomPadding = homeListBottomPadding,
+                                         listTopPadding = listTopPadding,
+                                         homeFeedCardLayout = homeFeedCardLayout,
+                                         cardWidthDp = cardWidthDp,
+                                         effectiveGridColumns = effectiveGridColumns,
+                                         downloadSelection = downloadSelection,
+                                         benchmarkNativePagerActive = benchmarkNativePager != null,
+                                         isUserLoggedIn = user.isLogin,
+                                         hasStoredSession = downloadAccount.mid != null ||
+                                             !com.android.purebilibili.core.store.TokenManager.sessDataCache.isNullOrBlank(),
+                                         tokenSessionRestored = tokenSessionRestored,
+                                         onHeaderNavigate = onHeaderNavigate,
+                                         pendingMemoryRecovery = pendingMemoryRecovery,
                                          onMemoryRecoveryConsumed = { id, located ->
                                              if (!located) {
                                                  headerScrollState.setOffsetImmediately(0f)
@@ -2570,90 +2472,50 @@ internal fun HomeScreen(
                                              }
                                              viewModel.consumeMemoryRecovery(id)
                                          },
-                                         isActive = activeContent,
-                                         pageOnScreen = pageOnScreen && pageWork.visible,
-                                         coverRequestsAllowed = homeNavigationReady,
-                                         visibleDuringNavigation = visibleDuringNavigation && pageWork.visible &&
-                                             homeFeedWorkAllowed,
-                                         gridState = contentGridState,
-                                         pageScrollInProgress = remember(pagerState) {
-                                             derivedStateOf { pagerState.isScrollInProgress }
-                                         },
-                                         gridColumns = effectiveGridColumns,
-                                         cardLayout = homeFeedCardLayout,
-                                         cardWidthDp = cardWidthDp,
-                                         contentPadding = pageContentPadding,
+                                         pageOnScreen = pageOnScreen,
+                                         homeNavigationReady = homeNavigationReady,
+                                         visibleDuringNavigation = visibleDuringNavigation,
+                                         homeFeedWorkAllowed = homeFeedWorkAllowed,
+                                         homeVisualWorkActive = homeVisualWorkActive,
+                                         homeFeedUnobscured = homeFeedUnobscured,
+                                         foregroundSettling = foregroundSettling,
+                                         pagerState = pagerState,
                                          dissolvingVideos = dissolvingVideos,
                                          followingMids = followingMids,
                                          showOnlineCount = showOnlineCount,
-                                         coverRequestSpec = homeCoverRequestSpec,
-                                         coverPreloadAllowed = activeContent && homeCoverPreloadAllowed && !foregroundSettling,
-                                         coverPreloadAheadCount = preloadAheadCount,
-                                         prewarmStartupVideo = prewarmStartupVideo.takeIf {
-                                             activeContent && pageOnScreen && homeFeedWorkAllowed &&
-                                                 homeVisualWorkActive && homeFeedUnobscured &&
-                                                 !foregroundSettling && !isDataSaverActive
-                                         },
-                                         onVideoClick = wrappedOnVideoClick,
-                                         onUpClick = onHomeFeedUpClick,
-                                         onLiveClick = onLiveClickCallback,
-                                         onOpenLiveHome = onLiveListClick,
-                                         onLoadMore = onPageLoadMore,
-                                         onRetryLoadMore = {
-                                             viewModel.loadMore(category, selectedPopularSubCategory, retry = true)
-                                         },
-                                         onRetryRefresh = { viewModel.refresh(category, selectedPopularSubCategory) },
-                                         onDismissVideo = { video -> onDismissVideoCallback(video) },
-                                         onWatchLater = onWatchLaterCallback,
-                                         onDissolveComplete = onDissolveCompleteCallback,
-                                         dissolvePreset = homeSettings.cardRemovalDissolveMode.animationPreset,
-                                         dissolveReflowEnabled = !systemReduceMotion,
-                                         longPressCallback = onLongPressCallback,
-                                         downloadSelection = downloadSelection.takeIf { category == currentCategory },
+                                         homeCoverRequestSpec = homeCoverRequestSpec,
+                                         homeCoverPreloadAllowed = homeCoverPreloadAllowed,
+                                         preloadAheadCount = preloadAheadCount,
+                                         prewarmStartupVideo = prewarmStartupVideo,
+                                         wrappedOnVideoClick = wrappedOnVideoClick,
+                                         onHomeFeedUpClick = feedNavigation.onUpClick,
+                                         onLiveClickCallback = feedNavigation.onLiveClick,
+                                         onLiveListClick = onLiveListClick,
+                                         onDismissVideoCallback = onDismissVideoCallback,
+                                         onWatchLaterCallback = onWatchLaterCallback,
+                                         onDissolveCompleteCallback = onDissolveCompleteCallback,
+                                         systemReduceMotion = systemReduceMotion,
+                                         onLongPressCallback = onLongPressCallback,
                                          displayMode = displayMode,
-                                         singleColumnCardStyle = homeSettings.singleColumnCardStyle,
-                                         // 刷新数据换位时不再同时启动整屏卡片 placement spring。
-                                         cardAnimationEnabled = cardAnimationEnabled && !isPageRefreshing,
-                                         refreshedCardKeys = refreshedCardKeys.takeIf { cardAnimationEnabled },
+                                         cardAnimationEnabled = cardAnimationEnabled,
+                                         isPageRefreshing = isPageRefreshing,
+                                         refreshedCardKeys = refreshedCardKeys,
                                          cardMotionTier = cardMotionTier,
                                          cardTransitionEnabled = cardTransitionEnabled,
                                          isReturningFromVideoDetail = isReturningFromVideoDetail,
                                          isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
-                                         smartVisualGuardEnabled = false,
                                          isDataSaverActive = isDataSaverActive,
-                                         preferLowQualityCover = homeSettings.lowQualityHomeCoverInDataSaver,
-                                         compactStatsOnCover = homeSettings.compactVideoStatsOnCover,
-                                         showCoverGlassBadges = homeSettings.showHomeCoverGlassBadges,
-                                         // 信息区标签保持轻量；贴封面统计由卡片复用封面标签样式渲染。
-                                         showInfoGlassBadges = false,
-                                         badgeEffectMode = homeSettings.homeCardBadgeEffectMode,
-                                         infoGlassMode = homeSettings.homeCardInfoGlassMode,
                                          wallpaperTintEnabled = homeWallpaperBackdropAppearance.visible,
-                                         wallpaperEffectMode = homeSettings.homeWallpaperEffectMode,
-                                         showUpBadges = homeSettings.showHomeUpBadges,
-                                         showUpAvatars = settledShowHomeUpAvatars,
-                                         showPublishTime = homeSettings.showHomePublishTime,
-                                         homeDurationStyle = homeSettings.homeDurationStyle,
-                                         showFullVideoCardContent = homeSettings.showFullVideoCardContent,
-                                         homeHeroCarouselEnabled = homeSettings.homeHeroCarouselEnabled,
-                                         homeHeroCarouselAutoplayEnabled = homeSettings.homeHeroCarouselAutoplayEnabled,
+                                         settledShowHomeUpAvatars = settledShowHomeUpAvatars,
                                          onHeroCarouselGestureActiveChange = onHeroCarouselGestureActiveChange,
-                                         onOpenDrawerFromHeroSwipe = openDrawerFromPager.takeIf {
-                                             page == 0 && drawerSwipeConfigured
-                                         },
-                                         onGetPreviewUrl = { bvid, cid -> viewModel.getPreviewVideoUrl(bvid, cid) },
-                                         oldContentAnchorBvid = recommendOldContentAnchorBvid.takeIf {
-                                             hasRefreshDivider && category == HomeCategory.RECOMMEND
-                                         },
-                                         oldContentStartIndex = recommendOldContentStartIndex.takeIf {
-                                             hasRefreshDivider && category == HomeCategory.RECOMMEND
-                                         },
-                                         oldContentLocatorRefreshKey = refreshNewItemsKey,
-                                         oldContentLocatorVisible = refreshLocatorVisible && category == HomeCategory.RECOMMEND,
+                                         openDrawerFromPager = openDrawerFromPager.takeIf { page == 0 && drawerSwipeConfigured },
+                                         recommendOldContentAnchorBvid = recommendOldContentAnchorBvid,
+                                         recommendOldContentStartIndex = recommendOldContentStartIndex,
+                                         hasRefreshDivider = hasRefreshDivider,
+                                         refreshNewItemsKey = refreshNewItemsKey,
+                                         refreshLocatorVisible = refreshLocatorVisible,
                                          onOldContentLocatorDismiss = { refreshLocatorDismissed = true },
-                                         refreshPillBackdropSource = refreshPillBackdropSource.takeIf {
-                                             category == HomeCategory.RECOMMEND
-                                         },
+                                         refreshPillBackdropSource = refreshPillBackdropSource,
                                          onOldContentDividerClick = {
                                              val identity = currentHomeScrollRequestIdentity()
                                              if (identity.entry == HomeTopTabEntry.Category(category)) {
@@ -2665,34 +2527,12 @@ internal fun HomeScreen(
                                                  }
                                              }
                                          },
-                                         todayWatchEnabled = todayWatch.enabled,
-                                         todayWatchMode = todayWatch.mode,
-                                         todayWatchPlan = todayWatch.plan,
-                                         todayWatchLoading = todayWatch.loading,
-                                         todayWatchError = todayWatch.error,
-                                         todayWatchCollapsed = todayWatch.collapsed,
-                                         todayWatchCardConfig = todayWatch.cardConfig,
-                                         onTodayWatchModeChange = onTodayWatchModeChange,
-                                         onTodayWatchStrategyChange = onTodayWatchStrategyChange,
-                                         onTodayWatchCollapsedChange = onTodayWatchCollapsedChange,
-                                         onTodayWatchRefresh = onTodayWatchRefresh,
-                                         onTodayWatchUpClick = onTodayWatchUpClick,
-                                         popularSubCategory = selectedPopularSubCategory,
                                          onPopularSubCategoryChange = onPopularSubCategoryChange,
                                          onWeeklySeriesClick = onWeeklySeriesClick,
                                          onTodayWatchVideoClick = onTodayWatchVideoClick,
-                                         onTodayWatchVideoDismiss = onTodayWatchVideoDismiss,
-                                         onTodayWatchCreatorDismiss = onTodayWatchCreatorDismiss,
-                                         onTodayWatchUndoCreator = onTodayWatchUndoCreator,
-                                         onTodayWatchUndoVideo = onTodayWatchUndoVideo,
-                                         onTodayWatchUndoKeyword = onTodayWatchUndoKeyword,
-                                         onTodayWatchClearFeedback = onTodayWatchClearFeedback,
-                                         firstGridItemModifier = if (activeContent) reportFirstCardDraw else Modifier,
-                                         // 首屏骨架作为内容网格的首批 item 铺进去：同一个 LazyLayout、
-                                         // 同一种 contentType，数据到达时原地替换 + animateItem 交叉淡入。
-                                         initialSkeletonContent = initialSkeletonContent
+                                         reportFirstCardDraw = reportFirstCardDraw,
+                                         initialSkeletonContent = initialSkeletonContent,
                                      )
-                                 }
                                  }
                                  if (category == HomeCategory.POPULAR) {
                                      HomePopularPagerContent(
@@ -2791,163 +2631,75 @@ internal fun HomeScreen(
             !homeFeedOwnsVideoCardSnapshot && it.phase != VideoCardTransitionBackgroundPhase.IDLE &&
                 (homeHeaderVisibilityState.currentState || homeHeaderVisibilityState.targetState)
         }
-        // Keep the RenderEffect layer full-screen even though only the header paints into it.
-        // A header-sized layer clamps the blur kernel at the chrome bottom and produces the
-        // horizontal seam visible during predictive back.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (activeHeaderDepthClock != null) {
-                        Modifier.videoCardTransitionOverlayDepthEffect(
-                            progressProvider = { activeHeaderDepthClock.depthProgress() },
-                            phaseProvider = { activeHeaderDepthClock.phase },
-                            motionTierProvider =
-                                videoCardTransitionBackgroundState.motionTierProvider,
-                            sourceBoundsProvider =
-                                videoCardTransitionBackgroundState.sourceBoundsProvider,
-                            scaleReductionProvider = {
-                                resolveVideoCardTransitionBackgroundScaleReduction(
-                                    resolveVideoCardTransitionBackgroundSource(
-                                        videoCardTransitionBackgroundState.sourceRouteProvider(),
-                                    ),
-                                )
-                            },
-                            densityProvider = { headerDepthDensity.density },
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
-            contentAlignment = Alignment.TopStart,
-        ) {
-            BottomBarMatchedDockVisibility(
-                visibleState = homeHeaderVisibilityState,
-                edge = BottomBarMatchedDockEdge.TOP,
-                enterFadeDurationMillis = 255,
-                exitFadeDurationMillis = 160,
-            ) {
-            HomeUnreadBadgeUpdates(viewModel.messageUnreadCount, messageBadgeMode) { messageUnreadDisplay ->
-            val avatarTarget = when (resolveHomeAvatarAction(user.isLogin, isHomeAvatarDrawerEnabled)) {
-                HomeAvatarAction.OPEN_DRAWER -> null
-                HomeAvatarAction.OPEN_PROFILE -> com.android.purebilibili.navigation3.BiliPaiNavKey.Profile
-                HomeAvatarAction.OPEN_LOGIN -> com.android.purebilibili.navigation3.BiliPaiNavKey.Login
-            }
-            val searchEntry = resolveHomeTopTabEntryOrNull(topTabEntries, pagerState.currentPage)
-            val searchTarget = if (searchEntry is HomeTopTabEntry.Category && shouldEmbedLivePageInHomeTopTab(searchEntry.category)) {
-                com.android.purebilibili.navigation3.BiliPaiNavKey.LiveSearch
-            } else {
-                com.android.purebilibili.navigation3.BiliPaiNavKey.Search()
-            }
-            HomeHeader(
-            headerOffsetProvider = headerOffsetProvider,
-            isHeaderCollapseEnabled = collapseSearchOnScroll,
-            isTopTabsAutoCollapseEnabled = collapseTabsOnScroll,
-            isTopTabsManualCollapseEnabled = false,
-            user = user,
-            avatarTarget = avatarTarget,
-            searchTarget = searchTarget,
-            onOpenDrawer = openHomeDrawer,
-            onNavigate = onHeaderNavigate,
-            headerReturn = headerReturn,
-            headerActive = isTopLevelActive && pageOnScreen && !drawerMounted,
-            topRightUnreadCount = messageUnreadDisplay,
-            topCategories = localizedTopTabLabels,
-            topCategoryKeys = topTabKeys,
-            categoryIndex = displayedTabIndex,
-            onCategorySelected = { index -> selectHomeTopTab(index) },
-            onCategoryReselected = ::requestHomeScrollToTop,
-            onPartitionClick = onPartitionClick,
-            // isScrollingUp = isHeaderVisible, // [Removed] logic moved to offset
-            hazeState = readyHomeHaze.takeIf { headerUsesHomeHaze },
-            isRefreshing = isRefreshing,
-            pullProgress = 0f, // [Fix] Outer header doesn't track inner pull state
-            pagerState = pagerState,
-            miuixBackdrop = readyHomeMiuixBackdrop,
-            homeSettings = effectiveHomeSettings,
-            topTabsVisible = !effectiveHomeSettings.hideTopTabs,
-            topTabsCollapsed = topTabsCollapsedForHeader,
-            returnTabRevealFraction = headerScrollState.returnTabRevealFraction,
-            onTopTabsCollapsedChange = {},
-            motionTier = deviceUiProfile.motionTier,
-            isScrolling = isFeedScrollInProgress,
-            isTransitionRunning = isHeaderTransitionRunning,
-            forceLowBlurBudget = forceLowBlurBudget,
-            interactionBudget = homeInteractionMotionBudget,
-            uiSkinDecoration = homeUiSkinDecoration
-            )
-            }
-            }
-        }
-
-        HomeSleepReminderHost(
-            visibleInChrome = isTopLevelActive && pageOnScreen && homeFeedUnobscured,
-            listTopPadding = listTopPadding,
-            isLiquidGlassEnabled = isLiquidGlassEnabled,
-            isHeaderBlurEnabled = isHeaderBlurEnabled,
-            isBottomBarBlurEnabled = isBottomBarBlurEnabled,
-            backdrop = homeMiuixBackdropSource?.takeIf { sleepReminderNeedsBackdrop && it.isReady }?.backdrop,
-            hazeState = readyHomeHaze.takeIf { headerUsesHomeHaze },
-            liquidGlassTuning = homeLiquidGlassTuning,
-            bannerVisibleState = sleepReminderBannerVisibleState,
-            bannerHeightPxState = sleepReminderBannerHeightPxState,
-        )
-
-        HomeRefreshDeltaTip(
-            text = refreshDeltaTipText,
-            visibilityState = refreshDeltaTipVisibility,
-            listTopPadding = listTopPadding,
-            isLiquidGlassEnabled = isLiquidGlassEnabled,
-            isHeaderBlurEnabled = isHeaderBlurEnabled,
-            isBottomBarBlurEnabled = isBottomBarBlurEnabled,
-            backdrop = homeMiuixBackdropSource?.takeIf { refreshDeltaTipNeedsBackdrop && it.isReady }?.backdrop,
-            liquidGlassTuning = homeLiquidGlassTuning,
-            extraTopPaddingPx = sleepReminderBannerHeightPxState,
-        )
-
-        // [新增] 双指缩放切换网格列数 HUD 胶囊 (自适应 MD3 / MIUIX)
-        GridPinchColumnHudPill(
-            visible = isPinchPillVisible,
-            columns = effectiveGridColumns,
-            backdrop = homeMiuixBackdropSource?.takeIf { pinchHudNeedsBackdrop && it.isReady }?.backdrop,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = listTopPadding + AppSpacingTokens.Small)
-        )
-
-        if (homeSettings.homeRefreshUndoVisible) {
-            HomeRefreshUndoHost(
-                undoVisible = refreshUndoVisible,
-                undoDismissed = refreshUndoDismissed,
-                refreshNewItemsKey = refreshNewItemsKey,
-                homeListBottomPadding = homeListBottomPadding,
-                oldContentLocatorVisible = refreshLocatorVisible && currentCategory == HomeCategory.RECOMMEND,
-                backdrop = refreshPillBackdropSource?.takeIf { it.isReady }?.backdrop,
-                onUndo = viewModel::undoRefresh,
-                onUndoDismiss = { refreshUndoDismissed = true },
-            )
-        }
-
-        androidx.compose.runtime.key(downloadSelection) {
-            HomeBatchDownloadHost(
-                selection = downloadSelection,
-                pageActive = isTopLevelActive,
-                onOpenDownloads = onDownloadClick,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = homeListBottomPadding),
-            )
-        }
-
-        HomeVideoPreviewHost(
+        HomeChromeOverlayHost(
             viewModel = viewModel,
+            user = user,
+            isTopLevelActive = isTopLevelActive,
+            pageOnScreen = pageOnScreen,
+            drawerMounted = drawerMounted,
+            homeFeedUnobscured = homeFeedUnobscured,
+            isHomeAvatarDrawerEnabled = isHomeAvatarDrawerEnabled,
+            activeHeaderDepthClock = activeHeaderDepthClock,
+            videoCardTransitionBackgroundState = videoCardTransitionBackgroundState,
+            homeHeaderVisibilityState = homeHeaderVisibilityState,
+            messageBadgeMode = messageBadgeMode,
+            topTabEntries = topTabEntries,
+            localizedTopTabLabels = localizedTopTabLabels,
+            topTabKeys = topTabKeys,
+            displayedTabIndex = displayedTabIndex,
+            pagerState = pagerState,
+            headerOffsetProvider = headerOffsetProvider,
+            collapseSearchOnScroll = collapseSearchOnScroll,
+            collapseTabsOnScroll = collapseTabsOnScroll,
+            openHomeDrawer = openHomeDrawer,
+            onHeaderNavigate = onHeaderNavigate,
+            headerReturn = headerReturn,
+            selectHomeTopTab = ::selectHomeTopTab,
+            requestHomeScrollToTop = ::requestHomeScrollToTop,
+            onPartitionClick = onPartitionClick,
+            readyHomeHaze = readyHomeHaze,
+            headerUsesHomeHaze = headerUsesHomeHaze,
+            isRefreshing = isRefreshing,
+            readyHomeMiuixBackdrop = readyHomeMiuixBackdrop,
+            effectiveHomeSettings = effectiveHomeSettings,
+            homeSettings = homeSettings,
+            topTabsCollapsedForHeader = topTabsCollapsedForHeader,
+            returnTabRevealFraction = headerScrollState.returnTabRevealFraction,
+            motionTier = deviceUiProfile.motionTier,
+            isFeedScrollInProgress = isFeedScrollInProgress,
+            isHeaderTransitionRunning = isHeaderTransitionRunning,
+            forceLowBlurBudget = forceLowBlurBudget,
+            homeInteractionMotionBudget = homeInteractionMotionBudget,
+            homeUiSkinDecoration = homeUiSkinDecoration,
+            listTopPadding = listTopPadding,
+            homeListBottomPadding = homeListBottomPadding,
+            isLiquidGlassEnabled = isLiquidGlassEnabled,
+            isHeaderBlurEnabled = isHeaderBlurEnabled,
+            isBottomBarBlurEnabled = isBottomBarBlurEnabled,
+            sleepReminderBackdrop = homeMiuixBackdropSource?.takeIf { sleepReminderNeedsBackdrop && it.isReady }?.backdrop,
+            refreshDeltaTipBackdrop = homeMiuixBackdropSource?.takeIf { refreshDeltaTipNeedsBackdrop && it.isReady }?.backdrop,
+            pinchHudBackdrop = homeMiuixBackdropSource?.takeIf { pinchHudNeedsBackdrop && it.isReady }?.backdrop,
+            refreshPillBackdrop = refreshPillBackdropSource?.takeIf { it.isReady }?.backdrop,
+            homeLiquidGlassTuning = homeLiquidGlassTuning,
+            sleepReminderBannerVisibleState = sleepReminderBannerVisibleState,
+            sleepReminderBannerHeightPxState = sleepReminderBannerHeightPxState,
+            refreshDeltaTipText = refreshDeltaTipText,
+            refreshDeltaTipVisibility = refreshDeltaTipVisibility,
+            isPinchPillVisible = isPinchPillVisible,
+            effectiveGridColumns = effectiveGridColumns,
+            refreshUndoVisible = refreshUndoVisible,
+            refreshUndoDismissed = refreshUndoDismissed,
+            onDismissRefreshUndo = { refreshUndoDismissed = true },
+            refreshNewItemsKey = refreshNewItemsKey,
+            refreshLocatorVisible = refreshLocatorVisible,
+            currentCategory = currentCategory,
             downloadSelection = downloadSelection,
+            onDownloadClick = onDownloadClick,
             targetVideoItemState = targetVideoItemState,
             pendingVideoShare = pendingVideoShare,
-            currentCategory = currentCategory,
-            onVideoClick = wrappedOnVideoClick,
+            wrappedOnVideoClick = wrappedOnVideoClick,
             onDismissVideoCallback = onDismissVideoCallback,
-            hazeState = readyHomeHaze,
-            miuixBackdrop = readyHomeMiuixBackdrop,
-            backgroundBlurEnabled = homeChromeBlurEnabled,
+            homeChromeBlurEnabled = homeChromeBlurEnabled,
         )
         } // Unified header/feed depth snapshot
         } // VideoPreviewPeekSession scope
@@ -3026,7 +2778,560 @@ internal fun HomeScreen(
     }
 }
 
+@Composable
+private fun HomeScreenCategoryPageHost(
+    viewModel: HomeViewModel,
+    category: HomeCategory,
+    currentCategory: HomeCategory,
+    page: Int,
+    pageCategoryState: CategoryContent,
+    contentGridState: HomeFeedGridState,
+    selectedPopularSubCategory: PopularSubCategory,
+    onPageLoadMore: () -> Unit,
+    activeSubPage: Boolean,
+    extraTopPadding: Dp,
+    pageWorkRunActive: Boolean,
+    pageWorkVisible: Boolean,
+    pageWorkCollectUpdates: Boolean,
+    homeSettings: com.android.purebilibili.core.store.HomeSettings,
+    homeListBottomPadding: Dp,
+    listTopPadding: Dp,
+    homeFeedCardLayout: HomeFeedCardLayout,
+    cardWidthDp: Float,
+    effectiveGridColumns: Int,
+    downloadSelection: HomeDownloadSelection,
+    benchmarkNativePagerActive: Boolean,
+    isUserLoggedIn: Boolean,
+    hasStoredSession: Boolean,
+    tokenSessionRestored: Boolean,
+    onHeaderNavigate: (com.android.purebilibili.navigation3.BiliPaiNavKey, HomeHeaderControl, () -> Boolean) -> Unit,
+    pendingMemoryRecovery: HomeFeedMemorySnapshot?,
+    onMemoryRecoveryConsumed: (String, Boolean) -> Unit,
+    pageOnScreen: Boolean,
+    homeNavigationReady: Boolean,
+    visibleDuringNavigation: Boolean,
+    homeFeedWorkAllowed: Boolean,
+    homeVisualWorkActive: Boolean,
+    homeFeedUnobscured: Boolean,
+    foregroundSettling: Boolean,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    dissolvingVideos: kotlinx.collections.immutable.ImmutableSet<String>,
+    followingMids: kotlinx.collections.immutable.ImmutableSet<Long>,
+    showOnlineCount: Boolean,
+    homeCoverRequestSpec: HomeCoverRequestSpec,
+    homeCoverPreloadAllowed: Boolean,
+    preloadAheadCount: Int,
+    prewarmStartupVideo: suspend (VideoItem) -> Unit,
+    wrappedOnVideoClick: (HomeVideoClickRequest) -> Unit,
+    onHomeFeedUpClick: (Long) -> Unit,
+    onLiveClickCallback: (Long, String, String) -> Unit,
+    onLiveListClick: () -> Unit,
+    onDismissVideoCallback: (VideoItem) -> Unit,
+    onWatchLaterCallback: (String, Long) -> Unit,
+    onDissolveCompleteCallback: (String) -> Unit,
+    systemReduceMotion: Boolean,
+    onLongPressCallback: ((VideoItem) -> Unit)?,
+    displayMode: Int,
+    cardAnimationEnabled: Boolean,
+    isPageRefreshing: Boolean,
+    refreshedCardKeys: kotlinx.coroutines.flow.Flow<Set<String>>?,
+    cardMotionTier: com.android.purebilibili.core.ui.adaptive.MotionTier,
+    cardTransitionEnabled: Boolean,
+    isReturningFromVideoDetail: Boolean,
+    isQuickReturningFromVideoDetail: Boolean,
+    isDataSaverActive: Boolean,
+    wallpaperTintEnabled: Boolean,
+    settledShowHomeUpAvatars: Boolean,
+    onHeroCarouselGestureActiveChange: (Boolean) -> Unit,
+    openDrawerFromPager: (() -> Boolean)?,
+    recommendOldContentAnchorBvid: String?,
+    recommendOldContentStartIndex: Int?,
+    hasRefreshDivider: Boolean,
+    refreshNewItemsKey: Long,
+    refreshLocatorVisible: Boolean,
+    onOldContentLocatorDismiss: () -> Unit,
+    refreshPillBackdropSource: com.android.purebilibili.core.ui.blur.ChromeBackdropSource?,
+    onOldContentDividerClick: () -> Unit,
+    onPopularSubCategoryChange: (PopularSubCategory) -> Unit,
+    onWeeklySeriesClick: () -> Unit,
+    onTodayWatchVideoClick: (VideoItem) -> Unit,
+    reportFirstCardDraw: Modifier,
+    initialSkeletonContent: (HomeFeedGridScope.() -> Unit)?,
+) {
+    val activeContent = pageWorkRunActive && activeSubPage
+    val pageShowsHeroCarousel = shouldShowHomeHeroCarousel(
+        enabled = homeSettings.homeHeroCarouselEnabled,
+        category = category,
+        itemCount = pageCategoryState.videos.size,
+    )
+    val pageContentPadding = PaddingValues(
+        bottom = homeListBottomPadding + if (category == currentCategory && downloadSelection.active) 64.dp else 0.dp,
+        start = homeFeedCardLayout.outerPaddingDp.dp,
+        end = homeFeedCardLayout.outerPaddingDp.dp,
+        top = resolveHomeFeedTopPaddingDp(
+            reservedTopPaddingDp = listTopPadding.value,
+            showHeroCarousel = pageShowsHeroCarousel,
+        ).dp + extraTopPadding,
+    )
+    val onTodayWatchModeChange = remember(viewModel) { { mode: TodayWatchMode -> viewModel.switchTodayWatchMode(mode) } }
+    val onTodayWatchStrategyChange = remember(viewModel) {
+        { strategy: com.android.purebilibili.plugin.sdk.RecommendationStrategy ->
+            viewModel.switchTodayWatchStrategy(strategy)
+        }
+    }
+    val onTodayWatchCollapsedChange = remember(viewModel) { { collapsed: Boolean -> viewModel.setTodayWatchCollapsed(collapsed) } }
+    val onTodayWatchRefresh = remember(viewModel) { { viewModel.refreshTodayWatchOnly() } }
+    val onTodayWatchVideoDismiss: (VideoItem) -> Unit = remember(viewModel) {
+        { video -> viewModel.dismissTodayWatchVideo(video, blockCreator = false) }
+    }
+    val onTodayWatchCreatorDismiss: (VideoItem) -> Unit = remember(viewModel) {
+        { video -> viewModel.dismissTodayWatchVideo(video, blockCreator = true) }
+    }
+    val onTodayWatchUndoCreator: (Long) -> Unit = remember(viewModel) {
+        { mid -> viewModel.undoTodayWatchDislikedCreator(mid) }
+    }
+    val onTodayWatchUndoVideo: (String) -> Unit = remember(viewModel) {
+        { bvid -> viewModel.undoTodayWatchDislikedVideo(bvid) }
+    }
+    val onTodayWatchUndoKeyword: (String) -> Unit = remember(viewModel) {
+        { keyword -> viewModel.undoTodayWatchDislikedKeyword(keyword) }
+    }
+    val onTodayWatchClearFeedback: () -> Unit = remember(viewModel) {
+        { viewModel.clearTodayWatchNegativeFeedback() }
+    }
+    var guestLoginBannerDismissed by rememberSaveable { mutableStateOf(false) }
+
+    HomeTodayWatchContentHost(viewModel, category, pageWorkCollectUpdates) { todayWatch ->
+        HomeCategoryPageContent(
+            category = category,
+            benchmarkFeedAnchorEnabled = benchmarkNativePagerActive && category == HomeCategory.RECOMMEND,
+            showGuestLoginBanner = shouldShowHomeGuestLoginBanner(
+                category = category,
+                isUserLoggedIn = isUserLoggedIn,
+                hasStoredSession = hasStoredSession,
+                isSessionRestored = tokenSessionRestored,
+                dismissed = guestLoginBannerDismissed,
+            ),
+            onGuestLoginClick = {
+                onHeaderNavigate(
+                    com.android.purebilibili.navigation3.BiliPaiNavKey.Login,
+                    HomeHeaderControl.AVATAR,
+                ) { false }
+            },
+            onGuestLoginDismiss = { guestLoginBannerDismissed = true },
+            categoryState = pageCategoryState,
+            memoryRecovery = pendingMemoryRecovery,
+            onMemoryRecoveryConsumed = onMemoryRecoveryConsumed,
+            isActive = activeContent,
+            pageOnScreen = pageOnScreen && pageWorkVisible,
+            coverRequestsAllowed = homeNavigationReady,
+            visibleDuringNavigation = visibleDuringNavigation && pageWorkVisible && homeFeedWorkAllowed,
+            gridState = contentGridState,
+            pageScrollInProgress = remember(pagerState) {
+                derivedStateOf { pagerState.isScrollInProgress }
+            },
+            gridColumns = effectiveGridColumns,
+            cardLayout = homeFeedCardLayout,
+            cardWidthDp = cardWidthDp,
+            contentPadding = pageContentPadding,
+            dissolvingVideos = dissolvingVideos,
+            followingMids = followingMids,
+            showOnlineCount = showOnlineCount,
+            coverRequestSpec = homeCoverRequestSpec,
+            coverPreloadAllowed = activeContent && homeCoverPreloadAllowed && !foregroundSettling,
+            coverPreloadAheadCount = preloadAheadCount,
+            prewarmStartupVideo = prewarmStartupVideo.takeIf {
+                activeContent && pageOnScreen && homeFeedWorkAllowed &&
+                    homeVisualWorkActive && homeFeedUnobscured &&
+                    !foregroundSettling && !isDataSaverActive
+            },
+            onVideoClick = wrappedOnVideoClick,
+            onUpClick = onHomeFeedUpClick,
+            onLiveClick = onLiveClickCallback,
+            onOpenLiveHome = onLiveListClick,
+            onLoadMore = onPageLoadMore,
+            onRetryLoadMore = { viewModel.loadMore(category, selectedPopularSubCategory, retry = true) },
+            onRetryRefresh = { viewModel.refresh(category, selectedPopularSubCategory) },
+            onDismissVideo = { video -> onDismissVideoCallback(video) },
+            onWatchLater = onWatchLaterCallback,
+            onDissolveComplete = onDissolveCompleteCallback,
+            dissolvePreset = homeSettings.cardRemovalDissolveMode.animationPreset,
+            dissolveReflowEnabled = !systemReduceMotion,
+            longPressCallback = onLongPressCallback,
+            downloadSelection = downloadSelection.takeIf { category == currentCategory },
+            displayMode = displayMode,
+            singleColumnCardStyle = homeSettings.singleColumnCardStyle,
+            cardAnimationEnabled = cardAnimationEnabled && !isPageRefreshing,
+            refreshedCardKeys = refreshedCardKeys.takeIf { cardAnimationEnabled },
+            cardMotionTier = cardMotionTier,
+            cardTransitionEnabled = cardTransitionEnabled,
+            isReturningFromVideoDetail = isReturningFromVideoDetail,
+            isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
+            smartVisualGuardEnabled = false,
+            isDataSaverActive = isDataSaverActive,
+            preferLowQualityCover = homeSettings.lowQualityHomeCoverInDataSaver,
+            compactStatsOnCover = homeSettings.compactVideoStatsOnCover,
+            showCoverGlassBadges = homeSettings.showHomeCoverGlassBadges,
+            showInfoGlassBadges = false,
+            badgeEffectMode = homeSettings.homeCardBadgeEffectMode,
+            infoGlassMode = homeSettings.homeCardInfoGlassMode,
+            wallpaperTintEnabled = wallpaperTintEnabled,
+            wallpaperEffectMode = homeSettings.homeWallpaperEffectMode,
+            showUpBadges = homeSettings.showHomeUpBadges,
+            showUpAvatars = settledShowHomeUpAvatars,
+            showPublishTime = homeSettings.showHomePublishTime,
+            homeDurationStyle = homeSettings.homeDurationStyle,
+            showFullVideoCardContent = homeSettings.showFullVideoCardContent,
+            homeHeroCarouselEnabled = homeSettings.homeHeroCarouselEnabled,
+            homeHeroCarouselAutoplayEnabled = homeSettings.homeHeroCarouselAutoplayEnabled,
+            onHeroCarouselGestureActiveChange = onHeroCarouselGestureActiveChange,
+            onOpenDrawerFromHeroSwipe = openDrawerFromPager,
+            onGetPreviewUrl = { bvid, cid -> viewModel.getPreviewVideoUrl(bvid, cid) },
+            oldContentAnchorBvid = recommendOldContentAnchorBvid.takeIf {
+                hasRefreshDivider && category == HomeCategory.RECOMMEND
+            },
+            oldContentStartIndex = recommendOldContentStartIndex.takeIf {
+                hasRefreshDivider && category == HomeCategory.RECOMMEND
+            },
+            oldContentLocatorRefreshKey = refreshNewItemsKey,
+            oldContentLocatorVisible = refreshLocatorVisible && category == HomeCategory.RECOMMEND,
+            onOldContentLocatorDismiss = onOldContentLocatorDismiss,
+            refreshPillBackdropSource = refreshPillBackdropSource.takeIf { category == HomeCategory.RECOMMEND },
+            onOldContentDividerClick = onOldContentDividerClick,
+            todayWatchEnabled = todayWatch.enabled,
+            todayWatchMode = todayWatch.mode,
+            todayWatchPlan = todayWatch.plan,
+            todayWatchLoading = todayWatch.loading,
+            todayWatchError = todayWatch.error,
+            todayWatchCollapsed = todayWatch.collapsed,
+            todayWatchCardConfig = todayWatch.cardConfig,
+            onTodayWatchModeChange = onTodayWatchModeChange,
+            onTodayWatchStrategyChange = onTodayWatchStrategyChange,
+            onTodayWatchCollapsedChange = onTodayWatchCollapsedChange,
+            onTodayWatchRefresh = onTodayWatchRefresh,
+            onTodayWatchUpClick = onHomeFeedUpClick,
+            popularSubCategory = selectedPopularSubCategory,
+            onPopularSubCategoryChange = onPopularSubCategoryChange,
+            onWeeklySeriesClick = onWeeklySeriesClick,
+            onTodayWatchVideoClick = onTodayWatchVideoClick,
+            onTodayWatchVideoDismiss = onTodayWatchVideoDismiss,
+            onTodayWatchCreatorDismiss = onTodayWatchCreatorDismiss,
+            onTodayWatchUndoCreator = onTodayWatchUndoCreator,
+            onTodayWatchUndoVideo = onTodayWatchUndoVideo,
+            onTodayWatchUndoKeyword = onTodayWatchUndoKeyword,
+            onTodayWatchClearFeedback = onTodayWatchClearFeedback,
+            firstGridItemModifier = if (activeContent) reportFirstCardDraw else Modifier,
+            initialSkeletonContent = initialSkeletonContent,
+        )
+    }
+}
+
 /** 热门子分页与悬浮切换栏独立成顶层组合函数，避免扩大 HomeScreen 主方法的寄存器压力。 */
+@Composable
+private fun rememberHomeInitialSkeletonContent(
+    showInitialSkeleton: Boolean,
+    animated: Boolean,
+    category: HomeCategory,
+    homeSettings: com.android.purebilibili.core.store.HomeSettings,
+    effectiveGridColumns: Int,
+    wallpaperTintEnabled: Boolean,
+    isDataSaverActive: Boolean,
+    homeFeedCoverAspectRatio: Float,
+    homeFeedCardLayout: HomeFeedCardLayout,
+    useRegularHomeGrid: Boolean,
+    displayMode: Int,
+): (HomeFeedGridScope.() -> Unit)? {
+    val skeletonPulseState = if (showInitialSkeleton) {
+        rememberHomeFeedSkeletonPulseState(animated = animated)
+    } else {
+        remember { mutableStateOf(0f) }
+    }
+    return remember(
+        showInitialSkeleton,
+        category,
+        homeSettings.homeHeroCarouselEnabled,
+        effectiveGridColumns,
+        wallpaperTintEnabled,
+        homeSettings.homeWallpaperEffectMode,
+        isDataSaverActive,
+        homeFeedCoverAspectRatio,
+        homeFeedCardLayout,
+        useRegularHomeGrid,
+        displayMode,
+        homeSettings.compactVideoStatsOnCover,
+        homeSettings.showHomePublishTime,
+        homeSettings.singleColumnCardStyle,
+        skeletonPulseState,
+    ) {
+        if (!showInitialSkeleton) return@remember null
+        {
+            if (category == HomeCategory.RECOMMEND && homeSettings.homeHeroCarouselEnabled) {
+                item(
+                    key = "home_hero_carousel_skeleton",
+                    contentType = "home_hero_carousel_skeleton",
+                    fullLine = true,
+                ) {
+                    HomeFeedHeroCarouselSkeleton(
+                        pulse = { skeletonPulseState.value },
+                    )
+                }
+            }
+            val skeletonItemCount = effectiveGridColumns * 5
+            items(
+                count = skeletonItemCount,
+                key = { it },
+                contentType = { "home_feed_skeleton_card" },
+            ) {
+                HomeFeedSkeletonCard(
+                    modifier = animateItemModifier(),
+                    pulse = { skeletonPulseState.value },
+                    wallpaperTintEnabled = wallpaperTintEnabled,
+                    wallpaperEffectMode = homeSettings.homeWallpaperEffectMode,
+                    isDataSaverActive = isDataSaverActive,
+                    coverAspectRatio = homeFeedCoverAspectRatio,
+                    compactMetadata = homeFeedCardLayout.compactMetadata,
+                    compactStatsOnCover = homeSettings.compactVideoStatsOnCover || homeFeedCardLayout.compactStatsOnCover,
+                    titleMinLines = if (useRegularHomeGrid) homeFeedCardLayout.titleMaxLines else homeFeedCardLayout.titleMinLines,
+                    showPublishTime = homeSettings.showHomePublishTime,
+                    compactCornerFooter = displayMode != 1,
+                    storyStyle = displayMode == 1,
+                    storyHorizontalPadding = homeFeedCardLayout.storyCardHorizontalPaddingDp.dp,
+                    cardCornerRadiusDp = homeFeedCardLayout.cardCornerOverrideDp,
+                    horizontal = useHorizontalSingleColumnCard(
+                        effectiveGridColumns,
+                        homeSettings.singleColumnCardStyle,
+                    ) && displayMode != 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.HomeChromeOverlayHost(
+    viewModel: HomeViewModel,
+    user: UserState,
+    isTopLevelActive: Boolean,
+    pageOnScreen: Boolean,
+    drawerMounted: Boolean,
+    homeFeedUnobscured: Boolean,
+    isHomeAvatarDrawerEnabled: Boolean,
+    activeHeaderDepthClock: com.android.purebilibili.core.ui.transition.VideoCardTransitionClock?,
+    videoCardTransitionBackgroundState: com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundState,
+    homeHeaderVisibilityState: MutableTransitionState<Boolean>,
+    messageBadgeMode: kotlinx.coroutines.flow.Flow<com.android.purebilibili.core.store.UnreadBadgeMode>,
+    topTabEntries: List<HomeTopTabEntry>,
+    localizedTopTabLabels: List<String>,
+    topTabKeys: List<String>,
+    displayedTabIndex: Int,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    headerOffsetProvider: () -> Float,
+    collapseSearchOnScroll: Boolean,
+    collapseTabsOnScroll: Boolean,
+    openHomeDrawer: () -> Unit,
+    onHeaderNavigate: (com.android.purebilibili.navigation3.BiliPaiNavKey, HomeHeaderControl, () -> Boolean) -> Unit,
+    headerReturn: HomeHeaderReturn?,
+    selectHomeTopTab: (Int) -> Unit,
+    requestHomeScrollToTop: () -> Unit,
+    onPartitionClick: () -> Unit,
+    readyHomeHaze: HazeState?,
+    headerUsesHomeHaze: Boolean,
+    isRefreshing: Boolean,
+    readyHomeMiuixBackdrop: MiuixBackdrop?,
+    effectiveHomeSettings: com.android.purebilibili.core.store.HomeSettings,
+    homeSettings: com.android.purebilibili.core.store.HomeSettings,
+    topTabsCollapsedForHeader: Boolean,
+    returnTabRevealFraction: Float?,
+    motionTier: com.android.purebilibili.core.ui.adaptive.MotionTier,
+    isFeedScrollInProgress: Boolean,
+    isHeaderTransitionRunning: Boolean,
+    forceLowBlurBudget: Boolean,
+    homeInteractionMotionBudget: HomeInteractionMotionBudget,
+    homeUiSkinDecoration: HomeUiSkinDecoration?,
+    listTopPadding: Dp,
+    homeListBottomPadding: Dp,
+    isLiquidGlassEnabled: Boolean,
+    isHeaderBlurEnabled: Boolean,
+    isBottomBarBlurEnabled: Boolean,
+    sleepReminderBackdrop: MiuixBackdrop?,
+    refreshDeltaTipBackdrop: MiuixBackdrop?,
+    pinchHudBackdrop: MiuixBackdrop?,
+    refreshPillBackdrop: MiuixBackdrop?,
+    homeLiquidGlassTuning: LiquidGlassTuning,
+    sleepReminderBannerVisibleState: MutableState<Boolean>,
+    sleepReminderBannerHeightPxState: MutableIntState,
+    refreshDeltaTipText: MutableState<String?>,
+    refreshDeltaTipVisibility: MutableTransitionState<Boolean>,
+    isPinchPillVisible: Boolean,
+    effectiveGridColumns: Int,
+    refreshUndoVisible: Boolean,
+    refreshUndoDismissed: Boolean,
+    onDismissRefreshUndo: () -> Unit,
+    refreshNewItemsKey: Long,
+    refreshLocatorVisible: Boolean,
+    currentCategory: HomeCategory,
+    downloadSelection: HomeDownloadSelection,
+    onDownloadClick: () -> Unit,
+    targetVideoItemState: MutableState<VideoItem?>,
+    pendingVideoShare: MutableState<com.android.purebilibili.feature.video.share.VideoSharePayload?>,
+    wrappedOnVideoClick: (HomeVideoClickRequest) -> Unit,
+    onDismissVideoCallback: (VideoItem) -> Unit,
+    homeChromeBlurEnabled: Boolean,
+) {
+    val headerDepthDensity = LocalDensity.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (activeHeaderDepthClock != null) {
+                    Modifier.videoCardTransitionOverlayDepthEffect(
+                        progressProvider = { activeHeaderDepthClock.depthProgress() },
+                        phaseProvider = { activeHeaderDepthClock.phase },
+                        motionTierProvider = videoCardTransitionBackgroundState.motionTierProvider,
+                        sourceBoundsProvider = videoCardTransitionBackgroundState.sourceBoundsProvider,
+                        scaleReductionProvider = {
+                            resolveVideoCardTransitionBackgroundScaleReduction(
+                                resolveVideoCardTransitionBackgroundSource(
+                                    videoCardTransitionBackgroundState.sourceRouteProvider(),
+                                ),
+                            )
+                        },
+                        densityProvider = { headerDepthDensity.density },
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.TopStart,
+    ) {
+        BottomBarMatchedDockVisibility(
+            visibleState = homeHeaderVisibilityState,
+            edge = BottomBarMatchedDockEdge.TOP,
+            enterFadeDurationMillis = 255,
+            exitFadeDurationMillis = 160,
+        ) {
+            HomeUnreadBadgeUpdates(viewModel.messageUnreadCount, messageBadgeMode) { messageUnreadDisplay ->
+                val avatarTarget = when (resolveHomeAvatarAction(user.isLogin, isHomeAvatarDrawerEnabled)) {
+                    HomeAvatarAction.OPEN_DRAWER -> null
+                    HomeAvatarAction.OPEN_PROFILE -> com.android.purebilibili.navigation3.BiliPaiNavKey.Profile
+                    HomeAvatarAction.OPEN_LOGIN -> com.android.purebilibili.navigation3.BiliPaiNavKey.Login
+                }
+                val searchEntry = resolveHomeTopTabEntryOrNull(topTabEntries, pagerState.currentPage)
+                val searchTarget = if (searchEntry is HomeTopTabEntry.Category && shouldEmbedLivePageInHomeTopTab(searchEntry.category)) {
+                    com.android.purebilibili.navigation3.BiliPaiNavKey.LiveSearch
+                } else {
+                    com.android.purebilibili.navigation3.BiliPaiNavKey.Search()
+                }
+                HomeHeader(
+                    headerOffsetProvider = headerOffsetProvider,
+                    isHeaderCollapseEnabled = collapseSearchOnScroll,
+                    isTopTabsAutoCollapseEnabled = collapseTabsOnScroll,
+                    isTopTabsManualCollapseEnabled = false,
+                    user = user,
+                    avatarTarget = avatarTarget,
+                    searchTarget = searchTarget,
+                    onOpenDrawer = openHomeDrawer,
+                    onNavigate = onHeaderNavigate,
+                    headerReturn = headerReturn,
+                    headerActive = isTopLevelActive && pageOnScreen && !drawerMounted,
+                    topRightUnreadCount = messageUnreadDisplay,
+                    topCategories = localizedTopTabLabels,
+                    topCategoryKeys = topTabKeys,
+                    categoryIndex = displayedTabIndex,
+                    onCategorySelected = selectHomeTopTab,
+                    onCategoryReselected = requestHomeScrollToTop,
+                    onPartitionClick = onPartitionClick,
+                    hazeState = readyHomeHaze.takeIf { headerUsesHomeHaze },
+                    isRefreshing = isRefreshing,
+                    pullProgress = 0f,
+                    pagerState = pagerState,
+                    miuixBackdrop = readyHomeMiuixBackdrop,
+                    homeSettings = effectiveHomeSettings,
+                    topTabsVisible = !effectiveHomeSettings.hideTopTabs,
+                    topTabsCollapsed = topTabsCollapsedForHeader,
+                    returnTabRevealFraction = returnTabRevealFraction,
+                    onTopTabsCollapsedChange = {},
+                    motionTier = motionTier,
+                    isScrolling = isFeedScrollInProgress,
+                    isTransitionRunning = isHeaderTransitionRunning,
+                    forceLowBlurBudget = forceLowBlurBudget,
+                    interactionBudget = homeInteractionMotionBudget,
+                    uiSkinDecoration = homeUiSkinDecoration,
+                )
+            }
+        }
+    }
+
+    HomeSleepReminderHost(
+        visibleInChrome = isTopLevelActive && pageOnScreen && homeFeedUnobscured,
+        listTopPadding = listTopPadding,
+        isLiquidGlassEnabled = isLiquidGlassEnabled,
+        isHeaderBlurEnabled = isHeaderBlurEnabled,
+        isBottomBarBlurEnabled = isBottomBarBlurEnabled,
+        backdrop = sleepReminderBackdrop,
+        hazeState = readyHomeHaze.takeIf { headerUsesHomeHaze },
+        liquidGlassTuning = homeLiquidGlassTuning,
+        bannerVisibleState = sleepReminderBannerVisibleState,
+        bannerHeightPxState = sleepReminderBannerHeightPxState,
+    )
+
+    HomeRefreshDeltaTip(
+        text = refreshDeltaTipText,
+        visibilityState = refreshDeltaTipVisibility,
+        listTopPadding = listTopPadding,
+        isLiquidGlassEnabled = isLiquidGlassEnabled,
+        isHeaderBlurEnabled = isHeaderBlurEnabled,
+        isBottomBarBlurEnabled = isBottomBarBlurEnabled,
+        backdrop = refreshDeltaTipBackdrop,
+        liquidGlassTuning = homeLiquidGlassTuning,
+        extraTopPaddingPx = sleepReminderBannerHeightPxState,
+    )
+
+    GridPinchColumnHudPill(
+        visible = isPinchPillVisible,
+        columns = effectiveGridColumns,
+        backdrop = pinchHudBackdrop,
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(top = listTopPadding + AppSpacingTokens.Small),
+    )
+
+    if (homeSettings.homeRefreshUndoVisible) {
+        HomeRefreshUndoHost(
+            undoVisible = refreshUndoVisible,
+            undoDismissed = refreshUndoDismissed,
+            refreshNewItemsKey = refreshNewItemsKey,
+            homeListBottomPadding = homeListBottomPadding,
+            oldContentLocatorVisible = refreshLocatorVisible && currentCategory == HomeCategory.RECOMMEND,
+            backdrop = refreshPillBackdrop,
+            onUndo = viewModel::undoRefresh,
+            onUndoDismiss = onDismissRefreshUndo,
+        )
+    }
+
+    androidx.compose.runtime.key(downloadSelection) {
+        HomeBatchDownloadHost(
+            selection = downloadSelection,
+            pageActive = isTopLevelActive,
+            onOpenDownloads = onDownloadClick,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = homeListBottomPadding),
+        )
+    }
+
+    HomeVideoPreviewHost(
+        viewModel = viewModel,
+        downloadSelection = downloadSelection,
+        targetVideoItemState = targetVideoItemState,
+        pendingVideoShare = pendingVideoShare,
+        currentCategory = currentCategory,
+        onVideoClick = wrappedOnVideoClick,
+        onDismissVideoCallback = onDismissVideoCallback,
+        hazeState = readyHomeHaze,
+        miuixBackdrop = readyHomeMiuixBackdrop,
+        backgroundBlurEnabled = homeChromeBlurEnabled,
+    )
+}
+
 @Composable
 private fun HomePopularPagerContent(
     viewModel: HomeViewModel,

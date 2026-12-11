@@ -556,442 +556,141 @@ internal fun LinkedBottomDock(
                         }
                     }
                 }
-                val homeElasticState = rememberAppElasticPressState(
-                    visualSize = with(density) { controlHeight.toDp() },
-                    feedbackStrength = com.android.purebilibili.core.ui.components.APP_SEARCH_ELASTIC_FEEDBACK_STRENGTH,
+                LinkedDockCompactHomeButtonSlot(
+                    density = density,
+                    controlHeight = controlHeight,
+                    button = button,
+                    barHeight = barHeight,
+                    navWidth = navWidth,
+                    navigationX = navigationX,
+                    navRowY = navRowY,
+                    controlRowY = controlRowY,
+                    phase = phase,
+                    glassEnabled = glassEnabled,
+                    glassMorphMotion = glassMorphMotion,
+                    blurEnabled = blurEnabled,
+                    backdrop = backdrop,
+                    hazeState = hazeState,
+                    liquidGlassTuning = liquidGlassTuning,
+                    containerColor = containerColor,
+                    navigationColor = navigationColor,
+                    shape = shape,
+                    uiSkinDecoration = uiSkinDecoration,
+                    currentItem = currentItem,
+                    visibleItems = visibleItems,
+                    currentLabel = currentLabel,
+                    iconStyle = iconStyle,
+                    compactControlSize = ::compactControlSize,
+                    mergeProgressProvider = mergeProgressProvider,
+                    onExpand = ::expand,
                 )
-                val homeGlassMotion = glassEnabled && backdrop != null
-                val homeDragEnabled = phase != LinkedDockPhase.Expanded &&
-                    com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
-                    com.android.purebilibili.core.ui.LocalAppThemeConfig.current.globalDragFeedbackEnabled
-                var homeDragActive by remember { mutableStateOf(false) }
-                Box(
-                    modifier = Modifier
-                        .offset {
-                            val size = compactControlSize()
-                            if (glassMorphMotion) {
-                                val progress = merge.value.coerceIn(0f, 1f)
-                                val compactX = (button - size) / 2
-                                val x = (navigationX + (compactX - navigationX) * progress).roundToInt()
-                                val h = resolveScrollCompactExtent(barHeight, size, progress)
-                                IntOffset(x, navRowY + (barHeight - h) / 2)
-                            } else {
-                                IntOffset((button - size) / 2, controlRowY + (controlHeight - size) / 2)
-                            }
-                        }
-                        .layout { measurable, _ ->
-                            val size = compactControlSize()
-                            val progress = merge.value.coerceIn(0f, 1f)
-                            val width = if (glassMorphMotion) {
-                                resolveScrollCompactExtent(navWidth, size, progress)
-                            } else size
-                            val height = if (glassMorphMotion) {
-                                resolveScrollCompactExtent(barHeight, size, progress)
-                            } else size
-                            val child = measurable.measure(Constraints.fixed(width, height))
-                            layout(width, height) {
-                                if (merge.value > 0f) child.placeRelative(0, 0)
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Keep placement outside the elastic observer: its gesture geometry must
-                    // be the visible button, rather than the full dock before offset/size.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .appElasticPress(
-                                enabled = phase != LinkedDockPhase.Expanded,
-                                state = homeElasticState,
-                                transformInBackdrop = homeGlassMotion,
-                                allowConsumedDrag = { homeDragActive },
-                            )
-                            .then(
-                                // A pointerInput node still participates in hit testing even
-                                // when its coroutine returns immediately. The transparent home
-                                // button overlaps the first navigation slot in expanded mode.
-                                if (homeDragEnabled) Modifier.pointerInput(homeElasticState) {
-                                    // Own decorative drag after touch slop; cancel the click
-                                    // instead of expanding the dock on drag release.
-                                    try {
-                                        detectDragGestures(
-                                            onDragStart = { homeDragActive = true },
-                                            onDragEnd = { homeDragActive = false },
-                                            onDragCancel = { homeDragActive = false },
-                                        ) { change, _ -> change.consume() }
-                                    } finally {
-                                        homeDragActive = false
-                                    }
-                                } else Modifier
-                            )
-                            .graphicsLayer {
-                                if (glassMorphMotion) {
-                                    // 物理缩宽路径：与导航条玻璃壳互补淡切，不做二次缩放弹出。
-                                    alpha = resolveLinkedDockGlassHandoffProgress(merge.value)
-                                } else {
-                                    // 进入窗口（前 50%）ease-out 淡入并从 92% 缩放弹出，落定干净无过冲。
-                                    val enterProgress = (merge.value / 0.5f).coerceIn(0f, 1f)
-                                    val eased = EaseOutCubic.transform(enterProgress)
-                                    // One complementary handoff prevents both glass shells from
-                                    // brightening the same region during merge and reversal.
-                                    alpha = if (glassEnabled) {
-                                        resolveLinkedDockGlassHandoffProgress(merge.value)
-                                    } else eased
-                                    val scale = 0.92f + 0.08f * eased
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
-                            }
-                            .then(
-                                if (phase != LinkedDockPhase.Expanded) {
-                                    Modifier.clickable(role = Role.Button) { expand() }
-                                } else {
-                                    Modifier.clearAndSetSemantics {}
-                                }
-                            ),
-                        contentAlignment = if (glassMorphMotion) Alignment.CenterStart else Alignment.Center,
-                    ) {
-                        val skinCollapsedContainerColor = if (uiSkinDecoration != null) {
-                            val skinTint = uiSkinDecoration.liquidGlassSurfaceTint ?: uiSkinDecoration.bottomTrimTint
-                            androidx.compose.ui.graphics.lerp(
-                                containerColor,
-                                skinTint.copy(alpha = containerColor.alpha.coerceAtLeast(if (glassEnabled) 0.56f else 0.90f)),
-                                if (glassEnabled) 0.34f else 0.65f,
-                            )
-                        } else {
-                            containerColor
-                        }
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .biliPaiFloatingDockShell(
-                                    backdrop = backdrop,
-                                    interactionLayerBlock = homeElasticState.layerBlock.takeIf { homeGlassMotion },
-                                    interactionState = homeElasticState.takeIf { homeGlassMotion },
-                                    containerColor = skinCollapsedContainerColor,
-                                    pressProgress = 0f,
-                                    shape = shape,
-                                    enabled = glassEnabled,
-                                    blurEnabled = blurEnabled,
-                                    hazeState = hazeState,
-                                    liquidGlassTuning = liquidGlassTuning,
-                                )
-                        )
-                        val collapsedSkinIconPath = uiSkinDecoration?.iconPathFor(
-                            item = currentItem,
-                            selected = true,
-                            visibleItems = visibleItems,
-                        )
-                        Box(
-                            modifier = if (glassMorphMotion) {
-                                Modifier.layout { measurable, _ ->
-                                    val s = compactControlSize()
-                                    val p = measurable.measure(Constraints.fixed(s, s))
-                                    layout(s, s) { p.placeRelative(0, 0) }
-                                }
-                            } else {
-                                Modifier
-                            },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            val expandBarDesc = stringResource(R.string.home_expand_bottom_bar_desc, currentLabel)
-                            if (collapsedSkinIconPath != null) {
-                                BottomBarSkinIcon(
-                                    iconPath = collapsedSkinIconPath,
-                                    contentDescription = expandBarDesc,
-                                    selected = true,
-                                    size = resolveBottomBarCompactSkinHomeIconSize(),
-                                    modifier = if (homeGlassMotion) {
-                                        Modifier.graphicsLayer(homeElasticState.layerBlock)
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                            } else {
-                                AppIcon(
-                                    imageVector = if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
-                                        resolveHomeNavigationBarIcon(currentItem, selected = true)
-                                    } else resolveMaterialBottomBarIcon(currentItem, selected = true),
-                                    contentDescription = expandBarDesc,
-                                    tint = navigationColor,
-                                    modifier = if (homeGlassMotion) Modifier.graphicsLayer(homeElasticState.layerBlock) else Modifier,
-                                )
-                            }
-                        }
-                    }
-                }
                 if (nowPlayingSlot != null) {
-                    Box(
-                        modifier = Modifier
-                            .graphicsLayer {
-                                alpha = resolveAudioNowPlayingPresenceAlpha(presenceProgressProvider())
-                                // 首次出现：从下方上滑落位，弹簧 overshoot 时越过终点
-                                // 再回落即为轻微回弹；非入场（退出/静止）不附加位移。
-                                translationY = if (!slotEntering.value || reduceMotion) {
-                                    0f
-                                } else {
-                                    (1f - presence.value) *
-                                        AUDIO_NOW_PLAYING_PRESENCE_ENTER_SLIDE_DP.dp.toPx()
-                                }
-                            }
-                            .layout { measurable, _ ->
-                                // 小横条槽宽度真实随 morph/presence 变化，是唯一保留
-                                // 每帧测量的子树；读进度只触发本槽自身的重新测量。
-                                val geometry = resolveLinkedDockGeometry(
-                                    width = maximumWidth,
-                                    button = button,
-                                    barHeight = barHeight,
-                                    gap = gap,
-                                    hasAudio = true,
-                                    searchEnabled = searchEnabled,
-                                    mergeProgress = merge.value,
-                                    searchProgress = search.value,
-                                    verticalGap = verticalGap,
-                                    presenceProgress = slotGeometryPresenceProvider(),
-                                )
-                                // 高度跟随封面与内容留白，合体时继续收紧，不拉伸到导航行高。
-                                val audioHeight = with(density) {
-                                    com.android.purebilibili.feature.audio.screen.resolveAudioNowPlayingBarHeightDp(
-                                        merge.value, search.value,
-                                    ).dp.roundToPx()
-                                }
-                                val placeable = measurable.measure(
-                                    Constraints.fixed(geometry.audioWidth, audioHeight)
-                                )
-                                layout(geometry.audioWidth, barHeight) {
-                                    val top = ((barHeight - audioHeight) *
-                                        (1f - 0.5f * merge.value.coerceIn(0f, 1f))).roundToInt()
-                                    placeable.placeRelative(0, top)
-                                }
-                            }
-                            .offset {
-                                val geometry = resolveLinkedDockGeometry(
-                                    width = maximumWidth,
-                                    button = button,
-                                    barHeight = barHeight,
-                                    gap = gap,
-                                    hasAudio = true,
-                                    searchEnabled = searchEnabled,
-                                    mergeProgress = merge.value,
-                                    searchProgress = search.value,
-                                    verticalGap = verticalGap,
-                                    presenceProgress = slotGeometryPresenceProvider(),
-                                )
-                                // 外层槽位保留导航行高，紧凑横条在槽内贴底，展开时底边贴导航行上方。
-                                // verticalGap 处；收合时槽与导航行完全重合（圆心同中心）。
-                                // 液态玻璃路径允许垂直轴保留轻微自然过冲（~2.5%），还原录屏落槽回弹。
-                                val verticalMerge = if (glassMorphMotion) {
-                                    mergeVertical.value.coerceIn(-0.04f, 1.04f)
-                                } else {
-                                    mergeVertical.value.coerceIn(0f, 1f)
-                                }
-                                IntOffset(
-                                    geometry.audioX,
-                                    navRowY - verticalGap - barHeight +
-                                        ((barHeight + verticalGap) * verticalMerge).roundToInt(),
-                                )
-                            },
-                    ) {
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            com.android.purebilibili.core.ui.LocalVisualWorkAllowed provides
-                                (com.android.purebilibili.core.ui.LocalVisualWorkAllowed.current && hasAudio),
-                        ) {
-                            nowPlayingSlot.invoke(
-                                Modifier.fillMaxSize(),
-                                mergeProgressProvider,
-                                searchProgressProvider,
-                                if (shouldExpandPlaybackFromSearch(phase, hasAudio)) {
-                                    {
-                                        focusManager.clearFocus()
-                                        keyboardController?.hide()
-                                        updatePhase(LinkedDockPhase.Playback)
-                                    }
-                                } else {
-                                    null
-                                },
-                                nowPlayingLayoutStable,
-                                true,
-                            )
-                        }
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .offset {
-                            val geometry = resolveLinkedDockGeometry(
-                                width = maximumWidth,
-                                button = button,
-                                barHeight = barHeight,
-                                gap = gap,
-                                hasAudio = hasAudio,
-                                searchEnabled = searchEnabled,
-                                mergeProgress = merge.value,
-                                searchProgress = search.value,
-                                verticalGap = verticalGap,
-                            )
-                            IntOffset(
-                                resolveLinkedDockSearchX(
-                                    maximumWidth = maximumWidth,
-                                    navigationWidth = navWidth,
-                                    searchWidth = geometry.searchWidth,
-                                    button = button,
-                                    gap = gap,
-                                    mergeProgress = merge.value,
-                                    searchProgress = search.value,
-                                    searchInsideDock = effectiveSearchInsideDock,
-                                ),
-                                controlRowY + (controlHeight - searchVisualHeight()) / 2,
-                            )
-                        }
-                        .layout { measurable, _ ->
-                            val geometry = resolveLinkedDockGeometry(
-                                width = maximumWidth,
-                                button = button,
-                                barHeight = barHeight,
-                                gap = gap,
-                                hasAudio = hasAudio,
-                                searchEnabled = searchEnabled,
-                                mergeProgress = merge.value,
-                                searchProgress = search.value,
-                                verticalGap = verticalGap,
-                            )
-                            val width = (compactControlSize() +
-                                (geometry.searchWidth - compactControlSize()) *
-                                search.value.coerceIn(0f, 1f)).roundToInt().coerceAtMost(geometry.searchWidth)
-                            val placeable = measurable.measure(
-                                Constraints.fixed(width, searchVisualHeight())
-                            )
-                            layout(geometry.searchWidth, searchVisualHeight()) {
-                                if (!effectiveSearchInsideDock || maxOf(merge.value, search.value) > 0.005f) {
-                                    placeable.placeRelative((geometry.searchWidth - width) / 2, 0)
-                                }
-                            }
-                        }
-                        .graphicsLayer {
-                            if (effectiveSearchInsideDock) {
-                                val detachedAlpha = resolveLinkedDockDetachedSearchAlpha(
-                                    mergeProgress = merge.value,
-                                    searchProgress = search.value,
-                                    searchInsideDock = true,
-                                )
-                                alpha = detachedAlpha
-                                val detachedScale = 0.86f + 0.14f * detachedAlpha
-                                scaleX = detachedScale
-                                scaleY = detachedScale
-                            }
+                    LinkedDockNowPlayingSlotHost(
+                        nowPlayingSlot = nowPlayingSlot,
+                        density = density,
+                        maximumWidth = maximumWidth,
+                        button = button,
+                        barHeight = barHeight,
+                        gap = gap,
+                        verticalGap = verticalGap,
+                        navRowY = navRowY,
+                        searchEnabled = searchEnabled,
+                        hasAudio = hasAudio,
+                        phase = phase,
+                        glassMorphMotion = glassMorphMotion,
+                        reduceMotion = reduceMotion,
+                        nowPlayingLayoutStable = nowPlayingLayoutStable,
+                        slotEnteringProvider = { slotEntering.value },
+                        presenceProgressProvider = presenceProgressProvider,
+                        slotGeometryPresenceProvider = slotGeometryPresenceProvider,
+                        mergeProgressProvider = mergeProgressProvider,
+                        mergeVerticalProgressProvider = { mergeVertical.value },
+                        searchProgressProvider = searchProgressProvider,
+                        onExpandPlaybackFromSearch = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            updatePhase(LinkedDockPhase.Playback)
                         },
-                ) {
-                    if (searchEnabled) {
-                        val searchGlassMotion = glassEnabled && backdrop != null
-                        // The shell and hit target are siblings. Deform their common
-                        // parent so glass, icon and pointer feedback stay together.
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .appElasticPress(
-                                    enabled = phase != LinkedDockPhase.Search,
-                                    state = searchElasticState,
-                                    transformInBackdrop = searchGlassMotion,
-                                )
-                        ) {
-                            val skinSearchContainerColor = if (uiSkinDecoration != null) {
-                                val skinTint = uiSkinDecoration.liquidGlassSurfaceTint ?: uiSkinDecoration.bottomTrimTint
-                                androidx.compose.ui.graphics.lerp(
-                                    containerColor,
-                                    skinTint.copy(alpha = containerColor.alpha.coerceAtLeast(if (glassEnabled) 0.62f else 0.90f)),
-                                    if (glassEnabled) 0.28f else 0.45f,
-                                )
-                            } else {
-                                containerColor
-                            }
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .biliPaiFloatingDockShell(
-                                        backdrop = backdrop,
-                                        interactionLayerBlock = searchElasticState.layerBlock.takeIf { searchGlassMotion },
-                                        interactionState = searchElasticState.takeIf { searchGlassMotion },
-                                        containerColor = skinSearchContainerColor,
-                                        pressProgress = 0f,
-                                        shape = shape,
-                                        enabled = glassEnabled,
-                                        blurEnabled = blurEnabled,
-                                        hazeState = hazeState,
-                                        liquidGlassTuning = liquidGlassTuning,
-                                    )
-                            )
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .onGloballyPositioned { capsuleBounds = it.boundsInWindow() }
-                                    .then(if (searchGlassMotion) Modifier.graphicsLayer(searchElasticState.layerBlock) else Modifier)
-                                    .clip(shape)
-                                    .then(
-                                        if (phase != LinkedDockPhase.Search) {
-                                            Modifier.clickable(role = Role.Button) {
-                                                if (effectiveSearchInsideDock) {
-                                                    searchHaptic(com.android.purebilibili.core.util.HapticType.LIGHT)
-                                                    onSearchClick()
-                                                } else {
-                                                    openSearch()
-                                                }
-                                            }
-                                        } else Modifier
-                                    )
-                            ) {
-                                BiliPaiBottomBarSearchVisualContent(
-                                    expanded = phase == LinkedDockPhase.Search ||
-                                        phase == LinkedDockPhase.Compact,
-                                    query = query,
-                                    onQueryChange = { next ->
-                                        query = next
-                                        suggestionDismissed = false
-                                        if (bottomBarSearchSuggestionEnabled) {
-                                            suggestionViewModel.updateQuery(next)
-                                        } else {
-                                            suggestionViewModel.clear()
-                                        }
-                                        Logger.w(BOTTOM_SUGGEST_DIAG_TAG) {
-                                            "stage=input, linked=true, enabled=$bottomBarSearchSuggestionEnabled, " +
-                                                "qLen=${next.length}, qBlank=${next.isBlank()}, " +
-                                                "phase=$phase, surface=$suggestionSurfaceMode"
-                                        }
-                                    },
-                                    onSubmit = {
-                                        focusManager.clearFocus()
-                                        keyboardController?.hide()
-                                        suggestionViewModel.clear()
-                                        suggestionDismissed = true
-                                        val keyword = query.trim()
-                                        query = ""
-                                        if (keyword.isBlank()) {
-                                            onSearchClick()
-                                        } else {
-                                            onSearchKeywordSubmit(keyword)
-                                            pendingUserImeRequest = false
-                                            updatePhase(
-                                                resolveLinkedDockPhaseOnSearchDismiss(
-                                                    hasAudio = hasAudio,
-                                                    previousPhase = phaseBeforeSearch,
-                                                    searchMergeEnabled = searchMergeEnabled,
-                                                )
-                                            )
-                                        }
-                                    },
-                                    contentColor = contentColor,
-                                    accentColor = accentColor,
-                                    iconScale = identityIconScaleProvider,
-                                    fieldAlpha = searchProgressProvider,
-                                    interactive = phase == LinkedDockPhase.Search,
-                                    iconStyle = iconStyle,
-                                    glassSearchVisuals = glassEnabled,
-                                    pendingUserImeRequest = pendingUserImeRequest,
-                                    onUserImeRequestConsumed = { pendingUserImeRequest = false },
-                                )
-                            }
-                        }
-                    }
+                    )
                 }
+                LinkedDockSearchCapsuleSlot(
+                    maximumWidth = maximumWidth,
+                    navWidth = navWidth,
+                    button = button,
+                    barHeight = barHeight,
+                    gap = gap,
+                    verticalGap = verticalGap,
+                    controlRowY = controlRowY,
+                    controlHeight = controlHeight,
+                    hasAudio = hasAudio,
+                    searchEnabled = searchEnabled,
+                    effectiveSearchInsideDock = effectiveSearchInsideDock,
+                    phase = phase,
+                    glassEnabled = glassEnabled,
+                    blurEnabled = blurEnabled,
+                    backdrop = backdrop,
+                    hazeState = hazeState,
+                    liquidGlassTuning = liquidGlassTuning,
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    accentColor = accentColor,
+                    shape = shape,
+                    uiSkinDecoration = uiSkinDecoration,
+                    iconStyle = iconStyle,
+                    searchElasticState = searchElasticState,
+                    compactControlSize = ::compactControlSize,
+                    searchVisualHeight = ::searchVisualHeight,
+                    mergeProgressProvider = mergeProgressProvider,
+                    searchProgressProvider = searchProgressProvider,
+                    identityIconScaleProvider = identityIconScaleProvider,
+                    query = query,
+                    pendingUserImeRequest = pendingUserImeRequest,
+                    onCapsuleBoundsChanged = { capsuleBounds = it },
+                    onCollapsedClick = {
+                        if (effectiveSearchInsideDock) {
+                            searchHaptic(com.android.purebilibili.core.util.HapticType.LIGHT)
+                            onSearchClick()
+                        } else {
+                            openSearch()
+                        }
+                    },
+                    onQueryChange = { next ->
+                        query = next
+                        suggestionDismissed = false
+                        if (bottomBarSearchSuggestionEnabled) {
+                            suggestionViewModel.updateQuery(next)
+                        } else {
+                            suggestionViewModel.clear()
+                        }
+                        Logger.w(BOTTOM_SUGGEST_DIAG_TAG) {
+                            "stage=input, linked=true, enabled=$bottomBarSearchSuggestionEnabled, " +
+                                "qLen=${next.length}, qBlank=${next.isBlank()}, " +
+                                "phase=$phase, surface=$suggestionSurfaceMode"
+                        }
+                    },
+                    onSubmit = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        suggestionViewModel.clear()
+                        suggestionDismissed = true
+                        val keyword = query.trim()
+                        query = ""
+                        if (keyword.isBlank()) {
+                            onSearchClick()
+                        } else {
+                            onSearchKeywordSubmit(keyword)
+                            pendingUserImeRequest = false
+                            updatePhase(
+                                resolveLinkedDockPhaseOnSearchDismiss(
+                                    hasAudio = hasAudio,
+                                    previousPhase = phaseBeforeSearch,
+                                    searchMergeEnabled = searchMergeEnabled,
+                                )
+                            )
+                        }
+                    },
+                    onUserImeRequestConsumed = { pendingUserImeRequest = false },
+                )
             }
         }
         // 胶囊上方联想浮层：与 Chrome 内嵌胶囊共用同一套玻璃/兜底弹层。
@@ -1027,5 +726,502 @@ internal fun LinkedBottomDock(
                 )
             },
         )
+    }
+}
+
+@Composable
+private fun LinkedDockCompactHomeButtonSlot(
+    density: androidx.compose.ui.unit.Density,
+    controlHeight: Int,
+    button: Int,
+    barHeight: Int,
+    navWidth: Int,
+    navigationX: Int,
+    navRowY: Int,
+    controlRowY: Int,
+    phase: LinkedDockPhase,
+    glassEnabled: Boolean,
+    glassMorphMotion: Boolean,
+    blurEnabled: Boolean,
+    backdrop: Backdrop?,
+    hazeState: HazeState?,
+    liquidGlassTuning: LiquidGlassTuning,
+    containerColor: Color,
+    navigationColor: Color,
+    shape: androidx.compose.ui.graphics.Shape,
+    uiSkinDecoration: BottomBarUiSkinDecoration?,
+    currentItem: BottomNavItem,
+    visibleItems: List<BottomNavItem>,
+    currentLabel: String,
+    iconStyle: SharedFloatingBottomBarIconStyle,
+    compactControlSize: () -> Int,
+    mergeProgressProvider: () -> Float,
+    onExpand: () -> Unit,
+) {
+    val homeElasticState = rememberAppElasticPressState(
+        visualSize = with(density) { controlHeight.toDp() },
+        feedbackStrength = com.android.purebilibili.core.ui.components.APP_SEARCH_ELASTIC_FEEDBACK_STRENGTH,
+    )
+    val homeGlassMotion = glassEnabled && backdrop != null
+    val homeDragEnabled = phase != LinkedDockPhase.Expanded &&
+        com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
+        com.android.purebilibili.core.ui.LocalAppThemeConfig.current.globalDragFeedbackEnabled
+    var homeDragActive by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .offset {
+                val size = compactControlSize()
+                if (glassMorphMotion) {
+                    val progress = mergeProgressProvider().coerceIn(0f, 1f)
+                    val compactX = (button - size) / 2
+                    val x = (navigationX + (compactX - navigationX) * progress).roundToInt()
+                    val h = resolveScrollCompactExtent(barHeight, size, progress)
+                    IntOffset(x, navRowY + (barHeight - h) / 2)
+                } else {
+                    IntOffset((button - size) / 2, controlRowY + (controlHeight - size) / 2)
+                }
+            }
+            .layout { measurable, _ ->
+                val size = compactControlSize()
+                val rawMerge = mergeProgressProvider()
+                val progress = rawMerge.coerceIn(0f, 1f)
+                val width = if (glassMorphMotion) {
+                    resolveScrollCompactExtent(navWidth, size, progress)
+                } else size
+                val height = if (glassMorphMotion) {
+                    resolveScrollCompactExtent(barHeight, size, progress)
+                } else size
+                val child = measurable.measure(Constraints.fixed(width, height))
+                layout(width, height) {
+                    if (rawMerge > 0f) child.placeRelative(0, 0)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Keep placement outside the elastic observer: its gesture geometry must
+        // be the visible button, rather than the full dock before offset/size.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .appElasticPress(
+                    enabled = phase != LinkedDockPhase.Expanded,
+                    state = homeElasticState,
+                    transformInBackdrop = homeGlassMotion,
+                    allowConsumedDrag = { homeDragActive },
+                )
+                .then(
+                    // A pointerInput node still participates in hit testing even
+                    // when its coroutine returns immediately. The transparent home
+                    // button overlaps the first navigation slot in expanded mode.
+                    if (homeDragEnabled) Modifier.pointerInput(homeElasticState) {
+                        // Own decorative drag after touch slop; cancel the click
+                        // instead of expanding the dock on drag release.
+                        try {
+                            detectDragGestures(
+                                onDragStart = { homeDragActive = true },
+                                onDragEnd = { homeDragActive = false },
+                                onDragCancel = { homeDragActive = false },
+                            ) { change, _ -> change.consume() }
+                        } finally {
+                            homeDragActive = false
+                        }
+                    } else Modifier
+                )
+                .graphicsLayer {
+                    val rawMerge = mergeProgressProvider()
+                    if (glassMorphMotion) {
+                        // 物理缩宽路径：与导航条玻璃壳互补淡切，不做二次缩放弹出。
+                        alpha = resolveLinkedDockGlassHandoffProgress(rawMerge)
+                    } else {
+                        // 进入窗口（前 50%）ease-out 淡入并从 92% 缩放弹出，落定干净无过冲。
+                        val enterProgress = (rawMerge / 0.5f).coerceIn(0f, 1f)
+                        val eased = EaseOutCubic.transform(enterProgress)
+                        // One complementary handoff prevents both glass shells from
+                        // brightening the same region during merge and reversal.
+                        alpha = if (glassEnabled) {
+                            resolveLinkedDockGlassHandoffProgress(rawMerge)
+                        } else eased
+                        val scale = 0.92f + 0.08f * eased
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                }
+                .then(
+                    if (phase != LinkedDockPhase.Expanded) {
+                        Modifier.clickable(role = Role.Button) { onExpand() }
+                    } else {
+                        Modifier.clearAndSetSemantics {}
+                    }
+                ),
+            contentAlignment = if (glassMorphMotion) Alignment.CenterStart else Alignment.Center,
+        ) {
+            val skinCollapsedContainerColor = if (uiSkinDecoration != null) {
+                val skinTint = uiSkinDecoration.liquidGlassSurfaceTint ?: uiSkinDecoration.bottomTrimTint
+                androidx.compose.ui.graphics.lerp(
+                    containerColor,
+                    skinTint.copy(alpha = containerColor.alpha.coerceAtLeast(if (glassEnabled) 0.56f else 0.90f)),
+                    if (glassEnabled) 0.34f else 0.65f,
+                )
+            } else {
+                containerColor
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .biliPaiFloatingDockShell(
+                        backdrop = backdrop,
+                        interactionLayerBlock = homeElasticState.layerBlock.takeIf { homeGlassMotion },
+                        interactionState = homeElasticState.takeIf { homeGlassMotion },
+                        containerColor = skinCollapsedContainerColor,
+                        pressProgress = 0f,
+                        shape = shape,
+                        enabled = glassEnabled,
+                        blurEnabled = blurEnabled,
+                        hazeState = hazeState,
+                        liquidGlassTuning = liquidGlassTuning,
+                    )
+            )
+            val collapsedSkinIconPath = uiSkinDecoration?.iconPathFor(
+                item = currentItem,
+                selected = true,
+                visibleItems = visibleItems,
+            )
+            Box(
+                modifier = if (glassMorphMotion) {
+                    Modifier.layout { measurable, _ ->
+                        val s = compactControlSize()
+                        val p = measurable.measure(Constraints.fixed(s, s))
+                        layout(s, s) { p.placeRelative(0, 0) }
+                    }
+                } else {
+                    Modifier
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                val expandBarDesc = stringResource(R.string.home_expand_bottom_bar_desc, currentLabel)
+                if (collapsedSkinIconPath != null) {
+                    BottomBarSkinIcon(
+                        iconPath = collapsedSkinIconPath,
+                        contentDescription = expandBarDesc,
+                        selected = true,
+                        size = resolveBottomBarCompactSkinHomeIconSize(),
+                        modifier = if (homeGlassMotion) {
+                            Modifier.graphicsLayer(homeElasticState.layerBlock)
+                        } else {
+                            Modifier
+                        },
+                    )
+                } else {
+                    AppIcon(
+                        imageVector = if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
+                            resolveHomeNavigationBarIcon(currentItem, selected = true)
+                        } else resolveMaterialBottomBarIcon(currentItem, selected = true),
+                        contentDescription = expandBarDesc,
+                        tint = navigationColor,
+                        modifier = if (homeGlassMotion) Modifier.graphicsLayer(homeElasticState.layerBlock) else Modifier,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkedDockNowPlayingSlotHost(
+    nowPlayingSlot: LinkedDockNowPlayingSlot,
+    density: androidx.compose.ui.unit.Density,
+    maximumWidth: Int,
+    button: Int,
+    barHeight: Int,
+    gap: Int,
+    verticalGap: Int,
+    navRowY: Int,
+    searchEnabled: Boolean,
+    hasAudio: Boolean,
+    phase: LinkedDockPhase,
+    glassMorphMotion: Boolean,
+    reduceMotion: Boolean,
+    nowPlayingLayoutStable: Boolean,
+    slotEnteringProvider: () -> Boolean,
+    presenceProgressProvider: () -> Float,
+    slotGeometryPresenceProvider: () -> Float,
+    mergeProgressProvider: () -> Float,
+    mergeVerticalProgressProvider: () -> Float,
+    searchProgressProvider: () -> Float,
+    onExpandPlaybackFromSearch: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .graphicsLayer {
+                val presenceProgress = presenceProgressProvider()
+                alpha = resolveAudioNowPlayingPresenceAlpha(presenceProgress)
+                // 首次出现：从下方上滑落位，弹簧 overshoot 时越过终点
+                // 再回落即为轻微回弹；非入场（退出/静止）不附加位移。
+                translationY = if (!slotEnteringProvider() || reduceMotion) {
+                    0f
+                } else {
+                    (1f - presenceProgress) *
+                        AUDIO_NOW_PLAYING_PRESENCE_ENTER_SLIDE_DP.dp.toPx()
+                }
+            }
+            .layout { measurable, _ ->
+                // 小横条槽宽度真实随 morph/presence 变化，是唯一保留
+                // 每帧测量的子树；读进度只触发本槽自身的重新测量。
+                val mergeProgress = mergeProgressProvider()
+                val searchProgress = searchProgressProvider()
+                val geometry = resolveLinkedDockGeometry(
+                    width = maximumWidth,
+                    button = button,
+                    barHeight = barHeight,
+                    gap = gap,
+                    hasAudio = true,
+                    searchEnabled = searchEnabled,
+                    mergeProgress = mergeProgress,
+                    searchProgress = searchProgress,
+                    verticalGap = verticalGap,
+                    presenceProgress = slotGeometryPresenceProvider(),
+                )
+                // 高度跟随封面与内容留白，合体时继续收紧，不拉伸到导航行高。
+                val audioHeight = with(density) {
+                    com.android.purebilibili.feature.audio.screen.resolveAudioNowPlayingBarHeightDp(
+                        mergeProgress, searchProgress,
+                    ).dp.roundToPx()
+                }
+                val placeable = measurable.measure(
+                    Constraints.fixed(geometry.audioWidth, audioHeight)
+                )
+                layout(geometry.audioWidth, barHeight) {
+                    val top = ((barHeight - audioHeight) *
+                        (1f - 0.5f * mergeProgress.coerceIn(0f, 1f))).roundToInt()
+                    placeable.placeRelative(0, top)
+                }
+            }
+            .offset {
+                val geometry = resolveLinkedDockGeometry(
+                    width = maximumWidth,
+                    button = button,
+                    barHeight = barHeight,
+                    gap = gap,
+                    hasAudio = true,
+                    searchEnabled = searchEnabled,
+                    mergeProgress = mergeProgressProvider(),
+                    searchProgress = searchProgressProvider(),
+                    verticalGap = verticalGap,
+                    presenceProgress = slotGeometryPresenceProvider(),
+                )
+                // 外层槽位保留导航行高，紧凑横条在槽内贴底，展开时底边贴导航行上方。
+                // verticalGap 处；收合时槽与导航行完全重合（圆心同中心）。
+                // 液态玻璃路径允许垂直轴保留轻微自然过冲（~2.5%），还原录屏落槽回弹。
+                val verticalMerge = if (glassMorphMotion) {
+                    mergeVerticalProgressProvider().coerceIn(-0.04f, 1.04f)
+                } else {
+                    mergeVerticalProgressProvider().coerceIn(0f, 1f)
+                }
+                IntOffset(
+                    geometry.audioX,
+                    navRowY - verticalGap - barHeight +
+                        ((barHeight + verticalGap) * verticalMerge).roundToInt(),
+                )
+            },
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.android.purebilibili.core.ui.LocalVisualWorkAllowed provides
+                (com.android.purebilibili.core.ui.LocalVisualWorkAllowed.current && hasAudio),
+        ) {
+            nowPlayingSlot.invoke(
+                Modifier.fillMaxSize(),
+                mergeProgressProvider,
+                searchProgressProvider,
+                if (shouldExpandPlaybackFromSearch(phase, hasAudio)) {
+                    onExpandPlaybackFromSearch
+                } else {
+                    null
+                },
+                nowPlayingLayoutStable,
+                true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LinkedDockSearchCapsuleSlot(
+    maximumWidth: Int,
+    navWidth: Int,
+    button: Int,
+    barHeight: Int,
+    gap: Int,
+    verticalGap: Int,
+    controlRowY: Int,
+    controlHeight: Int,
+    hasAudio: Boolean,
+    searchEnabled: Boolean,
+    effectiveSearchInsideDock: Boolean,
+    phase: LinkedDockPhase,
+    glassEnabled: Boolean,
+    blurEnabled: Boolean,
+    backdrop: Backdrop?,
+    hazeState: HazeState?,
+    liquidGlassTuning: LiquidGlassTuning,
+    containerColor: Color,
+    contentColor: Color,
+    accentColor: Color,
+    shape: androidx.compose.ui.graphics.Shape,
+    uiSkinDecoration: BottomBarUiSkinDecoration?,
+    iconStyle: SharedFloatingBottomBarIconStyle,
+    searchElasticState: com.android.purebilibili.core.ui.components.AppElasticPressState,
+    compactControlSize: () -> Int,
+    searchVisualHeight: () -> Int,
+    mergeProgressProvider: () -> Float,
+    searchProgressProvider: () -> Float,
+    identityIconScaleProvider: () -> Float,
+    query: String,
+    pendingUserImeRequest: Boolean,
+    onCapsuleBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit,
+    onCollapsedClick: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onUserImeRequestConsumed: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .offset {
+                val mergeProgress = mergeProgressProvider()
+                val searchProgress = searchProgressProvider()
+                val geometry = resolveLinkedDockGeometry(
+                    width = maximumWidth,
+                    button = button,
+                    barHeight = barHeight,
+                    gap = gap,
+                    hasAudio = hasAudio,
+                    searchEnabled = searchEnabled,
+                    mergeProgress = mergeProgress,
+                    searchProgress = searchProgress,
+                    verticalGap = verticalGap,
+                )
+                IntOffset(
+                    resolveLinkedDockSearchX(
+                        maximumWidth = maximumWidth,
+                        navigationWidth = navWidth,
+                        searchWidth = geometry.searchWidth,
+                        button = button,
+                        gap = gap,
+                        mergeProgress = mergeProgress,
+                        searchProgress = searchProgress,
+                        searchInsideDock = effectiveSearchInsideDock,
+                    ),
+                    controlRowY + (controlHeight - searchVisualHeight()) / 2,
+                )
+            }
+            .layout { measurable, _ ->
+                val mergeProgress = mergeProgressProvider()
+                val searchProgress = searchProgressProvider()
+                val geometry = resolveLinkedDockGeometry(
+                    width = maximumWidth,
+                    button = button,
+                    barHeight = barHeight,
+                    gap = gap,
+                    hasAudio = hasAudio,
+                    searchEnabled = searchEnabled,
+                    mergeProgress = mergeProgress,
+                    searchProgress = searchProgress,
+                    verticalGap = verticalGap,
+                )
+                val width = (compactControlSize() +
+                    (geometry.searchWidth - compactControlSize()) *
+                    searchProgress.coerceIn(0f, 1f)).roundToInt().coerceAtMost(geometry.searchWidth)
+                val placeable = measurable.measure(
+                    Constraints.fixed(width, searchVisualHeight())
+                )
+                layout(geometry.searchWidth, searchVisualHeight()) {
+                    if (!effectiveSearchInsideDock || maxOf(mergeProgress, searchProgress) > 0.005f) {
+                        placeable.placeRelative((geometry.searchWidth - width) / 2, 0)
+                    }
+                }
+            }
+            .graphicsLayer {
+                if (effectiveSearchInsideDock) {
+                    val detachedAlpha = resolveLinkedDockDetachedSearchAlpha(
+                        mergeProgress = mergeProgressProvider(),
+                        searchProgress = searchProgressProvider(),
+                        searchInsideDock = true,
+                    )
+                    alpha = detachedAlpha
+                    val detachedScale = 0.86f + 0.14f * detachedAlpha
+                    scaleX = detachedScale
+                    scaleY = detachedScale
+                }
+            },
+    ) {
+        if (searchEnabled) {
+            val searchGlassMotion = glassEnabled && backdrop != null
+            // The shell and hit target are siblings. Deform their common
+            // parent so glass, icon and pointer feedback stay together.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .appElasticPress(
+                        enabled = phase != LinkedDockPhase.Search,
+                        state = searchElasticState,
+                        transformInBackdrop = searchGlassMotion,
+                    )
+            ) {
+                val skinSearchContainerColor = if (uiSkinDecoration != null) {
+                    val skinTint = uiSkinDecoration.liquidGlassSurfaceTint ?: uiSkinDecoration.bottomTrimTint
+                    androidx.compose.ui.graphics.lerp(
+                        containerColor,
+                        skinTint.copy(alpha = containerColor.alpha.coerceAtLeast(if (glassEnabled) 0.62f else 0.90f)),
+                        if (glassEnabled) 0.28f else 0.45f,
+                    )
+                } else {
+                    containerColor
+                }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .biliPaiFloatingDockShell(
+                            backdrop = backdrop,
+                            interactionLayerBlock = searchElasticState.layerBlock.takeIf { searchGlassMotion },
+                            interactionState = searchElasticState.takeIf { searchGlassMotion },
+                            containerColor = skinSearchContainerColor,
+                            pressProgress = 0f,
+                            shape = shape,
+                            enabled = glassEnabled,
+                            blurEnabled = blurEnabled,
+                            hazeState = hazeState,
+                            liquidGlassTuning = liquidGlassTuning,
+                        )
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { onCapsuleBoundsChanged(it.boundsInWindow()) }
+                        .then(if (searchGlassMotion) Modifier.graphicsLayer(searchElasticState.layerBlock) else Modifier)
+                        .clip(shape)
+                        .then(
+                            if (phase != LinkedDockPhase.Search) {
+                                Modifier.clickable(role = Role.Button) { onCollapsedClick() }
+                            } else Modifier
+                        )
+                ) {
+                    BiliPaiBottomBarSearchVisualContent(
+                        expanded = phase == LinkedDockPhase.Search ||
+                            phase == LinkedDockPhase.Compact,
+                        query = query,
+                        onQueryChange = onQueryChange,
+                        onSubmit = onSubmit,
+                        contentColor = contentColor,
+                        accentColor = accentColor,
+                        iconScale = identityIconScaleProvider,
+                        fieldAlpha = searchProgressProvider,
+                        interactive = phase == LinkedDockPhase.Search,
+                        iconStyle = iconStyle,
+                        glassSearchVisuals = glassEnabled,
+                        pendingUserImeRequest = pendingUserImeRequest,
+                        onUserImeRequestConsumed = onUserImeRequestConsumed,
+                    )
+                }
+            }
+        }
     }
 }

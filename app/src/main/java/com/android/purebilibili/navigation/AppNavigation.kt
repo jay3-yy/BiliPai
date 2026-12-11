@@ -6520,75 +6520,18 @@ fun AppNavigation(
             val sideDockSearchAnchor = remember(phoneDockPlacement) {
                 mutableStateOf<com.android.purebilibili.feature.home.components.SideDockSearchAnchor?>(null)
             }
-            // 底栏联想按页切换数据源：动态页 + 页内搜索生效时展示关注 UP。
-            val bottomBarListScopedSearchActive =
-                com.android.purebilibili.feature.list.isListScopedSearchActive(
-                    bottomBarSearchEnabled = effectiveHomeSettings.isBottomBarSearchEnabled,
-                    listScopedSearchEnabled = effectiveHomeSettings.listScopedSearchEnabled,
-                )
             val bottomBarSearchAutocompleteEnabled = bottomBarSearchPanelEnabled && searchAutocompleteEnabled
-            val bottomBarSuggestionSource = resolveBottomBarSuggestionSource(
-                currentNavItem = currentBottomNavItem,
-                bottomBarSearchSuggestionEnabled = bottomBarSearchAutocompleteEnabled,
-                listScopedSearchActive = bottomBarListScopedSearchActive,
+            val bottomBarSuggestionConfig = rememberAppNavigationBottomBarSuggestionConfig(
+                currentBottomNavItem = currentBottomNavItem,
+                bottomBarSearchEnabled = effectiveHomeSettings.isBottomBarSearchEnabled,
+                listScopedSearchEnabled = effectiveHomeSettings.listScopedSearchEnabled,
+                bottomBarSearchAutocompleteEnabled = bottomBarSearchAutocompleteEnabled,
+                dynamicViewModel = dynamicViewModel,
+                dynamicUserSelectionChannel = dynamicUserSelectionChannel,
+                submitBottomBarSearchKeyword = submitBottomBarSearchKeyword,
+                onNavigateToSystemCardWindowOrPush = { navigateToSystemCardWindowOrPush(it) },
+                onPushTarget = { pushNavigation3Target(it) },
             )
-            val dynamicSuggestionLoader: suspend (String) -> List<SearchSuggestionUiModel> = { keyword ->
-                dynamicViewModel.prepareAuthorSearch()
-                searchDynamicAuthors(dynamicViewModel.followedUsers.value, keyword)
-                    .take(BOTTOM_BAR_SUGGEST_LIMIT)
-                    .map { it.toSearchSuggestionUiModel() }
-            }
-            val stableDynamicSuggestionLoader = remember(dynamicViewModel) { dynamicSuggestionLoader }
-            val latestBottomBarKeywordSubmit = rememberUpdatedState(submitBottomBarSearchKeyword)
-            val bottomBarSuggestionConfig = remember(
-                bottomBarSuggestionSource,
-                stableDynamicSuggestionLoader,
-                dynamicUserSelectionChannel,
-                latestBottomBarKeywordSubmit,
-            ) {
-                BottomBarSuggestionConfig(
-                    source = bottomBarSuggestionSource,
-                    loader = if (bottomBarSuggestionSource == BottomBarSuggestionSource.FOLLOWED_UP) {
-                        stableDynamicSuggestionLoader
-                    } else {
-                        ::loadGlobalBottomBarSuggestions
-                    },
-                    onSuggestionClick = { suggestion ->
-                        when (suggestion.kind) {
-                            SearchSuggestionKind.FOLLOWED_UP -> {
-                                suggestion.uid?.let { uid -> dynamicUserSelectionChannel.trySend(uid) }
-                            }
-                            SearchSuggestionKind.UP_DIRECT -> {
-                                val roomId = suggestion.roomId
-                                val uid = suggestion.uid
-                                when {
-                                    suggestion.isLive && roomId != null && roomId > 0L ->
-                                        navigateToSystemCardWindowOrPush(
-                                            BiliPaiNavKey.Live(
-                                                roomId = roomId.toString(),
-                                                title = suggestion.keyword,
-                                                uname = suggestion.keyword,
-                                            )
-                                        )
-                                    uid != null && uid > 0L ->
-                                        pushNavigation3Target(BiliPaiNavKey.Space(uid))
-                                    else -> latestBottomBarKeywordSubmit.value(suggestion.keyword)
-                                }
-                            }
-                            SearchSuggestionKind.PGC_DIRECT -> {
-                                val seasonId = suggestion.seasonId
-                                if (seasonId != null && seasonId > 0L) {
-                                    navigateToSystemCardWindowOrPush(BiliPaiNavKey.BangumiDetail(seasonId = seasonId))
-                                } else {
-                                    latestBottomBarKeywordSubmit.value(suggestion.keyword)
-                                }
-                            }
-                            SearchSuggestionKind.KEYWORD ->
-                                latestBottomBarKeywordSubmit.value(suggestion.keyword)
-                        }
-                    },
-                )
-            }
             // 独立小横条可停留在任意二级页，owner 绑定触发时的实际宿主页并在转场期间锁定，
             // 避免硬编码 MainHost 导致非首页二级页过不了共享容器边界校验而丢失动画。
             val nowPlayingContainerOwner = activeSharedNowPlayingOrigin?.owner
@@ -6718,70 +6661,186 @@ fun AppNavigation(
             }
             }
 
-            MainHostTabBackHandler(
-                enabled = shouldInterceptTabBack,
-                onReturnToRootTab = performSystemBackAction,
-            )
-
-            val hasVisibleAudioNowPlayingBar = audioNowPlayingItem != null &&
-                audioNowPlayingCover != null &&
-                ((dockHostsAudioBar && showAudioNowPlayingInDock) ||
-                    (!dockHostsAudioBar && showAudioNowPlayingIndependent))
-            val bulletinBottomInset = if (hasVisibleAudioNowPlayingBar) {
-                bottomBarContentPadding +
-                    com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding
-            } else {
-                bottomBarContentPadding
-            }
-            com.android.purebilibili.core.ui.components.AppFloatingBulletinHost(
-                controller = appBulletinController,
-                bottomInset = bulletinBottomInset,
-                backdrop = bottomBarBackdrop,
-                allowRealtimeBlur = bulletinBlurAllowed,
-                onAcquireBackdrop = { floatingBackdropDemand.acquire(it) },
-                onReleaseBackdrop = { floatingBackdropDemand.release(it) },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .zIndex(90f),
-            )
-
-            // 主宿主只有一个返回栈条目时，返回键优先关闭右侧面板。
-            androidx.activity.compose.BackHandler(enabled = companionSessionVisible && !companionImmersivePlayback) {
-                performSystemBackAction()
-            }
-
-            ImagePreviewOverlayHost(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(100f),
-                pageMotion = imagePreviewPageMotion,
-            )
-
-            HingeOcclusionInputShield(
-                adaptiveInfo = appWindowAdaptiveInfo,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(101f),
-            )
-
-            com.android.purebilibili.core.performance.ProcessMemoryOverlayHost(
-                canShow = hostWindowFocused && hostWindowResumed && !isInPipMode &&
+            AppNavigationGlobalOverlayHosts(
+                shouldInterceptTabBack = shouldInterceptTabBack,
+                performSystemBackAction = performSystemBackAction,
+                hasVisibleAudioNowPlayingBar = audioNowPlayingItem != null &&
+                    audioNowPlayingCover != null &&
+                    ((dockHostsAudioBar && showAudioNowPlayingInDock) ||
+                        (!dockHostsAudioBar && showAudioNowPlayingIndependent)),
+                bottomBarContentPadding = bottomBarContentPadding,
+                appBulletinController = appBulletinController,
+                bottomBarBackdrop = bottomBarBackdrop,
+                bulletinBlurAllowed = bulletinBlurAllowed,
+                floatingBackdropDemand = floatingBackdropDemand,
+                companionSessionVisible = companionSessionVisible,
+                companionImmersivePlayback = companionImmersivePlayback,
+                imagePreviewPageMotion = imagePreviewPageMotion,
+                appWindowAdaptiveInfo = appWindowAdaptiveInfo,
+                canShowProcessMemoryOverlay = hostWindowFocused && hostWindowResumed && !isInPipMode &&
                     !entryDialogsBlocked && currentNavigation3Key != BiliPaiNavKey.ProcessMemory,
-                onOpenDetails = { pushNavigation3Key(BiliPaiNavKey.ProcessMemory) },
-                modifier = Modifier.fillMaxSize().zIndex(102f),
-            )
-
-            // 性能采集开启期间的全局录制提示，任意页面可见并可就地停止。
-            com.android.purebilibili.core.performance.PerformanceCaptureOverlayHost(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(102f),
+                onOpenProcessMemoryDetails = { pushNavigation3Key(BiliPaiNavKey.ProcessMemory) },
             )
         } // End of Main Box
         }
             } // Same-window glass menus
         } // End of CompositionLocalProvider
     }
+}
+
+@Composable
+private fun rememberAppNavigationBottomBarSuggestionConfig(
+    currentBottomNavItem: BottomNavItem,
+    bottomBarSearchEnabled: Boolean,
+    listScopedSearchEnabled: Boolean,
+    bottomBarSearchAutocompleteEnabled: Boolean,
+    dynamicViewModel: com.android.purebilibili.feature.dynamic.DynamicViewModel,
+    dynamicUserSelectionChannel: kotlinx.coroutines.channels.Channel<Long>,
+    submitBottomBarSearchKeyword: (String) -> Unit,
+    onNavigateToSystemCardWindowOrPush: (BiliPaiNavKey) -> Unit,
+    onPushTarget: (BiliPaiNavKey) -> Unit,
+): BottomBarSuggestionConfig {
+    val bottomBarListScopedSearchActive =
+        com.android.purebilibili.feature.list.isListScopedSearchActive(
+            bottomBarSearchEnabled = bottomBarSearchEnabled,
+            listScopedSearchEnabled = listScopedSearchEnabled,
+        )
+    val bottomBarSuggestionSource = resolveBottomBarSuggestionSource(
+        currentNavItem = currentBottomNavItem,
+        bottomBarSearchSuggestionEnabled = bottomBarSearchAutocompleteEnabled,
+        listScopedSearchActive = bottomBarListScopedSearchActive,
+    )
+    val dynamicSuggestionLoader: suspend (String) -> List<SearchSuggestionUiModel> = { keyword ->
+        dynamicViewModel.prepareAuthorSearch()
+        searchDynamicAuthors(dynamicViewModel.followedUsers.value, keyword)
+            .take(BOTTOM_BAR_SUGGEST_LIMIT)
+            .map { it.toSearchSuggestionUiModel() }
+    }
+    val stableDynamicSuggestionLoader = remember(dynamicViewModel) { dynamicSuggestionLoader }
+    val latestBottomBarKeywordSubmit = rememberUpdatedState(submitBottomBarSearchKeyword)
+    val latestNavigateToSystemCard by rememberUpdatedState(onNavigateToSystemCardWindowOrPush)
+    val latestPushTarget by rememberUpdatedState(onPushTarget)
+    return remember(
+        bottomBarSuggestionSource,
+        stableDynamicSuggestionLoader,
+        dynamicUserSelectionChannel,
+        latestBottomBarKeywordSubmit,
+    ) {
+        BottomBarSuggestionConfig(
+            source = bottomBarSuggestionSource,
+            loader = if (bottomBarSuggestionSource == BottomBarSuggestionSource.FOLLOWED_UP) {
+                stableDynamicSuggestionLoader
+            } else {
+                ::loadGlobalBottomBarSuggestions
+            },
+            onSuggestionClick = { suggestion ->
+                when (suggestion.kind) {
+                    SearchSuggestionKind.FOLLOWED_UP -> {
+                        suggestion.uid?.let { uid -> dynamicUserSelectionChannel.trySend(uid) }
+                    }
+                    SearchSuggestionKind.UP_DIRECT -> {
+                        val roomId = suggestion.roomId
+                        val uid = suggestion.uid
+                        when {
+                            suggestion.isLive && roomId != null && roomId > 0L ->
+                                latestNavigateToSystemCard(
+                                    BiliPaiNavKey.Live(
+                                        roomId = roomId.toString(),
+                                        title = suggestion.keyword,
+                                        uname = suggestion.keyword,
+                                    )
+                                )
+                            uid != null && uid > 0L ->
+                                latestPushTarget(BiliPaiNavKey.Space(uid))
+                            else -> latestBottomBarKeywordSubmit.value(suggestion.keyword)
+                        }
+                    }
+                    SearchSuggestionKind.PGC_DIRECT -> {
+                        val seasonId = suggestion.seasonId
+                        if (seasonId != null && seasonId > 0L) {
+                            latestNavigateToSystemCard(BiliPaiNavKey.BangumiDetail(seasonId = seasonId))
+                        } else {
+                            latestBottomBarKeywordSubmit.value(suggestion.keyword)
+                        }
+                    }
+                    SearchSuggestionKind.KEYWORD ->
+                        latestBottomBarKeywordSubmit.value(suggestion.keyword)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.AppNavigationGlobalOverlayHosts(
+    shouldInterceptTabBack: Boolean,
+    performSystemBackAction: () -> Unit,
+    hasVisibleAudioNowPlayingBar: Boolean,
+    bottomBarContentPadding: androidx.compose.ui.unit.Dp,
+    appBulletinController: com.android.purebilibili.core.ui.components.AppBulletinController,
+    bottomBarBackdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    bulletinBlurAllowed: Boolean,
+    floatingBackdropDemand: com.android.purebilibili.core.ui.blur.FloatingChromeBackdropDemand,
+    companionSessionVisible: Boolean,
+    companionImmersivePlayback: Boolean,
+    imagePreviewPageMotion: ImagePreviewPageMotion,
+    appWindowAdaptiveInfo: com.android.purebilibili.core.util.AppWindowAdaptiveInfo,
+    canShowProcessMemoryOverlay: Boolean,
+    onOpenProcessMemoryDetails: () -> Unit,
+) {
+    MainHostTabBackHandler(
+        enabled = shouldInterceptTabBack,
+        onReturnToRootTab = performSystemBackAction,
+    )
+
+    val bulletinBottomInset = if (hasVisibleAudioNowPlayingBar) {
+        bottomBarContentPadding + com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding
+    } else {
+        bottomBarContentPadding
+    }
+    com.android.purebilibili.core.ui.components.AppFloatingBulletinHost(
+        controller = appBulletinController,
+        bottomInset = bulletinBottomInset,
+        backdrop = bottomBarBackdrop,
+        allowRealtimeBlur = bulletinBlurAllowed,
+        onAcquireBackdrop = { floatingBackdropDemand.acquire(it) },
+        onReleaseBackdrop = { floatingBackdropDemand.release(it) },
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .zIndex(90f),
+    )
+
+    // 主宿主只有一个返回栈条目时，返回键优先关闭右侧面板。
+    androidx.activity.compose.BackHandler(enabled = companionSessionVisible && !companionImmersivePlayback) {
+        performSystemBackAction()
+    }
+
+    ImagePreviewOverlayHost(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(100f),
+        pageMotion = imagePreviewPageMotion,
+    )
+
+    HingeOcclusionInputShield(
+        adaptiveInfo = appWindowAdaptiveInfo,
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(101f),
+    )
+
+    com.android.purebilibili.core.performance.ProcessMemoryOverlayHost(
+        canShow = canShowProcessMemoryOverlay,
+        onOpenDetails = onOpenProcessMemoryDetails,
+        modifier = Modifier.fillMaxSize().zIndex(102f),
+    )
+
+    // 性能采集开启期间的全局录制提示，任意页面可见并可就地停止。
+    com.android.purebilibili.core.performance.PerformanceCaptureOverlayHost(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(102f),
+    )
 }
 
 @Composable

@@ -1523,139 +1523,32 @@ fun FloatingBottomBar(
             LocalFloatingBottomBarBaseContentAlpha provides baseContentAlphaProvider,
             LocalFloatingBottomBarContentVerticalPadding provides verticalPadding,
         ) {
-            val shellModifier = if (drawShell) {
-                Modifier
-                    .dropShadow(
-                        shape = pillShape,
-                        shadow = Shadow(
-                            radius = 10.dp,
-                            color = Color.Black,
-                            alpha = if (isInDark) 0.2f else 0.1f,
-                        ),
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
-                    .then(
-                        when {
-                            isLiquidGlassMode && materialBackdrop != null -> {
-                                Modifier.drawBackdrop(
-                                    backdrop = materialBackdrop,
-                                    shape = { pillShape },
-                                    effects = {
-                                        padding = maxOf(
-                                            padding,
-                                            shellEffectPaddingPx,
-                                        )
-                                        if (parentGlass == null) {
-                                            vibrancy(liquidGlassTuning.saturation)
-                                            materialBlur(liquidGlassTuning.backdropBlurRadius.dp.toPx())
-                                            lens(
-                                                refractionHeight = shellRefractionHeightPx,
-                                                refractionAmount = shellRefractionAmountPx,
-                                                chromaticAberration =
-                                                    liquidGlassTuning.shellChromaticAberrationAmount,
-                                            )
-                                        }
-                                    },
-                                    onDrawFront = {
-                                        if (parentGlass == null) baseHighlight?.value?.let {
-                                            drawEdgeStroke(pillShape, it, 0.75f)
-                                        }
-                                    },
-                                    layerBlock = {
-                                        if (!inheritDeformation) {
-                                            val width = size.width.coerceAtLeast(1f)
-                                            val s = lerp(
-                                                1f,
-                                                1f + pressBloomPx / width,
-                                                dampedDragAnimation.pressProgress
-                                            )
-                                            scaleX = s
-                                            val dragY = kotlin.math.abs(interactiveHighlight?.offset?.y ?: 0f)
-                                            val extraStretch = (4.dp.toPx() / size.height.coerceAtLeast(1f)) *
-                                                (dragY / width) * (size.height / width).coerceAtMost(1f) *
-                                                DOCK_SHELL_ELASTIC_GAIN
-                                            scaleY = s + extraStretch.coerceAtMost(DOCK_SHELL_MAX_EXTRA_STRETCH)
-                                        }
-                                    },
-                                    onDrawSurface = {
-                                        drawRect(containerColor)
-                                        if (liquidGlassTuning.contentReadabilityScrimAlpha > 0f) {
-                                            drawRect(
-                                                readabilityScrimColor.copy(
-                                                    alpha = liquidGlassTuning.contentReadabilityScrimAlpha
-                                                )
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                            isBlurMode && backdrop != null -> {
-                                Modifier.drawBackdrop(
-                                    backdrop = backdrop,
-                                    shape = { pillShape },
-                                    effects = {
-                                        blur(25.dp.toPx(), 25.dp.toPx())
-                                    },
-                                    onDrawSurface = {
-                                        drawRect(containerColor.copy(alpha = 0.65f))
-                                    },
-                                )
-                            }
-                            else -> Modifier
-                                .graphicsLayer {
-                                    val bloom = if (interactiveHighlight != null) dampedDragAnimation.pressProgress else 0f
-                                    val scale = 1f + pressBloomPx / size.width.coerceAtLeast(1f) * bloom
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
-                                .background(containerColor, pillShape)
-                        }
-                    )
-                    .then(
-                        if (interactiveHighlight != null) {
-                            interactiveHighlight.modifier
-                        } else {
-                            Modifier
-                        }
-                    )
-            } else {
-                Modifier
-            }
-            // 背景与文字分层；玻璃材质只裁剪背景，前景徽标可越过外壳上沿。
             if (drawShell) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .layout { measurable, constraints ->
-                            val leading = shellContentInsetProvider(true).roundToInt()
-                            val trailing = shellContentInsetProvider(false).roundToInt()
-                            val shellWidth = (constraints.maxWidth - leading - trailing).coerceAtLeast(0)
-                            val placeable = measurable.measure(constraints.copy(
-                                minWidth = shellWidth, maxWidth = shellWidth,
-                            ))
-                            layout(constraints.maxWidth, placeable.height) {
-                                placeable.placeRelative(leading, 0)
-                            }
-                        }
-                        .graphicsLayer {
-                            translationX = panelOffset
-                            translationY = dockDragTranslationY()
-                        }
-                        .then(shellModifier),
-                ) {
-                    if (shellOverlay != null) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .clip(pillShape),
-                            content = shellOverlay,
-                        )
-                    }
-                }
+                FloatingBottomBarShellLayer(
+                    pillShape = pillShape,
+                    isInDark = isInDark,
+                    isLiquidGlassMode = isLiquidGlassMode,
+                    isBlurMode = isBlurMode,
+                    backdrop = backdrop,
+                    materialBackdrop = materialBackdrop,
+                    hasParentGlass = parentGlass != null,
+                    inheritDeformation = inheritDeformation,
+                    liquidGlassTuning = liquidGlassTuning,
+                    materialBlur = materialBlur,
+                    shellEffectPaddingPx = shellEffectPaddingPx,
+                    shellRefractionHeightPx = shellRefractionHeightPx,
+                    shellRefractionAmountPx = shellRefractionAmountPx,
+                    pressBloomPx = pressBloomPx,
+                    containerColor = containerColor,
+                    readabilityScrimColor = readabilityScrimColor,
+                    baseHighlight = baseHighlight,
+                    dampedDragAnimation = dampedDragAnimation,
+                    interactiveHighlight = interactiveHighlight,
+                    shellContentInsetProvider = shellContentInsetProvider,
+                    panelOffset = panelOffset,
+                    dockDragTranslationY = dockDragTranslationY,
+                    shellOverlay = shellOverlay,
+                )
             }
             Row(
                 Modifier
@@ -1696,315 +1589,635 @@ fun FloatingBottomBar(
             )
         }
 
-        // No inverse stretch or extra press zoom in the exported labels. The lens
-        // applies the same single transform as the home top dock's capture path.
-        val indicatorStretchXProvider: () -> Float = { 1f }
         if (isLiquidGlassMode && materialBackdrop != null) {
-            CompositionLocalProvider(
-                LocalFloatingBottomBarTabScale provides { 1f },
-                LocalFloatingBottomBarContentColor provides colors.activeContentColor,
-                LocalFloatingBottomBarSelectedContentColor provides colors.activeContentColor,
-                LocalFloatingBottomBarActiveContent provides true,
-                LocalFloatingBottomBarIndicatorPosition provides visualIndicatorPositionProvider,
-                LocalFloatingBottomBarItemAlignmentOffset provides itemAlignmentOffsetProvider,
-                LocalFloatingBottomBarIndicatorStretchX provides indicatorStretchXProvider,
-            ) {
-                // 背景材质的轮廓只裁剪背景，不裁剪越过图标上沿的提醒徽标。
-                // 扩大隐藏纹理的上下采样范围，但保持槽位高度、文字基线和命中区域不变。
-                val captureOverflow = 16.dp
-                Box(
-                    Modifier
-                        .clearAndSetSemantics {}
-                        .graphicsLayer {
-                            translationX = panelOffset
-                            translationY = dockDragTranslationY()
-                            clip = false
-                        }
-                        .floatingDockCaptureOverflow(capturedContentHeight, captureOverflow)
-                        .then(tabsBackdropSource?.modifier ?: Modifier)
-                        .padding(vertical = captureOverflow)
-                        .height(capturedContentHeight)
-                        .align(Alignment.CenterStart),
-                ) {
-                    if (captureShellBackdrop) {
-                        Box(
-                            Modifier.matchParentSize()
-                                .layout { measurable, constraints ->
-                                    val leading = shellContentInsetProvider(true).roundToInt()
-                                    val trailing = shellContentInsetProvider(false).roundToInt()
-                                    val shellWidth = (constraints.maxWidth - leading - trailing).coerceAtLeast(0)
-                                    val placeable = measurable.measure(constraints.copy(
-                                        minWidth = shellWidth, maxWidth = shellWidth,
-                                    ))
-                                    layout(constraints.maxWidth, placeable.height) {
-                                        placeable.placeRelative(leading, 0)
-                                    }
-                                }
-                                .drawBackdrop(
-                                    backdrop = materialBackdrop,
-                                    shape = { indicatorShape },
-                                    effects = {
-                                        // 捕获层与可见子外壳使用相同材质，不能在隐藏捕获中再做一次折射。
-                                        if (parentGlass == null) {
-                                            // 先声明折射所需边距，避免模糊构建后再扩边导致整条效果重新求值。
-                                            if (top.yukonga.miuix.kmp.material.isRuntimeShaderSupported() &&
-                                                shellRefractionHeightPx > 0f && shellRefractionAmountPx > 0f
-                                            ) {
-                                                padding = maxOf(padding, shellRefractionAmountPx)
-                                            }
-                                            vibrancy(liquidGlassTuning.saturation)
-                                            materialBlur(liquidGlassTuning.backdropBlurRadius.dp.toPx())
-                                            lens(
-                                                refractionHeight = shellRefractionHeightPx,
-                                                refractionAmount = shellRefractionAmountPx,
-                                                chromaticAberration =
-                                                    liquidGlassTuning.shellChromaticAberrationAmount,
-                                            )
-                                        }
-                                    },
-                                    onDrawSurface = {
-                                        drawRect(containerColor)
-                                        if (liquidGlassTuning.contentReadabilityScrimAlpha > 0f) {
-                                            drawRect(
-                                                readabilityScrimColor.copy(
-                                                    alpha = liquidGlassTuning.contentReadabilityScrimAlpha
-                                                )
-                                            )
-                                        }
-                                    },
-                                ),
-                        ) {
-                            if (shellOverlay != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .clip(indicatorShape),
-                                    content = shellOverlay,
-                                )
-                            }
-                        }
-                    }
-                    Row(
-                        Modifier
-                            .fillMaxSize()
-                            // 捕获层的触摸高光只照亮背景，不覆盖选中图标和文字。
-                            .then(interactiveHighlight?.backgroundModifier ?: Modifier)
-                            // 玻璃背景或高光刷新时复用文字指令，内容自身失效仍实时更新。
-                            // 保留徽标溢出，不把文字行强制栅格化为离屏纹理。
-                            .graphicsLayer { clip = false }
-                            .clipFloatingDockScrollableLabelRow(
-                                dragScrollState = dragScrollState,
-                                viewportWidthPx = { dragScrollViewportWidthLatest.value() },
-                                leadingInsetPx = { dragScrollShellLeadingInsetLatest.value() },
-                                trailingInsetPx = { dragScrollShellTrailingInsetLatest.value() },
-                                shellHeightPx = with(density) { shellHeight.toPx() },
-                                borderInsetPx = with(density) { horizontalPadding.toPx() },
-                                isLiquidGlassMode = isLiquidGlassMode,
-                                isLtr = isLtr,
-                            )
-                            .padding(horizontal = horizontalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        content(this)
-                    }
-                }
-            }
+            FloatingBottomBarGlassCaptureLayer(
+                colors = colors,
+                visualIndicatorPositionProvider = visualIndicatorPositionProvider,
+                itemAlignmentOffsetProvider = itemAlignmentOffsetProvider,
+                panelOffset = panelOffset,
+                dockDragTranslationY = dockDragTranslationY,
+                capturedContentHeight = capturedContentHeight,
+                tabsBackdropSource = tabsBackdropSource,
+                captureShellBackdrop = captureShellBackdrop,
+                shellContentInsetProvider = shellContentInsetProvider,
+                materialBackdrop = materialBackdrop,
+                indicatorShape = indicatorShape,
+                hasParentGlass = parentGlass != null,
+                shellRefractionHeightPx = shellRefractionHeightPx,
+                shellRefractionAmountPx = shellRefractionAmountPx,
+                liquidGlassTuning = liquidGlassTuning,
+                materialBlur = materialBlur,
+                containerColor = containerColor,
+                readabilityScrimColor = readabilityScrimColor,
+                shellOverlay = shellOverlay,
+                interactiveHighlight = interactiveHighlight,
+                dragScrollState = dragScrollState,
+                dragScrollViewportWidthProvider = { dragScrollViewportWidthLatest.value() },
+                dragScrollLeadingInsetProvider = { dragScrollShellLeadingInsetLatest.value() },
+                dragScrollTrailingInsetProvider = { dragScrollShellTrailingInsetLatest.value() },
+                shellHeight = shellHeight,
+                horizontalPadding = horizontalPadding,
+                isLiquidGlassMode = isLiquidGlassMode,
+                isLtr = isLtr,
+                density = density,
+                content = content,
+            )
         }
 
         if (hasIndicatorLayout) {
-            val tabWidthDp = with(density) { tabWidthPx.toDp() }
-            val tabsContentStartPx = with(density) { horizontalPadding.toPx() }
-
-            // Keep the capsule and its direct label together until the optical copy has pixels.
-            if (isLiquidGlassMode && combinedBackdrop != null && tabsBackdropSource?.isReady == true) {
-                Box(
-                    Modifier
-                        .padding(horizontal = horizontalPadding)
-                        .graphicsLayer {
-                            val indicatorOffsetPx = resolveFloatingDockIndicatorOffsetPx(
-                                position = visualIndicatorPositionProvider(),
-                                tabWidthPx = tabWidthPx,
-                                tabsCount = safeTabsCount,
-                                indicatorWidthPx = indicatorWidthPxProvider(),
-                            )
-                            translationX = if (isLtr) {
-                                indicatorOffsetPx + panelOffset
-                            } else {
-                                -indicatorOffsetPx + panelOffset
-                            }
-                            translationY = dockDragTranslationY()
-                            if (isLiquidGlassMode) {
-                                translationX += com.android.purebilibili.core.ui.animation.liquidWobbleEdgeTranslationPx(
-                                    recoilStretch(), rawIndicatorPositionProvider(), maxTabIndex,
-                                    indicatorWidthPxProvider(), horizontalPadding.toPx(),
-                                    baseScale = dampedDragAnimation.scaleX,
-                                ) * if (isLtr) 1f else -1f
-                            }
-                            if (allowOverflow) {
-                                clip = false
-                            }
-                        }
-                        .clearAndSetSemantics {}
-                        .floatingDockIndicatorOptics(
-                            backdrop = combinedBackdrop,
-                            shape = indicatorShape,
-                            thickness = fittedIndicatorHeight,
-                            shellExtent = shellHeight,
-                            // 玻璃指示器沿完整透镜边缘分色，不限制在壳体外溢缝隙。
-                            gapOnlyDispersion = false,
-                            tuning = liquidGlassTuning,
-                            darkTheme = isInDark,
-                            progressProvider = indicatorOpticalProgressProvider,
-                            scaleXProvider = indicatorScaleXProvider,
-                            scaleYProvider = indicatorScaleYProvider,
-                            shellScaleProvider = {
-                                val shellWidth = totalWidthPx.coerceAtLeast(1f)
-                                val shellHeightPx = with(density) { shellHeight.toPx().coerceAtLeast(1f) }
-                                val shellBloom = 1f + pressBloomPx / shellWidth * dampedDragAnimation.pressProgress
-                                val dragY = abs(interactiveHighlight?.offset?.y ?: 0f)
-                                val shellStretch = (with(density) { 4.dp.toPx() } / shellHeightPx) *
-                                    (dragY / shellWidth) * (shellHeightPx / shellWidth).coerceAtMost(1f) * DOCK_SHELL_ELASTIC_GAIN
-                                if (drawShell && !inheritDeformation) {
-                                    shellBloom + shellStretch.coerceAtMost(DOCK_SHELL_MAX_EXTRA_STRETCH)
-                                } else 1f
-                            },
-                            highlightProvider = {
-                                if (isLiquidGlassMode || indicatorHighlightFromDrag) pillHighlight?.value else null
-                            },
-                            highlightAlphaProvider = {
-                                indicatorOpticalProgressProvider()
-                            },
-                            idleColor = indicatorIdleSurfaceColorOverride,
-                        )
-                        .height(fittedIndicatorHeight)
-                        .then(indicatorWidthModifier)
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = horizontalPadding)
-                        .graphicsLayer {
-                            val indicatorOffsetPx = resolveFloatingDockIndicatorOffsetPx(
-                                position = visualIndicatorPositionProvider(),
-                                tabWidthPx = tabWidthPx,
-                                tabsCount = safeTabsCount,
-                                indicatorWidthPx = indicatorWidthPxProvider(),
-                            )
-                            translationX = if (isLtr) {
-                                indicatorOffsetPx + panelOffset
-                            } else {
-                                -indicatorOffsetPx + panelOffset
-                            }
-                            translationY = dockDragTranslationY()
-                            if (isLiquidGlassMode) {
-                                translationX += com.android.purebilibili.core.ui.animation.liquidWobbleEdgeTranslationPx(
-                                    recoilStretch(), rawIndicatorPositionProvider(), maxTabIndex,
-                                    indicatorWidthPxProvider(), horizontalPadding.toPx(),
-                                    baseScale = dampedDragAnimation.scaleX,
-                                ) * if (isLtr) 1f else -1f
-                            }
-                            if (allowOverflow) {
-                                clip = false
-                            }
-                        }
-                        .then(
-                            if (indicatorWobble.enabled) Modifier.graphicsLayer {
-                                scaleX = liquidWobbleScaleX(1f, recoilStretch())
-                                scaleY = liquidWobbleScaleY(1f, recoilStretch())
-                            } else Modifier
-                        )
-                        .clip(indicatorShape)
-                        .background(
-                            indicatorIdleSurfaceColorOverride ?: if (isLiquidGlassMode) {
-                                colors.contentColor.copy(alpha = 0.1f)
-                            } else colors.indicatorColor.copy(alpha = 0.14f),
-                            indicatorShape,
-                        )
-                        .height(fittedIndicatorHeight)
-                        .then(indicatorWidthModifier),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    // 原生前景不再依赖经过裁切与平移的副本；仅保留玻璃回退副本。
-                    if (isLiquidGlassMode) {
-                        CompositionLocalProvider(
-                            LocalFloatingBottomBarContentColor provides colors.activeContentColor,
-                            LocalFloatingBottomBarActiveContent provides true,
-                            LocalFloatingBottomBarIndicatorPosition provides visualIndicatorPositionProvider,
-                            LocalFloatingBottomBarItemAlignmentOffset provides itemAlignmentOffsetProvider,
-                        ) {
-                            Row(
-                                Modifier
-                                    .clearAndSetSemantics {}
-                                    .wrapContentWidth(align = Alignment.Start, unbounded = true)
-                                    .requiredWidth(
-                                        with(density) {
-                                            (totalWidthPx - (horizontalPadding * 2).toPx()).coerceAtLeast(0f).toDp()
-                                        }
-                                    )
-                                    .requiredHeight(capturedContentHeight)
-                                    .graphicsLayer {
-                                        val contentTranslationPx =
-                                            resolveFloatingDockClippedContentTranslationPx(
-                                                position = visualIndicatorPositionProvider(),
-                                                tabWidthPx = tabWidthPx,
-                                                tabsCount = safeTabsCount,
-                                                indicatorWidthPx = indicatorWidthPxProvider(),
-                                            )
-                                        translationX = if (isLtr) {
-                                            contentTranslationPx
-                                        } else {
-                                            -contentTranslationPx
-                                        }
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                                content = { content(this) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // The selected capsule can be wider than its tab when the adjacent search button
-            // compresses the dock. Keep pointer input in the logical tab slot so the visual
-            // overflow cannot steal taps from neighbouring destinations.
-            Box(
-                modifier = Modifier
-                    .zIndex(if (isLiquidGlassMode) 0f else 2f)
-                    .graphicsLayer {
-                        val slotOffsetPx = visualIndicatorPositionProvider() * tabWidthPx
-                        translationX = if (isLtr) {
-                            tabsContentStartPx + slotOffsetPx + panelOffset
-                        } else {
-                            -tabsContentStartPx - slotOffsetPx + panelOffset
-                        }
-                        translationY = dockDragTranslationY()
-                        if (allowOverflow) {
-                            clip = false
-                        }
-                    }
-                    .then(
-                        when {
-                            // Legacy long-press callers also use immediate indicator dragging.
-                            // The hit target is only the selected slot, leaving the rest of a
-                            // scrollable rail available for ordinary horizontal scrolling.
-                            (dragSelectionEnabled || longPressDragSelectionEnabled) && safeTabsCount > 1 ->
-                                dampedDragAnimation.modifier
-                            else -> Modifier
-                        }
-                    )
-                    .clickable(
-                        interactionSource = null,
-                        indication = null,
-                        role = Role.Tab,
-                        enabled = enabled,
-                        onClick = { glassActionFeedback(onReselected) },
-                    )
-                    .clearAndSetSemantics {}
-                    .height(if (segmentedGeometry) shellHeight else fittedIndicatorHeight)
-                    .width(tabWidthDp),
+            FloatingBottomBarIndicatorAndHitLayer(
+                density = density,
+                tabWidthPx = tabWidthPx,
+                totalWidthPx = totalWidthPx,
+                safeTabsCount = safeTabsCount,
+                maxTabIndex = maxTabIndex,
+                horizontalPadding = horizontalPadding,
+                shellHeight = shellHeight,
+                fittedIndicatorHeight = fittedIndicatorHeight,
+                capturedContentHeight = capturedContentHeight,
+                indicatorShape = indicatorShape,
+                indicatorWidthModifier = indicatorWidthModifier,
+                isLiquidGlassMode = isLiquidGlassMode,
+                isInDark = isInDark,
+                isLtr = isLtr,
+                allowOverflow = allowOverflow,
+                segmentedGeometry = segmentedGeometry,
+                drawShell = drawShell,
+                inheritDeformation = inheritDeformation,
+                enabled = enabled,
+                dragSelectionEnabled = dragSelectionEnabled,
+                longPressDragSelectionEnabled = longPressDragSelectionEnabled,
+                indicatorHighlightFromDrag = indicatorHighlightFromDrag,
+                indicatorWobbleEnabled = indicatorWobble.enabled,
+                pressBloomPx = pressBloomPx,
+                panelOffset = panelOffset,
+                colors = colors,
+                liquidGlassTuning = liquidGlassTuning,
+                indicatorIdleSurfaceColorOverride = indicatorIdleSurfaceColorOverride,
+                combinedBackdrop = combinedBackdrop,
+                tabsBackdropReady = tabsBackdropSource?.isReady == true,
+                dampedDragAnimation = dampedDragAnimation,
+                interactiveHighlight = interactiveHighlight,
+                pillHighlight = pillHighlight,
+                visualIndicatorPositionProvider = visualIndicatorPositionProvider,
+                rawIndicatorPositionProvider = rawIndicatorPositionProvider,
+                indicatorWidthPxProvider = indicatorWidthPxProvider,
+                indicatorOpticalProgressProvider = indicatorOpticalProgressProvider,
+                indicatorScaleXProvider = indicatorScaleXProvider,
+                indicatorScaleYProvider = indicatorScaleYProvider,
+                itemAlignmentOffsetProvider = itemAlignmentOffsetProvider,
+                dockDragTranslationY = dockDragTranslationY,
+                recoilStretch = recoilStretch,
+                glassActionFeedback = glassActionFeedback,
+                onReselected = onReselected,
+                content = content,
             )
         }
     }
+}
+
+@Composable
+private fun BoxScope.FloatingBottomBarShellLayer(
+    pillShape: androidx.compose.ui.graphics.Shape,
+    isInDark: Boolean,
+    isLiquidGlassMode: Boolean,
+    isBlurMode: Boolean,
+    backdrop: Backdrop?,
+    materialBackdrop: Backdrop?,
+    hasParentGlass: Boolean,
+    inheritDeformation: Boolean,
+    liquidGlassTuning: LiquidGlassTuning,
+    materialBlur: top.yukonga.miuix.kmp.blur.BackdropEffectScope.(Float) -> Unit,
+    shellEffectPaddingPx: Float,
+    shellRefractionHeightPx: Float,
+    shellRefractionAmountPx: Float,
+    pressBloomPx: Float,
+    containerColor: Color,
+    readabilityScrimColor: Color,
+    baseHighlight: androidx.compose.runtime.State<top.yukonga.miuix.kmp.material.EdgeStroke>?,
+    dampedDragAnimation: DampedDragAnimation,
+    interactiveHighlight: InteractiveHighlight?,
+    shellContentInsetProvider: (Boolean) -> Float,
+    panelOffset: Float,
+    dockDragTranslationY: () -> Float,
+    shellOverlay: (@Composable BoxScope.() -> Unit)?,
+) {
+    val shellModifier = Modifier
+        .dropShadow(
+            shape = pillShape,
+            shadow = Shadow(
+                radius = 10.dp,
+                color = Color.Black,
+                alpha = if (isInDark) 0.2f else 0.1f,
+            ),
+        )
+        .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {}
+        )
+        .then(
+            when {
+                isLiquidGlassMode && materialBackdrop != null -> {
+                    Modifier.drawBackdrop(
+                        backdrop = materialBackdrop,
+                        shape = { pillShape },
+                        effects = {
+                            padding = maxOf(
+                                padding,
+                                shellEffectPaddingPx,
+                            )
+                            if (!hasParentGlass) {
+                                vibrancy(liquidGlassTuning.saturation)
+                                materialBlur(liquidGlassTuning.backdropBlurRadius.dp.toPx())
+                                lens(
+                                    refractionHeight = shellRefractionHeightPx,
+                                    refractionAmount = shellRefractionAmountPx,
+                                    chromaticAberration =
+                                        liquidGlassTuning.shellChromaticAberrationAmount,
+                                )
+                            }
+                        },
+                        onDrawFront = {
+                            if (!hasParentGlass) baseHighlight?.value?.let {
+                                drawEdgeStroke(pillShape, it, 0.75f)
+                            }
+                        },
+                        layerBlock = {
+                            if (!inheritDeformation) {
+                                val width = size.width.coerceAtLeast(1f)
+                                val s = lerp(
+                                    1f,
+                                    1f + pressBloomPx / width,
+                                    dampedDragAnimation.pressProgress
+                                )
+                                scaleX = s
+                                val dragY = kotlin.math.abs(interactiveHighlight?.offset?.y ?: 0f)
+                                val extraStretch = (4.dp.toPx() / size.height.coerceAtLeast(1f)) *
+                                    (dragY / width) * (size.height / width).coerceAtMost(1f) *
+                                    DOCK_SHELL_ELASTIC_GAIN
+                                scaleY = s + extraStretch.coerceAtMost(DOCK_SHELL_MAX_EXTRA_STRETCH)
+                            }
+                        },
+                        onDrawSurface = {
+                            drawRect(containerColor)
+                            if (liquidGlassTuning.contentReadabilityScrimAlpha > 0f) {
+                                drawRect(
+                                    readabilityScrimColor.copy(
+                                        alpha = liquidGlassTuning.contentReadabilityScrimAlpha
+                                    )
+                                )
+                            }
+                        },
+                    )
+                }
+                isBlurMode && backdrop != null -> {
+                    Modifier.drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { pillShape },
+                        effects = {
+                            blur(25.dp.toPx(), 25.dp.toPx())
+                        },
+                        onDrawSurface = {
+                            drawRect(containerColor.copy(alpha = 0.65f))
+                        },
+                    )
+                }
+                else -> Modifier
+                    .graphicsLayer {
+                        val bloom = if (interactiveHighlight != null) dampedDragAnimation.pressProgress else 0f
+                        val scale = 1f + pressBloomPx / size.width.coerceAtLeast(1f) * bloom
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .background(containerColor, pillShape)
+            }
+        )
+        .then(
+            if (interactiveHighlight != null) {
+                interactiveHighlight.modifier
+            } else {
+                Modifier
+            }
+        )
+    // 背景与文字分层；玻璃材质只裁剪背景，前景徽标可越过外壳上沿。
+    Box(
+        Modifier
+            .matchParentSize()
+            .layout { measurable, constraints ->
+                val leading = shellContentInsetProvider(true).roundToInt()
+                val trailing = shellContentInsetProvider(false).roundToInt()
+                val shellWidth = (constraints.maxWidth - leading - trailing).coerceAtLeast(0)
+                val placeable = measurable.measure(constraints.copy(
+                    minWidth = shellWidth, maxWidth = shellWidth,
+                ))
+                layout(constraints.maxWidth, placeable.height) {
+                    placeable.placeRelative(leading, 0)
+                }
+            }
+            .graphicsLayer {
+                translationX = panelOffset
+                translationY = dockDragTranslationY()
+            }
+            .then(shellModifier),
+    ) {
+        if (shellOverlay != null) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(pillShape),
+                content = shellOverlay,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.FloatingBottomBarGlassCaptureLayer(
+    colors: FloatingBottomBarColors,
+    visualIndicatorPositionProvider: () -> Float,
+    itemAlignmentOffsetProvider: (Int) -> Float,
+    panelOffset: Float,
+    dockDragTranslationY: () -> Float,
+    capturedContentHeight: Dp,
+    tabsBackdropSource: com.android.purebilibili.core.ui.blur.ChromeBackdropSource?,
+    captureShellBackdrop: Boolean,
+    shellContentInsetProvider: (Boolean) -> Float,
+    materialBackdrop: Backdrop,
+    indicatorShape: androidx.compose.ui.graphics.Shape,
+    hasParentGlass: Boolean,
+    shellRefractionHeightPx: Float,
+    shellRefractionAmountPx: Float,
+    liquidGlassTuning: LiquidGlassTuning,
+    materialBlur: top.yukonga.miuix.kmp.blur.BackdropEffectScope.(Float) -> Unit,
+    containerColor: Color,
+    readabilityScrimColor: Color,
+    shellOverlay: (@Composable BoxScope.() -> Unit)?,
+    interactiveHighlight: InteractiveHighlight?,
+    dragScrollState: ScrollState?,
+    dragScrollViewportWidthProvider: () -> Float,
+    dragScrollLeadingInsetProvider: () -> Float,
+    dragScrollTrailingInsetProvider: () -> Float,
+    shellHeight: Dp,
+    horizontalPadding: Dp,
+    isLiquidGlassMode: Boolean,
+    isLtr: Boolean,
+    density: Density,
+    content: @Composable RowScope.() -> Unit,
+) {
+    // No inverse stretch or extra press zoom in the exported labels. The lens
+    // applies the same single transform as the home top dock's capture path.
+    val indicatorStretchXProvider: () -> Float = { 1f }
+    CompositionLocalProvider(
+        LocalFloatingBottomBarTabScale provides { 1f },
+        LocalFloatingBottomBarContentColor provides colors.activeContentColor,
+        LocalFloatingBottomBarSelectedContentColor provides colors.activeContentColor,
+        LocalFloatingBottomBarActiveContent provides true,
+        LocalFloatingBottomBarIndicatorPosition provides visualIndicatorPositionProvider,
+        LocalFloatingBottomBarItemAlignmentOffset provides itemAlignmentOffsetProvider,
+        LocalFloatingBottomBarIndicatorStretchX provides indicatorStretchXProvider,
+    ) {
+        // 背景材质的轮廓只裁剪背景，不裁剪越过图标上沿的提醒徽标。
+        // 扩大隐藏纹理的上下采样范围，但保持槽位高度、文字基线和命中区域不变。
+        val captureOverflow = 16.dp
+        Box(
+            Modifier
+                .clearAndSetSemantics {}
+                .graphicsLayer {
+                    translationX = panelOffset
+                    translationY = dockDragTranslationY()
+                    clip = false
+                }
+                .floatingDockCaptureOverflow(capturedContentHeight, captureOverflow)
+                .then(tabsBackdropSource?.modifier ?: Modifier)
+                .padding(vertical = captureOverflow)
+                .height(capturedContentHeight)
+                .align(Alignment.CenterStart),
+        ) {
+            if (captureShellBackdrop) {
+                Box(
+                    Modifier.matchParentSize()
+                        .layout { measurable, constraints ->
+                            val leading = shellContentInsetProvider(true).roundToInt()
+                            val trailing = shellContentInsetProvider(false).roundToInt()
+                            val shellWidth = (constraints.maxWidth - leading - trailing).coerceAtLeast(0)
+                            val placeable = measurable.measure(constraints.copy(
+                                minWidth = shellWidth, maxWidth = shellWidth,
+                            ))
+                            layout(constraints.maxWidth, placeable.height) {
+                                placeable.placeRelative(leading, 0)
+                            }
+                        }
+                        .drawBackdrop(
+                            backdrop = materialBackdrop,
+                            shape = { indicatorShape },
+                            effects = {
+                                // 捕获层与可见子外壳使用相同材质，不能在隐藏捕获中再做一次折射。
+                                if (!hasParentGlass) {
+                                    // 先声明折射所需边距，避免模糊构建后再扩边导致整条效果重新求值。
+                                    if (top.yukonga.miuix.kmp.material.isRuntimeShaderSupported() &&
+                                        shellRefractionHeightPx > 0f && shellRefractionAmountPx > 0f
+                                    ) {
+                                        padding = maxOf(padding, shellRefractionAmountPx)
+                                    }
+                                    vibrancy(liquidGlassTuning.saturation)
+                                    materialBlur(liquidGlassTuning.backdropBlurRadius.dp.toPx())
+                                    lens(
+                                        refractionHeight = shellRefractionHeightPx,
+                                        refractionAmount = shellRefractionAmountPx,
+                                        chromaticAberration =
+                                            liquidGlassTuning.shellChromaticAberrationAmount,
+                                    )
+                                }
+                            },
+                            onDrawSurface = {
+                                drawRect(containerColor)
+                                if (liquidGlassTuning.contentReadabilityScrimAlpha > 0f) {
+                                    drawRect(
+                                        readabilityScrimColor.copy(
+                                            alpha = liquidGlassTuning.contentReadabilityScrimAlpha
+                                        )
+                                    )
+                                }
+                            },
+                        ),
+                ) {
+                    if (shellOverlay != null) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clip(indicatorShape),
+                            content = shellOverlay,
+                        )
+                    }
+                }
+            }
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    // 捕获层的触摸高光只照亮背景，不覆盖选中图标和文字。
+                    .then(interactiveHighlight?.backgroundModifier ?: Modifier)
+                    // 玻璃背景或高光刷新时复用文字指令，内容自身失效仍实时更新。
+                    // 保留徽标溢出，不把文字行强制栅格化为离屏纹理。
+                    .graphicsLayer { clip = false }
+                    .clipFloatingDockScrollableLabelRow(
+                        dragScrollState = dragScrollState,
+                        viewportWidthPx = dragScrollViewportWidthProvider,
+                        leadingInsetPx = dragScrollLeadingInsetProvider,
+                        trailingInsetPx = dragScrollTrailingInsetProvider,
+                        shellHeightPx = with(density) { shellHeight.toPx() },
+                        borderInsetPx = with(density) { horizontalPadding.toPx() },
+                        isLiquidGlassMode = isLiquidGlassMode,
+                        isLtr = isLtr,
+                    )
+                    .padding(horizontal = horizontalPadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                content(this)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.FloatingBottomBarIndicatorAndHitLayer(
+    density: Density,
+    tabWidthPx: Float,
+    totalWidthPx: Float,
+    safeTabsCount: Int,
+    maxTabIndex: Int,
+    horizontalPadding: Dp,
+    shellHeight: Dp,
+    fittedIndicatorHeight: Dp,
+    capturedContentHeight: Dp,
+    indicatorShape: androidx.compose.ui.graphics.Shape,
+    indicatorWidthModifier: Modifier,
+    isLiquidGlassMode: Boolean,
+    isInDark: Boolean,
+    isLtr: Boolean,
+    allowOverflow: Boolean,
+    segmentedGeometry: Boolean,
+    drawShell: Boolean,
+    inheritDeformation: Boolean,
+    enabled: Boolean,
+    dragSelectionEnabled: Boolean,
+    longPressDragSelectionEnabled: Boolean,
+    indicatorHighlightFromDrag: Boolean,
+    indicatorWobbleEnabled: Boolean,
+    pressBloomPx: Float,
+    panelOffset: Float,
+    colors: FloatingBottomBarColors,
+    liquidGlassTuning: LiquidGlassTuning,
+    indicatorIdleSurfaceColorOverride: Color?,
+    combinedBackdrop: Backdrop?,
+    tabsBackdropReady: Boolean,
+    dampedDragAnimation: DampedDragAnimation,
+    interactiveHighlight: InteractiveHighlight?,
+    pillHighlight: androidx.compose.runtime.State<top.yukonga.miuix.kmp.material.EdgeStroke>?,
+    visualIndicatorPositionProvider: () -> Float,
+    rawIndicatorPositionProvider: () -> Float,
+    indicatorWidthPxProvider: () -> Float,
+    indicatorOpticalProgressProvider: () -> Float,
+    indicatorScaleXProvider: () -> Float,
+    indicatorScaleYProvider: () -> Float,
+    itemAlignmentOffsetProvider: (Int) -> Float,
+    dockDragTranslationY: () -> Float,
+    recoilStretch: () -> Float,
+    glassActionFeedback: (() -> Unit) -> Unit,
+    onReselected: () -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val tabWidthDp = with(density) { tabWidthPx.toDp() }
+    val tabsContentStartPx = with(density) { horizontalPadding.toPx() }
+
+    // Keep the capsule and its direct label together until the optical copy has pixels.
+    if (isLiquidGlassMode && combinedBackdrop != null && tabsBackdropReady) {
+        Box(
+            Modifier
+                .padding(horizontal = horizontalPadding)
+                .graphicsLayer {
+                    val indicatorOffsetPx = resolveFloatingDockIndicatorOffsetPx(
+                        position = visualIndicatorPositionProvider(),
+                        tabWidthPx = tabWidthPx,
+                        tabsCount = safeTabsCount,
+                        indicatorWidthPx = indicatorWidthPxProvider(),
+                    )
+                    translationX = if (isLtr) {
+                        indicatorOffsetPx + panelOffset
+                    } else {
+                        -indicatorOffsetPx + panelOffset
+                    }
+                    translationY = dockDragTranslationY()
+                    if (isLiquidGlassMode) {
+                        translationX += com.android.purebilibili.core.ui.animation.liquidWobbleEdgeTranslationPx(
+                            recoilStretch(), rawIndicatorPositionProvider(), maxTabIndex,
+                            indicatorWidthPxProvider(), horizontalPadding.toPx(),
+                            baseScale = dampedDragAnimation.scaleX,
+                        ) * if (isLtr) 1f else -1f
+                    }
+                    if (allowOverflow) {
+                        clip = false
+                    }
+                }
+                .clearAndSetSemantics {}
+                .floatingDockIndicatorOptics(
+                    backdrop = combinedBackdrop,
+                    shape = indicatorShape,
+                    thickness = fittedIndicatorHeight,
+                    shellExtent = shellHeight,
+                    // 玻璃指示器沿完整透镜边缘分色，不限制在壳体外溢缝隙。
+                    gapOnlyDispersion = false,
+                    tuning = liquidGlassTuning,
+                    darkTheme = isInDark,
+                    progressProvider = indicatorOpticalProgressProvider,
+                    scaleXProvider = indicatorScaleXProvider,
+                    scaleYProvider = indicatorScaleYProvider,
+                    shellScaleProvider = {
+                        val shellWidth = totalWidthPx.coerceAtLeast(1f)
+                        val shellHeightPx = with(density) { shellHeight.toPx().coerceAtLeast(1f) }
+                        val shellBloom = 1f + pressBloomPx / shellWidth * dampedDragAnimation.pressProgress
+                        val dragY = abs(interactiveHighlight?.offset?.y ?: 0f)
+                        val shellStretch = (with(density) { 4.dp.toPx() } / shellHeightPx) *
+                            (dragY / shellWidth) * (shellHeightPx / shellWidth).coerceAtMost(1f) * DOCK_SHELL_ELASTIC_GAIN
+                        if (drawShell && !inheritDeformation) {
+                            shellBloom + shellStretch.coerceAtMost(DOCK_SHELL_MAX_EXTRA_STRETCH)
+                        } else 1f
+                    },
+                    highlightProvider = {
+                        if (isLiquidGlassMode || indicatorHighlightFromDrag) pillHighlight?.value else null
+                    },
+                    highlightAlphaProvider = {
+                        indicatorOpticalProgressProvider()
+                    },
+                    idleColor = indicatorIdleSurfaceColorOverride,
+                )
+                .height(fittedIndicatorHeight)
+                .then(indicatorWidthModifier)
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .padding(horizontal = horizontalPadding)
+                .graphicsLayer {
+                    val indicatorOffsetPx = resolveFloatingDockIndicatorOffsetPx(
+                        position = visualIndicatorPositionProvider(),
+                        tabWidthPx = tabWidthPx,
+                        tabsCount = safeTabsCount,
+                        indicatorWidthPx = indicatorWidthPxProvider(),
+                    )
+                    translationX = if (isLtr) {
+                        indicatorOffsetPx + panelOffset
+                    } else {
+                        -indicatorOffsetPx + panelOffset
+                    }
+                    translationY = dockDragTranslationY()
+                    if (isLiquidGlassMode) {
+                        translationX += com.android.purebilibili.core.ui.animation.liquidWobbleEdgeTranslationPx(
+                            recoilStretch(), rawIndicatorPositionProvider(), maxTabIndex,
+                            indicatorWidthPxProvider(), horizontalPadding.toPx(),
+                            baseScale = dampedDragAnimation.scaleX,
+                        ) * if (isLtr) 1f else -1f
+                    }
+                    if (allowOverflow) {
+                        clip = false
+                    }
+                }
+                .then(
+                    if (indicatorWobbleEnabled) Modifier.graphicsLayer {
+                        scaleX = liquidWobbleScaleX(1f, recoilStretch())
+                        scaleY = liquidWobbleScaleY(1f, recoilStretch())
+                    } else Modifier
+                )
+                .clip(indicatorShape)
+                .background(
+                    indicatorIdleSurfaceColorOverride ?: if (isLiquidGlassMode) {
+                        colors.contentColor.copy(alpha = 0.1f)
+                    } else colors.indicatorColor.copy(alpha = 0.14f),
+                    indicatorShape,
+                )
+                .height(fittedIndicatorHeight)
+                .then(indicatorWidthModifier),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            // 原生前景不再依赖经过裁切与平移的副本；仅保留玻璃回退副本。
+            if (isLiquidGlassMode) {
+                CompositionLocalProvider(
+                    LocalFloatingBottomBarContentColor provides colors.activeContentColor,
+                    LocalFloatingBottomBarActiveContent provides true,
+                    LocalFloatingBottomBarIndicatorPosition provides visualIndicatorPositionProvider,
+                    LocalFloatingBottomBarItemAlignmentOffset provides itemAlignmentOffsetProvider,
+                ) {
+                    Row(
+                        Modifier
+                            .clearAndSetSemantics {}
+                            .wrapContentWidth(align = Alignment.Start, unbounded = true)
+                            .requiredWidth(
+                                with(density) {
+                                    (totalWidthPx - (horizontalPadding * 2).toPx()).coerceAtLeast(0f).toDp()
+                                }
+                            )
+                            .requiredHeight(capturedContentHeight)
+                            .graphicsLayer {
+                                val contentTranslationPx =
+                                    resolveFloatingDockClippedContentTranslationPx(
+                                        position = visualIndicatorPositionProvider(),
+                                        tabWidthPx = tabWidthPx,
+                                        tabsCount = safeTabsCount,
+                                        indicatorWidthPx = indicatorWidthPxProvider(),
+                                    )
+                                translationX = if (isLtr) {
+                                    contentTranslationPx
+                                } else {
+                                    -contentTranslationPx
+                                }
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = { content(this) }
+                    )
+                }
+            }
+        }
+    }
+
+    // The selected capsule can be wider than its tab when the adjacent search button
+    // compresses the dock. Keep pointer input in the logical tab slot so the visual
+    // overflow cannot steal taps from neighbouring destinations.
+    Box(
+        modifier = Modifier
+            .zIndex(if (isLiquidGlassMode) 0f else 2f)
+            .graphicsLayer {
+                val slotOffsetPx = visualIndicatorPositionProvider() * tabWidthPx
+                translationX = if (isLtr) {
+                    tabsContentStartPx + slotOffsetPx + panelOffset
+                } else {
+                    -tabsContentStartPx - slotOffsetPx + panelOffset
+                }
+                translationY = dockDragTranslationY()
+                if (allowOverflow) {
+                    clip = false
+                }
+            }
+            .then(
+                when {
+                    // Legacy long-press callers also use immediate indicator dragging.
+                    // The hit target is only the selected slot, leaving the rest of a
+                    // scrollable rail available for ordinary horizontal scrolling.
+                    (dragSelectionEnabled || longPressDragSelectionEnabled) && safeTabsCount > 1 ->
+                        dampedDragAnimation.modifier
+                    else -> Modifier
+                }
+            )
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Tab,
+                enabled = enabled,
+                onClick = { glassActionFeedback(onReselected) },
+            )
+            .clearAndSetSemantics {}
+            .height(if (segmentedGeometry) shellHeight else fittedIndicatorHeight)
+            .width(tabWidthDp),
+    )
 }
 
 /** Read animated width during measurement so the tab row itself stays stable. */

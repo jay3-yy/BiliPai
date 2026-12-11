@@ -707,190 +707,46 @@ internal fun HomeCategoryPageContent(
         )
     }
     val renderVideoCard: @Composable (Int, VideoItem, Modifier, String) -> Unit = { index, video, itemModifier, lazyItemKey ->
-        val returnFlags by rememberHomeCardReturnFlags(
-            video.bvid, sourceRoute, returnSourceKey, returningFromDetail, quickReturningFromDetail,
-        )
-        val cardVisibility = remember(lazyItemKey) { VideoCardVisibilityState() }
-        val cardVisible = cardVisibility.visible
-        val coverInLoadWindow by remember(coverLoadRange, index) {
-            derivedStateOf { coverLoadRange.value?.contains(index) == true }
-        }
-        val cardImageWorkAllowed = LocalPageImageLoadingAllowed.current && coverLoadingActive && cardVisible
-        val cardCoverWorkAllowed = LocalPageImageLoadingAllowed.current && coverLoadingActive && coverInLoadWindow
-        val isNativeNonVideoCard = video.contentType == "bangumi" || video.contentType == "picture" ||
-            (video.dynamicId.isNotBlank() && !video.bvid.startsWith("BV", ignoreCase = true))
-        val selecting = downloadSelection?.active == true
-        val canSelect = selecting && video.supportsFeedDownload()
-        val selectedForDownload = canSelect && downloadSelection?.contains(video.bvid) == true
-        val isDissolving = video.bvid in dissolvingVideos
-        MaybeDissolvableVideoCard(
-            isDissolving = isDissolving,
-            onDissolveComplete = { onDissolveComplete(video.bvid) },
-            cardId = video.bvid,
-            preset = dissolvePreset,
-            publishGlobalDissolveState = false,
-            reflowDuringFinalTail = dissolveReflowEnabled,
-            onReflowStarted = {
+        HomeCategoryVideoCardSlot(
+            index = index,
+            video = video,
+            itemModifier = itemModifier,
+            lazyItemKey = lazyItemKey,
+            category = category,
+            sourceRoute = sourceRoute,
+            returnSourceKey = returnSourceKey,
+            returningFromDetail = returningFromDetail,
+            quickReturningFromDetail = quickReturningFromDetail,
+            coverLoadRange = coverLoadRange,
+            coverLoadingActive = coverLoadingActive,
+            auxiliaryWorkAllowed = auxiliaryWorkAllowed,
+            downloadSelection = downloadSelection,
+            dissolvingVideos = dissolvingVideos,
+            onDissolveComplete = onDissolveComplete,
+            dissolvePreset = dissolvePreset,
+            dissolveReflowEnabled = dissolveReflowEnabled,
+            onDissolveReflowStarted = { bvid ->
                 cardReflowActive = dissolveReflowEnabled
-                onDissolveReflowStarted(video.bvid)
+                onDissolveReflowStarted(bvid)
             },
-            preserveContentLayerWhenIdle = cardTransitionEnabled,
-            propagateMinConstraints = gridState.regularLayout,
-            modifier = itemModifier
-                .then(if (index == 0) firstGridItemModifier else Modifier)
-                .then(
-                    if (refreshMotionAllowed && lazyItemKey in liftingCardKeys) {
-                        Modifier.graphicsLayer {
-                            translationY = if (lazyItemKey in visibleLazyItemKeys.value) refreshOffset.value else 0f
-                        }
-                    } else Modifier
-                )
-        ) {
-            CompositionLocalProvider(
-                LocalHomeCardVisibility provides cardVisibility,
-                LocalPageImageLoadingAllowed provides cardImageWorkAllowed,
-                LocalHomeCardCoverLoadingAllowed provides cardCoverWorkAllowed,
-                LocalHomeCardAuxiliaryWorkAllowed provides (cardImageWorkAllowed && auxiliaryWorkAllowed),
-            ) {
-                val selectToggleLabel = stringResource(if (selectedForDownload) R.string.w8h_deselect_download else R.string.w8h_select_download)
-                Box(
-                    modifier = if (selecting) Modifier.clearAndSetSemantics {
-                        if (canSelect) {
-                            contentDescription = video.title
-                            selected = selectedForDownload
-                            semanticClick(selectToggleLabel) {
-                                downloadSelection?.toggle(video)
-                                true
-                            }
-                        }
-                    } else Modifier,
-                    propagateMinConstraints = gridState.regularLayout,
-                ) {
-                    when (displayMode) {
-                        1 -> {
-                            val effectiveTransitionEnabled = cardTransitionEnabled && !isNativeNonVideoCard && !selecting
-                            val effectiveDurationStyle = if (isNativeNonVideoCard && video.duration <= 0) {
-                                HomeDurationStyle.HIDDEN
-                            } else homeDurationStyle
-                            val storyStyleConfig = if (
-                                effectiveTransitionEnabled == baseStoryCardStyleConfig.transitionEnabled &&
-                                effectiveDurationStyle == baseStoryCardStyleConfig.homeDurationStyle &&
-                                !returnFlags.returning &&
-                                !returnFlags.quickReturn
-                            ) {
-                                baseStoryCardStyleConfig
-                            } else {
-                                baseStoryCardStyleConfig.copy(
-                                    transitionEnabled = effectiveTransitionEnabled,
-                                    isReturningFromVideoDetail = returnFlags.returning,
-                                    isQuickReturningFromVideoDetail = returnFlags.quickReturn,
-                                    homeDurationStyle = effectiveDurationStyle,
-                                )
-                            }
-                            StoryVideoCard(
-                                video = video,
-                                styleConfig = storyStyleConfig,
-                                index = index,
-                                isFollowing = video.owner.mid in followingMids && category != HomeCategory.FOLLOW,
-                                onUpClick = onUpClick.takeUnless { selecting },
-                                onDismiss = if (selecting) null else ({ onDismissVideo(video) }),
-                                onLongClick = if (isNativeNonVideoCard || selecting) null else longPressCallback?.let { cb -> { cb(video) } },
-                                modifier = Modifier,
-                                onClick = { bvid, cid ->
-                                    if (selecting) downloadSelection?.toggle(video)
-                                    else onVideoClick(
-                                        HomeVideoClickRequest(
-                                            bvid = bvid,
-                                            dynamicId = video.dynamicId,
-                                            episodeId = video.episodeId,
-                                            cid = cid,
-                                            coverUrl = video.pic,
-                                            title = video.title,
-                                            isVerticalVideo = video.resolveIsVerticalForNavigation(),
-                                            source = HomeVideoClickSource.GRID,
-                                            sourceRoute = sourceRoute
-                                        )
-                                    )
-                                }
-                            )
-                        }
-
-                        else -> {
-                            val effectiveTransitionEnabled = cardTransitionEnabled && !isNativeNonVideoCard && !selecting
-                            val effectiveDurationStyle = if (isNativeNonVideoCard && video.duration <= 0) {
-                                HomeDurationStyle.HIDDEN
-                            } else homeDurationStyle
-                            val cardStyleConfig = if (
-                                effectiveTransitionEnabled == baseElegantCardStyleConfig.transitionEnabled &&
-                                effectiveDurationStyle == baseElegantCardStyleConfig.homeDurationStyle &&
-                                !returnFlags.returning &&
-                                !returnFlags.quickReturn
-                            ) {
-                                baseElegantCardStyleConfig
-                            } else {
-                                baseElegantCardStyleConfig.copy(
-                                    transitionEnabled = effectiveTransitionEnabled,
-                                    isReturningFromVideoDetail = returnFlags.returning,
-                                    isQuickReturningFromVideoDetail = returnFlags.quickReturn,
-                                    homeDurationStyle = effectiveDurationStyle,
-                                )
-                            }
-                            ElegantVideoCard(
-                                video = video,
-                                index = index,
-                                styleConfig = cardStyleConfig,
-                                isFollowing = video.owner.mid in followingMids && category != HomeCategory.FOLLOW,
-                                onUpClick = onUpClick.takeUnless { selecting },
-                                onDismiss = if (selecting) null else ({ onDismissVideo(video) }),
-                                onWatchLater = if (isNativeNonVideoCard || selecting) null else ({
-                                    onWatchLater(video.bvid, resolveWatchLaterAid(video))
-                                }),
-                                onLongClick = if (isNativeNonVideoCard || selecting) null else longPressCallback?.let { cb -> { cb(video) } },
-                                modifier = Modifier,
-                                onClick = { bvid, cid ->
-                                    if (selecting) downloadSelection?.toggle(video)
-                                    else onVideoClick(
-                                        HomeVideoClickRequest(
-                                            bvid = bvid,
-                                            dynamicId = video.dynamicId,
-                                            episodeId = video.episodeId,
-                                            cid = cid,
-                                            coverUrl = video.pic,
-                                            title = video.title,
-                                            isVerticalVideo = video.resolveIsVerticalForNavigation(),
-                                            source = HomeVideoClickSource.GRID,
-                                            sourceRoute = sourceRoute
-                                        )
-                                    )
-                                }
-                            )
-                        }
-                    }
-                    if (canSelect) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .clickable(
-                                    interactionSource = null,
-                                    indication = null,
-                                    onClick = { downloadSelection?.toggle(video) },
-                                ),
-                        )
-                        com.android.purebilibili.core.ui.components.AppSurface(
-                            modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                            shape = CircleShape,
-                            color = com.android.purebilibili.core.ui.AppSurfaceTokens.cardContainer(),
-                        ) {
-                            com.android.purebilibili.core.ui.components.AppCheckbox(
-                                checked = selectedForDownload,
-                                onCheckedChange = null,
-                                modifier = Modifier.padding(6.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
+            cardTransitionEnabled = cardTransitionEnabled,
+            regularLayout = gridState.regularLayout,
+            firstGridItemModifier = firstGridItemModifier,
+            refreshMotionAllowed = refreshMotionAllowed,
+            liftingCardKeys = liftingCardKeys,
+            visibleLazyItemKeys = visibleLazyItemKeys,
+            refreshOffsetProvider = { refreshOffset.value },
+            displayMode = displayMode,
+            homeDurationStyle = homeDurationStyle,
+            baseStoryCardStyleConfig = baseStoryCardStyleConfig,
+            baseElegantCardStyleConfig = baseElegantCardStyleConfig,
+            followingMids = followingMids,
+            onUpClick = onUpClick,
+            onDismissVideo = onDismissVideo,
+            onWatchLater = onWatchLater,
+            longPressCallback = longPressCallback,
+            onVideoClick = onVideoClick,
+        )
     }
 
     val homeScrollTickProvider = remember(gridState) {
@@ -995,49 +851,10 @@ internal fun HomeCategoryPageContent(
                         contentType = "home_guest_login_banner",
                         fullLine = true
                     ) {
-                        com.android.purebilibili.core.ui.components.AppSurface(
-                            shape = com.android.purebilibili.core.ui.AppShapes.container(
-                                com.android.purebilibili.core.ui.ContainerLevel.Card
-                            ),
-                            color = com.android.purebilibili.core.ui.AppSurfaceTokens.cardContainer(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                AppText(
-                                    text = stringResource(R.string.w8h_guest_login_banner),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = AppContentColors.secondaryText(),
-                                    maxLines = 2,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                AppTextButton(onClick = onGuestLoginClick) {
-                                    AppText(
-                                        text = stringResource(R.string.w8h_go_login),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = AppContentColors.accent(),
-                                    )
-                                }
-                                com.android.purebilibili.core.ui.components.AppIconButton(
-                                    onClick = onGuestLoginDismiss,
-                                    modifier = Modifier.size(32.dp),
-                                ) {
-                                    com.android.purebilibili.core.ui.components.AppIcon(
-                                        imageVector = androidx.compose.material.icons.Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.w8h_dismiss_login_hint),
-                                        tint = AppContentColors.secondaryText(),
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
+                        HomeCategoryGuestLoginBanner(
+                            onGuestLoginClick = onGuestLoginClick,
+                            onGuestLoginDismiss = onGuestLoginDismiss,
+                        )
                     }
                 }
                 if (heroPagerState != null) {
@@ -1046,75 +863,29 @@ internal fun HomeCategoryPageContent(
                         contentType = "home_hero_carousel",
                         fullLine = true
                     ) {
-                        val heroVisible = "home_hero_carousel" in visibleLazyItemKeys.value
-                        val heroWorkAllowed = pageImageWorkAllowed && heroVisible && visualWorkActive
-                        // Visible covers resume first; automatic motion shares the existing quiet window.
-                        val heroMotionAllowed = heroWorkAllowed && auxiliaryWorkAllowed &&
-                            componentMotionEnabled && !reduceMotion
-                        val heroModifier = firstGridItemModifier.homeHeroCarouselDrawerGesture(
-                            pagerState = heroPagerState,
-                            onBackwardSwipe = onOpenDrawerFromHeroSwipe,
+                        HomeCategoryHeroCarouselSlot(
+                            carouselVideos = carouselVideos,
+                            heroPagerState = heroPagerState,
+                            visibleLazyItemKeys = visibleLazyItemKeys,
+                            pageImageWorkAllowed = pageImageWorkAllowed,
+                            visualWorkActive = visualWorkActive,
+                            auxiliaryWorkAllowed = auxiliaryWorkAllowed,
+                            componentMotionEnabled = componentMotionEnabled,
+                            reduceMotion = reduceMotion,
+                            firstGridItemModifier = firstGridItemModifier,
+                            onOpenDrawerFromHeroSwipe = onOpenDrawerFromHeroSwipe,
+                            downloadSelection = downloadSelection,
+                            onHeroCarouselGestureActiveChange = onHeroCarouselGestureActiveChange,
+                            contentPadding = contentPadding,
+                            homeHeroCarouselAutoplayEnabled = homeHeroCarouselAutoplayEnabled,
+                            dissolvingVideos = dissolvingVideos,
+                            onDissolveComplete = onDissolveComplete,
+                            dissolvePreset = dissolvePreset,
+                            longPressCallback = longPressCallback,
+                            sourceRoute = sourceRoute,
+                            onVideoClick = onVideoClick,
+                            onGetPreviewUrl = onGetPreviewUrl,
                         )
-                        CompositionLocalProvider(LocalPageImageLoadingAllowed provides heroWorkAllowed) {
-                            if (LocalConfiguration.current.screenWidthDp >= HOME_HERO_CAROUSEL_WIDE_BREAKPOINT_DP.toInt()) {
-                                // 折叠屏/平板展开态:全幅沉浸式 hero(与 TV 首页同一视觉语言)
-                                val heroLayoutDirection = LocalLayoutDirection.current
-                                HomeHeroCarouselImmersive(
-                                    videos = carouselVideos,
-                                    pagerState = heroPagerState,
-                                    modifier = heroModifier,
-                                    autoAdvanceAllowed = heroMotionAllowed && downloadSelection?.active != true,
-                                    onGestureActiveChange = onHeroCarouselGestureActiveChange,
-                                    horizontalEscapeDp = contentPadding.calculateLeftPadding(heroLayoutDirection),
-                                    endEscapeDp = contentPadding.calculateRightPadding(heroLayoutDirection),
-                                    onVideoClick = { video ->
-                                        if (downloadSelection?.active == true) downloadSelection.toggle(video)
-                                        else onVideoClick(
-                                            HomeVideoClickRequest(
-                                                bvid = video.bvid,
-                                                dynamicId = video.dynamicId,
-                                                episodeId = video.episodeId,
-                                                cid = video.cid,
-                                                coverUrl = video.pic,
-                                                title = video.title,
-                                                isVerticalVideo = video.resolveIsVerticalForNavigation(),
-                                                source = HomeVideoClickSource.GRID,
-                                                sourceRoute = sourceRoute
-                                            )
-                                        )
-                                    },
-                                )
-                            } else {
-                                HomeHeroCarousel(
-                                    videos = carouselVideos,
-                                    pagerState = heroPagerState,
-                                    modifier = heroModifier,
-                                    autoplayEnabled = homeHeroCarouselAutoplayEnabled && heroMotionAllowed && downloadSelection?.active != true,
-                                    onGestureActiveChange = onHeroCarouselGestureActiveChange,
-                                    dissolvingVideos = dissolvingVideos,
-                                    onDissolveComplete = onDissolveComplete,
-                                    dissolvePreset = dissolvePreset,
-                                    onLongPress = longPressCallback.takeUnless { downloadSelection?.active == true },
-                                    onVideoClick = { video ->
-                                        if (downloadSelection?.active == true) downloadSelection.toggle(video)
-                                        else onVideoClick(
-                                            HomeVideoClickRequest(
-                                                bvid = video.bvid,
-                                                dynamicId = video.dynamicId,
-                                                episodeId = video.episodeId,
-                                                cid = video.cid,
-                                                coverUrl = video.pic,
-                                                title = video.title,
-                                                isVerticalVideo = video.resolveIsVerticalForNavigation(),
-                                                source = HomeVideoClickSource.GRID,
-                                                sourceRoute = sourceRoute
-                                            )
-                                        )
-                                    },
-                                    onGetPreviewUrl = onGetPreviewUrl
-                                )
-                            }
-                        }
                     }
                 }
                 if (todayWatchEnabled) {
@@ -1280,6 +1051,372 @@ internal fun HomeCategoryPageContent(
                             120.dp +
                             if (nowPlayingBarOverlayVisible) 76.dp else 0.dp,
                     ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeCategoryVideoCardSlot(
+    index: Int,
+    video: VideoItem,
+    itemModifier: Modifier,
+    lazyItemKey: String,
+    category: HomeCategory,
+    sourceRoute: String,
+    returnSourceKey: () -> String?,
+    returningFromDetail: State<Boolean>,
+    quickReturningFromDetail: State<Boolean>,
+    coverLoadRange: State<IntRange?>,
+    coverLoadingActive: Boolean,
+    auxiliaryWorkAllowed: Boolean,
+    downloadSelection: HomeDownloadSelection?,
+    dissolvingVideos: ImmutableSet<String>,
+    onDissolveComplete: (String) -> Unit,
+    dissolvePreset: DissolveAnimationPreset,
+    dissolveReflowEnabled: Boolean,
+    onDissolveReflowStarted: (String) -> Unit,
+    cardTransitionEnabled: Boolean,
+    regularLayout: Boolean,
+    firstGridItemModifier: Modifier,
+    refreshMotionAllowed: Boolean,
+    liftingCardKeys: Set<String>,
+    visibleLazyItemKeys: State<Set<Any>>,
+    refreshOffsetProvider: () -> Float,
+    displayMode: Int,
+    homeDurationStyle: HomeDurationStyle,
+    baseStoryCardStyleConfig: com.android.purebilibili.feature.home.components.cards.StoryVideoCardStyleConfig,
+    baseElegantCardStyleConfig: com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig,
+    followingMids: ImmutableSet<Long>,
+    onUpClick: (Long) -> Unit,
+    onDismissVideo: (VideoItem) -> Unit,
+    onWatchLater: (String, Long) -> Unit,
+    longPressCallback: ((VideoItem) -> Unit)?,
+    onVideoClick: (HomeVideoClickRequest) -> Unit,
+) {
+    val returnFlags by rememberHomeCardReturnFlags(
+        video.bvid, sourceRoute, returnSourceKey, returningFromDetail, quickReturningFromDetail,
+    )
+    val cardVisibility = remember(lazyItemKey) { VideoCardVisibilityState() }
+    val cardVisible = cardVisibility.visible
+    val coverInLoadWindow by remember(coverLoadRange, index) {
+        derivedStateOf { coverLoadRange.value?.contains(index) == true }
+    }
+    val cardImageWorkAllowed = LocalPageImageLoadingAllowed.current && coverLoadingActive && cardVisible
+    val cardCoverWorkAllowed = LocalPageImageLoadingAllowed.current && coverLoadingActive && coverInLoadWindow
+    val isNativeNonVideoCard = video.contentType == "bangumi" || video.contentType == "picture" ||
+        (video.dynamicId.isNotBlank() && !video.bvid.startsWith("BV", ignoreCase = true))
+    val selecting = downloadSelection?.active == true
+    val canSelect = selecting && video.supportsFeedDownload()
+    val selectedForDownload = canSelect && downloadSelection?.contains(video.bvid) == true
+    val isDissolving = video.bvid in dissolvingVideos
+    MaybeDissolvableVideoCard(
+        isDissolving = isDissolving,
+        onDissolveComplete = { onDissolveComplete(video.bvid) },
+        cardId = video.bvid,
+        preset = dissolvePreset,
+        publishGlobalDissolveState = false,
+        reflowDuringFinalTail = dissolveReflowEnabled,
+        onReflowStarted = { onDissolveReflowStarted(video.bvid) },
+        preserveContentLayerWhenIdle = cardTransitionEnabled,
+        propagateMinConstraints = regularLayout,
+        modifier = itemModifier
+            .then(if (index == 0) firstGridItemModifier else Modifier)
+            .then(
+                if (refreshMotionAllowed && lazyItemKey in liftingCardKeys) {
+                    Modifier.graphicsLayer {
+                        translationY = if (lazyItemKey in visibleLazyItemKeys.value) refreshOffsetProvider() else 0f
+                    }
+                } else Modifier
+            )
+    ) {
+        CompositionLocalProvider(
+            LocalHomeCardVisibility provides cardVisibility,
+            LocalPageImageLoadingAllowed provides cardImageWorkAllowed,
+            LocalHomeCardCoverLoadingAllowed provides cardCoverWorkAllowed,
+            LocalHomeCardAuxiliaryWorkAllowed provides (cardImageWorkAllowed && auxiliaryWorkAllowed),
+        ) {
+            val selectToggleLabel = stringResource(if (selectedForDownload) R.string.w8h_deselect_download else R.string.w8h_select_download)
+            Box(
+                modifier = if (selecting) Modifier.clearAndSetSemantics {
+                    if (canSelect) {
+                        contentDescription = video.title
+                        selected = selectedForDownload
+                        semanticClick(selectToggleLabel) {
+                            downloadSelection?.toggle(video)
+                            true
+                        }
+                    }
+                } else Modifier,
+                propagateMinConstraints = regularLayout,
+            ) {
+                when (displayMode) {
+                    1 -> {
+                        val effectiveTransitionEnabled = cardTransitionEnabled && !isNativeNonVideoCard && !selecting
+                        val effectiveDurationStyle = if (isNativeNonVideoCard && video.duration <= 0) {
+                            HomeDurationStyle.HIDDEN
+                        } else homeDurationStyle
+                        val storyStyleConfig = if (
+                            effectiveTransitionEnabled == baseStoryCardStyleConfig.transitionEnabled &&
+                            effectiveDurationStyle == baseStoryCardStyleConfig.homeDurationStyle &&
+                            !returnFlags.returning &&
+                            !returnFlags.quickReturn
+                        ) {
+                            baseStoryCardStyleConfig
+                        } else {
+                            baseStoryCardStyleConfig.copy(
+                                transitionEnabled = effectiveTransitionEnabled,
+                                isReturningFromVideoDetail = returnFlags.returning,
+                                isQuickReturningFromVideoDetail = returnFlags.quickReturn,
+                                homeDurationStyle = effectiveDurationStyle,
+                            )
+                        }
+                        StoryVideoCard(
+                            video = video,
+                            styleConfig = storyStyleConfig,
+                            index = index,
+                            isFollowing = video.owner.mid in followingMids && category != HomeCategory.FOLLOW,
+                            onUpClick = onUpClick.takeUnless { selecting },
+                            onDismiss = if (selecting) null else ({ onDismissVideo(video) }),
+                            onLongClick = if (isNativeNonVideoCard || selecting) null else longPressCallback?.let { cb -> { cb(video) } },
+                            modifier = Modifier,
+                            onClick = { bvid, cid ->
+                                if (selecting) downloadSelection?.toggle(video)
+                                else onVideoClick(
+                                    HomeVideoClickRequest(
+                                        bvid = bvid,
+                                        dynamicId = video.dynamicId,
+                                        episodeId = video.episodeId,
+                                        cid = cid,
+                                        coverUrl = video.pic,
+                                        title = video.title,
+                                        isVerticalVideo = video.resolveIsVerticalForNavigation(),
+                                        source = HomeVideoClickSource.GRID,
+                                        sourceRoute = sourceRoute
+                                    )
+                                )
+                            }
+                        )
+                    }
+
+                    else -> {
+                        val effectiveTransitionEnabled = cardTransitionEnabled && !isNativeNonVideoCard && !selecting
+                        val effectiveDurationStyle = if (isNativeNonVideoCard && video.duration <= 0) {
+                            HomeDurationStyle.HIDDEN
+                        } else homeDurationStyle
+                        val cardStyleConfig = if (
+                            effectiveTransitionEnabled == baseElegantCardStyleConfig.transitionEnabled &&
+                            effectiveDurationStyle == baseElegantCardStyleConfig.homeDurationStyle &&
+                            !returnFlags.returning &&
+                            !returnFlags.quickReturn
+                        ) {
+                            baseElegantCardStyleConfig
+                        } else {
+                            baseElegantCardStyleConfig.copy(
+                                transitionEnabled = effectiveTransitionEnabled,
+                                isReturningFromVideoDetail = returnFlags.returning,
+                                isQuickReturningFromVideoDetail = returnFlags.quickReturn,
+                                homeDurationStyle = effectiveDurationStyle,
+                            )
+                        }
+                        ElegantVideoCard(
+                            video = video,
+                            index = index,
+                            styleConfig = cardStyleConfig,
+                            isFollowing = video.owner.mid in followingMids && category != HomeCategory.FOLLOW,
+                            onUpClick = onUpClick.takeUnless { selecting },
+                            onDismiss = if (selecting) null else ({ onDismissVideo(video) }),
+                            onWatchLater = if (isNativeNonVideoCard || selecting) null else ({
+                                onWatchLater(video.bvid, resolveWatchLaterAid(video))
+                            }),
+                            onLongClick = if (isNativeNonVideoCard || selecting) null else longPressCallback?.let { cb -> { cb(video) } },
+                            modifier = Modifier,
+                            onClick = { bvid, cid ->
+                                if (selecting) downloadSelection?.toggle(video)
+                                else onVideoClick(
+                                    HomeVideoClickRequest(
+                                        bvid = bvid,
+                                        dynamicId = video.dynamicId,
+                                        episodeId = video.episodeId,
+                                        cid = cid,
+                                        coverUrl = video.pic,
+                                        title = video.title,
+                                        isVerticalVideo = video.resolveIsVerticalForNavigation(),
+                                        source = HomeVideoClickSource.GRID,
+                                        sourceRoute = sourceRoute
+                                    )
+                                )
+                            }
+                        )
+                    }
+                }
+                if (canSelect) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable(
+                                interactionSource = null,
+                                indication = null,
+                                onClick = { downloadSelection?.toggle(video) },
+                            ),
+                    )
+                    com.android.purebilibili.core.ui.components.AppSurface(
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                        shape = CircleShape,
+                        color = com.android.purebilibili.core.ui.AppSurfaceTokens.cardContainer(),
+                    ) {
+                        com.android.purebilibili.core.ui.components.AppCheckbox(
+                            checked = selectedForDownload,
+                            onCheckedChange = null,
+                            modifier = Modifier.padding(6.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeCategoryGuestLoginBanner(
+    onGuestLoginClick: () -> Unit,
+    onGuestLoginDismiss: () -> Unit,
+) {
+    com.android.purebilibili.core.ui.components.AppSurface(
+        shape = com.android.purebilibili.core.ui.AppShapes.container(
+            com.android.purebilibili.core.ui.ContainerLevel.Card
+        ),
+        color = com.android.purebilibili.core.ui.AppSurfaceTokens.cardContainer(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AppText(
+                text = stringResource(R.string.w8h_guest_login_banner),
+                style = MaterialTheme.typography.bodySmall,
+                color = AppContentColors.secondaryText(),
+                maxLines = 2,
+                modifier = Modifier.weight(1f),
+            )
+            AppTextButton(onClick = onGuestLoginClick) {
+                AppText(
+                    text = stringResource(R.string.w8h_go_login),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AppContentColors.accent(),
+                )
+            }
+            com.android.purebilibili.core.ui.components.AppIconButton(
+                onClick = onGuestLoginDismiss,
+                modifier = Modifier.size(32.dp),
+            ) {
+                com.android.purebilibili.core.ui.components.AppIcon(
+                    imageVector = androidx.compose.material.icons.Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.w8h_dismiss_login_hint),
+                    tint = AppContentColors.secondaryText(),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeCategoryHeroCarouselSlot(
+    carouselVideos: List<VideoItem>,
+    heroPagerState: androidx.compose.foundation.pager.PagerState,
+    visibleLazyItemKeys: State<Set<Any>>,
+    pageImageWorkAllowed: Boolean,
+    visualWorkActive: Boolean,
+    auxiliaryWorkAllowed: Boolean,
+    componentMotionEnabled: Boolean,
+    reduceMotion: Boolean,
+    firstGridItemModifier: Modifier,
+    onOpenDrawerFromHeroSwipe: (() -> Boolean)?,
+    downloadSelection: HomeDownloadSelection?,
+    onHeroCarouselGestureActiveChange: (Boolean) -> Unit,
+    contentPadding: PaddingValues,
+    homeHeroCarouselAutoplayEnabled: Boolean,
+    dissolvingVideos: ImmutableSet<String>,
+    onDissolveComplete: (String) -> Unit,
+    dissolvePreset: DissolveAnimationPreset,
+    longPressCallback: ((VideoItem) -> Unit)?,
+    sourceRoute: String,
+    onVideoClick: (HomeVideoClickRequest) -> Unit,
+    onGetPreviewUrl: suspend (String, Long) -> String?,
+) {
+    val heroVisible = "home_hero_carousel" in visibleLazyItemKeys.value
+    val heroWorkAllowed = pageImageWorkAllowed && heroVisible && visualWorkActive
+    // Visible covers resume first; automatic motion shares the existing quiet window.
+    val heroMotionAllowed = heroWorkAllowed && auxiliaryWorkAllowed &&
+        componentMotionEnabled && !reduceMotion
+    val heroModifier = firstGridItemModifier.homeHeroCarouselDrawerGesture(
+        pagerState = heroPagerState,
+        onBackwardSwipe = onOpenDrawerFromHeroSwipe,
+    )
+    CompositionLocalProvider(LocalPageImageLoadingAllowed provides heroWorkAllowed) {
+        if (LocalConfiguration.current.screenWidthDp >= HOME_HERO_CAROUSEL_WIDE_BREAKPOINT_DP.toInt()) {
+            // 折叠屏/平板展开态:全幅沉浸式 hero(与 TV 首页同一视觉语言)
+            val heroLayoutDirection = LocalLayoutDirection.current
+            HomeHeroCarouselImmersive(
+                videos = carouselVideos,
+                pagerState = heroPagerState,
+                modifier = heroModifier,
+                autoAdvanceAllowed = heroMotionAllowed && downloadSelection?.active != true,
+                onGestureActiveChange = onHeroCarouselGestureActiveChange,
+                horizontalEscapeDp = contentPadding.calculateLeftPadding(heroLayoutDirection),
+                endEscapeDp = contentPadding.calculateRightPadding(heroLayoutDirection),
+                onVideoClick = { video ->
+                    if (downloadSelection?.active == true) downloadSelection.toggle(video)
+                    else onVideoClick(
+                        HomeVideoClickRequest(
+                            bvid = video.bvid,
+                            dynamicId = video.dynamicId,
+                            episodeId = video.episodeId,
+                            cid = video.cid,
+                            coverUrl = video.pic,
+                            title = video.title,
+                            isVerticalVideo = video.resolveIsVerticalForNavigation(),
+                            source = HomeVideoClickSource.GRID,
+                            sourceRoute = sourceRoute
+                        )
+                    )
+                },
+            )
+        } else {
+            HomeHeroCarousel(
+                videos = carouselVideos,
+                pagerState = heroPagerState,
+                modifier = heroModifier,
+                autoplayEnabled = homeHeroCarouselAutoplayEnabled && heroMotionAllowed && downloadSelection?.active != true,
+                onGestureActiveChange = onHeroCarouselGestureActiveChange,
+                dissolvingVideos = dissolvingVideos,
+                onDissolveComplete = onDissolveComplete,
+                dissolvePreset = dissolvePreset,
+                onLongPress = longPressCallback.takeUnless { downloadSelection?.active == true },
+                onVideoClick = { video ->
+                    if (downloadSelection?.active == true) downloadSelection.toggle(video)
+                    else onVideoClick(
+                        HomeVideoClickRequest(
+                            bvid = video.bvid,
+                            dynamicId = video.dynamicId,
+                            episodeId = video.episodeId,
+                            cid = video.cid,
+                            coverUrl = video.pic,
+                            title = video.title,
+                            isVerticalVideo = video.resolveIsVerticalForNavigation(),
+                            source = HomeVideoClickSource.GRID,
+                            sourceRoute = sourceRoute
+                        )
+                    )
+                },
+                onGetPreviewUrl = onGetPreviewUrl
             )
         }
     }
