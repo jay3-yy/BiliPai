@@ -6,4 +6,7 @@ internal fun mergeLiveRoomMetadata(current: RoomInfo, published: RoomInfo, loade
         title = if (current.title != published.title) current.title else loaded.title,
         watchedText = if (current.watchedText != published.watchedText) current.watchedText else loaded.watchedText,
         onlineRankText = current.onlineRankText,
+        // 即使首帧方向与初始值相同，也以视频尺寸为准。
+        isPortrait = if (current.isVideoOrientationConfirmed) current.isPortrait else loaded.isPortrait,
+        isVideoOrientationConfirmed = current.isVideoOrientationConfirmed,
     )

@@ -185,16 +185,19 @@ fun LiveDanmakuOverlay(
         selection = null
     }
 
+    LaunchedEffect(engine, renderingActive) {
+        if (renderingActive) engine?.start(SystemClock.elapsedRealtime() - startTime)
+        else {
+            engine?.pause()
+            pendingItems.clear()
+            pendingItemsBeforeStart.clear()
+        }
+    }
+
     DisposableEffect(engine, renderView, renderingActive, effectiveInteractionEnabled, isFullscreen, safeDisplayArea) {
         val currentEngine = engine
         val view = renderView
         dismissSelection()
-        if (renderingActive) currentEngine?.start(SystemClock.elapsedRealtime() - startTime)
-        else {
-            currentEngine?.pause()
-            pendingItems.clear()
-            pendingItemsBeforeStart.clear()
-        }
         if (renderingActive && effectiveInteractionEnabled && currentEngine != null && view != null) {
             currentEngine.setOnItemClickListener { rendered, rect, point ->
                 val source = sources[rendered]

@@ -143,7 +143,8 @@ data class RoomInfo(
     val watchedText: String = "",
     val onlineRankText: String = "",
     val description: String = "",
-    val tags: String = ""
+    val tags: String = "",
+    val isVideoOrientationConfirmed: Boolean = false,
 )
 
 /** 高频在线/看过人数统计，与顶层 LivePlayerState 解耦，避免 WebSocket 推送引发整个直播间和播放器重组。 */
@@ -273,6 +274,7 @@ class LivePlayerViewModel : ViewModel() {
     private val superChatMenuPauses = LiveSuperChatMenuPausePolicy()
     private var followJob: Job? = null
     
+    private var enteredRoom: Pair<Long, AccountSessionIdentity>? = null
     private var currentRoomId: Long = 0
     private var currentUid: Long = 0
     private var currentRequestedQuality: Int = 10000
@@ -309,13 +311,28 @@ class LivePlayerViewModel : ViewModel() {
     fun updateVideoOrientation(width: Int, height: Int, pixelRatio: Float) {
         val portrait = resolveLiveVideoIsPortrait(width, height, pixelRatio) ?: return
         _uiState.update { state ->
-            if (state is LivePlayerState.Success && state.roomInfo.isPortrait != portrait) {
-                state.copy(roomInfo = state.roomInfo.copy(isPortrait = portrait))
+            if (state is LivePlayerState.Success &&
+                (!state.roomInfo.isVideoOrientationConfirmed || state.roomInfo.isPortrait != portrait)
+            ) {
+                state.copy(
+                    roomInfo = state.roomInfo.copy(isPortrait = portrait, isVideoOrientationConfirmed = true),
+                )
             } else state
         }
     }
 
     fun loadLiveStream(roomId: Long, qn: Int = 10000) {
+        val entry = roomId to TokenManager.accountIdentity.value
+        // 从用户空间等子页面返回时，新的播放器可直接使用此房间已有的播放状态。
+        // 重跑进房会重新预载弹幕历史，并断开仍可用的连接。
+        if (enteredRoom == entry &&
+            (liveStreamLoadJob?.isActive == true || _uiState.value is LivePlayerState.Success)
+        ) {
+            resumeLiveHeartbeatIfNeeded()
+            if (_uiState.value is LivePlayerState.Success) resumeLiveDanmakuIfNeeded()
+            return
+        }
+        enteredRoom = entry
         resetPlaybackReloadBudget()
         loadLiveStreamInternal(
             roomId = roomId,
@@ -411,7 +428,7 @@ class LivePlayerViewModel : ViewModel() {
             currentUid = playData.uid
             val initialRoomInfo = RoomInfo(
                 roomId = realRoomId,
-                liveStatus = playData.liveStatus ?: 0,
+                liveStatus = playData.liveStatus ?: 1,
                 liveStartTime = playData.liveTime,
                 isPortrait = playData.isPortrait ?: false
             )
@@ -501,7 +518,7 @@ class LivePlayerViewModel : ViewModel() {
 
                 var roomInfo = RoomInfo(
                     roomId = realRoomId,
-                    liveStatus = playData.liveStatus ?: 0,
+                    liveStatus = playData.liveStatus ?: 1,
                     liveStartTime = playData.liveTime,
                     isPortrait = playData.isPortrait ?: false
                 )
@@ -1909,9 +1926,7 @@ class LivePlayerViewModel : ViewModel() {
         livePlaybackRequested = playWhenReady
         if (playWhenReady) {
             resumeLiveHeartbeatIfNeeded()
-            if (currentRoomId > 0L && danmakuClient == null && danmakuConnectJob?.isActive != true) {
-                startLiveDanmaku(currentRoomId, preloadHistory = false)
-            }
+            resumeLiveDanmakuIfNeeded()
         } else {
             pauseLiveHeartbeat()
             danmakuConnectJob?.cancel()
@@ -1920,6 +1935,14 @@ class LivePlayerViewModel : ViewModel() {
             danmakuCollectJob = null
             danmakuClient?.disconnect()
             danmakuClient = null
+        }
+    }
+
+    private fun resumeLiveDanmakuIfNeeded() {
+        if (livePlaybackRequested && currentRoomId > 0L &&
+            danmakuClient == null && danmakuConnectJob?.isActive != true
+        ) {
+            startLiveDanmaku(currentRoomId, preloadHistory = false)
         }
     }
 

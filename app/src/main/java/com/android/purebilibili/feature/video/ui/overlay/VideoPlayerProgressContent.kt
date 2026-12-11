@@ -246,7 +246,7 @@ internal fun OverlayChapterListPanel(
     )
 }
 
-/** 常驻章节的可见条贴底（或顶部模式贴顶并带微弱顶部渐变衬底），点击区域向画面内侧扩展；锁屏时仅展示。 */
+/** 常驻章节的可见条贴底（横屏全屏置顶），点击区域向画面内侧扩展；锁屏时仅展示。 */
 @Composable
 internal fun OverlayPersistentChapterBar(
     progressProvider: () -> PlayerProgress,
@@ -269,26 +269,18 @@ internal fun OverlayPersistentChapterBar(
     DisposableEffect(Unit) {
         onDispose { latestOnHeightChanged(0) }
     }
-    val topScrimBrush = remember {
-        Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.42f),
-            0.55f to Color.Black.copy(alpha = 0.16f),
-            1f to Color.Transparent,
-        )
-    }
     Box(
         modifier = modifier
-            .onSizeChanged { latestOnHeightChanged(it.height) }
+            .onSizeChanged { latestOnHeightChanged(if (alignTop) 0 else it.height) }
             .fillMaxWidth()
-            .then(if (alignTop) Modifier.background(topScrimBrush) else Modifier)
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.w9v_view_full_chapters),
                 onClick = onChapterClick,
             )
-            .heightIn(min = if (alignTop) 48.dp else 40.dp),
-        // 保留点击高度，可见章节条贴住外边缘，不在外侧留空。
+            .heightIn(min = if (alignTop) 36.dp else 36.dp),
+        // 保留点击高度，可见章节条紧贴外边缘，不留多余黑边。
         contentAlignment = if (alignTop) Alignment.TopCenter else Alignment.BottomCenter,
     ) {
         ViewPointSegmentBar(

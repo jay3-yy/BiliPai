@@ -61,6 +61,31 @@ fun ChapterListPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(R.string.w9v_chapters_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (onChapterBarPositionChange != null && showViewPoints) {
+                val nextPosition = if (chapterBarPosition == ChapterBarPosition.TOP) {
+                    ChapterBarPosition.BOTTOM
+                } else {
+                    ChapterBarPosition.TOP
+                }
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        selectionHaptic(HapticType.LIGHT)
+                        onChapterBarPositionChange(nextPosition)
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (chapterBarPosition == ChapterBarPosition.TOP) {
+                                R.string.pb_enum_chapter_pos_top_label
+                            } else {
+                                R.string.pb_enum_chapter_pos_bottom_label
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
             if (onShowViewPointsChange != null) Switch(checked = showViewPoints, onCheckedChange = onShowViewPointsChange)
             PanelAction(Icons.Default.Close, stringResource(R.string.w9v_close), requestDismiss)
         }

@@ -63,15 +63,15 @@ internal fun findViewPointSegmentAt(
     return segments.getOrNull(index)
 }
 
-/** 章节分段条默认高度与胶囊尺寸参数。 */
-internal val ViewPointSegmentBarDefaultHeight = 22.dp
-internal val ViewPointSegmentBarProportionalSpacing = 3.dp
-internal val ViewPointSegmentBarScrollableSpacing = 5.dp
-internal val ViewPointSegmentBarScrollableMinChipWidth = 56.dp
+/** 章节分段条默认高度与无缝分段尺寸参数。 */
+internal val ViewPointSegmentBarDefaultHeight = 15.dp
+internal val ViewPointSegmentBarProportionalSpacing = 0.dp
+internal val ViewPointSegmentBarScrollableSpacing = 0.dp
+internal val ViewPointSegmentBarScrollableMinChipWidth = 48.dp
 internal val ViewPointSegmentBarScrollableMaxChipWidth = 176.dp
 
-/** 章节 chip 的最小可读宽度：约 4-5 个 11sp 中文字符（含左右内边距），低于该宽度的章节抬到此宽度。 */
-internal val ViewPointSegmentBarMinChipWidth = 64.dp
+/** 章节分段的最小可读宽度：支持多章节按时间比例全宽平铺。 */
+internal val ViewPointSegmentBarMinChipWidth = 28.dp
 
 /** 章节分段条排布形态：少段按时长比例铺满，多段/过密自动切换横向滚动胶囊条。 */
 internal enum class ViewPointSegmentBarLayoutMode {
@@ -188,4 +188,48 @@ internal fun viewPointSegmentFillFraction(
     positionMs <= segment.fromMs -> 0f
     positionMs >= segment.toMs -> 1f
     else -> (positionMs - segment.fromMs).toFloat() / (segment.toMs - segment.fromMs)
+}
+
+/** 章节常驻条按用户选项置顶或置底（默认底部）。 */
+internal fun resolveOverlayPersistentChapterBarAlignTop(
+    isFullscreen: Boolean,
+    viewportIsLandscape: Boolean,
+    chapterBarPosition: com.android.purebilibili.core.store.ChapterBarPosition =
+        com.android.purebilibili.core.store.ChapterBarPosition.BOTTOM,
+): Boolean = chapterBarPosition == com.android.purebilibili.core.store.ChapterBarPosition.TOP &&
+    (!isFullscreen || viewportIsLandscape)
+
+/**
+ * 常驻章节条显示判定：
+ * - 仅在常驻模式、存在有效章节且非竖屏全屏时显示；
+ * - 置顶模式与控制栏、弹幕输入、顶部横幅等顶部组件严格互斥，避免重叠。
+ */
+internal fun shouldShowOverlayPersistentChapterBar(
+    isPersistentMode: Boolean,
+    isFullscreen: Boolean,
+    viewportIsLandscape: Boolean,
+    controlsVisible: Boolean,
+    isScreenLocked: Boolean,
+    danmakuComposerVisible: Boolean,
+    showViewPointMarkers: Boolean,
+    hasViewPoints: Boolean,
+    hasTopOverlayOccupied: Boolean = false,
+    chapterBarPosition: com.android.purebilibili.core.store.ChapterBarPosition =
+        com.android.purebilibili.core.store.ChapterBarPosition.BOTTOM,
+): Boolean {
+    if (!isPersistentMode || !showViewPointMarkers || !hasViewPoints) return false
+    if (isFullscreen && !viewportIsLandscape) return false
+    if (danmakuComposerVisible) return false
+    val alignTop = resolveOverlayPersistentChapterBarAlignTop(
+        isFullscreen = isFullscreen,
+        viewportIsLandscape = viewportIsLandscape,
+        chapterBarPosition = chapterBarPosition,
+    )
+    if (alignTop) {
+        // 置顶时与顶部控制栏、顶部渐隐遮罩及其他顶部提示组件严格互斥。
+        if (controlsVisible || hasTopOverlayOccupied) return false
+    } else {
+        if (controlsVisible && !isScreenLocked) return false
+    }
+    return true
 }

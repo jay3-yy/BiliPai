@@ -541,6 +541,20 @@ fun VideoSettingsPanel(
                 }
             }
 
+            if (onChapterBarPositionChange != null && chapterDisplayMode != ChapterDisplayMode.HIDDEN) {
+                groups.item {
+                    SettingsSingleChoicePreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.PARTITION_RAIL_POSITION),
+                        title = stringResource(R.string.pb_title_chapter_bar_position),
+                        subtitle = chapterBarPosition.description,
+                        options = ChapterBarPosition.entries.map { AppSegmentOption(it, it.label) },
+                        selectedValue = chapterBarPosition,
+                        onSelectionChange = onChapterBarPositionChange,
+                    )
+                    SettingsDivider()
+                }
+            }
+
             //  定时关闭 - 垂直布局，选项在下一行
             groups.item {
                 Column(

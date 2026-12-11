@@ -87,6 +87,18 @@ internal fun shouldRecoverUnexpectedLiveEnd(
         !isMiniLiveMode
 }
 
+internal fun shouldAutoExitLiveFullscreenOnEnded(
+    playbackState: Int,
+    autoExitFullscreenEnabled: Boolean,
+    isRoomConfirmedEnded: Boolean,
+    fullscreenRequested: Boolean,
+): Boolean {
+    return playbackState == Player.STATE_ENDED &&
+        autoExitFullscreenEnabled &&
+        isRoomConfirmedEnded &&
+        fullscreenRequested
+}
+
 /** Maps the app's Wi-Fi/mobile video-quality preference to a live-room quality tier. */
 internal fun resolveLiveDefaultQualityQn(videoQualityId: Int): Int = when {
     videoQualityId >= 80 -> 400

@@ -154,7 +154,6 @@ internal class VideoPlayerSuccessOverlayRuntime(
     val pageBackdropCapture: PlayerPageBackdropCapture,
     val pendingPostcardHintDraft: VideoPostcardDraft?,
     val onClearPendingPostcardHint: () -> Unit,
-    val sleepTimerFinishedEvent: SleepTimerFinishedEvent?,
     val miniPlayerManagerForOverlay: MiniPlayerManager,
 )
 
@@ -220,6 +219,7 @@ internal fun BoxScope.VideoPlayerSectionSuccessOverlay(
         }
     }
 
+    val sleepTimerFinishedEvent by runtime.miniPlayerManagerForOverlay.sleepTimerFinishedEvent.collectAsStateWithLifecycle()
     VideoPlayerSuccessPostOverlayHost(
         bvid = bvid,
         uiState = uiState,
@@ -240,7 +240,7 @@ internal fun BoxScope.VideoPlayerSectionSuccessOverlay(
         onClearPendingPostcardHint = runtime.onClearPendingPostcardHint,
         onSavePostcardToNote = actions.onSavePostcardToNote,
         showPlayerFeedback = runtime.showPlayerFeedback,
-        sleepTimerFinishedEvent = runtime.sleepTimerFinishedEvent,
+        sleepTimerFinishedEvent = sleepTimerFinishedEvent,
         miniPlayerManagerForOverlay = runtime.miniPlayerManagerForOverlay,
         showDanmakuPoolSheet = runtime.showDanmakuPoolSheet,
         likedDanmakuIdsFlow = actions.likedDanmakuIds,

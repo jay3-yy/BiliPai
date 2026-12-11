@@ -39,8 +39,12 @@ internal class PlayerPageBackdrop(
 @Composable
 internal fun rememberPlayerPageBackdrop(
     recordingEnabled: Boolean = LocalChromeBackdropRecordingAllowed.current,
+    drawVideoDirectly: Boolean = false,
 ): PlayerPageBackdrop {
-    val video = rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
+    val video = rememberChromeBackdropSource(
+        recordingEnabled = recordingEnabled,
+        drawScreenContentDirectly = drawVideoDirectly,
+    )
     val cover = rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
     val danmaku = rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
     val subtitles = rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
@@ -76,6 +80,7 @@ internal fun PlayerPageBackdropCaptureEffect(
     overlaysSuppressed: Boolean,
     requestCapture: () -> Boolean,
     hasTextureView: () -> Boolean,
+    drawVideoDirectly: Boolean = false,
 ) {
     val requested = visualWorkActive && !overlaysSuppressed && requestCapture()
     val visibility = animateFloatAsState(
@@ -98,6 +103,7 @@ internal fun PlayerPageBackdropCaptureEffect(
     )
     val page = rememberPlayerPageBackdrop(
         recordingEnabled = capturing && LocalChromeBackdropRecordingAllowed.current,
+        drawVideoDirectly = drawVideoDirectly,
     )
     SideEffect { capture.activePage = page.takeIf { capturing } }
 
@@ -148,7 +154,9 @@ internal fun shouldUsePlayerPageTexture(
     retainedGlassTexture: Boolean,
     hdr: Boolean,
     existingTextureRequest: Boolean,
-): Boolean = !hdr && (glassSupported || retainedGlassTexture || existingTextureRequest)
+    inWindowFullscreenHost: Boolean = false,
+): Boolean = !hdr &&
+    (inWindowFullscreenHost || glassSupported || retainedGlassTexture || existingTextureRequest)
 
 /** 采样只服务活跃页面的可见控制层；视觉许可与后台音频播放许可分别控制。 */
 internal fun shouldCapturePlayerPageBackdrop(

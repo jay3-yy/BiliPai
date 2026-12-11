@@ -13,6 +13,8 @@ import androidx.compose.foundation.text.appendInlineContent
 import com.android.purebilibili.data.model.response.splitLiveMessageEmotes
 import com.android.purebilibili.data.model.response.LiveMessageEmote
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -105,7 +107,8 @@ fun LiveChatSection(
     followingLatest: Boolean = true,
     onFollowingLatestChange: (Boolean) -> Unit = {},
     active: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onMenuWindowChanged: ((WindowInfo, Boolean) -> Unit)? = null,
 ) {
     val palette = rememberLiveChromePalette()
     val darkOverlay = isOverlay && palette.isDark
@@ -179,6 +182,7 @@ fun LiveChatSection(
                         onAtUser = onAtUser,
                         onBlockUser = onBlockUser,
                         onReportDanmaku = onReportDanmaku,
+                        onMenuWindowChanged = onMenuWindowChanged,
                         onMenuVisibilityChange = { shown ->
                             if (shown) openMenuSequence = entry.sequence
                             else if (openMenuSequence == entry.sequence) openMenuSequence = null
@@ -242,6 +246,7 @@ private fun ChatMessageItem(
     onAtUser: (LiveDanmakuItem) -> Unit,
     onBlockUser: (LiveDanmakuItem) -> Unit,
     onReportDanmaku: (LiveDanmakuItem) -> Unit,
+    onMenuWindowChanged: ((WindowInfo, Boolean) -> Unit)?,
     onMenuVisibilityChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -249,6 +254,7 @@ private fun ChatMessageItem(
         LiveSuperChatCard(
             item = item, persistent = true, onExpired = {},
             onMenuVisibilityChange = onMenuVisibilityChange,
+            onMenuWindowChanged = onMenuWindowChanged,
             onUserClick = { onUserClick(item.uid) },
             onReport = {
                 if (canInteract) onReportDanmaku(item)
@@ -423,6 +429,7 @@ private fun ChatMessageItem(
             expanded = showMenu,
             item = item,
             canInteract = canInteract,
+            onMenuWindowChanged = onMenuWindowChanged,
             onDismiss = { showMenu = false },
             onCopyInfo = {
                 copyLiveDanmakuInfo(context, item)
@@ -440,6 +447,7 @@ private fun LiveDanmakuUserMenu(
     expanded: Boolean,
     canInteract: Boolean,
     item: LiveDanmakuItem,
+    onMenuWindowChanged: ((WindowInfo, Boolean) -> Unit)?,
     onDismiss: () -> Unit,
     onCopyInfo: () -> Unit,
     onUserClick: (Long) -> Unit,
@@ -451,6 +459,7 @@ private fun LiveDanmakuUserMenu(
         expanded = expanded,
         onDismissRequest = onDismiss
     ) {
+        LiveChatMenuWindowEffect(onMenuWindowChanged)
         AppDropdownMenuItem(
             text = {
                 AppText(
@@ -503,6 +512,16 @@ private fun LiveDanmakuUserMenu(
                 onReportDanmaku(item)
             }
         )
+    }
+}
+
+@Composable
+internal fun LiveChatMenuWindowEffect(onWindowChanged: ((WindowInfo, Boolean) -> Unit)?) {
+    if (onWindowChanged == null) return
+    val windowInfo = LocalWindowInfo.current
+    DisposableEffect(windowInfo, onWindowChanged) {
+        onWindowChanged(windowInfo, true)
+        onDispose { onWindowChanged(windowInfo, false) }
     }
 }
 

@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -127,6 +128,7 @@ internal fun LiveSuperChatCard(
     onMenuVisibilityChange: (Boolean) -> Unit = {},
     onCountdownPauseChange: (Boolean) -> Unit = {},
     interactive: Boolean = true,
+    onMenuWindowChanged: ((WindowInfo, Boolean) -> Unit)? = null,
 ) {
     val palette = rememberLiveChromePalette()
     val scope = rememberCoroutineScope()
@@ -277,6 +279,7 @@ internal fun LiveSuperChatCard(
           }
       }
       AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+          LiveChatMenuWindowEffect(onMenuWindowChanged)
           AppDropdownMenuItem(
               text = { AppText(stringResource(R.string.w12_live_sc_visit_fmt, item.uname.ifBlank { stringResource(R.string.w12_live_sc_user_fallback) })) },
               enabled = item.uid > 0L,

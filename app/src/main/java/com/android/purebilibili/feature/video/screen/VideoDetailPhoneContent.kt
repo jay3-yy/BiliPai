@@ -655,7 +655,28 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                             )
                         }
 
-                        if (showExternalPlaylistQueueBarOnCurrentTab) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showExternalPlaylistQueueBarOnCurrentTab,
+                            enter = androidx.compose.animation.fadeIn(
+                                com.android.purebilibili.core.ui.motion.AppMotionTokens.standardSpec()
+                            ) + androidx.compose.animation.slideInVertically(
+                                com.android.purebilibili.core.ui.motion.AppMotionTokens.emphasizedSpec()
+                            ) { it / 2 },
+                            exit = androidx.compose.animation.fadeOut(
+                                com.android.purebilibili.core.ui.motion.AppMotionTokens.standardSpec()
+                            ) + androidx.compose.animation.slideOutVertically(
+                                com.android.purebilibili.core.ui.motion.AppMotionTokens.standardSpec()
+                            ) { it / 2 },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                    top = 8.dp,
+                                    bottom = 24.dp,
+                                ),
+                        ) {
                             ExternalPlaylistQueueCollapsedBar(
                                 title = externalPlaylistQueueTitle,
                                 videoCount = playlistItems.size,
@@ -668,15 +689,6 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                                         commentListState.isScrollInProgress ||
                                         videoContentPagerState.isScrollInProgress
                                 },
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .navigationBarsPadding()
-                                    .padding(
-                                        start = 12.dp,
-                                        end = 12.dp,
-                                        top = 8.dp,
-                                        bottom = 24.dp,
-                                    )
                             )
                         }
                     }

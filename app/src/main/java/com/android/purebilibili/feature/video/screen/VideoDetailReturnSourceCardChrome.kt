@@ -95,6 +95,10 @@ import com.android.purebilibili.core.theme.withDensityScale
 import com.android.purebilibili.data.model.response.ViewInfo
 import com.android.purebilibili.feature.home.resolveHomeCardInfoSurfaceAppearance
 import com.android.purebilibili.feature.home.components.cards.VideoCardCoverMetadataLayout
+import com.android.purebilibili.feature.home.components.cards.PersonalVideoCardCoverMetadata
+import com.android.purebilibili.feature.home.components.cards.VideoCardCoverDurationText
+import com.android.purebilibili.feature.home.components.cards.VideoCardCoverStatLabel
+import com.android.purebilibili.feature.home.components.cards.VideoCardCoverStatsRow
 import com.android.purebilibili.feature.home.components.cards.resolveVideoCardCoverOverlayBottomLayout
 import com.android.purebilibili.feature.home.components.cards.HorizontalVideoStatRow
 import com.android.purebilibili.feature.home.components.cards.resolveVideoCardCoverOverlayTextShadow
@@ -841,7 +845,19 @@ private fun BoxScope.LandingCoverChrome(
         }
     }
 
-    if (presentation.showStatsOnCover) {
+    if (presentation.usePersonalCoverMetadata) {
+        PersonalVideoCardCoverMetadata(
+            playText = model.viewText.takeIf { presentation.showStatsOnCover }.orEmpty(),
+            danmakuText = model.danmakuText.takeIf { presentation.showStatsOnCover }.orEmpty(),
+            textStyle = feedContentTypography().coverBadge.merge(overlayStyle),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(AppSpacingTokens.ExtraSmall),
+        ) {
+            VideoCardCoverDurationText(text = model.durationText)
+        }
+    } else if (presentation.showStatsOnCover) {
         VideoCardCoverMetadataLayout(
             durationAtEnd = presentation.showDurationOnCover,
             modifier = Modifier
@@ -853,17 +869,10 @@ private fun BoxScope.LandingCoverChrome(
                     bottom = coverOverlayBottomLayout.compactStatsBottomPaddingDp.dp,
                 ),
             stats = {
-                Row(
-                    modifier = Modifier,
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(
-                        AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro,
-                    ),
-                ) {
+                VideoCardCoverStatsRow {
                     LandingCoverStat(
                         icon = Icons.Outlined.PlayCircle,
                         text = model.viewText,
-                        modifier = Modifier.weight(1f, fill = false),
                         useGlass = presentation.useGlassStats,
                         textStyle = overlayStyle,
                     )
@@ -871,7 +880,6 @@ private fun BoxScope.LandingCoverChrome(
                         LandingCoverStat(
                             icon = Icons.Outlined.Subtitles,
                             text = model.danmakuText,
-                            modifier = Modifier.weight(1f, fill = false),
                             useGlass = presentation.useGlassStats,
                             textStyle = overlayStyle,
                         )
@@ -880,7 +888,6 @@ private fun BoxScope.LandingCoverChrome(
                         LandingCoverStat(
                             icon = videoOnlineCountIcon(),
                             text = presentation.onlineCountText,
-                            modifier = Modifier.weight(1f, fill = false),
                             useGlass = presentation.useGlassStats,
                             textStyle = overlayStyle,
                         )
@@ -900,10 +907,11 @@ private fun BoxScope.LandingCoverChrome(
                     AppText(
                         text = model.durationText,
                         color = MediaContrastPalette.Foreground,
-                        style = MaterialTheme.typography.labelSmall.merge(overlayStyle),
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                        style = overlayStyle,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier,
                         maxLines = 1,
+                        softWrap = false,
                     )
                 }
             },
@@ -931,7 +939,6 @@ private fun LandingCoverStat(
     text: String,
     useGlass: Boolean,
     textStyle: TextStyle,
-    modifier: Modifier = Modifier,
 ) {
     if (text.isBlank()) return
     val pillShape = AppShapes.container(ContainerLevel.Pill)
@@ -952,26 +959,11 @@ private fun LandingCoverStat(
         Modifier
     }
     Row(
-        modifier = modifier.then(pillDecoration),
+        modifier = pillDecoration,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Micro),
     ) {
-        AppIcon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MediaContrastPalette.Foreground.copy(alpha = 0.92f),
-            modifier = Modifier.size(AppSpacingTokens.Small + AppSpacingTokens.Micro),
-        )
-        AppText(
-            text = text,
-            modifier = Modifier.weight(1f, fill = false),
-            color = MediaContrastPalette.Foreground.copy(alpha = 0.94f),
-            style = MaterialTheme.typography.labelSmall.merge(textStyle),
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
+        VideoCardCoverStatLabel(icon, text, textStyle, alpha = 0.94f)
     }
 }
 
@@ -1053,12 +1045,11 @@ private fun LandingInfoTexts(
         LandingOwnerMetadata(model, Modifier.fillMaxWidth())
     }
     if (model.infoPresentation.showStatsInInfo) {
-        if (model.infoPresentation.singleLineMetadata) {
+        if (model.infoPresentation.singleLineMetadata || model.coverPresentation.usePersonalCoverMetadata) {
             HorizontalVideoStatRow(
                 playText = model.viewText,
                 danmakuText = model.danmakuText,
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
             )
         } else {
             VideoStatRow(

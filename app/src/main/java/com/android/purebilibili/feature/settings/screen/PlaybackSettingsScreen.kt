@@ -4213,6 +4213,8 @@ SettingsItemAnchor("playback.app_screenshot_capture_mode") {
     fullscreenPreferenceGroup(PlaybackFullscreenGroup.PROGRESS) {
         val chapterDisplayMode by remember(context) { SettingsManager.getChapterDisplayMode(context) }
             .collectAsStateWithLifecycle(initialValue = ChapterDisplayMode.WITH_CONTROLS)
+        val chapterBarPosition by remember(context) { SettingsManager.getChapterBarPosition(context) }
+            .collectAsStateWithLifecycle(initialValue = ChapterBarPosition.BOTTOM)
         val bottomProgressBehavior by remember(context) { com.android.purebilibili.core.store.SettingsManager.getBottomProgressBehavior(context) }
             .collectAsStateWithLifecycle(initialValue = BottomProgressBehavior.ALWAYS_HIDE)
         val progressPeakDanmakuEnabled by remember(context) { SettingsManager.getProgressPeakDanmakuEnabled(context) }
@@ -4236,6 +4238,21 @@ SettingsItemAnchor("playback.app_screenshot_capture_mode") {
                     scope.launch { SettingsManager.setChapterDisplayMode(context, mode) }
                 },
             )
+        }
+        if (chapterDisplayMode != ChapterDisplayMode.HIDDEN) {
+            AppPreferenceDivider()
+            SettingsItemAnchor("playback.chapter_bar_position") {
+                SettingsSingleChoicePreference(
+                    icon = rememberSettingsSemanticIcon(SettingsIconRole.PARTITION_RAIL_POSITION),
+                    title = stringResource(R.string.pb_title_chapter_bar_position),
+                    subtitle = localizedChapterBarPositionDescription(chapterBarPosition),
+                    options = ChapterBarPosition.entries.map { AppSegmentOption(it, localizedChapterBarPositionLabel(it)) },
+                    selectedValue = chapterBarPosition,
+                    onSelectionChange = { position ->
+                        scope.launch { SettingsManager.setChapterBarPosition(context, position) }
+                    },
+                )
+            }
         }
         AppPreferenceDivider()
 SettingsItemAnchor("playback.bottom_progress_behavior") {

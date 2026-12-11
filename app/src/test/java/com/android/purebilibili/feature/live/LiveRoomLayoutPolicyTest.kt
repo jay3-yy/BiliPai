@@ -28,6 +28,37 @@ class LiveRoomLayoutPolicyTest {
     }
 
     @Test
+    fun `portrait frames cannot redirect an established landscape fullscreen`() {
+        val portraitWhileFullscreen = shouldPresentLiveAsPortrait(
+            isPortraitStream = true,
+            fullscreenRequested = true,
+            retainLandscapeFullscreen = true,
+        )
+        assertEquals(
+            LiveRequestedOrientationMode.SensorLandscape,
+            resolveLiveRequestedOrientationMode(false, true, isPortraitLive = portraitWhileFullscreen),
+        )
+        assertEquals(
+            LiveRoomLayoutMode.LandscapeOverlay,
+            resolveLiveRoomLayoutMode(true, false, true, portraitWhileFullscreen),
+        )
+        assertTrue(
+            shouldPresentLiveAsPortrait(
+                isPortraitStream = true,
+                fullscreenRequested = false,
+                retainLandscapeFullscreen = false,
+            )
+        )
+        assertTrue(
+            shouldPresentLiveAsPortrait(
+                isPortraitStream = true,
+                fullscreenRequested = true,
+                retainLandscapeFullscreen = false,
+            )
+        )
+    }
+
+    @Test
     fun `pending fullscreen ignores repeated enter swipe and back cancels late rotation`() {
         val requested = true
         assertFalse(shouldToggleLiveFullscreenForDrag(-20f, 2.5f, requested, reverse = false))

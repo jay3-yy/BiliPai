@@ -231,3 +231,83 @@ internal fun PhoneAutoRotateSensorEffect(
         }
     }
 }
+
+internal fun shouldObserveRetainedLandscapeRelease(
+    active: Boolean,
+    appOrientationPolicy: com.android.purebilibili.core.store.AppOrientationPolicy,
+    currentRequestedOrientation: Int?,
+): Boolean {
+    if (!active) return false
+    if (appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.LOCK_LANDSCAPE) {
+        return false
+    }
+    return currentRequestedOrientation != null &&
+        isVideoDrivenLandscapeOrientationLock(currentRequestedOrientation)
+}
+
+/**
+ * 监听「横屏返回上一级并保持横屏」遗留在非播放器页面的横屏锁；
+ * 当设备物理姿态竖直回正时立即释放回基础方向策略，避免首页卡死在横屏无法旋转。
+ */
+@Composable
+internal fun ReleaseRetainedLandscapeOrientationEffect(
+    activity: Activity?,
+    active: Boolean,
+    appOrientationPolicy: com.android.purebilibili.core.store.AppOrientationPolicy,
+    retainedLandscapeTrigger: Int,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    val windowInfo = LocalWindowInfo.current
+    val isWindowFocused = windowInfo.isWindowFocused
+    val canObserve = active &&
+        activity != null &&
+        lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
+        isWindowFocused
+
+    DisposableEffect(context, activity, canObserve, appOrientationPolicy, retainedLandscapeTrigger) {
+        val hostActivity = activity
+        if (
+            !canObserve ||
+            hostActivity == null ||
+            !shouldObserveRetainedLandscapeRelease(
+                active = active,
+                appOrientationPolicy = appOrientationPolicy,
+                currentRequestedOrientation = hostActivity.requestedOrientation,
+            )
+        ) {
+            return@DisposableEffect onDispose {}
+        }
+
+        val orientationListener = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (
+                    !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+                    !windowInfo.isWindowFocused ||
+                    orientation == ORIENTATION_UNKNOWN
+                ) return
+                if (!isVideoDrivenLandscapeOrientationLock(hostActivity.requestedOrientation)) {
+                    disable()
+                    return
+                }
+                if (shouldReleasePhoneManualPortraitHold(orientationDegrees = orientation)) {
+                    hostActivity.applyPlayerRequestedOrientation(
+                        requestedOrientation = com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                            appOrientationPolicy
+                        ),
+                    )
+                    disable()
+                }
+            }
+        }
+
+        if (orientationListener.canDetectOrientation()) {
+            orientationListener.enable()
+        }
+
+        onDispose {
+            orientationListener.disable()
+        }
+    }
+}

@@ -658,38 +658,41 @@ internal fun ExternalPlaylistQueueSheet(
         ExternalPlaylistQueueSheetPresentation.INLINE_HAZE -> {
             val interactionSource = remember { MutableInteractionSource() }
             val useHazeEffect = shouldAllowRuntimeShaderBackedHazeEffect(Build.VERSION.SDK_INT)
-            AnimatedVisibility(
-                visible = visible,
-                enter = EnterTransition.None,
-                exit = ExitTransition.None,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
+            val scrimFadeSpec = AppMotionTokens.standardSpec<Float>()
+            val sheetEnterSlideSpec = AppMotionTokens.emphasizedSpec<androidx.compose.ui.unit.IntOffset>()
+            val sheetExitSlideSpec = AppMotionTokens.standardSpec<androidx.compose.ui.unit.IntOffset>()
+            Box(modifier = Modifier.fillMaxSize()) {
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = if (motionEnabled) fadeIn(scrimFadeSpec) else EnterTransition.None,
+                    exit = if (motionEnabled) fadeOut(scrimFadeSpec) else ExitTransition.None,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .animateEnterExit(
-                                enter = if (motionEnabled) fadeIn(AppMotionTokens.standardSpec()) else EnterTransition.None,
-                                exit = if (motionEnabled) fadeOut(AppMotionTokens.standardSpec()) else ExitTransition.None,
-                            )
                             .background(Color.Black.copy(alpha = 0.18f))
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null
                             ) { onDismiss() }
                     )
+                }
 
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = if (motionEnabled) {
+                        slideInVertically(sheetEnterSlideSpec) { it } + fadeIn(scrimFadeSpec)
+                    } else EnterTransition.None,
+                    exit = if (motionEnabled) {
+                        slideOutVertically(sheetExitSlideSpec) { it } + fadeOut(scrimFadeSpec)
+                    } else ExitTransition.None,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth(),
+                ) {
                     AppSurface(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .animateEnterExit(
-                                enter = if (motionEnabled) {
-                                    slideInVertically(AppMotionTokens.emphasizedSpec()) { it }
-                                } else EnterTransition.None,
-                                exit = if (motionEnabled) {
-                                    slideOutVertically(AppMotionTokens.standardSpec()) { it }
-                                } else ExitTransition.None,
-                            )
                             .fillMaxWidth()
                             .clip(sheetShape)
                             .then(

@@ -67,4 +67,18 @@ class PlayerPageBackdropPolicyTest {
         assertTrue(shouldUsePlayerPageTexture(false, false, false, true))
         assertFalse(shouldUsePlayerPageTexture(false, false, false, false))
     }
+
+    @Test
+    fun inWindowFullscreenKeepsSdrTextureWithPlayerGlassOff() {
+        fun usesTexture(hdr: Boolean) = shouldUsePlayerPageTexture(
+            glassSupported = false,
+            retainedGlassTexture = false,
+            hdr = hdr,
+            existingTextureRequest = false,
+            inWindowFullscreenHost = true,
+        )
+
+        assertTrue(usesTexture(hdr = false))
+        assertFalse(usesTexture(hdr = true))
+    }
 }

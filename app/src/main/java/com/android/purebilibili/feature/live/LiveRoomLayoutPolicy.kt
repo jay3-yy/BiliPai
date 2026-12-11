@@ -67,6 +67,13 @@ internal fun LiveRequestedOrientationMode.toActivityOrientation(): Int = when (t
     LiveRequestedOrientationMode.Portrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 }
 
+/** 横屏全屏确认后，后续画面比例变化只更新视频尺寸。 */
+internal fun shouldPresentLiveAsPortrait(
+    isPortraitStream: Boolean,
+    fullscreenRequested: Boolean,
+    retainLandscapeFullscreen: Boolean,
+): Boolean = isPortraitStream && !(fullscreenRequested && retainLandscapeFullscreen)
+
 /** 方向驱动的全屏先等待窗口到达目标方向，避免在旋转前先铺满竖屏；平板/窗口内全屏直接呈现。 */
 internal fun shouldPresentLiveFullscreen(
     fullscreenRequested: Boolean,

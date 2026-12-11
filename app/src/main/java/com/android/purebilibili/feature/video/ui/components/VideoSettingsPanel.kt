@@ -570,6 +570,13 @@ internal fun VideoSettingsPanel(
                             current = chapterDisplayMode.label,
                             options = ChapterDisplayMode.entries.map { it.label },
                         ) { index -> onModeChange(ChapterDisplayMode.entries[index]) }
+                        if (onChapterBarPositionChange != null && chapterDisplayMode != ChapterDisplayMode.HIDDEN) {
+                            PlayerSettingsPopupRow(
+                                title = stringResource(R.string.pb_title_chapter_bar_position),
+                                current = chapterBarPosition.label,
+                                options = ChapterBarPosition.entries.map { it.label },
+                            ) { index -> onChapterBarPositionChange(ChapterBarPosition.entries[index]) }
+                        }
                     }
                 }
                 put(CENTER_PLAYBACK) {

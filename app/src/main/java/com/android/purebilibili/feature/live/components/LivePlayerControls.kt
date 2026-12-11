@@ -249,6 +249,7 @@ fun LivePlayerControls(
     bottomControlsBottomPadding: Dp = AppSpacingTokens.None,
     // [新增] 全屏锁屏：锁定后隐藏控制栏并禁用全部手势，仅保留解锁按钮
     showLockButton: Boolean = false,
+    onLockedChange: (Boolean) -> Unit = {},
     // [新增] 截图当前帧并保存到相册
     onCaptureScreenshot: () -> Unit = {},
     // [新增] 点赞连击
@@ -274,9 +275,14 @@ fun LivePlayerControls(
     }
     LocalNavigationBackHandler(enabled = isFullscreen && isLocked, onBackCompleted = ::unlockControls)
     val latestInteractionEnabledChange by rememberUpdatedState(onDanmakuInteractionEnabledChange)
+    val latestLockedChange by rememberUpdatedState(onLockedChange)
     DisposableEffect(isLocked) {
         latestInteractionEnabledChange(!isLocked)
-        onDispose { latestInteractionEnabledChange(false) }
+        latestLockedChange(isLocked)
+        onDispose {
+            latestInteractionEnabledChange(false)
+            latestLockedChange(false)
+        }
     }
     val palette = rememberLiveChromePalette()
     val controlVisualSpec = remember { resolveLivePlayerControlVisualSpec() }
@@ -495,7 +501,7 @@ fun LivePlayerControls(
                                         }
                                         LiveGestureZone.FullscreenToggle -> {
                                             centerDragAccumulator += dragAmount
-                                            val threshold = 2.5.dp.toPx()
+                                            val threshold = com.android.purebilibili.feature.video.ui.section.SwipeToFullscreenDragThresholdDp.toPx()
                                             if (!centerDragResolved && kotlin.math.abs(centerDragAccumulator) > threshold) {
                                                 centerDragResolved = true
                                                 if (shouldToggleLiveFullscreenForDrag(

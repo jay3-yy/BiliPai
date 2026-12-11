@@ -44,7 +44,7 @@ internal data class VideoCardSourceInfoPresentation(
     val useTintedInfoSurface: Boolean = false,
     /** Whether the stationary card exposes the bottom-right overflow affordance. */
     val showOverflowMenu: Boolean = false,
-    /** Regular home cards keep two title lines and single-line metadata at every width. */
+    /** Regular home cards keep two title lines and a single-line footer. */
     val singleLineMetadata: Boolean = false,
     /** Empty means no info-region online row; an unknown visible count is recorded as “—”. */
     val onlineCountText: String = "",
@@ -73,6 +73,7 @@ internal data class VideoCardSourceCoverPresentation(
     /** 源封面的实际圆角，与透明横卡的整行外框圆角独立；未记录时沿用默认值。 */
     val cornerRadiusDp: Float? = null,
     val fitImage: Boolean = false,
+    val usePersonalCoverMetadata: Boolean = false,
 )
 
 /**

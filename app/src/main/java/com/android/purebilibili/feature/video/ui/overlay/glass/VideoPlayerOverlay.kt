@@ -993,6 +993,7 @@ private fun VideoPlayerOverlayContent(
     val showFullscreenActionItems = overlaySettings.showFullscreenActionItems
     val showOnlineCount = overlaySettings.showOnlineCount
     val chapterDisplayMode = overlaySettings.chapterDisplayMode
+    val chapterBarPosition = overlaySettings.chapterBarPosition
     val showViewPointMarkers = chapterDisplayMode != ChapterDisplayMode.HIDDEN
     val onChapterVisibilityChange: (Boolean) -> Unit = { visible ->
         scope.launch {
@@ -1458,30 +1459,39 @@ private fun VideoPlayerOverlayContent(
             )
         }
 
-        // 两条材质路径共用显示策略；仅显式选择常驻时在控制栏收起后保留章节（竖屏详情页与横屏全屏均适用，竖屏全屏除外）。
-        if (chapterDisplayMode == ChapterDisplayMode.PERSISTENT &&
-            (!isFullscreen || chapterViewportIsLandscape) && (!isVisible || isScreenLocked) &&
-            !danmakuComposerVisible && showViewPointMarkers && viewPoints.isNotEmpty()
+        var softwareOverloadBannerVisible by remember(bvid, cid) { mutableStateOf(false) }
+        val persistentChapterAlignTop = com.android.purebilibili.feature.video.ui.overlay.resolveOverlayPersistentChapterBarAlignTop(
+            isFullscreen = isFullscreen,
+            viewportIsLandscape = chapterViewportIsLandscape,
+            chapterBarPosition = chapterBarPosition,
+        )
+        // 两条材质路径共用显示策略；按选项置顶或置底（默认底部），置顶时与顶部组件严格互斥。
+        if (com.android.purebilibili.feature.video.ui.overlay.shouldShowOverlayPersistentChapterBar(
+                isPersistentMode = chapterDisplayMode == ChapterDisplayMode.PERSISTENT,
+                isFullscreen = isFullscreen,
+                viewportIsLandscape = chapterViewportIsLandscape,
+                controlsVisible = isVisible,
+                isScreenLocked = isScreenLocked,
+                danmakuComposerVisible = danmakuComposerVisible,
+                showViewPointMarkers = showViewPointMarkers,
+                hasViewPoints = viewPoints.isNotEmpty(),
+                hasTopOverlayOccupied = softwareOverloadBannerVisible || showChapterList,
+                chapterBarPosition = chapterBarPosition,
+            )
         ) {
             com.android.purebilibili.feature.video.ui.overlay.OverlayPersistentChapterBar(
                 progressProvider = displayedProgressProvider,
                 viewPoints = viewPoints,
                 onChapterClick = { showChapterList = true },
                 enabled = !isScreenLocked,
-                alignTop = false,
+                alignTop = persistentChapterAlignTop,
                 onHeightChanged = { height ->
                     actions.onPersistentChapterBarHeightChanged(height)
                 },
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(if (persistentChapterAlignTop) Alignment.TopCenter else Alignment.BottomCenter)
                     .landscapeEndDrawerPadding(endDrawerReservedWidthProvider),
-                barModifier = Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .padding(
-                        start = if (isFullscreen) 20.dp else 12.dp,
-                        end = if (isFullscreen) 20.dp else 12.dp,
-                        bottom = if (isFullscreen) 0.dp else 4.dp,
-                    ),
+                barModifier = Modifier.fillMaxWidth(),
             )
         }
 
@@ -1840,7 +1850,6 @@ private fun VideoPlayerOverlayContent(
         }
 
         val topSecondaryOverlayPaddingTop = overlayVisualPolicy.statsTopPaddingDp.dp
-        var softwareOverloadBannerVisible by remember(bvid, cid) { mutableStateOf(false) }
         com.android.purebilibili.feature.video.ui.overlay.SoftwareDecodeOverloadOverlayHost(
             bvid = bvid,
             cid = cid,
@@ -2197,8 +2206,10 @@ private fun VideoPlayerOverlayContent(
                 onChapterDisplayModeChange = { mode ->
                     scope.launch { SettingsManager.setChapterDisplayMode(context, mode) }
                 },
-                chapterBarPosition = ChapterBarPosition.BOTTOM,
-                onChapterBarPositionChange = null,
+                chapterBarPosition = chapterBarPosition,
+                onChapterBarPositionChange = { position ->
+                    scope.launch { SettingsManager.setChapterBarPosition(context, position) }
+                },
                 isFullscreen = isFullscreen,
                 sleepTimerMinutes = sleepTimerMinutes,
                 onSleepTimerChange = onSleepTimerChange,
@@ -2333,8 +2344,10 @@ private fun VideoPlayerOverlayContent(
                 onDismiss = { showChapterList = false },
                 showViewPoints = showViewPointMarkers,
                 onShowViewPointsChange = onChapterVisibilityChange,
-                chapterBarPosition = ChapterBarPosition.BOTTOM,
-                onChapterBarPositionChange = null,
+                chapterBarPosition = chapterBarPosition,
+                onChapterBarPositionChange = { position ->
+                    scope.launch { SettingsManager.setChapterBarPosition(context, position) }
+                },
             )
         }
 

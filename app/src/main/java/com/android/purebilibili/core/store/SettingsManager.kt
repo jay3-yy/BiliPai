@@ -5532,7 +5532,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     chapterDisplayMode = ChapterDisplayMode.fromValue(
                         preferences[KEY_CHAPTER_DISPLAY_MODE] ?: ChapterDisplayMode.WITH_CONTROLS.value
                     ),
-                    chapterBarPosition = ChapterBarPosition.BOTTOM,
+                    chapterBarPosition = ChapterBarPosition.fromValue(
+                        preferences[KEY_CHAPTER_BAR_POSITION] ?: ChapterBarPosition.BOTTOM.value
+                    ),
                     bottomProgressBehavior = BottomProgressBehavior.fromValue(
                         preferences[KEY_BOTTOM_PROGRESS_BEHAVIOR] ?: BottomProgressBehavior.ALWAYS_HIDE.value
                     ),
@@ -7320,6 +7322,42 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private const val HORIZONTAL_ADAPTATION_CACHE_PREFS = "horizontal_adaptation_cache"
     private const val CACHE_KEY_HORIZONTAL_ADAPTATION = "enabled"
 
+    /**
+     * 主线程启动及高频首帧路径通过 `*Sync` 读取的 SharedPreferences 缓存清单。
+     * 由应用冷启尽早在 IO 线程触发加载，避免主线程首次访问时同步读盘。
+     */
+    internal val HOT_SYNC_CACHE_PREFS_NAMES: List<String> = listOf(
+        "theme_cache",
+        "app_icon_cache",
+        SPLASH_PREFS,
+        GLOBAL_STATUS_BAR_CACHE_PREFS,
+        APP_ORIENTATION_POLICY_CACHE_PREFS,
+        HORIZONTAL_ADAPTATION_CACHE_PREFS,
+        VIDEO_PAGE_STATUS_BAR_CACHE_PREFS,
+        "data_saver",
+        "auto_play_cache",
+        "privacy_mode",
+        "mini_player",
+        "feed_api",
+        "quality_settings",
+        PLAYBACK_SPEED_CACHE_PREFS,
+        LONG_PRESS_SPEED_LOCK_CACHE_PREFS,
+        RESUME_PROMPT_CACHE_PREFS,
+        VIDEO_NOTE_CACHE_PREFS,
+        "video_overlay_cache",
+        "comment_settings",
+        "auto_rotate_cache",
+        "haptic_cache",
+        "easter_egg",
+    )
+
+    internal fun prewarmSyncCachePrefs(context: Context) {
+        val appContext = context.applicationContext
+        for (prefsName in HOT_SYNC_CACHE_PREFS_NAMES) {
+            appContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        }
+    }
+
     fun getHideGlobalStatusBar(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_HIDE_GLOBAL_STATUS_BAR] ?: false }
         .distinctUntilChanged()
@@ -7897,7 +7935,11 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getChapterBarPosition(context: Context): Flow<ChapterBarPosition> =
-        kotlinx.coroutines.flow.flowOf(ChapterBarPosition.BOTTOM)
+        context.settingsDataStore.data.map { preferences ->
+            ChapterBarPosition.fromValue(
+                preferences[KEY_CHAPTER_BAR_POSITION] ?: ChapterBarPosition.BOTTOM.value
+            )
+        }.distinctUntilChanged()
 
     suspend fun setChapterBarPosition(context: Context, position: ChapterBarPosition) {
         context.settingsDataStore.edit { preferences ->

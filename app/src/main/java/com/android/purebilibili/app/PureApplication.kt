@@ -97,17 +97,10 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
             private set
 
         private val STARTUP_PREWARM_PREFS_NAMES = arrayOf(
-            "theme_cache",
             "enhanced_diagnostic_log",
-            "app_icon_cache",
-            "splash_wallpaper",
             "user_agreement",
-            "data_saver",
             "player_settings_cache",
-            "auto_play_cache",
-            "privacy_mode",
-            "mini_player",
-            "feed_api",
+            "app_prefs",
         )
     }
 
@@ -352,8 +345,9 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
             return
         }
 
-        // 尽早在 IO 线程触发冷启必读 SP 文件的异步加载，让后续主线程读取命中内存缓存。
+        // 尽早在 IO 线程触发冷启及高频首帧必读 SP 文件的异步加载，让后续主线程读取命中内存缓存。
         AppScope.ioScope.launch {
+            SettingsManager.prewarmSyncCachePrefs(this@PureApplication)
             for (prefsName in STARTUP_PREWARM_PREFS_NAMES) {
                 getSharedPreferences(prefsName, Context.MODE_PRIVATE)
             }
@@ -531,18 +525,11 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
     }
 
     /**
-     * debug 包启用 StrictMode。
+     * debug 包启用 StrictMode，用于在开发期暴露主线程磁盘 I/O 与网络违规。
      *
-     * 此前全仓 **0 处 StrictMode 引用**，意味着主线程磁盘 I/O 在开发期永远不会自动
-     * 暴露，只能靠人肉 review 抓。这是「性能优化在盲打」的第三条证据——另两条是
-     * Baseline Profile 从未产出产物、Compose 指标被注释掉。
-     *
-     * 刻意用 [StrictMode.ThreadPolicy.Builder.penaltyLog] 而不是 `penaltyDeath()`：
-     * 现存违规的数量还未知（`SettingsManager` 的 `*Sync` 家族在 core/store 之外就有
-     * 76 个调用点），直接 death 会让 debug 包起不来，结果必然是有人把整段删掉。
-     * 等这批清干净后，再单独把 `detectDiskReads` 升级为 death 并配棘轮。
-     *
-     * 只在 debug 生效：release/smooth 包不受任何影响，这段在 R8 下会被整体裁掉。
+     * 使用 [StrictMode.ThreadPolicy.Builder.penaltyLog] 而非 `penaltyDeath()`：
+     * 主线程路径上仍存在部分同步偏好与直接 `SharedPreferences` 读取，待彻底迁移完成后再考虑升级为严格门禁。
+     * 只在 debug 生效：release/smooth 包不受任何影响。
      */
     private fun installStrictModeForDebugBuilds() {
         if (!BuildConfig.DEBUG) return

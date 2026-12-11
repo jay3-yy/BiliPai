@@ -5,7 +5,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onVisibilityChanged
@@ -25,6 +27,8 @@ import com.android.purebilibili.data.repository.ReplyContentFilter
 import com.android.purebilibili.data.repository.loadCommentReplyPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 
 internal data class ReplyPreviewState(
@@ -102,7 +106,9 @@ internal fun rememberReplyPreviewState(
     val visibilityModifier = remember {
         Modifier.onVisibilityChanged(minFractionVisible = 0f) { visible = it }
     }
-    val workAllowed = rememberVisualWorkActive() && LocalListAuxiliaryWorkAllowed.current && visible
+    val visualWorkActive = rememberVisualWorkActive()
+    val listAuxiliaryWorkAllowed = LocalListAuxiliaryWorkAllowed.current
+    val latestBaseAllowed = rememberUpdatedState(visualWorkActive && visible)
     val settingFlow: Flow<Int?> = remember(context) {
         SettingsManager.getCommentCollapsedReplyPreviewLimit(context)
     }
@@ -111,18 +117,33 @@ internal fun rememberReplyPreviewState(
     var replies by remember(account, item.oid, item.replyType, item.rpid, item.replies, item.count, item.rcount) {
         mutableStateOf(replyPreviewCache.get(account, item) ?: item.replies.orEmpty())
     }
-    LaunchedEffect(item.oid, item.replyType, item.rpid, item.replies, item.count, item.rcount, configuredLimit, enabled, workAllowed, account) {
+    LaunchedEffect(
+        item.oid,
+        item.replyType,
+        item.rpid,
+        item.replies,
+        item.count,
+        item.rcount,
+        configuredLimit,
+        enabled,
+        account,
+        listAuxiliaryWorkAllowed,
+    ) {
         // Wait for DataStore rather than fetching the default before the real preference arrives.
         val limit = configuredLimit
-        if (enabled && limit != null && workAllowed) {
-            val loaded = replyPreviewCache.requests.withPermit {
-                val seed = replyPreviewCache.get(account, item) ?: replies
-                loadCommentReplyPreview(item, limit, seed, applyDisplayFilter = false)
+        if (!enabled || limit == null) return@LaunchedEffect
+        snapshotFlow { latestBaseAllowed.value && listAuxiliaryWorkAllowed.value }
+            .distinctUntilChanged()
+            .collectLatest { allowed ->
+                if (!allowed) return@collectLatest
+                val loaded = replyPreviewCache.requests.withPermit {
+                    val seed = replyPreviewCache.get(account, item) ?: replies
+                    loadCommentReplyPreview(item, limit, seed, applyDisplayFilter = false)
+                }
+                currentCoroutineContext().ensureActive()
+                replyPreviewCache.put(account, item, loaded)
+                replies = loaded
             }
-            currentCoroutineContext().ensureActive()
-            replyPreviewCache.put(account, item, loaded)
-            replies = loaded
-        }
     }
     val projectedSeed = item.replies.orEmpty()
     val displayReplies = if (enabled && replies.size > projectedSeed.size) {
