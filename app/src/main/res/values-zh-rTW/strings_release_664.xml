@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release664_hl_detail_crash_t">修正影片詳情頁閃退</string>
+    <string name="release664_hl_detail_crash_d">修正 Android 17 開啟影片詳情頁時可能發生的閃退。</string>
+</resources>

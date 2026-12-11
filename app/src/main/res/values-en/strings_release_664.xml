@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release664_hl_detail_crash_t">Video detail crash fix</string>
+    <string name="release664_hl_detail_crash_d">Fixed a crash that could occur when opening a video detail page on Android 17.</string>
+</resources>
