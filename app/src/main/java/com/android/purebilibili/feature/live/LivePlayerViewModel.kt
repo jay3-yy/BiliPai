@@ -70,6 +70,9 @@ data class LiveDanmakuItem(
     val medalLevel: Int = 0,
     val medalColor: Int = 0,
     val userLevel: Int = 0,
+    val userLevelKnown: Boolean = false,
+    val userRank: Int = 0,
+    val userRankKnown: Boolean = false,
     val isAdmin: Boolean = false,
     val guardLevel: Int = 0, // 0=none, 1=总督, 2=提督, 3=舰长
     val replyToName: String = "",
@@ -1091,28 +1094,31 @@ class LivePlayerViewModel : ViewModel() {
         LiveRepository.getLiveDanmakuHistory(roomId).onSuccess { items ->
             items.filter { shouldRenderLiveDanmaku(it.text, it.emoticonUrl) }.forEach { seed ->
                 currentCoroutineContext().ensureActive()
-                if (danmakuFilter.blocks(seed.uid, seed.text)) return@forEach
-                recordChatHistory(
-                    LiveDanmakuItem(
-                        text = seed.text,
-                        uid = seed.uid,
-                        uname = seed.uname,
-                        emoticonUrl = seed.emoticonUrl,
-                        emoticon = seed.emoticon,
-                        inlineEmotes = seed.inlineEmotes,
-                        medal = seed.medal,
-                        rawMessage = seed.rawMessage,
-                        medalName = seed.medalName,
-                        medalLevel = seed.medalLevel,
-                        medalColor = seed.medalColor,
-                        replyToName = seed.replyToName,
-                        replyToUid = seed.replyToUid,
-                        dmType = seed.dmType,
-                        idStr = seed.idStr,
-                        reportTs = seed.reportTs,
-                        reportSign = seed.reportSign
-                    )
+                val item = LiveDanmakuItem(
+                    text = seed.text,
+                    uid = seed.uid,
+                    uname = seed.uname,
+                    emoticonUrl = seed.emoticonUrl,
+                    emoticon = seed.emoticon,
+                    inlineEmotes = seed.inlineEmotes,
+                    medal = seed.medal,
+                    rawMessage = seed.rawMessage,
+                    medalName = seed.medalName,
+                    medalLevel = seed.medalLevel,
+                    medalColor = seed.medalColor,
+                    userLevel = seed.userLevel,
+                    userLevelKnown = seed.userLevelKnown,
+                    userRank = seed.userRank,
+                    userRankKnown = seed.userRankKnown,
+                    replyToName = seed.replyToName,
+                    replyToUid = seed.replyToUid,
+                    dmType = seed.dmType,
+                    idStr = seed.idStr,
+                    reportTs = seed.reportTs,
+                    reportSign = seed.reportSign
                 )
+                if (danmakuFilter.blocks(item)) return@forEach
+                recordChatHistory(item)
             }
             publishChatHistory()
         }
@@ -1456,8 +1462,7 @@ class LivePlayerViewModel : ViewModel() {
             danmakuFilter = LiveDanmakuFilterPolicy(info)
             val removed = recentChatMessages.removeAll { message ->
                 val item = message.item
-                !item.isSelf && !item.isSystem && !item.isSuperChat &&
-                    danmakuFilter.blocks(item.uid, item.text)
+                danmakuFilter.blocks(item)
             }
             if (removed || chatHistoryPublishJob != null) publishChatHistory()
         }
@@ -1678,7 +1683,7 @@ class LivePlayerViewModel : ViewModel() {
     }
 
     private fun emitLiveChatItem(item: LiveDanmakuItem) {
-        if (!item.isSelf && !item.isSystem && !item.isSuperChat && danmakuFilter.blocks(item.uid, item.text)) return
+        if (danmakuFilter.blocks(item)) return
         val myMid = com.android.purebilibili.core.store.TokenManager.midCache ?: 0L
         val isRecentlyMySent = item.uid == myMid
             && item.text == recentSentDanmaku

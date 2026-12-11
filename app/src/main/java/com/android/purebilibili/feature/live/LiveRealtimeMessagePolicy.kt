@@ -106,6 +106,8 @@ private fun parseLiveDanmakuMessage(json: JsonObject, myMid: Long): LiveRealtime
     val messageMedal = com.android.purebilibili.data.model.response.parseLiveMessageMedal(modernUser?.obj("medal"))
     val uid = modernUser?.long("uid")?.takeIf { it > 0L } ?: user.long(0)
     val directEmote = com.android.purebilibili.data.model.response.parseLiveMessageEmote(meta.obj(13))
+    val userLevel = levelArray?.getOrNull(0)?.asPrimitiveOrNull()?.intOrNull
+    val userRank = user.getOrNull(5)?.asPrimitiveOrNull()?.intOrNull
 
     return LiveRealtimeAction.EmitChat(
         LiveDanmakuItem(
@@ -123,7 +125,10 @@ private fun parseLiveDanmakuMessage(json: JsonObject, myMid: Long): LiveRealtime
             medalLevel = messageMedal?.level ?: if (modernUser == null) medalArray?.int(0) ?: 0 else 0,
             medalName = messageMedal?.name ?: if (modernUser == null) medalArray?.string(1).orEmpty() else "",
             medalColor = messageMedal?.backgroundColor ?: if (modernUser == null) medalArray?.int(4) ?: 0 else 0,
-            userLevel = levelArray?.int(0) ?: 0,
+            userLevel = userLevel ?: 0,
+            userLevelKnown = userLevel != null,
+            userRank = userRank ?: 0,
+            userRankKnown = userRank != null,
             isAdmin = user.int(2) == 1,
             guardLevel = info.int(7),
             replyToName = extraPayload?.string("reply_uname").orEmpty(),

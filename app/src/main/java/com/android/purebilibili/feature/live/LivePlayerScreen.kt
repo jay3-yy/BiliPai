@@ -1977,13 +1977,181 @@ private fun LiveRoomScreen(
         showPlaybackPreferencesState = showPlaybackPreferencesState,
     )
 
+    LiveRoomSettingsAndSheetDialogsHost(
+        context = context,
+        coroutineScope = coroutineScope,
+        viewModel = viewModel,
+        successState = successState,
+        settingsStyle = settingsStyle,
+        settingsIconStyle = settingsIconStyle,
+        isFullscreen = isFullscreen,
+        isLandscape = isLandscape,
+        isPlaying = isPlaying,
+        liveDanmakuSettingsSource = liveDanmakuSettingsSource,
+        livePlayerBackdrop = livePlayerBackdrop.backdrop.takeIf { captureLivePlayerPage && livePlayerBackdrop.video.isReady },
+        showDanmakuSettingsDialog = showDanmakuSettingsDialog,
+        onDismissDanmakuSettingsDialog = { showDanmakuSettingsDialog = false },
+        liveDanmakuDisplayArea = liveDanmakuDisplayArea,
+        liveDanmakuStylePreview = liveDanmakuStylePreview,
+        normalDanmakuSettings = normalDanmakuSettings,
+        fullscreenDanmakuSettings = fullscreenDanmakuSettings,
+        liveDanmakuSettings = liveDanmakuSettings,
+        liveDanmakuSettingsScope = liveDanmakuSettingsScope,
+        draggingLiveDanmakuStyles = draggingLiveDanmakuStyles,
+        pendingLiveDanmakuStyles = pendingLiveDanmakuStyles,
+        liveDanmakuWriteMutex = liveDanmakuWriteMutex,
+        savedLiveSuperChatMaxWidthDp = savedLiveSuperChatMaxWidthDp,
+        savedLiveSuperChatOpacity = savedLiveSuperChatOpacity,
+        savedLiveSuperChatScale = savedLiveSuperChatScale,
+        liveSuperChatEnabled = liveSuperChatEnabled,
+        liveSuperChatPanelEnabled = liveSuperChatPanelEnabled,
+        liveSuperChatFlashEnabled = liveSuperChatFlashEnabled,
+        liveSuperChatPersistent = liveSuperChatPersistent,
+        liveSuperChatMaxWidthDp = liveSuperChatMaxWidthDp,
+        liveSuperChatOpacity = liveSuperChatOpacity,
+        liveSuperChatScale = liveSuperChatScale,
+        liveKeyboardControlsEnabled = liveKeyboardControlsEnabled,
+        onToggleLiveDanmaku = { toggleLiveDanmaku() },
+        onOpenBlockSettings = { openBlockSettings() },
+        showLiveFeedback = showLiveFeedback,
+        showBlockDialogState = showBlockDialogState,
+        reportTargetState = reportTargetState,
+        showPlayerInfoDialog = showPlayerInfoDialog,
+        onDismissPlayerInfoDialog = { showPlayerInfoDialog = false },
+        bilibiliRoomId = bilibiliRoomId,
+        liveRoomTitle = liveRoomTitle,
+        currentQualityDesc = currentQualityDesc,
+        videoAspectRatio = videoAspectRatio,
+        showShutdownTimerDialog = showShutdownTimerDialog,
+        onDismissShutdownTimerDialog = { showShutdownTimerDialog = false },
+        shutdownAtMillis = shutdownAtMillis,
+        shutdownMinutes = shutdownMinutes,
+        shutdownExitsApp = shutdownExitsApp,
+        onShutdownExitsAppChange = { shutdownExitsApp = it },
+        onApplyShutdownMinutes = { minutes ->
+            shutdownMinutes = minutes.takeIf { it > 0 }
+            shutdownAtMillis = shutdownMinutes?.let { SystemClock.elapsedRealtime() + it * 60_000L }
+            showShutdownTimerDialog = false
+            val message = if (minutes == 0) {
+                context.getString(R.string.sm_live_timer_cancelled)
+            } else if (shutdownExitsApp) {
+                context.getString(R.string.sm_live_timer_exit_app_in, minutes)
+            } else {
+                context.getString(R.string.sm_live_timer_pause_in, minutes)
+            }
+            showLiveFeedback(message)
+        },
+        showContributionRankSheet = showContributionRankSheet,
+        onDismissContributionRankSheet = { showContributionRankSheet = false },
+        anchorInfo = anchorInfo,
+        roomInfo = roomInfo,
+        onUserClick = onUserClick,
+        fansPanelUrl = fansPanelUrl,
+        onDismissFansPanel = { fansPanelUrl = null },
+        showShareMessageSheet = showShareMessageSheet,
+        onDismissShareMessageSheet = { showShareMessageSheet = false },
+        liveCoverForUi = liveCoverForUi,
+    )
+
+    LiveDanmakuInputSheetHost(
+        viewModel = viewModel,
+        danmakuPermission = successState?.danmakuPermission,
+        medalContent = medalContent,
+        showLiveFeedback = showLiveFeedback,
+        showSendDanmakuSheetState = showSendDanmakuSheetState,
+        showEmoticonSheetState = showEmoticonSheetState,
+        danmakuDraftState = danmakuDraftState,
+    )
+
+    LiveStreamSourceSheetHost(
+        viewModel = viewModel,
+        showLiveFeedback = showLiveFeedback,
+        showStreamSourceSheetState = showStreamSourceSheetState,
+    )
+
+    if (!pipPresentation) {
+        com.android.purebilibili.core.ui.components.AppSnackbarHost(
+            hostState = liveSnackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+        )
+    }
+    }
+}
+
+@Composable
+private fun LiveRoomSettingsAndSheetDialogsHost(
+    context: Context,
+    coroutineScope: kotlinx.coroutines.CoroutineScope,
+    viewModel: LivePlayerViewModel,
+    successState: LivePlayerState.Success?,
+    settingsStyle: com.android.purebilibili.core.theme.AppUiStyle,
+    settingsIconStyle: com.android.purebilibili.core.ui.AppIconStyle,
+    isFullscreen: Boolean,
+    isLandscape: Boolean,
+    isPlaying: Boolean,
+    liveDanmakuSettingsSource: com.android.purebilibili.core.ui.components.AppGlassMenuSource,
+    livePlayerBackdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
+    showDanmakuSettingsDialog: Boolean,
+    onDismissDanmakuSettingsDialog: () -> Unit,
+    liveDanmakuDisplayArea: Float,
+    liveDanmakuStylePreview: Map<LiveDanmakuStyleOption, Float>,
+    normalDanmakuSettings: DanmakuSettings,
+    fullscreenDanmakuSettings: DanmakuSettings,
+    liveDanmakuSettings: DanmakuSettings,
+    liveDanmakuSettingsScope: DanmakuSettingsScope,
+    draggingLiveDanmakuStyles: MutableMap<LiveDanmakuStyleOption, Float>,
+    pendingLiveDanmakuStyles: MutableMap<LiveDanmakuStyleOption, Float>,
+    liveDanmakuWriteMutex: kotlinx.coroutines.sync.Mutex,
+    savedLiveSuperChatMaxWidthDp: Int,
+    savedLiveSuperChatOpacity: Float,
+    savedLiveSuperChatScale: Float,
+    liveSuperChatEnabled: Boolean,
+    liveSuperChatPanelEnabled: Boolean,
+    liveSuperChatFlashEnabled: Boolean,
+    liveSuperChatPersistent: Boolean,
+    liveSuperChatMaxWidthDp: Int,
+    liveSuperChatOpacity: Float,
+    liveSuperChatScale: Float,
+    liveKeyboardControlsEnabled: Boolean,
+    onToggleLiveDanmaku: () -> Unit,
+    onOpenBlockSettings: () -> Unit,
+    showLiveFeedback: (String) -> Unit,
+    showBlockDialogState: MutableState<Boolean>,
+    reportTargetState: MutableState<LiveDanmakuItem?>,
+    showPlayerInfoDialog: Boolean,
+    onDismissPlayerInfoDialog: () -> Unit,
+    bilibiliRoomId: Long,
+    liveRoomTitle: String,
+    currentQualityDesc: String,
+    videoAspectRatio: VideoAspectRatio,
+    showShutdownTimerDialog: Boolean,
+    onDismissShutdownTimerDialog: () -> Unit,
+    shutdownAtMillis: Long?,
+    shutdownMinutes: Int?,
+    shutdownExitsApp: Boolean,
+    onShutdownExitsAppChange: (Boolean) -> Unit,
+    onApplyShutdownMinutes: (Int) -> Unit,
+    showContributionRankSheet: Boolean,
+    onDismissContributionRankSheet: () -> Unit,
+    anchorInfo: AnchorInfo,
+    roomInfo: RoomInfo,
+    onUserClick: (Long) -> Unit,
+    fansPanelUrl: String?,
+    onDismissFansPanel: () -> Unit,
+    showShareMessageSheet: Boolean,
+    onDismissShareMessageSheet: () -> Unit,
+    liveCoverForUi: String,
+) {
     if (showDanmakuSettingsDialog) {
         LiveDanmakuSettingsDialog(
             uiStyle = settingsStyle,
             iconStyle = settingsIconStyle,
             isFullscreen = isFullscreen,
             source = liveDanmakuSettingsSource,
-            backdrop = livePlayerBackdrop.backdrop.takeIf { captureLivePlayerPage && livePlayerBackdrop.video.isReady },
+            backdrop = livePlayerBackdrop,
             danmakuEnabled = successState?.isDanmakuEnabled ?: true,
             displayArea = liveDanmakuDisplayArea,
             normalFontScale = liveDanmakuStylePreview[LiveDanmakuStyleOption.NormalFontScale] ?: normalDanmakuSettings.fontScale,
@@ -2009,7 +2177,7 @@ private fun LiveRoomScreen(
             superChatOpacity = liveSuperChatOpacity,
             superChatScale = liveSuperChatScale,
             keyboardControlsEnabled = liveKeyboardControlsEnabled,
-            onToggleDanmaku = { toggleLiveDanmaku() },
+            onToggleDanmaku = onToggleLiveDanmaku,
             onDisplayAreaSelected = { area ->
                 coroutineScope.launch {
                     SettingsManager.setDanmakuArea(context, area, liveDanmakuSettingsScope)
@@ -2064,46 +2232,27 @@ private fun LiveRoomScreen(
             },
             onToggleAllowScroll = {
                 coroutineScope.launch {
-                    SettingsManager.setDanmakuAllowScroll(
-                        context,
-                        !liveDanmakuSettings.allowScroll,
-                        liveDanmakuSettingsScope
-                    )
+                    SettingsManager.setDanmakuAllowScroll(context, !liveDanmakuSettings.allowScroll, liveDanmakuSettingsScope)
                 }
             },
             onToggleAllowTop = {
                 coroutineScope.launch {
-                    SettingsManager.setDanmakuAllowTop(
-                        context,
-                        !liveDanmakuSettings.allowTop,
-                        liveDanmakuSettingsScope
-                    )
+                    SettingsManager.setDanmakuAllowTop(context, !liveDanmakuSettings.allowTop, liveDanmakuSettingsScope)
                 }
             },
             onToggleAllowBottom = {
                 coroutineScope.launch {
-                    SettingsManager.setDanmakuAllowBottom(
-                        context,
-                        !liveDanmakuSettings.allowBottom,
-                        liveDanmakuSettingsScope
-                    )
+                    SettingsManager.setDanmakuAllowBottom(context, !liveDanmakuSettings.allowBottom, liveDanmakuSettingsScope)
                 }
             },
             onToggleAllowColorful = {
                 coroutineScope.launch {
-                    SettingsManager.setDanmakuAllowColorful(
-                        context,
-                        !liveDanmakuSettings.allowColorful,
-                        liveDanmakuSettingsScope
-                    )
+                    SettingsManager.setDanmakuAllowColorful(context, !liveDanmakuSettings.allowColorful, liveDanmakuSettingsScope)
                 }
             },
             onToggleSuperChatFlash = {
                 coroutineScope.launch {
-                    SettingsManager.setLiveSuperChatFlashEnabled(
-                        context,
-                        !liveSuperChatFlashEnabled
-                    )
+                    SettingsManager.setLiveSuperChatFlashEnabled(context, !liveSuperChatFlashEnabled)
                 }
             },
             onToggleSuperChatPersistent = {
@@ -2118,10 +2267,10 @@ private fun LiveRoomScreen(
                 }
             },
             onOpenBlock = {
-                showDanmakuSettingsDialog = false
-                openBlockSettings()
+                onDismissDanmakuSettingsDialog()
+                onOpenBlockSettings()
             },
-            onDismiss = { showDanmakuSettingsDialog = false }
+            onDismiss = onDismissDanmakuSettingsDialog,
         )
     }
 
@@ -2140,7 +2289,7 @@ private fun LiveRoomScreen(
             isAudioOnly = successState?.isAudioOnly ?: false,
             isPlaying = isPlaying,
             playUrl = successState?.playUrl.orEmpty(),
-            onDismiss = { showPlayerInfoDialog = false }
+            onDismiss = onDismissPlayerInfoDialog,
         )
     }
 
@@ -2149,21 +2298,9 @@ private fun LiveRoomScreen(
             activeTargetMillis = shutdownAtMillis,
             selectedMinutes = shutdownMinutes,
             exitApp = shutdownExitsApp,
-            onExitAppChange = { shutdownExitsApp = it },
-            onSetMinutes = { minutes ->
-                shutdownMinutes = minutes.takeIf { it > 0 }
-                shutdownAtMillis = shutdownMinutes?.let { SystemClock.elapsedRealtime() + it * 60_000L }
-                showShutdownTimerDialog = false
-                val message = if (minutes == 0) {
-                    context.getString(R.string.sm_live_timer_cancelled)
-                } else if (shutdownExitsApp) {
-                    context.getString(R.string.sm_live_timer_exit_app_in, minutes)
-                } else {
-                    context.getString(R.string.sm_live_timer_pause_in, minutes)
-                }
-                showLiveFeedback(message)
-            },
-            onDismiss = { showShutdownTimerDialog = false }
+            onExitAppChange = onShutdownExitsAppChange,
+            onSetMinutes = onApplyShutdownMinutes,
+            onDismiss = onDismissShutdownTimerDialog,
         )
     }
 
@@ -2173,7 +2310,7 @@ private fun LiveRoomScreen(
             anchorInfo = anchorInfo,
             roomInfo = roomInfo,
             onUserClick = onUserClick,
-            onDismiss = { showContributionRankSheet = false }
+            onDismiss = onDismissContributionRankSheet,
         )
     }
 
@@ -2181,7 +2318,7 @@ private fun LiveRoomScreen(
         com.android.purebilibili.feature.web.WebViewScreen(
             url = url,
             title = stringResource(R.string.sm_live_fans_club),
-            onBack = { fansPanelUrl = null },
+            onBack = onDismissFansPanel,
             mobileUserAgent = true,
             sheetHeightFraction = 0.8f,
         )
@@ -2194,38 +2331,9 @@ private fun LiveRoomScreen(
             cover = liveCoverForUi,
             author = anchorInfo.uname,
             authorId = anchorInfo.uid,
-            onDismiss = { showShareMessageSheet = false },
-            onResult = { success, message ->
-                showLiveFeedback(message)
-            },
+            onDismiss = onDismissShareMessageSheet,
+            onResult = { _, message -> showLiveFeedback(message) },
         )
-    }
-
-    LiveDanmakuInputSheetHost(
-        viewModel = viewModel,
-        danmakuPermission = successState?.danmakuPermission,
-        medalContent = medalContent,
-        showLiveFeedback = showLiveFeedback,
-        showSendDanmakuSheetState = showSendDanmakuSheetState,
-        showEmoticonSheetState = showEmoticonSheetState,
-        danmakuDraftState = danmakuDraftState,
-    )
-
-    LiveStreamSourceSheetHost(
-        viewModel = viewModel,
-        showLiveFeedback = showLiveFeedback,
-        showStreamSourceSheetState = showStreamSourceSheetState,
-    )
-
-    if (!pipPresentation) {
-        com.android.purebilibili.core.ui.components.AppSnackbarHost(
-            hostState = liveSnackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
-        )
-    }
     }
 }
 

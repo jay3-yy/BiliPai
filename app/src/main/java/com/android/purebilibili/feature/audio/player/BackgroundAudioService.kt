@@ -18,7 +18,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -34,7 +33,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionError
 import com.android.purebilibili.R
-import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.core.player.PlaybackHttpDataSourceFactory
 import com.android.purebilibili.core.player.SharedPlaybackRepository
 import com.android.purebilibili.core.player.SharedPlaybackRequest
 import com.android.purebilibili.core.player.audio.AudioOutputDeviceInfo
@@ -137,8 +136,14 @@ class BackgroundAudioService : MediaLibraryService() {
                 }
             },
         )
-        val http = OkHttpDataSource.Factory(NetworkModule.okHttpClient)
-            .setDefaultRequestProperties(mapOf("Referer" to "https://www.bilibili.com/"))
+        // 使用独立于 API 客户端的 playback 传输工厂：避免与主进程共用单进程 okhttp_cache、
+        // 避免 BrotliInterceptor 改写无 Range 媒体请求，并补齐浏览器 User-Agent 与代理选路。
+        val http = PlaybackHttpDataSourceFactory.create(
+            mapOf(
+                "Referer" to "https://www.bilibili.com/",
+                "User-Agent" to BACKGROUND_AUDIO_USER_AGENT,
+            )
+        )
         player = ExoPlayer.Builder(this,
             com.android.purebilibili.core.player.LoudnessAwareRenderersFactory(
                 context = this,
@@ -349,7 +354,7 @@ class BackgroundAudioService : MediaLibraryService() {
         } else {
             val parent = id.substringBefore('/')
             val queue = library.entries(parent, currentSnapshot()).entries
-            val index = queue.indexOfFirst { library.item(parent, it).mediaId == id }
+            val index = findAudioLibraryEntryIndex(parent, queue, id)
             require(index >= 0) { "Media item is no longer available" }
             selectAudioLibraryRequest(saved, queue, index, TokenManager.midCache)
         }
@@ -357,6 +362,7 @@ class BackgroundAudioService : MediaLibraryService() {
         check(ticket == libraryRequestGeneration && !nativeReleased) { "Playback request superseded" }
         nextLoad?.cancel()
         errorRecovery?.cancel()
+        retriedMediaId = null
         pauseRelease?.cancel()
         val resolved = resolve(request.index, request)
         val selected = checkNotNull(request.current)
@@ -418,10 +424,26 @@ class BackgroundAudioService : MediaLibraryService() {
                 ?: LibraryResult.ofError<MediaItem>(SessionResult.RESULT_ERROR_BAD_VALUE)
         }
 
+        override fun onAddMediaItems(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: List<MediaItem>,
+        ): ListenableFuture<List<MediaItem>> = mediaFuture {
+            val resolved = ArrayList<MediaItem>(mediaItems.size)
+            for (item in mediaItems) {
+                if (item.localConfiguration != null) {
+                    resolved += item
+                } else {
+                    resolved += resolveLibraryPlayback(item.mediaId, C.TIME_UNSET).mediaItems
+                }
+            }
+            resolved
+        }
+
         override fun onSetMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo,
             mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = mediaFuture {
-            require(mediaItems.size == 1)
-            resolveLibraryPlayback(mediaItems.single().mediaId, startPositionMs)
+            val targetId = resolveRequestedLibraryMediaId(mediaItems.map { it.mediaId }, startIndex)
+            resolveLibraryPlayback(targetId, startPositionMs)
         }
 
         override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo,
@@ -631,6 +653,7 @@ class BackgroundAudioService : MediaLibraryService() {
         generation++
         nextLoad?.cancel()
         errorRecovery?.cancel()
+        retriedMediaId = null
         sleepTimerJob?.cancel()
         cancelSmoothResumeFadeIn()
         bluetoothDisconnectRewindTracker.clear()
@@ -1382,5 +1405,7 @@ class BackgroundAudioService : MediaLibraryService() {
         const val ACTION_PROMOTE = "bilipai.audio.PROMOTE"
         private const val NOTIFICATION_ID = 5101
         private const val CHANNEL_ID = "background_audio"
+        private const val BACKGROUND_AUDIO_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     }
 }

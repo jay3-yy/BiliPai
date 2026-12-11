@@ -54,4 +54,20 @@ class AudioLibraryPolicyTest {
         assertEquals(0L, result.positionMs)
         assertEquals(PlayMode.SEQUENTIAL, result.playMode)
     }
+
+    @Test
+    fun cachedZeroCidBrowseIdMatchesAfterQueueResolvesRealCid() {
+        val second = PlaylistItem("BV2", 22L, "Second", "", "Author")
+        val queue = listOf(first, second)
+        assertEquals(0, findAudioLibraryEntryIndex("queue", queue, "queue/BV1:11"))
+        assertEquals(0, findAudioLibraryEntryIndex("queue", queue, "queue/BV1:0"))
+        assertEquals(1, findAudioLibraryEntryIndex("later", queue, "later/BV2:0"))
+        assertEquals(-1, findAudioLibraryEntryIndex("queue", queue, "queue/BV1:99"))
+    }
+
+    @Test
+    fun requestedLibraryMediaIdHonorsStartIndexAndFallsBackToFirst() {
+        assertEquals("later/BV2:22", resolveRequestedLibraryMediaId(listOf("later/BV1:11", "later/BV2:22"), 1))
+        assertEquals("later/BV1:11", resolveRequestedLibraryMediaId(listOf("later/BV1:11", "later/BV2:22"), -1))
+    }
 }
