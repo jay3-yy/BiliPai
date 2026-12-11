@@ -1494,7 +1494,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
         icon = UpdateHighlightIcon.CREATOR_PROFILE,
     ),
 ) + communityReleaseHighlights(658) + communityReleaseHighlights(659) + communityReleaseHighlights(660) +
-    release0129Highlights(661) + release0129Highlights(662)
+    release0129Highlights(661) + release0129Highlights(662) + release0130Highlights()
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1505,6 +1505,47 @@ private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHi
     badge = localizedString(R.string.release653_hl_support_author_badge, "赞赏支持"),
     actionLabel = localizedString(R.string.release653_hl_support_author_action, "支持作者"),
     icon = UpdateHighlightIcon.FAVORITE,
+)
+
+private fun release0130Highlights(): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(663),
+    UpdateHighlight(
+        id = "tablet_663",
+        introducedVersionCode = 663,
+        title = localizedString(R.string.release663_hl_tablet_t, "平板全屏画面修复"),
+        description = localizedString(R.string.release663_hl_tablet_d, "关闭「播放器控件」玻璃效果时，SDR 视频从分栏进入全屏也会跟随窗口调整画面。"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "chapters_663",
+        introducedVersionCode = 663,
+        title = localizedString(R.string.release663_hl_chapters_t, "章节条位置可选"),
+        description = localizedString(R.string.release663_hl_chapters_d, "在播放设置中选择章节条的显示位置。"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.CHAPTER_SEGMENTS,
+    ),
+    UpdateHighlight(
+        id = "live_663",
+        introducedVersionCode = 663,
+        title = localizedString(R.string.release663_hl_live_t, "直播全屏与房间返回"),
+        description = localizedString(R.string.release663_hl_live_d, "直播流比例变化时保持横屏全屏，从子页面返回时继续使用已有直播状态。"),
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "cards_663",
+        introducedVersionCode = 663,
+        title = localizedString(R.string.release663_hl_cards_t, "视频卡片数据更清楚"),
+        description = localizedString(R.string.release663_hl_cards_d, "窄卡片为时长留出空间，历史、收藏和稍后再看统一显示播放量与弹幕数。"),
+        icon = UpdateHighlightIcon.WIDGETS,
+    ),
+    UpdateHighlight(
+        id = "search_663",
+        introducedVersionCode = 663,
+        title = localizedString(R.string.release663_hl_search_t, "搜索时长显示修复"),
+        description = localizedString(R.string.release663_hl_search_d, "补齐 gRPC 搜索结果的视频时长解析。"),
+        icon = UpdateHighlightIcon.SEARCH,
+    ),
 )
 
 private fun release0129Highlights(versionCode: Int): List<UpdateHighlight> = listOfNotNull(

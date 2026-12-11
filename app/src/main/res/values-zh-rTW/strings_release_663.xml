@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release663_hl_tablet_t">平板全螢幕畫面修正</string>
+    <string name="release663_hl_tablet_d">關閉「播放器控制項」玻璃效果時，SDR 影片從分欄進入全螢幕也會隨視窗調整畫面。</string>
+    <string name="release663_hl_chapters_t">可選擇章節列位置</string>
+    <string name="release663_hl_chapters_d">在播放設定中選擇章節列的顯示位置。</string>
+    <string name="release663_hl_live_t">直播全螢幕與返回房間</string>
+    <string name="release663_hl_live_d">直播串流比例變化時維持橫向全螢幕，從子頁面返回時繼續使用既有直播狀態。</string>
+    <string name="release663_hl_cards_t">影片卡片資料更清楚</string>
+    <string name="release663_hl_cards_d">窄卡片為片長保留空間，觀看紀錄、收藏和稍後觀看統一顯示播放量與彈幕數。</string>
+    <string name="release663_hl_search_t">搜尋片長顯示修正</string>
+    <string name="release663_hl_search_d">補齊 gRPC 搜尋結果的影片片長解析。</string>
+</resources>

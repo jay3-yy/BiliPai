@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release663_hl_tablet_t">Tablet fullscreen sizing</string>
+    <string name="release663_hl_tablet_d">SDR video resizes when you enter fullscreen from split view with glass player controls disabled.</string>
+    <string name="release663_hl_chapters_t">Choose where chapters appear</string>
+    <string name="release663_hl_chapters_d">Set the chapter bar position in Playback Settings.</string>
+    <string name="release663_hl_live_t">Live fullscreen and room continuity</string>
+    <string name="release663_hl_live_d">Landscape fullscreen stays active when the stream changes aspect ratio. Returning from a subpage reuses the existing live session.</string>
+    <string name="release663_hl_cards_t">Clearer video card statistics</string>
+    <string name="release663_hl_cards_d">Narrow cards make room for duration. History, Favorites, and Watch Later use a consistent layout for views and danmaku counts.</string>
+    <string name="release663_hl_search_t">Search result durations</string>
+    <string name="release663_hl_search_d">Fixed video duration parsing for gRPC search results.</string>
+</resources>
