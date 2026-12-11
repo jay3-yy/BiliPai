@@ -74,7 +74,8 @@ internal object DownloadDanmakuAssetService {
         val standardSegments = DanmakuRepository.getDanmakuSegments(
             cid = task.cid,
             durationMs = durationMs,
-            metadataSegmentCount = viewReply?.dmSge?.total?.toInt()
+            metadataSegmentCount = viewReply?.dmSge?.total?.toInt(),
+            requireWeights = true,
         )
         val danmakuDir = File(taskDir, "danmaku").apply { mkdirs() }
         val standardSegmentPaths = standardSegments.mapIndexed { index, bytes ->

@@ -33,15 +33,10 @@ object DanmakuMerger {
         val normalizedCountThreshold = countThreshold.coerceAtLeast(2)
         val normalizedSuppressThreshold = suppressThreshold.coerceAtLeast(0)
 
-        val standardList = mutableListOf<DanmakuItem>()
-        
-        // 1. 分离 TextData 和其他数据
-        val textDanmakus = mutableListOf<DanmakuItem>()
-        
-        textDanmakus.addAll(list)
-        
-        // 2. 对 TextData 按内容分组
-        val groupedByContent = textDanmakus.groupBy { it.text }
+        val standardList = ArrayList<DanmakuItem>(list.size)
+
+        // 1. 按内容分组；同一内容的弹幕再按时间窗口聚类。
+        val groupedByContent = list.groupBy { it.text }
         
         var mergedCount = 0
         

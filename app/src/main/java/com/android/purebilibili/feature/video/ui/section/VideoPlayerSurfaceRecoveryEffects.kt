@@ -133,7 +133,8 @@ internal fun VideoPlayerOutputRebindEffects(
 
     // 内联与全屏宿主通过 movableContentOf 原地迁移同一 PlayerView：
     // 脱离旧宿主会清空 ExoPlayer 输出，重新挂载后 playerView.player 仍为同一引用导致 update 跳过。
-    // 待新宿主完成当前帧布局与挂载后再显式重绑 surface，避免退出/切换全屏后黑屏有声。
+    // 待新宿主完成当前帧布局、挂载与全屏缩放落定后再显式重绑 surface，避免退出/切换全屏后黑屏或停在旧尺寸。
+    val fullscreenMotion = LocalLargeScreenInWindowFullscreenMotion.current
     var wasFullscreenForSurfaceRebind by remember { mutableStateOf(isFullscreen) }
     LaunchedEffect(
         isFullscreen,
@@ -142,6 +143,7 @@ internal fun VideoPlayerOutputRebindEffects(
         playerViewRef,
         shouldBindInlinePlayerView,
         landscapeFullscreenViewport,
+        fullscreenMotion,
     ) {
         val previousFullscreen = wasFullscreenForSurfaceRebind
         if (previousFullscreen == isFullscreen) return@LaunchedEffect
@@ -166,6 +168,9 @@ internal fun VideoPlayerOutputRebindEffects(
         }
         landscapeFullscreenViewport?.let { placement ->
             snapshotFlow { placement.value }.first { it != IntSize.Zero }
+        }
+        fullscreenMotion?.let { motion ->
+            snapshotFlow { motion.direction }.first { it == LargeScreenFullscreenMorphDirection.None }
         }
         withFrameNanos { }
         val activeView = playerViewState.value ?: return@LaunchedEffect
@@ -494,9 +499,9 @@ internal fun VideoPlayerViewportSyncEffect(
             wasLargeScreenFullscreenMorphActive && !isLargeScreenFullscreenMorphActive
         wasLargeScreenFullscreenMorphActive = isLargeScreenFullscreenMorphActive
         val playerView = playerViewRef ?: return@LaunchedEffect
-        // Card morph changes the visual bounds, not the playback viewport.
+        // Card morph / in-window fullscreen morph changes the visual bounds, not the playback viewport.
         // Recover once the gesture/animation settles, including cancelled back.
-        if (isTransitionActive) {
+        if (isTransitionActive || isLargeScreenFullscreenMorphActive) {
             cancelPlayerViewViewportRefresh(playerView)
             return@LaunchedEffect
         }

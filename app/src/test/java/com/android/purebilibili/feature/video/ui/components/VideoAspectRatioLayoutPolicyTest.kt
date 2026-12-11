@@ -211,4 +211,44 @@ class VideoAspectRatioLayoutPolicyTest {
         assertEquals(ContentScale.Fit, resolvePlayerHandoffContentScale(VideoAspectRatio.RATIO_4_3))
         assertEquals(ContentScale.Fit, resolvePlayerHandoffContentScale(VideoAspectRatio.ORIGINAL))
     }
+
+    @Test
+    fun `surface viewport sync retries when SurfaceView surfaceFrame lags behind fullscreen bounds`() {
+        assertTrue(
+            shouldRetrySurfaceViewportSync(
+                expectedWidth = 2880,
+                expectedHeight = 1800,
+                playerViewWidth = 2880,
+                playerViewHeight = 1800,
+                surfaceViewWidth = 2880,
+                surfaceViewHeight = 1620,
+                surfaceFrameWidth = 1760,
+                surfaceFrameHeight = 990,
+            ),
+        )
+        assertFalse(
+            shouldRetrySurfaceViewportSync(
+                expectedWidth = 2880,
+                expectedHeight = 1800,
+                playerViewWidth = 2880,
+                playerViewHeight = 1800,
+                surfaceViewWidth = 2880,
+                surfaceViewHeight = 1620,
+                surfaceFrameWidth = 2880,
+                surfaceFrameHeight = 1620,
+            ),
+        )
+        assertTrue(
+            shouldRetrySurfaceViewportSync(
+                expectedWidth = 2880,
+                expectedHeight = 1800,
+                playerViewWidth = 1760,
+                playerViewHeight = 990,
+                surfaceViewWidth = 1760,
+                surfaceViewHeight = 990,
+                surfaceFrameWidth = 1760,
+                surfaceFrameHeight = 990,
+            ),
+        )
+    }
 }

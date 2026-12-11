@@ -82,6 +82,7 @@ import com.android.purebilibili.feature.plugin.normalizeBiliCdnHost
 import com.android.purebilibili.feature.plugin.parseCdnByteRange
 import com.android.purebilibili.plugin.sdk.PlaybackCdnCandidate
 import com.android.purebilibili.feature.plugin.SponsorBlockInsightStore
+import com.android.purebilibili.feature.plugin.SponsorBlockPlaybackSession
 import com.android.purebilibili.feature.plugin.SponsorBlockSkipTrigger
 import com.android.purebilibili.feature.plugin.SponsorBlockVideoSnapshot
 import com.android.purebilibili.feature.plugin.buildSponsorBlockSkipRecord
@@ -733,6 +734,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     private val _sponsorSegmentInfo = MutableStateFlow<List<SponsorProgressMarker>>(emptyList())
     val sponsorSegmentInfo = _sponsorSegmentInfo.asStateFlow()
     private var sponsorBlockRetryJob: Job? = null
+    private var sponsorCidReplacementJob: Job? = null
+    private var sponsorCidReplacementEntry: PlayerPluginSessionEntry? = null
     private var localSponsorRefreshJob: Job? = null
     private var sponsorRefreshForcesRemote = false
     private var sponsorBlockLoadFailures = 0
@@ -1740,6 +1743,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             if (isPlaying) {
                 // 🛡️ [修复] 用户开始播放时设置标志
                 hasUserStartedPlayback = true
+                scheduleSponsorCidReplacement()
                 scheduleNextContinuationPrewarm()
             } else {
                 cancelNextContinuationPrewarm()
@@ -1757,6 +1761,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
         override fun onRenderedFirstFrame() {
             maybeAnnounceRestoredPlaybackPosition()
+            scheduleSponsorCidReplacement()
             playbackStallRecoveryFirstFrameRendered = true
             if (_uiState.value is VideoPlaybackUiState.Success) {
                 logVideoLoadStage(VideoLoadStage.FIRST_FRAME, currentLoadRequestToken)
@@ -8726,6 +8731,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             publishSponsorSegments(session)
             updateSponsorVideoLabel(entry.videoKey.bvid, entry.videoKey.cid, session.getSegments())
             refreshSponsorContributionAvailability()
+            scheduleSponsorCidReplacement(entry)
         }
         lastPluginDispatchPositionMs = null
         signalPlaybackTaskChanges()
@@ -8755,6 +8761,36 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         _sponsorSegmentInfo.value = session.getSegmentInfo()
     }
 
+    private fun scheduleSponsorCidReplacement(entry: PlayerPluginSessionEntry? = currentSponsorSessionEntry()) {
+        if (entry == null) return
+        val session = entry.session as? SponsorBlockPlaybackSession ?: return
+        if (sponsorCidReplacementEntry === entry) return
+        val player = exoPlayer ?: return
+        val mediaItem = player.currentMediaItem ?: return
+        val info = (_uiState.value as? VideoPlaybackUiState.Success)?.info ?: return
+        val token = currentLoadRequestToken
+        fun isCurrent(): Boolean = currentLoadRequestToken == token && exoPlayer === player &&
+            player.currentMediaItem === mediaItem && isActivePlayerPluginSession(entry) &&
+            PlayerHistorySessions.forPlayer(player).isBoundTo(info.bvid, info.cid)
+
+        if (!player.isPlaying || !isCurrent()) return
+        val candidates = session.cidReplacementCandidates(info, player.duration)
+        if (candidates.isEmpty()) return
+
+        sponsorCidReplacementEntry = entry
+        sponsorCidReplacementJob = viewModelScope.launch {
+            try {
+                if (session.migrateCidReplacement(candidates, ::isCurrent) && isCurrent()) {
+                    publishRefreshedSponsorSegments(entry, session)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Logger.w("PlayerVM", "CID replacement check failed")
+            }
+        }
+    }
+
     private fun restoreSponsorMutedVolume() {
         sponsorMutedOriginalVolume?.let { exoPlayer?.volume = it }
         sponsorMutedOriginalVolume = null
@@ -8765,6 +8801,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         lastPluginDispatchPositionMs = null
         signalPlaybackTaskChanges()
         if (entry.session !is SponsorBlockSessionApi) return
+        if (sponsorCidReplacementEntry === entry) {
+            sponsorCidReplacementJob?.cancel()
+            sponsorCidReplacementJob = null
+            sponsorCidReplacementEntry = null
+        }
         localSponsorRefreshJob?.cancel()
         localSponsorRefreshJob = null
         sponsorBlockRetryJob?.cancel()
@@ -9255,20 +9296,18 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 Logger.w("PlayerVM", "Failed to refresh local SponsorBlock segments", error)
                 return@launch
             }
-            if (!isActivePlayerPluginSession(entry)) return@launch
-            publishSponsorSegments(plugin)
-            val segments = plugin.getSegments()
-            val skipId = _sponsorSkipUiState.value.segmentId
-            if (skipId != null && segments.none { it.UUID == skipId }) clearSponsorSkipUi()
-            lastPluginDispatchPositionMs = null
-            updateSponsorVideoLabel(
-                entry.videoKey.bvid,
-                entry.videoKey.cid,
-                segments,
-                allowClear = true,
-            )
-            signalPlaybackTaskChanges()
+            if (isActivePlayerPluginSession(entry)) publishRefreshedSponsorSegments(entry, plugin)
         }
+    }
+
+    private fun publishRefreshedSponsorSegments(entry: PlayerPluginSessionEntry, plugin: SponsorBlockSessionApi) {
+        publishSponsorSegments(plugin)
+        val segments = plugin.getSegments()
+        val skipId = _sponsorSkipUiState.value.segmentId
+        if (skipId != null && segments.none { it.UUID == skipId }) clearSponsorSkipUi()
+        lastPluginDispatchPositionMs = null
+        updateSponsorVideoLabel(entry.videoKey.bvid, entry.videoKey.cid, segments, allowClear = true)
+        signalPlaybackTaskChanges()
     }
 
     fun skipCurrentSponsorSegment() {

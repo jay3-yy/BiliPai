@@ -277,8 +277,9 @@ object DanmakuRepository {
      */
     suspend fun getDanmakuSegment(
         cid: Long,
-        segmentIndex: Int
-    ): ByteArray? = DanmakuContentRepository.getDanmakuSegment(cid, segmentIndex)
+        segmentIndex: Int,
+        requireWeights: Boolean = false,
+    ): ByteArray? = DanmakuContentRepository.getDanmakuSegment(cid, segmentIndex, requireWeights)
 
     /** UP主关闭弹幕的 cid 集合（来自 DmSegMobileReply.state == 1） */
     private val serverDisabledDanmakuCids =
@@ -365,9 +366,10 @@ object DanmakuRepository {
     suspend fun getDanmakuSegments(
         cid: Long,
         durationMs: Long,
-        metadataSegmentCount: Int? = null
+        metadataSegmentCount: Int? = null,
+        requireWeights: Boolean = false,
     ): List<ByteArray> =
-        DanmakuContentRepository.getDanmakuSegments(cid, durationMs, metadataSegmentCount)
+        DanmakuContentRepository.getDanmakuSegments(cid, durationMs, metadataSegmentCount, requireWeights)
 
     /** Full export is user-requested offline download, not the playback loading path. */
     suspend fun downloadSpecialDanmaku(url: String, destination: File): Long? = withContext(Dispatchers.IO) {

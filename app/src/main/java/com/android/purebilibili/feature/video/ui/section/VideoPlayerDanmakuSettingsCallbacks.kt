@@ -185,6 +185,7 @@ internal fun VideoPlayerOverlayActions.withPlayerDanmakuSettingsCallbacks(
         }
     },
     onDanmakuWeightFilterLevelChange = { value ->
+        danmakuManager.weightFilterLevel = value
         launchSettingsWrite {
             SettingsManager
                 .setDanmakuWeightFilterLevel(context, value)

@@ -2353,622 +2353,159 @@ private fun VideoPlayerOverlayContent(
         )
 
         if (showPortraitMore || showPortraitMoreEditor) {
-            val menuConfiguration = rememberPlayerMenuConfiguration(PlayerMenuStore.PORTRAIT)
-            val lfmtPortraitMenuCtx = androidx.compose.ui.platform.LocalContext.current
-            val localizedPortraitTitles = PortraitMoreMenuEntry.entries.associateWith { it.localizedMenuEntryTitle() }
-            val actionsByEntry = buildMap<PortraitMoreMenuEntry, PlayerMenuAction> {
-                fun add(entry: PortraitMoreMenuEntry, title: String = localizedPortraitTitles.getValue(entry), currentValue: String? = null, action: () -> Unit) {
-                    put(entry, PlayerMenuAction(title, action, currentValue))
-                }
-
-                if (portraitFullscreenChrome) {
-                    actions.onEnterCleanScreen?.let { add(PortraitMoreMenuEntry.CLEAN_SCREEN, action = it) }
-                    actions.onOpenVideoDetails?.let { add(PortraitMoreMenuEntry.DETAILS, action = it) }
-                }
-                add(PortraitMoreMenuEntry.PLAYER_SETTINGS, action = ::openPlayerSettings)
-                add(PortraitMoreMenuEntry.DANMAKU_TOGGLE, currentValue = danmakuEnabled.playerMenuToggleValue(lfmtPortraitMenuCtx), action = onDanmakuToggle)
-                add(PortraitMoreMenuEntry.SEND_DANMAKU, action = onDanmakuInputClick)
-                add(PortraitMoreMenuEntry.DANMAKU_SETTINGS) { showDanmakuSettings = true }
-                if (bvid.isNotBlank()) {
-                    if (showDislikeAction) {
-                        add(PortraitMoreMenuEntry.DISLIKE, currentValue = stringResource(R.string.vp_ov_disliked).takeIf { state.isDisliked }, action = onDislike)
-                    }
-                    if (!isFullscreen) {
-                        add(PortraitMoreMenuEntry.COIN, currentValue = stringResource(R.string.vp_ov_coined).takeIf { isCoined }, action = onCoin)
-                        val likeValue = if (likeStatusKnown) stringResource(if (isLiked) R.string.vp_ov_liked else R.string.vp_ov_not_liked) else null
-                        add(PortraitMoreMenuEntry.LIKE, currentValue = likeValue, action = onToggleLike)
-                        add(PortraitMoreMenuEntry.FAVORITE, action = onToggleFavorite)
-                        add(PortraitMoreMenuEntry.SHARE) { onShare?.invoke() ?: openVideoShareSheet() }
-                    }
-                }
-                if (hasEpisodeEntry) {
-                    add(PortraitMoreMenuEntry.EPISODES) {
-                        when {
-                            hasExternalPlaylist && pages.size > 1 -> showEpisodeSourceMenu = true
-                            hasExternalPlaylist -> onExternalPlaylistClick()
-                            else -> {
-                                showCollectionOnly = false
-                                showEpisodeMenu = true
-                            }
-                        }
-                    }
-                    add(PortraitMoreMenuEntry.PREVIOUS_EPISODE) { navigateEpisode(forward = false) }
-                    add(PortraitMoreMenuEntry.NEXT_EPISODE) { navigateEpisode(forward = true) }
-                }
-                if (subtitleControlState.trackAvailable) {
-                    add(PortraitMoreMenuEntry.SUBTITLES, currentValue = subtitleControlState.enabled.playerMenuToggleValue(lfmtPortraitMenuCtx)) {
-                        portraitControlMenuRequest = PlayerControlAnchor.SUBTITLE
-                    }
-                }
-                val translations = aiAudioInfo?.items.orEmpty()
-                if (translations.isNotEmpty()) {
-                    val translationValue = if (currentAudioLang.isNullOrBlank()) stringResource(R.string.vp_dm_off)
-                    else translations.firstOrNull { it.langCode == currentAudioLang }?.langDoc
-                    add(PortraitMoreMenuEntry.TRANSLATION, currentValue = translationValue) {
-                        portraitControlMenuRequest = PlayerControlAnchor.TRANSLATION
-                    }
-                }
-                add(PortraitMoreMenuEntry.ASPECT_RATIO, currentValue = currentAspectRatio.localizedDisplayName()) { showRatioMenu = true }
-                if (viewPoints.isNotEmpty()) add(PortraitMoreMenuEntry.CHAPTERS) { showChapterList = true }
-                if (pbpRidgeSamples.isNotEmpty()) {
-                    add(PortraitMoreMenuEntry.HEATMAP, currentValue = showHeatmap.playerMenuToggleValue(lfmtPortraitMenuCtx)) {
-                        showHeatmap = !showHeatmap
-                    }
-                }
-                if (landscapeSidePanelsAvailable && relatedVideos.isNotEmpty()) {
-                    add(PortraitMoreMenuEntry.RELATED) { onShowEndDrawer(0) }
-                }
-                if (bvid.isNotBlank()) {
-                    add(PortraitMoreMenuEntry.AI_SUMMARY) { showPortraitAiSummarySheet = true }
-                }
-                if (isFullscreen) add(PortraitMoreMenuEntry.LANDSCAPE, action = onToggleFullscreen)
-                if (playerControlVisibility.showCastButton) add(PortraitMoreMenuEntry.CAST, action = onCastClickAction)
-                add(PortraitMoreMenuEntry.PIP, action = onPipClick)
-                if (isFullscreen && showFullscreenLockButton) add(PortraitMoreMenuEntry.LOCK, action = onLockToggle)
-                if (isFullscreen && showFullscreenScreenshotButton) add(PortraitMoreMenuEntry.SCREENSHOT, action = onCaptureScreenshot)
-                if (sponsorContributionAvailable) {
-                    add(PortraitMoreMenuEntry.SPONSOR_CONTRIBUTE, action = onOpenSponsorContributionEditor)
-                } else if (isFullscreen && bvid.isNotBlank() && sponsorPluginInfo?.enabled == false) {
-                    add(PortraitMoreMenuEntry.SPONSOR_ENABLE) { showEnableSponsorPlugin = true }
-                }
-                if (sponsorSegmentInfo.isNotEmpty()) add(PortraitMoreMenuEntry.SPONSOR_SEGMENTS) { showSponsorSegments = true }
-                add(PortraitMoreMenuEntry.HOME, action = actions.onHomeClick)
-            }
-            if (showPortraitMoreEditor) {
-                com.android.purebilibili.feature.video.ui.components.PlayerNativeMenuTheme(settingsUiStyle) {
-                    PlayerMenuEditorPanel(
-                        store = PlayerMenuStore.PORTRAIT,
-                        configuration = menuConfiguration,
-                        defaultEntries = PortraitMoreMenuEntry.entries,
-                        availableEntries = actionsByEntry.keys,
-                        onReturnToMenu = {
-                            showPortraitMoreEditor = false
-                            showPortraitMore = true
-                        },
-                        onDismiss = { showPortraitMoreEditor = false },
-                    )
-                }
-            } else if (showPortraitMore) {
-                val displayConfiguration = menuConfiguration
-                    ?: PlayerMenuConfiguration(hidden = PlayerMenuStore.PORTRAIT.defaultHidden)
-                val entries = displayConfiguration.visibleEntries(PortraitMoreMenuEntry.entries, actionsByEntry.keys)
-                val optionCount = entries.size + 1
-                com.android.purebilibili.feature.video.ui.components.PlayerSelectionPopup(
-                    title = stringResource(R.string.common_more),
-                    showTitle = false,
-                    source = activeMoreSource,
-                    placement = PlayerListPopupPlacement.ANCHOR_END,
-                    anchorBounds = activeMoreSource.anchorBounds?.let { bounds ->
-                        IntRect(
-                            bounds.left.roundToInt(), bounds.top.roundToInt(),
-                            bounds.right.roundToInt(), bounds.bottom.roundToInt(),
-                        )
-                    },
-                    onDismissRequest = { showPortraitMore = false },
-                ) {
-                    com.android.purebilibili.feature.video.ui.components.PlayerSelectionItem(
-                        text = PLAYER_MENU_EDITOR_TITLE,
-                        index = 0,
-                        optionCount = optionCount,
-                        onClick = {
-                            showPortraitMore = false
-                            showPortraitMoreEditor = true
-                        },
-                    )
-                    entries.forEachIndexed { index, entry ->
-                        val action = actionsByEntry.getValue(entry)
-                        key(entry.id) {
-                            com.android.purebilibili.feature.video.ui.components.PlayerSelectionItem(
-                                text = action.title,
-                                summary = action.currentValue,
-                                index = index + 1,
-                                optionCount = optionCount,
-                                onClick = { showPortraitMore = false; action.run() },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        var lastObservedAudioRouteBadge by remember { mutableStateOf(menuSession.audioOutputBadge) }
-        var routeSwitchBannerText by remember { mutableStateOf<String?>(null) }
-        LaunchedEffect(menuSession.audioOutputBadge) {
-            val currentBadge = menuSession.audioOutputBadge
-            if (currentBadge != null && lastObservedAudioRouteBadge != null && currentBadge != lastObservedAudioRouteBadge) {
-                val summary = buildList {
-                    add(currentBadge)
-                    if (menuSession.audioEffectPreset != com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset.OFF) {
-                        add(menuSession.audioEffectPreset.label)
-                    }
-                    com.android.purebilibili.core.player.audio.formatBluetoothAvSyncBadge(menuSession.audioSyncOffsetMs)?.let(::add)
-                }.joinToString(" · ")
-                lastObservedAudioRouteBadge = currentBadge
-                routeSwitchBannerText = summary
-                kotlinx.coroutines.delay(2800L)
-                if (routeSwitchBannerText == summary) {
-                    routeSwitchBannerText = null
-                }
-            }
-            lastObservedAudioRouteBadge = currentBadge
-        }
-
-        AnimatedVisibility(
-            visible = routeSwitchBannerText != null && !showVideoSettings,
-            enter = fadeIn(androidx.compose.animation.core.tween(180)) +
-                slideInVertically(androidx.compose.animation.core.tween(200)) { -it / 2 },
-            exit = fadeOut(androidx.compose.animation.core.tween(180)) +
-                slideOutVertically(androidx.compose.animation.core.tween(180)) { -it / 2 },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = if (isFullscreen) 18.dp else 12.dp),
-        ) {
-            val bannerText = routeSwitchBannerText ?: return@AnimatedVisibility
-            com.android.purebilibili.core.ui.components.AppSurface(
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                shadowElevation = 4.dp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable {
-                        routeSwitchBannerText = null
-                        openAudioDialogDirectly = true
-                        showVideoSettings = true
-                    },
-            ) {
-                Text(
-                    text = bannerText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                )
-            }
-        }
-
-        if (showVideoSettings) {
-            CompositionLocalProvider(com.android.purebilibili.core.ui.components.LocalAppGlassMenuSource provides activeMoreSource) {
-                VideoSettingsPanel(
-                    uiStyle = settingsUiStyle,
-                    customizeFullscreenMoreMenu = customizeFullscreenMoreMenu,
-                    menuConfiguration = fullscreenMenuConfiguration,
-                    topShortcutOnBar = topShortcutSelection?.entry?.takeIf {
-                        topShortcutFitOnMenuOpen && onTopShortcutClick != null
-                    },
-                    bottomControlOverflowEntries = bottomOverflowEntries,
-                    onOpenMovedQualityMenu = openQualityMenu.takeIf { qualityInMore },
-                    onOpenMovedSpeedMenu = openSpeedMenu.takeIf { speedInMore },
-                    playerDiagnosticsEnabled = insightMode != PlayerSettingsStore.PlayerInsightMode.OFF,
-                    onPlayerDiagnosticsChange = { enabled ->
-                        if (!enabled) showInsightDetails = false
-                        scope.launch {
-                            SettingsManager.setPlayerInsightMode(
-                                context,
-                                if (enabled) PlayerSettingsStore.PlayerInsightMode.ALWAYS else PlayerSettingsStore.PlayerInsightMode.OFF,
-                            )
-                        }
-                    },
-                    chapterDisplayMode = chapterDisplayMode,
-                    onChapterDisplayModeChange = { mode ->
-                        scope.launch { SettingsManager.setChapterDisplayMode(context, mode) }
-                    },
-                    chapterBarPosition = ChapterBarPosition.BOTTOM,
-                    onChapterBarPositionChange = null,
-                    isFullscreen = isFullscreen,
-                    playerBounds = playerBoundsInWindow,
-                    sleepTimerMinutes = menuSession.sleepTimerMinutes,
-                    onSleepTimerChange = menuSession.onSleepTimerChange,
-                    abLoopState = state.abLoopState,
-                    onSetAbLoopPointA = actions.onSetAbLoopPointA,
-                    onSetAbLoopPointB = actions.onSetAbLoopPointB,
-                    onClearAbLoop = actions.onClearAbLoop,
-                    sleepWaitForCurrentVideoEnd = menuSession.sleepWaitForCurrentVideoEnd,
-                    onSleepWaitForCurrentVideoEndChange = menuSession.onSleepWaitForCurrentVideoEndChange,
-                    sleepExitApp = menuSession.sleepExitApp,
-                    onSleepExitAppChange = menuSession.onSleepExitAppChange,
-                    onReload = onReloadVideo,
-                    onDanmakuSettingsClick = {
-                        showVideoSettings = false
-                        showDanmakuSettings = true
-                    },
-                    onShowDanmakuPool = onShowDanmakuPool?.let { action ->
-                        {
-                            showVideoSettings = false
-                            action()
-                        }
-                    },
-                    currentQualityLabel = currentQualityLabel,
-                    qualityLabels = qualityLabels,
-                    qualityIds = qualityIds,
-                    switchableQualityIds = switchableQualityIds,
-                    isLoggedIn = isLoggedIn,
-                    isVip = isVip,
-                    onQualitySelected = { index ->
-                        onQualitySelected(index)
-                        showVideoSettings = false
-                    },
-                    currentSpeed = currentSpeed,
-                    onSpeedChange = { speed ->
-                        currentSpeed = speed
-                        onPlaybackSpeedChange(speed)
-                        scope.launch {
-                            SettingsManager.setLastPlaybackSpeed(context, speed)
-                        }
-                    },
-                    isFlippedHorizontal = isFlippedHorizontal,
-                    isFlippedVertical = isFlippedVertical,
-                    videoScale = state.videoScale,
-                    onFlipHorizontal = onFlipHorizontal,
-                    onFlipVertical = onFlipVertical,
-                    onVideoScaleChange = actions.onVideoScaleChange,
-                    isAudioOnly = isAudioOnly,
-                    onAudioOnlyToggle = onAudioOnlyToggle,
-                    //  CDN 线路切换
-                    currentCdnIndex = currentCdnIndex,
-                    cdnCount = cdnCount,
-                    cdnLineDiagnostics = cdnLineDiagnostics,
-                    isCdnProbing = isCdnProbing,
-                    onSwitchCdn = onSwitchCdn,
-                    onSwitchCdnTo = { index ->
-                        onSwitchCdnTo(index)
-                        showVideoSettings = false
-                    },
-                    onProbeCdnCandidates = onProbeCdnCandidates,
-                    cdnServiceLabels = menuSession.cdnServiceLabels,
-                    currentCdnServiceIndex = menuSession.currentCdnServiceIndex,
-                    onCdnServiceSelected = menuSession.onCdnServiceSelected,
-                    // [New] Codec & Audio
-                    currentCodec = currentCodec,
-                    playingVideoCodec = menuSession.playingVideoCodec,
-                    availableCodecIds = state.availableCodecIds,
-                    onCodecChange = { codec ->
-                        onCodecChange(codec)
-                        showVideoSettings = false
-                    },
-                    currentSecondCodec = currentSecondCodec,
-                    onSecondCodecChange = { codec ->
-                        onSecondCodecChange(codec)
-                        showVideoSettings = false
-                    },
-                    currentAudioQuality = currentAudioQuality,
-                    audioQualityValue = audioQualityPresentation.currentLabel,
-                    availableAudioQualities = availableAudioQualities,
-                    onAudioQualityChange = { quality ->
-                        onAudioQualityChange(quality)
-                        showVideoSettings = false
-                    },
-                    anime4kEnabled = anime4kEnabled,
-                    anime4kAvailable = anime4kAvailable,
-                    anime4kBypassReason = anime4kBypassReason,
-                    videoEnhancementAlgorithm = videoEnhancementAlgorithm,
-                    anime4kPreset = anime4kPreset,
-                    fsrSharpness = fsrSharpness,
-                    onAnime4kToggle = onAnime4kToggle,
-                    onVideoEnhancementAlgorithmChange = onVideoEnhancementAlgorithmChange,
-                    onAnime4kPresetChange = onAnime4kPresetChange,
-                    onFsrSharpnessChange = onFsrSharpnessChange,
-                    // [New] AI Audio
-                    aiAudioInfo = aiAudioInfo,
-                    currentAudioLang = currentAudioLang,
-                    onAudioLangChange = { lang ->
-                        onAudioLangChange(lang)
-                        showVideoSettings = false
-                    },
-
-                    onSaveCover = onSaveCover,
-                    onCaptureScreenshot = {
-                        onCaptureScreenshot()
-                    },
-                    onDownloadAudio = {
-                        onDownloadAudio()
-                    },
-                    onOpenClipStudio = if (currentVideoUrl.isNotBlank() || currentAudioUrl.isNotBlank()) {
-                        {
-                            clipStudioInitialPositionMs = effectiveProgressState.value.current
-                            clipStudioInitialDurationMs = effectiveProgressState.value.duration
-                            showClipStudioSheet = true
-                        }
-                    } else null,
-                    onOpenInAdjacentWindow = if (
-                        bvid.isNotBlank() &&
-                        com.android.purebilibili.core.ui.adaptive.canLaunchAdjacentMultiInstance(
-                            isLargeScreen = com.android.purebilibili.core.util.LocalWindowSizeClass.current.isTablet,
-                            isInMultiWindowMode = com.android.purebilibili.core.ui.adaptive.isActivityMultiWindowCompat(context),
-                        )
-                    ) {
-                        {
-                            com.android.purebilibili.core.ui.adaptive.launchVideoInAdjacentWindow(
-                                context = context,
-                                bvid = bvid,
-                                cid = cid,
-                            )
-                        }
-                    } else null,
-                    onWatchLater = menuSession.onWatchLater,
-                    onShowNotes = menuSession.onShowNotes,
-                    onDownloadVideo = menuSession.onDownloadVideo,
-                    onEditPlayUrl = menuSession.onEditPlayUrl,
-                    onReport = menuSession.onReport,
-                    onSubtitleSettings = subtitleTools.onSubtitleSettings,
-                    subtitleValue = subtitleControlState.enabled.playerMenuToggleValue(androidx.compose.ui.platform.LocalContext.current).takeIf { subtitleControlState.trackAvailable },
-                    onLoadSubtitle = subtitleTools.onLoadSubtitle,
-                    onSaveSubtitle = subtitleTools.onSaveSubtitle.takeIf { subtitleControlState.trackAvailable },
-                    onShowPlaybackInfo = onShowPlaybackInfo,
-                    onCast = onCastClickAction.takeIf { playerControlVisibility.showCastButton },
-                    onEnterPip = onPipClick,
-                    enterPipLabel = pipActionLabel,
-                    onShare = { onShare?.invoke() ?: openVideoShareSheet() },
-                    playerVolume = menuSession.playerVolume,
-                    onPlayerVolumeChange = menuSession.onPlayerVolumeChange,
-                    playerVolumeUnavailableReason = menuSession.playerVolumeUnavailableReason,
-                    audioEffectPreset = menuSession.audioEffectPreset,
-                    onAudioEffectPresetChange = menuSession.onAudioEffectPresetChange,
-                    spatialAudioBadge = menuSession.spatialAudioBadge,
-                    audioOutputBadge = menuSession.audioOutputBadge,
-                    audioOutputIdentity = menuSession.audioOutputIdentity,
-                    monoAudioEnabled = menuSession.monoAudioEnabled,
-                    onMonoAudioEnabledChange = menuSession.onMonoAudioEnabledChange,
-                    bluetoothSafeGainEnabled = menuSession.bluetoothSafeGainEnabled,
-                    onBluetoothSafeGainEnabledChange = menuSession.onBluetoothSafeGainEnabledChange,
-                    bluetoothDisconnectRewindEnabled = menuSession.bluetoothDisconnectRewindEnabled,
-                    onBluetoothDisconnectRewindEnabledChange = menuSession.onBluetoothDisconnectRewindEnabledChange,
-                    bluetoothMediaButtonBehavior = menuSession.bluetoothMediaButtonBehavior,
-                    onBluetoothMediaButtonBehaviorChange = menuSession.onBluetoothMediaButtonBehaviorChange,
-                    audioSyncOffsetMs = menuSession.audioSyncOffsetMs,
-                    onAudioSyncOffsetMsChange = menuSession.onAudioSyncOffsetMsChange,
-                    bluetoothHeadphoneHiResPolicyEnabled = menuSession.bluetoothHeadphoneHiResPolicyEnabled,
-                    onBluetoothHeadphoneHiResPolicyEnabledChange = menuSession.onBluetoothHeadphoneHiResPolicyEnabledChange,
-                    initialOpenAudioDialog = openAudioDialogDirectly,
-                    isBackgroundPlaybackEnabled = menuSession.isBackgroundPlaybackEnabled,
-                    onBackgroundPlaybackChange = menuSession.onBackgroundPlaybackChange,
-                    playbackOrderLabel = playbackCompletionBehavior.label,
-                    playbackOrderOptions = completionLabels,
-                    onPlaybackOrderChange = { index ->
-                        completionOptions.getOrNull(index)?.let { behavior ->
-                            scope.launch { SettingsManager.setPlaybackCompletionBehavior(context, behavior) }
-                        }
-                    },
-                    onDismiss = {
-                        showVideoSettings = false
-                        openAudioDialogDirectly = false
-                    }
-                )
-            }
-        }
-
-        if (showClipStudioSheet) {
-            com.android.purebilibili.feature.video.clip.VideoClipStudioSheet(
-                videoTitle = title,
-                videoUrl = currentVideoUrl,
-                audioUrl = currentAudioUrl,
-                initialPositionMs = clipStudioInitialPositionMs,
-                totalDurationMs = clipStudioInitialDurationMs.takeIf { it > 0L }
-                    ?: effectiveProgressState.value.duration,
-                onDismiss = { showClipStudioSheet = false },
-            )
-        }
-
-
-        // --- 10. 📖 [新增] 章节列表面板 ---
-        if (showChapterList && viewPoints.isNotEmpty()) {
-            OverlayChapterListPanel(
-                viewPoints = viewPoints,
-                progressProvider = displayedProgressProvider,
-                onSeek = commitChapterSeek,
-                onDismiss = { showChapterList = false },
-                isFullscreen = isFullscreen,
-                playerBounds = playerBoundsInWindow,
-                showViewPoints = showViewPointMarkers,
-                onShowViewPointsChange = onChapterVisibilityChange,
-                chapterBarPosition = ChapterBarPosition.BOTTOM,
-                onChapterBarPositionChange = null,
-            )
-        }
-
-        if (showEpisodeSourceMenu) {
-            PlayerEpisodeSourceMenu(
-                externalPlaylistTitle = com.android.purebilibili.feature.video.screen
-                    .resolveExternalPlaylistQueueTitle(externalPlaylistSource),
-                isFullscreen = isFullscreen,
-                anchorBounds = if (simplifiedPortraitChrome) null else actionAnchorBounds[PlayerControlAnchor.EPISODES],
-                source = if (simplifiedPortraitChrome) moreSource else actionSources[PlayerControlAnchor.EPISODES],
-                onDismiss = { showEpisodeSourceMenu = false },
-                onPartsClick = {
+            OverlayPortraitMoreMenuHost(
+                state = state,
+                actions = actions,
+                settingsUiStyle = settingsUiStyle,
+                activeMoreSource = activeMoreSource,
+                showPortraitMore = showPortraitMore,
+                showPortraitMoreEditor = showPortraitMoreEditor,
+                onShowPortraitMoreChange = { showPortraitMore = it },
+                onShowPortraitMoreEditorChange = { showPortraitMoreEditor = it },
+                portraitFullscreenChrome = portraitFullscreenChrome,
+                showDislikeAction = showDislikeAction,
+                hasEpisodeEntry = hasEpisodeEntry,
+                landscapeSidePanelsAvailable = landscapeSidePanelsAvailable,
+                showFullscreenLockButton = showFullscreenLockButton,
+                showFullscreenScreenshotButton = showFullscreenScreenshotButton,
+                showCastButton = playerControlVisibility.showCastButton,
+                sponsorPluginDisabled = sponsorPluginInfo?.enabled == false,
+                showHeatmap = showHeatmap,
+                onToggleHeatmap = { showHeatmap = !showHeatmap },
+                onOpenPlayerSettings = ::openPlayerSettings,
+                onShowDanmakuSettings = { showDanmakuSettings = true },
+                onOpenVideoShareSheet = ::openVideoShareSheet,
+                onShowEpisodeSourceMenu = { showEpisodeSourceMenu = true },
+                onShowEpisodeMenu = {
                     showCollectionOnly = false
-                    onDismissEndDrawer()
-                    if (landscapeCommentPanelVisible) onLandscapeCommentClick?.invoke()
-                    showVideoSettings = false
                     showEpisodeMenu = true
                 },
-                onExternalPlaylistClick = onExternalPlaylistClick,
+                onNavigateEpisode = ::navigateEpisode,
+                onRequestPortraitControlMenu = { portraitControlMenuRequest = it },
+                onShowRatioMenu = { showRatioMenu = true },
+                onShowChapterList = { showChapterList = true },
+                onShowPortraitAiSummarySheet = { showPortraitAiSummarySheet = true },
+                onCastClick = onCastClickAction,
+                onShowEnableSponsorPlugin = { showEnableSponsorPlugin = true },
+                onShowSponsorSegments = { showSponsorSegments = true },
             )
         }
 
-        if (showEpisodeMenu) {
-            // 合集与当前稿件的分 P 各自保存排序，不改变播放器原有的续播顺序来源。
-            val episodeMenuSession = if (showCollectionOnly && pages.size > 1) {
-                rememberPiliCollectionMenuSession(ugcSeason, bvid, cid, loadSubscription = isLoggedIn)
-            } else collectionSession
-            PlayerEpisodeMenu(
-                pages = if (showCollectionOnly) emptyList() else pages,
-                currentPageIndex = currentPageIndex,
-                ugcSeason = ugcSeason.takeUnless { hasExternalPlaylist && !showCollectionOnly },
-                currentBvid = bvid,
-                currentCid = cid,
-                isFullscreen = isFullscreen,
-                playerBounds = playerBoundsInWindow,
-                cover = coverUrl,
-                isReversed = episodeMenuSession.isReversed,
-                onReverse = episodeMenuSession.onReverse,
-                isSubscribed = episodeMenuSession.isSubscribed,
-                onSubscriptionChange = episodeMenuSession.onSubscriptionChange,
-                onCoverLongPress = contentActions.onSaveCollectionCover,
-                onDismiss = { showEpisodeMenu = false },
-                onPageSelect = { index ->
-                    showEpisodeMenu = false
-                    onPageSelect(index)
-                },
-                onEpisodeSelect = { episode ->
-                    showEpisodeMenu = false
-                    onDrawerVideoClick(
-                        episode.bvid,
-                        com.android.purebilibili.feature.video.screen.buildVideoNavigationOptions(
-                            targetCid = episode.cid,
-                        ),
-                    )
-                },
-            )
-        }
+        OverlayAudioRouteSwitchBanner(
+            menuSession = menuSession,
+            isFullscreen = isFullscreen,
+            showVideoSettings = showVideoSettings,
+            onOpenAudioDialog = {
+                openAudioDialogDirectly = true
+                showVideoSettings = true
+            },
+        )
 
-        if (showEnableSponsorPlugin) {
-            com.android.purebilibili.core.ui.AppAlertDialog(
-                onDismissRequest = { if (!enablingSponsorPlugin) showEnableSponsorPlugin = false },
-                title = { AppText(stringResource(R.string.vp_ov_enable_sponsor_title)) },
-                text = { AppText(stringResource(R.string.vp_ov_enable_sponsor_msg)) },
-                confirmButton = {
-                    AppTextButton(
-                        enabled = !enablingSponsorPlugin,
-                        onClick = {
-                            enablingSponsorPlugin = true
-                            scope.launch {
-                                try {
-                                    val pluginId = com.android.purebilibili.core.plugin.BuiltinPluginIds.SPONSOR_BLOCK
-                                    com.android.purebilibili.core.plugin.PluginManager.setEnabled(pluginId, true)
-                                    val enabled = com.android.purebilibili.core.plugin.PluginManager.plugins
-                                        .any { it.plugin.id == pluginId && it.enabled }
-                                    if (enabled) {
-                                        showEnableSponsorPlugin = false
-                                        AppStatusPillBus.showOrToast(context, context.getString(R.string.vp_ov_sponsor_enabled_toast))
-                                    } else {
-                                        AppStatusPillBus.showOrToast(context, context.getString(R.string.vp_ov_sponsor_enable_failed))
-                                    }
-                                } finally {
-                                    enablingSponsorPlugin = false
-                                }
-                            }
-                        },
-                    ) { AppText(stringResource(if (enablingSponsorPlugin) R.string.vp_ov_enabling else R.string.vp_ov_enable)) }
+        if (showVideoSettings) {
+            OverlayVideoSettingsPanelHost(
+                context = context,
+                scope = scope,
+                state = state,
+                actions = actions,
+                settingsUiStyle = settingsUiStyle,
+                activeMoreSource = activeMoreSource,
+                customizeFullscreenMoreMenu = customizeFullscreenMoreMenu,
+                fullscreenMenuConfiguration = fullscreenMenuConfiguration,
+                topShortcutOnBar = topShortcutSelection?.entry?.takeIf {
+                    topShortcutFitOnMenuOpen && onTopShortcutClick != null
                 },
-                dismissButton = {
-                    AppTextButton(enabled = !enablingSponsorPlugin, onClick = { showEnableSponsorPlugin = false }) {
-                        AppText(stringResource(R.string.pb_pip_perm_later))
-                    }
+                bottomOverflowEntries = bottomOverflowEntries,
+                onOpenMovedQualityMenu = openQualityMenu.takeIf { qualityInMore },
+                onOpenMovedSpeedMenu = openSpeedMenu.takeIf { speedInMore },
+                chapterDisplayMode = chapterDisplayMode,
+                playerBoundsInWindow = playerBoundsInWindow,
+                menuSession = menuSession,
+                subtitleTools = subtitleTools,
+                currentSpeed = currentSpeed,
+                onCurrentSpeedChange = { currentSpeed = it },
+                currentQualityLabel = currentQualityLabel,
+                audioQualityLabel = audioQualityPresentation.currentLabel,
+                openAudioDialogDirectly = openAudioDialogDirectly,
+                effectiveProgressState = effectiveProgressState,
+                onOpenClipStudio = { pos, dur ->
+                    clipStudioInitialPositionMs = pos
+                    clipStudioInitialDurationMs = dur
+                    showClipStudioSheet = true
+                },
+                onShowPlaybackInfo = onShowPlaybackInfo,
+                onCast = onCastClickAction.takeIf { playerControlVisibility.showCastButton },
+                pipActionLabel = pipActionLabel,
+                onOpenVideoShareSheet = ::openVideoShareSheet,
+                playbackCompletionBehavior = playbackCompletionBehavior,
+                completionOptions = completionOptions,
+                completionLabels = completionLabels,
+                onDismissInsightDetails = { showInsightDetails = false },
+                onOpenDanmakuSettings = {
+                    showVideoSettings = false
+                    showDanmakuSettings = true
+                },
+                onDismiss = {
+                    showVideoSettings = false
+                    openAudioDialogDirectly = false
                 },
             )
         }
 
-        if (showSponsorSegments && sponsorSession.configReady) {
-            PlayerSponsorSegmentsPanel(
-                markers = sponsorSegmentInfo,
-                behaviorForCategory = sponsorSession.behaviorForCategory,
-                categoryColors = sponsorSession.categoryColors,
-                minimumSegmentDurationSeconds = sponsorSession.minimumSegmentDurationSeconds,
-                onSeek = commitSeek,
-                onVote = sponsorSession.onVote,
-                onSkip = actions.onSponsorSegmentSkip,
-                onChangeCategory = sponsorSession.onChangeCategory,
-                onDismiss = { showSponsorSegments = false },
-            )
-        }
+        OverlaySecondarySheetsHost(
+            context = context,
+            scope = scope,
+            state = state,
+            actions = actions,
+            showClipStudioSheet = showClipStudioSheet,
+            onDismissClipStudioSheet = { showClipStudioSheet = false },
+            clipStudioInitialPositionMs = clipStudioInitialPositionMs,
+            clipStudioInitialDurationMs = clipStudioInitialDurationMs,
+            effectiveProgressState = effectiveProgressState,
+            showChapterList = showChapterList,
+            onDismissChapterList = { showChapterList = false },
+            displayedProgressProvider = displayedProgressProvider,
+            commitChapterSeek = commitChapterSeek,
+            playerBoundsInWindow = playerBoundsInWindow,
+            showViewPointMarkers = showViewPointMarkers,
+            onChapterVisibilityChange = onChapterVisibilityChange,
+            showEpisodeSourceMenu = showEpisodeSourceMenu,
+            onDismissEpisodeSourceMenu = { showEpisodeSourceMenu = false },
+            externalPlaylistSource = externalPlaylistSource,
+            simplifiedPortraitChrome = simplifiedPortraitChrome,
+            episodeAnchorBounds = actionAnchorBounds[PlayerControlAnchor.EPISODES],
+            episodeSource = actionSources[PlayerControlAnchor.EPISODES],
+            moreSource = moreSource,
+            onOpenPartsFromSourceMenu = {
+                showCollectionOnly = false
+                onDismissEndDrawer()
+                if (landscapeCommentPanelVisible) onLandscapeCommentClick?.invoke()
+                showVideoSettings = false
+                showEpisodeMenu = true
+            },
+            showEpisodeMenu = showEpisodeMenu,
+            onDismissEpisodeMenu = { showEpisodeMenu = false },
+            showCollectionOnly = showCollectionOnly,
+            collectionSession = collectionSession,
+            contentActions = contentActions,
+            showEnableSponsorPlugin = showEnableSponsorPlugin,
+            enablingSponsorPlugin = enablingSponsorPlugin,
+            onEnablingSponsorPluginChange = { enablingSponsorPlugin = it },
+            onDismissEnableSponsorPlugin = { showEnableSponsorPlugin = false },
+            showSponsorSegments = showSponsorSegments,
+            onDismissSponsorSegments = { showSponsorSegments = false },
+            sponsorSession = sponsorSession,
+            commitSeek = commitSeek,
+        )
         }
 
-        if (shouldConsumeBackgroundGesturesForEndDrawer(endDrawerVisible)) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .pointerInput(endDrawerVisible) {
-                        detectDragGestures(
-                            onDrag = { change, _ ->
-                                change.consume()
-                            }
-                        )
-                    }
-            )
-        }
-
-        // --- 11. [新增] 侧边栏抽屉 ---
-        // 恢复应用设定的组件风格，避免外层通用播放菜单的默认 MD3 主题覆写抽屉内的 Miuix 组件。
-        com.android.purebilibili.feature.video.ui.components.PlayerNativeMenuTheme(settingsUiStyle) {
-            LandscapeEndDrawer(
-                visible = endDrawerVisible && isFullscreen,
-                closeProgress = endDrawerCloseProgress,
-                onDismiss = onDismissEndDrawer,
-                relatedVideos = relatedVideos,
-                ugcSeason = ugcSeason,
-                aiSummary = state.aiSummary,
-                aiSummaryPrompt = state.aiSummaryPrompt,
-                onTimestampClick = { seconds ->
-                    val targetMs = (seconds * 1000L).coerceAtLeast(0L)
-                    onSeekTo?.invoke(targetMs) ?: player.seekTo(targetMs)
-                },
-                currentBvid = bvid,
-                currentCid = cid,
-                initialSelectedTab = endDrawerInitialTab,
-                ownerName = videoOwnerName,
-                ownerFace = videoOwnerFace,
-                isFollowed = isFollowed,
-                followStatusKnown = followStatusKnown,
-                onToggleFollow = onToggleFollow,
-                onVideoClick = { vid, options ->
-                    onDismissEndDrawer()
-                    onDrawerVideoClick(vid, options)
-                },
-                hazeState = drawerHazeState,
-                modifier = Modifier.align(Alignment.CenterEnd)
-            )
-
-            if (showPortraitAiSummarySheet) {
-                com.android.purebilibili.core.ui.AppModalBottomSheet(
-                    onDismissRequest = { showPortraitAiSummarySheet = false },
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 520.dp)
-                            .navigationBarsPadding(),
-                    ) {
-                        AppText(
-                            text = stringResource(R.string.vp_ov_ai_summary),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = AppContentColors.primaryText(),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                        com.android.purebilibili.feature.video.ui.section.LandscapeAiSummaryDrawerContent(
-                            aiSummary = state.aiSummary,
-                            aiSummaryPrompt = state.aiSummaryPrompt,
-                            onTimestampClick = { seconds ->
-                                val targetMs = (seconds * 1000L).coerceAtLeast(0L)
-                                onSeekTo?.invoke(targetMs) ?: player.seekTo(targetMs)
-                                showPortraitAiSummarySheet = false
-                            },
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                }
-            }
-        }
+        OverlayEndDrawerAndAiSummaryHost(
+            state = state,
+            actions = actions,
+            endDrawerCloseProgress = endDrawerCloseProgress,
+            settingsUiStyle = settingsUiStyle,
+            showPortraitAiSummarySheet = showPortraitAiSummarySheet,
+            onDismissPortraitAiSummarySheet = { showPortraitAiSummarySheet = false },
+        )
 
         PlayerCastPlaybackHost(
             player = player,
@@ -2992,6 +2529,762 @@ private fun VideoPlayerOverlayContent(
         )
 
 
+    }
+}
+
+@Composable
+private fun OverlayPortraitMoreMenuHost(
+    state: VideoPlayerOverlayState,
+    actions: VideoPlayerOverlayActions,
+    settingsUiStyle: com.android.purebilibili.core.theme.AppUiStyle,
+    activeMoreSource: com.android.purebilibili.core.ui.components.AppGlassMenuSource,
+    showPortraitMore: Boolean,
+    showPortraitMoreEditor: Boolean,
+    onShowPortraitMoreChange: (Boolean) -> Unit,
+    onShowPortraitMoreEditorChange: (Boolean) -> Unit,
+    portraitFullscreenChrome: Boolean,
+    showDislikeAction: Boolean,
+    hasEpisodeEntry: Boolean,
+    landscapeSidePanelsAvailable: Boolean,
+    showFullscreenLockButton: Boolean,
+    showFullscreenScreenshotButton: Boolean,
+    showCastButton: Boolean,
+    sponsorPluginDisabled: Boolean,
+    showHeatmap: Boolean,
+    onToggleHeatmap: () -> Unit,
+    onOpenPlayerSettings: () -> Unit,
+    onShowDanmakuSettings: () -> Unit,
+    onOpenVideoShareSheet: () -> Unit,
+    onShowEpisodeSourceMenu: () -> Unit,
+    onShowEpisodeMenu: () -> Unit,
+    onNavigateEpisode: (Boolean) -> Unit,
+    onRequestPortraitControlMenu: (PlayerControlAnchor) -> Unit,
+    onShowRatioMenu: () -> Unit,
+    onShowChapterList: () -> Unit,
+    onShowPortraitAiSummarySheet: () -> Unit,
+    onCastClick: () -> Unit,
+    onShowEnableSponsorPlugin: () -> Unit,
+    onShowSponsorSegments: () -> Unit,
+) {
+    val menuConfiguration = rememberPlayerMenuConfiguration(PlayerMenuStore.PORTRAIT)
+    val lfmtPortraitMenuCtx = androidx.compose.ui.platform.LocalContext.current
+    val localizedPortraitTitles = PortraitMoreMenuEntry.entries.associateWith { it.localizedMenuEntryTitle() }
+    val actionsByEntry = buildMap<PortraitMoreMenuEntry, PlayerMenuAction> {
+        fun add(
+            entry: PortraitMoreMenuEntry,
+            title: String = localizedPortraitTitles.getValue(entry),
+            currentValue: String? = null,
+            action: () -> Unit,
+        ) {
+            put(entry, PlayerMenuAction(title, action, currentValue))
+        }
+
+        if (portraitFullscreenChrome) {
+            actions.onEnterCleanScreen?.let { add(PortraitMoreMenuEntry.CLEAN_SCREEN, action = it) }
+            actions.onOpenVideoDetails?.let { add(PortraitMoreMenuEntry.DETAILS, action = it) }
+        }
+        add(PortraitMoreMenuEntry.PLAYER_SETTINGS, action = onOpenPlayerSettings)
+        add(
+            PortraitMoreMenuEntry.DANMAKU_TOGGLE,
+            currentValue = state.danmakuEnabled.playerMenuToggleValue(lfmtPortraitMenuCtx),
+            action = actions.onDanmakuToggle,
+        )
+        add(PortraitMoreMenuEntry.SEND_DANMAKU, action = actions.onDanmakuInputClick)
+        add(PortraitMoreMenuEntry.DANMAKU_SETTINGS, action = onShowDanmakuSettings)
+        if (state.bvid.isNotBlank()) {
+            if (showDislikeAction) {
+                add(
+                    PortraitMoreMenuEntry.DISLIKE,
+                    currentValue = stringResource(R.string.vp_ov_disliked).takeIf { state.isDisliked },
+                    action = actions.onDislike,
+                )
+            }
+            if (!state.isFullscreen) {
+                add(
+                    PortraitMoreMenuEntry.COIN,
+                    currentValue = stringResource(R.string.vp_ov_coined).takeIf { state.isCoined },
+                    action = actions.onCoin,
+                )
+                val likeValue = if (state.likeStatusKnown) {
+                    stringResource(if (state.isLiked) R.string.vp_ov_liked else R.string.vp_ov_not_liked)
+                } else null
+                add(PortraitMoreMenuEntry.LIKE, currentValue = likeValue, action = actions.onToggleLike)
+                add(PortraitMoreMenuEntry.FAVORITE, action = actions.onToggleFavorite)
+                add(PortraitMoreMenuEntry.SHARE) { actions.onShare?.invoke() ?: onOpenVideoShareSheet() }
+            }
+        }
+        if (hasEpisodeEntry) {
+            add(PortraitMoreMenuEntry.EPISODES) {
+                when {
+                    state.hasExternalPlaylist && state.pages.size > 1 -> onShowEpisodeSourceMenu()
+                    state.hasExternalPlaylist -> actions.onExternalPlaylistClick()
+                    else -> onShowEpisodeMenu()
+                }
+            }
+            add(PortraitMoreMenuEntry.PREVIOUS_EPISODE) { onNavigateEpisode(false) }
+            add(PortraitMoreMenuEntry.NEXT_EPISODE) { onNavigateEpisode(true) }
+        }
+        if (state.subtitleControlState.trackAvailable) {
+            add(
+                PortraitMoreMenuEntry.SUBTITLES,
+                currentValue = state.subtitleControlState.enabled.playerMenuToggleValue(lfmtPortraitMenuCtx),
+            ) {
+                onRequestPortraitControlMenu(PlayerControlAnchor.SUBTITLE)
+            }
+        }
+        val translations = state.aiAudioInfo?.items.orEmpty()
+        if (translations.isNotEmpty()) {
+            val translationValue = if (state.currentAudioLang.isNullOrBlank()) {
+                stringResource(R.string.vp_dm_off)
+            } else {
+                translations.firstOrNull { it.langCode == state.currentAudioLang }?.langDoc
+            }
+            add(PortraitMoreMenuEntry.TRANSLATION, currentValue = translationValue) {
+                onRequestPortraitControlMenu(PlayerControlAnchor.TRANSLATION)
+            }
+        }
+        add(
+            PortraitMoreMenuEntry.ASPECT_RATIO,
+            currentValue = state.currentAspectRatio.localizedDisplayName(),
+            action = onShowRatioMenu,
+        )
+        if (state.viewPoints.isNotEmpty()) add(PortraitMoreMenuEntry.CHAPTERS, action = onShowChapterList)
+        if (state.pbpRidgeSamples.isNotEmpty()) {
+            add(
+                PortraitMoreMenuEntry.HEATMAP,
+                currentValue = showHeatmap.playerMenuToggleValue(lfmtPortraitMenuCtx),
+                action = onToggleHeatmap,
+            )
+        }
+        if (landscapeSidePanelsAvailable && state.relatedVideos.isNotEmpty()) {
+            add(PortraitMoreMenuEntry.RELATED) { actions.onShowEndDrawer(0) }
+        }
+        if (state.bvid.isNotBlank()) {
+            add(PortraitMoreMenuEntry.AI_SUMMARY, action = onShowPortraitAiSummarySheet)
+        }
+        if (state.isFullscreen) add(PortraitMoreMenuEntry.LANDSCAPE, action = actions.onToggleFullscreen)
+        if (showCastButton) add(PortraitMoreMenuEntry.CAST, action = onCastClick)
+        add(PortraitMoreMenuEntry.PIP, action = actions.onPipClick)
+        if (state.isFullscreen && showFullscreenLockButton) add(PortraitMoreMenuEntry.LOCK, action = actions.onLockToggle)
+        if (state.isFullscreen && showFullscreenScreenshotButton) {
+            add(PortraitMoreMenuEntry.SCREENSHOT, action = actions.onCaptureScreenshot)
+        }
+        if (state.sponsorContributionAvailable) {
+            add(PortraitMoreMenuEntry.SPONSOR_CONTRIBUTE, action = actions.onOpenSponsorContributionEditor)
+        } else if (state.isFullscreen && state.bvid.isNotBlank() && sponsorPluginDisabled) {
+            add(PortraitMoreMenuEntry.SPONSOR_ENABLE, action = onShowEnableSponsorPlugin)
+        }
+        if (state.sponsorSegmentInfo.isNotEmpty()) {
+            add(PortraitMoreMenuEntry.SPONSOR_SEGMENTS, action = onShowSponsorSegments)
+        }
+        add(PortraitMoreMenuEntry.HOME, action = actions.onHomeClick)
+    }
+
+    if (showPortraitMoreEditor) {
+        com.android.purebilibili.feature.video.ui.components.PlayerNativeMenuTheme(settingsUiStyle) {
+            PlayerMenuEditorPanel(
+                store = PlayerMenuStore.PORTRAIT,
+                configuration = menuConfiguration,
+                defaultEntries = PortraitMoreMenuEntry.entries,
+                availableEntries = actionsByEntry.keys,
+                onReturnToMenu = {
+                    onShowPortraitMoreEditorChange(false)
+                    onShowPortraitMoreChange(true)
+                },
+                onDismiss = { onShowPortraitMoreEditorChange(false) },
+            )
+        }
+    } else if (showPortraitMore) {
+        val displayConfiguration = menuConfiguration
+            ?: PlayerMenuConfiguration(hidden = PlayerMenuStore.PORTRAIT.defaultHidden)
+        val entries = displayConfiguration.visibleEntries(PortraitMoreMenuEntry.entries, actionsByEntry.keys)
+        val optionCount = entries.size + 1
+        com.android.purebilibili.feature.video.ui.components.PlayerSelectionPopup(
+            title = stringResource(R.string.common_more),
+            showTitle = false,
+            source = activeMoreSource,
+            placement = PlayerListPopupPlacement.ANCHOR_END,
+            anchorBounds = activeMoreSource.anchorBounds?.let { bounds ->
+                IntRect(
+                    bounds.left.roundToInt(),
+                    bounds.top.roundToInt(),
+                    bounds.right.roundToInt(),
+                    bounds.bottom.roundToInt(),
+                )
+            },
+            onDismissRequest = { onShowPortraitMoreChange(false) },
+        ) {
+            com.android.purebilibili.feature.video.ui.components.PlayerSelectionItem(
+                text = PLAYER_MENU_EDITOR_TITLE,
+                index = 0,
+                optionCount = optionCount,
+                onClick = {
+                    onShowPortraitMoreChange(false)
+                    onShowPortraitMoreEditorChange(true)
+                },
+            )
+            entries.forEachIndexed { index, entry ->
+                val action = actionsByEntry.getValue(entry)
+                key(entry.id) {
+                    com.android.purebilibili.feature.video.ui.components.PlayerSelectionItem(
+                        text = action.title,
+                        summary = action.currentValue,
+                        index = index + 1,
+                        optionCount = optionCount,
+                        onClick = {
+                            onShowPortraitMoreChange(false)
+                            action.run()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.OverlayAudioRouteSwitchBanner(
+    menuSession: PiliPlayerMenuSession,
+    isFullscreen: Boolean,
+    showVideoSettings: Boolean,
+    onOpenAudioDialog: () -> Unit,
+) {
+    var lastObservedAudioRouteBadge by remember { mutableStateOf(menuSession.audioOutputBadge) }
+    var routeSwitchBannerText by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(menuSession.audioOutputBadge) {
+        val currentBadge = menuSession.audioOutputBadge
+        if (currentBadge != null && lastObservedAudioRouteBadge != null && currentBadge != lastObservedAudioRouteBadge) {
+            val summary = buildList {
+                add(currentBadge)
+                if (menuSession.audioEffectPreset != com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset.OFF) {
+                    add(menuSession.audioEffectPreset.label)
+                }
+                com.android.purebilibili.core.player.audio.formatBluetoothAvSyncBadge(menuSession.audioSyncOffsetMs)?.let(::add)
+            }.joinToString(" · ")
+            lastObservedAudioRouteBadge = currentBadge
+            routeSwitchBannerText = summary
+            kotlinx.coroutines.delay(2800L)
+            if (routeSwitchBannerText == summary) {
+                routeSwitchBannerText = null
+            }
+        }
+        lastObservedAudioRouteBadge = currentBadge
+    }
+
+    AnimatedVisibility(
+        visible = routeSwitchBannerText != null && !showVideoSettings,
+        enter = fadeIn(androidx.compose.animation.core.tween(180)) +
+            slideInVertically(androidx.compose.animation.core.tween(200)) { -it / 2 },
+        exit = fadeOut(androidx.compose.animation.core.tween(180)) +
+            slideOutVertically(androidx.compose.animation.core.tween(180)) { -it / 2 },
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(top = if (isFullscreen) 18.dp else 12.dp),
+    ) {
+        val bannerText = routeSwitchBannerText ?: return@AnimatedVisibility
+        com.android.purebilibili.core.ui.components.AppSurface(
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            shadowElevation = 4.dp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .clickable {
+                    routeSwitchBannerText = null
+                    onOpenAudioDialog()
+                },
+        ) {
+            Text(
+                text = bannerText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OverlayVideoSettingsPanelHost(
+    context: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    state: VideoPlayerOverlayState,
+    actions: VideoPlayerOverlayActions,
+    settingsUiStyle: com.android.purebilibili.core.theme.AppUiStyle,
+    activeMoreSource: com.android.purebilibili.core.ui.components.AppGlassMenuSource,
+    customizeFullscreenMoreMenu: Boolean,
+    fullscreenMenuConfiguration: PlayerMenuConfiguration?,
+    topShortcutOnBar: com.android.purebilibili.feature.video.ui.components.FullscreenMoreMenuEntry?,
+    bottomOverflowEntries: Set<com.android.purebilibili.feature.video.ui.components.FullscreenMoreMenuEntry>,
+    onOpenMovedQualityMenu: (() -> Unit)?,
+    onOpenMovedSpeedMenu: (() -> Unit)?,
+    chapterDisplayMode: ChapterDisplayMode,
+    playerBoundsInWindow: IntRect?,
+    menuSession: PiliPlayerMenuSession,
+    subtitleTools: com.android.purebilibili.feature.video.subtitle.PiliSubtitleTools,
+    currentSpeed: Float,
+    onCurrentSpeedChange: (Float) -> Unit,
+    currentQualityLabel: String,
+    audioQualityLabel: String?,
+    openAudioDialogDirectly: Boolean,
+    effectiveProgressState: State<PlayerProgress>,
+    onOpenClipStudio: (Long, Long) -> Unit,
+    onShowPlaybackInfo: () -> Unit,
+    onCast: (() -> Unit)?,
+    pipActionLabel: String,
+    onOpenVideoShareSheet: () -> Unit,
+    playbackCompletionBehavior: com.android.purebilibili.core.store.PlaybackCompletionBehavior,
+    completionOptions: List<com.android.purebilibili.core.store.PlaybackCompletionBehavior>,
+    completionLabels: List<String>,
+    onDismissInsightDetails: () -> Unit,
+    onOpenDanmakuSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    CompositionLocalProvider(com.android.purebilibili.core.ui.components.LocalAppGlassMenuSource provides activeMoreSource) {
+        VideoSettingsPanel(
+            uiStyle = settingsUiStyle,
+            customizeFullscreenMoreMenu = customizeFullscreenMoreMenu,
+            menuConfiguration = fullscreenMenuConfiguration,
+            topShortcutOnBar = topShortcutOnBar,
+            bottomControlOverflowEntries = bottomOverflowEntries,
+            onOpenMovedQualityMenu = onOpenMovedQualityMenu,
+            onOpenMovedSpeedMenu = onOpenMovedSpeedMenu,
+            playerDiagnosticsEnabled = state.insightMode != PlayerSettingsStore.PlayerInsightMode.OFF,
+            onPlayerDiagnosticsChange = { enabled ->
+                if (!enabled) onDismissInsightDetails()
+                scope.launch {
+                    SettingsManager.setPlayerInsightMode(
+                        context,
+                        if (enabled) PlayerSettingsStore.PlayerInsightMode.ALWAYS else PlayerSettingsStore.PlayerInsightMode.OFF,
+                    )
+                }
+            },
+            chapterDisplayMode = chapterDisplayMode,
+            onChapterDisplayModeChange = { mode ->
+                scope.launch { SettingsManager.setChapterDisplayMode(context, mode) }
+            },
+            chapterBarPosition = ChapterBarPosition.BOTTOM,
+            onChapterBarPositionChange = null,
+            isFullscreen = state.isFullscreen,
+            playerBounds = playerBoundsInWindow,
+            sleepTimerMinutes = menuSession.sleepTimerMinutes,
+            onSleepTimerChange = menuSession.onSleepTimerChange,
+            abLoopState = state.abLoopState,
+            onSetAbLoopPointA = actions.onSetAbLoopPointA,
+            onSetAbLoopPointB = actions.onSetAbLoopPointB,
+            onClearAbLoop = actions.onClearAbLoop,
+            sleepWaitForCurrentVideoEnd = menuSession.sleepWaitForCurrentVideoEnd,
+            onSleepWaitForCurrentVideoEndChange = menuSession.onSleepWaitForCurrentVideoEndChange,
+            sleepExitApp = menuSession.sleepExitApp,
+            onSleepExitAppChange = menuSession.onSleepExitAppChange,
+            onReload = actions.onReloadVideo,
+            onDanmakuSettingsClick = onOpenDanmakuSettings,
+            onShowDanmakuPool = actions.onShowDanmakuPool?.let { action ->
+                {
+                    onDismiss()
+                    action()
+                }
+            },
+            currentQualityLabel = currentQualityLabel,
+            qualityLabels = state.qualityLabels,
+            qualityIds = state.qualityIds,
+            switchableQualityIds = state.switchableQualityIds,
+            isLoggedIn = state.isLoggedIn,
+            isVip = state.isVip,
+            onQualitySelected = { index ->
+                actions.onQualitySelected(index)
+                onDismiss()
+            },
+            currentSpeed = currentSpeed,
+            onSpeedChange = { speed ->
+                onCurrentSpeedChange(speed)
+                actions.onPlaybackSpeedChange?.invoke(speed)
+                scope.launch {
+                    SettingsManager.setLastPlaybackSpeed(context, speed)
+                }
+            },
+            isFlippedHorizontal = state.isFlippedHorizontal,
+            isFlippedVertical = state.isFlippedVertical,
+            videoScale = state.videoScale,
+            onFlipHorizontal = actions.onFlipHorizontal,
+            onFlipVertical = actions.onFlipVertical,
+            onVideoScaleChange = actions.onVideoScaleChange,
+            isAudioOnly = state.isAudioOnly,
+            onAudioOnlyToggle = actions.onAudioOnlyToggle,
+            currentCdnIndex = state.currentCdnIndex,
+            cdnCount = state.cdnCount,
+            cdnLineDiagnostics = state.cdnLineDiagnostics,
+            isCdnProbing = state.isCdnProbing,
+            onSwitchCdn = actions.onSwitchCdn,
+            onSwitchCdnTo = { index ->
+                actions.onSwitchCdnTo(index)
+                onDismiss()
+            },
+            onProbeCdnCandidates = actions.onProbeCdnCandidates,
+            cdnServiceLabels = menuSession.cdnServiceLabels,
+            currentCdnServiceIndex = menuSession.currentCdnServiceIndex,
+            onCdnServiceSelected = menuSession.onCdnServiceSelected,
+            currentCodec = state.currentCodec,
+            playingVideoCodec = menuSession.playingVideoCodec,
+            availableCodecIds = state.availableCodecIds,
+            onCodecChange = { codec ->
+                actions.onCodecChange(codec)
+                onDismiss()
+            },
+            currentSecondCodec = state.currentSecondCodec,
+            onSecondCodecChange = { codec ->
+                actions.onSecondCodecChange(codec)
+                onDismiss()
+            },
+            currentAudioQuality = state.currentAudioQuality,
+            audioQualityValue = audioQualityLabel,
+            availableAudioQualities = state.availableAudioQualities,
+            onAudioQualityChange = { quality ->
+                actions.onAudioQualityChange(quality)
+                onDismiss()
+            },
+            anime4kEnabled = state.anime4kEnabled,
+            anime4kAvailable = state.anime4kAvailable,
+            anime4kBypassReason = state.anime4kBypassReason,
+            videoEnhancementAlgorithm = state.videoEnhancementAlgorithm,
+            anime4kPreset = state.anime4kPreset,
+            fsrSharpness = state.fsrSharpness,
+            onAnime4kToggle = actions.onAnime4kToggle,
+            onVideoEnhancementAlgorithmChange = actions.onVideoEnhancementAlgorithmChange,
+            onAnime4kPresetChange = actions.onAnime4kPresetChange,
+            onFsrSharpnessChange = actions.onFsrSharpnessChange,
+            aiAudioInfo = state.aiAudioInfo,
+            currentAudioLang = state.currentAudioLang,
+            onAudioLangChange = { lang ->
+                actions.onAudioLangChange(lang)
+                onDismiss()
+            },
+            onSaveCover = actions.onSaveCover,
+            onCaptureScreenshot = { actions.onCaptureScreenshot() },
+            onDownloadAudio = { actions.onDownloadAudio() },
+            onOpenClipStudio = if (state.currentVideoUrl.isNotBlank() || state.currentAudioUrl.isNotBlank()) {
+                {
+                    onOpenClipStudio(effectiveProgressState.value.current, effectiveProgressState.value.duration)
+                }
+            } else null,
+            onOpenInAdjacentWindow = if (
+                state.bvid.isNotBlank() &&
+                com.android.purebilibili.core.ui.adaptive.canLaunchAdjacentMultiInstance(
+                    isLargeScreen = com.android.purebilibili.core.util.LocalWindowSizeClass.current.isTablet,
+                    isInMultiWindowMode = com.android.purebilibili.core.ui.adaptive.isActivityMultiWindowCompat(context),
+                )
+            ) {
+                {
+                    com.android.purebilibili.core.ui.adaptive.launchVideoInAdjacentWindow(
+                        context = context,
+                        bvid = state.bvid,
+                        cid = state.cid,
+                    )
+                }
+            } else null,
+            onWatchLater = menuSession.onWatchLater,
+            onShowNotes = menuSession.onShowNotes,
+            onDownloadVideo = menuSession.onDownloadVideo,
+            onEditPlayUrl = menuSession.onEditPlayUrl,
+            onReport = menuSession.onReport,
+            onSubtitleSettings = subtitleTools.onSubtitleSettings,
+            subtitleValue = state.subtitleControlState.enabled
+                .playerMenuToggleValue(androidx.compose.ui.platform.LocalContext.current)
+                .takeIf { state.subtitleControlState.trackAvailable },
+            onLoadSubtitle = subtitleTools.onLoadSubtitle,
+            onSaveSubtitle = subtitleTools.onSaveSubtitle.takeIf { state.subtitleControlState.trackAvailable },
+            onShowPlaybackInfo = onShowPlaybackInfo,
+            onCast = onCast,
+            onEnterPip = actions.onPipClick,
+            enterPipLabel = pipActionLabel,
+            onShare = { actions.onShare?.invoke() ?: onOpenVideoShareSheet() },
+            playerVolume = menuSession.playerVolume,
+            onPlayerVolumeChange = menuSession.onPlayerVolumeChange,
+            playerVolumeUnavailableReason = menuSession.playerVolumeUnavailableReason,
+            audioEffectPreset = menuSession.audioEffectPreset,
+            onAudioEffectPresetChange = menuSession.onAudioEffectPresetChange,
+            spatialAudioBadge = menuSession.spatialAudioBadge,
+            audioOutputBadge = menuSession.audioOutputBadge,
+            audioOutputIdentity = menuSession.audioOutputIdentity,
+            monoAudioEnabled = menuSession.monoAudioEnabled,
+            onMonoAudioEnabledChange = menuSession.onMonoAudioEnabledChange,
+            bluetoothSafeGainEnabled = menuSession.bluetoothSafeGainEnabled,
+            onBluetoothSafeGainEnabledChange = menuSession.onBluetoothSafeGainEnabledChange,
+            bluetoothDisconnectRewindEnabled = menuSession.bluetoothDisconnectRewindEnabled,
+            onBluetoothDisconnectRewindEnabledChange = menuSession.onBluetoothDisconnectRewindEnabledChange,
+            bluetoothMediaButtonBehavior = menuSession.bluetoothMediaButtonBehavior,
+            onBluetoothMediaButtonBehaviorChange = menuSession.onBluetoothMediaButtonBehaviorChange,
+            audioSyncOffsetMs = menuSession.audioSyncOffsetMs,
+            onAudioSyncOffsetMsChange = menuSession.onAudioSyncOffsetMsChange,
+            bluetoothHeadphoneHiResPolicyEnabled = menuSession.bluetoothHeadphoneHiResPolicyEnabled,
+            onBluetoothHeadphoneHiResPolicyEnabledChange = menuSession.onBluetoothHeadphoneHiResPolicyEnabledChange,
+            initialOpenAudioDialog = openAudioDialogDirectly,
+            isBackgroundPlaybackEnabled = menuSession.isBackgroundPlaybackEnabled,
+            onBackgroundPlaybackChange = menuSession.onBackgroundPlaybackChange,
+            playbackOrderLabel = playbackCompletionBehavior.label,
+            playbackOrderOptions = completionLabels,
+            onPlaybackOrderChange = { index ->
+                completionOptions.getOrNull(index)?.let { behavior ->
+                    scope.launch { SettingsManager.setPlaybackCompletionBehavior(context, behavior) }
+                }
+            },
+            onDismiss = onDismiss,
+        )
+    }
+}
+
+@Composable
+private fun OverlaySecondarySheetsHost(
+    context: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    state: VideoPlayerOverlayState,
+    actions: VideoPlayerOverlayActions,
+    showClipStudioSheet: Boolean,
+    onDismissClipStudioSheet: () -> Unit,
+    clipStudioInitialPositionMs: Long,
+    clipStudioInitialDurationMs: Long,
+    effectiveProgressState: State<PlayerProgress>,
+    showChapterList: Boolean,
+    onDismissChapterList: () -> Unit,
+    displayedProgressProvider: () -> PlayerProgress,
+    commitChapterSeek: (Long) -> Unit,
+    playerBoundsInWindow: IntRect?,
+    showViewPointMarkers: Boolean,
+    onChapterVisibilityChange: (Boolean) -> Unit,
+    showEpisodeSourceMenu: Boolean,
+    onDismissEpisodeSourceMenu: () -> Unit,
+    externalPlaylistSource: com.android.purebilibili.feature.video.player.ExternalPlaylistSource,
+    simplifiedPortraitChrome: Boolean,
+    episodeAnchorBounds: IntRect?,
+    episodeSource: com.android.purebilibili.core.ui.components.AppGlassMenuSource?,
+    moreSource: com.android.purebilibili.core.ui.components.AppGlassMenuSource,
+    onOpenPartsFromSourceMenu: () -> Unit,
+    showEpisodeMenu: Boolean,
+    onDismissEpisodeMenu: () -> Unit,
+    showCollectionOnly: Boolean,
+    collectionSession: PiliCollectionMenuSession,
+    contentActions: com.android.purebilibili.feature.video.player.PiliVideoContentActions,
+    showEnableSponsorPlugin: Boolean,
+    enablingSponsorPlugin: Boolean,
+    onEnablingSponsorPluginChange: (Boolean) -> Unit,
+    onDismissEnableSponsorPlugin: () -> Unit,
+    showSponsorSegments: Boolean,
+    onDismissSponsorSegments: () -> Unit,
+    sponsorSession: PiliSponsorMenuSession,
+    commitSeek: (Long) -> Unit,
+) {
+    if (showClipStudioSheet) {
+        com.android.purebilibili.feature.video.clip.VideoClipStudioSheet(
+            videoTitle = state.title,
+            videoUrl = state.currentVideoUrl,
+            audioUrl = state.currentAudioUrl,
+            initialPositionMs = clipStudioInitialPositionMs,
+            totalDurationMs = clipStudioInitialDurationMs.takeIf { it > 0L }
+                ?: effectiveProgressState.value.duration,
+            onDismiss = onDismissClipStudioSheet,
+        )
+    }
+
+    if (showChapterList && state.viewPoints.isNotEmpty()) {
+        OverlayChapterListPanel(
+            viewPoints = state.viewPoints,
+            progressProvider = displayedProgressProvider,
+            onSeek = commitChapterSeek,
+            onDismiss = onDismissChapterList,
+            isFullscreen = state.isFullscreen,
+            playerBounds = playerBoundsInWindow,
+            showViewPoints = showViewPointMarkers,
+            onShowViewPointsChange = onChapterVisibilityChange,
+            chapterBarPosition = ChapterBarPosition.BOTTOM,
+            onChapterBarPositionChange = null,
+        )
+    }
+
+    if (showEpisodeSourceMenu) {
+        PlayerEpisodeSourceMenu(
+            externalPlaylistTitle = com.android.purebilibili.feature.video.screen
+                .resolveExternalPlaylistQueueTitle(externalPlaylistSource),
+            isFullscreen = state.isFullscreen,
+            anchorBounds = if (simplifiedPortraitChrome) null else episodeAnchorBounds,
+            source = if (simplifiedPortraitChrome) moreSource else episodeSource,
+            onDismiss = onDismissEpisodeSourceMenu,
+            onPartsClick = onOpenPartsFromSourceMenu,
+            onExternalPlaylistClick = actions.onExternalPlaylistClick,
+        )
+    }
+
+    if (showEpisodeMenu) {
+        val episodeMenuSession = if (showCollectionOnly && state.pages.size > 1) {
+            rememberPiliCollectionMenuSession(state.ugcSeason, state.bvid, state.cid, loadSubscription = state.isLoggedIn)
+        } else collectionSession
+        PlayerEpisodeMenu(
+            pages = if (showCollectionOnly) emptyList() else state.pages,
+            currentPageIndex = state.currentPageIndex,
+            ugcSeason = state.ugcSeason.takeUnless { state.hasExternalPlaylist && !showCollectionOnly },
+            currentBvid = state.bvid,
+            currentCid = state.cid,
+            isFullscreen = state.isFullscreen,
+            playerBounds = playerBoundsInWindow,
+            cover = state.coverUrl,
+            isReversed = episodeMenuSession.isReversed,
+            onReverse = episodeMenuSession.onReverse,
+            isSubscribed = episodeMenuSession.isSubscribed,
+            onSubscriptionChange = episodeMenuSession.onSubscriptionChange,
+            onCoverLongPress = contentActions.onSaveCollectionCover,
+            onDismiss = onDismissEpisodeMenu,
+            onPageSelect = { index ->
+                onDismissEpisodeMenu()
+                actions.onPageSelect(index)
+            },
+            onEpisodeSelect = { episode ->
+                onDismissEpisodeMenu()
+                actions.onDrawerVideoClick(
+                    episode.bvid,
+                    com.android.purebilibili.feature.video.screen.buildVideoNavigationOptions(
+                        targetCid = episode.cid,
+                    ),
+                )
+            },
+        )
+    }
+
+    if (showEnableSponsorPlugin) {
+        com.android.purebilibili.core.ui.AppAlertDialog(
+            onDismissRequest = { if (!enablingSponsorPlugin) onDismissEnableSponsorPlugin() },
+            title = { AppText(stringResource(R.string.vp_ov_enable_sponsor_title)) },
+            text = { AppText(stringResource(R.string.vp_ov_enable_sponsor_msg)) },
+            confirmButton = {
+                AppTextButton(
+                    enabled = !enablingSponsorPlugin,
+                    onClick = {
+                        onEnablingSponsorPluginChange(true)
+                        scope.launch {
+                            try {
+                                val pluginId = com.android.purebilibili.core.plugin.BuiltinPluginIds.SPONSOR_BLOCK
+                                com.android.purebilibili.core.plugin.PluginManager.setEnabled(pluginId, true)
+                                val enabled = com.android.purebilibili.core.plugin.PluginManager.plugins
+                                    .any { it.plugin.id == pluginId && it.enabled }
+                                if (enabled) {
+                                    onDismissEnableSponsorPlugin()
+                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.vp_ov_sponsor_enabled_toast))
+                                } else {
+                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.vp_ov_sponsor_enable_failed))
+                                }
+                            } finally {
+                                onEnablingSponsorPluginChange(false)
+                            }
+                        }
+                    },
+                ) { AppText(stringResource(if (enablingSponsorPlugin) R.string.vp_ov_enabling else R.string.vp_ov_enable)) }
+            },
+            dismissButton = {
+                AppTextButton(enabled = !enablingSponsorPlugin, onClick = onDismissEnableSponsorPlugin) {
+                    AppText(stringResource(R.string.pb_pip_perm_later))
+                }
+            },
+        )
+    }
+
+    if (showSponsorSegments && sponsorSession.configReady) {
+        PlayerSponsorSegmentsPanel(
+            markers = state.sponsorSegmentInfo,
+            behaviorForCategory = sponsorSession.behaviorForCategory,
+            categoryColors = sponsorSession.categoryColors,
+            minimumSegmentDurationSeconds = sponsorSession.minimumSegmentDurationSeconds,
+            onSeek = commitSeek,
+            onVote = sponsorSession.onVote,
+            onSkip = actions.onSponsorSegmentSkip,
+            onChangeCategory = sponsorSession.onChangeCategory,
+            onDismiss = onDismissSponsorSegments,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BoxScope.OverlayEndDrawerAndAiSummaryHost(
+    state: VideoPlayerOverlayState,
+    actions: VideoPlayerOverlayActions,
+    endDrawerCloseProgress: MutableFloatState,
+    settingsUiStyle: com.android.purebilibili.core.theme.AppUiStyle,
+    showPortraitAiSummarySheet: Boolean,
+    onDismissPortraitAiSummarySheet: () -> Unit,
+) {
+    if (shouldConsumeBackgroundGesturesForEndDrawer(state.endDrawerVisible)) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(state.endDrawerVisible) {
+                    detectDragGestures(
+                        onDrag = { change, _ ->
+                            change.consume()
+                        },
+                    )
+                },
+        )
+    }
+
+    // 恢复应用设定的组件风格，避免外层通用播放菜单的默认 MD3 主题覆写抽屉内的 Miuix 组件。
+    com.android.purebilibili.feature.video.ui.components.PlayerNativeMenuTheme(settingsUiStyle) {
+        LandscapeEndDrawer(
+            visible = state.endDrawerVisible && state.isFullscreen,
+            closeProgress = endDrawerCloseProgress,
+            onDismiss = actions.onDismissEndDrawer,
+            relatedVideos = state.relatedVideos,
+            ugcSeason = state.ugcSeason,
+            aiSummary = state.aiSummary,
+            aiSummaryPrompt = state.aiSummaryPrompt,
+            onTimestampClick = { seconds ->
+                val targetMs = (seconds * 1000L).coerceAtLeast(0L)
+                actions.onSeekTo?.invoke(targetMs) ?: state.player.seekTo(targetMs)
+            },
+            currentBvid = state.bvid,
+            currentCid = state.cid,
+            initialSelectedTab = state.endDrawerInitialTab,
+            ownerName = state.videoOwnerName,
+            ownerFace = state.videoOwnerFace,
+            isFollowed = state.isFollowed,
+            followStatusKnown = state.followStatusKnown,
+            onToggleFollow = actions.onToggleFollow,
+            onVideoClick = { vid, options ->
+                actions.onDismissEndDrawer()
+                actions.onDrawerVideoClick(vid, options)
+            },
+            hazeState = state.drawerHazeState,
+            modifier = Modifier.align(Alignment.CenterEnd),
+        )
+
+        if (showPortraitAiSummarySheet) {
+            com.android.purebilibili.core.ui.AppModalBottomSheet(
+                onDismissRequest = onDismissPortraitAiSummarySheet,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .navigationBarsPadding(),
+                ) {
+                    AppText(
+                        text = stringResource(R.string.vp_ov_ai_summary),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AppContentColors.primaryText(),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                    com.android.purebilibili.feature.video.ui.section.LandscapeAiSummaryDrawerContent(
+                        aiSummary = state.aiSummary,
+                        aiSummaryPrompt = state.aiSummaryPrompt,
+                        onTimestampClick = { seconds ->
+                            val targetMs = (seconds * 1000L).coerceAtLeast(0L)
+                            actions.onSeekTo?.invoke(targetMs) ?: state.player.seekTo(targetMs)
+                            onDismissPortraitAiSummarySheet()
+                        },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            }
+        }
     }
 }
 

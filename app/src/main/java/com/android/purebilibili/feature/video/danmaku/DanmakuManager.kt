@@ -213,7 +213,9 @@ class DanmakuManager private constructor(
     private var cachedBvid: String = ""
     private var cachedDurationMs: Long = 0L
     private var totalSegmentCount: Int = 1
+    private var isPreparingSegmentWindow = false
     private val parsedSegments = LinkedHashMap<Int, ParsedDanmaku>()
+    private var parsedSegmentsRequireWeights = false
     private var activeSegmentIndices: List<Int> = emptyList()
     private var pendingSegmentIndices: List<Int> = emptyList()
     private var specialDanmaku: ParsedDanmaku = ParsedDanmaku(emptyList(), emptyList())
@@ -447,8 +449,9 @@ class DanmakuManager private constructor(
     var weightFilterLevel: Int
         get() = config.weightFilterLevel
         set(value) {
-            config.weightFilterLevel = value.coerceIn(0, 11)
-            applyConfigToController("filter_changed")
+            if (config.weightFilterLevel != value.coerceIn(0, 11)) {
+                updateSettings(weightFilterLevel = value)
+            }
         }
 
     private fun startDanmakuPluginObserver() {
@@ -471,21 +474,24 @@ class DanmakuManager private constructor(
                 val expectedGeneration = loadGeneration
                 val expectedWindowGeneration = windowGeneration
 
-                val rebuild = withContext(Dispatchers.Default) {
-                    buildDanmakuCacheFromSource(
-                        expectedCid = expectedCid,
-                        expectedGeneration = expectedGeneration,
-                        expectedWindowGeneration = expectedWindowGeneration
-                    )
-                }
-                if (rebuild == null) return@collectLatest
+                cacheUpdateMutex.withLock {
+                    if (needsDanmakuSourceRefresh()) return@collectLatest
+                    val rebuild = withContext(Dispatchers.Default) {
+                        buildDanmakuCacheFromSource(
+                            expectedCid = expectedCid,
+                            expectedGeneration = expectedGeneration,
+                            expectedWindowGeneration = expectedWindowGeneration
+                        )
+                    }
+                    if (rebuild == null) return@collectLatest
 
-                withContext(Dispatchers.Main.immediate) {
-                    if (!isCurrentSegmentWindowRequest(
-                            expectedCid, expectedGeneration, expectedWindowGeneration
-                        ) || !commitDanmakuCacheRebuild(rebuild, "plugin_update")
-                    ) {
-                        return@withContext
+                    withContext(Dispatchers.Main.immediate) {
+                        if (needsDanmakuSourceRefresh() || !isCurrentSegmentWindowRequest(
+                                expectedCid, expectedGeneration, expectedWindowGeneration
+                            ) || !commitDanmakuCacheRebuild(rebuild, "plugin_update")
+                        ) {
+                            return@withContext
+                        }
                     }
                 }
             }
@@ -1203,6 +1209,7 @@ class DanmakuManager private constructor(
             config.duplicateMergeCountThreshold != duplicateMergeCountThreshold ||
             config.duplicateSuppressThreshold != duplicateSuppressThreshold
         val blockedRulesChanged = config.blockedRules != blockedRules
+        val weightSourceChanged = (config.weightFilterLevel > 0) != (weightFilterLevel > 0)
         val filterChanged =
             config.allowScroll != allowScroll ||
                 config.allowTop != allowTop ||
@@ -1256,7 +1263,16 @@ class DanmakuManager private constructor(
             }
         }
         
-        if (mergeChanged || filterChanged || staticToScrollChanged) {
+        if (weightSourceChanged && !isLocalSegmentSession && cachedCid > 0L && isRenderingEnabled) {
+            configRebuildJob?.cancel()
+            applyConfigToController("batch")
+            if (isSeekScrubbing) {
+                cancelPendingSegmentWindow()
+                if (!needsDanmakuSourceRefresh()) applyConfigToController("filter_changed")
+            } else if (!isLoading || loadJob?.isActive != true || windowLoadJob?.isActive == true) {
+                player?.let { requestSegmentWindow(playbackPositionProvider.getAsLong(), "weight_source_changed", force = true) }
+            }
+        } else if (mergeChanged || filterChanged || staticToScrollChanged) {
             val reason = if (mergeChanged) "merge_changed" else "filter_changed"
             applyConfigToController(reason)
         } else if (occlusionChanged) {
@@ -1353,30 +1369,33 @@ class DanmakuManager private constructor(
                 val expectedWindowGeneration = windowGeneration
                 configRebuildJob?.cancel()
                 configRebuildJob = scope.launch {
-                    val rebuild = withContext(Dispatchers.Default) {
-                        buildDanmakuCacheFromSource(
-                            expectedCid = expectedCid,
-                            expectedGeneration = expectedGeneration,
-                            expectedWindowGeneration = expectedWindowGeneration
+                    cacheUpdateMutex.withLock {
+                        if (needsDanmakuSourceRefresh()) return@launch
+                        val rebuild = withContext(Dispatchers.Default) {
+                            buildDanmakuCacheFromSource(
+                                expectedCid = expectedCid,
+                                expectedGeneration = expectedGeneration,
+                                expectedWindowGeneration = expectedWindowGeneration
+                            )
+                        } ?: return@launch
+                        if (needsDanmakuSourceRefresh() || !isCurrentSegmentWindowRequest(
+                                expectedCid, expectedGeneration, expectedWindowGeneration
+                            )
+                        ) return@launch
+                        if (!commitDanmakuCacheRebuild(rebuild, rebuildReason)) return@launch
+                        val list = cachedDanmakuList ?: return@launch
+                        val currentPos = player?.currentPosition ?: 0L
+                        Log.w(TAG, " Re-applying danmaku data after $rebuildReason change at ${currentPos}ms")
+                        resyncDanmakuTimeline(
+                            list = list,
+                            positionMs = currentPos,
+                            shouldPlay = shouldStartDanmakuOnDataReady(
+                                isPlaying = player?.isPlaying == true,
+                                playWhenReady = player?.playWhenReady == true
+                            ),
+                            reason = "config:$rebuildReason"
                         )
-                    } ?: return@launch
-                    if (!isCurrentSegmentWindowRequest(
-                            expectedCid, expectedGeneration, expectedWindowGeneration
-                        )
-                    ) return@launch
-                    if (!commitDanmakuCacheRebuild(rebuild, rebuildReason)) return@launch
-                    val list = cachedDanmakuList ?: return@launch
-                    val currentPos = player?.currentPosition ?: 0L
-                    Log.w(TAG, " Re-applying danmaku data after $rebuildReason change at ${currentPos}ms")
-                    resyncDanmakuTimeline(
-                        list = list,
-                        positionMs = currentPos,
-                        shouldPlay = shouldStartDanmakuOnDataReady(
-                            isPlaying = player?.isPlaying == true,
-                            playWhenReady = player?.playWhenReady == true
-                        ),
-                        reason = "config:$rebuildReason"
-                    )
+                    }
                 }
             } else {
                 ctrl.invalidate()
@@ -1890,16 +1909,17 @@ class DanmakuManager private constructor(
                     ) == DanmakuSyncAction.HardResync
                 ) {
                     if (isSeekScrubbing) return
-                    cancelObsoleteWindowRequest(newPosition.positionMs)
-                    requestSpecialDanmakuWindow(newPosition.positionMs, "seek_discontinuity")
+                    val danmakuPositionMs = applyDanmakuTimeOffsetMs(newPosition.positionMs, timeOffsetMs)
+                    cancelObsoleteWindowRequest(danmakuPositionMs)
+                    requestSpecialDanmakuWindow(danmakuPositionMs, "seek_discontinuity")
                     requestWebMaskWindow(newPosition.positionMs)
+                    requestSegmentWindow(danmakuPositionMs, "seek_discontinuity", refreshSource = true)
                     Log.w(TAG, " Seek detected: ${oldPosition.positionMs}ms -> ${newPosition.positionMs}ms")
                     if (shouldSuppressFollowupHardResync(newPosition.positionMs)) {
                         Log.w(TAG, " Skip duplicate danmaku hard resync after explicit seek at ${newPosition.positionMs}ms (seek_discontinuity)")
-                    } else if (shouldReplaceDanmakuWindow(activeSegmentIndices, newPosition.positionMs, totalSegmentCount)) {
+                    } else if (shouldReplaceDanmakuWindow(activeSegmentIndices, danmakuPositionMs, totalSegmentCount)) {
                         controller?.pause()
                         controller?.clear()
-                        requestSegmentWindow(newPosition.positionMs, "seek_discontinuity")
                     } else {
                         controller?.seekTo(newPosition.positionMs)
                         if (!exoPlayer.isPlaying) controller?.pause()
@@ -2007,6 +2027,9 @@ class DanmakuManager private constructor(
         
         // 如果是同一个 cid 且已有缓存数据，直接使用（横竖屏切换场景）
         if (cid == cachedCid && cachedDanmakuList != null) {
+            if (loadJob?.isActive != true && !isSeekScrubbing && needsDanmakuSourceRefresh()) {
+                requestSegmentWindow(playbackPositionProvider.getAsLong(), "weight_source_changed")
+            }
             // Lifecycle changes can repeat this request for the same playback identity.
             // Only a replacement/unsynced controller needs the cached window replayed.
             reapplyCachedDanmakuToCurrentControllerIfNeeded(
@@ -2024,6 +2047,7 @@ class DanmakuManager private constructor(
         stopDriftSync()
         isPlaying = false
         isLoading = true
+        isPreparingSegmentWindow = true
         isSeekScrubbing = false
         releasedParsedDataForBackground = false
         cachedCid = cid
@@ -2043,6 +2067,7 @@ class DanmakuManager private constructor(
         sourceCommandDanmakuList = emptyList()
         bpxExternalDanmakuList = emptyList()
         parsedSegments.clear()
+        parsedSegmentsRequireWeights = config.weightFilterLevel > 0
         missingSegmentRetryAtMs = 0L
         activeSegmentIndices = emptyList()
         pendingSegmentIndices = emptyList()
@@ -2063,6 +2088,7 @@ class DanmakuManager private constructor(
         
         loadJob?.cancel()
         loadJob = scope.launch {
+            var initialWindowRequiresWeights: Boolean? = null
             try {
                 val mediaTitle = withContext(Dispatchers.Main.immediate) {
                     player?.mediaMetadata?.title?.toString().orEmpty()
@@ -2087,12 +2113,14 @@ class DanmakuManager private constructor(
                     durationMs = durationMs,
                     metadataSegmentCount = viewReply?.dmSge?.total?.toInt()
                 )
+                isPreparingSegmentWindow = false
                 sourceCommandDanmakuList = viewReply?.commandDms.orEmpty().mapNotNull(::buildCommandDanmakuItem)
                 _commandDanmakuFlow.value = sourceCommandDanmakuList
                 prepareSpecialDanmakuWindow(viewReply?.specialDms.orEmpty())
+                initialWindowRequiresWeights = config.weightFilterLevel > 0
                 loadAndApplySegmentWindow(
                     cid = cid,
-                    positionMs = player?.currentPosition ?: 0L,
+                    positionMs = playbackPositionProvider.getAsLong(),
                     requestGeneration = requestGeneration,
                     requestWindowGeneration = requestWindowGeneration,
                     allowXmlFallback = true,
@@ -2121,16 +2149,14 @@ class DanmakuManager private constructor(
                             textSizeScale = 1f
                         }
                     }
+                    val positionMs = playbackPositionProvider.getAsLong()
                     applyParsedSegmentWindow(
                         cid = cid,
-                        positionMs = withContext(Dispatchers.Main.immediate) { player?.currentPosition ?: 0L },
+                        positionMs = positionMs,
                         requestGeneration = requestGeneration,
                         requestWindowGeneration = requestWindowGeneration,
                         reason = "bpx_track_merge",
-                        requestedSegments = segmentWindowForPosition(
-                            withContext(Dispatchers.Main.immediate) { player?.currentPosition ?: 0L },
-                            totalSegmentCount,
-                        ),
+                        requestedSegments = activeSegmentIndices,
                     )
                 }
             } catch (e: CancellationException) {
@@ -2141,6 +2167,16 @@ class DanmakuManager private constructor(
                     if (shouldApplyDanmakuLoadResult(cid, requestGeneration, cachedCid, loadGeneration)) {
                         isLoading = false
                     }
+                }
+            } finally {
+                if (shouldApplyDanmakuLoadResult(cid, requestGeneration, cachedCid, loadGeneration)) {
+                    isPreparingSegmentWindow = false
+                }
+                if (isActive && isCurrentSegmentWindowRequest(cid, requestGeneration, requestWindowGeneration) &&
+                    isRenderingEnabled && !isSeekScrubbing && initialWindowRequiresWeights != null &&
+                    (needsDanmakuSourceRefresh() || !isCurrentDanmakuSource(initialWindowRequiresWeights))
+                ) {
+                    requestSegmentWindow(playbackPositionProvider.getAsLong(), "weight_source_changed", force = true)
                 }
             }
         }
@@ -2156,26 +2192,39 @@ class DanmakuManager private constructor(
     ) {
         val requestedSegments = segmentWindowForPosition(positionMs, totalSegmentCount)
         val anchorSegment = segmentIndexForPosition(positionMs).coerceIn(1, totalSegmentCount)
-        val anchorWasCached = anchorSegment in parsedSegments
-        val anchorParsed = parsedSegments[anchorSegment] ?: loadParsedSegment(cid, anchorSegment)
+        val requireWeights = config.weightFilterLevel > 0
+        val sourceChanged = !isLocalSegmentSession && parsedSegmentsRequireWeights != requireWeights
+        val segments = if (sourceChanged) LinkedHashMap<Int, ParsedDanmaku>() else parsedSegments
+        val anchorWasCached = anchorSegment in segments
+        val anchorParsed = segments[anchorSegment] ?: loadParsedSegment(cid, anchorSegment, requireWeights)
+        if (!isCurrentSegmentWindowRequest(cid, requestGeneration, requestWindowGeneration) ||
+            !isCurrentDanmakuSource(requireWeights)
+        ) return
         val xmlFallback = if (anchorParsed == null && allowXmlFallback) loadXmlFallback(cid) else null
 
-        if (!isCurrentSegmentWindowRequest(cid, requestGeneration, requestWindowGeneration)) return
-        if (anchorParsed != null) parsedSegments[anchorSegment] = anchorParsed
+        if (!isCurrentSegmentWindowRequest(cid, requestGeneration, requestWindowGeneration) ||
+            !isCurrentDanmakuSource(requireWeights)
+        ) return
+        if (sourceChanged && anchorParsed == null && !allowXmlFallback) {
+            missingSegmentRetryAtMs = SystemClock.elapsedRealtime() + SEGMENT_RETRY_INTERVAL_MS
+            return
+        }
+        if (anchorParsed != null) segments[anchorSegment] = anchorParsed
         if (xmlFallback != null) {
             // Never put a whole-video XML list into one protobuf segment: neighbors would
             // duplicate it, and rolling that window forward would discard future comments.
             requestedSegments.forEach { index ->
-                if (index !in parsedSegments) {
-                    parsedSegments[index] = sliceDanmakuFallbackSegment(xmlFallback, index)
+                if (index !in segments) {
+                    segments[index] = sliceDanmakuFallbackSegment(xmlFallback, index)
                 }
             }
         }
-        val neighborIndices = requestedSegments.filter { it != anchorSegment && it !in parsedSegments }
+        val neighborIndices = requestedSegments.filter { it != anchorSegment && it !in segments }
         // During normal forward playback, keep the existing renderer timeline alive until the
         // complete next window is available. Applying the cached anchor first used to clear and
         // restart the renderer twice at every six-minute boundary (most visibly around 18 min).
-        val applyOnlyWhenComplete = reason == "playback_progress" || reason == "segment_retry"
+        val applyOnlyWhenComplete = sourceChanged || reason == "weight_source_changed" ||
+            reason == "playback_progress" || reason == "segment_retry"
         if (!applyOnlyWhenComplete) {
             applyParsedSegmentWindow(
                 cid = cid,
@@ -2183,23 +2232,26 @@ class DanmakuManager private constructor(
                 requestGeneration = requestGeneration,
                 requestWindowGeneration = requestWindowGeneration,
                 reason = reason,
-                requestedSegments = requestedSegments
+                requestedSegments = requestedSegments,
+                requireWeights = requireWeights,
             )
         }
 
         val neighborResults = coroutineScope {
             neighborIndices.map { index ->
-                async { index to loadParsedSegment(cid, index) }
+                async { index to loadParsedSegment(cid, index, requireWeights) }
             }.awaitAll()
         }
 
-        if (!isCurrentSegmentWindowRequest(cid, requestGeneration, requestWindowGeneration)) return
+        if (!isCurrentSegmentWindowRequest(cid, requestGeneration, requestWindowGeneration) ||
+            !isCurrentDanmakuSource(requireWeights)
+        ) return
         neighborResults.forEach { (index, parsed) ->
             // A failed fetch must remain missing; a successfully parsed empty segment is valid.
-            if (parsed != null) parsedSegments[index] = parsed
+            if (parsed != null) segments[index] = parsed
         }
-        parsedSegments.keys.retainAll(requestedSegments.toSet())
-        missingSegmentRetryAtMs = if (requestedSegments.any { it !in parsedSegments }) {
+        segments.keys.retainAll(requestedSegments.toSet())
+        missingSegmentRetryAtMs = if (requestedSegments.any { it !in segments }) {
             SystemClock.elapsedRealtime() + SEGMENT_RETRY_INTERVAL_MS
         } else 0L
         if (reason == "segment_retry" && (anchorWasCached || anchorParsed == null) &&
@@ -2213,11 +2265,17 @@ class DanmakuManager private constructor(
             requestGeneration = requestGeneration,
             requestWindowGeneration = requestWindowGeneration,
             reason = reason,
-            requestedSegments = requestedSegments
+            requestedSegments = requestedSegments,
+            replacementSegments = segments.takeIf { sourceChanged },
+            requireWeights = requireWeights,
         )
     }
 
-    private suspend fun loadParsedSegment(cid: Long, segmentIndex: Int): ParsedDanmaku? {
+    private suspend fun loadParsedSegment(
+        cid: Long,
+        segmentIndex: Int,
+        requireWeights: Boolean,
+    ): ParsedDanmaku? {
         val localSource = isLocalSegmentSession
         val localPath = localSegmentPaths.getOrNull(segmentIndex - 1)
         val bytes = if (localSource) {
@@ -2234,14 +2292,18 @@ class DanmakuManager private constructor(
             }
         } else {
             com.android.purebilibili.data.repository.DanmakuRepository
-                .getDanmakuSegment(cid, segmentIndex)
+                .getDanmakuSegment(
+                    cid = cid,
+                    segmentIndex = segmentIndex,
+                    requireWeights = requireWeights,
+                )
         } ?: return null
         return withContext(Dispatchers.Default) {
             val parsed = DanmakuParser.parseProtobuf(listOf(bytes))
             if (parsed.failedSegmentCount > 0) {
                 if (!localSource) {
                     com.android.purebilibili.data.repository.DanmakuContentRepository
-                        .invalidateDanmakuSegment(cid, segmentIndex)
+                        .invalidateDanmakuSegment(cid, segmentIndex, requireWeights)
                 }
                 return@withContext null
             }
@@ -2265,24 +2327,44 @@ class DanmakuManager private constructor(
         requestGeneration: Long,
         requestWindowGeneration: Long,
         reason: String,
-        requestedSegments: List<Int>
+        requestedSegments: List<Int>,
+        replacementSegments: Map<Int, ParsedDanmaku>? = null,
+        requireWeights: Boolean = parsedSegmentsRequireWeights,
     ) {
         cacheUpdateMutex.withLock {
-            if (!isCurrentSegmentWindowRequest(cid, requestGeneration, requestWindowGeneration)) return
-            val orderedSegments = requestedSegments.mapNotNull(parsedSegments::get)
+            if (!isCurrentSegmentWindowRequest(cid, requestGeneration, requestWindowGeneration) ||
+                !isCurrentDanmakuSource(requireWeights)
+            ) return
+            val segments = replacementSegments ?: parsedSegments
+            val orderedSegments = requestedSegments.mapNotNull(segments::get)
             val specialSnapshot = specialDanmaku
             val externalSnapshot = bpxExternalDanmakuList
             val rebuild = withContext(Dispatchers.Default) {
-                val windowStandard = (
-                    orderedSegments.flatMap { it.standardList } +
-                        specialSnapshot.standardList +
-                        externalSnapshot
-                    ).sortedBy(DanmakuItem::showAtTime)
-                val windowAdvanced =
-                    (orderedSegments.flatMap { it.advancedList } + specialSnapshot.advancedList)
-                        .sortedBy(AdvancedDanmakuData::startTimeMs)
-                val windowBas = (orderedSegments.flatMap { it.basList } + specialSnapshot.basList)
-                    .sortedBy(BasDanmaku::startTimeMs)
+                val windowStandard = ArrayList<DanmakuItem>(
+                    orderedSegments.sumOf { it.standardList.size } +
+                        specialSnapshot.standardList.size +
+                        externalSnapshot.size
+                ).apply {
+                    orderedSegments.forEach { addAll(it.standardList) }
+                    addAll(specialSnapshot.standardList)
+                    addAll(externalSnapshot)
+                    sortBy(DanmakuItem::showAtTime)
+                }
+                val windowAdvanced = ArrayList<AdvancedDanmakuData>(
+                    orderedSegments.sumOf { it.advancedList.size } +
+                        specialSnapshot.advancedList.size
+                ).apply {
+                    orderedSegments.forEach { addAll(it.advancedList) }
+                    addAll(specialSnapshot.advancedList)
+                    sortBy(AdvancedDanmakuData::startTimeMs)
+                }
+                val windowBas = ArrayList<BasDanmaku>(
+                    orderedSegments.sumOf { it.basList.size } + specialSnapshot.basList.size
+                ).apply {
+                    orderedSegments.forEach { addAll(it.basList) }
+                    addAll(specialSnapshot.basList)
+                    sortBy(BasDanmaku::startTimeMs)
+                }
 
                 buildDanmakuCacheFromSource(
                     expectedCid = cid,
@@ -2295,19 +2377,26 @@ class DanmakuManager private constructor(
             }
             if (!isCurrentSegmentWindowRequest(cid, requestGeneration, requestWindowGeneration)) return
             withContext(Dispatchers.Main.immediate) {
-                if (!isCurrentSegmentWindowRequest(cid, requestGeneration, requestWindowGeneration)) {
+                if (!isCurrentSegmentWindowRequest(cid, requestGeneration, requestWindowGeneration) ||
+                    !isCurrentDanmakuSource(requireWeights)
+                ) {
                     return@withContext
                 }
                 val currentPositionMs = resolveDanmakuDataReadyPositionMs(
                     currentPlayerPositionMs = player?.currentPosition,
-                    requestedPositionMs = positionMs,
+                    requestedPositionMs = positionMs + timeOffsetMs,
                 )
-                val currentAnchor = segmentIndexForPosition(currentPositionMs).coerceIn(1, totalSegmentCount)
-                if (currentAnchor !in requestedSegments) {
+                val currentWindowPositionMs = applyDanmakuTimeOffsetMs(currentPositionMs, timeOffsetMs)
+                if (shouldReplaceDanmakuWindow(requestedSegments, currentWindowPositionMs, totalSegmentCount)) {
                     // Weak-network loads can finish after a seek or several segment boundaries.
                     // Keep the displayed window and fetch the one the player now needs.
-                    requestSegmentWindow(currentPositionMs, "stale_window_recovery")
+                    requestSegmentWindow(currentWindowPositionMs, "stale_window_recovery", refreshSource = true)
                     return@withContext
+                }
+                if (replacementSegments != null) {
+                    parsedSegments.clear()
+                    parsedSegments.putAll(replacementSegments)
+                    parsedSegmentsRequireWeights = requireWeights
                 }
                 isLoading = false
                 activeSegmentIndices = requestedSegments
@@ -2326,7 +2415,7 @@ class DanmakuManager private constructor(
                     currentController != null &&
                     currentController.rollWindowForward(
                         DanmakuWindow(
-                            anchorSegment = segmentIndexForPosition(currentPositionMs),
+                            anchorSegment = segmentIndexForPosition(currentWindowPositionMs),
                             segmentIndices = activeSegmentIndices,
                             items = cachedDanmakuList.orEmpty(),
                         )
@@ -2366,27 +2455,46 @@ class DanmakuManager private constructor(
 
     private fun cancelObsoleteWindowRequest(positionMs: Long) {
         if (!shouldCancelPendingDanmakuWindow(pendingSegmentIndices, positionMs, totalSegmentCount)) return
+        cancelPendingSegmentWindow()
+    }
+
+    private fun cancelPendingSegmentWindow() {
+        if (pendingSegmentIndices.isEmpty()) return
         ++windowGeneration
         windowLoadJob?.cancel()
         windowLoadJob = null
         pendingSegmentIndices = emptyList()
     }
 
-    private fun requestSegmentWindow(positionMs: Long, reason: String) {
+    private fun isCurrentDanmakuSource(requireWeights: Boolean): Boolean =
+        isLocalSegmentSession || requireWeights == (config.weightFilterLevel > 0)
+
+    private fun needsDanmakuSourceRefresh(): Boolean =
+        !isCurrentDanmakuSource(parsedSegmentsRequireWeights)
+
+    private fun requestSegmentWindow(
+        positionMs: Long,
+        reason: String,
+        force: Boolean = false,
+        refreshSource: Boolean = false,
+    ) {
+        if (isPreparingSegmentWindow) return
         cancelObsoleteWindowRequest(positionMs)
         val requestedSegments = segmentWindowForPosition(positionMs, totalSegmentCount)
         val hasMissingSegments = !isLocalSegmentSession && loadJob?.isActive != true &&
             SystemClock.elapsedRealtime() >= missingSegmentRetryAtMs &&
-            activeSegmentIndices.any { it in requestedSegments && it !in parsedSegments }
+            (needsDanmakuSourceRefresh() ||
+                activeSegmentIndices.any { it in requestedSegments && it !in parsedSegments })
         if (
             cachedCid <= 0L ||
-            !shouldRequestDanmakuWindow(
+            !force && !shouldRequestDanmakuWindow(
                 activeSegments = activeSegmentIndices,
                 pendingSegments = pendingSegmentIndices,
                 requestInFlight = windowLoadJob?.isActive == true,
                 positionMs = positionMs,
                 totalSegments = totalSegmentCount,
-                hasMissingSegments = hasMissingSegments
+                hasMissingSegments = hasMissingSegments,
+                sourceChanged = refreshSource && needsDanmakuSourceRefresh(),
             )
         ) {
             return
@@ -2396,9 +2504,11 @@ class DanmakuManager private constructor(
         val requestCid = cachedCid
         val requestGeneration = loadGeneration
         val requestWindowGeneration = ++windowGeneration
-        val loadReason = if (hasMissingSegments && reason == "playback_progress") {
-            "segment_retry"
-        } else reason
+        val loadReason = when {
+            needsDanmakuSourceRefresh() -> "weight_source_changed"
+            hasMissingSegments && reason == "playback_progress" -> "segment_retry"
+            else -> reason
+        }
         windowLoadJob = scope.launch {
             try {
                 loadAndApplySegmentWindow(
@@ -2692,6 +2802,7 @@ class DanmakuManager private constructor(
         specialSegmentPaths: List<String> = emptyList()
     ) {
         Log.w(TAG, "========== loadLocalDanmaku CALLED cid=$cid, segments=${standardSegmentPaths.size} ==========")
+        isPreparingSegmentWindow = false
         loadJob?.cancel()
         windowLoadJob?.cancel()
         configRebuildJob?.cancel()
@@ -2739,7 +2850,7 @@ class DanmakuManager private constructor(
 
                 loadAndApplySegmentWindow(
                     cid = cid,
-                    positionMs = player?.currentPosition ?: 0L,
+                    positionMs = playbackPositionProvider.getAsLong(),
                     requestGeneration = requestGeneration,
                     requestWindowGeneration = requestWindowGeneration,
                     allowXmlFallback = false,
@@ -2888,15 +2999,16 @@ class DanmakuManager private constructor(
     fun cancelSeekScrub() {
         isSeekScrubbing = false
         val positionMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
-        cancelObsoleteWindowRequest(positionMs)
-        requestSpecialDanmakuWindow(positionMs, "seek_scrub_cancel")
+        val danmakuPositionMs = applyDanmakuTimeOffsetMs(positionMs, timeOffsetMs)
+        cancelObsoleteWindowRequest(danmakuPositionMs)
+        requestSpecialDanmakuWindow(danmakuPositionMs, "seek_scrub_cancel")
         requestWebMaskWindow(positionMs)
+        requestSegmentWindow(danmakuPositionMs, "seek_scrub_cancel", refreshSource = true)
         val shouldPlay = player?.isPlaying == true && isRenderingEnabled
         if (shouldPlay) startDriftSync()
         Log.d(TAG, "↩️ cancelSeekScrub() - restoring danmaku at ${positionMs}ms, play=$shouldPlay")
-        if (shouldReplaceDanmakuWindow(activeSegmentIndices, positionMs, totalSegmentCount)) {
-            requestSegmentWindow(positionMs, "seek_scrub_cancel")
-        } else cachedDanmakuList?.let { list ->
+        if (shouldReplaceDanmakuWindow(activeSegmentIndices, danmakuPositionMs, totalSegmentCount)) return
+        cachedDanmakuList?.let { list ->
             resyncDanmakuTimeline(
                 list = list,
                 positionMs = positionMs,
@@ -2963,10 +3075,10 @@ class DanmakuManager private constructor(
         Log.w(TAG, "⏭️ seekTo($positionMs) - refreshing danmaku")
         val shouldPlay = player?.isPlaying == true
         markExplicitSeekResync(positionMs, startedPlayback = shouldPlay)
+        requestSegmentWindow(danmakuPos, "manual_seek", refreshSource = true)
         if (shouldReplaceDanmakuWindow(activeSegmentIndices, danmakuPos, totalSegmentCount)) {
             controller?.pause()
             controller?.clear()
-            requestSegmentWindow(danmakuPos, "manual_seek")
         } else cachedDanmakuList?.let { list ->
             resyncDanmakuTimeline(
                 list = list,

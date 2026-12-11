@@ -90,6 +90,30 @@ class DanmakuSegmentWindowPolicyTest {
     }
 
     @Test
+    fun `returning to the displayed window reloads it when the source changed`() {
+        assertTrue(
+            shouldRequestDanmakuWindow(
+                activeSegments = listOf(1, 2),
+                pendingSegments = listOf(4, 5, 6),
+                requestInFlight = true,
+                positionMs = 0L,
+                totalSegments = 10,
+                sourceChanged = true,
+            )
+        )
+        assertFalse(
+            shouldRequestDanmakuWindow(
+                activeSegments = listOf(1, 2),
+                pendingSegments = listOf(1, 2),
+                requestInFlight = true,
+                positionMs = 0L,
+                totalSegments = 10,
+                sourceChanged = true,
+            )
+        )
+    }
+
+    @Test
     fun `missing segment retries the displayed window without restarting an in-flight retry`() {
         assertTrue(
             shouldRequestDanmakuWindow(

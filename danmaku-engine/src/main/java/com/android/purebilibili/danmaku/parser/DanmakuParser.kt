@@ -32,7 +32,10 @@ object DanmakuParser {
      * @return ParsedDanmaku (标准弹幕 + 高级弹幕)
      */
     fun parseProtobuf(segments: List<ByteArray>): ParsedDanmaku {
-        val standardList = mutableListOf<DanmakuItem>()
+        // gRPC segments carry the full danmaku set; pre-size to avoid repeated array growth.
+        val standardList = ArrayList<DanmakuItem>(
+            (segments.sumOf { it.size } / 96).coerceAtLeast(0)
+        )
         val advancedList = mutableListOf<AdvancedDanmakuData>()
         val basList = mutableListOf<BasDanmaku>()
         
@@ -75,9 +78,8 @@ object DanmakuParser {
         
         // 统计信息
         if (totalParsed > 0) {
-            val times = standardList.map { it.showAtTime }
-            val minTime = times.minOrNull() ?: 0
-            val maxTime = times.maxOrNull() ?: 0
+            val minTime = standardList.minOfOrNull { it.showAtTime } ?: 0
+            val maxTime = standardList.maxOfOrNull { it.showAtTime } ?: 0
             Log.w(TAG, " Parsed result: Standard=${standardList.size}, Advanced=${advancedList.size}, BAS=${basList.size} | Time: ${minTime}ms ~ ${maxTime}ms")
         } else {
             Log.w(TAG, " No danmakus parsed from Protobuf!")
@@ -487,6 +489,7 @@ object DanmakuParser {
             val pool = parts.getOrNull(5)?.toIntOrNull() ?: 0
             val userHash = parts.getOrNull(6).orEmpty()
             val danmakuId = parts.getOrNull(7)?.toLongOrNull() ?: 0L
+            val weight = parts.getOrNull(8)?.toIntOrNull() ?: 0
             
             val layerType = mapLayerType(biliType)
             
@@ -494,6 +497,7 @@ object DanmakuParser {
                 this.danmakuId = danmakuId
                 this.userHash = userHash
                 this.pool = pool
+                this.weight = weight
                 this.text = content
                 this.showAtTime = timeMs
                 this.layerType = layerType

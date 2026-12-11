@@ -301,7 +301,7 @@ private const val CONTINUOUS_PLAYER_MORPH_DURATION_MILLIS = 240
 
 
 @Composable
-private fun CollapsedPlayerNavigationBar(
+internal fun CollapsedPlayerNavigationBar(
     collapseProgress: State<Float>,
     topInset: Dp,
     onBack: () -> Unit,
@@ -3877,768 +3877,135 @@ internal fun VideoDetailScreenStateHolder(
                             )
                         }
                     } else {
-                        // 📱 手机竖屏：原有单列布局
-                        // 详情页的系统栏显隐策略先于系统 inset 回调生效，几何使用稳定高度。
-                        val displayCutoutTopDp = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding().value
-                        val collapsedSystemBarInset = maxOf(
-                            WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding(),
-                            displayCutoutTopDp.dp,
-                        )
-                        val playerTopInset = resolveVideoDetailPortraitPlayerTopInsetDp(
-                            stableStatusBarHeightDp = collapsedSystemBarInset.value,
-                            hideStatusBars = systemBarsVisibilityPolicy.hideStatusBars,
-                        ).dp
-                        val screenWidthDp = effectiveLayoutWidthDp.dp
-                        val screenHeightDp = effectiveLayoutHeightDp.dp
-                        val inlineVideoAspectRatio =
-                            resolvePhoneInlineVideoAspectRatio(detailContentState?.info, currentBvid, playbackTargetCid)
-                        val videoHeight = resolvePhoneInlineVideoViewportHeightDp(
-                            windowWidthDp = effectiveLayoutWidthDp,
-                            windowHeightDp = effectiveLayoutHeightDp,
-                            isFoldableCoverWindow = displayContext.isFoldableCoverWindow,
-                            // 三种材质共用内容比例；不改变竖屏视频专用布局与大屏分栏参数。
-                            videoAspectRatio = inlineVideoAspectRatio,
-                        ).dp
-                        val playerChromeProfile = rememberAppPlayerChromeProfile()
-                        val liquidGlassTabMotion = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
-                        val videoContentTabSwitchAnimationSpec = remember(playerChromeProfile.tabPresentation, liquidGlassTabMotion) {
-                            resolveVideoContentTabSwitchAnimationSpec(playerChromeProfile.tabPresentation, liquidGlassTabMotion)
-                        }
-
-                        val phonePlayerCollapse = rememberVideoDetailPhonePlayerCollapse(
-                            currentBvid = currentBvid,
-                            context = context,
-                            player = playerState.player,
-                            isPlaybackPaused = isPlaybackPaused,
-                            selectedVideoContentTabIndex = selectedVideoContentTabIndex,
-                            isPortraitFullscreenState = presentationState.portraitFullscreenState,
-                            subReplyVisible = subReplyVisible,
-                            isVerticalVideo = isVerticalVideo,
-                            effectiveLayoutWidthDp = effectiveLayoutWidthDp,
-                            effectiveLayoutHeightDp = effectiveLayoutHeightDp,
-                            isFoldableCoverWindow = displayContext.isFoldableCoverWindow,
-                            useOfficialInlinePortraitDetailExperience = useOfficialInlinePortraitDetailExperience,
-                            suppressPhoneDetailBodyForDirectPortrait = suppressPhoneDetailBodyForDirectPortrait,
-                            screenHeightDp = screenHeightDp,
-                            videoHeight = videoHeight,
-                            restoreCollapseEvents = commentBackToTopRestoreFlow,
-                        )
-                        val topOverscrollZoomAllowed =
-                            selectedVideoContentTabIndex == 0 &&
-                                !subReplyVisible &&
-                                !isFullscreenMode &&
-                                !isPortraitFullscreen &&
-                                !isPipMode &&
-                                !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current &&
-                                com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
-                        val topOverscrollZoomState = rememberVideoDetailTopOverscrollZoomState(
-                            enabled = topOverscrollZoomAllowed,
-                            density = videoCardTransitionDensity.density,
-                            viewportSize = returnMediaGeometry.viewportSize,
-                        )
-                        val nestedScrollConnection = rememberVideoDetailPhoneNestedScrollConnection(
-                            collapse = phonePlayerCollapse,
-                            isPortraitFullscreenState = presentationState.portraitFullscreenState,
-                            commentListState = commentListState,
-                            topOverscrollZoomAllowed = topOverscrollZoomAllowed,
-                            topOverscrollZoomState = topOverscrollZoomState,
-                        )
-                        DisposableEffect(nestedScrollConnection) {
-                            commentThreadPlayerScrollConnection = nestedScrollConnection
-                            onDispose {
-                                if (commentThreadPlayerScrollConnection === nestedScrollConnection) {
-                                    commentThreadPlayerScrollConnection = null
-                                }
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .nestedScroll(nestedScrollConnection)
-                        ) {
-
-                        // 安卓共享容器负责来源卡片的交接，播放器以当前视口参与形变。
-                        val miuixReturnState =
-                            com.android.purebilibili.core.ui.transition
-                                .LocalMiuixVideoCardTransitionState.current
-                        val navigationOwnsSharedContainer =
-                            com.android.purebilibili.navigation3.LocalNavigationSharedContainerDestination.current
-                        val expandPlayerForSharedReturn by remember(
-                            isExitTransitionInProgress,
-                            isCommittedCardReturn,
-                            keepLoadedContentForBackPreview,
-                            hasCommittedRelatedVideoNavigation,
-                            isOrientationOwner,
-                            detailShellSharedBoundsEnabled,
-                            sharedBoundsActive,
-                            liveReturnMorph,
-                            entryOwnsMiuixCardTransition,
-                            miuixReturnState,
-                            videoCardDepthBackgroundState,
-                            navigationOwnsSharedContainer,
-                        ) {
-                            derivedStateOf {
-                                val miuixGesture =
-                                    entryOwnsMiuixCardTransition &&
-                                        miuixReturnState.enabled &&
-                                        miuixReturnState.isGestureInProgressProvider()
-                                val ownsExitTransition =
-                                    !miuixReturnState.enabled || entryOwnsMiuixCardTransition
-                                val phase = if (entryOwnsMiuixCardTransition) {
-                                    videoCardDepthBackgroundState.phaseProvider()
-                                } else {
-                                    VideoCardTransitionBackgroundPhase.IDLE
-                                }
-                                shouldExpandPlayerViewportForSharedReturn(
-                                    navigationOwnsSharedContainer = navigationOwnsSharedContainer,
-                                    isCommittedCardReturn = isCommittedCardReturn,
-                                    keepLoadedContentForBackPreview = keepLoadedContentForBackPreview ||
-                                        hasCommittedRelatedVideoNavigation,
-                                    isExitTransitionInProgress =
-                                        (ownsExitTransition && isExitTransitionInProgress) ||
-                                            miuixGesture ||
-                                            phase == VideoCardTransitionBackgroundPhase.RETURNING,
-                                    isReturnGestureInProgress =
-                                        (
-                                            entryOwnsMiuixCardTransition &&
-                                                videoCardDepthBackgroundState
-                                                    .isReturnGestureInProgressProvider()
-                                        ) || miuixGesture,
-                                    isGestureRestoreInProgress =
-                                        entryOwnsMiuixCardTransition &&
-                                            videoCardDepthBackgroundState
-                                                .isGestureRestoreInProgressProvider(),
-                                    sharedReturnLikely = detailShellSharedBoundsEnabled ||
-                                        sharedBoundsActive ||
-                                        liveReturnMorph ||
-                                        (entryOwnsMiuixCardTransition &&
-                                            miuixReturnState.enabled),
-                                )
-                            }
-                        }
-                        val collapseMotion = rememberInlinePlayerCollapseMotion(
-                            collapseState = phonePlayerCollapse.inlinePlayerCollapseState,
-                            expandedHeight = phonePlayerCollapse.expandedViewportHeight,
-                            collapseRangePx = phonePlayerCollapse.collapseRangePx,
-                            compactForCommentTab = phonePlayerCollapse.compactInlinePlayerForCommentTab,
-                            hidePausedPlayerForComments = phonePlayerCollapse.hidePausedPlayerForComments,
-                            isPortraitFullscreen = isPortraitFullscreen,
-                            expandForSharedReturn = expandPlayerForSharedReturn,
-                            durationMillis = resolveInlinePortraitPlayerCommentCollapseDurationMillis(
-                                videoContentTabSwitchAnimationSpec
+                        VideoDetailPhoneInlineLayout(
+                            params = VideoDetailPhoneInlineLayoutParams(
+                                context = context,
+                                configuration = configuration,
+                                viewModel = viewModel,
+                                bvid = bvid,
+                                currentBvid = currentBvid,
+                                playbackTargetCid = playbackTargetCid,
+                                statusBarCid = statusBarCid,
+                                uiState = uiState,
+                                uiStateHandle = uiStateHandle,
+                                detailContentState = detailContentState,
+                                commentStateHandle = commentStateHandle,
+                                engagementState = engagementState,
+                                playerState = playerState,
+                                presentationState = presentationState,
+                                displayContext = displayContext,
+                                effectiveLayoutWidthDp = effectiveLayoutWidthDp,
+                                effectiveLayoutHeightDp = effectiveLayoutHeightDp,
+                                systemBarsVisibilityPolicy = systemBarsVisibilityPolicy,
+                                isPlaybackPaused = isPlaybackPaused,
+                                selectedVideoContentTabIndex = selectedVideoContentTabIndex,
+                                subReplyVisible = subReplyVisible,
+                                subReplyCoveredBlurProgress = subReplyCoveredBlurProgress,
+                                isVerticalVideo = isVerticalVideo,
+                                useOfficialInlinePortraitDetailExperience = useOfficialInlinePortraitDetailExperience,
+                                suppressPhoneDetailBodyForDirectPortrait = suppressPhoneDetailBodyForDirectPortrait,
+                                commentBackToTopRestoreFlow = commentBackToTopRestoreFlow,
+                                isFullscreenMode = isFullscreenMode,
+                                isLandscape = isLandscape,
+                                isPortraitFullscreen = isPortraitFullscreen,
+                                isPipMode = isPipMode,
+                                useTabletLayout = useTabletLayout,
+                                videoCardTransitionDensity = videoCardTransitionDensity,
+                                returnMediaGeometry = returnMediaGeometry,
+                                introListState = introListState,
+                                commentListState = commentListState,
+                                videoContentPagerState = videoContentPagerState,
+                                onCommentThreadPlayerScrollConnectionChange = { commentThreadPlayerScrollConnection = it },
+                                currentCommentThreadPlayerScrollConnectionProvider = { commentThreadPlayerScrollConnection },
+                                isExitTransitionInProgress = isExitTransitionInProgress,
+                                isCommittedCardReturn = isCommittedCardReturn,
+                                keepLoadedContentForBackPreview = keepLoadedContentForBackPreview,
+                                hasCommittedRelatedVideoNavigation = hasCommittedRelatedVideoNavigation,
+                                isOrientationOwner = isOrientationOwner,
+                                detailShellSharedBoundsEnabled = detailShellSharedBoundsEnabled,
+                                sharedBoundsActive = sharedBoundsActive,
+                                liveReturnMorph = liveReturnMorph,
+                                entryOwnsMiuixCardTransition = entryOwnsMiuixCardTransition,
+                                videoCardDepthBackgroundState = videoCardDepthBackgroundState,
+                                onPlayerChromeCollapsedByScrollChange = { playerChromeCollapsedByScroll = it },
+                                sortPreferenceScope = sortPreferenceScope,
+                                sourceRouteForSharedElement = sourceRouteForSharedElement,
+                                activeVideoSharedTransitionVisualSpec = activeVideoSharedTransitionVisualSpec,
+                                detailChildTransitionEnabled = detailChildTransitionEnabled,
+                                videoSharedPlaybackIntent = videoSharedPlaybackIntent,
+                                forceCoverOnlyForReturn = forceCoverOnlyForReturn,
+                                homeSharedTransitionMotionSpec = homeSharedTransitionMotionSpec,
+                                useReturningVideoDetailVisualState = useReturningVideoDetailVisualState,
+                                residentCoverSource = residentCoverSource,
+                                immersiveVideoPageStatusBar = immersiveVideoPageStatusBar,
+                                scopedHeroDriver = scopedHeroDriver,
+                                entryHeroDriver = entryHeroDriver,
+                                transitionEnabled = transitionEnabled,
+                                deferInlinePlayerHost = deferInlinePlayerHost,
+                                autoPlayOnOpenEnabledState = autoPlayOnOpenEnabledState,
+                                playerEntryMediaReady = playerEntryMediaReady,
+                                deferVideoDetailEntryContent = deferVideoDetailEntryContent,
+                                shellSharedBoundsLikely = shellSharedBoundsLikely,
+                                detailTransitionProgress = detailTransitionProgress,
+                                hasResidentReturnCover = hasResidentReturnCover,
+                                progressiveResidentCoverReturn = progressiveResidentCoverReturn,
+                                hasRenderedFirstFrameForReturn = hasRenderedFirstFrameForReturn,
+                                entryFirstFrameReveal = entryFirstFrameReveal,
+                                continuousPlayerProgress = continuousPlayerProgress,
+                                continuousFullscreenTransitionEnabled = continuousFullscreenTransitionEnabled,
+                                isContinuousPlayerMorphing = isContinuousPlayerMorphing,
+                                continuousPlayerPhase = continuousPlayerPhase,
+                                videoPlayerRootBottomPx = videoPlayerRootBottomPx,
+                                videoPlayerBounds = videoPlayerBounds,
+                                onDecodedResidentReturnCover = { hasDecodedResidentReturnCover = true },
+                                continuousPlayerContent = continuousPlayerContent,
+                                inlinePlayerAlpha = inlinePlayerAlpha,
+                                inlinePlayerScale = inlinePlayerScale,
+                                darkStatusBarIcons = darkStatusBarIcons,
+                                videoCardDetailChromeAlphaProvider = videoCardDetailChromeAlphaProvider,
+                                miuixVisualAssetsActive = miuixVisualAssetsActive,
+                                handlePlayerBack = handlePlayerBack,
+                                handleTopBarAction = handleTopBarAction,
+                                onRequestCollapsedPlayerMore = { collapsedPlayerMoreRequested = true },
+                                collapsedPlayerMoreSource = collapsedPlayerMoreSource,
+                                wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
+                                detailInfoRevealProgress = detailInfoRevealProgress,
+                                suppressEnterFadeAfterBackPreview = suppressEnterFadeAfterBackPreview,
+                                isQuickReturningFromDetail = isQuickReturningFromDetail,
+                                isReturningFromDetail = isReturningFromDetail,
+                                navigationOwnsEntryMotion = navigationOwnsEntryMotion,
+                                isTransitionFinished = isTransitionFinished,
+                                entryRelatedReady = entryRelatedReady,
+                                entryDanmakuEnabled = entryDanmakuEnabled,
+                                detailRelatedVisibility = detailRelatedVisibility,
+                                detachSecondaryContentForReturn = detachSecondaryContentForReturn,
+                                homeSettings = homeSettings,
+                                commentMemberDecorationsEnabled = commentMemberDecorationsEnabled,
+                                playbackActions = playbackActions,
+                                engagementActions = engagementActions,
+                                commentActions = commentActions,
+                                hazeState = hazeState,
+                                entryBodyPlaced = entryBodyPlaced,
+                                showCommentInput = showCommentInput,
+                                showFavoriteFolderDialog = showFavoriteFolderDialog,
+                                downloadProgress = downloadProgress,
+                                effectiveDanmakuEnabledForDetail = effectiveDanmakuEnabledForDetail,
+                                sharedDanmakuManager = sharedDanmakuManager,
+                                onBgmClick = onBgmClick,
+                                homeUpBadgesVisible = homeUpBadgesVisible,
+                                isVideoPlaying = isVideoPlaying,
+                                openFavoriteFolders = openFavoriteFolders,
+                                navigateToUserSpaceFromVideo = navigateToUserSpaceFromVideo,
+                                navigateToRelatedVideo = navigateToRelatedVideo,
+                                openCommentUrl = openCommentUrl,
+                                navigateToSearchKeywordFromVideo = navigateToSearchKeywordFromVideo,
+                                onOpenBilibiliLink = onOpenBilibiliLink,
+                                externalPlaylistQueueTitle = externalPlaylistQueueTitle,
+                                shouldShowExternalPlaylistQueueBar = shouldShowExternalPlaylistQueueBar,
+                                playlistItems = playlistItems,
+                                onShowExternalPlaylistQueueSheet = { showExternalPlaylistQueueSheet = true },
                             ),
                         )
-                        val layoutCollapseProgress = collapseMotion.progress
-                        val canPullToRefreshComments by remember(layoutCollapseProgress) {
-                            derivedStateOf { shouldEnableCommentPullToRefresh(layoutCollapseProgress.value) }
-                        }
-                        var idleCommentPullToRefreshEnabled by remember(commentListState, phonePlayerCollapse.keepCommentRefreshHostDuringScroll) {
-                            mutableStateOf(canPullToRefreshComments)
-                        }
-                        if (phonePlayerCollapse.keepCommentRefreshHostDuringScroll) {
-                            // Miuix 会在开关切换时移动列表节点，等当前滚动结束再切换宿主。
-                            LaunchedEffect(commentListState, layoutCollapseProgress) {
-                                snapshotFlow {
-                                    canPullToRefreshComments.takeUnless { commentListState.isScrollInProgress }
-                                }.collect { enabled ->
-                                    if (enabled != null) idleCommentPullToRefreshEnabled = enabled
-                                }
-                            }
-                        }
-                        val commentPullToRefreshEnabled = if (phonePlayerCollapse.keepCommentRefreshHostDuringScroll) {
-                            idleCommentPullToRefreshEnabled
-                        } else {
-                            canPullToRefreshComments
-                        }
-                        val chromeCollapsed by remember(layoutCollapseProgress) {
-                            derivedStateOf { layoutCollapseProgress.value >= 0.98f }
-                        }
-                        SideEffect { playerChromeCollapsedByScroll = chromeCollapsed }
-                        // 返回只覆盖布局折叠进度；不清空手势位移，取消返回后仍保留原收起位置。
-                        val expandedViewportWidth = if (useOfficialInlinePortraitDetailExperience) {
-                            phonePlayerCollapse.expandedPortraitInlineSpec.widthDp.dp
-                        } else {
-                            screenWidthDp
-                        }
-                        val collapsedViewportWidth = if (useOfficialInlinePortraitDetailExperience) {
-                            phonePlayerCollapse.collapsedPortraitInlineSpec.widthDp.dp
-                        } else {
-                            screenWidthDp
-                        }
-                        val inlineViewportWidth = remember(
-                            expandedViewportWidth, collapsedViewportWidth, layoutCollapseProgress,
-                        ) {
-                            derivedStateOf {
-                                lerp(expandedViewportWidth, collapsedViewportWidth, layoutCollapseProgress.value)
-                            }
-                        }
-                        val phoneTheaterModePreferred by SettingsManager
-                            .getPhoneTheaterModeEnabled(context)
-                            .collectAsStateWithLifecycle(initialValue = false)
-                        val isPhoneTheaterActive = resolvePhoneTheaterModeActive(
-                            requested = phoneTheaterModePreferred,
-                            useTabletLayout = useTabletLayout,
-                            isFullscreenMode = isFullscreenMode,
-                            isInPipMode = isPipMode,
-                            isPortraitFullscreen = isPortraitFullscreen,
-                        )
-                        val phoneTheaterController = remember(
-                            isPhoneTheaterActive,
-                            phoneTheaterModePreferred,
-                            useTabletLayout,
-                            isFullscreenMode,
-                            isPipMode,
-                            isPortraitFullscreen,
-                        ) {
-                            if (useTabletLayout || isFullscreenMode || isPipMode || isPortraitFullscreen) {
-                                null
-                            } else {
-                                TabletTheaterModeController(
-                                    isActive = isPhoneTheaterActive,
-                                    toggle = {
-                                        sortPreferenceScope.launch {
-                                            SettingsManager.setPhoneTheaterModeEnabled(
-                                                context,
-                                                !phoneTheaterModePreferred,
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                        val usePhoneInlineAspect = !useOfficialInlinePortraitDetailExperience &&
-                            !suppressPhoneDetailBodyForDirectPortrait && !isPhoneTheaterActive
-                        val entryCover = com.android.purebilibili.feature.video.LocalVideoDetailEntryCover.current
-                        val defaultPreviewHeight = if (
-                            entryCover?.takeIf { it.bvid == currentBvid }?.defaultInlinePreviewPlaced == true
-                        ) {
-                            resolvePhoneInlineVideoViewportHeightDp(
-                                effectiveLayoutWidthDp, effectiveLayoutHeightDp, displayContext.isFoldableCoverWindow,
-                            ).dp
-                        } else null
-                        val displayedExpandedHeight = rememberVideoDetailInlineExpandedHeight(
-                            bvid = currentBvid,
-                            targetHeight = phonePlayerCollapse.expandedViewportHeight,
-                            defaultPreviewHeight = defaultPreviewHeight,
-                            animationEnabled = !suppressPhoneDetailBodyForDirectPortrait,
-                        )
-                        val inlinePlayerHeight = rememberPhoneInlinePlayerHeight(
-                            collapseMotion = collapseMotion,
-                            topInset = playerTopInset,
-                            theaterActive = isPhoneTheaterActive,
-                            expandForSharedReturn = expandPlayerForSharedReturn,
-                            windowHeightDp = effectiveLayoutHeightDp,
-                            targetExpandedHeight = phonePlayerCollapse.expandedViewportHeight,
-                            displayedExpandedHeight = displayedExpandedHeight,
-                        )
-                        // 全屏容器高：全屏（横屏窗口）取窗口高；收起动画起点（竖屏窗口）取
-                        // 横屏窗口高的等效几何 ≈ 竖屏窗口宽。此前取 screenHeightDp，旋转回
-                        // 竖屏后首帧容器为整屏高、媒体上下大黑边，产生 letterbox 跳变。
-                        val fullscreenPlayerHeight = if (isFullscreenMode) {
-                            screenHeightDp.coerceAtLeast(1.dp)
-                        } else {
-                            screenWidthDp.coerceAtLeast(1.dp)
-                        }
-
-                        //  视频播放器区域：状态栏可见时避让，隐藏时让画面沉浸到顶部。
-                        //  尝试获取共享元素作用域
-                        val sharedTransitionScope = LocalSharedTransitionScope.current
-                        val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-                        val coverSharedElementSourceRoute = resolveForcedReturnCoverSharedElementSourceRoute(
-                            sourceRouteForSharedElement
-                        )
-
-                        //  为播放器容器添加共享元素标记（封面 ↔ 播放器区域映射）
-                        // shell 已接管时禁止再挂 cover sharedBounds（默认 Center 会往屏幕中心飞）。
-                        val isFullscreenTarget = activeVideoSharedTransitionVisualSpec.fillTargetViewport
-                        val attachPlayerCoverSharedBounds =
-                            com.android.purebilibili.core.ui.transition.shouldAttachVideoDetailCoverSharedBounds(
-                                coverSharedBoundsEnabled =
-                                    shouldEnableVideoCoverSharedTransition(
-                                        transitionEnabled = detailChildTransitionEnabled,
-                                        hasSharedTransitionScope = sharedTransitionScope != null,
-                                        hasAnimatedVisibilityScope = animatedVisibilityScope != null
-                                    ) &&
-                                        activeVideoSharedTransitionVisualSpec.useCoverSharedBounds,
-                                detailShellSharedBoundsEnabled = detailShellSharedBoundsEnabled,
-                                immediatePlayback = videoSharedPlaybackIntent ==
-                                    VideoSharedTransitionPlaybackIntent.ImmediatePlayback,
-                                forceCoverOnlyForReturn = forceCoverOnlyForReturn,
-                            )
-                        val playerContainerModifier = if (attachPlayerCoverSharedBounds) {
-                            with(requireNotNull(sharedTransitionScope)) {
-                                Modifier
-                                    .sharedBounds(
-                                        sharedContentState = rememberSharedContentState(
-                                            key = com.android.purebilibili.core.ui.transition.videoCoverSharedElementKey(
-                                                bvid,
-                                                sourceRoute = coverSharedElementSourceRoute
-                                            )
-                                        ),
-                                        animatedVisibilityScope = requireNotNull(animatedVisibilityScope),
-                                        boundsTransform = { initialBounds, targetBounds ->
-                                            val duration = if (
-                                                homeSharedTransitionMotionSpec.enabled && isFullscreenTarget
-                                            ) {
-                                                homeSharedTransitionMotionSpec.fullscreenDurationMillis
-                                            } else {
-                                                homeSharedTransitionMotionSpec.durationMillis
-                                            }
-                                            videoSharedElementBoundsTransformSpec(
-                                                motion = homeSharedTransitionMotionSpec,
-                                                initialBounds = initialBounds,
-                                                targetBounds = targetBounds,
-                                                durationMillis = duration
-                                            )
-                                        },
-                                        resizeMode = com.android.purebilibili.core.ui.transition
-                                            .resolveVideoCardSharedBoundsResizeMode(
-                                                fillFullscreenShell = isFullscreenTarget,
-                                            ),
-                                        clipInOverlayDuringTransition = OverlayClip(
-                                            RoundedCornerShape(
-                                                resolveVideoDetailShellOverlayCornerDp(
-                                                    visualSpec = activeVideoSharedTransitionVisualSpec,
-                                                    liveReturnMorph = liveReturnMorph,
-                                                    isReturningVisualState =
-                                                        useReturningVideoDetailVisualState,
-                                                ).dp
-                                            )
-                                        )
-                                    )
-                            }
-                        } else {
-                            Modifier
-                        }
-
-                        // isLeaving：离开态（正文让位等）；封面/播放器 handoff 用 isCommittedCardReturn。
-                        val isLeaving = useReturningVideoDetailVisualState
-                        val residentCoverImageRequest = rememberVideoDetailResidentCoverRequest(
-                            context = context,
-                            residentCoverSource = residentCoverSource,
-                        )
-                        val residentStatusBarCover = remember(residentCoverImageRequest, currentBvid) {
-                            mutableStateOf<InlineStatusBarImage?>(null)
-                        }
-                        val statusBarBackdrop = rememberInlineVideoStatusBarState(
-                            enabled = immersiveVideoPageStatusBar,
-                            height = playerTopInset,
-                            bvid = currentBvid,
-                            cid = statusBarCid,
-                            player = playerState.player,
-                            collapseProgress = layoutCollapseProgress,
-                        )
-                        val statusBarOpeningCover = rememberVideoDetailOpeningCoverImage(currentBvid)
-
-                        //  播放器容器按当前顶部避让高度计算，避免隐藏状态栏后留下黑边。
-                        //  [修复] 始终保持播放器在 Composition 中，避免隐藏时重新创建导致重载
-                        // Remeasure media to the source cover box before handing off to the list card.
-                        val miuixLandingState =
-                            com.android.purebilibili.core.ui.transition
-                                .LocalMiuixVideoCardTransitionState.current
-                        val phoneReturnGeometry = resolveVideoDetailPhoneReturnGeometry(
-                            miuixLandingState = miuixLandingState,
-                            videoCardDepthBackgroundState = videoCardDepthBackgroundState,
-                            configuration = configuration,
-                            videoCardTransitionDensity = videoCardTransitionDensity,
-                            playerTopInset = playerTopInset,
-                            entryOwnsMiuixCardTransition = entryOwnsMiuixCardTransition,
-                            isCommittedCardReturn = isCommittedCardReturn,
-                            usesNativeViewport = scopedHeroDriver.enabled,
-                            uiStateHandle = uiStateHandle,
-                            isVerticalVideo = isVerticalVideo,
-                        )
-                        val returnMediaFrameProvider = videoDetailPhoneReturnFrameProvider(
-                            videoCardDepthBackgroundState = videoCardDepthBackgroundState,
-                            transitionEnabled = transitionEnabled,
-                            deferInlinePlayerHost = deferInlinePlayerHost,
-                            autoPlayOnOpenEnabledState = autoPlayOnOpenEnabledState,
-                            isFullscreenMode = isFullscreenMode,
-                            isPipModeState = presentationState.pipModeState,
-                            playerEntryMediaReady = playerEntryMediaReady,
-                            playbackFailed = uiState is VideoPlaybackUiState.Error ||
-                                (uiState as? VideoPlaybackUiState.Success)?.mediaSourceFailed == true,
-                            entryOwnsMiuixCardTransition = entryOwnsMiuixCardTransition,
-                            deferVideoDetailEntryContent = deferVideoDetailEntryContent,
-                            shellSharedBoundsLikely = shellSharedBoundsLikely,
-                            detailTransitionProgress = detailTransitionProgress,
-                            liveReturnMorph = liveReturnMorph,
-                            isCommittedCardReturn = isCommittedCardReturn,
-                            hasResidentReturnCover = hasResidentReturnCover,
-                            progressiveResidentCoverReturn = progressiveResidentCoverReturn,
-                            currentBvidState = presentationState.currentBvidState,
-                            bvid = bvid,
-                            hasRenderedFirstFrameForReturn = hasRenderedFirstFrameForReturn,
-                            entryFirstFrameReveal = entryFirstFrameReveal,
-                        )
-                        updateVideoDetailPhoneReturnMediaFrameProvider(
-                            returnMediaGeometry = returnMediaGeometry,
-                            phoneReturnGeometry = phoneReturnGeometry,
-                            videoCardTransitionDensity = videoCardTransitionDensity,
-                        )
-                        PlayerAmbientLayout(
-                            modifier = Modifier.fillMaxWidth(),
-                            fullscreen = isFullscreenMode,
-                            playerModifier = playerContainerModifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (phonePlayerCollapse.hidePausedPlayerForComments && !expandPlayerForSharedReturn) {
-                                        Modifier.clipToBounds()
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .continuousPlayerViewportHeight(
-                                    progressProvider = { continuousPlayerProgress.value },
-                                    inlineHeightProvider = { inlinePlayerHeight.value },
-                                    fullscreenHeight = fullscreenPlayerHeight,
-                                    enabled = continuousFullscreenTransitionEnabled,
-                                    // Loading cover and playback share the same viewport through the first frame.
-                                    preferLayoutWidthInline = usePhoneInlineAspect,
-                                    inlineVideoAspectRatioProvider = {
-                                        // The layout-width correction must use the same height as the body.
-                                        val height = displayedExpandedHeight.value.value
-                                        if (height > 0f) effectiveLayoutWidthDp / height else PHONE_DETAIL_VIDEO_ASPECT_RATIO
-                                    },
-                                    inlineTopInset = if (!useOfficialInlinePortraitDetailExperience) {
-                                        playerTopInset
-                                    } else {
-                                        0.dp
-                                    },
-                                    removedInlineTopInsetProvider = phoneReturnGeometry.removedPlayerTopInsetProvider,
-                                )
-                                .onSizeChanged { returnMediaGeometry.viewportSize.value = it }
-                                .videoDetailPhoneReturnBacking(
-                                    phoneReturnGeometry = phoneReturnGeometry,
-                                    isNowPlayingSource = miuixLandingState.sourceChromeSnapshot?.isNowPlayingBar == true,
-                                    hasResidentCoverRequest = residentCoverImageRequest != null,
-                                    returnMediaFrameProvider = returnMediaFrameProvider,
-                                )
-                                //  [PiP修复] 捕获视频播放器在屏幕上的位置
-                                .onSettledVideoPlayerPositioned(
-                                    freezeProvider = {
-                                        shouldFreezeVideoDetailPlayerBounds(
-                                            continuousPlayerMorphing = isContinuousPlayerMorphing,
-                                            ownsCardTransition = entryOwnsMiuixCardTransition,
-                                            committedCardReturn = isCommittedCardReturn,
-                                            exposure = videoCardDepthBackgroundState.exposureProvider(),
-                                        )
-                                    },
-                                ) { layoutCoordinates ->
-                                    val position = layoutCoordinates.positionInWindow()
-                                    val rootPosition = layoutCoordinates.positionInRoot()
-                                    val size = layoutCoordinates.size
-                                    val nextBounds = android.graphics.Rect(
-                                        position.x.toInt(),
-                                        position.y.toInt(),
-                                        position.x.toInt() + size.width,
-                                        position.y.toInt() + size.height
-                                    )
-                                    val nextRootBottomPx = (rootPosition.y + size.height).roundToInt()
-                                    // 只在「稳定的竖屏内联布局」下记录播放器底边。
-                                    // 横屏/全屏期间播放器铺满窗口，这个值没有意义；从横屏回竖屏的头几百毫秒
-                                    // 播放器会先报一个横屏残留高度（如 1439）再缩到正确值（1079），
-                                    // 中途记录下来会让楼中楼宿主按错误的高度算预留，出现空隙和高度跳变。
-                                    val shouldTrackPlayerBottom = !isFullscreenMode &&
-                                        !isLandscape &&
-                                        continuousPlayerPhase == ContinuousPlayerTransitionPhase.Inline
-                                    if (
-                                        shouldTrackPlayerBottom &&
-                                        (
-                                            videoPlayerRootBottomPx.intValue == 0 ||
-                                                abs(videoPlayerRootBottomPx.intValue - nextRootBottomPx) > 3
-                                            )
-                                    ) {
-                                        videoPlayerRootBottomPx.intValue = nextRootBottomPx
-                                    }
-                                    if (!hasMeaningfulVideoPlayerBoundsChange(videoPlayerBounds.value, nextBounds)) {
-                                        return@onSettledVideoPlayerPositioned
-                                    }
-                                    videoPlayerBounds.value = nextBounds
-                                }
-                        ) {
-                            VideoDetailPhoneReturnCover(
-                                residentCoverImageRequest = residentCoverImageRequest,
-                                phoneReturnGeometry = phoneReturnGeometry,
-                                returnMediaFrameProvider = returnMediaFrameProvider,
-                                onDecoded = { hasDecodedResidentReturnCover = true },
-                                onCoverImageDecoded = if (currentBvid == bvid) {
-                                    { image -> residentStatusBarCover.value = InlineStatusBarImage(image) }
-                                } else null,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .zIndex(1f)
-                                    .videoDetailTopOverscrollZoom(topOverscrollZoomState),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .videoDetailPhoneReturnPlayerLayout(phoneReturnGeometry)
-                                    .zIndex(0f)
-                                    .videoDetailTopOverscrollZoom(topOverscrollZoomState)
-                                    .graphicsLayer {
-                                        alpha = returnMediaFrameProvider().playerAlpha * phoneReturnGeometry.nowPlayingMediaAlphaProvider()
-                                    }
-                            ) {
-                                CompositionLocalProvider(
-                                    LocalTabletTheaterModeController provides phoneTheaterController
-                                ) {
-                                    continuousPlayerContent(
-                                        ContinuousPlayerHostLayout(
-                                            modifier = Modifier.align(
-                                                if (isPhoneTheaterActive) Alignment.Center else Alignment.TopCenter
-                                            ),
-                                            viewportWidth = screenWidthDp,
-                                            viewportWidthProvider = if (continuousFullscreenTransitionEnabled) {
-                                                null
-                                            } else {
-                                                { inlineViewportWidth.value }
-                                            },
-                                            alpha = inlinePlayerAlpha,
-                                            scale = inlinePlayerScale,
-                                            isFullscreen = false,
-                                            contentTopInset = playerTopInset,
-                                            statusBarBackdrop = statusBarBackdrop,
-                                        )
-                                    )
-                                }
-                            }
-                            // 入场常驻封面与挂载后的播放面共用一条状态栏背景。
-                            if (!suppressPhoneDetailBodyForDirectPortrait &&
-                                !isFullscreenMode && !isPortraitFullscreen && !isPipMode
-                            ) {
-                                InlineVideoStatusBarBackdrop(
-                                    state = statusBarBackdrop,
-                                    residentCover = residentStatusBarCover,
-                                    openingCover = statusBarOpeningCover,
-                                    darkStatusBarIcons = darkStatusBarIcons,
-                                    modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .drawWithContent {
-                                            val visibleHeight = phoneReturnGeometry.floatingPlayerTopInsetProvider().toPx()
-                                            clipRect(bottom = visibleHeight.coerceIn(0f, size.height)) {
-                                                this@drawWithContent.drawContent()
-                                            }
-                                        }
-                                        .graphicsLayer { alpha = videoCardDetailChromeAlphaProvider() },
-                                )
-                            }
-                            VideoDetailPhoneReturnCoverChrome(
-                                miuixVisualAssetsActive = miuixVisualAssetsActive,
-                                miuixLandingState = miuixLandingState,
-                                videoCardDepthBackgroundState = videoCardDepthBackgroundState,
-                                phoneReturnGeometry = phoneReturnGeometry,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            // 按最终折叠高度判定适用范围，不能等当前高度到终点才挂载渐显层。
-                            val showCollapsedToolbar by remember(
-                                isPlaybackPaused, layoutCollapseProgress, phonePlayerCollapse.collapsedViewportHeight,
-                                isPortraitFullscreen, isFullscreenMode,
-                            ) {
-                                derivedStateOf {
-                                    shouldShowCollapsedPlayerPlayToolbar(
-                                        isPlaybackPaused = isPlaybackPaused,
-                                        collapseProgress = layoutCollapseProgress.value,
-                                        collapsedViewportHeightDp = phonePlayerCollapse.collapsedViewportHeight.value,
-                                        isFullscreen = isPortraitFullscreen || isFullscreenMode,
-                                    )
-                                }
-                            }
-                            if (showCollapsedToolbar) {
-                                CollapsedPlayerNavigationBar(
-                                    collapseProgress = layoutCollapseProgress,
-                                    topInset = collapsedSystemBarInset,
-                                    onBack = handlePlayerBack,
-                                    onHomeClick = {
-                                        handleTopBarAction(resolveVideoDetailTopBarAction(isHomeButton = true))
-                                    },
-                                    onPlayClick = {
-                                        phonePlayerCollapse.inlinePlayerCollapseState.restore()
-                                        playPlayerFromUserAction(playerState.player)
-                                    },
-                                    onMoreClick = { collapsedPlayerMoreRequested = true },
-                                    moreMenuSource = collapsedPlayerMoreSource,
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .zIndex(2f),
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .videoDetailBacking(
-                                    if (suppressPhoneDetailBodyForDirectPortrait) {
-                                        Color.Black
-                                    } else {
-                                        AppSurfaceTokens.background()
-                                    },
-                                    wallpaperCardBackingAlpha,
-                                )
-                                .drawWithContent {
-                                    val reveal = if (entryHeroDriver != null &&
-                                        videoCardDepthBackgroundState.phaseProvider() == VideoCardTransitionBackgroundPhase.OPENING
-                                    ) resolveVideoCardDetailChromeAlpha(
-                                        entryHeroDriver.progressProvider(),
-                                        VideoCardTransitionBackgroundPhase.OPENING, false,
-                                        sourceLayout = scopedHeroDriver.sourceLayout.takeUnless {
-                                            scopedHeroDriver.sourceChromeSnapshot?.isNowPlayingBar == true
-                                        },
-                                    ) else detailInfoRevealProgress.value.coerceIn(0f, 1f)
-                                    clipRect(
-                                        left = 0f,
-                                        top = 0f,
-                                        right = size.width,
-                                        bottom = size.height * reveal,
-                                    ) {
-                                        this@drawWithContent.drawContent()
-                                    }
-                                }
-                                .graphicsLayer {
-                                    val holdFullyOpaque =
-                                        suppressEnterFadeAfterBackPreview &&
-                                            !useReturningVideoDetailVisualState
-                                    // Miuix flying entry: always complement source-card chrome with
-                                    // morph depth (not only LIVE surface). Cover-first related/home
-                                    // returns need the same gradual player-below ↔ cover-below handoff.
-                                    val useMorphSecondaryYield =
-                                        (if (scopedHeroDriver.enabled) entryOwnsMiuixCardTransition
-                                        else liveReturnMorph || detailShellSharedBoundsEnabled) &&
-                                            !holdFullyOpaque
-                                    if (useMorphSecondaryYield) {
-                                        val frame = resolveVideoCardSecondaryContentVisualFrame(
-                                            morphDepthProgress =
-                                                videoCardDepthBackgroundState.progressProvider(),
-                                            phase = videoCardDepthBackgroundState.phaseProvider(),
-                                            isReturnGestureInProgress =
-                                                videoCardDepthBackgroundState
-                                                    .isReturnGestureInProgressProvider() ||
-                                                    videoCardDepthBackgroundState
-                                                        .isGestureRestoreInProgressProvider(),
-                                            motionTier =
-                                                videoCardDepthBackgroundState.motionTierProvider(),
-                                            sourceLayout = miuixLandingState.sourceLayout,
-                                            isCommittedCardReturn = isCommittedCardReturn,
-                                            preserveNativeViewport = scopedHeroDriver.enabled,
-                                        )
-                                        alpha = frame.alpha
-                                        // Native entry already owns geometry. Keep only its content
-                                        // handoff alpha; the legacy path retains its internal transform.
-                                        scaleX = if (scopedHeroDriver.enabled) 1f else frame.scale
-                                        scaleY = if (scopedHeroDriver.enabled) 1f else frame.scale
-                                        transformOrigin = TransformOrigin(0.5f, 0f)
-                                        clip = frame.handoffProgress > 0.001f
-                                        translationY = with(videoCardTransitionDensity) {
-                                            (if (scopedHeroDriver.enabled) 0f else frame.translationYDp).dp.toPx()
-                                        }
-                                    } else {
-                                        alpha = resolveVideoDetailReturnContentAlpha(
-                                            transitionProgress = detailTransitionProgress.value,
-                                            isCommittedCardReturn = isCommittedCardReturn,
-                                            holdFullyOpaqueAfterBackPreview = holdFullyOpaque,
-                                            liveReturnMorph = false,
-                                            isQuickReturn = isQuickReturningFromDetail,
-                                            morphDepthProgress =
-                                                videoCardDepthBackgroundState.progressProvider(),
-                                        )
-                                    }
-                                }
-                                // .nestedScroll(nestedScrollConnection) // [Remove] 移除嵌套滚动，确保 Tabs 正常滑动
-                        ) {
-                            VideoDetailPhoneBody(
-                                currentBvid = currentBvid,
-                                uiState = uiState,
-                                detailContentState = detailContentState,
-                                detailShellSharedBoundsEnabled = detailShellSharedBoundsEnabled,
-                                navigationOwnsEntryMotion = navigationOwnsEntryMotion,
-                                keepLoadedContentForBackPreview = keepLoadedContentForBackPreview,
-                                suppressEnterFadeAfterBackPreview = suppressEnterFadeAfterBackPreview,
-                                isTransitionFinished = isTransitionFinished,
-                                isLeaving = isLeaving,
-                                deferVideoDetailEntryContent = deferVideoDetailEntryContent,
-                                entryRelatedReady = entryRelatedReady,
-                                danmakuSettingReady = entryDanmakuEnabled != null,
-                                detailRelatedVisibility = detailRelatedVisibility,
-                                suppressPhoneDetailBodyForDirectPortrait = suppressPhoneDetailBodyForDirectPortrait,
-                                detachSecondaryContentForReturn = detachSecondaryContentForReturn,
-                                isPhoneTheaterActive = isPhoneTheaterActive,
-                                phoneTheaterController = phoneTheaterController,
-                                onRetry = viewModel::retry,
-                                modifier = Modifier.fillMaxSize(),
-                            ) { success, detailContentVisible, navigationOwnsContentVisibility, skeletonHandoffReveal, entrySettings ->
-                                VideoDetailPhoneSuccessContentLayer(
-                                    success = success,
-                                    introListState = introListState,
-                                    commentListState = commentListState,
-                                    videoContentPagerState = videoContentPagerState,
-                                    commentStateHandle = commentStateHandle,
-                                    engagementState = engagementState,
-                                    androidNativeLiquidGlassEnabled =
-                                        homeSettings.commentBarGlassEnabled,
-                                    commentMemberDecorationsEnabled = commentMemberDecorationsEnabled,
-                                    playbackActions = playbackActions,
-                                    engagementActions = engagementActions,
-                                    commentActions = commentActions,
-                                    context = context,
-                                    sortPreferenceScope = sortPreferenceScope,
-                                    playerState = playerState,
-                                    hazeState = hazeState,
-                                    relatedContentReady = entryRelatedReady,
-                                    onBodyPlaced = { entryBodyPlaced.value = true },
-                                    entrySettings = entrySettings,
-                                    detailRelatedVisibility = detailRelatedVisibility,
-                                    detailContentVisible = detailContentVisible,
-                                    isLeaving = isLeaving,
-                                    navigationOwnsContentVisibility = navigationOwnsContentVisibility,
-                                    contentReveal = skeletonHandoffReveal,
-                                    shouldShowExternalPlaylistQueueBar = shouldShowExternalPlaylistQueueBar,
-                                    selectedVideoContentTabIndex = selectedVideoContentTabIndex,
-                                    useTabletLayout = useTabletLayout,
-                                    isFullscreenMode = isFullscreenMode,
-                                    isPortraitFullscreen = isPortraitFullscreen,
-                                    showCommentInput = showCommentInput,
-                                    isCommentThreadVisible = subReplyVisible,
-                                    commentThreadCoveredBlurProgressProvider = { subReplyCoveredBlurProgress },
-                                    showFavoriteFolderDialog = showFavoriteFolderDialog,
-                                    downloadProgress = downloadProgress,
-                                    danmakuEnabledForDetail = effectiveDanmakuEnabledForDetail,
-                                    // 与播放器/Overlay 共用同一弹幕会话：正文层不再自行 acquire。
-                                    danmakuManager = sharedDanmakuManager,
-                                    isQuickReturnLimitedForSharedElements =
-                                        isReturningFromDetail && isQuickReturningFromDetail,
-                                    transitionEnabled = detailChildTransitionEnabled,
-                                    sourceRouteForSharedElement = sourceRouteForSharedElement,
-                                    isPlayerCollapsed = phonePlayerCollapse.isPlayerCollapsed.value,
-                                    commentPullToRefreshEnabled = commentPullToRefreshEnabled,
-                                    onBgmClick = onBgmClick,
-                                    homeUpBadgesVisible = homeUpBadgesVisible,
-                                    isVideoPlaying = isVideoPlaying,
-                                    onSelectedTabChange = presentationState::selectTab,
-                                    openFavoriteFolders = openFavoriteFolders,
-                                    navigateToUserSpaceFromVideo = navigateToUserSpaceFromVideo,
-                                    navigateToRelatedVideo = navigateToRelatedVideo,
-                                    openCommentUrl = openCommentUrl,
-                                    onSearchKeywordClick = navigateToSearchKeywordFromVideo,
-                                    onOpenBilibiliLink = onOpenBilibiliLink,
-                                    externalPlaylistQueueTitle = externalPlaylistQueueTitle,
-                                    playlistItems = playlistItems,
-                                    onShowExternalPlaylistQueueSheet = {
-                                        showExternalPlaylistQueueSheet = true
-                                    }
-                                )
-                            }
-                        }
-                        }  // Phone layout column
-                    VideoDetailPhoneReturnSourceCardChrome(
-                        uiState = uiState,
-                        miuixVisualAssetsActive = miuixVisualAssetsActive,
-                        suppressPhoneDetailBodyForDirectPortrait = suppressPhoneDetailBodyForDirectPortrait,
-                        videoCardDepthBackgroundState = videoCardDepthBackgroundState,
-                        returnMediaGeometry = returnMediaGeometry,
-                        isCommittedCardReturn = isCommittedCardReturn,
-                        modifier = Modifier.align(Alignment.TopStart),
-                    )
                     }  // Phone layout
                 }  // Inline viewport
             }  // Inline playback

@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.screen
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import com.android.purebilibili.core.store.TabletCommentPanelWidthPreset
 import com.android.purebilibili.core.store.TabletSecondaryDefaultTab
 import com.android.purebilibili.data.model.response.Dimension
@@ -452,6 +454,45 @@ class LargeScreenVideoLayoutPolicyTest {
                 useThreePaneLayout = false,
                 relatedTabFirstInSecondary = false,
                 detailRelatedVisible = true,
+            ),
+        )
+    }
+
+    @Test
+    fun inWindowFullscreenMorphSkipsSurfaceViewAndAnimatesTextureView() {
+        val inlineBounds = Rect(0f, 0f, 1760f, 990f)
+        val rootSize = Size(2880f, 1800f)
+        assertFalse(
+            shouldAnimateLargeScreenInWindowFullscreen(
+                enabled = true,
+                previousFullscreen = false,
+                isFullscreenMode = true,
+                reducedMotion = false,
+                surfaceTransformSupported = false,
+                inlineBounds = inlineBounds,
+                rootSize = rootSize,
+            ),
+        )
+        assertTrue(
+            shouldAnimateLargeScreenInWindowFullscreen(
+                enabled = true,
+                previousFullscreen = false,
+                isFullscreenMode = true,
+                reducedMotion = false,
+                surfaceTransformSupported = true,
+                inlineBounds = inlineBounds,
+                rootSize = rootSize,
+            ),
+        )
+        assertFalse(
+            shouldAnimateLargeScreenInWindowFullscreen(
+                enabled = true,
+                previousFullscreen = false,
+                isFullscreenMode = true,
+                reducedMotion = true,
+                surfaceTransformSupported = true,
+                inlineBounds = inlineBounds,
+                rootSize = rootSize,
             ),
         )
     }

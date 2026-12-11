@@ -437,7 +437,7 @@ object DanmakuProto {
 
     /** 解析 DmSegMobileReply，同时返回 state 字段（1 = UP主已关闭弹幕） */
     fun parseReply(data: ByteArray): DanmakuSegReply {
-        val result = mutableListOf<DanmakuElem>()
+        val result = ArrayList<DanmakuElem>((data.size / 96).coerceAtLeast(0))
         var state = 0
         var parseFailed = false
 
@@ -459,9 +459,9 @@ object DanmakuProto {
                     1 -> {
                         // DanmakuElem 是 length-delimited (wireType = 2)
                         if (wireType == 2) {
-                            val elemData = input.readBytes()
-                            val elem = parseDanmakuElem(elemData)
-                            if (elem == null && elemData.isNotEmpty()) parseFailed = true
+                            val parsed = parseDanmakuElem(input.readMessage())
+                            if (parsed.failed) parseFailed = true
+                            val elem = parsed.elem
                             if (elem != null && elem.content.isNotEmpty()) {
                                 result.add(elem)
                             }
@@ -493,9 +493,14 @@ object DanmakuProto {
     /**
      * 解析单个 DanmakuElem 消息
      */
-    private fun parseDanmakuElem(data: ByteArray): DanmakuElem? {
-        if (data.isEmpty()) return null
-        
+    private data class ElemParseResult(
+        val elem: DanmakuElem?,
+        val failed: Boolean,
+    )
+
+    private fun parseDanmakuElem(input: ProtoInput): ElemParseResult {
+        if (input.isAtEnd()) return ElemParseResult(null, false)
+
         var id = 0L
         var progress = 0
         var mode = 1
@@ -512,8 +517,6 @@ object DanmakuProto {
         var isSelf = false
         
         try {
-            val input = ProtoInput(data)
-            
             while (!input.isAtEnd()) {
                 val tag = input.readTag()
                 val fieldNumber = tag ushr 3
@@ -529,13 +532,13 @@ object DanmakuProto {
                     7 -> content = input.readString()           // content
                     8 -> input.readVarint()                     // ctime (skip)
                     9 -> weight = input.readVarint().toInt()    // weight
-                    10 -> input.readString()                    // action (skip)
+                    10 -> input.skipField(wireType)             // action (skip)
                     11 -> pool = input.readVarint().toInt()     // pool
-                    12 -> input.readString()                    // idStr (skip)
+                    12 -> input.skipField(wireType)             // idStr (skip)
                     13 -> attr = input.readVarint().toInt()    // attr
                     15 -> like = input.readVarint()              // like
-                    22 -> input.readString()                    // animation (skip)
-                    23 -> input.readString()                    // extra (skip)
+                    22 -> input.skipField(wireType)             // animation (skip)
+                    23 -> input.skipField(wireType)             // extra (skip)
                     24 -> colorful = input.readVarint().toInt() // colorful
                     25 -> input.readVarint()                    // type (skip)
                     26 -> input.readVarint()                    // oid (skip)
@@ -547,34 +550,41 @@ object DanmakuProto {
             }
         } catch (e: Exception) {
             Log.w(TAG, " Parse elem error: ${e.message}")
-            return null
+            return ElemParseResult(null, true)
         }
         
-        return DanmakuElem(
-            id = id,
-            progress = progress,
-            mode = mode,
-            fontsize = fontsize,
-            color = color,
-            midHash = midHash,
-            content = content,
-            weight = weight,
-            pool = pool,
-            attr = attr,
-            like = like,
-            colorful = colorful,
-            count = count,
-            isSelf = isSelf
+        return ElemParseResult(
+            elem = DanmakuElem(
+                id = id,
+                progress = progress,
+                mode = mode,
+                fontsize = fontsize,
+                color = color,
+                midHash = midHash,
+                content = content,
+                weight = weight,
+                pool = pool,
+                attr = attr,
+                like = like,
+                colorful = colorful,
+                count = count,
+                isSelf = isSelf
+            ),
+            failed = false
         )
     }
     
     /**
      * 简易 Protobuf 输入流读取器
      */
-    private class ProtoInput(private val data: ByteArray) {
-        private var position = 0
+    private class ProtoInput(
+        private val data: ByteArray,
+        start: Int = 0,
+        private val limit: Int = data.size,
+    ) {
+        private var position = start
         
-        fun isAtEnd(): Boolean = position >= data.size
+        fun isAtEnd(): Boolean = position >= limit
         
         fun readTag(): Int {
             val value = readVarint()
@@ -594,7 +604,7 @@ object DanmakuProto {
             var result = 0L
             var shift = 0
             
-            while (position < data.size) {
+            while (position < limit) {
                 val byte = data[position++].toInt() and 0xFF
                 result = result or ((byte and 0x7F).toLong() shl shift)
                 
@@ -617,23 +627,37 @@ object DanmakuProto {
          */
         fun readBytes(): ByteArray {
             val rawLength = readVarint()
-            require(rawLength >= 0L && rawLength <= (data.size - position).toLong()) { "Truncated protobuf bytes" }
+            require(rawLength >= 0L && rawLength <= (limit - position).toLong()) { "Truncated protobuf bytes" }
             val length = rawLength.toInt()
             val result = data.copyOfRange(position, position + length)
             position += length
             return result
+        }
+
+        /** Returns a view over a nested length-delimited message without copying its bytes. */
+        fun readMessage(): ProtoInput {
+            val rawLength = readVarint()
+            require(rawLength >= 0L && rawLength <= (limit - position).toLong()) { "Truncated protobuf message" }
+            val length = rawLength.toInt()
+            val messageStart = position
+            position += length
+            return ProtoInput(data, messageStart, messageStart + length)
         }
         
         /**
          * 读取字符串 (UTF-8)
          */
         fun readString(): String {
-            val bytes = readBytes()
-            return String(bytes, StandardCharsets.UTF_8)
+            val rawLength = readVarint()
+            require(rawLength >= 0L && rawLength <= (limit - position).toLong()) { "Truncated protobuf string" }
+            val length = rawLength.toInt()
+            val value = String(data, position, length, StandardCharsets.UTF_8)
+            position += length
+            return value
         }
 
         fun readFloat(): Float {
-            require(data.size - position >= 4) { "Truncated protobuf float" }
+            require(limit - position >= 4) { "Truncated protobuf float" }
             val bits = (data[position].toInt() and 0xFF) or
                 ((data[position + 1].toInt() and 0xFF) shl 8) or
                 ((data[position + 2].toInt() and 0xFF) shl 16) or
@@ -651,7 +675,7 @@ object DanmakuProto {
                 1 -> skipBytes(8)           // 64-bit
                 2 -> {                      // Length-delimited
                     val length = readVarint()
-                    require(length >= 0L && length <= (data.size - position).toLong()) { "Truncated protobuf field" }
+                    require(length >= 0L && length <= (limit - position).toLong()) { "Truncated protobuf field" }
                     skipBytes(length.toInt())
                 }
                 5 -> skipBytes(4)           // 32-bit
@@ -660,7 +684,7 @@ object DanmakuProto {
         }
 
         private fun skipBytes(length: Int) {
-            require(length >= 0 && length <= data.size - position) { "Truncated protobuf field" }
+            require(length >= 0 && length <= limit - position) { "Truncated protobuf field" }
             position += length
         }
     }

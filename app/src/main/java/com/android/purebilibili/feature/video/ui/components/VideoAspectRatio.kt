@@ -203,6 +203,11 @@ private fun invalidatePlayerSurfaceHierarchy(playerView: androidx.media3.ui.Play
     contentFrame?.invalidate()
     playerView.invalidate()
     (playerView.parent as? android.view.View)?.invalidate()
+    // SurfaceView sets WILL_NOT_DRAW by default; invalidating rootView guarantees ViewRootImpl
+    // runs a draw traversal that flushes SurfaceView's RenderNode PositionUpdateListener.
+    if (playerView.isAttachedToWindow) {
+        playerView.rootView?.invalidate()
+    }
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -226,7 +231,7 @@ private class ComposeSurfaceSyncCoordinator(
             if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return@Runnable
             val rootSurfaceControl = currentSurface.rootSurfaceControl ?: return@Runnable
             val syncGroup = android.window.SurfaceSyncGroup("bilipai-compose-surface-sync")
-            if (syncGroup.add(rootSurfaceControl, Runnable {})) {
+            if (syncGroup.add(rootSurfaceControl) { invalidatePlayerSurfaceHierarchy(playerView) }) {
                 rootSurfaceControl.applyTransactionOnDraw(android.view.SurfaceControl.Transaction())
                 syncGroup.markSyncReady()
             }
@@ -291,6 +296,16 @@ internal fun applyPlayerViewResizeMode(
             playerView.left + viewportWidth, playerView.top + viewportHeight,
         )
         syncTextureViewViewportIfNeeded(playerView)
+        val surfaceView = playerView.videoSurfaceView as? android.view.SurfaceView
+        if (surfaceView != null) {
+            val frame = surfaceView.holder.surfaceFrame
+            if (frame.width() > 0 && frame.height() > 0 &&
+                (frame.width() != surfaceView.width || frame.height() != surfaceView.height)
+            ) {
+                (playerView.parent as? android.view.View)?.requestLayout()
+                surfaceView.requestLayout()
+            }
+        }
         invalidatePlayerSurfaceHierarchy(playerView)
         obtainComposeSurfaceSyncCoordinator(playerView).requestSync()
     } else {
@@ -315,6 +330,32 @@ internal fun shouldRefreshMeasuredPlayerViewport(
 ): Boolean {
     if (expectedWidth <= 0 || expectedHeight <= 0) return true
     return expectedWidth != measuredWidth || expectedHeight != measuredHeight
+}
+
+/**
+ * Even when PlayerView has already been laid out to the expected fullscreen dimensions,
+ * a SurfaceView's hardware surfaceFrame can lag at the previous split-pane size on Android 14+.
+ */
+internal fun shouldRetrySurfaceViewportSync(
+    expectedWidth: Int,
+    expectedHeight: Int,
+    playerViewWidth: Int,
+    playerViewHeight: Int,
+    surfaceViewWidth: Int,
+    surfaceViewHeight: Int,
+    surfaceFrameWidth: Int,
+    surfaceFrameHeight: Int,
+): Boolean {
+    if (shouldRefreshMeasuredPlayerViewport(expectedWidth, expectedHeight, playerViewWidth, playerViewHeight)) {
+        return true
+    }
+    if (surfaceViewWidth > 0 && surfaceViewHeight > 0 &&
+        surfaceFrameWidth > 0 && surfaceFrameHeight > 0 &&
+        (surfaceFrameWidth != surfaceViewWidth || surfaceFrameHeight != surfaceViewHeight)
+    ) {
+        return true
+    }
+    return false
 }
 
 /** Coalesce viewport recovery on the View, without retaining disposed players globally. */
@@ -398,9 +439,7 @@ private class PlayerViewportRefreshController(
         // Pager callers may omit expected dimensions: do not cache those as a known
         // completed viewport, since their next request can represent a new View size.
         if (!force && completed == request && playerView.resizeMode == mode && !playerView.isLayoutRequested &&
-            width > 0 && height > 0 && !shouldRefreshMeasuredPlayerViewport(
-                width, height, playerView.width, playerView.height,
-            )
+            width > 0 && height > 0 && !needsViewportSyncRetry(width, height)
         ) return
         cancelPending()
         if (force) {
@@ -433,11 +472,9 @@ private class PlayerViewportRefreshController(
                     )
                 }
             }
-            // At most one follow-up, and only when there is a known size mismatch.
+            // At most one follow-up, and only when there is a known size or surfaceFrame mismatch.
             if (!retry && request.width > 0 && request.height > 0 &&
-                shouldRefreshMeasuredPlayerViewport(
-                    request.width, request.height, playerView.width, playerView.height,
-                )
+                needsViewportSyncRetry(request.width, request.height)
             ) {
                 enqueue(request, retry = true)
             } else {
@@ -446,6 +483,21 @@ private class PlayerViewportRefreshController(
         }
         pending = callback
         playerView.postOnAnimation(callback)
+    }
+
+    private fun needsViewportSyncRetry(expectedWidth: Int, expectedHeight: Int): Boolean {
+        val surfaceView = playerView.videoSurfaceView as? android.view.SurfaceView
+        val surfaceFrame = surfaceView?.holder?.surfaceFrame
+        return shouldRetrySurfaceViewportSync(
+            expectedWidth = expectedWidth,
+            expectedHeight = expectedHeight,
+            playerViewWidth = playerView.width,
+            playerViewHeight = playerView.height,
+            surfaceViewWidth = surfaceView?.width ?: 0,
+            surfaceViewHeight = surfaceView?.height ?: 0,
+            surfaceFrameWidth = surfaceFrame?.width() ?: 0,
+            surfaceFrameHeight = surfaceFrame?.height() ?: 0,
+        )
     }
 
     private fun cancelPending() {

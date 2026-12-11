@@ -366,7 +366,10 @@ internal fun BangumiPlayerOverlayHost(
             onDanmakuAllowBottomChange = { value -> settingsScope.launch { SettingsManager.setDanmakuAllowBottom(context, value, danmakuSettingsScope) } },
             onDanmakuAllowColorfulChange = { value -> settingsScope.launch { SettingsManager.setDanmakuAllowColorful(context, value, danmakuSettingsScope) } },
             onDanmakuAllowSpecialChange = { value -> settingsScope.launch { SettingsManager.setDanmakuAllowSpecial(context, value, danmakuSettingsScope) } },
-            onDanmakuWeightFilterLevelChange = { value -> settingsScope.launch { SettingsManager.setDanmakuWeightFilterLevel(context, value) } },
+            onDanmakuWeightFilterLevelChange = { value ->
+                danmakuManager.weightFilterLevel = value
+                settingsScope.launch { SettingsManager.setDanmakuWeightFilterLevel(context, value) }
+            },
             onDanmakuHideInteractiveCommandsChange = { value -> settingsScope.launch { SettingsManager.setDanmakuHideInteractiveCommands(context, value) } },
             onDanmakuBlockRulesRawChange = { value -> settingsScope.launch { SettingsManager.setDanmakuBlockRulesRaw(context, value, danmakuSettingsScope) } },
             onDanmakuSmartOcclusionChange = { value -> settingsScope.launch { SettingsManager.setDanmakuSmartOcclusion(context, value) } },

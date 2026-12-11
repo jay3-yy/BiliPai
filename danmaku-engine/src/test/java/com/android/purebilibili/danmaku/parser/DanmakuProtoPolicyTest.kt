@@ -28,6 +28,26 @@ class DanmakuProtoPolicyTest {
     }
 
     @Test
+    fun parseReply_readsAdjacentElementsWithoutLeakingFieldBoundaries() {
+        fun elem(id: Long, content: String): ByteArray = buildList<Byte> {
+            addFieldVarint(fieldNumber = 1, value = id)
+            addFieldVarint(fieldNumber = 2, value = 1_000L)
+            addFieldVarint(fieldNumber = 3, value = 1L)
+            addFieldBytes(fieldNumber = 7, value = content.encodeToByteArray())
+            addFieldVarint(fieldNumber = 9, value = 3L)
+        }.toByteArray()
+        val payload = buildList<Byte> {
+            addFieldBytes(fieldNumber = 1, value = elem(1L, "first"))
+            addFieldBytes(fieldNumber = 1, value = elem(2L, "second"))
+        }.toByteArray()
+
+        val parsed = DanmakuProto.parse(payload)
+
+        assertEquals(listOf("first", "second"), parsed.map { it.content })
+        assertEquals(listOf(1L, 2L), parsed.map { it.id })
+    }
+
+    @Test
     fun parseWebViewReply_supportsNewSchemaDmSgeOnField4() {
         val payload = encodeDmWebViewReply(
             dmSgeFieldNumber = 4,

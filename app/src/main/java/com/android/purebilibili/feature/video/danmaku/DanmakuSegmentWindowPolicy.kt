@@ -32,10 +32,11 @@ internal fun shouldRequestDanmakuWindow(
     requestInFlight: Boolean,
     positionMs: Long,
     totalSegments: Int,
-    hasMissingSegments: Boolean = false
+    hasMissingSegments: Boolean = false,
+    sourceChanged: Boolean = false,
 ): Boolean {
     val requestedSegments = segmentWindowForPosition(positionMs, totalSegments).toSet()
-    if (activeSegments.toSet() == requestedSegments && !hasMissingSegments) return false
+    if (activeSegments.toSet() == requestedSegments && !hasMissingSegments && !sourceChanged) return false
     return !requestInFlight || pendingSegments.toSet() != requestedSegments
 }
 

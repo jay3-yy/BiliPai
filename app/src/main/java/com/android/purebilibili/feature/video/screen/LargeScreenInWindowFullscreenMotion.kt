@@ -123,6 +123,25 @@ internal fun resolveLargeScreenFullscreenExitChromeAlpha(
     return ((p - 0.2f) / 0.8f).coerceIn(0f, 1f)
 }
 
+internal fun shouldAnimateLargeScreenInWindowFullscreen(
+    enabled: Boolean,
+    previousFullscreen: Boolean?,
+    isFullscreenMode: Boolean,
+    reducedMotion: Boolean,
+    surfaceTransformSupported: Boolean,
+    inlineBounds: Rect?,
+    rootSize: Size,
+): Boolean = enabled &&
+    previousFullscreen != null &&
+    previousFullscreen != isFullscreenMode &&
+    !reducedMotion &&
+    surfaceTransformSupported &&
+    inlineBounds != null &&
+    inlineBounds.width > 1f &&
+    inlineBounds.height > 1f &&
+    rootSize.width > 1f &&
+    rootSize.height > 1f
+
 @Stable
 internal class LargeScreenInWindowFullscreenMotionState(
     val progress: Animatable<Float, *>,
@@ -132,6 +151,9 @@ internal class LargeScreenInWindowFullscreenMotionState(
     var frozenInlineBounds by mutableStateOf<Rect?>(null)
     var frozenWindowSize by mutableStateOf(Size.Zero)
     var reducedMotion by mutableStateOf(initialReducedMotion)
+    // SurfaceView renders in an independent BLAST layer; Compose graphicsLayer scale/clip
+    // can leave its SurfaceControl stuck at the inline pane bounds on Android 14/15.
+    var surfaceTransformSupported by mutableStateOf(false)
 
     fun exitChromeAlpha(): Float = resolveLargeScreenFullscreenExitChromeAlpha(
         direction = direction,
@@ -160,14 +182,18 @@ internal fun rememberLargeScreenInWindowFullscreenMotionState(
     LaunchedEffect(enabled, isFullscreenMode, reducedMotion) {
         val previous = previousFullscreen
         previousFullscreen = isFullscreenMode
-        if (!enabled || previous == null || previous == isFullscreenMode || reducedMotion) {
-            state.direction = LargeScreenFullscreenMorphDirection.None
-            progress.snapTo(1f)
-            return@LaunchedEffect
-        }
         val inlineBounds = geometry.playerBoundsInRoot
         val rootSize = geometry.rootSize
-        if (inlineBounds == null || rootSize.width <= 1f || rootSize.height <= 1f) {
+        if (!shouldAnimateLargeScreenInWindowFullscreen(
+                enabled = enabled,
+                previousFullscreen = previous,
+                isFullscreenMode = isFullscreenMode,
+                reducedMotion = reducedMotion,
+                surfaceTransformSupported = state.surfaceTransformSupported,
+                inlineBounds = inlineBounds,
+                rootSize = rootSize,
+            )
+        ) {
             state.direction = LargeScreenFullscreenMorphDirection.None
             progress.snapTo(1f)
             return@LaunchedEffect
@@ -197,7 +223,9 @@ internal fun rememberLargeScreenInWindowFullscreenMotionState(
 internal fun Modifier.largeScreenFullscreenEnterLayer(
     state: LargeScreenInWindowFullscreenMotionState,
 ): Modifier = graphicsLayer {
-    if (state.direction != LargeScreenFullscreenMorphDirection.Entering) return@graphicsLayer
+    if (!state.surfaceTransformSupported ||
+        state.direction != LargeScreenFullscreenMorphDirection.Entering
+    ) return@graphicsLayer
     val frame = resolveLargeScreenFullscreenEnterFrame(
         inlineBounds = state.frozenInlineBounds,
         windowSize = size,
@@ -218,7 +246,9 @@ internal fun Modifier.largeScreenFullscreenEnterLayer(
 internal fun Modifier.largeScreenFullscreenExitLayer(
     state: LargeScreenInWindowFullscreenMotionState,
 ): Modifier = graphicsLayer {
-    if (state.direction != LargeScreenFullscreenMorphDirection.Exiting) return@graphicsLayer
+    if (!state.surfaceTransformSupported ||
+        state.direction != LargeScreenFullscreenMorphDirection.Exiting
+    ) return@graphicsLayer
     val frame = resolveLargeScreenFullscreenExitFrame(
         inlineBounds = state.frozenInlineBounds,
         windowSize = state.frozenWindowSize,

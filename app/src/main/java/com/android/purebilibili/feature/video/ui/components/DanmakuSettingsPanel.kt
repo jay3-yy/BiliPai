@@ -394,13 +394,7 @@ fun DanmakuSettingsPanel(
                             AppText(stringResource(R.string.vp_dm_block_rules), modifier = Modifier.weight(1f), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
                             if (showBlockRuleEditor) AppTextButton(onClick = { showBlockManager = true }) { AppText(stringResource(R.string.vp_dm_block_manage_count, totalBlockRuleCount)) }
                         }
-                        DanmakuSliderItem(
-                            label = stringResource(R.string.vp_dm_cloud_filter), value = weightFilterLevel.toFloat(),
-                            valueRange = 0f..11f, steps = 10,
-                            displayValue = { settingsContext.getString(R.string.vp_dm_filter_level, it.roundToInt()) },
-                            onValueChange = { onWeightFilterLevelChange(it.roundToInt()) },
-                            colors = panelColors, resetValue = 0f,
-                        )
+                        DanmakuCloudFilterSlider(weightFilterLevel, onWeightFilterLevelChange)
                         AppText(stringResource(R.string.vp_dm_filter_by_type))
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             com.android.purebilibili.core.ui.components.AppFilterChip(!allowScroll, { onAllowScrollChange(!allowScroll) }, label = { AppText(stringResource(R.string.vp_dm_type_scroll)) })
@@ -1100,21 +1094,7 @@ fun DanmakuSettingsPanel(
                                 colors = panelColors,
                                 fullscreenStyle = isFullscreenStyle
                             )
-                            DanmakuSliderItem(
-                                label = stringResource(R.string.vp_dm_cloud_filter),
-                                value = weightFilterLevel.toFloat(),
-                                valueRange = 0f..10f,
-                                steps = 9,
-                                displayValue = { value ->
-                                    val level = value.roundToInt()
-                                    if (level == 0) settingsContext.getString(R.string.vp_dm_off) else settingsContext.getString(R.string.vp_dm_filter_level, level)
-                                },
-                                onValueChange = { onWeightFilterLevelChange(it.roundToInt()) },
-                                colors = panelColors,
-                                fullscreenStyle = isFullscreenStyle,
-                                resetValue = 0f,
-                                tickCount = 11
-                            )
+                            DanmakuCloudFilterSlider(weightFilterLevel, onWeightFilterLevelChange)
                         }
                     }
                     } // showSectionBlocking
@@ -1883,6 +1863,28 @@ private fun DanmakuAreaSelector(
             }
         }
     }
+}
+
+@Composable
+private fun DanmakuCloudFilterSlider(level: Int, onLevelCommit: (Int) -> Unit) {
+    val context = LocalContext.current
+    DanmakuSettingsSlider(
+        label = stringResource(R.string.vp_dm_cloud_filter),
+        value = level.toFloat(),
+        valueRange = 0f..11f,
+        steps = 10,
+        defaultValue = 0f,
+        valueText = { value ->
+            val draftLevel = value.roundToInt()
+            if (draftLevel == 0) context.getString(R.string.vp_dm_off)
+            else context.getString(R.string.vp_dm_filter_level, draftLevel)
+        },
+        onValuePreview = {},
+        onValueChangeFinished = { value ->
+            val committedLevel = value.roundToInt()
+            if (committedLevel != level) onLevelCommit(committedLevel)
+        },
+    )
 }
 
 @Composable
