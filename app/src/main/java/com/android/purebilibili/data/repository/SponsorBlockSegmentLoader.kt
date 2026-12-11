@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import okhttp3.CacheControl
 import okhttp3.Request
 import okhttp3.Response
 import okio.ByteString.Companion.encodeUtf8
@@ -19,6 +20,13 @@ import java.io.IOException
 
 internal fun sponsorBlockVideoHashPrefix(bvid: String): String =
     bvid.encodeUtf8().sha256().hex().take(4)
+
+internal data class SponsorBlockOtherPart(val cid: Long, val videoDuration: Float)
+
+internal data class SponsorBlockPlaybackSegments(
+    val current: List<SponsorSegment> = emptyList(),
+    val otherParts: List<SponsorBlockOtherPart> = emptyList(),
+)
 
 internal class SponsorBlockSegmentLoader(
     private val primaryServer: String,
@@ -44,6 +52,11 @@ internal class SponsorBlockSegmentLoader(
         maxEntries = CACHE_LIMIT,
         maxAgeMs = 0L,
     )
+    private val hashSupport = OnDemandRequestCache<String, Boolean>(
+        maxEntries = CACHE_LIMIT,
+        maxAgeMs = HASH_SUPPORT_TTL_MS,
+        nowMs = nowMs,
+    )
 
     fun clearCache() {
         synchronized(cache) {
@@ -52,37 +65,81 @@ internal class SponsorBlockSegmentLoader(
         }
     }
 
-    suspend fun load(bvid: String, cid: Long, categories: List<String>, baseUrl: String): List<SponsorSegment> {
-        if (categories.isEmpty()) return emptyList()
+    suspend fun load(bvid: String, cid: Long, categories: List<String>, baseUrl: String): List<SponsorSegment> =
+        loadPlayback(bvid, cid, categories, baseUrl).current
+
+    suspend fun loadPlayback(
+        bvid: String,
+        cid: Long,
+        categories: List<String>,
+        baseUrl: String,
+        includeOtherParts: Boolean = false,
+        refreshAfterMigration: Boolean = false,
+    ): SponsorBlockPlaybackSegments {
+        if (categories.isEmpty()) return SponsorBlockPlaybackSegments()
         val server = baseUrl.trimEnd('/')
-        if (server != primaryServer && server != backupServer) {
+        if (!refreshAfterMigration && !supportsHashQueries(server)) {
             val supportedCategories = (categories.toSet() - SponsorCategory.AIGC_CATEGORIES).sorted()
-            if (supportedCategories.isEmpty()) return emptyList()
+            if (supportedCategories.isEmpty()) return SponsorBlockPlaybackSegments()
             val query = Query(server, buildSponsorBlockSegmentsUrl(server, bvid, cid, supportedCategories), bvid)
-            return loadQuery(query).byVideo[bvid].orEmpty().map { it.segment }
+            return SponsorBlockPlaybackSegments(loadQuery(query).byVideo[bvid].orEmpty().map { it.segment })
         }
 
         // The hash response covers every matching video, part and category.
         val prefix = sponsorBlockVideoHashPrefix(bvid)
         val query = Query(server, "$server/skipSegments/$prefix")
-        val result = loadQuery(query) {
+        val result = loadQuery(query, refresh = refreshAfterMigration) {
             try {
-                fetch(query)
+                fetch(query, revalidate = refreshAfterMigration)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (server != primaryServer || !isRetryable(error)) throw error
+                if (refreshAfterMigration || server != primaryServer || !isRetryable(error)) throw error
                 loadQuery(Query(backupServer, "$backupServer/skipSegments/$prefix"))
             }
         }
+        val entries = result.byVideo[bvid].orEmpty()
         val selectedCategories = categories.toSet()
-        return result.byVideo[bvid].orEmpty().mapNotNull { entry ->
-            entry.segment.takeIf { (cid <= 0L || entry.cid == cid) && it.category in selectedCategories }
+        return SponsorBlockPlaybackSegments(
+            current = entries.mapNotNull { entry ->
+                entry.segment.takeIf { (cid <= 0L || entry.cid == cid) && it.category in selectedCategories }
+            },
+            otherParts = if (includeOtherParts && cid > 0L) entries.mapNotNull { entry ->
+                val oldCid = entry.cid ?: return@mapNotNull null
+                if (oldCid == cid || entry.segment.isLocal || entry.segment.remoteServerBaseUrl != server) null
+                else SponsorBlockOtherPart(oldCid, entry.segment.videoDuration)
+            } else emptyList(),
+        )
+    }
+
+    private suspend fun supportsHashQueries(server: String): Boolean {
+        if (server == primaryServer || server == backupServer) return true
+        return hashSupport.getOrLoad(server) {
+            // The current hash endpoint returns a JSON array even when the bucket is empty.
+            val request = Request.Builder().url("$server/skipSegments/0000").build()
+            execute(request).use { response ->
+                when (response.code) {
+                    200 -> {
+                        json.decodeFromString<List<SegmentGroup>>(response.body.string())
+                        true
+                    }
+                    404, 405, 501 -> false
+                    else -> throw SponsorBlockRepository.SponsorBlockRequestException(response.code, response.body.string().take(160))
+                }
+            }
         }
     }
 
-    private suspend fun loadQuery(query: Query, fetchSegments: suspend () -> Segments = { fetch(query) }): Segments {
+    private suspend fun loadQuery(
+        query: Query,
+        refresh: Boolean = false,
+        fetchSegments: suspend () -> Segments = { fetch(query) },
+    ): Segments {
         val generation = synchronized(cache) {
+            if (refresh) {
+                cacheGeneration++
+                cache.remove(query)
+            }
             cache[query]?.takeIf { it.expiresAtMs > nowMs() }?.let { return it }
             cacheGeneration
         }
@@ -104,8 +161,10 @@ internal class SponsorBlockSegmentLoader(
         }
     }
 
-    private suspend fun fetch(query: Query): Segments {
-        val request = Request.Builder().url(query.url).build()
+    private suspend fun fetch(query: Query, revalidate: Boolean = false): Segments {
+        val request = Request.Builder().url(query.url).apply {
+            if (revalidate) cacheControl(CacheControl.FORCE_NETWORK)
+        }.build()
         return execute(request).use { response ->
             val byVideo = when (response.code) {
                 200 -> {
@@ -140,6 +199,7 @@ internal class SponsorBlockSegmentLoader(
 
     private companion object {
         const val CACHE_LIMIT = 64
+        const val HASH_SUPPORT_TTL_MS = 5 * 60 * 1_000L
         const val SEGMENTS_TTL_MS = 5 * 60 * 1_000L
         const val EMPTY_TTL_MS = 30 * 1_000L
     }

@@ -4,9 +4,11 @@ import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.data.model.response.SponsorCategory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -20,6 +22,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 
 class SponsorBlockClientPolicyTest {
 
@@ -174,6 +177,117 @@ class SponsorBlockClientPolicyTest {
     }
 
     @Test
+    fun customHashNode_sharesProbeAndBucketAcrossConsumersAndReturnsAllFourAiMarkers() = runTest {
+        val bvid = "BV1bY4y1v7Mb"
+        val body = """[{"videoID":"$bvid","segments":[
+            {"cid":"42","category":"sponsor","segment":[3,5],"UUID":"sponsor"},
+            {"cid":"42","category":"aigc_voiceover","actionType":"full","segment":[0,0],"UUID":"voiceover"},
+            {"cid":"42","category":"aigc_script","actionType":"full","segment":[0,0],"UUID":"script"},
+            {"cid":"42","category":"aigc_video","actionType":"full","segment":[0,0],"UUID":"video"},
+            {"cid":"42","category":"aigc_overall","actionType":"full","segment":[0,0],"UUID":"overall"},
+            {"cid":"43","category":"aigc_overall","actionType":"full","segment":[0,0],"UUID":"other-part"}
+        ]}]"""
+        val requests = Collections.synchronizedList(mutableListOf<String>())
+        val probing = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val loader = segmentLoader {
+            requests += it.url.toString()
+            when (it.url.encodedPath) {
+                "/api/skipSegments/0000" -> {
+                    probing.complete(Unit)
+                    release.await()
+                    response(it, 200, "[]")
+                }
+                "/api/skipSegments/7520" -> response(it, 200, body)
+                "/api/skipSegments/4df8" -> response(it, 200, "[]")
+                else -> error("Unexpected request ${it.url}")
+            }
+        }
+
+        val badge = async { loader.load(bvid, 0L, listOf(SponsorCategory.SPONSOR), CUSTOM) }
+        probing.await()
+        val playback = async(start = CoroutineStart.UNDISPATCHED) {
+            loader.load(bvid, 42L, SponsorCategory.AIGC_CATEGORIES, "$CUSTOM/")
+        }
+        release.complete(Unit)
+
+        assertEquals("sponsor", badge.await().single().UUID)
+        val markers = playback.await()
+        assertEquals(SponsorCategory.AIGC_CATEGORIES, markers.map { it.category })
+        assertEquals(listOf("voiceover", "script", "video", "overall"), markers.map { it.UUID })
+        assertEquals(List(4) { CUSTOM }, markers.map { it.remoteServerBaseUrl })
+        assertEquals(emptyList(), loader.load("BV1xx411c7mD", 42L, SponsorCategory.AIGC_CATEGORIES, CUSTOM))
+        assertEquals(listOf("$CUSTOM/skipSegments/0000", "$CUSTOM/skipSegments/7520", "$CUSTOM/skipSegments/4df8"), requests)
+    }
+
+    @Test
+    fun customLegacyNode_keepsDirectLookupUntilTheNodeCanServeHashQueries() = runTest {
+        var time = 0L
+        var upgraded = false
+        val otherApi = "https://custom.example/other/api"
+        val requests = mutableListOf<String>()
+        val loader = segmentLoader(nowMs = { time }) {
+            requests += it.url.toString()
+            when (it.url.encodedPath) {
+                "/api/skipSegments/0000" -> if (upgraded) response(it, 200, "[]") else response(it, 404)
+                "/api/skipSegments" -> response(it, 200, """[{"category":"sponsor","segment":[3,5],"UUID":"legacy"}]""")
+                "/other/api/skipSegments/0000", "/other/api/skipSegments/7520", "/api/skipSegments/7520" -> response(it, 200, "[]")
+                else -> error("Unexpected request ${it.url}")
+            }
+        }
+        val bvid = "BV1bY4y1v7Mb"
+        val categories = SponsorCategory.AIGC_CATEGORIES + SponsorCategory.SPONSOR
+
+        assertEquals("legacy", loader.load(bvid, 42L, categories, CUSTOM).single().UUID)
+        assertEquals("legacy", loader.load(bvid, 43L, categories, CUSTOM).single().UUID)
+        assertEquals(emptyList(), loader.load(bvid, 42L, SponsorCategory.AIGC_CATEGORIES, CUSTOM))
+        assertEquals(emptyList(), loader.load(bvid, 42L, categories, otherApi))
+        upgraded = true
+        time = 5 * 60 * 1_000L
+        assertEquals(emptyList(), loader.load(bvid, 42L, categories, CUSTOM))
+        assertEquals(
+            listOf(
+                "$CUSTOM/skipSegments/0000",
+                "$CUSTOM/skipSegments?videoID=$bvid&cid=42&category=sponsor",
+                "$CUSTOM/skipSegments?videoID=$bvid&cid=43&category=sponsor",
+                "$otherApi/skipSegments/0000",
+                "$otherApi/skipSegments/7520",
+                "$CUSTOM/skipSegments/0000",
+                "$CUSTOM/skipSegments/7520",
+            ),
+            requests,
+        )
+    }
+
+    @Test
+    fun customHashProbeRateLimit_doesNotSwitchToDirectLookup() = runTest {
+        var time = 0L
+        val cooldown = SponsorBlockServerCooldown(nowMs = { time })
+        val requests = mutableListOf<String>()
+        val loader = segmentLoader(nowMs = { time }) { request ->
+            cooldown.execute(request) {
+                requests += request.url.encodedPath
+                when (requests.size) {
+                    1 -> response(request, 429, header = "Retry-After" to "5")
+                    else -> response(request, 200, "[]")
+                }
+            }
+        }
+        val bvid = "BV1bY4y1v7Mb"
+        val categories = listOf(SponsorCategory.SPONSOR)
+
+        assertEquals(429, assertFailsWith<SponsorBlockRepository.SponsorBlockRequestException> {
+            loader.load(bvid, 42L, categories, CUSTOM)
+        }.statusCode)
+        assertEquals(429, assertFailsWith<SponsorBlockRepository.SponsorBlockRequestException> {
+            loader.load(bvid, 42L, categories, CUSTOM)
+        }.statusCode)
+        time = 5_000L
+        assertEquals(emptyList(), loader.load(bvid, 42L, categories, CUSTOM))
+        assertEquals(listOf("/api/skipSegments/0000", "/api/skipSegments/0000", "/api/skipSegments/7520"), requests)
+    }
+
+    @Test
     fun hashBucketCacheExpiresAndHonorsNoStore() = runTest {
         var time = 0L
         var requests = 0
@@ -285,6 +399,88 @@ class SponsorBlockClientPolicyTest {
         assertEquals("matched", decodeSponsorBlockHashedLink(Json, body, "BV1bY4y1v7Mb", 564881041L))
         assertNull(decodeSponsorBlockHashedLink(Json, body, "BV1bY4y1v7Mb", 999L))
     }
+
+    @Test
+    fun cidReplacementUsesNodeCapabilityAndOnlyQueriesVipByPublicId() = runTest {
+        val publicId = sponsorBlockPublicUserId("synthetic-Community-ID-for-tests")
+        assertEquals("4c6abb71a6c77c78b7829390fe686a8171e306825c46df6bb09bb1c98332ef68", publicId)
+        val requests = mutableListOf<Request>()
+        val api = SponsorBlockCidReplacementApi(Json { ignoreUnknownKeys = true }, { 0L }) { request, _ ->
+            requests += request
+            when (request.url.encodedPath) {
+                "/api/capabilities" -> response(request, 200, """{"cidReplacement":{"reporting":true,"requiresVIP":true}}""")
+                "/mirror/api/capabilities" -> response(request, 200, """{"cidReplacement":{"reporting":false,"requiresVIP":true}}""")
+                "/api/userInfo" -> response(request, 200, """{"vip":true}""")
+                else -> error("Unexpected endpoint ${request.url.encodedPath}")
+            }
+        }
+
+        repeat(2) {
+            assertTrue(api.supportsReporting(CUSTOM))
+            assertTrue(api.isFormalVip(CUSTOM, publicId))
+        }
+        assertFalse(api.supportsReporting("https://custom.example/mirror/api"))
+        assertEquals(listOf("/api/capabilities", "/api/userInfo", "/mirror/api/capabilities"), requests.map { it.url.encodedPath })
+        assertEquals(setOf("value", "publicUserID"), requests[1].url.queryParameterNames)
+        assertEquals("vip", requests[1].url.queryParameter("value"))
+        assertEquals(publicId, requests[1].url.queryParameter("publicUserID"))
+        assertTrue(requests.all { it.header("Authorization") == null })
+    }
+
+    @Test
+    fun cidReplacementPinsBearerAndAcceptsOnlyTheRequestedPair() = runTest {
+        val privateId = "synthetic-Community-ID-for-tests"
+        val candidate = SponsorBlockCidReplacement("BV1bY4y1v7Mb", "41", "42")
+        val api = SponsorBlockCidReplacementApi(Json { ignoreUnknownKeys = true }, { 0L }) { request, timeout ->
+            assertEquals("Bearer $privateId", request.header("Authorization"))
+            assertEquals("/api/cidReplacement", request.url.encodedPath)
+            if (request.method == "POST") {
+                assertEquals(90L, timeout)
+                assertNull(request.url.query)
+                val body = requireNotNull(request.body)
+                assertTrue(body.isOneShot())
+                val buffer = Buffer()
+                body.writeTo(buffer)
+                assertEquals(Json.encodeToString(SponsorBlockCidReplacement.serializer(), candidate), buffer.readUtf8())
+                response(request, 200, """{"videoID":"BV1bY4y1v7Mb","oldCid":"41","newCid":"42","status":"migrated","reason":"segments_partially_migrated"}""")
+            } else {
+                assertEquals("GET", request.method)
+                assertEquals(15L, timeout)
+                assertEquals(setOf("videoID", "oldCid", "newCid"), request.url.queryParameterNames)
+                assertEquals("42", request.url.queryParameter("newCid"))
+                response(request, 200, """{"videoID":"BV1bY4y1v7Mb","oldCid":"41","newCid":"43","status":"migrated"}""")
+            }
+        }
+
+        assertEquals("migrated", api.request(CUSTOM, privateId, candidate).result?.status)
+        assertNull(api.request(CUSTOM, privateId, candidate, statusOnly = true).result)
+    }
+
+    @Test
+    fun cidMigrationReusesTheHashBucketThenRefreshesOnlyTheCurrentCid() = runTest {
+        val bvid = "BV1bY4y1v7Mb"
+        val requests = mutableListOf<Request>()
+        val loader = segmentLoader { request ->
+            requests += request
+            val newCid = if (requests.size == 1) "41" else "42"
+            response(request, 200, """[{"videoID":"$bvid","segments":[
+                {"cid":"$newCid","category":"sponsor","segment":[3,5],"UUID":"migrated","videoDuration":100},
+                {"cid":"41","category":"intro","segment":[0,3],"UUID":"stays-old","videoDuration":100}
+            ]}]""")
+        }
+        val categories = listOf(SponsorCategory.SPONSOR, SponsorCategory.INTRO)
+        val initial = loader.loadPlayback(bvid, 42L, categories, PRIMARY, includeOtherParts = true)
+        assertTrue(initial.current.isEmpty())
+        assertEquals(listOf(41L, 41L), initial.otherParts.map { it.cid })
+        assertTrue(loader.load(bvid, 42L, categories, PRIMARY).isEmpty())
+
+        val refreshed = loader.loadPlayback(bvid, 42L, categories, PRIMARY, refreshAfterMigration = true)
+        assertEquals(listOf("migrated"), refreshed.current.map { it.UUID })
+        assertEquals(refreshed.current, loader.load(bvid, 42L, categories, PRIMARY))
+        assertEquals(2, requests.size)
+        assertTrue(requests.last().cacheControl.noCache)
+    }
+
     private fun segmentLoader(
         nowMs: () -> Long = { 0L },
         execute: suspend (Request) -> Response,
@@ -307,6 +503,7 @@ class SponsorBlockClientPolicyTest {
     private companion object {
         const val PRIMARY = "https://primary.example/api"
         const val BACKUP = "https://backup.example/api"
+        const val CUSTOM = "https://custom.example/api"
     }
 
 }

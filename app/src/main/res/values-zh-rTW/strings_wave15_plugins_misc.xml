@@ -583,8 +583,6 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_test_sent">測試通知已發送</string>
     <string name="w15_sb_notif_off">系統通知未開啟</string>
     <string name="w15_sb_notif_perm_off">通知權限未開啟</string>
-    <string name="w15_sb_server_saved_ok_fmt">已儲存，社群伺服器%1$s</string>
-    <string name="w15_sb_server_saved_fail_fmt">已儲存，但伺服器偵測失敗：%1$s</string>
     <string name="w15_sb_sec_source_engine">資料來源與本機引擎</string>
     <string name="w15_sb_ds_mode_title_fmt">資料來源模式：%1$s</string>
     <string name="w15_sb_ds_mode_sub">預設僅使用遠端社群伺服器</string>
@@ -626,7 +624,7 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_upload_skip">上傳跳過貢獻</string>
     <string name="w15_sb_upload_skip_sub">僅於實際跳過遠端片段時上傳匿名 UUID；不上傳本機片段或觀看軌跡</string>
     <string name="w15_sb_sync_submit">同步提交至遠端伺服器</string>
-    <string name="w15_sb_sync_submit_sub">開啟後可向目前社群伺服器提交片段</string>
+    <string name="w15_sb_sync_submit_sub">允許向目前社群伺服器提交片段。正式 VIP 也可在播放時自動回報單 P 影片換源。</string>
     <string name="w15_sb_user_id">社群使用者 ID</string>
     <string name="w15_sb_user_id_sub_fmt">%1$s… · 用於歸屬你的片段貢獻</string>
     <string name="w15_sb_user_read_err">無法讀取社群使用者資訊</string>
@@ -669,11 +667,16 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_enter_ge_zero">請輸入大於或等於 0 的秒數</string>
     <string name="w15_sb_reset_all_colors_ok">已一鍵復原全部預設顏色</string>
     <string name="w15_sb_reset_colors_btn">一鍵復原</string>
-    <string name="w15_sb_server_desc">社群伺服器會接收片段查詢、可選跳過記錄與你確認提交的片段。</string>
+    <string name="w15_sb_server_primary">主伺服器（預設）</string>
+    <string name="w15_sb_server_backup">備用伺服器</string>
+    <string name="w15_sb_server_custom">自訂伺服器</string>
+    <string name="w15_sb_server_check">測試連線</string>
+    <string name="w15_sb_server_backup_available">可切換備用</string>
+    <string name="w15_sb_server_primary_failed">%1$s。可選擇備用伺服器後儲存。</string>
+    <string name="w15_sb_server_fallback_note">主伺服器發生連線或服務故障時，片段查詢會嘗試備用伺服器。</string>
     <string name="w15_sb_api_addr">API 位址</string>
     <string name="w15_sb_checking_conn">正在偵測伺服器連線…</string>
     <string name="w15_sb_enter_http_url">請輸入有效的 http/https API 位址</string>
-    <string name="w15_sb_save_and_check">儲存並偵測</string>
     <string name="w15_sb_uid_label">使用者 ID</string>
     <string name="w15_sb_anon_user">匿名使用者</string>
     <string name="w15_sb_uid_stats_fmt">%1$s · 已貢獻 %2$d 段 · 節省 %3$d 分鐘</string>

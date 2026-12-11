@@ -583,8 +583,6 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_test_sent">Test notification sent</string>
     <string name="w15_sb_notif_off">Notifications are turned off</string>
     <string name="w15_sb_notif_perm_off">Notification permission denied</string>
-    <string name="w15_sb_server_saved_ok_fmt">Saved, server %1$s</string>
-    <string name="w15_sb_server_saved_fail_fmt">Saved, but server check failed: %1$s</string>
     <string name="w15_sb_sec_source_engine">Data Source &amp; Local Engine</string>
     <string name="w15_sb_ds_mode_title_fmt">Source Mode: %1$s</string>
     <string name="w15_sb_ds_mode_sub">Uses remote community server by default</string>
@@ -626,7 +624,7 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_upload_skip">Report Skips</string>
     <string name="w15_sb_upload_skip_sub">Only sends anonymous UUID on remote skip; no history sent</string>
     <string name="w15_sb_sync_submit">Submit Segments to Server</string>
-    <string name="w15_sb_sync_submit_sub">Allows submitting marked segments to server</string>
+    <string name="w15_sb_sync_submit_sub">Submit segments to the selected community server. Full VIP members can also report source changes in single-part videos automatically during playback.</string>
     <string name="w15_sb_user_id">Community User ID</string>
     <string name="w15_sb_user_id_sub_fmt">%1$s… · Attributes your segment submissions</string>
     <string name="w15_sb_user_read_err">Failed to read user stats</string>
@@ -669,11 +667,16 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_enter_ge_zero">Enter seconds ≥ 0</string>
     <string name="w15_sb_reset_all_colors_ok">All default colors restored</string>
     <string name="w15_sb_reset_colors_btn">Reset Colors</string>
-    <string name="w15_sb_server_desc">Handles segment queries, optional skip reports, and submissions.</string>
+    <string name="w15_sb_server_primary">Primary server (default)</string>
+    <string name="w15_sb_server_backup">Backup server</string>
+    <string name="w15_sb_server_custom">Custom server</string>
+    <string name="w15_sb_server_check">Test connection</string>
+    <string name="w15_sb_server_backup_available">Backup available</string>
+    <string name="w15_sb_server_primary_failed">%1$s. Select the backup server and save to switch.</string>
+    <string name="w15_sb_server_fallback_note">Segment queries try the backup server when the primary has a connection or service failure.</string>
     <string name="w15_sb_api_addr">API URL</string>
     <string name="w15_sb_checking_conn">Testing server connectivity…</string>
     <string name="w15_sb_enter_http_url">Enter a valid http/https API URL</string>
-    <string name="w15_sb_save_and_check">Save &amp; Test</string>
     <string name="w15_sb_uid_label">User ID</string>
     <string name="w15_sb_anon_user">Anonymous</string>
     <string name="w15_sb_uid_stats_fmt">%1$s · %2$d segments · %3$d min saved</string>

@@ -10,11 +10,16 @@ import com.android.purebilibili.data.model.response.SponsorCategory
 import com.android.purebilibili.data.model.response.SponsorProgressMarker
 import com.android.purebilibili.data.model.response.SponsorBlockMarkerMode
 import com.android.purebilibili.data.model.response.SponsorSegment
+import com.android.purebilibili.data.model.response.ViewInfo
+import com.android.purebilibili.data.repository.SponsorBlockCidReplacement
+import com.android.purebilibili.data.repository.SponsorBlockOtherPart
+import com.android.purebilibili.data.repository.SponsorBlockPlaybackSegments
 import com.android.purebilibili.data.repository.SponsorBlockRepository
 import com.android.purebilibili.plugin.sdk.SkipAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 
@@ -25,6 +30,8 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
     private var currentBvid: String = ""
     private var currentCid: Long = 0L
     private var remoteSegments: List<SponsorSegment> = emptyList()
+    private var otherParts: List<SponsorBlockOtherPart> = emptyList()
+    private var cidReplacementRevision = 0L
     private var segments: List<SponsorSegment> = emptyList()
     private var progressMarkers: List<SponsorProgressMarker> = emptyList()
     private var nextSegmentIndex: Int = 0
@@ -45,6 +52,7 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         currentBvid = bvid
         currentCid = cid
         remoteSegments = emptyList()
+        otherParts = emptyList()
         segments = emptyList()
         progressMarkers = emptyList()
         skippedIds.clear()
@@ -75,21 +83,24 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         bvid: String,
         cid: Long,
         config: SponsorBlockConfig,
-    ): List<SponsorSegment> {
-        if (config.dataSourceMode == SponsorBlockDataSourceMode.LOCAL_ONLY) return emptyList()
+        refreshAfterMigration: Boolean = false,
+    ): SponsorBlockPlaybackSegments {
+        if (config.dataSourceMode == SponsorBlockDataSourceMode.LOCAL_ONLY) return SponsorBlockPlaybackSegments()
         return try {
-            SponsorBlockRepository.loadSegments(
+            SponsorBlockRepository.loadPlaybackSegments(
                 bvid = bvid,
                 cid = cid,
                 categories = config.requestedCategories,
                 baseUrl = config.serverBaseUrl,
+                includeOtherParts = !refreshAfterMigration && config.allowsCidReplacement(),
+                refreshAfterMigration = refreshAfterMigration,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            if (config.dataSourceMode == SponsorBlockDataSourceMode.REMOTE_ONLY) throw error
+            if (refreshAfterMigration || config.dataSourceMode == SponsorBlockDataSourceMode.REMOTE_ONLY) throw error
             Logger.w(TAG, "Hybrid remote SponsorBlock load failed, falling back to local: ${error.message}")
-            emptyList()
+            SponsorBlockPlaybackSegments()
         }
     }
 
@@ -97,13 +108,14 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         bvid: String,
         cid: Long,
         config: SponsorBlockConfig,
-        remote: List<SponsorSegment>,
-    ) {
+        remote: SponsorBlockPlaybackSegments,
+        canApply: (suspend () -> Boolean)? = null,
+    ): Boolean {
         val localContext = runCatching { PluginManager.getContext() }.getOrNull()
             ?.takeUnless { config.dataSourceMode == SponsorBlockDataSourceMode.REMOTE_ONLY }
         val filteredRemote = if (localContext != null) {
-            LocalSponsorStore.filterSuppressed(localContext, bvid, cid, remote)
-        } else remote
+            LocalSponsorStore.filterSuppressed(localContext, bvid, cid, remote.current)
+        } else remote.current
         val local = if (localContext == null) {
             emptyList()
         } else if (filteredRemote.isEmpty()) {
@@ -122,10 +134,12 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         val resolved = resolvePlaybackSponsorSegments(filteredRemote, local, config)
 
         currentCoroutineContext().ensureActive()
-        if (currentBvid != bvid || currentCid != cid) return
+        if (canApply?.invoke() == false || currentBvid != bvid || currentCid != cid) return false
         this.config = config
-        remoteSegments = remote
+        remoteSegments = remote.current
+        otherParts = remote.otherParts
         applyResolvedSegments(resolved)
+        return true
     }
 
     private fun applyResolvedSegments(resolved: List<SponsorSegment>) {
@@ -143,16 +157,51 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         val bvid = currentBvid
         val cid = currentCid
         if (bvid.isBlank()) return
+        val replacementRevision = cidReplacementRevision
         val updatedConfig = readConfig()
         val remote = if (!forceRemote && config.dataSourceMode == updatedConfig.dataSourceMode &&
             config.serverBaseUrl == updatedConfig.serverBaseUrl &&
-            config.requestedCategories == updatedConfig.requestedCategories
+            config.requestedCategories == updatedConfig.requestedCategories &&
+            config.allowsCidReplacement() == updatedConfig.allowsCidReplacement()
         ) {
-            remoteSegments
+            SponsorBlockPlaybackSegments(remoteSegments, otherParts)
         } else {
             loadRemoteSegments(bvid, cid, updatedConfig)
         }
-        refreshResolvedSegments(bvid, cid, updatedConfig, remote)
+        refreshResolvedSegments(bvid, cid, updatedConfig, remote) { cidReplacementRevision == replacementRevision }
+    }
+
+    internal fun cidReplacementCandidates(info: ViewInfo, playerDurationMs: Long): List<SponsorBlockCidReplacement> =
+        if (info.bvid == currentBvid && info.cid == currentCid && otherParts.isNotEmpty()) {
+            findSponsorBlockCidReplacements(info, playerDurationMs, otherParts)
+        } else emptyList()
+
+    internal suspend fun migrateCidReplacement(
+        candidates: List<SponsorBlockCidReplacement>,
+        isPlaybackCurrent: () -> Boolean,
+    ): Boolean {
+        val context = PluginManager.getContext()
+        val initialConfig = config
+        val bvid = currentBvid
+        val cid = currentCid
+        val configFlow = sponsorBlockPlaybackConfigFlow(context)
+        suspend fun currentConfig(): SponsorBlockConfig? {
+            if (!isPlaybackCurrent()) return null
+            val latestConfig = configFlow.first()
+            return latestConfig?.takeIf {
+                isPlaybackCurrent() && it.serverBaseUrl == initialConfig.serverBaseUrl &&
+                    it.userId == initialConfig.userId && it.allowsCidReplacement()
+            }
+        }
+
+        if (!SponsorBlockCidReplacementReporter.report(context, initialConfig, candidates) { currentConfig() != null }) {
+            return false
+        }
+        val latestConfig = currentConfig() ?: return false
+        val refreshed = loadRemoteSegments(bvid, cid, latestConfig, refreshAfterMigration = true)
+        val applied = refreshResolvedSegments(bvid, cid, latestConfig, refreshed) { currentConfig() == latestConfig }
+        if (applied) cidReplacementRevision++
+        return applied
     }
 
     // 记录上次播放位置，用于检测回拉
@@ -510,6 +559,7 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         currentBvid = ""
         currentCid = 0L
         remoteSegments = emptyList()
+        otherParts = emptyList()
         segments = emptyList()
         progressMarkers = emptyList()
         skippedIds.clear()

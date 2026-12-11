@@ -30,7 +30,7 @@ internal class SponsorBlockServerCooldown(
 
         return send().also { response ->
             if (response.code == 429) {
-                val waitMs = retryAfterMillis(response.header("Retry-After"))
+                val waitMs = sponsorBlockRetryAfterMillis(response.header("Retry-After"), now) ?: DEFAULT_WAIT_MS
                 val node = Node(response.request.url)
                 synchronized(deadlines) {
                     val time = nowMs()
@@ -44,18 +44,18 @@ internal class SponsorBlockServerCooldown(
         }
     }
 
-    private fun retryAfterMillis(header: String?): Long {
-        val value = header?.trim() ?: return DEFAULT_WAIT_MS
-        value.toLongOrNull()?.takeIf { it >= 0L }?.let { return TimeUnit.SECONDS.toMillis(it) }
-        return try {
-            val deadline = ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
-            (deadline.toEpochMilli() - now().toEpochMilli()).coerceAtLeast(0L)
-        } catch (_: DateTimeParseException) {
-            DEFAULT_WAIT_MS
-        }
-    }
-
     private companion object {
         const val DEFAULT_WAIT_MS = 30_000L
+    }
+}
+
+internal fun sponsorBlockRetryAfterMillis(header: String?, now: () -> Instant): Long? {
+    val value = header?.trim() ?: return null
+    value.toLongOrNull()?.takeIf { it >= 0L }?.let { return TimeUnit.SECONDS.toMillis(it) }
+    return try {
+        val deadline = ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
+        (deadline.toEpochMilli() - now().toEpochMilli()).coerceAtLeast(0L)
+    } catch (_: DateTimeParseException) {
+        null
     }
 }

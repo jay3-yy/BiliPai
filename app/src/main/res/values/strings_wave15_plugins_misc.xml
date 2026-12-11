@@ -583,8 +583,6 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_test_sent">测试通知已发送</string>
     <string name="w15_sb_notif_off">系统通知未开启</string>
     <string name="w15_sb_notif_perm_off">通知权限未开启</string>
-    <string name="w15_sb_server_saved_ok_fmt">已保存，社区服务器%1$s</string>
-    <string name="w15_sb_server_saved_fail_fmt">已保存，但服务器检测失败：%1$s</string>
     <string name="w15_sb_sec_source_engine">数据来源与本地引擎</string>
     <string name="w15_sb_ds_mode_title_fmt">数据源模式：%1$s</string>
     <string name="w15_sb_ds_mode_sub">默认仅使用远程社区服务器</string>
@@ -626,7 +624,7 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_upload_skip">上传跳过贡献</string>
     <string name="w15_sb_upload_skip_sub">仅在实际跳过远程片段时上传匿名 UUID；不会上传本地片段或观看轨迹</string>
     <string name="w15_sb_sync_submit">同步提交到远程服务器</string>
-    <string name="w15_sb_sync_submit_sub">开启后可向当前社区服务器提交片段</string>
+    <string name="w15_sb_sync_submit_sub">允许向当前社区服务器提交片段。正式 VIP 也可在播放时自动上报单 P 视频换源。</string>
     <string name="w15_sb_user_id">社区用户 ID</string>
     <string name="w15_sb_user_id_sub_fmt">%1$s… · 用于归属你的片段贡献</string>
     <string name="w15_sb_user_read_err">无法读取社区用户信息</string>
@@ -669,11 +667,16 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_sb_enter_ge_zero">请输入大于或等于 0 的秒数</string>
     <string name="w15_sb_reset_all_colors_ok">已一键复原全部默认颜色</string>
     <string name="w15_sb_reset_colors_btn">一键复原</string>
-    <string name="w15_sb_server_desc">社区服务器会接收片段查询、可选跳过记录和你确认提交的片段。</string>
+    <string name="w15_sb_server_primary">主服务器（默认）</string>
+    <string name="w15_sb_server_backup">备用服务器</string>
+    <string name="w15_sb_server_custom">自定义服务器</string>
+    <string name="w15_sb_server_check">检测连接</string>
+    <string name="w15_sb_server_backup_available">可切换备用</string>
+    <string name="w15_sb_server_primary_failed">%1$s。可选择备用服务器后保存。</string>
+    <string name="w15_sb_server_fallback_note">主服务器出现连接或服务故障时，片段查询会尝试备用服务器。</string>
     <string name="w15_sb_api_addr">API 地址</string>
     <string name="w15_sb_checking_conn">正在检测服务器连通性…</string>
     <string name="w15_sb_enter_http_url">请输入有效的 http/https API 地址</string>
-    <string name="w15_sb_save_and_check">保存并检测</string>
     <string name="w15_sb_uid_label">用户 ID</string>
     <string name="w15_sb_anon_user">匿名用户</string>
     <string name="w15_sb_uid_stats_fmt">%1$s · 已贡献 %2$d 段 · 节省 %3$d 分钟</string>

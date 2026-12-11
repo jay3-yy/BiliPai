@@ -117,7 +117,7 @@ internal fun buildSponsorBlockVoteBody(
  */
 object SponsorBlockRepository {
     const val DEFAULT_BASE_URL = "https://bsb.prts.cc/api"
-    private const val BACKUP_BASE_URL = "https://bsb.mugendaimewtype.com/api"
+    internal const val BACKUP_BASE_URL = "https://bsb.mugendaimewtype.com/api"
     private const val TAG = "SponsorBlock"
     private val _linkedVideos = MutableSharedFlow<Pair<String, Long>>(extraBufferCapacity = 1)
     internal val linkedVideos = _linkedVideos.asSharedFlow()
@@ -130,6 +130,23 @@ object SponsorBlockRepository {
     private val json = Json { 
         ignoreUnknownKeys = true 
         isLenient = true
+    }
+
+    internal val cidReplacement by lazy {
+        val migrationClient = client.newBuilder()
+            .followRedirects(false)
+            .retryOnConnectionFailure(false)
+            .cookieJar(okhttp3.CookieJar.NO_COOKIES)
+            .cache(null)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .build()
+        SponsorBlockCidReplacementApi(json, android.os.SystemClock::elapsedRealtime) { request, timeoutSeconds ->
+            cooldown.execute(request) {
+                val call = migrationClient.newCall(request)
+                call.timeout().timeout(timeoutSeconds, TimeUnit.SECONDS)
+                call.awaitSponsorResponse()
+            }
+        }
     }
 
     private val segments = SponsorBlockSegmentLoader(
@@ -209,6 +226,17 @@ object SponsorBlockRepository {
         baseUrl: String = DEFAULT_BASE_URL
     ): List<SponsorSegment> = withContext(Dispatchers.IO) {
         segments.load(bvid, cid, categories, baseUrl)
+    }
+
+    internal suspend fun loadPlaybackSegments(
+        bvid: String,
+        cid: Long,
+        categories: List<String>,
+        baseUrl: String,
+        includeOtherParts: Boolean,
+        refreshAfterMigration: Boolean = false,
+    ): SponsorBlockPlaybackSegments = withContext(Dispatchers.IO) {
+        segments.loadPlayback(bvid, cid, categories, baseUrl, includeOtherParts, refreshAfterMigration)
     }
 
     suspend fun checkServerStatus(baseUrl: String): ServerStatus = withContext(Dispatchers.IO) {
