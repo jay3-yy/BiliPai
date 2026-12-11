@@ -220,6 +220,8 @@
     <string name="w12_live_keyword_delete_failed">刪除封鎖詞失敗</string>
     <string name="w12_live_block_rules_updated">封鎖規則已更新</string>
     <string name="w12_live_block_rules_failed">封鎖規則設定失敗</string>
+    <string name="w12_live_block_rules_partial">部分封鎖規則已更新：%1$s</string>
+    <string name="w12_live_block_rules_unconfirmed">封鎖規則已送出，尚未確認雲端狀態</string>
     <string name="w12_report_submitted">檢舉已提交</string>
     <string name="w12_report_failed">檢舉失敗</string>
     <string name="w12_live_dm_recalled">有彈幕被撤回</string>

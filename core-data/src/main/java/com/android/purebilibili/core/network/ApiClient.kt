@@ -847,7 +847,8 @@ interface BilibiliApi {
 
     @GET("https://api.live.bilibili.com/xlive/web-room/v1/index/getInfoByUser")
     suspend fun getLiveInfoByUser(
-        @QueryMap params: Map<String, String>
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
     ): ResponseBody
 
     @GET("https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/user_medal_info")
@@ -883,8 +884,9 @@ interface BilibiliApi {
         @retrofit2.http.Field("type") type: String,
         @retrofit2.http.Field("level") level: Int,
         @retrofit2.http.Field("csrf") csrf: String,
-        @retrofit2.http.Field("csrf_token") csrfToken: String
-    ): SimpleApiResponse
+        @retrofit2.http.Field("csrf_token") csrfToken: String,
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
+    ): kotlinx.serialization.json.JsonObject
 
     @retrofit2.http.FormUrlEncoded
     @retrofit2.http.POST("https://api.live.bilibili.com/xlive/web-ucenter/v1/banned/AddShieldKeyword")

@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -39,11 +40,21 @@ class LiveRealtimeMessagePolicyTest {
         assertTrue(item.isSelf)
         assertEquals("粉丝牌", item.medalName)
         assertEquals(8, item.medalLevel)
+        assertFalse(item.userLevelKnown)
         assertEquals(123, item.color)
         assertEquals(5, item.mode)
         assertEquals(180, item.emoticon?.width)
         assertEquals(true, item.emoticon?.official)
         assertEquals(30, item.inlineEmotes["[加油]"]?.width)
+    }
+
+    @Test
+    fun `realtime danmaku uses the sender UL for blocking`() {
+        val item = assertIs<LiveRealtimeAction.EmitChat>(resolveLiveRealtimeAction(liveDanmakuJson())).item
+        assertEquals(5, item.userLevel)
+        assertTrue(item.userLevelKnown)
+        val filter = LiveDanmakuFilterPolicy(com.android.purebilibili.data.repository.LiveShieldInfo(level = 6))
+        assertTrue(filter.blocks(item))
     }
 
     @Test

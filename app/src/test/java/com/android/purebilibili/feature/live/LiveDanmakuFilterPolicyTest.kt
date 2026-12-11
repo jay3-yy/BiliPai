@@ -53,6 +53,8 @@ class LiveDanmakuFilterPolicyTest {
     fun `level and rank rules only apply to known user metadata`() {
         val filter = LiveDanmakuFilterPolicy(LiveShieldInfo(level = 20, rank = 1))
         assertTrue(filter.blocks(item(userLevel = 10, userLevelKnown = true)))
+        assertTrue(filter.blocks(item(userLevel = 0, userLevelKnown = true)))
+        assertFalse(filter.blocks(item(userLevel = 20, userLevelKnown = true)))
         assertFalse(filter.blocks(item(userLevel = 30, userLevelKnown = true)))
         assertFalse(filter.blocks(item(userLevel = 0, userLevelKnown = false)))
         assertTrue(filter.blocks(item(userRank = 0, userRankKnown = true)))
@@ -65,6 +67,7 @@ class LiveDanmakuFilterPolicyTest {
         val filter = LiveDanmakuFilterPolicy(LiveShieldInfo(level = 20, rank = 1))
         assertFalse(filter.blocks(item(userLevel = 1, userLevelKnown = true).copy(isSelf = true)))
         assertFalse(filter.blocks(item(userLevel = 1, userLevelKnown = true).copy(isSystem = true)))
+        assertFalse(filter.blocks(item(userLevel = 1, userLevelKnown = true).copy(isSuperChat = true)))
         assertFalse(filter.blocks(item(userLevel = 1, userLevelKnown = true).copy(isAdmin = true)))
         assertFalse(filter.blocks(item(userLevel = 1, userLevelKnown = true).copy(guardLevel = 3)))
     }

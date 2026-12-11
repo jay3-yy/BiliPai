@@ -67,4 +67,19 @@ class LiveDanmakuHistoryParsingTest {
         assertEquals(0L, result[1].replyToUid)
     }
 
+    @Test
+    fun `history preserves known live user levels including zero`() {
+        val items = parseLiveDanmakuHistoryItems(
+            """{"code":0,"data":{"room":[
+                {"text":"低等级","user_level":[5,0,0,0]},
+                {"text":"零级","user_level":[0]},
+                {"text":"未知等级","user_level":[]},
+                {"text":"无等级字段","user":{"wealth":{"level":20}}}
+            ]}}"""
+        ).getOrThrow()
+        assertEquals(listOf(5, 0, null, null), items.map { item ->
+            item.userLevel.takeIf { item.userLevelKnown }
+        })
+    }
+
 }

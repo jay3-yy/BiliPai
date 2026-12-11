@@ -47,6 +47,7 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +74,7 @@ import com.android.purebilibili.data.repository.LiveEmoticonItem
 import com.android.purebilibili.data.repository.LiveEmoticonPackage
 import com.android.purebilibili.data.repository.LiveReportReason
 import com.android.purebilibili.data.repository.LiveShieldInfo
+import com.android.purebilibili.feature.live.LiveShieldRule
 import com.android.purebilibili.data.repository.LiveShieldUser
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSpacingTokens
@@ -82,6 +84,7 @@ import com.android.purebilibili.feature.live.LiveDanmakuItem
 import com.android.purebilibili.feature.live.resolveLiveSheetVisualSpec
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
+import kotlin.math.roundToInt
 
 @Composable
 fun LiveReportDialog(
@@ -237,14 +240,16 @@ private fun LiveEmoticonGridCell(
 }
 
 @Composable
-fun LiveDmBlockSheet(
+internal fun LiveDmBlockSheet(
     shieldInfo: LiveShieldInfo?,
     isLoggedIn: Boolean,
+    isUpdatingRules: Boolean,
     onAddKeyword: (String) -> Unit,
     onAddUser: (Long) -> Unit,
     onDeleteKeyword: (String) -> Unit,
     onUnblockUser: (LiveShieldUser) -> Unit,
-    onSetRule: (String, Int) -> Unit,
+    onSetRule: (LiveShieldRule, Int) -> Unit,
+    onSetGlobalEnabled: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var showAdd by remember { mutableStateOf(false) }
@@ -276,7 +281,7 @@ fun LiveDmBlockSheet(
                     val rules: @Composable () -> Unit = {
                         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp)) {
                             if (!isLoggedIn) AppText(stringResource(R.string.w12_live_login_sync_block), color = AppContentColors.secondaryText())
-                            LiveRuleSection(shieldInfo, isLoggedIn, onSetRule)
+                            LiveRuleSection(shieldInfo, isLoggedIn && !isUpdatingRules, onSetRule, onSetGlobalEnabled)
                         }
                     }
                     val lists: @Composable () -> Unit = {
@@ -359,10 +364,15 @@ fun LiveDmBlockSheet(
 private fun LiveRuleSection(
     shieldInfo: LiveShieldInfo?,
     enabled: Boolean,
-    onSetRule: (String, Int) -> Unit
+    onSetRule: (LiveShieldRule, Int) -> Unit,
+    onSetGlobalEnabled: (Boolean) -> Unit,
 ) {
-    var level by remember(shieldInfo?.level) { androidx.compose.runtime.mutableFloatStateOf((shieldInfo?.level ?: 0).toFloat()) }
-    val active = (shieldInfo?.level ?: 0) > 0 || (shieldInfo?.rank ?: 0) > 0 || (shieldInfo?.verify ?: 0) > 0
+    val savedLevel = shieldInfo?.level ?: 0
+    var level by remember(savedLevel) { androidx.compose.runtime.mutableFloatStateOf(savedLevel.toFloat()) }
+    LaunchedEffect(enabled, savedLevel) {
+        if (enabled) level = savedLevel.toFloat()
+    }
+    val active = savedLevel > 0 || (shieldInfo?.rank ?: 0) > 0 || (shieldInfo?.verify ?: 0) > 0
     Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
         AppText(stringResource(R.string.w12_live_global_block), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -370,33 +380,33 @@ private fun LiveRuleSection(
             com.android.purebilibili.core.ui.components.AppSwitch(
                 checked = active,
                 enabled = enabled,
-                onCheckedChange = { on ->
-                    if (on) { onSetRule("rank", 1); onSetRule("verify", 1) }
-                    else { onSetRule("level", 0); onSetRule("rank", 0); onSetRule("verify", 0) }
-                },
+                onCheckedChange = onSetGlobalEnabled,
             )
         }
-        AppText(stringResource(R.string.w12_live_user_level_below_fmt, level.toInt()))
+        AppText(stringResource(R.string.w12_live_user_level_below_fmt, level.roundToInt()))
         com.android.purebilibili.core.ui.components.AppSlider(
             value = level,
             onValueChange = { level = it },
             valueRange = 0f..60f,
             steps = 59,
             enabled = enabled,
-            onValueChangeFinished = { if (level.toInt() != shieldInfo?.level) onSetRule("level", level.toInt()) },
+            onValueChangeFinished = {
+                val selectedLevel = level.roundToInt()
+                if (selectedLevel != savedLevel) onSetRule(LiveShieldRule.LEVEL, selectedLevel)
+            },
             modifier = Modifier.fillMaxWidth(),
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
             AppFilterChip(
                 selected = (shieldInfo?.rank ?: 0) > 0,
                 enabled = enabled,
-                onClick = { onSetRule("rank", if ((shieldInfo?.rank ?: 0) > 0) 0 else 1) },
+                onClick = { onSetRule(LiveShieldRule.RANK, if ((shieldInfo?.rank ?: 0) > 0) 0 else 1) },
                 label = { AppText(stringResource(R.string.w12_live_non_official_member)) },
             )
             AppFilterChip(
                 selected = (shieldInfo?.verify ?: 0) > 0,
                 enabled = enabled,
-                onClick = { onSetRule("verify", if ((shieldInfo?.verify ?: 0) > 0) 0 else 1) },
+                onClick = { onSetRule(LiveShieldRule.VERIFY, if ((shieldInfo?.verify ?: 0) > 0) 0 else 1) },
                 label = { AppText(stringResource(R.string.w12_live_unverified_phone_user)) },
             )
         }

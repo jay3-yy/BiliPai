@@ -220,6 +220,8 @@
     <string name="w12_live_keyword_delete_failed">删除屏蔽词失败</string>
     <string name="w12_live_block_rules_updated">屏蔽规则已更新</string>
     <string name="w12_live_block_rules_failed">屏蔽规则设置失败</string>
+    <string name="w12_live_block_rules_partial">部分屏蔽规则已更新：%1$s</string>
+    <string name="w12_live_block_rules_unconfirmed">屏蔽规则已提交，暂未确认云端状态</string>
     <string name="w12_report_submitted">举报已提交</string>
     <string name="w12_report_failed">举报失败</string>
     <string name="w12_live_dm_recalled">有弹幕被撤回</string>
