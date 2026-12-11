@@ -1448,7 +1448,7 @@ object LiveRepository {
     suspend fun setLiveSilentRule(
         type: String,
         level: Int
-    ): Result<Boolean> = withContext(Dispatchers.IO) {
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache ?: ""
             if (csrf.isBlank()) return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
@@ -1458,7 +1458,13 @@ object LiveRepository {
                 csrf = csrf,
                 csrfToken = csrf
             )
-            if (resp.code == 0) Result.success(true) else Result.failure(Exception(resp.message.ifBlank { localizedString(R.string.w12_live_block_rules_failed, "屏蔽规则设置失败") }))
+            if (resp.int("code", default = -1) == 0) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(resp.string("message").ifBlank {
+                    localizedString(R.string.w12_live_block_rules_failed, "屏蔽规则设置失败")
+                }))
+            }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Result.failure(e)

@@ -884,7 +884,7 @@ interface BilibiliApi {
         @retrofit2.http.Field("level") level: Int,
         @retrofit2.http.Field("csrf") csrf: String,
         @retrofit2.http.Field("csrf_token") csrfToken: String
-    ): SimpleApiResponse
+    ): kotlinx.serialization.json.JsonObject
 
     @retrofit2.http.FormUrlEncoded
     @retrofit2.http.POST("https://api.live.bilibili.com/xlive/web-ucenter/v1/banned/AddShieldKeyword")

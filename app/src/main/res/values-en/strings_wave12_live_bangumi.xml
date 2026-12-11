@@ -220,6 +220,8 @@
     <string name="w12_live_keyword_delete_failed">Failed to remove blocked keyword</string>
     <string name="w12_live_block_rules_updated">Block rules updated</string>
     <string name="w12_live_block_rules_failed">Failed to update block rules</string>
+    <string name="w12_live_block_rules_partial">Some blocking rules were updated: %1$s</string>
+    <string name="w12_live_block_rules_unconfirmed">Blocking rules submitted. Cloud settings are not confirmed yet.</string>
     <string name="w12_report_submitted">Report submitted</string>
     <string name="w12_report_failed">Report failed</string>
     <string name="w12_live_dm_recalled">A danmaku message was recalled</string>

@@ -41,6 +41,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -243,7 +245,9 @@ class LivePlayerViewModel : ViewModel() {
     private val _shieldInfo = MutableStateFlow<LiveShieldInfo?>(null)
     val shieldInfo = _shieldInfo.asStateFlow()
     private var danmakuFilter = LiveDanmakuFilterPolicy()
-    private var shieldRequestGeneration = 0L
+    private val shieldInfoMutex = Mutex()
+    private val _isUpdatingShieldRules = MutableStateFlow(false)
+    val isUpdatingShieldRules = _isUpdatingShieldRules.asStateFlow()
 
     private val _voteSnapshot = MutableStateFlow(LiveVoteSnapshot())
     val voteSnapshot = _voteSnapshot.asStateFlow()
@@ -331,7 +335,6 @@ class LivePlayerViewModel : ViewModel() {
             _replyTarget.value = null
             _shieldInfo.value = null
             danmakuFilter = LiveDanmakuFilterPolicy()
-            shieldRequestGeneration++
             messageEmoteResolver = emptyMessageEmoteResolver
             _emoticonPackages.value = emptyList()
             currentUid = 0
@@ -1448,19 +1451,27 @@ class LivePlayerViewModel : ViewModel() {
     }
 
     private suspend fun refreshLiveShieldInfo(roomId: Long) {
-        val generation = ++shieldRequestGeneration
-        LiveRepository.getLiveShieldInfo(roomId).onSuccess { info ->
-            currentCoroutineContext().ensureActive()
-            if (currentRoomId != roomId || generation != shieldRequestGeneration) return@onSuccess
-            _shieldInfo.value = info
-            danmakuFilter = LiveDanmakuFilterPolicy(info)
-            val removed = recentChatMessages.removeAll { message ->
-                val item = message.item
-                !item.isSelf && !item.isSystem && !item.isSuperChat &&
-                    danmakuFilter.blocks(item.uid, item.text)
+        val account = TokenManager.accountIdentity.value
+        shieldInfoMutex.withLock {
+            if (currentRoomId != roomId || TokenManager.accountIdentity.value != account) return@withLock
+            LiveRepository.getLiveShieldInfo(roomId).onSuccess { info ->
+                currentCoroutineContext().ensureActive()
+                if (currentRoomId == roomId && TokenManager.accountIdentity.value == account) {
+                    applyLiveShieldInfo(info)
+                }
             }
-            if (removed || chatHistoryPublishJob != null) publishChatHistory()
         }
+    }
+
+    private fun applyLiveShieldInfo(info: LiveShieldInfo) {
+        _shieldInfo.value = info
+        danmakuFilter = LiveDanmakuFilterPolicy(info)
+        val removed = recentChatMessages.removeAll { message ->
+            val item = message.item
+            !item.isSelf && !item.isSystem && !item.isSuperChat &&
+                danmakuFilter.blocks(item.uid, item.text)
+        }
+        if (removed || chatHistoryPublishJob != null) publishChatHistory()
     }
 
     fun addShieldKeyword(keyword: String) {
@@ -1485,13 +1496,61 @@ class LivePlayerViewModel : ViewModel() {
         }
     }
 
-    fun setSilentRule(type: String, level: Int) {
+    internal fun setSilentRule(rule: LiveShieldRule, value: Int) {
+        updateSilentRules(mapOf(rule to value))
+    }
+
+    fun setGlobalShieldEnabled(enabled: Boolean) {
+        val changes = if (enabled) {
+            mapOf(LiveShieldRule.RANK to 1, LiveShieldRule.VERIFY to 1)
+        } else {
+            LiveShieldRule.entries.associateWith { 0 }
+        }
+        updateSilentRules(changes)
+    }
+
+    private fun updateSilentRules(changes: Map<LiveShieldRule, Int>) {
+        val roomId = currentRoomId.takeIf { it > 0L } ?: return
+        if (!_isUpdatingShieldRules.compareAndSet(expect = false, update = true)) return
+        val account = TokenManager.accountIdentity.value
         viewModelScope.launch {
-            LiveRepository.setLiveSilentRule(type, level).onSuccess {
-                _events.tryEmit(LivePlayerEvent.Toast(localizedString(R.string.w12_live_block_rules_updated, "屏蔽规则已更新")))
-                loadLiveShieldInfo()
-            }.onFailure { e ->
-                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: localizedString(R.string.w12_live_block_rules_failed, "屏蔽规则设置失败")))
+            try {
+                shieldInfoMutex.withLock {
+                    val update = saveLiveShieldRules(
+                        changes,
+                        write = { rule, value ->
+                            if (TokenManager.accountIdentity.value != account) throw CancellationException()
+                            LiveRepository.setLiveSilentRule(rule.apiType, value)
+                        },
+                        read = {
+                            if (currentRoomId != roomId || TokenManager.accountIdentity.value != account) {
+                                throw CancellationException()
+                            }
+                            LiveRepository.getLiveShieldInfo(roomId)
+                        },
+                    )
+                    currentCoroutineContext().ensureActive()
+                    if (currentRoomId != roomId || TokenManager.accountIdentity.value != account) return@withLock
+                    if (update.saved.isNotEmpty()) applyLiveShieldInfo(update.mergeWith(_shieldInfo.value))
+                    val failure = update.firstFailure
+                    val feedback = when {
+                        update.saved.isEmpty() -> failure?.message
+                            ?: localizedString(R.string.w12_live_block_rules_failed, "屏蔽规则设置失败")
+                        failure != null -> localizedString(
+                            R.string.w12_live_block_rules_partial,
+                            "部分屏蔽规则已更新：%1\$s",
+                            failure.message ?: localizedString(R.string.w12_live_block_rules_failed, "屏蔽规则设置失败"),
+                        )
+                        !update.confirmed -> localizedString(
+                            R.string.w12_live_block_rules_unconfirmed,
+                            "屏蔽规则已提交，暂未确认云端状态",
+                        )
+                        else -> localizedString(R.string.w12_live_block_rules_updated, "屏蔽规则已更新")
+                    }
+                    _events.tryEmit(LivePlayerEvent.Toast(feedback))
+                }
+            } finally {
+                _isUpdatingShieldRules.value = false
             }
         }
     }
