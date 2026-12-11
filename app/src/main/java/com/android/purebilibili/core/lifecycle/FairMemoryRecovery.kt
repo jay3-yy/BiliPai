@@ -66,6 +66,8 @@ internal object FairMemoryNavigationRegistry {
         return { if (homeProviders[owner] === capture) homeProviders.remove(owner) }
     }
 
+    fun captureHome(owner: ComponentActivity): HomeFeedMemorySnapshot? = homeProviders[owner]?.invoke()
+
     fun capture(): FairMemoryNavigationState? {
         val owner = providers.keys.lastOrNull { it.hasWindowFocus() }
             ?: activeOwner?.takeIf { it in providers }

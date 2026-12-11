@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.withResumed
+import com.android.purebilibili.MainActivity
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -27,10 +28,30 @@ internal object VideoActivityLauncher {
     private val parentWindows = mutableMapOf<String, WeakReference<ComponentActivity>>()
     private val keepLandscapeBack = WeakHashMap<Activity, Boolean>()
 
+    private fun parentWindowOf(activity: Activity): ComponentActivity? =
+        activity.intent?.getStringExtra(EXTRA_PARENT_SESSION)?.let { parentWindows[it]?.get() }
+
+    internal fun returnToExistingHome(activity: VideoActivity): Boolean {
+        val playbackParents = mutableListOf<VideoActivity>()
+        var parent = parentWindowOf(activity)
+        while (parent is VideoActivity) {
+            if (parent.taskId != activity.taskId || parent.isFinishing || parent.isDestroyed) return false
+            playbackParents += parent
+            parent = parentWindowOf(parent)
+        }
+        val main = parent as? MainActivity ?: return false
+        if (main.taskId != activity.taskId || main.isFinishing || main.isDestroyed) return false
+
+        main.requestHomeFromPlayback()
+        // 先关闭被覆盖的中间窗口，再关闭当前播放窗口，避免恢复其中的播放器。
+        playbackParents.asReversed().forEach(VideoActivity::finishCoveredWindowForHome)
+        return true
+    }
+
     internal fun keepLandscapeForBack(activity: Activity) {
         keepLandscapeBack[activity] = true
         activity.applyPlayerRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
-        val parent = activity.intent?.getStringExtra(EXTRA_PARENT_SESSION)?.let { parentWindows[it]?.get() }
+        val parent = parentWindowOf(activity)
         if (parent != null && !parent.isFinishing && !parent.isDestroyed) {
             parent.applyPlayerRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
         }

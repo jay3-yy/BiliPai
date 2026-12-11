@@ -33,6 +33,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.metrics.performance.JankStats
+import com.android.purebilibili.EXTRA_PENDING_NAVIGATION_ROUTE
+import com.android.purebilibili.MainActivity
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.ContentDisplayPreferences
 import com.android.purebilibili.core.ui.components.LocalContentImageDarkTheme
@@ -57,6 +59,7 @@ import com.android.purebilibili.core.util.resolveAppDisplayContext
 import com.android.purebilibili.core.util.resolveSafeAndroidPipRational
 import com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation
 import com.android.purebilibili.navigation.NavigationCardActivity
+import com.android.purebilibili.navigation.ScreenRoutes
 import com.android.purebilibili.feature.privacy.authenticatePrivacyAccess
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.player.buildPipPlaybackRemoteActions
@@ -464,20 +467,7 @@ open class VideoActivity : FragmentActivity() {
                     initialVideoRoute = request.toInitialRoute(),
                     onPrivacyAuthenticationRequired = this@VideoActivity::authenticatePrivacyAccess,
                     videoActivityPlaybackActive = playbackWindowActive,
-                    onVideoActivityHome = {
-                        if (SystemVideoCardTransition.returnsDirectlyToHome(this@VideoActivity)) {
-                            finish()
-                        } else {
-                            discardOfficialCardReturn()
-                            intent.removeExtra("video_parent_is_video")
-                            startActivity(Intent(this@VideoActivity, com.android.purebilibili.MainActivity::class.java).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                putExtra(com.android.purebilibili.EXTRA_PENDING_NAVIGATION_ROUTE,
-                                    com.android.purebilibili.navigation.ScreenRoutes.Home.route)
-                            })
-                            finish()
-                        }
-                    },
+                    onVideoActivityHome = this@VideoActivity::returnHomeFromPlayback,
                     miniPlayerManager = MiniPlayerManager.getInstance(this@VideoActivity),
                     isInPipMode = isVideoActivityPip,
                 )
@@ -592,6 +582,28 @@ open class VideoActivity : FragmentActivity() {
         if (capturingNowPlayingReturn) return
         if (!isFinishing && startNowPlayingWindowReturn()) return
         finishPlaybackWindow()
+    }
+
+    internal fun finishCoveredWindowForHome() {
+        // 被覆盖的父窗口跳过自己的回卡和小横条接管，前台视频负责当前播放的退场。
+        super.finish()
+    }
+
+    private fun returnHomeFromPlayback() {
+        if (SystemVideoCardTransition.returnsDirectlyToHome(this)) {
+            finish()
+            return
+        }
+        discardOfficialCardReturn()
+        intent.removeExtra("video_parent_is_video")
+        if (!VideoActivityLauncher.returnToExistingHome(this)) {
+            Logger.d(TAG, "Home return requires task entry: no live MainActivity in the playback parent chain")
+            startActivity(Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(EXTRA_PENDING_NAVIGATION_ROUTE, ScreenRoutes.Home.route)
+            })
+        }
+        finish()
     }
 
     private fun startNowPlayingWindowReturn(): Boolean {

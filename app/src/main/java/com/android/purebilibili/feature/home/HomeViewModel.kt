@@ -929,7 +929,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         headerOffsetDp: Float,
         tabsCollapsed: Boolean,
     ): HomeFeedMemorySnapshot? {
-        if (!supportsHomeFeedMemoryRecovery(category)) return null
+        if (!supportsHomeFeedMemoryRecovery(category) || !accountRequests.isCurrent()) return null
         val content = _uiState.value.homeCategoryContent(category, subCategory)
         if (content.videos.isEmpty()) return null
         val follow = committedFollowPagination.takeIf { category == HomeCategory.FOLLOW }
@@ -952,14 +952,25 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    internal suspend fun restoreMemorySnapshot(snapshot: HomeFeedMemorySnapshot) {
+    internal suspend fun restoreActivityFeed(saved: HomeActivityFeedSnapshot) {
+        // 配置变化保留下来的 ViewModel 已经有原列表和刷新状态。
+        if (homeFeedActivated) return
+        restoreMemorySnapshot(saved.feed, expectedIdentity = saved.identity)
+    }
+
+    internal suspend fun restoreMemorySnapshot(
+        snapshot: HomeFeedMemorySnapshot,
+        expectedIdentity: AccountSessionIdentity? = null,
+    ) {
         val category = HomeCategory.entries.firstOrNull { it.name == snapshot.category } ?: return
         val subCategory = PopularSubCategory.entries.firstOrNull { it.name == snapshot.popularSubCategory } ?: return
         if (!supportsHomeFeedMemoryRecovery(category) || snapshot.videos.isEmpty()) return
         if (category == HomeCategory.FOLLOW && snapshot.followOffset == null) return
         val recoveryAccountMid = TokenManager.midCache ?: 0L
         val identity = accountRequests.awaitCurrentIdentity()
-        if ((identity.mid ?: 0L) != recoveryAccountMid) return
+        if (expectedIdentity != null) {
+            if (identity != expectedIdentity) return
+        } else if ((identity.mid ?: 0L) != recoveryAccountMid) return
         if (category == HomeCategory.RECOMMEND && snapshot.recommendationFeedKey !=
             withContext(Dispatchers.IO) { VideoRepository.currentHomeStartupFeedKey() }
         ) return

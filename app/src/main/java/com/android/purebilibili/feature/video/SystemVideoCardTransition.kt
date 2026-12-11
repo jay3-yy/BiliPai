@@ -583,7 +583,7 @@ internal object SystemVideoCardTransition {
             return
         }
         if (token.startsWith("rounded:")) {
-            source?.let {
+            source?.takeUnless { it.isFinishing || it.isDestroyed }?.let {
                 // 局部回弹由系统返回结束回调触发，保留返回到来源控件的圆角动画。
                 RoundedVideoCardTransition.refreshReturn(it, bounds, systemMotionEnabled && sourceAvailable)
             }
@@ -633,8 +633,9 @@ internal object SystemVideoCardTransition {
     fun returnsDirectlyToHome(activity: VideoActivity): Boolean {
         val token = activity.intent.getStringExtra(EXTRA_SESSION) ?: return false
         val session = sessions[token] ?: return false
-        return session.sourceRoute == com.android.purebilibili.navigation.ScreenRoutes.Home.route &&
-            session.sourceActivity.get() is com.android.purebilibili.MainActivity
+        val source = session.sourceActivity.get() as? com.android.purebilibili.MainActivity ?: return false
+        return session.sourceRoute?.substringBefore('?') == com.android.purebilibili.navigation.ScreenRoutes.Home.route &&
+            source.taskId == activity.taskId && !source.isFinishing && !source.isDestroyed
     }
 
     fun afterFinish(activity: VideoActivity) {

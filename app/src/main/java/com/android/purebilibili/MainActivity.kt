@@ -165,6 +165,8 @@ import com.android.purebilibili.core.util.resolveSafeAndroidPipRational
 import com.android.purebilibili.data.repository.VideoRepository
 import com.android.purebilibili.feature.agreement.UserAgreementStore
 import com.android.purebilibili.feature.cast.LocalProxyServer
+import com.android.purebilibili.feature.home.HomeActivityFeedCheckpoint
+import com.android.purebilibili.feature.home.HomeActivityFeedSnapshot
 import com.android.purebilibili.feature.settings.completeAppUpdateDownload
 import com.android.purebilibili.feature.settings.downloadAppUpdateApk
 import com.android.purebilibili.feature.settings.failAppUpdateDownload
@@ -244,6 +246,7 @@ import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private const val TAG = "MainActivity"
 private const val STATE_MAIN_ACTIVITY_INTENT = "main_activity_intent"
+private const val STATE_HOME_FEED_CHECKPOINT = "home_feed_checkpoint"
 internal const val EXTRA_PENDING_NAVIGATION_ROUTE = "pending_navigation_route"
 internal const val EXTRA_OPEN_ACTIVE_PLAYBACK = "open_active_playback"
 private val PLUGIN_INSTALL_HTTPS_HOSTS = setOf(
@@ -996,6 +999,15 @@ private fun ProvideCommentDisplaySettings(
 
 @OptIn(UnstableApi::class) // 解决 UnsafeOptInUsageError，因为 AppNavigation 内部使用了不稳定的 API
 class MainActivity : AppCompatActivity() {
+    private var savedHomeFeedId: String? = null
+    internal var restoredHomeFeed: HomeActivityFeedSnapshot? = null
+        private set
+
+    internal fun consumeRestoredHomeFeed() {
+        HomeActivityFeedCheckpoint.discard(restoredHomeFeed?.feed?.id)
+        restoredHomeFeed = null
+    }
+
     private var startupRecoveryRedirected = false
     
     //  PiP 状态
@@ -1176,6 +1188,10 @@ class MainActivity : AppCompatActivity() {
         }
         
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getString(STATE_HOME_FEED_CHECKPOINT)?.let { checkpointId ->
+            restoredHomeFeed = HomeActivityFeedCheckpoint.take(checkpointId)
+            Logger.d(TAG, "Home feed checkpoint available=${restoredHomeFeed != null}")
+        }
         bindPerformanceCapture(kind = "main")
         lifecycleScope.launch {
             SettingsManager.getScreenDisplayModeId(this@MainActivity).collect { preferredModeId ->
@@ -2933,6 +2949,8 @@ class MainActivity : AppCompatActivity() {
             com.android.purebilibili.core.performance.Android17Diagnostics.discardAppUpdateInstallMarker(this)
         }
         if (startupRecoveryRedirected) return
+        HomeActivityFeedCheckpoint.discard(savedHomeFeedId)
+        savedHomeFeedId = null
         preferredDisplayModeIdSnapshot?.let(::applyPreferredDisplayMode)
         refreshAndroid17HandoffAvailability()
         refreshSystemThemeSnapshot(reason = "resume")
@@ -3073,7 +3091,18 @@ class MainActivity : AppCompatActivity() {
     }
     
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putParcelable(STATE_MAIN_ACTIVITY_INTENT, intent)
+        val currentIntent = intent
+        // 导航已经保存当前页面，旧的首页入口在重建时不能再重置返回栈。
+        val savedIntent = if (currentIntent != null && pendingNavigationRoute == null &&
+            currentIntent.getStringExtra(EXTRA_PENDING_NAVIGATION_ROUTE) == ScreenRoutes.Home.route
+        ) {
+            Intent(currentIntent).apply { removeExtra(EXTRA_PENDING_NAVIGATION_ROUTE) }
+        } else currentIntent
+        outState.putParcelable(STATE_MAIN_ACTIVITY_INTENT, savedIntent)
+        if (!startupRecoveryRedirected) {
+            savedHomeFeedId = HomeActivityFeedCheckpoint.save(this, restoredHomeFeed)
+            savedHomeFeedId?.let { outState.putString(STATE_HOME_FEED_CHECKPOINT, it) }
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -3108,6 +3137,10 @@ class MainActivity : AppCompatActivity() {
     private var intentLinkJob: Job? = null
     private var intentLinkRequestId = 0L
     private var resolvingIntentLink by mutableStateOf(false)
+
+    internal fun requestHomeFromPlayback() {
+        pendingNavigationRoute = ScreenRoutes.Home.route
+    }
 
     private fun cancelIntentLinkResolution() {
         intentLinkRequestId++
@@ -3314,6 +3347,8 @@ class MainActivity : AppCompatActivity() {
             super.onDestroy()
             return
         }
+        if (isFinishing) HomeActivityFeedCheckpoint.discard(savedHomeFeedId)
+        Logger.d(TAG, "onDestroy: finishing=$isFinishing changingConfigurations=$isChangingConfigurations")
         PlaybackHandoffRegistry.setAvailabilityListener(null)
         if (Build.VERSION.SDK_INT >= 37 && android17HandoffEnabled) {
             setHandoffEnabled(false, null)
