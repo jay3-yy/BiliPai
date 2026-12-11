@@ -123,7 +123,7 @@ private fun parseLiveDanmakuMessage(json: JsonObject, myMid: Long): LiveRealtime
             medalLevel = messageMedal?.level ?: if (modernUser == null) medalArray?.int(0) ?: 0 else 0,
             medalName = messageMedal?.name ?: if (modernUser == null) medalArray?.string(1).orEmpty() else "",
             medalColor = messageMedal?.backgroundColor ?: if (modernUser == null) medalArray?.int(4) ?: 0 else 0,
-            userLevel = levelArray?.int(0) ?: 0,
+            userLevel = levelArray?.int(0, default = -1)?.takeIf { it >= 0 },
             isAdmin = user.int(2) == 1,
             guardLevel = info.int(7),
             replyToName = extraPayload?.string("reply_uname").orEmpty(),

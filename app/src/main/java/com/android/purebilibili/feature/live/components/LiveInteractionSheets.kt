@@ -47,6 +47,7 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +84,7 @@ import com.android.purebilibili.feature.live.LiveDanmakuItem
 import com.android.purebilibili.feature.live.resolveLiveSheetVisualSpec
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
+import kotlin.math.roundToInt
 
 @Composable
 fun LiveReportDialog(
@@ -365,8 +367,12 @@ private fun LiveRuleSection(
     onSetRule: (LiveShieldRule, Int) -> Unit,
     onSetGlobalEnabled: (Boolean) -> Unit,
 ) {
-    var level by remember(shieldInfo?.level) { androidx.compose.runtime.mutableFloatStateOf((shieldInfo?.level ?: 0).toFloat()) }
-    val active = (shieldInfo?.level ?: 0) > 0 || (shieldInfo?.rank ?: 0) > 0 || (shieldInfo?.verify ?: 0) > 0
+    val savedLevel = shieldInfo?.level ?: 0
+    var level by remember(savedLevel) { androidx.compose.runtime.mutableFloatStateOf(savedLevel.toFloat()) }
+    LaunchedEffect(enabled, savedLevel) {
+        if (enabled) level = savedLevel.toFloat()
+    }
+    val active = savedLevel > 0 || (shieldInfo?.rank ?: 0) > 0 || (shieldInfo?.verify ?: 0) > 0
     Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
         AppText(stringResource(R.string.w12_live_global_block), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -377,14 +383,17 @@ private fun LiveRuleSection(
                 onCheckedChange = onSetGlobalEnabled,
             )
         }
-        AppText(stringResource(R.string.w12_live_user_level_below_fmt, level.toInt()))
+        AppText(stringResource(R.string.w12_live_user_level_below_fmt, level.roundToInt()))
         com.android.purebilibili.core.ui.components.AppSlider(
             value = level,
             onValueChange = { level = it },
             valueRange = 0f..60f,
             steps = 59,
             enabled = enabled,
-            onValueChangeFinished = { if (level.toInt() != shieldInfo?.level) onSetRule(LiveShieldRule.LEVEL, level.toInt()) },
+            onValueChangeFinished = {
+                val selectedLevel = level.roundToInt()
+                if (selectedLevel != savedLevel) onSetRule(LiveShieldRule.LEVEL, selectedLevel)
+            },
             modifier = Modifier.fillMaxWidth(),
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {

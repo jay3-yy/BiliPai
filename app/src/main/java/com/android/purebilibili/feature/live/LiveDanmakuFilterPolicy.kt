@@ -2,11 +2,13 @@ package com.android.purebilibili.feature.live
 
 import com.android.purebilibili.data.repository.LiveShieldInfo
 
-/** Only the keyword/UID rules exposed by the live service are applied locally. */
 internal class LiveDanmakuFilterPolicy(info: LiveShieldInfo = LiveShieldInfo()) {
     private val keywords = info.keywords.map { it.keyword }.filter { it.isNotBlank() }
     private val userIds = info.users.map { it.uid }.filter { it > 0L }.toSet()
+    private val minimumLevel = info.level
 
-    fun blocks(uid: Long, text: String): Boolean =
-        uid in userIds || keywords.any { text.contains(it) }
+    fun blocks(item: LiveDanmakuItem): Boolean =
+        !item.isSelf && !item.isSystem && !item.isSuperChat &&
+            (item.uid in userIds || keywords.any { item.text.contains(it) } ||
+                (minimumLevel > 0 && item.userLevel != null && item.userLevel in 0 until minimumLevel))
 }

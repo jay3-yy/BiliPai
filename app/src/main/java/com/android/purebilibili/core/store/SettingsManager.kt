@@ -89,6 +89,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -102,6 +103,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.io.IOException
 import kotlin.math.abs
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
@@ -2701,6 +2703,19 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_LIVE_DANMAKU_ENABLED] = value
         }
+    }
+
+    private fun liveDanmakuBlockLevelKey(mid: Long) = intPreferencesKey("live_danmaku_block_level_$mid")
+
+    internal fun getLiveDanmakuBlockLevel(context: Context, mid: Long): Flow<Int?> {
+        val key = liveDanmakuBlockLevelKey(mid)
+        return context.settingsDataStore.data
+            .map { it[key] }
+            .catch { if (it is IOException) emit(null) else throw it }
+    }
+
+    internal suspend fun setLiveDanmakuBlockLevel(context: Context, mid: Long, level: Int) {
+        context.settingsDataStore.edit { it[liveDanmakuBlockLevelKey(mid)] = level.coerceIn(0, 60) }
     }
 
     fun getLiveAutoWearMedal(context: Context): Flow<Boolean> =

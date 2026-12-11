@@ -71,7 +71,7 @@ data class LiveDanmakuItem(
     val medalName: String = "",
     val medalLevel: Int = 0,
     val medalColor: Int = 0,
-    val userLevel: Int = 0,
+    val userLevel: Int? = null,
     val isAdmin: Boolean = false,
     val guardLevel: Int = 0, // 0=none, 1=总督, 2=提督, 3=舰长
     val replyToName: String = "",
@@ -1091,31 +1091,32 @@ class LivePlayerViewModel : ViewModel() {
     private suspend fun preloadLiveRoomMessages(roomId: Long) {
         clearChatHistory()
         val prefetchedSuperChats = mutableListOf<LiveDanmakuItem>()
+        val myMid = TokenManager.accountIdentity.value.mid
         LiveRepository.getLiveDanmakuHistory(roomId).onSuccess { items ->
             items.filter { shouldRenderLiveDanmaku(it.text, it.emoticonUrl) }.forEach { seed ->
                 currentCoroutineContext().ensureActive()
-                if (danmakuFilter.blocks(seed.uid, seed.text)) return@forEach
-                recordChatHistory(
-                    LiveDanmakuItem(
-                        text = seed.text,
-                        uid = seed.uid,
-                        uname = seed.uname,
-                        emoticonUrl = seed.emoticonUrl,
-                        emoticon = seed.emoticon,
-                        inlineEmotes = seed.inlineEmotes,
-                        medal = seed.medal,
-                        rawMessage = seed.rawMessage,
-                        medalName = seed.medalName,
-                        medalLevel = seed.medalLevel,
-                        medalColor = seed.medalColor,
-                        replyToName = seed.replyToName,
-                        replyToUid = seed.replyToUid,
-                        dmType = seed.dmType,
-                        idStr = seed.idStr,
-                        reportTs = seed.reportTs,
-                        reportSign = seed.reportSign
-                    )
+                val item = LiveDanmakuItem(
+                    text = seed.text,
+                    uid = seed.uid,
+                    uname = seed.uname,
+                    isSelf = seed.uid > 0 && seed.uid == myMid,
+                    emoticonUrl = seed.emoticonUrl,
+                    emoticon = seed.emoticon,
+                    inlineEmotes = seed.inlineEmotes,
+                    medal = seed.medal,
+                    rawMessage = seed.rawMessage,
+                    medalName = seed.medalName,
+                    medalLevel = seed.medalLevel,
+                    medalColor = seed.medalColor,
+                    userLevel = seed.userLevel,
+                    replyToName = seed.replyToName,
+                    replyToUid = seed.replyToUid,
+                    dmType = seed.dmType,
+                    idStr = seed.idStr,
+                    reportTs = seed.reportTs,
+                    reportSign = seed.reportSign
                 )
+                if (!danmakuFilter.blocks(item)) recordChatHistory(item)
             }
             publishChatHistory()
         }
@@ -1453,24 +1454,43 @@ class LivePlayerViewModel : ViewModel() {
     private suspend fun refreshLiveShieldInfo(roomId: Long) {
         val account = TokenManager.accountIdentity.value
         shieldInfoMutex.withLock {
+            val localLevel = readLiveShieldLevel(account.mid)
             if (currentRoomId != roomId || TokenManager.accountIdentity.value != account) return@withLock
+            if (localLevel != null) {
+                applyLiveShieldInfo((_shieldInfo.value ?: LiveShieldInfo()).copy(level = localLevel))
+            }
             LiveRepository.getLiveShieldInfo(roomId).onSuccess { info ->
                 currentCoroutineContext().ensureActive()
                 if (currentRoomId == roomId && TokenManager.accountIdentity.value == account) {
-                    applyLiveShieldInfo(info)
+                    applyLiveShieldInfo(info.copy(level = localLevel ?: info.level))
                 }
             }
+        }
+    }
+
+    private suspend fun readLiveShieldLevel(mid: Long?): Int? {
+        val context = NetworkModule.appContext ?: return null
+        return mid?.takeIf { it > 0L }?.let { SettingsManager.getLiveDanmakuBlockLevel(context, it).first() }
+    }
+
+    private suspend fun writeLiveShieldLevel(mid: Long?, level: Int): Result<Unit> {
+        val context = NetworkModule.appContext
+        if (context == null || mid == null || mid <= 0L) {
+            return Result.failure(IllegalStateException(localizedString(R.string.w12_live_block_rules_failed, "屏蔽规则设置失败")))
+        }
+        return try {
+            SettingsManager.setLiveDanmakuBlockLevel(context, mid, level)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Result.failure(e)
         }
     }
 
     private fun applyLiveShieldInfo(info: LiveShieldInfo) {
         _shieldInfo.value = info
         danmakuFilter = LiveDanmakuFilterPolicy(info)
-        val removed = recentChatMessages.removeAll { message ->
-            val item = message.item
-            !item.isSelf && !item.isSystem && !item.isSuperChat &&
-                danmakuFilter.blocks(item.uid, item.text)
-        }
+        val removed = recentChatMessages.removeAll { danmakuFilter.blocks(it.item) }
         if (removed || chatHistoryPublishJob != null) publishChatHistory()
     }
 
@@ -1520,13 +1540,20 @@ class LivePlayerViewModel : ViewModel() {
                         changes,
                         write = { rule, value ->
                             if (TokenManager.accountIdentity.value != account) throw CancellationException()
-                            LiveRepository.setLiveSilentRule(rule.apiType, value)
+                            if (rule.isCloudSynced) {
+                                LiveRepository.setLiveSilentRule(rule.apiType, value)
+                            } else {
+                                writeLiveShieldLevel(account.mid, value)
+                            }
                         },
                         read = {
                             if (currentRoomId != roomId || TokenManager.accountIdentity.value != account) {
                                 throw CancellationException()
                             }
-                            LiveRepository.getLiveShieldInfo(roomId)
+                            val localLevel = readLiveShieldLevel(account.mid)
+                            LiveRepository.getLiveShieldInfo(roomId).map { info ->
+                                info.copy(level = localLevel ?: info.level)
+                            }
                         },
                     )
                     currentCoroutineContext().ensureActive()
@@ -1737,7 +1764,7 @@ class LivePlayerViewModel : ViewModel() {
     }
 
     private fun emitLiveChatItem(item: LiveDanmakuItem) {
-        if (!item.isSelf && !item.isSystem && !item.isSuperChat && danmakuFilter.blocks(item.uid, item.text)) return
+        if (danmakuFilter.blocks(item)) return
         val myMid = com.android.purebilibili.core.store.TokenManager.midCache ?: 0L
         val isRecentlyMySent = item.uid == myMid
             && item.text == recentSentDanmaku

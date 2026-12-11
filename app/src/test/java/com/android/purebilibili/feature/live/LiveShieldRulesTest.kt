@@ -62,6 +62,20 @@ class LiveShieldRulesTest {
     }
 
     @Test
+    fun `saving or disabling level requires no cloud readback`() = runBlocking {
+        for (level in listOf(60, 0)) {
+            val update = saveLiveShieldRules(
+                mapOf(LiveShieldRule.LEVEL to level),
+                write = { _, _ -> Result.success(Unit) },
+                read = { error("local level triggered a cloud read") },
+            )
+
+            assertTrue(update.confirmed)
+            assertEquals(level, update.mergeWith(LiveShieldInfo(level = 12)).level)
+        }
+    }
+
+    @Test
     fun `a failed batch does not read back or change any rules`() = runBlocking {
         val failure = IllegalStateException("write failed")
         val update = saveLiveShieldRules(

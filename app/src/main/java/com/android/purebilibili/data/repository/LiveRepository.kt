@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -56,7 +57,8 @@ data class LivePrefetchDanmaku(
     val dmType: Int = 0,
     val idStr: String = "",
     val reportTs: Long = 0,
-    val reportSign: String = ""
+    val reportSign: String = "",
+    val userLevel: Int? = null,
 )
 
 data class LiveSuperChatSeed(
@@ -212,7 +214,9 @@ internal fun parseLiveDanmakuHistoryItems(rawJson: String): Result<List<LivePref
                     dmType = obj.int("dm_type"),
                     idStr = obj.string("id_str"),
                     reportTs = checkInfo?.long("ts") ?: 0L,
-                    reportSign = checkInfo?.string("ct").orEmpty()
+                    reportSign = checkInfo?.string("ct").orEmpty(),
+                    userLevel = (obj.array("user_level")?.firstOrNull() as? JsonPrimitive)
+                        ?.intOrNull?.takeIf { it >= 0 },
                 )
             )
         }

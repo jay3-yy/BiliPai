@@ -7,6 +7,8 @@ internal enum class LiveShieldRule(val apiType: String) {
     RANK("rank"),
     VERIFY("verify");
 
+    val isCloudSynced: Boolean get() = this != LEVEL
+
     fun valueIn(info: LiveShieldInfo): Int = when (this) {
         LEVEL -> info.level
         RANK -> info.rank
@@ -26,7 +28,9 @@ internal data class LiveShieldRuleUpdate(
     val refreshed: LiveShieldInfo?,
 ) {
     val confirmed: Boolean
-        get() = refreshed != null && saved.all { (rule, value) -> rule.valueIn(refreshed) == value }
+        get() = saved.all { (rule, value) ->
+            !rule.isCloudSynced || refreshed?.let(rule::valueIn) == value
+        }
 
     fun mergeWith(previous: LiveShieldInfo?): LiveShieldInfo =
         saved.entries.fold(refreshed ?: previous ?: LiveShieldInfo()) { info, (rule, value) ->
@@ -47,6 +51,6 @@ internal suspend fun saveLiveShieldRules(
             onFailure = { if (firstFailure == null) firstFailure = it },
         )
     }
-    val refreshed = if (saved.isEmpty()) null else read().getOrNull()
+    val refreshed = if (saved.keys.any { it.isCloudSynced }) read().getOrNull() else null
     return LiveShieldRuleUpdate(saved, firstFailure, refreshed)
 }
