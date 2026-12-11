@@ -6,8 +6,11 @@ ART's dex2oat skips AOT compilation for methods exceeding `huge-method-max-instr
 This script inspects `minifyReleaseWithR8/classes*.dex` (with `mapping.txt`
 deobfuscation) and enforces a ratchet baseline:
 
-- Any app-owned method not in the baseline must stay strictly below `--max-insns` (10,000).
-- Any app-owned method in the baseline may only shrink (within `--tolerance` jitter).
+- Any app-owned method MUST stay strictly below `--max-insns` (10,000), even if baselined
+  (tolerance never allows crossing the ART AOT ceiling).
+- Any app-owned method in the baseline (between `--warn-insns` and `--max-insns`) may only
+  shrink (within `--tolerance` jitter, capped strictly below `--max-insns`).
+- `--update-baseline` refuses to record any method >= `--max-insns`.
 - Once a baselined method shrinks below `--warn-insns`, the script reports that it can
   be removed from the baseline.
 """
@@ -292,8 +295,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--mapping",
-        default="app/build/outputs/mapping/release/mapping.txt",
-        help="Path to R8 mapping.txt for deobfuscation.",
+        default=None,
+        help="Path to R8 mapping.txt for deobfuscation (defaults to newest of intermediates/outputs mapping).",
     )
     parser.add_argument(
         "--baseline",
@@ -320,13 +323,31 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    methods = collect_methods(args.dex_dir, args.mapping, min_insns=min(5000, args.warn_insns))
+    mapping_path = args.mapping
+    if mapping_path is None:
+        candidates = [
+            "app/build/intermediates/mapping/release/minifyReleaseWithR8/mapping.txt",
+            "app/build/outputs/mapping/release/mapping.txt",
+        ]
+        existing = [p for p in candidates if os.path.exists(p)]
+        mapping_path = max(existing, key=os.path.getmtime) if existing else candidates[0]
+
+    methods = collect_methods(args.dex_dir, mapping_path, min_insns=min(5000, args.warn_insns))
     app_methods = [m for m in methods if m.is_app_owned]
 
     if args.summary_md:
         write_summary_md(args.summary_md, app_methods, args.max_insns, args.warn_insns)
 
     if args.update_baseline:
+        over_ceiling = [m for m in app_methods if m.insns_size >= args.max_insns]
+        if over_ceiling:
+            print(
+                f"Refusing to update baseline: {len(over_ceiling)} app method(s) >= hard ceiling {args.max_insns:,}:",
+                file=sys.stderr,
+            )
+            for m in over_ceiling:
+                print(f"  * {m.canonical_name}: {m.insns_size:,} insns", file=sys.stderr)
+            return 1
         entries: Dict[str, int] = {}
         for m in app_methods:
             if m.insns_size >= args.warn_insns:
@@ -352,26 +373,33 @@ def main() -> int:
     warnings: List[str] = []
     seen_canonical: Dict[str, int] = {}
 
+    for name, limit in sorted(baseline_methods.items(), key=lambda kv: (-kv[1], kv[0])):
+        if limit >= args.max_insns:
+            failures.append(
+                f"BASELINE VIOLATION: {name} baseline {limit:,} >= hard ceiling {args.max_insns:,}"
+            )
+
     for m in app_methods:
         if m.insns_size > seen_canonical.get(m.canonical_name, 0):
             seen_canonical[m.canonical_name] = m.insns_size
 
     for name, insns in sorted(seen_canonical.items(), key=lambda kv: (-kv[1], kv[0])):
+        if insns >= args.max_insns:
+            failures.append(
+                f"HARD CEILING EXCEEDED: {name} has {insns:,} insns (must stay strictly < {args.max_insns:,} for ART AOT)"
+            )
+            continue
         if name in baseline_methods:
             limit = baseline_methods[name]
-            if insns > limit + args.tolerance:
+            allowed = min(limit + args.tolerance, args.max_insns - 1)
+            if insns > allowed:
                 failures.append(
-                    f"REGRESSION: {name} grew from baseline {limit:,} to {insns:,} insns (allowed <= {limit + args.tolerance:,})"
+                    f"REGRESSION: {name} grew from baseline {limit:,} to {insns:,} insns (allowed <= {allowed:,})"
                 )
-        else:
-            if insns >= args.max_insns:
-                failures.append(
-                    f"NEW OVERSIZED METHOD: {name} has {insns:,} insns (hard ceiling < {args.max_insns:,})"
-                )
-            elif insns >= args.warn_insns:
-                warnings.append(
-                    f"WARNING: {name} has {insns:,} insns (approaching {args.max_insns:,} ceiling)"
-                )
+        elif insns >= args.warn_insns:
+            warnings.append(
+                f"WARNING: {name} has {insns:,} insns (approaching {args.max_insns:,} ceiling)"
+            )
 
     removable = [
         f"{name} (baseline {limit:,} -> now {seen_canonical.get(name, 0):,})"
