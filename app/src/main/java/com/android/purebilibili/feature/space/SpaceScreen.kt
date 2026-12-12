@@ -1066,7 +1066,7 @@ fun SpaceScreen(
                             onMemberGuardClick = onMemberGuardClick
                                 ?: { m, _, _ -> onWebClick("https://space.bilibili.com/$m", context.getString(R.string.pm_spc_guard_ship)) },
                             onTopPhotoClick = { rect, bannerUrl ->
-                                prepareImagePreviewSourceTransition(rect)
+                                prepareImagePreviewSourceTransition(rect, sourceKey = "space_banner_$mid")
                                 topPhotoSourceRect = rect
                                 topPhotoBannerUrl = bannerUrl
                                 showTopPhotoPreview = true
@@ -1170,11 +1170,13 @@ fun SpaceScreen(
     }
     val topPhotoPreviewIndex = topPhotoPreviewImages.indexOf(topPhotoBannerUrl).takeIf { it >= 0 } ?: 0
     val topPhotoPreviewEnabled = topPhotoPreviewImages.any { shouldEnableSpaceTopPhotoPreview(it) }
+    val topPhotoPreviewSourceKey = "space_banner_$mid"
     if (showTopPhotoPreview && topPhotoPreviewEnabled) {
         ImagePreviewDialog(
             images = topPhotoPreviewImages,
             initialIndex = topPhotoPreviewIndex,
             sourceRect = topPhotoSourceRect,
+            sourceKey = topPhotoPreviewSourceKey,
             // hero 封面全出血无圆角
             sourceCornerRadiusDp = 0f,
             onDismiss = { showTopPhotoPreview = false }
@@ -4014,7 +4016,10 @@ private fun SpaceHeader(
         ) {
             // 背景 hero（突破内边距全宽延伸至屏幕顶端，按标准比例完整呈现）
             val topPhotoRect = rememberImagePreviewSourceRect()
-            val topPhotoHidden = isImagePreviewSourceHidden(topPhotoRect.value)
+            val topPhotoHidden = isImagePreviewSourceHidden(
+                bounds = topPhotoRect.value,
+                sourceKey = "space_banner_${userInfo.mid}",
+            )
             val bannerPreviewEligible = skinSpaceBackgroundPaths.isEmpty() &&
                 (shouldEnableSpaceTopPhotoPreview(topPhotoUrl) || userInfo.topImages.isNotEmpty())
             val latestOnRegisterBannerPreviewTrigger = rememberUpdatedState(onRegisterBannerPreviewTrigger)

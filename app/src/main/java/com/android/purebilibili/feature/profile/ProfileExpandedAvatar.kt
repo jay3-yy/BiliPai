@@ -67,6 +67,10 @@ internal fun ProfileExpandedAvatar(
         ImageRequest.Builder(context).data(user.face).size(decodeWidth.coerceAtLeast(1)).build()
     }
     val visible by remember(fractionProvider) { derivedStateOf { fractionProvider() > 0f } }
+    val previewSourceHidden = com.android.purebilibili.feature.dynamic.components.isImagePreviewSourceHidden(
+        bounds = avatarSourceRect?.value,
+        sourceKey = "profile_avatar_${user.mid}",
+    )
     val blurCache = remember { com.android.purebilibili.core.ui.transition.BlurRenderEffectCache() }
     val blurEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
         !com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion() &&
@@ -84,7 +88,7 @@ internal fun ProfileExpandedAvatar(
                     .graphicsLayer {
                         val progress = fractionProvider()
                         val circularSize = circularSizeDp(progress)
-                        alpha = if (progress > 0f) 1f else 0f
+                        alpha = if (progress > 0f && !previewSourceHidden) 1f else 0f
                         shadowElevation = 16.dp.toPx() * progress * (1f - progress)
                         shape = RoundedCornerShape((circularSize / 2f * (1f - progress)).dp)
                         clip = true

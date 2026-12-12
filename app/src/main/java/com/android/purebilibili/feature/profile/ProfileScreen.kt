@@ -1479,10 +1479,14 @@ private fun ProfileSpaceContent(
 ) {
     var showEditDialog by rememberSaveable(user.mid) { mutableStateOf(initialEditAccount) }
     var avatarPreview by remember(user.mid) { mutableStateOf<String?>(null) }
+    var avatarPreviewSourceRect by remember(user.mid) { mutableStateOf<Rect?>(null) }
+    val avatarPreviewSourceKey = "profile_avatar_${user.mid}"
     val avatarSourceRect = rememberImagePreviewSourceRect()
     val openAvatarPreview: () -> Unit = {
         if (user.face.isNotBlank()) {
-            prepareImagePreviewSourceTransition(avatarSourceRect.value)
+            val snapshotRect = avatarSourceRect.value
+            avatarPreviewSourceRect = snapshotRect
+            prepareImagePreviewSourceTransition(snapshotRect, sourceKey = avatarPreviewSourceKey)
             avatarPreview = user.face
         }
     }
@@ -1553,13 +1557,23 @@ private fun ProfileSpaceContent(
     var isExpandedAvatarVisible by remember(user.mid) { mutableStateOf(false) }
     avatarPreview?.let { image ->
         val density = LocalDensity.current
+        val snapshotRect = avatarPreviewSourceRect
         val radius = if (isExpandedAvatarVisible) {
             0f
         } else {
-            avatarSourceRect.value?.let { with(density) { (minOf(it.width, it.height) / 2f).toDp().value } } ?: 0f
+            snapshotRect?.let { with(density) { (minOf(it.width, it.height) / 2f).toDp().value } } ?: 0f
         }
-        ImagePreviewDialog(images = listOf(image), initialIndex = 0, sourceRect = avatarSourceRect.value,
-            sourceCornerRadiusDp = radius, onDismiss = { avatarPreview = null })
+        ImagePreviewDialog(
+            images = listOf(image),
+            initialIndex = 0,
+            sourceRect = snapshotRect,
+            sourceKey = avatarPreviewSourceKey,
+            sourceCornerRadiusDp = radius,
+            onDismiss = {
+                avatarPreview = null
+                avatarPreviewSourceRect = null
+            },
+        )
     }
     accountAvatarCrop?.let { source ->
         com.android.purebilibili.feature.dynamic.components.DynamicImageCropDialog(
