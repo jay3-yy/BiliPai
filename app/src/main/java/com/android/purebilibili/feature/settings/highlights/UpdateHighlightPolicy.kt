@@ -1496,7 +1496,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
 ) + communityReleaseHighlights(658) + communityReleaseHighlights(659) + communityReleaseHighlights(660) +
     release0129Highlights(661) + release0129Highlights(662) +
     release0130Highlights(663) + release0130Highlights(664) +
-    release0131Highlights(665)
+    release0131Highlights(665) + release0132Highlights(666)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1507,6 +1507,42 @@ private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHi
     badge = localizedString(R.string.release653_hl_support_author_badge, "赞赏支持"),
     actionLabel = localizedString(R.string.release653_hl_support_author_action, "支持作者"),
     icon = UpdateHighlightIcon.FAVORITE,
+)
+
+private fun release0132Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "pull_full_preview_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release666_hl_pull_full_preview_t, "头像与空间轮播图下拉展开全图"),
+        description = localizedString(R.string.release666_hl_pull_full_preview_d, "个人主页展开头像与 UP 主空间顶部轮播图支持继续下拉超过阈值后松手直接进入全图预览。"),
+        icon = UpdateHighlightIcon.CREATOR_PROFILE,
+    ),
+    UpdateHighlight(
+        id = "chapter_progress_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release666_hl_chapter_progress_t, "章节进度推进与横屏切集动画"),
+        description = localizedString(R.string.release666_hl_chapter_progress_d, "章节分段条恢复逐步推进的已播高亮与当前章节游标，横屏切换视频改用柔和交叉淡入过渡。"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "brightness_sidebar_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release666_hl_brightness_sidebar_t, "修复系统亮度调节与平板侧栏"),
+        description = localizedString(R.string.release666_hl_brightness_sidebar_d, "适配高精度系统亮度刻度与自动亮度切换，修复平板右侧栏外边缘多出竖线及详情模糊滑动卡顿。"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.TUNE,
+    ),
+    UpdateHighlight(
+        id = "comment_network_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release666_hl_comment_network_t, "评论层级、网络与动效细节优化"),
+        description = localizedString(R.string.release666_hl_comment_network_d, "增强评论楼中楼预览层级背景区分，优化代理、DoH、CDN 预取竞速、封面预加载与卡片动效。"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
 )
 
 private fun release0131Highlights(versionCode: Int): List<UpdateHighlight> = listOf(

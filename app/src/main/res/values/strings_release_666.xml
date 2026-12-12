@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release666_hl_pull_full_preview_t">头像与空间轮播图下拉展开全图</string>
+    <string name="release666_hl_pull_full_preview_d">个人主页展开头像与 UP 主空间顶部轮播图支持继续下拉超过阈值后松手直接进入全图预览。</string>
+    <string name="release666_hl_chapter_progress_t">章节进度推进与横屏切集动画</string>
+    <string name="release666_hl_chapter_progress_d">章节分段条恢复逐步推进的已播高亮与当前章节游标，横屏切换视频改用柔和交叉淡入过渡。</string>
+    <string name="release666_hl_brightness_sidebar_t">修复系统亮度调节与平板侧栏</string>
+    <string name="release666_hl_brightness_sidebar_d">适配高精度系统亮度刻度与自动亮度切换，修复平板右侧栏外边缘多出竖线及详情模糊滑动卡顿。</string>
+    <string name="release666_hl_comment_network_t">评论层级、网络与动效细节优化</string>
+    <string name="release666_hl_comment_network_d">增强评论楼中楼预览层级背景区分，优化代理、DoH、CDN 预取竞速、封面预加载与卡片动效。</string>
+</resources>

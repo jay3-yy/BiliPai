@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release666_hl_pull_full_preview_t">Pull down for full-image preview</string>
+    <string name="release666_hl_pull_full_preview_d">Pull past the threshold on expanded profile avatars and creator space banners to open full-screen preview on release.</string>
+    <string name="release666_hl_chapter_progress_t">Chapter progress fill &amp; landscape transitions</string>
+    <string name="release666_hl_chapter_progress_d">Chapter bars now show progressive played fill with a live playhead, and fullscreen video switching uses smooth crossfade transitions.</string>
+    <string name="release666_hl_brightness_sidebar_t">System brightness &amp; tablet sidebar fixes</string>
+    <string name="release666_hl_brightness_sidebar_d">Fixed high-precision system brightness ranges and auto-brightness handoff, right-edge tablet sidebar divider artifacts, and header blur swipe jank.</string>
+    <string name="release666_hl_comment_network_t">Comments, networking &amp; motion polish</string>
+    <string name="release666_hl_comment_network_d">Clearer sub-reply background hierarchy alongside proxy, DoH, CDN race prefetch, cover preloading, and card motion improvements.</string>
+</resources>
