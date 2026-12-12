@@ -450,7 +450,8 @@ private fun AppFloatingBulletinCard(
         }
     }
 
-    if (glassEnabled && backdrop != null) {
+    val lowBlurBudgetForced = com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced.current.value
+    if (glassEnabled && backdrop != null && !lowBlurBudgetForced) {
         val blurPx = with(density) { 12.dp.toPx() }
         Box(
             modifier = containerModifier

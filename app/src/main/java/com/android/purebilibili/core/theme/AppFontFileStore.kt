@@ -65,6 +65,13 @@ internal fun buildStoredAppFontFileName(displayName: String?): String {
     return "$APP_FONT_FILE_PREFIX.${resolveAppFontExtension(displayName)}"
 }
 
+internal fun buildVersionedStoredAppFontFileName(
+    displayName: String?,
+    versionToken: Long = System.currentTimeMillis(),
+): String {
+    return "${APP_FONT_FILE_PREFIX}_${versionToken}.${resolveAppFontExtension(displayName)}"
+}
+
 fun resolveStoredAppFontFile(context: Context, fileName: String): File? {
     val normalizedName = fileName.substringAfterLast('/').trim()
     if (normalizedName.isBlank()) return null
@@ -119,23 +126,35 @@ fun importAppFontFromUri(
 ): Result<ImportedAppFontFile> {
     return runCatching {
         val displayName = sanitizeAppFontDisplayName(queryDisplayName(context, uri))
-        val storedFileName = buildStoredAppFontFileName(displayName)
+        val storedFileName = buildVersionedStoredAppFontFileName(displayName)
         val fontDir = File(context.filesDir, APP_FONT_DIR_NAME).apply { mkdirs() }
         val targetFile = File(fontDir, storedFileName)
-        context.contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { localizedString(R.string.w10b_font_read_err, "无法读取字体文件") }
-            targetFile.outputStream().use { output -> input.copyTo(output) }
-        }
+        try {
+            context.contentResolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { localizedString(R.string.w10b_font_read_err, "无法读取字体文件") }
+                targetFile.outputStream().use { output -> input.copyTo(output) }
+            }
 
-        // 先加载一次，避免把非字体文件保存为全局字体后导致后续启动回退。
-        val typeface = Typeface.createFromFile(targetFile)
-        storedAppFontFamilyCache.remove(storedFileName)
-        val coversCjk = runCatching { glyphProbe.coversCjk(typeface) }.getOrDefault(true)
-        ImportedAppFontFile(
-            fileName = storedFileName,
-            displayName = displayName,
-            coversCjk = coversCjk,
-        )
+            // 先加载一次，避免把非字体文件保存为全局字体后导致后续启动回退。
+            val typeface = Typeface.createFromFile(targetFile)
+            val coversCjk = runCatching { glyphProbe.coversCjk(typeface) }.getOrDefault(true)
+            // 验证通过后再清理历史字体文件与缓存，避免损坏文件覆盖原有可用字体。
+            fontDir.listFiles()?.forEach { existing ->
+                if (existing.name != storedFileName && existing.isFile) {
+                    storedAppFontFamilyCache.remove(existing.name)
+                    existing.delete()
+                }
+            }
+            storedAppFontFamilyCache.remove(storedFileName)
+            ImportedAppFontFile(
+                fileName = storedFileName,
+                displayName = displayName,
+                coversCjk = coversCjk,
+            )
+        } catch (t: Throwable) {
+            targetFile.delete()
+            throw t
+        }
     }
 }
 

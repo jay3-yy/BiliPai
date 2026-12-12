@@ -365,15 +365,6 @@ private fun rememberSharedFlowProgressState(
     )
 }
 
-@Composable
-internal fun rememberSharedFlowProgress(
-    durationMillis: Int,
-    animate: Boolean,
-    fallback: Float,
-): Float {
-    return rememberSharedFlowProgressState(durationMillis = durationMillis, animate = animate)?.value ?: fallback
-}
-
 internal fun beautifulLyricsBlobCenters(progress: Float): List<Offset> {
     val t = progress.coerceIn(0f, 1f) * Math.PI.toFloat() * 2f
     return listOf(

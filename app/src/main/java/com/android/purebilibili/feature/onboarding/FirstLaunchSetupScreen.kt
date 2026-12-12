@@ -422,12 +422,15 @@ private fun FirstLaunchSetupContent(
         label = "setupEntranceOffset",
     ) { shown -> if (shown) 0f else 24f }
 
+    val backdropRecordingAllowed = com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current
     Box(modifier = Modifier.fillMaxSize()) {
         // 背景柔光层：位于 hazeSource 下保持静态柔光，避免每帧触发 Haze 模糊重算；流动感由选中态 Miuix 样机承担。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(state = localHazeState)
+                .then(
+                    if (backdropRecordingAllowed) Modifier.hazeSource(state = localHazeState) else Modifier
+                )
         ) {
             Crossfade(
                 targetState = useMiuixAmbient,

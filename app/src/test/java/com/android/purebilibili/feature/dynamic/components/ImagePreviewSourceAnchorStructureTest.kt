@@ -27,7 +27,6 @@ class ImagePreviewSourceAnchorStructureTest {
         "feature/video/ui/components/VideoCommentSheetHost.kt",
         "feature/video/screen/VideoContentSection.kt",
         "feature/video/screen/TabletVideoLayout.kt",
-        "feature/video/screen/TabletCinemaLayout.kt",
         "feature/dynamic/DynamicDetailScreen.kt",
         "feature/dynamic/components/DynamicCommentSheet.kt",
         "feature/dynamic/components/DynamicSubReplyPreviewHost.kt",
@@ -83,7 +82,6 @@ class ImagePreviewSourceAnchorStructureTest {
         listOf(
             "feature/video/screen/VideoContentSection.kt",
             "feature/video/screen/TabletVideoLayout.kt",
-            "feature/video/screen/TabletCinemaLayout.kt",
             "feature/video/ui/components/VideoCommentSheetHost.kt",
             "feature/dynamic/DynamicDetailScreen.kt",
             "feature/dynamic/components/DynamicCommentSheet.kt",

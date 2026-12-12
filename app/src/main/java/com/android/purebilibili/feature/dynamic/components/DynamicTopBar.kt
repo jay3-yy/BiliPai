@@ -181,11 +181,14 @@ fun DynamicTopBarWithTabs(
             horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val tabOptions = remember(tabs) {
+                tabs.mapIndexed { index, label -> AppSegmentOption(index, label) }
+            }
             AppThemeAdaptiveTabRow(
                 // Glass indicator fills the measured slot; native geometry keeps its defaults.
                 liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
                 role = com.android.purebilibili.core.ui.components.AppTabRowRole.PRIMARY,
-                options = tabs.mapIndexed { index, label -> AppSegmentOption(index, label) },
+                options = tabOptions,
                 selectedValue = selectedTab,
                 onSelectionChange = onTabSelected,
                 modifier = Modifier.weight(1f).height(tabHeight),

@@ -4145,12 +4145,15 @@ private fun SpaceHeader(
                             enabled = avatarPreviewEnabled && !avatarHidden,
                         ) { onAvatarClick(avatarRect.value) }
                 ) {
-                    PageAwareAsyncImage(
-                        model = ImageRequest.Builder(context)
+                    val avatarRequest = remember(context, displayAvatar) {
+                        ImageRequest.Builder(context)
                             .data(if (displayAvatar.startsWith("file://") || displayAvatar.startsWith("content://")) displayAvatar else FormatUtils.buildSizedImageUrl(displayAvatar, width = 320, height = 320))
                             .memoryCacheKey(resolveImagePreviewPlaceholderCacheKey(displayAvatar) ?: displayAvatar)
                             .crossfade(false)
-                            .build(),
+                            .build()
+                    }
+                    PageAwareAsyncImage(
+                        model = avatarRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -4819,11 +4822,14 @@ private fun SpaceSupporterAvatarStack(avatarUrls: List<String>) {
                     .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                PageAwareAsyncImage(
-                    model = ImageRequest.Builder(context)
+                val smallAvatarRequest = remember(context, url) {
+                    ImageRequest.Builder(context)
                         .data(FormatUtils.buildSizedImageUrl(url, width = 72, height = 72))
                         .crossfade(true)
-                        .build(),
+                        .build()
+                }
+                PageAwareAsyncImage(
+                    model = smallAvatarRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -6584,11 +6590,15 @@ private fun SpaceHeaderBanner(
         val pagerState = rememberSpaceBannerPager(skinBackgroundPaths.size, sharedPage, pageActive, onPageChange)
         Box(modifier = modifier) {
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                PageAwareAsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(skinBackgroundPaths[page])
+                val skinPath = skinBackgroundPaths[page]
+                val skinBannerRequest = remember(context, skinPath) {
+                    ImageRequest.Builder(context)
+                        .data(skinPath)
                         .crossfade(true)
-                        .buildForProfileFusion(),
+                        .buildForProfileFusion()
+                }
+                PageAwareAsyncImage(
+                    model = skinBannerRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.Center,
@@ -6635,12 +6645,15 @@ private fun SpaceHeaderBanner(
             ) { page ->
                 val item = topImages[page]
                 val alignment = resolveSpaceBannerAlignment(item.dy)
-                PageAwareAsyncImage(
-                    model = ImageRequest.Builder(context)
+                val multiBannerRequest = remember(context, item.header) {
+                    ImageRequest.Builder(context)
                         .data(item.header)
                         .memoryCacheKey(resolveImagePreviewPlaceholderCacheKey(item.header) ?: item.header)
                         .crossfade(false)
-                        .buildForProfileFusion(),
+                        .buildForProfileFusion()
+                }
+                PageAwareAsyncImage(
+                    model = multiBannerRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     alignment = alignment,
@@ -6674,12 +6687,15 @@ private fun SpaceHeaderBanner(
         LaunchedEffect(item.header) { onCurrentBannerUrlChange(item.header) }
         val alignment = resolveSpaceBannerAlignment(item.dy)
         Box(modifier = modifier) {
-            PageAwareAsyncImage(
-                model = ImageRequest.Builder(context)
+            val singleBannerRequest = remember(context, item.header) {
+                ImageRequest.Builder(context)
                     .data(item.header)
                     .memoryCacheKey(resolveImagePreviewPlaceholderCacheKey(item.header) ?: item.header)
                     .crossfade(false)
-                    .buildForProfileFusion(),
+                    .buildForProfileFusion()
+            }
+            PageAwareAsyncImage(
+                model = singleBannerRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = alignment,
@@ -6698,14 +6714,17 @@ private fun SpaceHeaderBanner(
         }
     } else if (fallbackTopPhotoUrl.isNotBlank()) {
         LaunchedEffect(fallbackTopPhotoUrl) { onCurrentBannerUrlChange(fallbackTopPhotoUrl) }
-        PageAwareAsyncImage(
-            model = ImageRequest.Builder(context)
+        val fallbackBannerRequest = remember(context, fallbackTopPhotoUrl) {
+            ImageRequest.Builder(context)
                 .data(fallbackTopPhotoUrl)
                 .memoryCacheKey(
                     resolveImagePreviewPlaceholderCacheKey(fallbackTopPhotoUrl) ?: fallbackTopPhotoUrl
                 )
                 .crossfade(false)
-                .buildForProfileFusion(),
+                .buildForProfileFusion()
+        }
+        PageAwareAsyncImage(
+            model = fallbackBannerRequest,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = Alignment.Center,

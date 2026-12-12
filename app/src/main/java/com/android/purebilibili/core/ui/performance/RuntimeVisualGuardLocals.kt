@@ -59,5 +59,12 @@ internal fun ProvideRuntimeVisualGuard(
     }
 
     val decision = AppRuntimeVisualGuardTracker.decision.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalRuntimeVisualGuard provides decision, content = content)
+    val lowBlurForcedState = androidx.compose.runtime.remember(decision) {
+        androidx.compose.runtime.derivedStateOf { decision.value.forceLowBlurBudget }
+    }
+    CompositionLocalProvider(
+        LocalRuntimeVisualGuard provides decision,
+        com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced provides lowBlurForcedState,
+        content = content,
+    )
 }

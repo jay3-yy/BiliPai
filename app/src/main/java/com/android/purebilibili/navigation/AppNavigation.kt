@@ -483,6 +483,16 @@ fun AppNavigation(
     }.collectAsStateWithLifecycle(initialValue = null)
     val privacyAuthenticationEnabled = resolvedPrivacyAuthenticationEnabled == true
     var privacySessionUnlocked by remember { mutableStateOf(false) }
+    val privacyLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(privacyLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                privacySessionUnlocked = false
+            }
+        }
+        privacyLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { privacyLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(privacyAuthenticationEnabled) {
         if (!privacyAuthenticationEnabled) {
             privacySessionUnlocked = false
@@ -1004,7 +1014,8 @@ fun AppNavigation(
         var companionPlaybackIdentity by companionState.companionPlaybackIdentityState
         var companionSourceKey by companionState.companionSourceKeyState
         var companionImmersivePlayback by companionState.companionImmersivePlaybackState
-        val videoCompanionEnabled = companionState.videoCompanionEnabled
+        // 导航回调可能早于偏好加载完成就被保留，点击时与分栏关闭逻辑读取同一份状态。
+        val videoCompanionEnabled by companionState.videoCompanionEnabledState
         val companionContentWidth = companionState.companionContentWidth
         val companionPaneState = companionState.companionPaneState
         val companionSessionVisible = companionState.companionSessionVisible
@@ -1874,6 +1885,7 @@ fun AppNavigation(
             sourceRoute: String? = null,
             pendingTransitionSession: VideoCardTransitionSession? = null,
             fromExternalLink: Boolean = false,
+            onNavigationCommitted: (() -> Unit)? = null,
         ) {
             if (!fromExternalLink && !canNavigate(false)) return
             isBottomBarVisible = false
@@ -1913,6 +1925,7 @@ fun AppNavigation(
                     openId = SystemClock.uptimeMillis()
                 ),
                 beforeNavigation = {
+                    onNavigationCommitted?.invoke()
                     // 竖屏流使用独立播放器，即使同一视频也不能保留旧小窗。
                     miniPlayerManager?.let { manager ->
                         if (manager.isMiniMode) manager.dismiss()
@@ -1928,6 +1941,7 @@ fun AppNavigation(
             useRecordedCardSource: Boolean = true,
             pendingTransitionSession: VideoCardTransitionSession? = null,
             fromExternalLink: Boolean = false,
+            onNavigationCommitted: (() -> Unit)? = null,
         ) {
             val parsedKey = legacyRouteToBiliPaiNavKey(route).let { key ->
                 if (key is BiliPaiNavKey.VideoDetail &&
@@ -1962,6 +1976,7 @@ fun AppNavigation(
                         sourceRoute = sourceRoute,
                         pendingTransitionSession = transitionSession,
                         fromExternalLink = fromExternalLink,
+                        onNavigationCommitted = onNavigationCommitted,
                     )
                     return
                 }
@@ -1995,7 +2010,7 @@ fun AppNavigation(
                 }
                 else -> parsedKey
             }
-            fun commitInAppVideoNavigation(targetKey: BiliPaiNavKey = key) {
+            fun commitInAppVideoNavigation(targetKey: BiliPaiNavKey = key): Boolean {
                 val videoBvid = videoKey?.bvid.orEmpty()
                 navigation3ReturnSession = navigation3ReturnSession
                     .recordTransitionSession(
@@ -2010,12 +2025,17 @@ fun AppNavigation(
                     miniPlayerManager?.haltForeignPlaybackForIncomingVideo(videoBvid)
                 }
                 miniPlayerManager?.exitMiniMode(animate = false)
+                val previousTop = navigation3BackStack.lastOrNull()
                 latestPushNavigation3WithSource.value(
                     targetKey,
                     null,
                     transitionSession.sourceAnchor.takeIf { sharedContainerFallbackEnabled && !fromExternalLink },
                     targetKey is BiliPaiNavKey.VideoDetail && !fromExternalLink,
                 )
+                // 预备播放器期间窗口可能已具备开分栏的条件。仅实际入栈才提交独立详情。
+                if (navigation3BackStack.lastOrNull() == previousTop) return false
+                onNavigationCommitted?.invoke()
+                return true
             }
             // 外链可能在窗口获得焦点前送达，先进入详情，由详情页初始化播放器。
             if (fromExternalLink) {
@@ -2023,6 +2043,10 @@ fun AppNavigation(
                 return
             }
             suspend fun prepareAndCommitInAppVideoNavigation() {
+                if (!videoNavigationRequests.isCurrent(
+                        navigationRequest, navigation3BackStack, navigation3ReturnSession.sourceGeneration,
+                    )
+                ) return
                 // 只有共享卡片入口需要让完整详情从形变首帧参与；普通导航先推入封面。
                 if (key !is BiliPaiNavKey.VideoDetail || key.sourceRoute.isNullOrBlank() ||
                     !shouldEnableVideoDetailSharedTransition(
@@ -2056,8 +2080,7 @@ fun AppNavigation(
                     openId = maxOf(SystemClock.uptimeMillis(), lastVideoDetailOpenId + 1L)
                     lastVideoDetailOpenId = openId
                     preparedVideoPlayers[openId] = pending
-                    commitInAppVideoNavigation(key.copy(openId = openId))
-                    published = true
+                    published = commitInAppVideoNavigation(key.copy(openId = openId))
                 } finally {
                     if (!published) {
                         preparedVideoPlayers.remove(openId)
@@ -2089,6 +2112,7 @@ fun AppNavigation(
                         nowPlayingReturnHost = createSystemNowPlayingReturnHost(),
                     )
                     if (opened) {
+                        onNavigationCommitted?.invoke()
                         officialVideoChildActive = true
                     } else if (
                         isCurrent() &&
@@ -2118,6 +2142,7 @@ fun AppNavigation(
             pendingTransitionSession: VideoCardTransitionSession?,
             title: String,
             fromExternalLink: Boolean,
+            onNavigationCommitted: (() -> Unit)?,
         ) {
             // 统一兜底：调用方没有显式给出竖屏结论时，用列表预取缓存补全。
             // 这样所有入口（首页/搜索/历史/UP/动态/赛事/收藏…）都不必逐个传参。
@@ -2158,6 +2183,7 @@ fun AppNavigation(
                         sourceRoute = sourceRoute,
                         pendingTransitionSession = transitionSession,
                         fromExternalLink = fromExternalLink,
+                        onNavigationCommitted = onNavigationCommitted,
                     )
                     return
                 }
@@ -2189,6 +2215,7 @@ fun AppNavigation(
                         pendingTransitionSession = transitionSession,
                         title = title,
                         fromExternalLink = fromExternalLink,
+                        onNavigationCommitted = onNavigationCommitted,
                     )
                 }
                 return
@@ -2203,7 +2230,7 @@ fun AppNavigation(
             if (offlineTask != null) {
                 val key = BiliPaiNavKey.OfflineVideoPlayer(taskId = offlineTask.id)
                 if (fromExternalLink) latestPushNavigation3Key.value(key, null)
-                else pushNavigation3Target(key)
+                else pushNavigation3Target(key, beforeNavigation = onNavigationCommitted)
                 return
             }
             if (!isNetworkAvailable) {
@@ -2230,6 +2257,7 @@ fun AppNavigation(
                 useRecordedCardSource = useRecordedCardSource,
                 pendingTransitionSession = transitionSession,
                 fromExternalLink = fromExternalLink,
+                onNavigationCommitted = onNavigationCommitted,
             )
         }
         val latestNavigateToVideo = rememberUpdatedState(::navigateToVideoInNavigation3Impl)
@@ -2250,14 +2278,19 @@ fun AppNavigation(
             pendingTransitionSession: VideoCardTransitionSession? = null,
             title: String = "",
             fromExternalLink: Boolean = false,
+            onNavigationCommitted: (() -> Unit)? = null,
         ) {
             latestNavigateToVideo.value(
                 bvid, cid, coverUrl, fullscreen, startAudio, autoPortrait,
                 resumePositionMs, initialVertical, directPortraitEntry, sourceRoute,
                 skipPortraitStoryResolution, useRecordedCardSource, pendingTransitionSession, title, fromExternalLink,
+                onNavigationCommitted,
             )
         }
-        fun navigateToHomeVideoInNavigation3Impl(request: HomeVideoClickRequest) {
+        fun navigateToHomeVideoInNavigation3Impl(
+            request: HomeVideoClickRequest,
+            onNavigationCommitted: (() -> Unit)?,
+        ) {
             when (val target = resolveHomeNavigationTarget(request)) {
                 is HomeNavigationTarget.Video -> {
                     val intent = resolveHomeVideoNavigationIntent(request)
@@ -2270,14 +2303,16 @@ fun AppNavigation(
                                 title = request.title,
                                 autoPortrait = true,
                                 initialVertical = intent.isVerticalVideo,
-                                sourceRoute = intent.sourceRoute ?: ScreenRoutes.Home.route
+                                sourceRoute = intent.sourceRoute ?: ScreenRoutes.Home.route,
+                                onNavigationCommitted = onNavigationCommitted,
                             )
                         }
                         navigateToVideo()
                     } else {
                         navigateToVideoRouteInNavigation3(
                             route = target.route,
-                            sourceRoute = request.sourceRoute ?: ScreenRoutes.Home.route
+                            sourceRoute = request.sourceRoute ?: ScreenRoutes.Home.route,
+                            onNavigationCommitted = onNavigationCommitted,
                         )
                     }
                 }
@@ -2291,8 +2326,11 @@ fun AppNavigation(
             }
         }
         val latestNavigateToHomeVideo = rememberUpdatedState(::navigateToHomeVideoInNavigation3Impl)
-        fun navigateToHomeVideoInNavigation3(request: HomeVideoClickRequest) {
-            latestNavigateToHomeVideo.value(request)
+        fun navigateToHomeVideoInNavigation3(
+            request: HomeVideoClickRequest,
+            onNavigationCommitted: (() -> Unit)? = null,
+        ) {
+            latestNavigateToHomeVideo.value(request, onNavigationCommitted)
         }
         // 普通导航沿用路由和返回会话，卡片的几何变化不再使来源页和退出页一起失效。
         // 玻璃、MD3、Miuix 共用此边界，各自的普通页面转场照常运行。
@@ -3728,7 +3766,9 @@ fun AppNavigation(
                         homeTopTabSettings = homeTopTabSettings,
                         availableFeedWidth = companionFeedWidth,
                         onWeeklySeriesClick = { pushNavigation3Key(BiliPaiNavKey.WeeklySeries()) },
-                        onVideoClick = { request -> navigateToHomeVideoInNavigation3(request) },
+                        onVideoClick = { request, onNavigationCommitted ->
+                            navigateToHomeVideoInNavigation3(request, onNavigationCommitted)
+                        },
                         companionPaneEnabled = videoCompanionEnabled,
                         onCompanionVideoClick = { request -> navigateToHomeVideoInNavigation3(request) },
                         onProfileClick = { pushNavigation3Target(BiliPaiNavKey.Profile) },
@@ -7297,7 +7337,7 @@ private class AppNavigationCompanionPaneState(
     val companionPlaybackIdentityState: MutableState<Pair<String, Long>?>,
     val companionSourceKeyState: MutableState<BiliPaiNavKey?>,
     val companionImmersivePlaybackState: MutableState<Boolean>,
-    val videoCompanionEnabled: Boolean,
+    val videoCompanionEnabledState: State<Boolean>,
     val companionContentWidth: androidx.compose.ui.unit.Dp,
     val companionPaneState: CompanionPaneState,
     val companionSessionVisible: Boolean,
@@ -7335,9 +7375,9 @@ private fun rememberAppNavigationCompanionPaneState(
     val companionVideoDetailKey = companionVideoDetailKeyState.value
     val companionSourceKey = companionSourceKeyState.value
     val companionImmersivePlayback = companionImmersivePlaybackState.value
-    val videoCompanionEnabled by remember(context) {
+    val videoCompanionEnabledState = remember(context) {
         SettingsManager.getVideoCompanionEnabled(context)
-    }.collectAsStateWithLifecycle(initialValue = true)
+    }.collectAsStateWithLifecycle(initialValue = false)
     val savedCompanionSplitFraction by remember(context) {
         SettingsManager.getVideoCompanionSplitFraction(context)
     }.collectAsStateWithLifecycle(initialValue = null)
@@ -7414,7 +7454,7 @@ private fun rememberAppNavigationCompanionPaneState(
         companionPlaybackIdentityState = companionPlaybackIdentityState,
         companionSourceKeyState = companionSourceKeyState,
         companionImmersivePlaybackState = companionImmersivePlaybackState,
-        videoCompanionEnabled = videoCompanionEnabled,
+        videoCompanionEnabledState = videoCompanionEnabledState,
         companionContentWidth = companionContentWidth,
         companionPaneState = companionPaneState,
         companionSessionVisible = companionSessionVisible,

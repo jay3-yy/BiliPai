@@ -954,7 +954,6 @@ internal fun HomeCategoryPageContent(
             }
 
             if (visibleGridVideos.isNotEmpty()) {
-                val videoGridKeys = resolveHomeCategoryVideoGridKeys(visibleGridVideos)
                 val dividerIndex = alignedDividerIndex
                 fun addCards(startIndex: Int, endExclusive: Int) {
                     items(

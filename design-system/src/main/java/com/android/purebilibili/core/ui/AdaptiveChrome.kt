@@ -242,7 +242,10 @@ fun AdaptiveScaffold(
     )
     // 页面渐进模糊与玻璃图标复用同一份内容录制；未就绪时也不另建临时背景源。
     // 默认仍由 scaffold 录制，关闭玻璃时不改变 MD3 / Miuix 的原生路径。
-    val iconBackdropEnabled = contentBackdropEnabled && LocalAppThemeConfig.current.liquidGlassEnabled
+    val lowBlurBudgetForced = com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced.current.value
+    val iconBackdropEnabled = contentBackdropEnabled &&
+        LocalAppThemeConfig.current.liquidGlassEnabled &&
+        !lowBlurBudgetForced
     val localIconBackdropSource = if (iconBackdropEnabled && topBarIconBackdropSource == null) {
         com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
     } else null

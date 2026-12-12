@@ -17,10 +17,15 @@ class HomeFeedNavigationCallbacksUiTest {
         val calls = mutableListOf<String>()
         lateinit var current: HomeFeedNavigationCallbacks
         var received: HomeVideoClickRequest? = null
+        var commitVideoNavigation: (() -> Unit)? = null
         rule.setContent {
             val revision = generation.intValue
             val callbacks = rememberHomeFeedNavigationCallbacks(
-                onVideoClick = { received = it; calls.add("video:$revision") },
+                onVideoClick = { request, onNavigationCommitted ->
+                    received = request
+                    commitVideoNavigation = onNavigationCommitted
+                    calls.add("video:$revision")
+                },
                 onUpClick = { calls.add("up:$revision:$it") },
                 onLiveClick = { room, title, up -> calls.add("live:$revision:$room:$title:$up") },
             )
@@ -39,11 +44,13 @@ class HomeFeedNavigationCallbacksUiTest {
                 bvid = "BV-current", cid = 456L, coverUrl = "current-cover",
                 sourceRoute = "home?category=RECOMMEND",
             )
-            original.onVideoClick(request)
+            original.onVideoClick(request) { calls.add("committed") }
             original.onUpClick(123L)
             original.onLiveClick(789L, "标题", "UP")
             assertSame(request, received)
             assertEquals(listOf("video:2", "up:2:123", "live:2:789:标题:UP"), calls)
+            checkNotNull(commitVideoNavigation).invoke()
+            assertEquals("committed", calls.last())
         }
     }
 }

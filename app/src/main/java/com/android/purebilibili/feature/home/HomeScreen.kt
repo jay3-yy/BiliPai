@@ -246,7 +246,7 @@ internal val LocalOnHomeFirstCardDrawn = androidx.compose.runtime.compositionLoc
 internal fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
     homeTopTabSettings: com.android.purebilibili.core.store.HomeTopTabSettings,
-    onVideoClick: (HomeVideoClickRequest) -> Unit,
+    onVideoClick: (HomeVideoClickRequest, onNavigationCommitted: (() -> Unit)?) -> Unit,
     onCompanionVideoClick: (HomeVideoClickRequest) -> Unit = {},
     availableFeedWidth: Dp? = null,
     companionPaneEnabled: Boolean = true,
@@ -275,7 +275,8 @@ internal fun HomeScreen(
                 isVerticalVideo = video.resolveIsVerticalForNavigation(),
                 source = HomeVideoClickSource.GRID,
                 sourceRoute = partitionVideoSourceRoute
-            )
+            ),
+            null,
         )
     },
     //  新增：直播点击回调
@@ -2607,7 +2608,7 @@ private fun rememberHomeVideoClickHandlers(
             if (request.episodeId > 0L ||
                 (request.dynamicId.isNotBlank() && !request.bvid.startsWith("BV", ignoreCase = true))
             ) {
-                feedNavigation.onVideoClick(request)
+                feedNavigation.onVideoClick(request, null)
                 return@homeClick
             }
             if (companionPaneWindowEligible && !request.isVerticalVideo) {
@@ -2629,8 +2630,9 @@ private fun rememberHomeVideoClickHandlers(
                     regularGrid = gridState.regularLayout,
                 )
             }
-            returnState.beginVideoNavigation(anchor)
-            feedNavigation.onVideoClick(request)
+            feedNavigation.onVideoClick(request) {
+                returnState.beginVideoNavigation(anchor)
+            }
         }
     }
     val onTodayWatchVideoClick: (VideoItem) -> Unit = remember(viewModel, wrappedOnVideoClick) {

@@ -197,10 +197,11 @@ internal fun HomeWallpaperBackdrop(
                 .crossfade(180)
                 .build()
         }
+        val lowBlurBudgetForced = com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
         val imageModifier = Modifier
             .fillMaxSize()
             .then(
-                if (appearance.blurRadiusDp > 0f) {
+                if (appearance.blurRadiusDp > 0f && !lowBlurBudgetForced) {
                     Modifier.blur(appearance.blurRadiusDp.dp)
                 } else {
                     Modifier
