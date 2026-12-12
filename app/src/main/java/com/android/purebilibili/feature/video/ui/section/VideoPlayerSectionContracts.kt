@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import kotlinx.coroutines.flow.SharedFlow
+import com.android.purebilibili.feature.video.viewmodel.PlaybackEndResult
 import com.android.purebilibili.feature.video.viewmodel.SponsorContributionEditorAction
 import android.os.Bundle
 import androidx.compose.ui.unit.Dp
@@ -112,6 +114,7 @@ internal data class VideoPlayerSectionState(
 internal data class VideoPlayerSectionActions(
     val resolveNextWatch: () -> com.android.purebilibili.feature.video.playback.next.NextWatchSuggestion? = { null },
     val playNextWatch: (com.android.purebilibili.feature.video.playback.next.NextWatchSuggestion) -> Boolean = { false },
+    val playbackEnds: SharedFlow<PlaybackEndResult<Pair<String, Long>>>,
     val onToggleFullscreen: () -> Unit,
     val onQualityChange: (Int) -> Unit,
     val onBack: () -> Unit,

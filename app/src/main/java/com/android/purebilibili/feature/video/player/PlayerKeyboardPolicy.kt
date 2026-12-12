@@ -32,6 +32,8 @@ import com.android.purebilibili.core.ui.adaptive.CustomShortcutSlot
 import com.android.purebilibili.core.ui.adaptive.LocalKeyboardShortcutOverrides
 import com.android.purebilibili.core.ui.adaptive.normalizeShortcutModifiers
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
+import com.android.purebilibili.core.ui.adaptive.resolveInputDevicePolicy
+import com.android.purebilibili.feature.video.usecase.seekPlayerFromUserAction
 import com.android.purebilibili.feature.video.usecase.togglePlayerPlaybackFromUserAction
 
 sealed interface PlayerKeyAction {
@@ -269,4 +271,107 @@ internal fun Modifier.basicPlayerKeyboardShortcuts(
             }
         }
         .focusable()
+}
+
+/**
+ * 平板双栏/大屏布局中，当焦点落在右侧评论/推荐或简介列表时，允许不与列表焦点导航
+ * 冲突的媒体快捷键冒泡回落到播放器（方向键与 Enter 保留给列表滚动及卡片确认）。
+ */
+internal fun isSafeTwoPaneFallbackPlayerKeyAction(
+    event: KeyEvent,
+    action: PlayerKeyAction,
+): Boolean {
+    if (
+        event.key == Key.DirectionUp ||
+        event.key == Key.DirectionDown ||
+        event.key == Key.DirectionLeft ||
+        event.key == Key.DirectionRight ||
+        event.key == Key.Enter ||
+        event.key == Key.NumPadEnter
+    ) {
+        return false
+    }
+    return when (action) {
+        PlayerKeyAction.PlayPause,
+        PlayerKeyAction.ToggleMute,
+        PlayerKeyAction.ToggleFullscreen,
+        PlayerKeyAction.ToggleDanmaku,
+        is PlayerKeyAction.SeekRelative,
+        is PlayerKeyAction.SeekPercent,
+        is PlayerKeyAction.SetSpeed -> true
+        else -> false
+    }
+}
+
+@Composable
+internal fun Modifier.twoPanePlayerKeyboardFallback(
+    player: Player?,
+    isInPipMode: Boolean = false,
+    isTextInputActive: Boolean = false,
+    onToggleFullscreen: (() -> Unit)? = null,
+    onToggleDanmaku: (() -> Unit)? = null,
+    onSeekCommitted: ((Long) -> Unit)? = null,
+    onSpeedChanged: ((Float) -> Unit)? = null,
+): Modifier {
+    val inputDevicePolicy = resolveInputDevicePolicy(LocalAppWindowAdaptiveInfo.current)
+    if (!inputDevicePolicy.enableKeyboardNavigation) return this
+    val context = LocalContext.current
+    val currentPlayer by rememberUpdatedState(player)
+    val currentInPip by rememberUpdatedState(isInPipMode)
+    val currentTextInputActive by rememberUpdatedState(isTextInputActive)
+    val currentToggleFullscreen by rememberUpdatedState(onToggleFullscreen)
+    val currentToggleDanmaku by rememberUpdatedState(onToggleDanmaku)
+    val currentOnSeekCommitted by rememberUpdatedState(onSeekCommitted)
+    val currentOnSpeedChanged by rememberUpdatedState(onSpeedChanged)
+    val currentOverrides by rememberUpdatedState(LocalKeyboardShortcutOverrides.current)
+
+    return this.onKeyEvent { event ->
+        val targetPlayer = currentPlayer ?: return@onKeyEvent false
+        val action = resolvePlayerKeyAction(
+            event = event,
+            isInPipMode = currentInPip,
+            isTextInputActive = currentTextInputActive,
+            overrides = currentOverrides,
+        ) ?: return@onKeyEvent false
+        if (!isSafeTwoPaneFallbackPlayerKeyAction(event, action)) return@onKeyEvent false
+
+        when (action) {
+            PlayerKeyAction.PlayPause -> {
+                togglePlayerPlaybackFromUserAction(targetPlayer)
+                true
+            }
+            is PlayerKeyAction.SeekRelative,
+            is PlayerKeyAction.SeekPercent -> {
+                val targetPosition = calculateSeekTargetPositionMs(
+                    currentPositionMs = targetPlayer.currentPosition,
+                    durationMs = targetPlayer.duration,
+                    action = action,
+                ) ?: return@onKeyEvent false
+                seekPlayerFromUserAction(targetPlayer, targetPosition)
+                currentOnSeekCommitted?.invoke(targetPosition)
+                true
+            }
+            PlayerKeyAction.ToggleMute -> {
+                val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                audioManager?.adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.ADJUST_TOGGLE_MUTE,
+                    AudioManager.FLAG_SHOW_UI,
+                )
+                true
+            }
+            PlayerKeyAction.ToggleFullscreen -> {
+                currentToggleFullscreen?.invoke() != null
+            }
+            PlayerKeyAction.ToggleDanmaku -> {
+                currentToggleDanmaku?.invoke() != null
+            }
+            is PlayerKeyAction.SetSpeed -> {
+                val handler = currentOnSpeedChanged
+                if (handler != null) handler(action.speed) else targetPlayer.setPlaybackSpeed(action.speed)
+                true
+            }
+            else -> false
+        }
+    }
 }

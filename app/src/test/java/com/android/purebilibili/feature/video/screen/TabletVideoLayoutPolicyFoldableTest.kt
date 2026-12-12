@@ -37,29 +37,6 @@ class TabletVideoLayoutPolicyFoldableTest {
     }
 
     @Test
-    fun cinemaLayoutHidesCurtainOnTabletop() {
-        val policy = resolveTabletCinemaLayoutPolicy(
-            widthDp = 1280,
-            foldPosture = AppFoldPosture.Tabletop
-        )
-
-        assertTrue(policy.useTabletopLayout)
-        assertEquals(0, policy.curtainPeekWidthDp)
-        assertEquals(0, policy.curtainOpenWidthDp)
-    }
-
-    @Test
-    fun cinemaLayoutKeepsCurtainOnFlat() {
-        val policy = resolveTabletCinemaLayoutPolicy(
-            widthDp = 1280,
-            foldPosture = AppFoldPosture.Flat
-        )
-
-        assertFalse(policy.useTabletopLayout)
-        assertTrue(policy.curtainOpenWidthDp > 0)
-    }
-
-    @Test
     fun halfOpenedPosturesDisableVideoDetailSharedElementMorph() {
         assertTrue(shouldUseVideoDetailSharedElementMorph(AdaptiveFoldPosture.Flat))
         assertFalse(shouldUseVideoDetailSharedElementMorph(AdaptiveFoldPosture.Book))

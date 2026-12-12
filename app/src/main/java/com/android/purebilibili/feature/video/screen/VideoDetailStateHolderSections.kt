@@ -8,7 +8,6 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,13 +32,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.store.AccountSessionStore
@@ -53,6 +56,7 @@ import com.android.purebilibili.core.ui.motion.softLandingSpring
 import com.android.purebilibili.core.ui.resolveFilledButtonContainerColor
 import com.android.purebilibili.core.ui.resolveFilledButtonContentColor
 import com.android.purebilibili.core.util.AppDisplayContext
+import com.android.purebilibili.core.util.LocalWindowSizeClass
 import com.android.purebilibili.core.util.PlayerRotationSensitivity
 import com.android.purebilibili.data.model.VideoLoadError
 import com.android.purebilibili.data.model.response.BgmInfo
@@ -60,6 +64,8 @@ import com.android.purebilibili.data.model.response.ViewPoint
 import com.android.purebilibili.feature.video.danmaku.DanmakuManager
 import com.android.purebilibili.feature.video.player.PlayMode
 import com.android.purebilibili.feature.video.player.PlaylistManager
+import com.android.purebilibili.feature.video.player.twoPanePlayerKeyboardFallback
+import kotlinx.coroutines.launch
 import com.android.purebilibili.feature.video.progress.PbpProgressData
 import com.android.purebilibili.feature.video.state.VideoPlayerState
 import com.android.purebilibili.feature.video.ui.components.VideoInlineSubReplyDetailContent
@@ -316,15 +322,61 @@ internal fun VideoDetailTabletLayoutHost(
     val latestPlayerContent by rememberUpdatedState(playerContent)
     val latestAnimateBounds by rememberUpdatedState(animatePosturePlayerBounds)
 
-    // 半折与全展的槽位必须在同一个子组合中完成交接。各自使用 BoxWithConstraints
-    // 时，旧槽位会在新槽位进入测量之前卸载，播放器的首帧揭开状态也会丢失。
+    // 避免 BoxWithConstraints（SubcomposeLayout）包裹 movableContentOf：进出全屏或
+    // 半折↔全展交接时若跨越子组合边界，会触发 AndroidView.onRelease 重建播放器 Surface。
+    val density = LocalDensity.current
+    val windowSizeClass = LocalWindowSizeClass.current
     val topInsets = WindowInsets.statusBarsIgnoringVisibility
         .union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Top)
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().then(
-            if (shouldAvoidHinge) Modifier else Modifier.windowInsetsPadding(topInsets),
-        ),
+    val initialTopInsetDp = if (shouldAvoidHinge) {
+        0f
+    } else {
+        with(density) { topInsets.getTop(density).toDp().value }
+    }
+    val fallbackWidthDp = windowSizeClass.widthDp.value.takeIf { it > 0f }
+        ?: configuration.screenWidthDp.toFloat()
+    val fallbackHeightDp = (
+        (windowSizeClass.heightDp.value.takeIf { it > 0f } ?: configuration.screenHeightDp.toFloat()) -
+            initialTopInsetDp
+        ).coerceAtLeast(1f)
+    var hostSizePx by remember { mutableStateOf(IntSize.Zero) }
+    val resolvedWidthDp = if (hostSizePx.width > 0) {
+        with(density) { hostSizePx.width.toDp().value }
+    } else {
+        fallbackWidthDp
+    }
+    val resolvedHeightDp = if (hostSizePx.height > 0) {
+        with(density) { hostSizePx.height.toDp().value }
+    } else {
+        fallbackHeightDp
+    }
+    val hostContext = LocalContext.current
+    val fallbackScope = rememberCoroutineScope()
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (shouldAvoidHinge) Modifier else Modifier.windowInsetsPadding(topInsets))
+            .twoPanePlayerKeyboardFallback(
+                player = playerState.player,
+                isInPipMode = isInPipMode,
+                onToggleFullscreen = onToggleFullscreen,
+                onToggleDanmaku = {
+                    val newState = !danmakuManager.isEnabled
+                    danmakuManager.isEnabled = newState
+                    if (!newState) danmakuManager.clear()
+                    fallbackScope.launch {
+                        com.android.purebilibili.core.store.SettingsManager.setDanmakuEnabled(hostContext, newState)
+                    }
+                },
+                onSeekCommitted = { target -> danmakuManager.seekTo(target) },
+                onSpeedChanged = { speed -> playbackActions.applyPlaybackSpeed(speed) },
+            )
+            .onSizeChanged { size ->
+                if (size.width > 0 && size.height > 0 && size != hostSizePx) {
+                    hostSizePx = size
+                }
+            },
     ) {
         LookaheadScope {
             val animatedPlayerSlot: (@Composable (Modifier) -> Unit)? = if (playerContent != null) {
@@ -410,8 +462,8 @@ internal fun VideoDetailTabletLayoutHost(
                 )
             } else {
                 LargeScreenVideoLayout(
-                    windowWidthDp = this@BoxWithConstraints.maxWidth.value,
-                    windowHeightDp = this@BoxWithConstraints.maxHeight.value,
+                    windowWidthDp = resolvedWidthDp,
+                    windowHeightDp = resolvedHeightDp,
                     modifier = Modifier.fillMaxSize(),
                     playerState = playerState,
                     uiState = uiState,

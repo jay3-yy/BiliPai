@@ -136,13 +136,26 @@ class PlayerLifecyclePlaybackPolicyTest {
     }
 
     @Test
-    fun userPauseClearsPendingResumeIntent() {
-        assertTrue(
-            shouldClearResumeIntentForPlayWhenReadyChange(
-                playWhenReady = false,
-                reason = Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
-            )
-        )
+    fun pausesDuringBufferingCancelTheOldPlaybackRequest() {
+        for (reason in listOf(
+            Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM,
+        )) {
+            assertTrue(shouldClearResumeIntentForPlayWhenReadyChange(false, reason))
+            assertFalse(shouldClearResumeIntentForPlayWhenReadyChange(true, reason))
+        }
+    }
+
+    @Test
+    fun temporaryFocusLossDoesNotTriggerPlaybackRecovery() {
+        assertFalse(shouldAutoResumeAfterBufferingRecovery(
+            hasPendingResumeIntent = true, isPlaying = false, playWhenReady = true,
+            playbackState = Player.STATE_READY,
+            suppressionReason = Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS,
+        ))
     }
 
     @Test

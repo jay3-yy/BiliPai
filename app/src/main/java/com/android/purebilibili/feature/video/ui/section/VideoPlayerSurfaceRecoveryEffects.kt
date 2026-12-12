@@ -187,6 +187,7 @@ internal fun VideoPlayerOutputRebindEffects(
         }
         val player = playerState.player
         if (shouldKickPlaybackAfterSurfaceRecovery(
+                suppressionReason = player.playbackSuppressionReason,
                 playWhenReady = player.playWhenReady,
                 isPlaying = player.isPlaying,
                 playbackState = player.playbackState,
@@ -252,6 +253,7 @@ internal fun VideoPlayerOutputRebindEffects(
         videoOutputRouter.rebindDirectSurfaceIfNeeded()
         if (
             shouldKickPlaybackAfterSurfaceRecovery(
+                suppressionReason = player.playbackSuppressionReason,
                 playWhenReady = player.playWhenReady,
                 isPlaying = player.isPlaying,
                 playbackState = player.playbackState,
@@ -346,6 +348,7 @@ internal fun VideoPlayerForegroundRecoveryEffects(
             videoOutputRouter.rebindDirectSurfaceIfNeeded()
         }
         if (shouldKickPlaybackAfterSurfaceRecovery(
+                suppressionReason = player.playbackSuppressionReason,
                 playWhenReady = player.playWhenReady,
                 isPlaying = player.isPlaying,
                 playbackState = player.playbackState,
@@ -395,6 +398,7 @@ internal fun VideoPlayerForegroundRecoveryEffects(
             }
         }
         if (shouldKickPlaybackAfterSurfaceRecovery(
+                suppressionReason = player.playbackSuppressionReason,
                 playWhenReady = player.playWhenReady,
                 isPlaying = player.isPlaying,
                 playbackState = player.playbackState,
@@ -439,6 +443,7 @@ internal fun VideoPlayerForegroundRecoveryEffects(
             videoOutputRouter.rebindDirectSurfaceIfNeeded()
         }
         if (shouldKickPlaybackAfterSurfaceRecovery(
+                suppressionReason = player.playbackSuppressionReason,
                 playWhenReady = player.playWhenReady,
                 isPlaying = player.isPlaying,
                 playbackState = player.playbackState,

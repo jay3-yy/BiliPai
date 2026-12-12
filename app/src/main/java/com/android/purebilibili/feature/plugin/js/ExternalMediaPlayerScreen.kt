@@ -4,6 +4,7 @@ package com.android.purebilibili.feature.plugin.js
 
 import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
 import com.android.purebilibili.core.player.withAppVideoDecoderPreference
+import com.android.purebilibili.feature.video.state.applyAppPlaybackDefaults
 
 import com.android.purebilibili.feature.video.player.basicPlayerKeyboardShortcuts
 import com.android.purebilibili.core.ui.AppContentColors
@@ -41,9 +42,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.roundToInt
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
@@ -88,15 +92,22 @@ fun ExternalMediaPlayerScreen(
         )
     }
     val player = remember(context, dataSourceFactory) {
-        ExoPlayer.Builder(context)
+        val created = ExoPlayer.Builder(context)
             .setLoadControl(com.android.purebilibili.feature.video.state.createVideoLoadControl(context))
             .setRenderersFactory(
-                androidx.media3.exoplayer.DefaultRenderersFactory(context).withAppVideoDecoderPreference(context)
+                com.android.purebilibili.core.player.createAppAudioRenderersFactory(context)
+                    .setExtensionRendererMode(
+                        androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
+                    )
+                    .withAppVideoDecoderPreference(context)
             )
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .experimentalSetDynamicSchedulingEnabled(true)
-            .build().withAppVideoDecoderDiagnostics(context)
-    }
+            .applyAppPlaybackDefaults(context)
+            .build()
+            .withAppVideoDecoderDiagnostics(context)
+        com.android.purebilibili.core.lifecycle.AbandonableResource(created) { it.release() }
+    }.value
 
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var resumePlaybackOnForeground by remember { mutableStateOf(false) }
@@ -290,13 +301,21 @@ fun ExternalMediaPlayerScreen(
                 .background(Color.Black)
         ) {
             val isTabletopPosture = appWindowAdaptiveInfo.posture == AppFoldPosture.Tabletop
+            var videoHostTopInWindowPx by remember { mutableIntStateOf(0) }
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .onGloballyPositioned { coordinates ->
+                        val topPx = coordinates.boundsInWindow().top.roundToInt()
+                        if (videoHostTopInWindowPx != topPx) {
+                            videoHostTopInWindowPx = topPx
+                        }
+                    }
                     .tabletopUpperViewportLayout(
                         enabled = isTabletopPosture,
                         adaptiveInfo = appWindowAdaptiveInfo,
+                        hostTopInWindowPxProvider = { videoHostTopInWindowPx },
                     )
             ) {
                 com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView(active = true)

@@ -775,9 +775,9 @@ internal fun formatQualitySwitchCooldownMessage(
     val minutes = totalSeconds / 60L
     val seconds = totalSeconds % 60L
     val waitHint = if (minutes > 0L) {
-        w10bStr(R.string.w10b_wait_min_sec_fmt, w10bStr(R.string.w10b_wait_min_sec_fmt, w10bStr(R.string.w10b_wait_min_sec_fmt, "大约 ${minutes} 分 ${seconds} 秒后", minutes, seconds), minutes, seconds), minutes, seconds)
+        w10bStr(R.string.w10b_wait_min_sec_fmt, "大约 ${minutes} 分 ${seconds} 秒后", minutes, seconds)
     } else {
-        w10bStr(R.string.w10b_wait_sec_fmt, w10bStr(R.string.w10b_wait_sec_fmt, w10bStr(R.string.w10b_wait_sec_fmt, "大约 ${seconds} 秒后", seconds), seconds), seconds)
+        w10bStr(R.string.w10b_wait_sec_fmt, "大约 ${seconds} 秒后", seconds)
     }
     return w10bStr(R.string.w10b_q_fail_risk_fmt, "$requestedQualityLabel 当前受接口风控影响，暂时拿不到可切换轨道。请 $waitHint 再试，或切换网络后重试。", requestedQualityLabel, waitHint)
 }
@@ -794,13 +794,13 @@ internal fun resolveQualitySwitchFailureMessage(
     initialUnavailableReason?.let { reason ->
         return when (reason) {
             InitialQualityUnavailableReason.DATA_SAVER ->
-                w10bStr(R.string.w10b_q_fail_data_saver_fmt, w10bStr(R.string.w10b_q_fail_data_saver_fmt, w10bStr(R.string.w10b_q_fail_data_saver_fmt, "本次加载受省流量模式限制，已按 480P 请求。关闭应用内的省流量模式后，可在播放器中重新选择 $requestedQualityLabel。", requestedQualityLabel), requestedQualityLabel), requestedQualityLabel)
+                w10bStr(R.string.w10b_q_fail_data_saver_fmt, "本次加载受省流量模式限制，已按 480P 请求。关闭应用内的省流量模式后，可在播放器中重新选择 $requestedQualityLabel。", requestedQualityLabel)
             InitialQualityUnavailableReason.LOGIN_REQUIRED ->
-                w10bStr(R.string.w10b_q_fail_auth_cookie_fmt, w10bStr(R.string.w10b_q_fail_auth_cookie_fmt, w10bStr(R.string.w10b_q_fail_auth_cookie_fmt, "$requestedQualityLabel 需要有效登录 Cookie，当前取流接口没有通过登录鉴权，所以服务端只返回了低画质。", requestedQualityLabel), requestedQualityLabel), requestedQualityLabel)
+                w10bStr(R.string.w10b_q_fail_auth_cookie_fmt, "$requestedQualityLabel 需要有效登录 Cookie，当前取流接口没有通过登录鉴权，所以服务端只返回了低画质。", requestedQualityLabel)
             InitialQualityUnavailableReason.VIP_REQUIRED ->
-                w10bStr(R.string.w10b_q_fail_vip_auto_fmt, w10bStr(R.string.w10b_q_fail_vip_auto_fmt, w10bStr(R.string.w10b_q_fail_vip_auto_fmt, "$requestedQualityLabel 属于大会员画质，当前账号不是大会员，已自动使用可播放的较低画质。", requestedQualityLabel), requestedQualityLabel), requestedQualityLabel)
+                w10bStr(R.string.w10b_q_fail_vip_auto_fmt, "$requestedQualityLabel 属于大会员画质，当前账号不是大会员，已自动使用可播放的较低画质。", requestedQualityLabel)
             InitialQualityUnavailableReason.SERVER_DOWNGRADED ->
-                w10bStr(R.string.w10b_q_fail_no_track_server_fmt, w10bStr(R.string.w10b_q_fail_no_track_server_fmt, w10bStr(R.string.w10b_q_fail_no_track_server_fmt, "服务端没有返回 $requestedQualityLabel 的可播放轨道，可能是该分P不支持、接口临时降档或当前 Cookie 已失效。", requestedQualityLabel), requestedQualityLabel), requestedQualityLabel)
+                w10bStr(R.string.w10b_q_fail_no_track_server_fmt, "服务端没有返回 $requestedQualityLabel 的可播放轨道，可能是该分P不支持、接口临时降档或当前 Cookie 已失效。", requestedQualityLabel)
         }
     }
 
@@ -854,9 +854,9 @@ internal fun buildQualitySwitchFailureDialogState(
         requestedQualityId = requestedQualityId,
         requestedQualityLabel = requestedQualityLabel,
         title = if (initialUnavailableReason != null) {
-            w10bStr(R.string.w10b_q_fail_unable_title_fmt, w10bStr(R.string.w10b_q_fail_unable_title_fmt, w10bStr(R.string.w10b_q_fail_unable_title_fmt, "未能使用 $requestedQualityLabel", requestedQualityLabel), requestedQualityLabel), requestedQualityLabel)
+            w10bStr(R.string.w10b_q_fail_unable_title_fmt, "未能使用 $requestedQualityLabel", requestedQualityLabel)
         } else {
-            w10bStr(R.string.w10b_q_fail_switch_title_fmt, w10bStr(R.string.w10b_q_fail_switch_title_fmt, w10bStr(R.string.w10b_q_fail_switch_title_fmt, "切换到 $requestedQualityLabel 失败", requestedQualityLabel), requestedQualityLabel), requestedQualityLabel)
+            w10bStr(R.string.w10b_q_fail_switch_title_fmt, "切换到 $requestedQualityLabel 失败", requestedQualityLabel)
         },
         message = resolveQualitySwitchFailureMessage(
             requestedQualityLabel = requestedQualityLabel,

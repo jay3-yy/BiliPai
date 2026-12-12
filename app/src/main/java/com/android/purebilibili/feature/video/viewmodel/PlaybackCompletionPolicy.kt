@@ -65,3 +65,6 @@ internal fun resolvePlaybackCompletionRepeatMode(
         PlaybackCompletionBehavior.LOOP_PLAYLIST -> Player.REPEAT_MODE_OFF
     }
 }
+
+/** 身份在换集前取值，continued 来自播放动作的执行结果。 */
+internal data class PlaybackEndResult<T>(val identity: T, val continued: Boolean)

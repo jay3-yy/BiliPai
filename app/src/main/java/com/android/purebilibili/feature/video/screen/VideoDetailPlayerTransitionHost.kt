@@ -349,6 +349,7 @@ internal fun PortraitInlineVideoPlayerHost(
                 moreMenuSource = moreMenuSource,
                     resolveNextWatch = playbackActions.resolveNextWatch,
                     playNextWatch = playbackActions.playNextWatch,
+                    playbackEnds = playbackActions.playbackEnds,
                     onSavePostcardToNote = playbackActions.openVideoNoteWithPostcard,
                 onToggleFullscreen = onToggleFullscreen,
                 onQualityChange = { qid -> playbackActions.changeQuality(qid) },

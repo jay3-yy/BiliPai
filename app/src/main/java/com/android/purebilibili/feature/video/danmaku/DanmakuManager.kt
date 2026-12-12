@@ -3208,37 +3208,7 @@ class DanmakuManager private constructor(
             textColor = color or 0xFF000000.toInt()
             this.isVipGradualColor = isVipGradualColor
             isSelf = true
-            
-            // 尝试设置边框/背景
-            try {
-                val greenBorder = 0xFF4CAF50.toInt()
-                val clazz = this::class.java
-                
-                // 尝试多个可能的字段名 - 希望能命中一个
-                // 1. borderColor (边框颜色)
-                // 2. strokeColor (可能是文字描边，也可能是框) -> 先前尝试未生效或被覆盖
-                // 3. backgroundColor (背景色)
-                val fieldNames = listOf("borderColor", "backgroundColor", "backColor", "padding")
-                
-                for (name in fieldNames) {
-                    try {
-                        val field = clazz.getDeclaredField(name)
-                        field.isAccessible = true
-                        
-                        if (name == "padding") {
-                             field.setFloat(this, 10f)
-                        } else {
-                             field.setInt(this, greenBorder)
-                        }
-                        Log.d(TAG, "📝 Reflex set $name to Green/Value")
-                    } catch (e: Exception) {
-                        // ignore
-                    }
-                }
-            } catch (e: Exception) {
-                // 忽略
-            }
-            
+
             // 设置弹幕类型 - 使用库的常量
             layerType = resolveDanmakuRenderLayerType(
                 type = mode,
@@ -3246,12 +3216,13 @@ class DanmakuManager private constructor(
             )
             textSizeScale = resolveBilibiliDanmakuFontScale(fontSize.toFloat())
         }
-        
-        // 添加到缓存列表并排序
-        // [核心修复] 必须按时间排序！渲染引擎依赖顺序数据，乱序会导致弹幕无法显示
+
+        // 添加到有序缓存列表（二分查找插入点，避免发送本地弹幕时在主线程重排全量弹幕表）
         val visibleLocalDanmaku = applyDanmakuTypeFilters(listOf(danmakuData), emptyList()).first
-        cachedDanmakuList = (cachedDanmakuList ?: emptyList()).plus(visibleLocalDanmaku).sortedBy { it.showAtTime }
-        sourceDanmakuList = (sourceDanmakuList ?: emptyList()).plus(danmakuData).sortedBy { it.showAtTime }
+        if (visibleLocalDanmaku.isNotEmpty()) {
+            cachedDanmakuList = insertDanmakuSorted(cachedDanmakuList, visibleLocalDanmaku.first())
+        }
+        sourceDanmakuList = insertDanmakuSorted(sourceDanmakuList, danmakuData)
         Log.d(TAG, "📝 Added to cache and sorted, total: ${cachedDanmakuList?.size} danmakus")
         
         val ctrl = controller
@@ -3575,6 +3546,33 @@ fun rememberDanmakuManager(playbackIdentity: Any): DanmakuManager {
 @Composable
 fun rememberIsolatedDanmakuManager(sessionKey: Any): DanmakuManager {
     return rememberDanmakuManager(sessionKey)
+}
+
+internal fun insertDanmakuSorted(
+    existing: List<DanmakuItem>?,
+    item: DanmakuItem,
+): List<DanmakuItem> {
+    if (existing.isNullOrEmpty()) return listOf(item)
+    val result = ArrayList<DanmakuItem>(existing.size + 1)
+    if (existing.last().showAtTime <= item.showAtTime) {
+        result.addAll(existing)
+        result.add(item)
+        return result
+    }
+    var low = 0
+    var high = existing.size
+    while (low < high) {
+        val mid = (low + high) ushr 1
+        if (existing[mid].showAtTime <= item.showAtTime) {
+            low = mid + 1
+        } else {
+            high = mid
+        }
+    }
+    result.addAll(existing.subList(0, low))
+    result.add(item)
+    result.addAll(existing.subList(low, existing.size))
+    return result
 }
 
 internal fun resolveDanmakuRenderLayerType(

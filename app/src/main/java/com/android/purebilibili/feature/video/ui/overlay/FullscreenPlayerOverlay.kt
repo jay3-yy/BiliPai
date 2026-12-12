@@ -304,14 +304,7 @@ private fun FullscreenPlayerOverlayContent(
         ?.takeIf { it.frame.player === player }
     val waitingForLandscape = fullscreenExpansion != null &&
         configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
-    val tabletopLayoutPolicy = com.android.purebilibili.core.util.resolvePlayerTabletopLayoutPolicy(
-        foldPosture = appWindowAdaptiveInfo.posture,
-        hingeOrientation = appWindowAdaptiveInfo.foldingFeature.hingeOrientation,
-        hingeTopPx = appWindowAdaptiveInfo.foldingFeature.hingeBounds?.top,
-        windowWidthPx = (configuration.screenWidthDp * density.density).toInt(),
-        windowHeightPx = (configuration.screenHeightDp * density.density).toInt(),
-        density = density.density,
-    )
+    val tabletopLayoutPolicy = fullscreenTabletopLayout(appWindowAdaptiveInfo, configuration, density.density)
     val scope = rememberCoroutineScope()
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     val latestPlayerView by rememberUpdatedState(playerViewRef)
@@ -2012,3 +2005,17 @@ private val FULLSCREEN_CLOCK_FORMATTER: java.time.format.DateTimeFormatter =
 
 private fun formatCurrentClock(): String =
     java.time.LocalTime.now().format(FULLSCREEN_CLOCK_FORMATTER)
+
+private fun fullscreenTabletopLayout(
+    appWindowAdaptiveInfo: com.android.purebilibili.core.util.AppWindowAdaptiveInfo,
+    configuration: Configuration,
+    density: Float,
+) = com.android.purebilibili.core.util.resolvePlayerTabletopLayoutPolicy(
+    foldPosture = appWindowAdaptiveInfo.posture,
+    hingeOrientation = appWindowAdaptiveInfo.foldingFeature.hingeOrientation,
+    hingeTopPx = appWindowAdaptiveInfo.foldingFeature.hingeBounds?.top,
+    hingeBottomPx = appWindowAdaptiveInfo.foldingFeature.hingeBounds?.bottom,
+    windowWidthPx = (configuration.screenWidthDp * density).toInt(),
+    windowHeightPx = (configuration.screenHeightDp * density).toInt(),
+    density = density,
+)

@@ -119,7 +119,7 @@ class PlaybackCoordinatorTest {
             repeatCurrent = { repeated = true },
             playNextInOrder = { _, _ -> false },
             playNextFromPlaylistLoop = { _, _ -> false },
-            autoContinue = { _, _ -> }
+            autoContinue = { _, _ -> false }
         )
 
         assertTrue(repeated)
@@ -135,14 +135,14 @@ class PlaybackCoordinatorTest {
             repeatCurrent = {},
             playNextInOrder = { _, _ -> false },
             playNextFromPlaylistLoop = { _, _ -> true },
-            autoContinue = { _, _ -> }
+            autoContinue = { _, _ -> false }
         )
 
         assertFalse(continued)
     }
 
     @Test
-    fun `executePlaybackEndAction should auto continue and return true`() {
+    fun `executePlaybackEndAction should auto continue and reflect real continuation result`() {
         val coordinator = PlaybackCoordinator(PlaybackSessionStore())
         var autoContinued = false
         var ignoredSavedProgress = false
@@ -157,6 +157,7 @@ class PlaybackCoordinatorTest {
                 autoContinued = true
                 ignoredSavedProgress = ignoreSavedProgress
                 startsPlayback = autoPlay
+                true
             }
         )
 
@@ -164,6 +165,15 @@ class PlaybackCoordinatorTest {
         assertTrue(ignoredSavedProgress)
         assertTrue(startsPlayback)
         assertTrue(continued)
+
+        val endedAtTail = coordinator.executePlaybackEndAction(
+            action = PlaybackEndAction.AUTO_CONTINUE,
+            repeatCurrent = {},
+            playNextInOrder = { _, _ -> false },
+            playNextFromPlaylistLoop = { _, _ -> false },
+            autoContinue = { _, _ -> false }
+        )
+        assertFalse(endedAtTail)
     }
 
     @Test

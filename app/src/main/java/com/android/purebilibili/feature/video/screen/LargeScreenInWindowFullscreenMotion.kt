@@ -123,6 +123,20 @@ internal fun resolveLargeScreenFullscreenExitChromeAlpha(
     return ((p - 0.2f) / 0.8f).coerceIn(0f, 1f)
 }
 
+internal fun shouldEnableLargeScreenInWindowFullscreenHost(
+    useLargeScreenLayout: Boolean,
+    isOrientationDrivenFullscreen: Boolean,
+    isTabletopPosture: Boolean,
+    isInPipMode: Boolean,
+    isPortraitFullscreen: Boolean = false,
+    isHingeSplitPane: Boolean = false,
+): Boolean = useLargeScreenLayout &&
+    !isOrientationDrivenFullscreen &&
+    !isTabletopPosture &&
+    !isInPipMode &&
+    !isPortraitFullscreen &&
+    !isHingeSplitPane
+
 internal fun shouldAnimateLargeScreenInWindowFullscreen(
     enabled: Boolean,
     previousFullscreen: Boolean?,

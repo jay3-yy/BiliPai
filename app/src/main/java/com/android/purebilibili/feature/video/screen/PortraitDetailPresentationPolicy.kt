@@ -274,17 +274,21 @@ internal fun resolvePortraitInlinePlayerLayoutSpec(
 ): PortraitInlinePlayerLayoutSpec {
     val width = screenWidthDp
     val standardCollapsedHeight = screenWidthDp * 9f / 16f
-    val collapsedHeight = if (
-        isFoldableCoverWindow &&
+    val isWideOrShortSingleColumnWindow = !isFoldableCoverWindow &&
         screenHeightDp > 0f &&
-        screenHeightDp < FOLDABLE_COVER_COMPACT_HEIGHT_MAX_DP
-    ) {
-        min(
+        screenWidthDp >= screenHeightDp
+    val collapsedHeight = when {
+        isFoldableCoverWindow &&
+            screenHeightDp > 0f &&
+            screenHeightDp < FOLDABLE_COVER_COMPACT_HEIGHT_MAX_DP -> min(
             standardCollapsedHeight,
             screenHeightDp * FOLDABLE_COVER_COLLAPSED_PLAYER_HEIGHT_FRACTION,
         )
-    } else {
-        standardCollapsedHeight
+        isWideOrShortSingleColumnWindow -> min(
+            standardCollapsedHeight,
+            screenHeightDp * 0.35f,
+        )
+        else -> standardCollapsedHeight
     }
     if (isCollapsed) {
         return PortraitInlinePlayerLayoutSpec(
@@ -296,11 +300,18 @@ internal fun resolvePortraitInlinePlayerLayoutSpec(
     val shortestSide = min(screenWidthDp, screenHeightDp)
     val longestSide = max(screenWidthDp, screenHeightDp)
     val isWidePortraitWindow = screenWidthDp >= 600f && screenHeightDp > screenWidthDp
-    val expandedHeight = if (isWidePortraitWindow) {
-        // 折叠屏内屏竖屏窗口不能按手机竖屏体验撑满首屏，否则详情区入口会被播放器挤出。
-        min(max(screenHeightDp * 0.52f, collapsedHeight), screenWidthDp)
-    } else {
-        max(longestSide * 0.65f, shortestSide)
+    val expandedHeight = when {
+        isWidePortraitWindow -> {
+            // 折叠屏内屏竖屏窗口不能按手机竖屏体验撑满首屏，否则详情区入口会被播放器挤出。
+            min(max(screenHeightDp * 0.52f, collapsedHeight), screenWidthDp)
+        }
+        isWideOrShortSingleColumnWindow -> {
+            // 平板关闭横屏适配或宽短窗口退回单栏时，竖屏视频同样保留下方简介与评论视口。
+            min(max(longestSide * 0.65f, shortestSide), resolvePhoneInlineMaxPlayerHeightDp(screenHeightDp))
+        }
+        else -> {
+            max(longestSide * 0.65f, shortestSide)
+        }
     }
     val coverExpandedHeightLimit = if (
         isFoldableCoverWindow &&

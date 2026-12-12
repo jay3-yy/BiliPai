@@ -1,7 +1,15 @@
 package com.android.purebilibili.feature.video.viewmodel
 
 import androidx.media3.common.Player
+import com.android.purebilibili.core.store.AutoExitFullscreenMode
 import com.android.purebilibili.core.store.PlaybackCompletionBehavior
+import com.android.purebilibili.data.model.response.Page
+import com.android.purebilibili.data.model.response.ViewInfo
+import com.android.purebilibili.feature.video.playback.next.PiliPlaybackOrder
+import com.android.purebilibili.feature.video.playback.next.resolvePageWatchTarget
+import com.android.purebilibili.feature.video.playback.coordinator.PlaybackCoordinator
+import com.android.purebilibili.feature.video.playback.session.PlaybackSessionStore
+import com.android.purebilibili.feature.video.ui.section.shouldAutoExitFullscreenOnPlaybackEnded
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -136,6 +144,43 @@ class PlaybackCompletionPolicyTest {
     fun `non repeat one completion modes keep exoplayer repeat off`() {
         PlaybackCompletionBehavior.entries.filter { it != PlaybackCompletionBehavior.REPEAT_ONE }.forEach {
             assertEquals(Player.REPEAT_MODE_OFF, resolvePlaybackCompletionRepeatMode(it))
+        }
+    }
+
+    @Test
+    fun reversedPartsExitOnlyWhenPlaybackActuallyStops() {
+        val bvid = "BV_REVERSED_ORDER_TEST"
+        val pages = listOf(Page(cid = 1), Page(cid = 2), Page(cid = 3))
+        val coordinator = PlaybackCoordinator(PlaybackSessionStore())
+        fun exits(cid: Long, autoPlay: Boolean, switchAccepted: Boolean): Boolean {
+            val next = resolvePageWatchTarget(ViewInfo(bvid = bvid, cid = cid, pages = pages))
+            val action = coordinator.resolvePlaybackEnded(
+                behavior = PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC,
+                autoPlayEnabled = autoPlay,
+                isExternalPlaylist = false,
+                externalPlaylistAutoContinueEnabled = false,
+                hasNextPage = next != null,
+                hasNextSeasonEpisode = false,
+            )
+            val continued = coordinator.executePlaybackEndAction(
+                action = action,
+                repeatCurrent = { error("unexpected repeat") },
+                playNextInOrder = { _, _ -> error("unexpected ordered playback") },
+                playNextFromPlaylistLoop = { _, _ -> error("unexpected loop") },
+                autoContinue = { _, _ -> switchAccepted },
+            )
+            return shouldAutoExitFullscreenOnPlaybackEnded(
+                AutoExitFullscreenMode.ALL_PARTS, true, Player.STATE_ENDED, continued,
+            )
+        }
+        try {
+            PiliPlaybackOrder.setReversed(0L, bvid, true)
+            assertFalse(exits(3L, autoPlay = true, switchAccepted = true))
+            assertTrue(exits(3L, autoPlay = true, switchAccepted = false))
+            assertTrue(exits(3L, autoPlay = false, switchAccepted = true))
+            assertTrue(exits(1L, autoPlay = true, switchAccepted = true))
+        } finally {
+            PiliPlaybackOrder.setReversed(0L, bvid, false)
         }
     }
 }

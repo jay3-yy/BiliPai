@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.android.purebilibili.feature.video.ui.pager
 
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
@@ -64,6 +66,7 @@ fun PortraitDetailSheet(
     onDismiss: () -> Unit,
     info: ViewInfo?,
     modifier: Modifier = Modifier,
+    tags: List<com.android.purebilibili.data.model.response.VideoTag> = emptyList(),
     currentCid: Long = 0L,
     recommendationTitle: String = stringResource(R.string.w10v_rec_videos),
     recommendations: List<RelatedVideo> = emptyList(),
@@ -77,6 +80,30 @@ fun PortraitDetailSheet(
 ) {
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     if (!visible && info == null) return
+
+    var fetchedTags by remember(info?.bvid) {
+        mutableStateOf<List<com.android.purebilibili.data.model.response.VideoTag>>(emptyList())
+    }
+    LaunchedEffect(visible, info?.bvid, tags) {
+        val bvid = info?.bvid.orEmpty()
+        if (!visible || bvid.isBlank() || tags.isNotEmpty() || fetchedTags.isNotEmpty()) return@LaunchedEffect
+        val loaded = try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.android.purebilibili.core.network.NetworkModule.api.getVideoTags(bvid).data.orEmpty()
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (loaded.isNotEmpty()) {
+            fetchedTags = loaded
+        }
+    }
+    val displayTags = remember(tags, fetchedTags) {
+        val raw = if (tags.isNotEmpty()) tags else fetchedTags
+        raw.filter { it.tag_name.isNotBlank() }.distinctBy { it.tag_name }
+    }
 
     val configuration = LocalConfiguration.current
     val screenHeight = configuration.screenHeightDp.dp
@@ -459,9 +486,28 @@ fun PortraitDetailSheet(
                                 }
                             }
 
-                            // 标签 (Flow Layout usually, simplified here for now)
-                            // TODO: If tags available in ViewInfo, display them.
-                            // Currently ViewInfo usually has minimal info, might need separate tags fetch or check ViewInfo structure.
+                            if (displayTags.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    displayTags.forEach { tag ->
+                                        AppSurface(
+                                            shape = AppShapes.container(ContainerLevel.Chip),
+                                            color = AppSurfaceTokens.searchContainer(),
+                                        ) {
+                                            AppText(
+                                                text = "# ${tag.tag_name}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = AppContentColors.secondaryText(),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

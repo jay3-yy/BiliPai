@@ -13,6 +13,7 @@ import com.android.purebilibili.core.player.isInMultiWindowPlaybackMode
 import com.android.purebilibili.core.player.rememberVisiblePlaybackWorkActive
 import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
 import com.android.purebilibili.core.player.withAppVideoDecoderPreference
+import com.android.purebilibili.feature.video.state.applyAppPlaybackDefaults
 
 import com.android.purebilibili.feature.video.ui.gesture.detectPlayerTapGestures
 import com.android.purebilibili.feature.video.danmaku.resolvePortraitDanmakuUpperRegion
@@ -2332,8 +2333,6 @@ private fun rememberPortraitExoPlayer(
     context: android.content.Context,
     sharedPlayer: ExoPlayer?,
 ): ExoPlayer = sharedPlayer ?: remember(context) {
-    val audioFocusEnabled = SettingsManager.getAudioFocusEnabledSync(context)
-    val seekFastEnabled = com.android.purebilibili.core.store.PlayerSettingsCache.isSeekFastEnabled(context)
     val createdPlayer = ExoPlayer.Builder(context)
         .setLoadControl(com.android.purebilibili.feature.video.state.createVideoLoadControl(context))
         .setRenderersFactory(
@@ -2343,21 +2342,7 @@ private fun rememberPortraitExoPlayer(
                 )
                 .withAppVideoDecoderPreference(context)
         )
-        .setSeekParameters(
-            if (seekFastEnabled) {
-                androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC
-            } else {
-                androidx.media3.exoplayer.SeekParameters.DEFAULT
-            }
-        )
-        .setAudioAttributes(
-            androidx.media3.common.AudioAttributes.Builder()
-                .setUsage(androidx.media3.common.C.USAGE_MEDIA)
-                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
-                .build(),
-            resolveHandleAudioFocusByPolicy(audioFocusEnabled = audioFocusEnabled),
-        )
-        .setHandleAudioBecomingNoisy(true)
+        .applyAppPlaybackDefaults(context)
         .experimentalSetDynamicSchedulingEnabled(true)
         .build().withAppVideoDecoderDiagnostics(context)
         .apply {
@@ -3243,6 +3228,7 @@ private fun VideoPageItem(
                 rebindPlayerSurfaceIfNeeded(playerView = retryView, player = exoPlayer)
                 if (
                     shouldKickPlaybackAfterSurfaceRecovery(
+                        suppressionReason = exoPlayer.playbackSuppressionReason,
                         playWhenReady = exoPlayer.playWhenReady,
                         isPlaying = exoPlayer.isPlaying,
                         playbackState = exoPlayer.playbackState
@@ -3786,15 +3772,7 @@ private fun VideoPageItem(
         }
         onDispose { engagementOwner.deactivate(engagementToken) }
     }
-    // UP 主弹幕徽章：详情就绪后绑定 owner.mid（seed 进场无 owner 时会在详情回填后重新绑定）
-    LaunchedEffect(danmakuManager, authorMid) {
-        danmakuManager.bindUpOwnerMid(authorMid)
-    }
-    LaunchedEffect(danmakuManager, aspectRatio, isCurrentPage) {
-        if (isCurrentPage) {
-            danmakuManager.updateMaskScaleMode(aspectRatio.toDanmakuMaskScaleMode())
-        }
-    }
+    BindPortraitDanmaku(danmakuManager, authorMid, aspectRatio, isCurrentPage)
     val followStatusKnown = pageEngagementState.followStatusKnown
     val isFollowing = pageEngagementState.isFollowing
     val detailVideoList = remember(bvid, watchLaterVideos, recommendationVideos) {
@@ -5217,6 +5195,7 @@ private fun VideoPageItem(
                 showDetailSheet = false
             },
             info = portraitDetailInfo,
+            tags = currentSuccess?.takeIf { it.info.bvid == portraitDetailInfo?.bvid }?.videoTags.orEmpty(),
             currentCid = currentPlayingCid.takeIf { isCurrentPage } ?: portraitDetailInfo?.cid ?: 0L,
             recommendationTitle = detailVideoList.title,
             recommendations = detailVideoList.videos,
@@ -5753,4 +5732,22 @@ internal fun shouldRebindSharedPlayerSurfaceOnAttach(
     hasPlayerView: Boolean,
 ): Boolean {
     return isCurrentPage && isPlayerReadyForThisVideo && hasPlayerView
+}
+
+@Composable
+private fun BindPortraitDanmaku(
+    danmakuManager: DanmakuManager,
+    authorMid: Long,
+    aspectRatio: VideoAspectRatio,
+    isCurrentPage: Boolean,
+) {
+    // UP 主弹幕徽章：详情就绪后绑定 owner.mid（seed 进场无 owner 时会在详情回填后重新绑定）
+    LaunchedEffect(danmakuManager, authorMid) {
+        danmakuManager.bindUpOwnerMid(authorMid)
+    }
+    LaunchedEffect(danmakuManager, aspectRatio, isCurrentPage) {
+        if (isCurrentPage) {
+            danmakuManager.updateMaskScaleMode(aspectRatio.toDanmakuMaskScaleMode())
+        }
+    }
 }

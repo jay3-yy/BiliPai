@@ -152,14 +152,6 @@ class VideoPlayerOverlayPolicyTest {
                 hasExternalPlaylist = true
             )
         )
-        assertTrue(
-            com.android.purebilibili.feature.video.ui.overlay.glass.shouldShowEpisodeEntryFromVideoData(
-                relatedVideosCount = 0,
-                hasSeasonEpisodes = false,
-                pagesCount = 1,
-                hasExternalPlaylist = true
-            )
-        )
     }
 
     @Test

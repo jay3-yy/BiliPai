@@ -90,7 +90,7 @@ internal fun rememberPlayerBackgroundPlaybackSession(owner: Any?, key: String): 
         if (owner == null) PlayerBackgroundPlaybackSession() else PlayerBackgroundPlaybackSessions.forContent(owner, key)
     }
 
-/** 番剧在后台按播放偏好暂停，长期闲置时释放解码资源，画中画继续使用当前播放器。 */
+/** 番剧与离线视频在后台按播放偏好暂停，长期闲置时释放解码资源，画中画继续使用当前播放器。 */
 @Composable
 internal fun PlayerBackgroundPlaybackLifecycleEffect(
     player: ExoPlayer,
@@ -162,7 +162,7 @@ internal fun PlayerBackgroundPlaybackLifecycleEffect(
                         pauseRequestedByLifecycle = false
                         return
                     }
-                    if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) resumeItem = null
+                    resumeItem = null
                 }
                 updateBackgroundPlayback()
             }
@@ -181,6 +181,7 @@ internal fun PlayerBackgroundPlaybackLifecycleEffect(
                     resumeItem = null
                     val sleepDue = latestSleepDeadline()?.let { it <= SystemClock.elapsedRealtime() } == true
                     if (shouldResume && !sleepDue &&
+                        player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
                         timerVersionAtPause == PlayerBackgroundPlaybackSessions.timerPauseVersion(player)
                     ) {
                         player.play()
@@ -192,7 +193,7 @@ internal fun PlayerBackgroundPlaybackLifecycleEffect(
         player.addListener(playerListener)
         lifecycleOwner.lifecycle.addObserver(observer)
         val settingsJob = scope.launch {
-            combine(SettingsManager.getBackgroundPlaybackEnabled(context), snapshotFlow { latestPip }) { enabled, _ ->
+            combine(SettingsManager.effectiveBackgroundPlayback(context), snapshotFlow { latestPip to latestKey }) { enabled, _ ->
                 enabled
             }.collect { enabled ->
                 savedBackgroundPlaybackEnabled = enabled

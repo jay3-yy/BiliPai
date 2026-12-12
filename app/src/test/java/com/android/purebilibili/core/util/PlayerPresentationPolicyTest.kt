@@ -187,6 +187,48 @@ class PlayerPresentationPolicyTest {
     }
 
     @Test
+    fun `clamshell foldable tabletop posture uses in-window manual fullscreen instead of orientation lock`() {
+        val displayContext = resolveAppDisplayContext(
+            AppDisplayContextInput(
+                currentWindowWidthDp = 408,
+                currentWindowHeightDp = 970,
+                maximumWindowWidthDp = 408,
+                maximumWindowHeightDp = 970,
+                smallestScreenWidthDp = 408,
+                configurationOrientation = Configuration.ORIENTATION_PORTRAIT,
+                displayRotation = Surface.ROTATION_0,
+                displayModeWidthPx = 1224,
+                displayModeHeightPx = 2912,
+                hasCurrentFoldingFeature = true,
+                hasHingeAngleSensor = true,
+                foldPosture = AppFoldPosture.Tabletop,
+            )
+        )
+        val inlinePresentation = resolvePlayerPresentationPolicy(
+            displayContext = displayContext,
+            isLandscape = false,
+            userFullscreenIntent = false,
+            prefersManualFullscreen = false,
+            isInMultiWindowMode = false,
+        )
+        assertFalse(inlinePresentation.isOrientationDriven)
+        assertFalse(inlinePresentation.isFullscreen)
+        assertTrue(inlinePresentation.shouldSuppressAxisOrientationRequest)
+
+        val fullscreenPresentation = resolvePlayerPresentationPolicy(
+            displayContext = displayContext,
+            isLandscape = false,
+            userFullscreenIntent = true,
+            prefersManualFullscreen = false,
+            isInMultiWindowMode = false,
+        )
+        assertFalse(fullscreenPresentation.isOrientationDriven)
+        assertTrue(fullscreenPresentation.isFullscreen)
+        assertTrue(fullscreenPresentation.shouldHandleBackAsExitFullscreen)
+        assertTrue(fullscreenPresentation.shouldSuppressAxisOrientationRequest)
+    }
+
+    @Test
     fun `ordinary landscape phone still auto-generates fullscreen`() {
         val displayContext = resolveAppDisplayContext(
             AppDisplayContextInput(

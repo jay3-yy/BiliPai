@@ -3058,7 +3058,19 @@ internal fun VideoDetailScreenStateHolder(
             moreMenuRequested = collapsedPlayerMoreRequested,
             moreMenuSource = collapsedPlayerMoreSource,
             onMoreMenuRequestConsumed = { collapsedPlayerMoreRequested = false },
-            modifier = layout.modifier.onPlaced { entryPlayerPlaced.value = true },
+            modifier = layout.modifier
+                .trackVideoDetailPipSourceBounds(
+                    videoPlayerBounds = playerHandlesAndQueue.videoPlayerBounds,
+                    freezeProvider = {
+                        isPipMode || shouldFreezeVideoDetailPlayerBounds(
+                            continuousPlayerMorphing = isContinuousPlayerMorphing,
+                            ownsCardTransition = transitionState.entryOwnsMiuixCardTransition,
+                            committedCardReturn = isCommittedCardReturn,
+                            exposure = videoCardDepthBackgroundState.exposureProvider(),
+                        )
+                    },
+                )
+                .onPlaced { entryPlayerPlaced.value = true },
             animatedViewportWidth = layout.viewportWidth,
             viewportWidthProvider = layout.viewportWidthProvider,
             contentTopInset = layout.contentTopInset,
@@ -3199,8 +3211,9 @@ internal fun VideoDetailScreenStateHolder(
             foldPosture = appWindowAdaptiveInfo.posture,
             hingeOrientation = appWindowAdaptiveInfo.foldingFeature.hingeOrientation,
             hingeTopPx = appWindowAdaptiveInfo.foldingFeature.hingeBounds?.top,
-            windowWidthPx = with(fullscreenDensity) { configuration.screenWidthDp.dp.roundToPx() },
-            windowHeightPx = with(fullscreenDensity) { configuration.screenHeightDp.dp.roundToPx() },
+            hingeBottomPx = appWindowAdaptiveInfo.foldingFeature.hingeBounds?.bottom,
+            windowWidthPx = with(fullscreenDensity) { effectiveLayoutWidthDp.dp.roundToPx() },
+            windowHeightPx = with(fullscreenDensity) { effectiveLayoutHeightDp.dp.roundToPx() },
             density = fullscreenDensity.density,
         )
         // Tabletop 由播放器内部划分上屏媒体与下屏控制；其它物理遮挡铰链仍使用安全 pane。
@@ -3223,8 +3236,14 @@ internal fun VideoDetailScreenStateHolder(
                 collapseProgress = remember { mutableFloatStateOf(0f) },
             )
         } else null
-        val usesLargeScreenFullscreenHost =
-            useTabletLayout && usesInWindowFullscreen && !isPipMode && !isPortraitFullscreen
+        val usesLargeScreenFullscreenHost = shouldEnableLargeScreenInWindowFullscreenHost(
+            useLargeScreenLayout = useTabletLayout,
+            isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
+            isTabletopPosture = tabletopPartition.isTabletop,
+            isInPipMode = isPipMode,
+            isPortraitFullscreen = isPortraitFullscreen,
+            isHingeSplitPane = fullscreenOccludingHingePresent,
+        )
         val largeScreenInWindowFullscreenMotion = rememberLargeScreenInWindowFullscreenMotionState(
             enabled = usesLargeScreenFullscreenHost,
             isFullscreenMode = isFullscreenMode,
@@ -3309,7 +3328,7 @@ internal fun VideoDetailScreenStateHolder(
                         openCommentUrl = openCommentUrl,
                         isOnLeft = landscapeCommentPanelOnLeft,
                         closeProgress = landscapeCommentCloseProgress,
-                        screenWidthDp = configuration.screenWidthDp,
+                        screenWidthDp = effectiveLayoutWidthDp.toInt(),
                         onDismiss = {
                             commentActions.closeSubReply()
                             landscapeCommentPanelVisible = false
@@ -5238,6 +5257,7 @@ private fun createVideoDetailPlaybackActions(
 ): VideoDetailPlaybackActions = VideoDetailPlaybackActions(
     resolveNextWatch = viewModel::resolveNextWatchSuggestion,
     playNextWatch = viewModel::playNextWatchSuggestion,
+    playbackEnds = viewModel.playbackEnds,
     changeQuality = viewModel::changeQuality,
     reloadVideo = viewModel::reloadVideo,
     retryPlayback = viewModel::retry,

@@ -40,7 +40,7 @@ internal class PlaybackCoordinator(
         repeatCurrent: () -> Unit,
         playNextInOrder: (ignoreSavedProgress: Boolean, autoPlay: Boolean) -> Boolean,
         playNextFromPlaylistLoop: (ignoreSavedProgress: Boolean, autoPlay: Boolean) -> Boolean,
-        autoContinue: (ignoreSavedProgress: Boolean, autoPlay: Boolean) -> Unit
+        autoContinue: (ignoreSavedProgress: Boolean, autoPlay: Boolean) -> Boolean
     ): Boolean {
         return when (action) {
             PlaybackEndAction.STOP -> false
@@ -50,10 +50,7 @@ internal class PlaybackCoordinator(
             }
             PlaybackEndAction.PLAY_NEXT_IN_PLAYLIST -> playNextInOrder(true, true)
             PlaybackEndAction.PLAY_NEXT_IN_PLAYLIST_LOOP -> playNextFromPlaylistLoop(true, true)
-            PlaybackEndAction.AUTO_CONTINUE -> {
-                autoContinue(true, true)
-                true
-            }
+            PlaybackEndAction.AUTO_CONTINUE -> autoContinue(true, true)
         }
     }
 

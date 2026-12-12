@@ -917,70 +917,15 @@ internal fun resolveSwipeToFullscreenHintFraction(
     return (effectiveDistance / thresholdPx).coerceIn(0f, 1f)
 }
 
-internal fun shouldAllowPlaybackStateAutoFullscreen(
-    hasValidWindow: Boolean,
-): Boolean {
-    return hasValidWindow
-}
-
-internal fun shouldToggleAutoFullscreenForCurrentPlaybackSnapshot(
-    autoEnterFullscreenEnabled: Boolean,
-    autoExitFullscreenEnabled: Boolean,
-    allowPlaybackStateAutoFullscreen: Boolean,
+internal fun shouldEnterFullscreenOnPlaybackEvent(
+    playbackChanged: Boolean,
     playbackState: Int,
     playWhenReady: Boolean,
-    hasAutoEnteredFullscreen: Boolean,
+    enabled: Boolean,
     isFullscreen: Boolean,
-    willContinueToNextItem: Boolean = false,
-    autoExitFullscreenMode: com.android.purebilibili.core.store.AutoExitFullscreenMode =
-        if (autoExitFullscreenEnabled) {
-            com.android.purebilibili.core.store.AutoExitFullscreenMode.ALL_PARTS
-        } else {
-            com.android.purebilibili.core.store.AutoExitFullscreenMode.OFF
-        },
-): Boolean {
-    // 这里的快照会在全屏/内嵌播放器切换时重新采样。若播放器仍处于
-    // READY + playWhenReady，退出全屏后会把一次「重新组合」误认成一次
-    // 「开始播放」，从而马上再次进入全屏。自动全屏只能由 Player 的实际
-    // 状态事件处理，不能从当前快照补发。
-    return false
-}
-
-internal fun shouldToggleAutoFullscreenForPlaybackEvent(
-    autoEnterFullscreenEnabled: Boolean,
-    autoExitFullscreenEnabled: Boolean,
-    allowPlaybackStateAutoFullscreen: Boolean,
-    playbackState: Int,
-    playWhenReady: Boolean,
-    hasAutoEnteredFullscreen: Boolean,
-    isFullscreen: Boolean,
-    previousPlayWhenReady: Boolean = playWhenReady,
-    willContinueToNextItem: Boolean = false,
-    autoExitFullscreenMode: com.android.purebilibili.core.store.AutoExitFullscreenMode =
-        if (autoExitFullscreenEnabled) {
-            com.android.purebilibili.core.store.AutoExitFullscreenMode.ALL_PARTS
-        } else {
-            com.android.purebilibili.core.store.AutoExitFullscreenMode.OFF
-        },
-): Boolean {
-    if (!allowPlaybackStateAutoFullscreen) return false
-
-    val shouldEnterFullscreen =
-        autoEnterFullscreenEnabled &&
-            playbackState == Player.STATE_READY &&
-            playWhenReady &&
-            !hasAutoEnteredFullscreen &&
-            !isFullscreen &&
-            (!previousPlayWhenReady || playbackState == Player.STATE_READY)
-    if (shouldEnterFullscreen) return true
-
-    return shouldAutoExitFullscreenOnPlaybackEnded(
-        mode = autoExitFullscreenMode,
-        isFullscreen = isFullscreen,
-        playbackState = playbackState,
-        willContinueToNextItem = willContinueToNextItem,
-    )
-}
+    alreadyEntered: Boolean,
+): Boolean = playbackChanged && enabled && !isFullscreen && !alreadyEntered &&
+    playbackState == Player.STATE_READY && playWhenReady
 
 /**
  * 播放结束是否应退出全屏。
@@ -1000,23 +945,6 @@ internal fun shouldAutoExitFullscreenOnPlaybackEnded(
         com.android.purebilibili.core.store.AutoExitFullscreenMode.CURRENT_PART -> true
         com.android.purebilibili.core.store.AutoExitFullscreenMode.ALL_PARTS -> !willContinueToNextItem
     }
-}
-
-/**
- * 当前条目结束后是否还会自动切到下一段（分P / 合集 / 播放列表）。
- */
-internal fun resolveWillContinuePlaybackAfterCurrentItem(
-    pageCount: Int,
-    currentPageIndex: Int,
-    hasUgcSeasonNext: Boolean,
-    hasPlaylistNext: Boolean,
-    completionAdvancesToNext: Boolean,
-): Boolean {
-    if (!completionAdvancesToNext) return false
-    val hasNextPage = pageCount > 1 &&
-        currentPageIndex >= 0 &&
-        currentPageIndex < pageCount - 1
-    return hasNextPage || hasUgcSeasonNext || hasPlaylistNext
 }
 
 internal fun resolveGestureIndicatorLabel(mode: VideoGestureMode, context: android.content.Context? = null): String {
@@ -1702,9 +1630,10 @@ internal fun shouldKickPlaybackAfterSurfaceRecovery(
     playWhenReady: Boolean,
     isPlaying: Boolean,
     playbackState: Int,
-    hasPlaybackResumeIntent: Boolean = true
+    hasPlaybackResumeIntent: Boolean = true,
+    suppressionReason: Int = Player.PLAYBACK_SUPPRESSION_REASON_NONE,
 ): Boolean {
-    return hasPlaybackResumeIntent &&
+    return suppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE && hasPlaybackResumeIntent &&
         playWhenReady &&
         !isPlaying &&
         (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING)

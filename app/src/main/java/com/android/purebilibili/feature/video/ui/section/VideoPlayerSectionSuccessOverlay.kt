@@ -32,6 +32,7 @@ import com.android.purebilibili.core.store.player.PlayerSettingsStore
 import com.android.purebilibili.core.util.AppWindowAdaptiveInfo
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.HapticType
+import com.android.purebilibili.core.util.LocalTabletopLowerControlTopDp
 import com.android.purebilibili.core.util.LocalTabletopVideoHostHeightDp
 import com.android.purebilibili.core.util.resolvePlayerTabletopLayoutPolicy
 import com.android.purebilibili.core.util.toUserFriendlyMessage
@@ -176,7 +177,7 @@ internal fun BoxScope.VideoPlayerSectionSuccessOverlay(
         isQualitySwitching = uiState.isQualitySwitching,
     )
 
-    val tabletopOverlayHeightDp = if (runtime.tabletopPlayback) {
+    val tabletopPolicy = if (runtime.tabletopPlayback) {
         val hostWidthPx = runtime.measuredPlayerViewportSize.value.width.takeIf { it > 0 }
             ?: with(runtime.localDensity) { runtime.configuration.screenWidthDp.dp.roundToPx() }
         val hostHeightPx = runtime.measuredPlayerViewportSize.value.height.takeIf { it > 0 }
@@ -185,14 +186,18 @@ internal fun BoxScope.VideoPlayerSectionSuccessOverlay(
             foldPosture = runtime.adaptiveInfo.posture,
             hingeOrientation = runtime.adaptiveInfo.foldingFeature.hingeOrientation,
             hingeTopPx = runtime.adaptiveInfo.foldingFeature.hingeBounds?.top?.minus(runtime.playerTopInWindowPx),
+            hingeBottomPx = runtime.adaptiveInfo.foldingFeature.hingeBounds?.bottom?.minus(runtime.playerTopInWindowPx),
             windowWidthPx = hostWidthPx,
             windowHeightPx = hostHeightPx,
             density = runtime.localDensity.density,
-        ).videoHostHeightDp?.dp
+        )
     } else null
+    val tabletopOverlayHeightDp = tabletopPolicy?.videoHostHeightDp?.dp
+    val tabletopLowerControlTopDp = tabletopPolicy?.lowerControlTopDp?.dp
 
     CompositionLocalProvider(
         LocalTabletopVideoHostHeightDp provides tabletopOverlayHeightDp,
+        LocalTabletopLowerControlTopDp provides tabletopLowerControlTopDp,
     ) {
         VideoPlayerOverlayHost(
             panelViewport = runtime.panelViewport.takeIf { runtime.panelAvoidanceEnabled },

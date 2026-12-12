@@ -42,16 +42,25 @@ internal fun shouldClearResumeIntentForPlayWhenReadyChange(
     playWhenReady: Boolean,
     reason: Int
 ): Boolean {
-    return !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
+    // 缓冲中拔耳机、失去焦点或收到外部暂停后，旧播放意图不再有效。
+    return !playWhenReady && when (reason) {
+        Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST,
+        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
+        Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE,
+        Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> true
+        else -> false
+    }
 }
 
 internal fun shouldAutoResumeAfterBufferingRecovery(
     hasPendingResumeIntent: Boolean,
     isPlaying: Boolean,
     playWhenReady: Boolean,
-    playbackState: Int
+    playbackState: Int,
+    suppressionReason: Int = Player.PLAYBACK_SUPPRESSION_REASON_NONE,
 ): Boolean {
-    return hasPendingResumeIntent &&
+    return suppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE && hasPendingResumeIntent &&
         !isPlaying &&
         playbackState == Player.STATE_READY
 }

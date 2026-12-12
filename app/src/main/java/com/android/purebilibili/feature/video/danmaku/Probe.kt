@@ -12,6 +12,7 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import coil3.toBitmap
 import coil3.imageLoader
+import coil3.request.Disposable
 import coil3.request.ImageRequest
 import com.android.purebilibili.danmaku.engine.DanmakuItem
 import com.android.purebilibili.feature.live.components.DanmakuEmoticonMapper
@@ -38,8 +39,9 @@ fun createBitmapDanmaku(
     extraEmotes: Map<String, String> = emptyMap(),
     emoteAspectRatios: Map<String, Float> = emptyMap(),
     // Worker rasterization defers image callbacks until the base bitmap is fully painted.
-    deferredImageRequests: MutableList<() -> Unit>? = null,
-    onUpdate: () -> Unit
+    deferredImageRequests: MutableList<() -> Disposable>? = null,
+    onBitmapUpdated: ((DanmakuItem, Bitmap) -> Unit)? = null,
+    onUpdate: () -> Unit = {}
 ): DanmakuItem {
     // 1. 解析文本
     val segments = parseSegments(text, enableEmoticon, extraEmotes)
@@ -92,7 +94,16 @@ fun createBitmapDanmaku(
     }
     
     val canvas = Canvas(bitmap)
-    
+
+    // 先创建引擎无关的位图弹幕对象，异步表情到达时用不可变位图副本替换而不是原地改写像素。
+    val danmakuItem = DanmakuItem().apply {
+        this.bitmap = bitmap
+        this.bitmapWidth = widthInt.toFloat()
+        this.bitmapHeight = heightInt.toFloat()
+        this.showAtTime = showAtTime
+        this.layerType = layerType
+    }
+
     // 4. 绘制内容
     try {
         drawContent(
@@ -105,8 +116,10 @@ fun createBitmapDanmaku(
             startOffsetX = strokePad.toFloat(),
             iconSize = iconSize,
             canvasHeight = heightInt,
+            danmakuItem = danmakuItem,
+            onBitmapUpdated = onBitmapUpdated,
             onUpdate = onUpdate,
-            targetBitmap = bitmap,
+            initialBitmap = bitmap,
             deferredImageRequests = deferredImageRequests,
             extraEmotes = extraEmotes,
             emoteWidth = ::emoteWidth,
@@ -114,15 +127,8 @@ fun createBitmapDanmaku(
     } catch (e: Exception) {
         android.util.Log.e("Probe", "❌ Draw content failed: ${e.message}")
     }
-    
-    // 5. 创建引擎无关的位图弹幕，渲染适配器负责转换底层数据类型。
-    return DanmakuItem().apply {
-        this.bitmap = bitmap
-        this.bitmapWidth = widthInt.toFloat()
-        this.bitmapHeight = heightInt.toFloat()
-        this.showAtTime = showAtTime
-        this.layerType = layerType
-    }
+
+    return danmakuItem
 }
 
 private fun parseSegments(text: String, enableEmoticon: Boolean, extraEmotes: Map<String, String>): List<DanmakuContentSegment> =
@@ -138,9 +144,11 @@ private fun drawContent(
     startOffsetX: Float,
     iconSize: Int,
     canvasHeight: Int,
+    danmakuItem: DanmakuItem,
+    onBitmapUpdated: ((DanmakuItem, Bitmap) -> Unit)?,
     onUpdate: () -> Unit,
-    targetBitmap: Bitmap, // 用于重绘
-    deferredImageRequests: MutableList<() -> Unit>?,
+    initialBitmap: Bitmap,
+    deferredImageRequests: MutableList<() -> Disposable>?,
     extraEmotes: Map<String, String> = emptyMap(),
     emoteWidth: (String) -> Int,
 ) {
@@ -167,7 +175,9 @@ private fun drawContent(
     var emoticonCount = 0
     val maxEmoticonPerDanmaku = 2
     val imageLoader = context.imageLoader
-    
+    // Coil .target 回调在主线程串行触发，使用独立副本叠加表情，避免并发改写正在渲染的 Bitmap。
+    var latestBitmap = initialBitmap
+
     segments.forEach { seg ->
         if (seg.isEmoticon) {
             if (emoticonCount >= maxEmoticonPerDanmaku) {
@@ -184,34 +194,40 @@ private fun drawContent(
                 val startX = xOffset
                 val imageWidth = emoteWidth(seg.content)
                 emoticonCount++
-                
+
                 // 加载图片
                 val request = ImageRequest.Builder(context)
                     .data(url)
                     .allowHardware(false)
                     .target { result ->
-                        if (targetBitmap.isRecycled) return@target
+                        val base = latestBitmap
+                        if (base.isRecycled) return@target
+                        val nextBitmap = base.copy(Bitmap.Config.ARGB_8888, true) ?: return@target
                         val loadedBitmap = result.toBitmap()
-                        // 重绘！
-                        // 注意：这里是异步回调。我们需要重新获取 Canvas (因为 Bitmap 是同一个)
-                        val asyncCanvas = Canvas(targetBitmap)
-                        // 擦除这块区域？比较难。
-                        // 简单策略：直接覆盖绘制。
-                        // 计算位置
                         val top = centerY - iconSize / 2f
-                        val dstRect = Rect(startX.toInt(), top.toInt(), (startX + imageWidth).toInt(), (top + iconSize).toInt())
-                        asyncCanvas.drawBitmap(loadedBitmap, null, dstRect, null)
+                        val dstRect = Rect(
+                            startX.toInt(),
+                            top.toInt(),
+                            (startX + imageWidth).toInt(),
+                            (top + iconSize).toInt(),
+                        )
+                        Canvas(nextBitmap).drawBitmap(loadedBitmap, null, dstRect, null)
+                        latestBitmap = nextBitmap
 
-                        // 通知 UI 刷新
-                        onUpdate()
+                        if (onBitmapUpdated != null) {
+                            onBitmapUpdated(danmakuItem, nextBitmap)
+                        } else {
+                            danmakuItem.bitmap = nextBitmap
+                            onUpdate()
+                        }
                     }
                     .build()
-                if (deferredImageRequests == null) imageLoader.enqueue(request)
-                else deferredImageRequests.add {
+                if (deferredImageRequests == null) {
                     imageLoader.enqueue(request)
-                    Unit
+                } else {
+                    deferredImageRequests.add { imageLoader.enqueue(request) }
                 }
-                
+
                 xOffset += imageWidth + 4
             } else {
                 val fallback = "[${seg.content}]"

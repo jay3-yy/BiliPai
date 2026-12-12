@@ -994,6 +994,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     private var lastReportedHeartbeatSnapshot: PlaybackHeartbeatSnapshot? = null
     private var lastPluginDispatchPositionMs: Long? = null
     private var appContext: android.content.Context? = null  //  [新增] 保存 Context 用于网络检测
+    private var registeredNavigateNextCallback: (() -> Boolean)? = null
+    private var registeredNavigatePreviousCallback: (() -> Boolean)? = null
+    private var registeredHasNextNavigationCallback: (() -> Boolean)? = null
+    private var registeredHasPreviousNavigationCallback: (() -> Boolean)? = null
     private var hasUserStartedPlayback = false  // 🛡️ [修复] 用户是否主动开始播放（用于区分“加载已看完视频”和“自然播放结束”）
     private var isPortraitPlaybackSessionActive = false
     @Volatile
@@ -1461,18 +1465,26 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         playbackUseCase.initWithContext(context)
 
         val miniPlayerManager = MiniPlayerManager.getInstance(applicationContext)
-        miniPlayerManager.onNavigateNextCallback = {
+        val navigateNextCallback: () -> Boolean = {
             playNextPageOrRecommended(ignoreSavedProgress = false)
         }
-        miniPlayerManager.onNavigatePreviousCallback = {
+        val navigatePreviousCallback: () -> Boolean = {
             playPreviousPageOrRecommended(ignoreSavedProgress = false)
         }
-        miniPlayerManager.onHasNextNavigationCallback = {
+        val hasNextCallback: () -> Boolean = {
             hasNextPageOrRecommended()
         }
-        miniPlayerManager.onHasPreviousNavigationCallback = {
+        val hasPreviousCallback: () -> Boolean = {
             hasPreviousPageOrRecommended()
         }
+        registeredNavigateNextCallback = navigateNextCallback
+        registeredNavigatePreviousCallback = navigatePreviousCallback
+        registeredHasNextNavigationCallback = hasNextCallback
+        registeredHasPreviousNavigationCallback = hasPreviousCallback
+        miniPlayerManager.onNavigateNextCallback = navigateNextCallback
+        miniPlayerManager.onNavigatePreviousCallback = navigatePreviousCallback
+        miniPlayerManager.onHasNextNavigationCallback = hasNextCallback
+        miniPlayerManager.onHasPreviousNavigationCallback = hasPreviousCallback
         
         // 🎧 Start observing settings preferences
         viewModelScope.launch {
@@ -1567,6 +1579,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    private val _playbackEnds = MutableSharedFlow<PlaybackEndResult<Pair<String, Long>>>(extraBufferCapacity = 1)
+    internal val playbackEnds = _playbackEnds.asSharedFlow()
+
     //  [新增] 播放完成监听器
     private val playbackEndListener = object : Player.Listener {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -1624,8 +1639,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     }
                 }
                 samplePlaybackAnalytics(ended = true)
-                if (finishSleepAfterCurrent()) return
+                val endedIdentity = currentBvid to currentCid
+                if (finishSleepAfterCurrent()) {
+                    _playbackEnds.tryEmit(PlaybackEndResult(endedIdentity, false))
+                    return
+                }
                 if (shouldSuppressPlaybackCompletionForCommentInteraction(isCommentInteractionActive)) {
+                    _playbackEnds.tryEmit(PlaybackEndResult(endedIdentity, false))
                     Logger.d("PlayerVM", "评论交互进行中，保持当前视频结束态")
                     return
                 }
@@ -1633,6 +1653,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 // �️ [修复] 仅当用户主动开始播放后才触发自动连播
                 // 防止从历史记录加载已看完视频时立即跳转
                 if (!hasUserStartedPlayback) {
+                    _playbackEnds.tryEmit(PlaybackEndResult(endedIdentity, false))
                     Logger.d("PlayerVM", "🛡️ STATE_ENDED but user hasn't started playback, skip auto-play")
                     return
                 }
@@ -1646,11 +1667,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         .getExternalPlaylistAutoContinueSync(context)
 
                 if (isPortraitPlaybackSessionActive) {
+                    _playbackEnds.tryEmit(PlaybackEndResult(endedIdentity, false))
                     Logger.d("PlayerVM", "📱 STATE_ENDED in portrait session, handled by portrait pager")
                     return
                 }
 
                 if (_isInAudioMode.value) {
+                    _playbackEnds.tryEmit(PlaybackEndResult(endedIdentity, false))
                     handleAudioModePlaybackEnded(ignoreSavedProgress = true)
                     return
                 }
@@ -1676,7 +1699,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     hasNextPage = hasNextPage,
                     hasNextSeasonEpisode = hasNextSeasonEpisode
                 )
-                playbackCoordinator.executePlaybackEndAction(
+                val continued = playbackCoordinator.executePlaybackEndAction(
                     action = action,
                     repeatCurrent = {
                         exoPlayer?.seekTo(0)
@@ -1697,6 +1720,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         playNextInOrder(ignoreSavedProgress = ignoreSavedProgress, autoPlay = autoPlay)
                     }
                 )
+                _playbackEnds.tryEmit(PlaybackEndResult(endedIdentity, continued))
                 if (!hasNextPage && !hasNextSeasonEpisode) {
                     if (info != null) {
                         val season = info.ugc_season
@@ -4143,12 +4167,20 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     storedQuality = storedQuality,
                     autoHighestEnabled = autoHighestEnabled
                 )
-            val defaultQuality = com.android.purebilibili.core.util.resolvePlaybackDefaultQualityId(
+            val baseDefaultQuality = com.android.purebilibili.core.util.resolvePlaybackDefaultQualityId(
                 storedQuality = storedQuality,
                 autoHighestEnabled = autoHighestEnabled,
                 isLoggedIn = isLoggedIn,
                 isVip = effectiveVip
             )
+            val defaultQuality = if (
+                com.android.purebilibili.core.store.SettingsManager.isDataSaverActive(context) &&
+                baseDefaultQuality > 32
+            ) {
+                32
+            } else {
+                baseDefaultQuality
+            }
             for (video in videos) {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 try {
@@ -5506,13 +5538,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 }
             val message = when (nextState?.audioFallbackReason) {
                 AudioFallbackReason.SPEED_INCOMPATIBLE ->
-                    w10bStr(R.string.w10b_audio_fallback_speed_fmt, w10bStr(R.string.w10b_audio_fallback_speed_fmt, w10bStr(R.string.w10b_audio_fallback_speed_fmt, "当前倍速暂不支持所选音质，已临时使用 $selectedLabel", selectedLabel), selectedLabel), selectedLabel)
+                    w10bStr(R.string.w10b_audio_fallback_speed_fmt, "当前倍速暂不支持所选音质，已临时使用 $selectedLabel", selectedLabel)
                 AudioFallbackReason.REQUESTED_UNAVAILABLE ->
-                    w10bStr(R.string.w10b_audio_fallback_video_fmt, w10bStr(R.string.w10b_audio_fallback_video_fmt, w10bStr(R.string.w10b_audio_fallback_video_fmt, "当前视频不支持所选音质，已使用 $selectedLabel", selectedLabel), selectedLabel), selectedLabel)
+                    w10bStr(R.string.w10b_audio_fallback_video_fmt, "当前视频不支持所选音质，已使用 $selectedLabel", selectedLabel)
                 AudioFallbackReason.DECODER_ERROR ->
-                    w10bStr(R.string.w10b_audio_fallback_device_fmt, w10bStr(R.string.w10b_audio_fallback_device_fmt, w10bStr(R.string.w10b_audio_fallback_device_fmt, "当前设备无法稳定解码所选音质，已临时使用 $selectedLabel", selectedLabel), selectedLabel), selectedLabel)
+                    w10bStr(R.string.w10b_audio_fallback_device_fmt, "当前设备无法稳定解码所选音质，已临时使用 $selectedLabel", selectedLabel)
                 AudioFallbackReason.NO_PLAYABLE_AUDIO ->
-                    w10bStr(R.string.w10b_no_audio_track, w10bStr(R.string.w10b_no_audio_track, w10bStr(R.string.w10b_no_audio_track, "当前视频没有可用音轨")))
+                    w10bStr(R.string.w10b_no_audio_track, "当前视频没有可用音轨")
                 null -> w10bStr(R.string.w10b_switched_badge_fmt, "✓ 已切换至 $selectedLabel", selectedLabel)
             }
             toast(message, PlayerToastPresentation.CenteredHighlight)
@@ -6062,7 +6094,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         )
                         val total = response.data?.total
                         if (response.code == 0 && !total.isNullOrBlank()) {
-                            w10bStr(R.string.w10b_watching_now_fmt, w10bStr(R.string.w10b_watching_now_fmt, w10bStr(R.string.w10b_watching_now_fmt, "${total}人正在看", total.toString()), total.toString()), total.toString())
+                            w10bStr(R.string.w10b_watching_now_fmt, "${total}人正在看", total.toString())
                         } else {
                             Logger.d("PlayerVM", "Online count unavailable: code=${response.code}")
                             null
@@ -9593,7 +9625,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     it.copy(
                         phase = SponsorContributionPhase.REVIEW,
                         message = if (!current.sendsRemotely) {
-                            w10bStr(R.string.w10b_sponsor_save_local_failed_fmt, w10bStr(R.string.w10b_sponsor_save_local_failed_fmt, w10bStr(R.string.w10b_sponsor_save_local_failed_fmt, "保存本地片段失败：${error.message.orEmpty()}", error.message.orEmpty()), error.message.orEmpty()), error.message.orEmpty())
+                            w10bStr(R.string.w10b_sponsor_save_local_failed_fmt, "保存本地片段失败：${error.message.orEmpty()}", error.message.orEmpty())
                         } else error.message ?: w10bStr(R.string.w10b_submit_failed_retry, "提交失败，请重试"),
                     )
                 }
@@ -10525,11 +10557,23 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         playerInfoJob?.cancel()
         appContext?.let { context ->
             val miniPlayerManager = MiniPlayerManager.getInstance(context)
-            miniPlayerManager.onNavigateNextCallback = null
-            miniPlayerManager.onNavigatePreviousCallback = null
-            miniPlayerManager.onHasNextNavigationCallback = null
-            miniPlayerManager.onHasPreviousNavigationCallback = null
+            if (miniPlayerManager.onNavigateNextCallback === registeredNavigateNextCallback) {
+                miniPlayerManager.onNavigateNextCallback = null
+            }
+            if (miniPlayerManager.onNavigatePreviousCallback === registeredNavigatePreviousCallback) {
+                miniPlayerManager.onNavigatePreviousCallback = null
+            }
+            if (miniPlayerManager.onHasNextNavigationCallback === registeredHasNextNavigationCallback) {
+                miniPlayerManager.onHasNextNavigationCallback = null
+            }
+            if (miniPlayerManager.onHasPreviousNavigationCallback === registeredHasPreviousNavigationCallback) {
+                miniPlayerManager.onHasPreviousNavigationCallback = null
+            }
         }
+        registeredNavigateNextCallback = null
+        registeredNavigatePreviousCallback = null
+        registeredHasNextNavigationCallback = null
+        registeredHasPreviousNavigationCallback = null
         
         
         exoPlayer = null
@@ -10616,9 +10660,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 ) ?: qualityManager.getQualityLabel(payload.actualQuality)
                 toast(
                     if (payload.wasFallback) {
-                        w10bStr(R.string.w10b_target_quality_fallback_fmt, w10bStr(R.string.w10b_target_quality_fallback_fmt, w10bStr(R.string.w10b_target_quality_fallback_fmt, "目标清晰度不可用，已切换至 $label", label), label), label)
+                        w10bStr(R.string.w10b_target_quality_fallback_fmt, "目标清晰度不可用，已切换至 $label", label)
                     } else {
-                        w10bStr(R.string.w10b_switched_badge_fmt, w10bStr(R.string.w10b_switched_badge_fmt, w10bStr(R.string.w10b_switched_badge_fmt, "✓ 已切换至 $label", label), label), label)
+                        w10bStr(R.string.w10b_switched_badge_fmt, "✓ 已切换至 $label", label)
                     },
                     PlayerToastPresentation.CenteredHighlight
                 )

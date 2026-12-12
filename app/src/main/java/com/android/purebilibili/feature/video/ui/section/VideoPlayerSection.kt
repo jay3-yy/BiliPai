@@ -1,6 +1,9 @@
 // 文件路径: feature/video/VideoPlayerSection.kt
 package com.android.purebilibili.feature.video.ui.section
 
+import kotlinx.coroutines.flow.SharedFlow
+import com.android.purebilibili.feature.video.viewmodel.PlaybackEndResult
+import kotlinx.coroutines.flow.collect
 import com.android.purebilibili.feature.video.VideoDetailEntryCover
 import com.android.purebilibili.core.ui.transition.VideoSharedTransitionMotionSpec
 import com.android.purebilibili.core.ui.transition.VideoSharedTransitionVisualSpec
@@ -19,7 +22,6 @@ import com.android.purebilibili.core.store.PlayerInteractionSettings
 
 import com.android.purebilibili.core.ui.AppContentColors
 
-import com.android.purebilibili.feature.video.playback.next.resolveSeasonWatchTarget
 import com.android.purebilibili.feature.video.ui.overlay.NextWatchOverlay
 
 import coil3.request.crossfade
@@ -1099,7 +1101,6 @@ private fun VideoPlayerSectionContent(
     val seekForwardSeconds = playerInteractionSettings.seekForwardSeconds
     val seekBackwardSeconds = playerInteractionSettings.seekBackwardSeconds
     val autoEnterFullscreenEnabled = playerInteractionSettings.autoEnterFullscreenEnabled
-    val autoExitFullscreenEnabled = playerInteractionSettings.autoExitFullscreenEnabled
     val autoExitFullscreenMode = playerInteractionSettings.autoExitFullscreenMode
     val longPressSpeedSlideMode = playerInteractionSettings.longPressSpeedSlideMode
     val doubleTapJumpAheadEnabled = playerInteractionSettings.doubleTapJumpAheadEnabled
@@ -1118,11 +1119,7 @@ private fun VideoPlayerSectionContent(
     val currentDoubleTapJumpAheadEnabledState = rememberUpdatedState(doubleTapJumpAheadEnabled)
     val currentViewPointsState = rememberUpdatedState(viewPoints)
     val currentPbpRidgeSamplesState = rememberUpdatedState(pbpRidgeSamples)
-    val allowPlaybackStateAutoFullscreen = remember(configuration.screenWidthDp) {
-        shouldAllowPlaybackStateAutoFullscreen(
-            hasValidWindow = configuration.screenWidthDp > 0
-        )
-    }
+    val allowPlaybackStateAutoFullscreen = configuration.screenWidthDp > 0 && !isInPipMode && !isAudioOnly
     val playbackCompletionBehavior by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getPlaybackCompletionBehavior(context)
     }.collectAsStateWithLifecycle(
@@ -1231,10 +1228,9 @@ private fun VideoPlayerSectionContent(
         currentAudioQuality = currentAudioQuality,
         onPlaybackSpeedChange = onPlaybackSpeedChange,
         autoEnterFullscreenEnabled = autoEnterFullscreenEnabled,
-        autoExitFullscreenEnabled = autoExitFullscreenEnabled,
         autoExitFullscreenMode = autoExitFullscreenMode,
         allowPlaybackStateAutoFullscreen = allowPlaybackStateAutoFullscreen,
-        playbackCompletionBehavior = playbackCompletionBehavior,
+        playbackEnds = actions.playbackEnds,
         onToggleFullscreen = onToggleFullscreen,
     )
     var isBuffering by playbackObservationState.isBufferingState
@@ -1738,6 +1734,22 @@ private fun VideoPlayerSectionContent(
         onApplyPlaybackSpeed = ::applyExplicitPlaybackSpeedChange,
         captureScreenshot = captureScreenshot,
         showPlayerFeedback = showPlayerFeedback,
+    )
+    val desktopPointerState = rememberVideoPlayerDesktopPointerState()
+    rootModifier = rootModifier.withVideoPlayerDesktopPointerInteractions(
+        pointerState = desktopPointerState,
+        playerState = playerState,
+        danmakuManager = danmakuManager,
+        audioManager = audioManager,
+        isFullscreen = isFullscreen,
+        isScreenLocked = isScreenLocked,
+        isInPipMode = isInPipMode,
+        controlsVisible = showControls,
+        hasActiveSidePanelOrComposer = danmakuComposerVisible ||
+            landscapeCommentPanelVisible ||
+            showEndDrawer ||
+            showFullscreenRelatedDrawer,
+        onShowControls = { showControls = true },
     )
     val adaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
     var playerTopInWindowPx by remember { mutableIntStateOf(0) }
@@ -2319,6 +2331,27 @@ private fun VideoPlayerSectionContent(
                 ),
             )
         }
+
+        VideoPlayerDesktopContextMenu(
+            pointerState = desktopPointerState,
+            context = context,
+            bvid = bvid,
+            videoTitle = (uiState as? VideoPlaybackUiState.Success)?.info?.title.orEmpty(),
+            playerState = playerState,
+            danmakuManager = danmakuManager,
+            settingsScope = settingsScope,
+            isPlaying = observedIsPlaying,
+            isFullscreen = isFullscreen,
+            isInPipMode = isInPipMode,
+            seekBackwardSeconds = seekBackwardSeconds,
+            seekForwardSeconds = seekForwardSeconds,
+            playerViewRef = playerViewRef,
+            videoSizeState = videoSizeState,
+            onToggleFullscreen = onToggleFullscreen,
+            onPipClick = actions.onPipClick,
+            captureScreenshot = captureScreenshot,
+            showPlayerFeedback = showPlayerFeedback,
+        )
 
         // 拦截系统返回事件 (仅在全屏时拦截：锁屏时提示先解锁，未锁屏时退出全屏；非全屏交给系统预测性返回)
         VideoPlayerBackAndSnackbarChrome(
@@ -4596,116 +4629,61 @@ private fun BoxScope.VideoPlayerStartupStatus(
     }
 }
 
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+/** 只用播放器事件触发进入。退出由本次播放结束的实际处理结果触发，避免监听顺序影响。 */
 @Composable
-private fun VideoPlayerAutoFullscreenEffect(
+internal fun <T> PlayerAutoFullscreenEffect(
     player: Player,
-    bvid: String,
-    uiState: VideoPlaybackUiState,
+    identity: T?,
+    playbackEnds: SharedFlow<PlaybackEndResult<T>>,
+    enabled: Boolean,
     isFullscreen: Boolean,
-    autoEnterFullscreenEnabled: Boolean,
-    autoExitFullscreenEnabled: Boolean,
-    autoExitFullscreenMode: com.android.purebilibili.core.store.AutoExitFullscreenMode,
-    allowPlaybackStateAutoFullscreen: Boolean,
-    playbackCompletionBehavior: com.android.purebilibili.core.store.PlaybackCompletionBehavior,
+    autoEnter: Boolean,
+    exitMode: com.android.purebilibili.core.store.AutoExitFullscreenMode,
+    entered: MutableState<Boolean>,
     onToggleFullscreen: () -> Unit,
 ) {
-    var hasAutoEnteredFullscreen by remember(bvid) { mutableStateOf(false) }
-    var previousPlayWhenReady by remember(player, bvid) {
-        mutableStateOf(player.playWhenReady)
-    }
-    val latestIsFullscreen by rememberUpdatedState(isFullscreen)
-    val latestOnToggleFullscreen by rememberUpdatedState(onToggleFullscreen)
-    val latestPlaybackUiState by rememberUpdatedState(uiState)
-    val latestCompletionBehavior by rememberUpdatedState(playbackCompletionBehavior)
-    val latestAutoExitFullscreenMode by rememberUpdatedState(autoExitFullscreenMode)
-    DisposableEffect(
-        player,
-        autoEnterFullscreenEnabled,
-        autoExitFullscreenEnabled,
-        autoExitFullscreenMode,
-        allowPlaybackStateAutoFullscreen,
-        bvid
-    ) {
-        fun willContinueToNextAfterEnd(playbackState: Int): Boolean {
-            // 只在需要决定是否退出全屏时解析下一集，避免详情更新反复排序合集。
-            if (playbackState != Player.STATE_ENDED || !latestIsFullscreen ||
-                latestAutoExitFullscreenMode != com.android.purebilibili.core.store.AutoExitFullscreenMode.ALL_PARTS
-            ) return false
-            val info = (latestPlaybackUiState as? VideoPlaybackUiState.Success)?.info ?: return false
-            val pages = info.pages
-            val currentIndex = pages.indexOfFirst { it.cid == info.cid }
-            val hasNextPage = currentIndex >= 0 && currentIndex < pages.lastIndex
-            val hasUgcSeasonNext = !hasNextPage && resolveSeasonWatchTarget(info) != null
-            val hasPlaylistNext = com.android.purebilibili.feature.video.player.PlaylistManager
-                .isExternalPlaylist.value &&
-                com.android.purebilibili.feature.video.player.PlaylistManager.hasNext()
-            val behavior = latestCompletionBehavior
-            val completionAdvances = behavior !=
-                com.android.purebilibili.core.store.PlaybackCompletionBehavior.STOP_AFTER_CURRENT &&
-                behavior != com.android.purebilibili.core.store.PlaybackCompletionBehavior.REPEAT_ONE
-            return resolveWillContinuePlaybackAfterCurrentItem(
-                pageCount = pages.size,
-                currentPageIndex = currentIndex,
-                hasUgcSeasonNext = hasUgcSeasonNext,
-                hasPlaylistNext = hasPlaylistNext,
-                completionAdvancesToNext = completionAdvances || hasNextPage || hasUgcSeasonNext,
-            )
-        }
-        previousPlayWhenReady = player.playWhenReady
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (shouldToggleAutoFullscreenForPlaybackEvent(
-                        autoEnterFullscreenEnabled = autoEnterFullscreenEnabled,
-                        autoExitFullscreenEnabled = autoExitFullscreenEnabled,
-                        allowPlaybackStateAutoFullscreen = allowPlaybackStateAutoFullscreen,
-                        playbackState = playbackState,
-                        playWhenReady = player.playWhenReady,
-                        hasAutoEnteredFullscreen = hasAutoEnteredFullscreen,
-                        isFullscreen = latestIsFullscreen,
-                        previousPlayWhenReady = previousPlayWhenReady,
-                        willContinueToNextItem = willContinueToNextAfterEnd(playbackState),
-                        autoExitFullscreenMode = latestAutoExitFullscreenMode,
-                    )
-                ) {
-                    if (
-                        playbackState == Player.STATE_READY &&
-                        player.playWhenReady &&
-                        !hasAutoEnteredFullscreen &&
-                        !latestIsFullscreen
-                    ) {
-                        hasAutoEnteredFullscreen = true
-                    }
-                    latestOnToggleFullscreen()
-                }
+    val latestEntered by rememberUpdatedState(entered)
+    val latestIdentity by rememberUpdatedState(identity)
+    val latestEnabled by rememberUpdatedState(enabled)
+    val latestFullscreen by rememberUpdatedState(isFullscreen)
+    val latestAutoEnter by rememberUpdatedState(autoEnter)
+    val latestExitMode by rememberUpdatedState(exitMode)
+    val latestToggle by rememberUpdatedState(onToggleFullscreen)
+    LaunchedEffect(player, playbackEnds) {
+        playbackEnds.collect { end ->
+            if (latestEnabled && end.identity == latestIdentity && shouldAutoExitFullscreenOnPlaybackEnded(
+                    mode = latestExitMode,
+                    isFullscreen = latestFullscreen,
+                    playbackState = Player.STATE_ENDED,
+                    willContinueToNextItem = end.continued,
+                )
+            ) {
+                latestEntered.value = true
+                latestToggle()
             }
-
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                val previousValue = previousPlayWhenReady
-                previousPlayWhenReady = playWhenReady
-                val playbackState = player.playbackState
-                if (shouldToggleAutoFullscreenForPlaybackEvent(
-                        autoEnterFullscreenEnabled = autoEnterFullscreenEnabled,
-                        autoExitFullscreenEnabled = autoExitFullscreenEnabled,
-                        allowPlaybackStateAutoFullscreen = allowPlaybackStateAutoFullscreen,
-                        playbackState = playbackState,
-                        playWhenReady = playWhenReady,
-                        hasAutoEnteredFullscreen = hasAutoEnteredFullscreen,
-                        isFullscreen = latestIsFullscreen,
-                        previousPlayWhenReady = previousValue,
-                        willContinueToNextItem = willContinueToNextAfterEnd(playbackState),
-                        autoExitFullscreenMode = latestAutoExitFullscreenMode,
+        }
+    }
+    DisposableEffect(player, entered) {
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                val changed = events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) ||
+                    events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)
+                if (shouldEnterFullscreenOnPlaybackEvent(
+                        playbackChanged = changed,
+                        playbackState = player.playbackState,
+                        playWhenReady = player.playWhenReady,
+                        enabled = latestEnabled && latestAutoEnter,
+                        isFullscreen = latestFullscreen,
+                        alreadyEntered = entered.value,
                     )
                 ) {
-                    hasAutoEnteredFullscreen = true
-                    latestOnToggleFullscreen()
+                    entered.value = true
+                    latestToggle()
                 }
             }
         }
         player.addListener(listener)
-        onDispose {
-            player.removeListener(listener)
-        }
+        onDispose { player.removeListener(listener) }
     }
 }
 
@@ -6105,6 +6083,7 @@ private fun VideoPlayerForegroundLifecycleEffect(
                         }
                     }
                     if (shouldKickPlaybackAfterSurfaceRecovery(
+                            suppressionReason = player.playbackSuppressionReason,
                             playWhenReady = player.playWhenReady,
                             isPlaying = player.isPlaying,
                             playbackState = player.playbackState,
@@ -6921,10 +6900,9 @@ private fun rememberVideoPlayerPlaybackObservationState(
     currentAudioQuality: Int,
     onPlaybackSpeedChange: (Float) -> Boolean,
     autoEnterFullscreenEnabled: Boolean,
-    autoExitFullscreenEnabled: Boolean,
     autoExitFullscreenMode: com.android.purebilibili.core.store.AutoExitFullscreenMode,
     allowPlaybackStateAutoFullscreen: Boolean,
-    playbackCompletionBehavior: com.android.purebilibili.core.store.PlaybackCompletionBehavior,
+    playbackEnds: SharedFlow<PlaybackEndResult<Pair<String, Long>>>,
     onToggleFullscreen: () -> Unit,
 ): VideoPlayerPlaybackObservationState {
     val isBufferingState = remember { mutableStateOf(false) }
@@ -6972,16 +6950,16 @@ private fun rememberVideoPlayerPlaybackObservationState(
         onPlaybackSpeedChange = onPlaybackSpeedChange,
     )
     val latestOnToggleFullscreenState = rememberUpdatedState(onToggleFullscreen)
-    VideoPlayerAutoFullscreenEffect(
+    val info = (uiState as? VideoPlaybackUiState.Success)?.info
+    PlayerAutoFullscreenEffect(
         player = player,
-        bvid = bvid,
-        uiState = uiState,
+        identity = remember(info?.bvid, info?.cid) { info?.let { it.bvid to it.cid } },
+        playbackEnds = playbackEnds,
+        enabled = allowPlaybackStateAutoFullscreen,
         isFullscreen = isFullscreen,
-        autoEnterFullscreenEnabled = autoEnterFullscreenEnabled,
-        autoExitFullscreenEnabled = autoExitFullscreenEnabled,
-        autoExitFullscreenMode = autoExitFullscreenMode,
-        allowPlaybackStateAutoFullscreen = allowPlaybackStateAutoFullscreen,
-        playbackCompletionBehavior = playbackCompletionBehavior,
+        autoEnter = autoEnterFullscreenEnabled,
+        exitMode = autoExitFullscreenMode,
+        entered = remember(bvid) { mutableStateOf(false) },
         onToggleFullscreen = onToggleFullscreen,
     )
     return VideoPlayerPlaybackObservationState(

@@ -13,6 +13,7 @@ import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.core.util.HapticType
 
 import com.android.purebilibili.feature.video.ui.components.RelatedVideoList
+import com.android.purebilibili.feature.video.viewmodel.resolveReplyCount
 
 import androidx.compose.foundation.focusGroup
 import com.android.purebilibili.core.ui.AppContentColors
@@ -212,14 +213,28 @@ internal fun TabletSecondaryLiquidTabRow(
     indicatorPositionProvider: () -> Float,
     isScrollInProgressProvider: () -> Boolean,
     modifier: Modifier = Modifier,
+    measurementLabels: List<String>? = null,
 ) {
     val liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
+    val tabOptions = remember(labels, measurementLabels) {
+        labels.mapIndexed { index, label ->
+            val measurementLabel = measurementLabels?.getOrNull(index)
+            AppSegmentOption(
+                value = index,
+                label = label,
+                measurementLabel = measurementLabel,
+                fixedMeasurementLabelWidth = measurementLabel != null,
+            )
+        }
+    }
     AppThemeAdaptiveTabRow(
         // Glass indicator fills the measured slot; native geometry keeps its defaults.
         liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
+        liquidGlassAnimateLabelWidthChanges = false,
+        liquidGlassIndicatorMeasurementLabels = measurementLabels,
         role = com.android.purebilibili.core.ui.components.AppTabRowRole.SECONDARY,
         centerContent = false,
-        options = labels.mapIndexed { index, label -> AppSegmentOption(index, label) },
+        options = tabOptions,
         selectedValue = selectedIndex,
         onSelectionChange = onSelected,
         // The weighted slot sits inside 16dp pane padding and beside danmaku actions;
@@ -326,6 +341,9 @@ internal fun TabletVideoLayout(
     wallpaperCardBackingAlpha: (() -> Float)? = null,
 ) {
     val adaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
+    val windowSizeClass = LocalWindowSizeClass.current
+    val effectiveWidthDp = windowSizeClass.widthDp.value.toInt().takeIf { it > 0 } ?: configuration.screenWidthDp
+    val effectiveHeightDp = windowSizeClass.heightDp.value.toInt().takeIf { it > 0 } ?: configuration.screenHeightDp
     val companionPane = LocalVideoCompanionPane.current
     val contentState = detailContentState ?: (uiState as? VideoPlaybackUiState.Success)
     val hasHingePartition = adaptiveInfo.shouldAvoidHinge
@@ -338,11 +356,11 @@ internal fun TabletVideoLayout(
             else -> adaptiveInfo.posture
         }
     } else adaptiveInfo.posture
-    val layoutPolicy = remember(configuration.screenWidthDp, configuration.screenHeightDp, layoutPosture) {
+    val layoutPolicy = remember(effectiveWidthDp, effectiveHeightDp, layoutPosture) {
         resolveTabletVideoLayoutPolicy(
-            widthDp = configuration.screenWidthDp,
+            widthDp = effectiveWidthDp,
             foldPosture = layoutPosture,
-            heightDp = configuration.screenHeightDp,
+            heightDp = effectiveHeightDp,
         )
     }
     var secondaryPaneModeName by rememberSaveable(bvid) {
@@ -371,12 +389,7 @@ internal fun TabletVideoLayout(
 
     // 🖥️ [修复] 使用 LocalContext 获取 Activity，而非 playerState.context
     val context = LocalContext.current
-    val secondaryDefaultTab by SettingsManager
-        .getTabletSecondaryDefaultTab(context)
-        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.TabletSecondaryDefaultTab.RELATED)
-    val secondaryDanmakuActionsEnabled by SettingsManager
-        .getTabletSecondaryDanmakuActionsEnabled(context)
-        .collectAsStateWithLifecycle(initialValue = true)
+    val (secondaryDefaultTab, secondaryDanmakuActionsEnabled) = rememberTabletPanePreferences()
     val theaterModePreferred by SettingsManager
         .getTabletTheaterModeEnabled(context)
         .collectAsStateWithLifecycle(initialValue = false)
@@ -516,7 +529,7 @@ internal fun TabletVideoLayout(
                                 } else {
                                     resolveTabletTheaterPlayerSizeDp(
                                         availableWidthDp = availableWidthDp,
-                                        screenHeightDp = configuration.screenHeightDp,
+                                        screenHeightDp = effectiveHeightDp,
                                         isTheaterMode = isTheaterMode,
                                         useTabletopLayout = false,
                                         policyMaxWidthDp = layoutPolicy.playerMaxWidthDp,
@@ -594,6 +607,7 @@ internal fun TabletVideoLayout(
                                 actions = VideoPlayerSectionActions(
                     resolveNextWatch = playbackActions.resolveNextWatch,
                     playNextWatch = playbackActions.playNextWatch,
+                    playbackEnds = playbackActions.playbackEnds,
                                     onSavePostcardToNote = playbackActions.openVideoNoteWithPostcard,
                                     onJumpToLastPlayedPart = playbackActions.jumpToLastPlayedPart,
                                     onDismissPartResumeNotice = playbackActions.dismissPartResumeNotice,
@@ -1103,35 +1117,11 @@ internal fun TabletSecondaryContent(
         LocalConfiguration.current.screenHeightDp
     )
     var pendingVideoShare by remember { mutableStateOf<VideoSharePayload?>(null) }
-    val tabs = remember(
-        success.info.ugc_season,
-        success.info.owner.mid,
-        fixedTab,
-        introContent != null,
-        externalQueueContent != null,
-        includeRelatedTab,
-        includeOwnerUploadsTab,
-        relatedTabFirst,
-    ) {
-        if (fixedTab != null) {
-            buildList {
-                add(requireNotNull(fixedTab))
-                if (externalQueueContent != null) add(TabletSecondaryTab.QUEUE)
-            }
-        } else {
-            buildList {
-                if (relatedTabFirst && includeRelatedTab) add(TabletSecondaryTab.RELATED)
-                add(TabletSecondaryTab.COMMENTS)
-                if (externalQueueContent != null) add(TabletSecondaryTab.QUEUE)
-                if (introContent != null) add(TabletSecondaryTab.INTRO)
-                if (!relatedTabFirst && includeRelatedTab) add(TabletSecondaryTab.RELATED)
-                if (success.info.ugc_season != null) add(TabletSecondaryTab.COLLECTION)
-                if (includeOwnerUploadsTab && success.info.owner.mid > 0L) {
-                    add(TabletSecondaryTab.OWNER_UPLOADS)
-                }
-            }
-        }
-    }
+    val tabs = rememberSecondaryTabs(
+        fixedTab, introContent != null, externalQueueContent != null,
+        includeRelatedTab, relatedTabFirst, success.info.ugc_season != null,
+        includeOwnerUploadsTab && success.info.owner.mid > 0L,
+    )
     val relatedTabIndex = tabs.indexOf(TabletSecondaryTab.RELATED).coerceAtLeast(0)
     var selectedTab by rememberSaveable(success.info.bvid, fixedTab, relatedTabFirst) {
         mutableIntStateOf(
@@ -1157,6 +1147,7 @@ internal fun TabletSecondaryContent(
 
     val avatarPushEnabled = com.android.purebilibili.feature.video.ui.components.rememberCommentAvatarPushEnabled()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val secondaryTabLabels = rememberTabletTabLabels(tabs, externalQueueTitle, success, commentState)
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val latestOnRequestedTabConsumed by rememberUpdatedState(onRequestedTabConsumed)
@@ -1288,7 +1279,8 @@ internal fun TabletSecondaryContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TabletSecondaryLiquidTabRow(
-                    labels = tabs.map { if (it == TabletSecondaryTab.QUEUE) externalQueueTitle else it.localizedLabel() },
+                    labels = secondaryTabLabels.displayLabels,
+                    measurementLabels = secondaryTabLabels.measurementLabels,
                     selectedIndex = pagerState.tabSelectedPage,
                     onSelected = ::selectSecondaryTab,
                     indicatorPositionProvider = {
@@ -1314,7 +1306,8 @@ internal fun TabletSecondaryContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
-                    text = requireNotNull(fixedTab).label,
+                    text = secondaryTabLabels.displayLabels.firstOrNull()
+                        ?: requireNotNull(fixedTab).localizedLabel(),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
@@ -2357,7 +2350,9 @@ private fun TabletVideoInfoStaggeredItem(
 
 @Composable
 private fun TabletRelatedCarouselSkeleton(modifier: Modifier = Modifier) {
-    val animationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate()
+    val animationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate(
+        respectComponentMotion = false,
+    )
     val color = com.android.purebilibili.core.ui.skeleton.rememberContentSkeletonBlockColor(
         com.android.purebilibili.core.ui.skeleton.rememberSkeletonSweepState(
             animated = animationGate.active,
@@ -2766,5 +2761,95 @@ private fun TabletIntroHotCommentsPreview(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun rememberTabletPanePreferences(): Pair<com.android.purebilibili.core.store.TabletSecondaryDefaultTab, Boolean> {
+    val context = LocalContext.current
+    val secondaryDefaultTab by remember(context) {
+        SettingsManager.getTabletSecondaryDefaultTab(context)
+    }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.TabletSecondaryDefaultTab.RELATED)
+    val secondaryDanmakuActionsEnabled by remember(context) {
+        SettingsManager.getTabletSecondaryDanmakuActionsEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = true)
+    return remember(secondaryDefaultTab, secondaryDanmakuActionsEnabled) {
+        secondaryDefaultTab to secondaryDanmakuActionsEnabled
+    }
+}
+
+@Composable
+private fun rememberTabletTabLabels(
+    tabs: List<TabletSecondaryTab>,
+    externalQueueTitle: String,
+    success: VideoPlaybackUiState.Success,
+    commentState: CommentUiState,
+): TabletSecondaryTabLabelSet {
+    val context = LocalContext.current
+    val showVideoDetailCommentCount by remember(context) {
+        SettingsManager.getShowVideoDetailCommentCount(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
+    val commentReplyCount = commentState.resolveReplyCount(
+        subject = com.android.purebilibili.feature.video.viewmodel.CommentSubjectKey(success.info.aid),
+        detailCount = success.info.stat.reply,
+    )
+    val formattedCommentCount = remember(commentReplyCount, showVideoDetailCommentCount, context) {
+        if (showVideoDetailCommentCount && commentReplyCount != null) {
+            com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(
+                context,
+                commentReplyCount.coerceAtLeast(0).toLong(),
+            )
+        } else {
+            null
+        }
+    }
+    val commentCountPattern = stringResource(R.string.w10v_comments_count_fmt, "8888")
+    return remember(
+        tabs,
+        externalQueueTitle,
+        showVideoDetailCommentCount,
+        formattedCommentCount,
+        commentCountPattern,
+        context,
+    ) {
+        resolveTabletSecondaryTabLabels(
+            tabs = tabs,
+            externalQueueTitle = externalQueueTitle,
+            showCommentCount = showVideoDetailCommentCount,
+            formattedCommentCount = formattedCommentCount,
+            commentCountPattern = commentCountPattern,
+            resolveBaseLabel = { tab -> context.getString(tab.labelRes) },
+            formatCommentLabelWithCount = { countText ->
+                context.getString(R.string.w10v_comments_count_fmt, countText)
+            },
+        )
+    }
+}
+
+@Composable
+private fun rememberSecondaryTabs(
+    fixedTab: TabletSecondaryTab?,
+    hasIntro: Boolean,
+    hasQueue: Boolean,
+    includeRelated: Boolean,
+    relatedFirst: Boolean,
+    hasCollection: Boolean,
+    hasOwnerUploads: Boolean,
+): List<TabletSecondaryTab> = remember(
+    fixedTab, hasIntro, hasQueue, includeRelated, relatedFirst, hasCollection, hasOwnerUploads,
+) {
+    buildList {
+        if (fixedTab != null) {
+            add(fixedTab)
+            if (hasQueue) add(TabletSecondaryTab.QUEUE)
+            return@buildList
+        }
+        if (includeRelated && relatedFirst) add(TabletSecondaryTab.RELATED)
+        add(TabletSecondaryTab.COMMENTS)
+        if (hasQueue) add(TabletSecondaryTab.QUEUE)
+        if (hasIntro) add(TabletSecondaryTab.INTRO)
+        if (includeRelated && !relatedFirst) add(TabletSecondaryTab.RELATED)
+        if (hasCollection) add(TabletSecondaryTab.COLLECTION)
+        if (hasOwnerUploads) add(TabletSecondaryTab.OWNER_UPLOADS)
     }
 }

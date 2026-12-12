@@ -9,6 +9,7 @@ import com.android.purebilibili.feature.video.ui.components.SponsorSkipButton
 import com.android.purebilibili.feature.video.ui.overlay.PlayerSponsorSegmentsPanel
 import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
 import com.android.purebilibili.core.player.withAppVideoDecoderPreference
+import com.android.purebilibili.feature.video.state.applyAppPlaybackDefaults
 import com.android.purebilibili.feature.video.state.withLocalFileLoadControl
 
 import com.android.purebilibili.feature.video.player.basicPlayerKeyboardShortcuts
@@ -141,7 +142,6 @@ import com.android.purebilibili.feature.video.ui.overlay.VideoProgressBar
 import com.android.purebilibili.feature.video.ui.overlay.VideoProgressScrubbingConfig
 import com.android.purebilibili.feature.video.ui.overlay.resolveDoubleTapJumpAheadCandidate
 import com.android.purebilibili.feature.video.ui.overlay.resolveVideoProgressBarLayoutPolicy
-import com.android.purebilibili.feature.video.ui.overlay.glass.VideoProgressBar as GlassVideoProgressBar
 import com.android.purebilibili.feature.video.ui.overlay.resolveFullscreenLockButtonVisualState
 import com.android.purebilibili.feature.video.ui.overlay.nextFullscreenSeekFeedbackEvent
 import com.android.purebilibili.feature.video.ui.overlay.resolveFullscreenDoubleTapAction
@@ -251,7 +251,7 @@ fun OfflineVideoPlayerScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = androidx.activity.compose.LocalActivity.current
     val displayContext = LocalAppWindowAdaptiveInfo.current.displayContext
     val appWindowAdaptiveInfo = LocalAppWindowAdaptiveInfo.current
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
@@ -497,9 +497,9 @@ fun OfflineVideoPlayerScreen(
         episodeQueue.indexOfFirst { it.id == task.id }
     }
 
-    // 创建播放器
+    // 创建播放器（与视频/番剧统一音频焦点、拔耳机暂停、快速 Seek 与组合中止释放兜底）
     val player = remember(context, taskId) {
-        ExoPlayer.Builder(context)
+        val created = ExoPlayer.Builder(context)
             .withLocalFileLoadControl()
             .setRenderersFactory(
                 com.android.purebilibili.core.player.createAppAudioRenderersFactory(context)
@@ -507,11 +507,14 @@ fun OfflineVideoPlayerScreen(
                     .withAppVideoDecoderPreference(context)
             )
             .experimentalSetDynamicSchedulingEnabled(true)
-            .setWakeMode(
-                if (SettingsManager.getStopPlaybackOnExitSync(context)) C.WAKE_MODE_NONE else C.WAKE_MODE_LOCAL,
+            .applyAppPlaybackDefaults(
+                context = context,
+                wakeMode = if (SettingsManager.getStopPlaybackOnExitSync(context)) C.WAKE_MODE_NONE else C.WAKE_MODE_LOCAL,
             )
-            .build().withAppVideoDecoderDiagnostics(context)
-    }
+            .build()
+            .withAppVideoDecoderDiagnostics(context)
+        com.android.purebilibili.core.lifecycle.AbandonableResource(created) { it.release() }
+    }.value
     val sponsorConfig by remember(context) { sponsorBlockPlaybackConfigFlow(context) }
         .collectAsStateWithLifecycle(initialValue = null)
     val sponsorLibraryRevision by LocalSponsorStore.revision.collectAsStateWithLifecycle()
@@ -607,10 +610,18 @@ fun OfflineVideoPlayerScreen(
         localSegmentCount = localDanmakuSource.totalFileCount,
         isAudioOnly = task.isAudioOnly
     )
+    val isOfflineInPipMode by rememberOfflinePipMode(activity)
+    com.android.purebilibili.feature.video.player.PlayerBackgroundPlaybackLifecycleEffect(
+        player, "offline:$currentTaskId", isOfflineInPipMode,
+    ) {
+        (miniPlayerManager.sleepTimerFor(player) as? com.android.purebilibili.feature.audio.player.PlaybackSleepTimer.Countdown)?.deadlineMs
+    }
     val showDanmakuLayer = shouldShowOfflineDanmakuLayer(
         localSegmentCount = localDanmakuSource.totalFileCount,
         isAudioOnly = task.isAudioOnly,
-        danmakuEnabled = danmakuEnabled
+        danmakuEnabled = danmakuEnabled,
+        inPip = isOfflineInPipMode,
+        hideInPip = playerInteractionSettings.pipNoDanmakuEnabled,
     )
     val localSubtitleSource = key(task.id) {
         produceState(LocalSubtitleSource(), task.localSubtitleManifestPath) {
@@ -1044,7 +1055,7 @@ fun OfflineVideoPlayerScreen(
                     player.playbackState != Player.STATE_ENDED
                 ) return@launch
                 val canContinue = nextEpisode != null && player.playWhenReady
-                if (shouldAutoExitFullscreenOnPlaybackEnded(
+                if (!isOfflineInPipMode && shouldAutoExitFullscreenOnPlaybackEnded(
                         mode = playerInteractionSettings.autoExitFullscreenMode,
                         isFullscreen = isFullscreen,
                         playbackState = Player.STATE_ENDED,
@@ -1061,10 +1072,13 @@ fun OfflineVideoPlayerScreen(
         }
     })
     val onPlaybackStarted: () -> Unit by rememberUpdatedState(newValue = {
-        if (!task.isAudioOnly && fullscreenForNextEpisode == null && !hasAutoEnteredFullscreen &&
+        if (!task.isAudioOnly && !isOfflineInPipMode && !isFullscreen &&
+            fullscreenForNextEpisode == null && !hasAutoEnteredFullscreen &&
             playerInteractionSettings.autoEnterFullscreenEnabled
         ) {
             hasAutoEnteredFullscreen = true
+            manualFullscreenRequested = true
+            manualPortraitHoldActive = false
             isFullscreen = true
         }
     })
@@ -1133,7 +1147,7 @@ fun OfflineVideoPlayerScreen(
         manualFullscreenRequested = manualFullscreenRequested,
         manualPortraitHoldActive = manualPortraitHoldActive,
         isInMultiWindowMode = isOfflineActivityInMultiWindowMode,
-        isInPictureInPictureMode = false,
+        isInPictureInPictureMode = isOfflineInPipMode,
         landscapeHoldEnabled = landscapeHoldEnabled,
         rotationSensitivity = rotationSensitivity,
         onReleaseManualPortraitHold = { manualPortraitHoldActive = false },
@@ -1144,23 +1158,7 @@ fun OfflineVideoPlayerScreen(
         },
         onSensorExitToPortrait = { isFullscreen = false },
     )
-    val hideGlobalStatusBarOnDispose = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
-    val latestAppOrientationPolicy by rememberUpdatedState(appOrientationPolicy)
-    DisposableEffect(activity, hideGlobalStatusBarOnDispose) {
-        onDispose {
-            activity?.applyPlayerRequestedOrientation(
-                com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
-                    latestAppOrientationPolicy
-                )
-            )
-            activity?.let { act ->
-                com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
-                    insetsController = WindowCompat.getInsetsController(act.window, act.window.decorView),
-                    hideGlobalStatusBar = hideGlobalStatusBarOnDispose,
-                )
-            }
-        }
-    }
+    RestoreOfflineWindowOnDispose(activity, appOrientationPolicy)
 
     DisposableEffect(player) {
         miniPlayerManager.retainPlayerForPage(player)
@@ -1663,7 +1661,7 @@ fun OfflineVideoPlayerScreen(
                         currentPlaybackIdentity = task.id,
                         player = player,
                         isFullscreen = isFullscreen,
-                        isInPipMode = false,
+                        isInPipMode = isOfflineInPipMode,
                         isScreenLocked = isScreenLocked,
                         twoFingerSpeedMode = twoFingerSpeedMode,
                         playbackSpeedOptions = playbackSpeedOptions,
@@ -1774,7 +1772,7 @@ fun OfflineVideoPlayerScreen(
                     useTextureVideoSurface = useTextureSurface,
                     anime4kActive = false,
                     capturePlayerPage = false,
-                    isInPipMode = false,
+                    isInPipMode = isOfflineInPipMode,
                 )
                 val danmakuOverlayVisible = showDanmakuLayer && sharedDanmakuVisible
                 val danmakuTargetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(
@@ -1928,7 +1926,7 @@ fun OfflineVideoPlayerScreen(
                 generation = jumpAheadGeneration,
                 enabled = doubleTapJumpAheadEnabled && playbackFailure == null,
                 isFullscreen = isFullscreen,
-                isInPipMode = false,
+                isInPipMode = isOfflineInPipMode,
                 isScreenLocked = isScreenLocked,
                 onJumpAhead = ::seekToPosition,
                 onClearCandidate = { jumpAheadCandidate = null },
@@ -2110,25 +2108,27 @@ fun OfflineVideoPlayerScreen(
 
             val offlineDensity = LocalDensity.current
             val offlineConfig = LocalConfiguration.current
-            val offlineTabletopUpperHeightDp = if (appWindowAdaptiveInfo.posture == AppFoldPosture.Tabletop) {
+            val offlineTabletopPolicy = if (appWindowAdaptiveInfo.posture == AppFoldPosture.Tabletop) {
                 com.android.purebilibili.core.util.resolvePlayerTabletopLayoutPolicy(
                     foldPosture = appWindowAdaptiveInfo.posture,
                     hingeOrientation = appWindowAdaptiveInfo.foldingFeature.hingeOrientation,
                     hingeTopPx = appWindowAdaptiveInfo.foldingFeature.hingeBounds?.top,
+                    hingeBottomPx = appWindowAdaptiveInfo.foldingFeature.hingeBounds?.bottom,
                     windowWidthPx = with(offlineDensity) { offlineConfig.screenWidthDp.dp.roundToPx() },
                     windowHeightPx = with(offlineDensity) { offlineConfig.screenHeightDp.dp.roundToPx() },
                     density = offlineDensity.density,
-                ).videoHostHeightDp?.dp
+                )
             } else null
+            val offlineTabletopLowerTopDp = offlineTabletopPolicy?.lowerControlTopDp?.dp
             Box(
-                modifier = if (offlineTabletopUpperHeightDp != null) {
-                    Modifier.fillMaxSize().padding(top = offlineTabletopUpperHeightDp, bottom = 72.dp)
+                modifier = if (offlineTabletopLowerTopDp != null) {
+                    Modifier.fillMaxSize().padding(top = offlineTabletopLowerTopDp, bottom = 72.dp)
                 } else {
                     Modifier.fillMaxSize()
                 },
             ) {
                 AnimatedVisibility(
-                    visible = isFullscreen && showControls && playbackFailure == null &&
+                    visible = isFullscreen && (showControls || offlineTabletopLowerTopDp != null) && playbackFailure == null &&
                         (playerOverlaySettings.showFullscreenLockButton || isScreenLocked),
                     enter = fadeIn(),
                     exit = fadeOut(),
@@ -3070,36 +3070,59 @@ private fun OfflineProgressBar(
         LocalVideoProgressScrubbingConfig provides scrubbingConfig,
         LocalPlayerControlGlassEnabled provides playerGlassEnabled,
     ) {
-        if (playerGlassEnabled) {
-            GlassVideoProgressBar(
-                currentPosition = progress.current,
-                displayPositionMs = progress.current,
-                displayPositionProvider = displayPositionProvider,
-                duration = progress.duration,
-                bufferedPosition = progress.buffered,
-                isSeekScrubbing = isScrubbing,
-                layoutPolicy = layoutPolicy,
-                viewPoints = viewPoints,
-                sponsorMarkers = sponsorMarkers,
-                onSeek = commitSeek,
-                onSeekDragStart = { isScrubbing = true },
-                onSeekDragCancel = { isScrubbing = false },
+        VideoProgressBar(
+            currentPosition = progress.current,
+            displayPositionMs = progress.current,
+            displayPositionProvider = displayPositionProvider,
+            duration = progress.duration,
+            bufferedPosition = progress.buffered,
+            isSeekScrubbing = isScrubbing,
+            layoutPolicy = layoutPolicy,
+            viewPoints = viewPoints,
+            sponsorMarkers = sponsorMarkers,
+            onSeek = commitSeek,
+            onSeekDragStart = { isScrubbing = true },
+            onSeekDragCancel = { isScrubbing = false },
+        )
+    }
+}
+
+@Composable
+private fun rememberOfflinePipMode(activity: Activity?): androidx.compose.runtime.State<Boolean> {
+    val pipMode = remember(activity) {
+        mutableStateOf(android.os.Build.VERSION.SDK_INT >= 24 && activity?.isInPictureInPictureMode == true)
+    }
+    DisposableEffect(activity) {
+        val componentActivity = activity as? androidx.activity.ComponentActivity
+        val listener = androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> {
+            pipMode.value = it.isInPictureInPictureMode
+        }
+        componentActivity?.addOnPictureInPictureModeChangedListener(listener)
+        onDispose { componentActivity?.removeOnPictureInPictureModeChangedListener(listener) }
+    }
+    return pipMode
+}
+
+@Composable
+private fun RestoreOfflineWindowOnDispose(
+    activity: Activity?,
+    appOrientationPolicy: com.android.purebilibili.core.store.AppOrientationPolicy,
+) {
+    val hideGlobalStatusBarOnDispose = com.android.purebilibili.core.ui.LocalHideGlobalStatusBar.current
+    val latestAppOrientationPolicy by rememberUpdatedState(appOrientationPolicy)
+    DisposableEffect(activity, hideGlobalStatusBarOnDispose) {
+        onDispose {
+            activity?.applyPlayerRequestedOrientation(
+                com.android.purebilibili.core.util.resolveAppBaseRequestedOrientation(
+                    latestAppOrientationPolicy
+                )
             )
-        } else {
-            VideoProgressBar(
-                currentPosition = progress.current,
-                displayPositionMs = progress.current,
-                displayPositionProvider = displayPositionProvider,
-                duration = progress.duration,
-                bufferedPosition = progress.buffered,
-                isSeekScrubbing = isScrubbing,
-                layoutPolicy = layoutPolicy,
-                viewPoints = viewPoints,
-                sponsorMarkers = sponsorMarkers,
-                onSeek = commitSeek,
-                onSeekDragStart = { isScrubbing = true },
-                onSeekDragCancel = { isScrubbing = false },
-            )
+            activity?.let { act ->
+                com.android.purebilibili.core.ui.showSystemBarsRespectingGlobalPolicy(
+                    insetsController = WindowCompat.getInsetsController(act.window, act.window.decorView),
+                    hideGlobalStatusBar = hideGlobalStatusBarOnDispose,
+                )
+            }
         }
     }
 }

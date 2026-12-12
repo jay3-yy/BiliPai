@@ -14,6 +14,11 @@ internal const val PHONE_DETAIL_VIDEO_ASPECT_RATIO = 16f / 9f
 internal const val LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP = 280f
 internal const val LARGE_SCREEN_VIDEO_MAX_SIDE_PANE_DP = 425f
 internal const val LARGE_SCREEN_VIDEO_SIDE_PANE_BREAKPOINT_DP = 560f
+internal const val LARGE_SCREEN_VIDEO_MIN_DUAL_PANE_WIDTH_DP = 600f
+internal const val LARGE_SCREEN_VIDEO_MIN_PLAYER_WIDTH_DP = 300f
+internal const val LARGE_SCREEN_VIDEO_MIN_INTRO_BELOW_HEIGHT_DP = 96f
+internal const val PHONE_INLINE_MAX_PLAYER_HEIGHT_FRACTION = 0.58f
+internal const val PHONE_INLINE_MIN_DETAIL_HEIGHT_DP = 280f
 internal const val LARGE_SCREEN_VIDEO_SQUARE_MIN_HEIGHT_FRACTION = 0.39f
 internal const val LARGE_SCREEN_VIDEO_SQUARE_PLAYER_HEIGHT_FRACTION = 0.4f
 internal const val LARGE_SCREEN_VIDEO_SQUARE_MAX_PLAYER_HEIGHT_FRACTION = 0.58f
@@ -38,13 +43,18 @@ internal data class LargeScreenVideoMetrics(
 )
 
 /**
- * Phone-layout player height for the current window.
- *
- * Landscape-natural foldable cover displays can be physically held in portrait while Android
- * still reports a wide, compact-height window. A full-width player leaves almost no measured
- * height for the detail pager, so the comment LazyColumn cannot receive a useful scroll viewport.
- * Keep the single-column cover layout, but reserve half of a compact-height window for detail UI.
+ * 单栏非全屏播放器的最大视口高度：
+ * 平板关闭横屏适配或宽短自由窗口播放 16:9 / 4:3 视频时，不能任由按宽度推导的高度占满窗口，
+ * 至少为简介与评论区保留可读视口，且首帧预览与展开/收起过渡使用同一上限。
  */
+internal fun resolvePhoneInlineMaxPlayerHeightDp(windowHeightDp: Float): Float {
+    if (windowHeightDp <= 0f) return Float.POSITIVE_INFINITY
+    val maxByRatio = windowHeightDp * PHONE_INLINE_MAX_PLAYER_HEIGHT_FRACTION
+    val maxByMinDetail = (windowHeightDp - PHONE_INLINE_MIN_DETAIL_HEIGHT_DP)
+        .coerceAtLeast(windowHeightDp * FOLDABLE_COVER_COMPACT_PLAYER_HEIGHT_FRACTION)
+    return minOf(maxByRatio, maxByMinDetail)
+}
+
 internal fun resolvePhoneInlineVideoViewportHeightDp(
     windowWidthDp: Float,
     windowHeightDp: Float,
@@ -52,12 +62,14 @@ internal fun resolvePhoneInlineVideoViewportHeightDp(
     videoAspectRatio: Float = PHONE_DETAIL_VIDEO_ASPECT_RATIO,
 ): Float {
     val aspectHeight = windowWidthDp.coerceAtLeast(0f) / videoAspectRatio
-    if (!isFoldableCoverWindow || windowHeightDp <= 0f) return aspectHeight
-    if (windowHeightDp >= FOLDABLE_COVER_COMPACT_HEIGHT_MAX_DP) return aspectHeight
-    return minOf(
-        aspectHeight,
-        windowHeightDp * FOLDABLE_COVER_COMPACT_PLAYER_HEIGHT_FRACTION,
-    )
+    if (windowHeightDp <= 0f) return aspectHeight
+    if (isFoldableCoverWindow && windowHeightDp < FOLDABLE_COVER_COMPACT_HEIGHT_MAX_DP) {
+        return minOf(
+            aspectHeight,
+            windowHeightDp * FOLDABLE_COVER_COMPACT_PLAYER_HEIGHT_FRACTION,
+        )
+    }
+    return minOf(aspectHeight, resolvePhoneInlineMaxPlayerHeightDp(windowHeightDp))
 }
 
 /** 横向视频的内联外框随当前分 P 增高；竖向与超宽视频保留已有布局。 */
@@ -91,8 +103,8 @@ internal fun shouldUseLargeScreenVideoLayout(
     if (!horizontalAdaptationEnabled) return false
     if (isFoldableCoverWindow) return false
     if (windowWidthDp <= 0f || windowHeightDp <= 0f) return false
+    if (windowWidthDp < LARGE_SCREEN_VIDEO_MIN_DUAL_PANE_WIDTH_DP) return false
     if (windowWidthDp / windowHeightDp >= LARGE_SCREEN_VIDEO_LANDSCAPE_RATIO) return true
-    if (windowWidthDp < 600f) return false
     val fullWidthPlayerHeight = windowWidthDp / LARGE_SCREEN_VIDEO_ASPECT_16_9
     return fullWidthPlayerHeight >= LARGE_SCREEN_VIDEO_SQUARE_MIN_HEIGHT_FRACTION * windowHeightDp
 }
@@ -139,11 +151,22 @@ internal fun resolveLargeScreenVideoMetrics(
         } else {
             windowWidthDp - base.playerWidthDp
         }
-        val sideWidth = resolveLargeScreenCommentPaneWidthDp(sideSpace / 2f, sideSpace, commentWidthPreset)
+        val sideWidth = resolveLargeScreenCommentPaneWidthDp(
+            standardWidthDp = sideSpace / 2f,
+            availableWidthDp = sideSpace,
+            preset = commentWidthPreset,
+            minOppositePaneWidthDp = LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP,
+        )
         return base.copy(sidePaneWidthDp = sideWidth)
     }
     if (commentWidthPreset == TabletCommentPanelWidthPreset.STANDARD) return base
-    val sideWidth = resolveLargeScreenCommentPaneWidthDp(base.sidePaneWidthDp, windowWidthDp, commentWidthPreset)
+    val sideWidth = resolveLargeScreenCommentPaneWidthDp(
+        standardWidthDp = base.sidePaneWidthDp,
+        availableWidthDp = windowWidthDp,
+        preset = commentWidthPreset,
+        // 全高竖屏舞台可能天然窄于 300dp，较宽的右栏预设不能反而把舞台撑宽。
+        minOppositePaneWidthDp = minOf(base.playerWidthDp, LARGE_SCREEN_VIDEO_MIN_PLAYER_WIDTH_DP),
+    )
     val playerWidth = windowWidthDp - sideWidth
     val playerAspect = if (isVerticalVideo && base.mode == LargeScreenVideoLayoutMode.Split) {
         1f / LARGE_SCREEN_VIDEO_ASPECT_16_9
@@ -151,7 +174,8 @@ internal fun resolveLargeScreenVideoMetrics(
         LARGE_SCREEN_VIDEO_ASPECT_16_9
     }
     val playerHeight = playerWidth / playerAspect
-    val introBelow = base.introBelowPlayer && playerHeight < windowHeightDp
+    val introBelow = base.introBelowPlayer &&
+        windowHeightDp - playerHeight >= LARGE_SCREEN_VIDEO_MIN_INTRO_BELOW_HEIGHT_DP
     return base.copy(
         mode = if (introBelow) LargeScreenVideoLayoutMode.Landscape else LargeScreenVideoLayoutMode.Split,
         playerWidthDp = playerWidth,
@@ -165,15 +189,17 @@ internal fun resolveLargeScreenCommentPaneWidthDp(
     standardWidthDp: Float,
     availableWidthDp: Float,
     preset: TabletCommentPanelWidthPreset,
+    minOppositePaneWidthDp: Float = LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP,
 ): Float {
-    val minPaneWidth = minOf(
+    val minSidePaneWidth = minOf(
+        standardWidthDp,
         TabletCommentPanelWidthPreset.COMPACT.scaleWidth(LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP),
-        availableWidthDp * 0.3f,
     )
-    return preset.scaleWidth(standardWidthDp).coerceIn(
-        minOf(standardWidthDp, minPaneWidth),
-        maxOf(standardWidthDp, availableWidthDp - minPaneWidth),
+    val maxSidePaneWidth = maxOf(
+        minSidePaneWidth,
+        availableWidthDp - minOppositePaneWidthDp,
     )
+    return preset.scaleWidth(standardWidthDp).coerceIn(minSidePaneWidth, maxSidePaneWidth)
 }
 
 private fun resolveStandardLargeScreenVideoMetrics(
@@ -182,32 +208,25 @@ private fun resolveStandardLargeScreenVideoMetrics(
     isVerticalVideo: Boolean,
     enableVerticalExpand: Boolean,
 ): LargeScreenVideoMetrics {
-    if (windowWidthDp <= 0f || windowHeightDp <= 0f) {
+    if (windowWidthDp <= 0f || windowHeightDp <= 0f ||
+        windowWidthDp < LARGE_SCREEN_VIDEO_MIN_DUAL_PANE_WIDTH_DP
+    ) {
         return LargeScreenVideoMetrics(
             mode = LargeScreenVideoLayoutMode.Phone,
             playerWidthDp = windowWidthDp,
-            playerHeightDp = windowHeightDp,
+            playerHeightDp = resolvePhoneInlineVideoViewportHeightDp(
+                windowWidthDp = windowWidthDp,
+                windowHeightDp = windowHeightDp,
+                isFoldableCoverWindow = false,
+            ),
             sidePaneWidthDp = 0f,
             introBelowPlayer = true,
         )
     }
     val landscape = windowWidthDp / windowHeightDp >= LARGE_SCREEN_VIDEO_LANDSCAPE_RATIO
-    if (enableVerticalExpand && isVerticalVideo && landscape) {
-        val playerHeight = windowHeightDp
-        val playerWidth = playerHeight / LARGE_SCREEN_VIDEO_ASPECT_16_9
-        val side = ((windowWidthDp - playerWidth) / 2f).coerceAtLeast(0f)
-        return LargeScreenVideoMetrics(
-            mode = LargeScreenVideoLayoutMode.VerticalThreePane,
-            playerWidthDp = playerWidth,
-            playerHeightDp = playerHeight,
-            sidePaneWidthDp = side,
-            introBelowPlayer = false,
-        )
-    }
-    // 非横屏窗口的竖屏视频走中央舞台：全高 9:16 播放器，剩余宽度给信息/评论侧栏。
-    // 两侧都容得下 280dp 时用 VerticalThreePane 居中；只够一侧时用 Split；
-    // 连单侧 280dp 都不够时回退 AlmostSquare，避免侧栏不可读。
-    if (enableVerticalExpand && isVerticalVideo && !landscape) {
+    // 竖屏视频中央舞台：两侧都容得下 280dp 时用 VerticalThreePane 居中；只够一侧时用 Split；
+    // 连单侧 280dp 都不够时回退后续常规横屏或 AlmostSquare，避免任一侧栏不可读。
+    if (enableVerticalExpand && isVerticalVideo) {
         val stagePlayerWidth = windowHeightDp / LARGE_SCREEN_VIDEO_ASPECT_16_9
         val remainingWidth = windowWidthDp - stagePlayerWidth
         if (remainingWidth / 2f >= LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP) {
@@ -232,12 +251,17 @@ private fun resolveStandardLargeScreenVideoMetrics(
     if (landscape) {
         val playerWidth = resolveLargeScreenLandscapePlayerWidthDp(windowWidthDp, windowHeightDp)
         val playerHeight = playerWidth / LARGE_SCREEN_VIDEO_ASPECT_16_9
-        if (playerHeight > windowHeightDp) {
+        if (playerHeight > windowHeightDp ||
+            windowHeightDp - playerHeight < LARGE_SCREEN_VIDEO_MIN_INTRO_BELOW_HEIGHT_DP
+        ) {
             val splitHeight = windowHeightDp
-            val splitWidth = splitHeight * LARGE_SCREEN_VIDEO_ASPECT_16_9
+            val splitWidth = minOf(
+                splitHeight * LARGE_SCREEN_VIDEO_ASPECT_16_9,
+                windowWidthDp - LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP,
+            ).coerceAtLeast(0f)
             return LargeScreenVideoMetrics(
                 mode = LargeScreenVideoLayoutMode.Split,
-                playerWidthDp = splitWidth.coerceAtMost(windowWidthDp),
+                playerWidthDp = splitWidth,
                 playerHeightDp = splitHeight,
                 sidePaneWidthDp = (windowWidthDp - splitWidth).coerceAtLeast(0f),
                 introBelowPlayer = false,

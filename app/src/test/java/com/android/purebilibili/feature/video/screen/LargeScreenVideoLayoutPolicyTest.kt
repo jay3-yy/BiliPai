@@ -496,4 +496,133 @@ class LargeScreenVideoLayoutPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun inWindowFullscreenHostEnablesOnTabletAndSkipsOrientationDrivenOrTabletop() {
+        assertTrue(
+            shouldEnableLargeScreenInWindowFullscreenHost(
+                useLargeScreenLayout = true,
+                isOrientationDrivenFullscreen = false,
+                isTabletopPosture = false,
+                isInPipMode = false,
+            ),
+        )
+        assertFalse(
+            shouldEnableLargeScreenInWindowFullscreenHost(
+                useLargeScreenLayout = true,
+                isOrientationDrivenFullscreen = true,
+                isTabletopPosture = false,
+                isInPipMode = false,
+            ),
+        )
+        assertFalse(
+            shouldEnableLargeScreenInWindowFullscreenHost(
+                useLargeScreenLayout = true,
+                isOrientationDrivenFullscreen = false,
+                isTabletopPosture = true,
+                isInPipMode = false,
+            ),
+        )
+        assertFalse(
+            shouldEnableLargeScreenInWindowFullscreenHost(
+                useLargeScreenLayout = true,
+                isOrientationDrivenFullscreen = false,
+                isTabletopPosture = false,
+                isInPipMode = false,
+                isHingeSplitPane = true,
+            ),
+        )
+    }
+
+    @Test
+    fun singleColumnTabletWithHorizontalAdaptationOffKeepsDetailUsableForFourByThreeAndPortraitVideos() {
+        val previewHeight16By9 = resolvePhoneInlineVideoViewportHeightDp(
+            windowWidthDp = 1280f,
+            windowHeightDp = 800f,
+            isFoldableCoverWindow = false,
+        )
+        val loadedHeight4By3 = resolvePhoneInlineVideoViewportHeightDp(
+            windowWidthDp = 1280f,
+            windowHeightDp = 800f,
+            isFoldableCoverWindow = false,
+            videoAspectRatio = 4f / 3f,
+        )
+        assertEquals(800f * PHONE_INLINE_MAX_PLAYER_HEIGHT_FRACTION, previewHeight16By9, 0.5f)
+        assertEquals(previewHeight16By9, loadedHeight4By3, 0.5f)
+        assertTrue(800f - loadedHeight4By3 >= PHONE_INLINE_MIN_DETAIL_HEIGHT_DP)
+
+        val verticalExpanded = resolvePortraitInlinePlayerLayoutSpec(
+            screenWidthDp = 1280f,
+            screenHeightDp = 800f,
+            isCollapsed = false,
+        )
+        val verticalCollapsed = resolvePortraitInlinePlayerLayoutSpec(
+            screenWidthDp = 1280f,
+            screenHeightDp = 800f,
+            isCollapsed = true,
+        )
+        assertTrue(verticalExpanded.heightDp <= previewHeight16By9 + 0.5f)
+        assertTrue(verticalCollapsed.heightDp < verticalExpanded.heightDp)
+        assertTrue(800f - verticalExpanded.heightDp >= PHONE_INLINE_MIN_DETAIL_HEIGHT_DP)
+    }
+
+    @Test
+    fun narrowLandscapeSplitAndFreeformFallbackToSingleColumnWhileMediumWindowsClampPresets() {
+        assertFalse(
+            shouldUseLargeScreenVideoLayout(
+                windowWidthDp = 480f,
+                windowHeightDp = 360f,
+                horizontalAdaptationEnabled = true,
+            )
+        )
+        val narrowMetrics = resolveLargeScreenVideoMetrics(
+            windowWidthDp = 480f,
+            windowHeightDp = 360f,
+            isVerticalVideo = false,
+        )
+        assertEquals(LargeScreenVideoLayoutMode.Phone, narrowMetrics.mode)
+        assertEquals(0f, narrowMetrics.sidePaneWidthDp)
+        assertTrue(360f - narrowMetrics.playerHeightDp >= 180f)
+
+        // 600×360dp 与 640×360dp 下不同宽度预设既保证右栏不被挤压，也不挤压左栏播放器。
+        for (preset in TabletCommentPanelWidthPreset.entries) {
+            val metrics600 = resolveLargeScreenVideoMetrics(
+                windowWidthDp = 600f,
+                windowHeightDp = 360f,
+                isVerticalVideo = false,
+                commentWidthPreset = preset,
+            )
+            assertEquals(LargeScreenVideoLayoutMode.Landscape, metrics600.mode)
+            assertTrue(metrics600.sidePaneWidthDp >= 238f - 0.1f)
+            assertTrue(metrics600.playerWidthDp >= LARGE_SCREEN_VIDEO_MIN_PLAYER_WIDTH_DP - 0.1f)
+            assertEquals(600f, metrics600.sidePaneWidthDp + metrics600.playerWidthDp, 0.1f)
+        }
+
+        // 横屏 640×360dp 竖屏视频两侧不足 280dp，不应硬切三栏，应退为双栏 Split。
+        val compactLandscapeVertical = resolveLargeScreenVideoMetrics(
+            windowWidthDp = 640f,
+            windowHeightDp = 360f,
+            isVerticalVideo = true,
+            enableVerticalExpand = true,
+        )
+        assertEquals(LargeScreenVideoLayoutMode.Split, compactLandscapeVertical.mode)
+        assertTrue(compactLandscapeVertical.sidePaneWidthDp >= LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP)
+        val widths = listOf(
+            TabletCommentPanelWidthPreset.COMPACT, TabletCommentPanelWidthPreset.STANDARD,
+            TabletCommentPanelWidthPreset.WIDE, TabletCommentPanelWidthPreset.ULTRA_WIDE,
+        ).map { preset ->
+            resolveLargeScreenVideoMetrics(640f, 360f, true, true, preset).sidePaneWidthDp
+        }
+        assertTrue(widths.zipWithNext().all { (left, right) -> left <= right })
+
+        // 极矮自由窗口 640×240dp 下方不足简介高度时切为 Split，仍保底 280dp 侧栏。
+        val shortFreeform = resolveLargeScreenVideoMetrics(
+            windowWidthDp = 640f,
+            windowHeightDp = 240f,
+            isVerticalVideo = false,
+        )
+        assertEquals(LargeScreenVideoLayoutMode.Split, shortFreeform.mode)
+        assertFalse(shortFreeform.introBelowPlayer)
+        assertTrue(shortFreeform.sidePaneWidthDp >= LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP)
+    }
 }

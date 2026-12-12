@@ -5,6 +5,7 @@ package com.android.purebilibili.feature.video.state
 
 
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
+import com.android.purebilibili.feature.video.player.PlayerBackgroundPlaybackSessions
 import com.android.purebilibili.feature.video.VideoActivity
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackViewModel
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
@@ -887,25 +888,7 @@ class VideoPlayerState(
             ) {
                 pendingResumeIntentAfterBuffering = true
             }
-            if (
-                shouldAutoResumeAfterBufferingRecovery(
-                    hasPendingResumeIntent = pendingResumeIntentAfterBuffering,
-                    isPlaying = player.isPlaying,
-                    playWhenReady = player.playWhenReady,
-                    playbackState = playbackState
-                )
-            ) {
-                pendingResumeIntentAfterBuffering = false
-                appendDiagnosticEvent("bufferingRecovery -> resumePlayback")
-                Logger.d(
-                    "VideoPlayerState",
-                    "USER_DBG buffering recovered with lost play intent, resuming: " +
-                        "state=$playbackState, pos=${player.currentPosition}"
-                )
-                player.play()
-            } else if (playbackState == Player.STATE_ENDED) {
-                pendingResumeIntentAfterBuffering = false
-            }
+            if (playbackState == Player.STATE_ENDED) pendingResumeIntentAfterBuffering = false
             val currentPlayWhenReady = player.playWhenReady
             val currentIsPlaying = player.isPlaying
             val currentPositionMs = player.currentPosition
@@ -930,6 +913,29 @@ class VideoPlayerState(
                 "USER_DBG onPlaybackStateChanged: state=$playbackState, " +
                     "isPlaying=$currentIsPlaying, playWhenReady=$currentPlayWhenReady, pos=$currentPositionMs"
             )
+        }
+
+        // 同一批次的暂停/焦点回调先撤销旧意图，再处理缓冲结束。
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (!events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)) return
+            if (
+                shouldAutoResumeAfterBufferingRecovery(
+                    hasPendingResumeIntent = pendingResumeIntentAfterBuffering,
+                    isPlaying = player.isPlaying,
+                    playWhenReady = player.playWhenReady,
+                    playbackState = player.playbackState,
+                    suppressionReason = player.playbackSuppressionReason,
+                )
+            ) {
+                pendingResumeIntentAfterBuffering = false
+                appendDiagnosticEvent("bufferingRecovery -> resumePlayback")
+                Logger.d(
+                    "VideoPlayerState",
+                    "USER_DBG buffering recovered with lost play intent, resuming: " +
+                        "state=${player.playbackState}, pos=${player.currentPosition}"
+                )
+                player.play()
+            }
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -1485,7 +1491,8 @@ fun rememberVideoPlayerState(
     var wasPlaying by remember { mutableStateOf(false) }
     //  [修复] 记录是否从后台音频模式恢复（后台音频时不应 seek 回旧位置）
     var wasBackgroundAudio by remember { mutableStateOf(false) }
-    var hasTransientResumeIntent by remember { mutableStateOf(false) }
+    var hasTransientResumeIntent by remember(player) { mutableStateOf(false) }
+    var timerVersionAtPause by remember(player) { mutableLongStateOf(0L) }
     
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val hostActivity = remember(context) { context.findActivity() }
@@ -1535,7 +1542,9 @@ fun rememberVideoPlayerState(
                     
                     //  [修复] 记录后台音频状态，恢复时不要 seek 回旧位置
                     wasBackgroundAudio = pauseDecision.shouldMarkBackgroundAudioSession
-                    hasTransientResumeIntent = pauseDecision.shouldPersistTransientResumeIntent
+                    hasTransientResumeIntent = pauseDecision.shouldPersistTransientResumeIntent &&
+                        player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+                    timerVersionAtPause = PlayerBackgroundPlaybackSessions.timerPauseVersion(player)
                     
                     if (pauseDecision.shouldPausePlayback) {
                         playbackReturnState.suspend(
@@ -1562,6 +1571,10 @@ fun rememberVideoPlayerState(
                         return@LifecycleEventObserver
                     }
                     playbackReturnState.resume(PlaybackPauseOwner.LIFECYCLE)
+                    if (timerVersionAtPause != PlayerBackgroundPlaybackSessions.timerPauseVersion(player)) {
+                        hasTransientResumeIntent = false
+                        playbackReturnState.recordPlaybackIntent(returnMediaBvid, returnMediaCid, player.playWhenReady)
+                    }
                     val shouldEnsureAudibleOnForeground =
                         !miniPlayerManager.isMiniMode && !miniPlayerManager.isSystemPipActive
                     val isLeavingByNavigation = miniPlayerManager.isLeavingByNavigation
@@ -1587,7 +1600,9 @@ fun rememberVideoPlayerState(
                         )
                     }
                     
-                    if (resumeDecision.shouldResumePlayback) {
+                    if (resumeDecision.shouldResumePlayback &&
+                        player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+                    ) {
                         // 只有当完全暂停时才检查是否需要恢复
                         // 移除 seekTo(savedPosition)，因为 player.currentPosition 才是最新的（即使暂停了也还在该位置）
                         // 且 seekTo 会导致 PiP 返回时回退到进入 PiP 前的旧位置
