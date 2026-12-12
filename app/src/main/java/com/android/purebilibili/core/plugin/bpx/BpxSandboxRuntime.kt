@@ -67,6 +67,7 @@ object BpxSandboxRuntime {
         OkHttpClient.Builder()
             .cookieJar(CookieJar.NO_COOKIES)
             .dns(buildAppDns())
+            .proxySelector(NetworkModule.buildAppProxySelector())
             .protocols(NetworkModule.resolveSharedNetworkProtocols())
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)

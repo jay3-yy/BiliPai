@@ -64,7 +64,6 @@
         <ignore path="src/main/java/com/android/purebilibili/feature/settings/ui/CacheClearAnimation.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/space/SpaceScreen.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/video/player/VideoPlayerComponents.kt" />
-        <ignore path="src/main/java/com/android/purebilibili/feature/video/screen/TabletCinemaLayout.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/video/screen/TabletVideoLayout.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/video/screen/VideoContentSection.kt" />
         <ignore path="src/main/java/com/android/purebilibili/feature/video/screen/VideoDetailScreen.kt" />

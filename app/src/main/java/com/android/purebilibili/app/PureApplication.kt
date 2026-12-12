@@ -73,7 +73,6 @@ import com.android.purebilibili.feature.plugin.TodayWatchPlugin
 import com.android.purebilibili.feature.settings.share.SettingsShareService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -101,6 +100,10 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
             "user_agreement",
             "player_settings_cache",
             "app_prefs",
+            "theme_cache",
+            "network_proxy_prefs",
+            "app_doh_prefs",
+            "github_mirror_prefs",
         )
     }
 
@@ -507,18 +510,10 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         // 冷启动路径不阻塞主线程，迁移改为后台执行。
         // 首次运行的内置默认 profile 在同一协程内先于该迁移应用（串行），
         // 保证最终生效的是内置 profile 的取值,与旧的同步路径语义一致。
-        if (PureApplicationRuntimeConfig.shouldBlockStartupForHomeVisualDefaultsMigration()) {
-            runBlocking(Dispatchers.IO) {
-                SettingsShareService(this@PureApplication)
-                    .applyBundledDefaultIfNeeded()
-                SettingsManager.ensureHomeVisualDefaults(this@PureApplication)
-            }
-        } else {
-            AppScope.ioScope.launch {
-                SettingsShareService(this@PureApplication)
-                    .applyBundledDefaultIfNeeded()
-                SettingsManager.ensureHomeVisualDefaults(this@PureApplication)
-            }
+        AppScope.ioScope.launch {
+            SettingsShareService(this@PureApplication)
+                .applyBundledDefaultIfNeeded()
+            SettingsManager.ensureHomeVisualDefaults(this@PureApplication)
         }
         startupOrchestrator.runImmediate(::runStartupTask)
         startupOrchestrator.scheduleDeferred(::runStartupTask)
@@ -857,12 +852,14 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         }
 
         // 释放 OkHttp 空闲连接与 socket 缓冲；没有活跃的后台音频播放时才做。
-        // 清空连接池会让回前台的所有请求重新走 DNS/TCP/TLS，因此只跟随真实后台压力。
+        // 在主线程读取播放器播放态，Socket 关闭与连接池清理派发到 IO 线程执行。
         if (plan.releaseIdleNetworkConnections) {
             val miniPlayer = com.android.purebilibili.feature.video.player.MiniPlayerManager.getInstanceOrNull()
             val isAudioPlaying = miniPlayer?.let { it.isActive && it.player?.isPlaying == true } ?: false
             if (!isAudioPlaying) {
-                NetworkModule.evictIdleConnections()
+                AppScope.ioScope.launch {
+                    NetworkModule.evictIdleConnections()
+                }
             }
         }
     }
@@ -928,7 +925,13 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
                     requestIdlePlaybackRelease = plan.requestIdlePlaybackRelease
                 )
         }
-        NetworkModule.evictIdleConnections()
+        val miniPlayer = com.android.purebilibili.feature.video.player.MiniPlayerManager.getInstanceOrNull()
+        val isAudioPlaying = miniPlayer?.let { it.isActive && it.player?.isPlaying == true } ?: false
+        if (!isAudioPlaying) {
+            AppScope.ioScope.launch {
+                NetworkModule.evictIdleConnections()
+            }
+        }
         Logger.d(PureApplicationRuntimeConfig.TAG, "🚨 onLowMemory, cleared all caches")
     }
 
@@ -1056,6 +1059,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
                     Logger.d(PureApplicationRuntimeConfig.TAG, " Detected reinstall: target icon '$currentIcon' is disabled, resetting to '$DEFAULT_APP_ICON_KEY'")
 
                     SettingsManager.setAppIcon(this@PureApplication, DEFAULT_APP_ICON_KEY)
+                    SettingsManager.setAppIconDark(this@PureApplication, DEFAULT_APP_ICON_KEY)
 
                     com.android.purebilibili.core.store.syncAppLauncherIcon(
                         this@PureApplication,

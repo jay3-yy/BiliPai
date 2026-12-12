@@ -3615,11 +3615,25 @@ object NetworkModule {
             .build()
     }
 
-    // HTTP 缓存目录必须落在应用私有 cacheDir；context 未就绪时不挂磁盘缓存，
-    // 不能回退到 /tmp —— Android 上该路径不可写，okhttp3.Cache 重建目录会抛
-    // "failed to create directory: /tmp/okhttp_cache" 并阻断清理缓存流程。
-    private fun resolveHttpCacheDirectory(name: String): java.io.File? =
-        appContext?.let { java.io.File(it.cacheDir, name) }
+    // HTTP 缓存目录必须落在应用私有 cacheDir，且仅由主进程独占；
+    // 轻量后台进程（:message / :playback / :web）跳过磁盘缓存，避免多进程并发写同一 OkHttp DiskLruCache 导致 journal 损坏。
+    // context 未就绪时不挂磁盘缓存，不能回退到 /tmp（Android 上不可写）。
+    private fun resolveHttpCacheDirectory(name: String): java.io.File? {
+        val context = appContext ?: return null
+        if (!isMainAppProcess(context)) return null
+        return java.io.File(context.cacheDir, name)
+    }
+
+    private fun isMainAppProcess(context: Context): Boolean {
+        val processName = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            android.app.Application.getProcessName()
+        } else {
+            runCatching {
+                java.io.File("/proc/self/cmdline").readText().trim('\u0000', ' ', '\n', '\r')
+            }.getOrNull()
+        }
+        return processName.isNullOrBlank() || processName == context.packageName
+    }
 
     private val sharedConnectionPool = okhttp3.ConnectionPool(
         maxIdleConnections = 10,

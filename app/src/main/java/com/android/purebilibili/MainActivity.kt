@@ -3058,9 +3058,7 @@ class MainActivity : AppCompatActivity() {
                     )
                 )
                 .apply {
-                    if (miniPlayerManager.isMiniMode) {
-                        miniPlayerManager.miniPlayerSourceBoundsPx?.let { setSourceRectHint(it) }
-                    }
+                    miniPlayerManager.resolvePipSourceBoundsPx()?.let(::setSourceRectHint)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         setAutoEnterEnabled(
                             (!isInAudioModeRoute || audioModeAutoPipEnabled) && miniPlayerManager.player?.isPlaying == true

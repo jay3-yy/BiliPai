@@ -8,6 +8,7 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.core.network.buildAppDns
 import com.android.purebilibili.core.plugin.web.SandboxHttpCalls
 import com.android.purebilibili.core.plugin.web.WebSandboxClient
 import com.android.purebilibili.feature.web.WebViewProcessTimerBudget
@@ -15,6 +16,8 @@ import com.android.purebilibili.plugin.sdk.PluginCapability
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -25,7 +28,10 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.CookieJar
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import com.android.purebilibili.R
@@ -54,7 +60,7 @@ class BiliPaiJsRuntime(
             throw IllegalArgumentException(error)
         }
         manifest
-    }
+    }.onFailure { if (it is CancellationException) throw it }
 
     suspend fun loadModuleItems(
         installed: InstalledBiliPaiJsPlugin,
@@ -89,7 +95,7 @@ class BiliPaiJsRuntime(
             payload = payload
         )
         decodeMediaItems(payload)
-    }
+    }.onFailure { if (it is CancellationException) throw it }
 
     fun clearPluginCache(pluginId: String) {
         moduleCache.clearPlugin(pluginId)
@@ -134,7 +140,7 @@ class BiliPaiJsRuntime(
             payload = payload
         )
         decodeMediaItems(payload)
-    }
+    }.onFailure { if (it is CancellationException) throw it }
 
     private fun decodeMediaItems(payload: String): List<BiliPaiJsMediaItem> {
         return json.decodeFromString(ListSerializer(BiliPaiJsMediaItem.serializer()), payload)
@@ -183,7 +189,7 @@ class BiliPaiJsRuntime(
             payload = payload
         )
         decodeDanmuComments(payload)
-    }
+    }.onFailure { if (it is CancellationException) throw it }
 
     private fun decodeDanmuComments(payload: String): List<BiliPaiJsDanmuComment> {
         return json.decodeFromString(ListSerializer(BiliPaiJsDanmuComment.serializer()), payload)
@@ -192,6 +198,19 @@ class BiliPaiJsRuntime(
     private companion object {
         const val DETAIL_CACHE_MODULE_ID = "__detail__"
         const val DANMAKU_CACHE_MODULE_ID = "__danmaku__"
+
+        // 独立无 Cookie 客户端：不携带主账号 Cookie / B 站默认请求头，并统一走应用代理与连接池回收。
+        val isolatedHttpClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .cookieJar(CookieJar.NO_COOKIES)
+                .dns(buildAppDns())
+                .proxySelector(NetworkModule.buildAppProxySelector())
+                .protocols(NetworkModule.resolveSharedNetworkProtocols())
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(25, TimeUnit.SECONDS)
+                .build()
+                .also { NetworkModule.registerIdleConnectionPool(it.connectionPool) }
+        }
     }
 
     private suspend fun runScript(
@@ -311,6 +330,7 @@ class BiliPaiJsRuntime(
 
         @JavascriptInterface
         fun get(url: String, headersJson: String): String {
+            validateJsPluginHttpUrl(url)
             val request = Request.Builder()
                 .url(url)
                 .headers(parseHeaders(headersJson))
@@ -322,6 +342,7 @@ class BiliPaiJsRuntime(
 
         @JavascriptInterface
         fun post(url: String, body: String, headersJson: String): String {
+            validateJsPluginHttpUrl(url)
             val requestBody = body.toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())
             val request = Request.Builder()
                 .url(url)
@@ -332,6 +353,46 @@ class BiliPaiJsRuntime(
             return executeRequest(request)
         }
 
+        private fun validateJsPluginHttpUrl(rawUrl: String) {
+            val parsed = rawUrl.toHttpUrlOrNull()
+                ?: throw SecurityException("JS 插件仅允许访问合法的 HTTP/HTTPS 地址")
+            if (parsed.scheme != "http" && parsed.scheme != "https") {
+                throw SecurityException("JS 插件仅允许 HTTP/HTTPS 协议: ${parsed.scheme}")
+            }
+            val host = parsed.host.lowercase()
+            if (isBlockedPluginHost(host)) {
+                throw SecurityException("JS 插件禁止访问本机或内网地址: $host")
+            }
+        }
+
+        private fun isBlockedPluginHost(host: String): Boolean {
+            if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return true
+            if (host.contains(':')) {
+                val normalized = host.removePrefix("[").removeSuffix("]")
+                if (normalized == "::1" ||
+                    normalized == "::" ||
+                    normalized == "0:0:0:0:0:0:0:1" ||
+                    normalized.startsWith("fe80:") ||
+                    normalized.startsWith("fc") ||
+                    normalized.startsWith("fd")
+                ) {
+                    return true
+                }
+            }
+            val octets = host.split('.')
+            if (octets.size == 4 && octets.all { it.toIntOrNull() in 0..255 }) {
+                val a = octets[0].toInt()
+                val b = octets[1].toInt()
+                return a == 0 ||
+                    a == 10 ||
+                    a == 127 ||
+                    (a == 169 && b == 254) ||
+                    (a == 172 && b in 16..31) ||
+                    (a == 192 && b == 168)
+            }
+            return false
+        }
+
         private fun defaultUserAgentIfMissing(builder: Request.Builder) {
             if (builder.build().header("User-Agent") == null) {
                 builder.header("User-Agent", "BiliPai JS Plugin")
@@ -339,7 +400,7 @@ class BiliPaiJsRuntime(
         }
 
         private fun executeRequest(request: Request): String =
-            calls.execute(NetworkModule.okHttpClient.newCall(request)) { response ->
+            calls.execute(isolatedHttpClient.newCall(request)) { response ->
                 json.encodeToString(
                     HttpResponse.serializer(),
                     HttpResponse(
