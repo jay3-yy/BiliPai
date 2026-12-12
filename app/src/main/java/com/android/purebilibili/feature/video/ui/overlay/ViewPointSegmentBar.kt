@@ -22,14 +22,16 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.data.model.response.ViewPoint
 
 /**
  * 全宽按时间比例铺满的紧凑章节分段条：
- * - 单画布绘制 15dp 半透明灰底与 2dp 通高黑色半透明分隔缝；
- * - 10sp 纯白标题按段宽水平居中，超出段宽时整段等比缩放适配而不截断；
+ * - 单画布绘制 15dp 半透明灰底、逐步推进的章节高亮进度与 2dp 通高黑色半透明分隔缝；
+ * - 10sp 标题按段宽水平居中，超出段宽时整段等比缩放适配而不截断；
+ * - 播放进度仅在 drawBehind 阶段延迟读取，零重组开销；
  * - 点击按横向位置比例直接命中对应章节并跳转至章节起点。
  */
 @Composable
@@ -78,7 +80,13 @@ fun ViewPointSegmentBar(
         }
     }
 
+    val accentColor = AppContentColors.accent()
     val barBackgroundColor = Color(0xFF757575).copy(alpha = 0.45f)
+    val activeSegmentTintColor = accentColor.copy(alpha = 0.22f)
+    val completedFillColor = accentColor.copy(alpha = 0.48f)
+    val activeFillColor = accentColor.copy(alpha = 0.74f)
+    val playheadColor = Color.White.copy(alpha = 0.92f)
+    val upcomingLabelColor = Color.White.copy(alpha = 0.80f)
     val dividerColor = Color.Black.copy(alpha = 0.50f)
 
     Box(
@@ -112,12 +120,49 @@ fun ViewPointSegmentBar(
                 drawRect(color = barBackgroundColor, size = Size(width, height))
 
                 val dividerWidthPx = 2.dp.toPx()
+                val playheadWidthPx = 1.5.dp.toPx()
                 val durationFloat = durationMs.toFloat()
+                val currentPosMs = displayedPosition().coerceIn(0L, durationMs)
+                val activeIndex = findViewPointSegmentIndexAt(segments, currentPosMs)
                 var prevEnd = 0f
 
                 segments.forEachIndexed { index, segment ->
                     val startX = maxOf(prevEnd, (segment.fromMs / durationFloat).coerceIn(0f, 1f) * width)
                     val endX = (segment.toMs / durationFloat).coerceIn(0f, 1f) * width
+                    val segmentWidth = (endX - startX).coerceAtLeast(0f)
+                    val isActiveSegment = index == activeIndex
+                    val fillFraction = resolveViewPointSegmentFillFraction(
+                        positionMs = currentPosMs,
+                        segmentFromMs = segment.fromMs,
+                        segmentToMs = segment.toMs,
+                    )
+
+                    if (segmentWidth > 0f) {
+                        if (isActiveSegment) {
+                            drawRect(
+                                color = activeSegmentTintColor,
+                                topLeft = Offset(startX, 0f),
+                                size = Size(segmentWidth, height),
+                            )
+                        }
+                        if (fillFraction > 0f) {
+                            val fillWidth = (segmentWidth * fillFraction).coerceAtMost(segmentWidth)
+                            drawRect(
+                                color = if (isActiveSegment) activeFillColor else completedFillColor,
+                                topLeft = Offset(startX, 0f),
+                                size = Size(fillWidth, height),
+                            )
+                            if (isActiveSegment && fillFraction < 1f) {
+                                val headLeft = (startX + fillWidth - playheadWidthPx * 0.5f)
+                                    .coerceIn(startX, (endX - playheadWidthPx).coerceAtLeast(startX))
+                                drawRect(
+                                    color = playheadColor,
+                                    topLeft = Offset(headLeft, 0f),
+                                    size = Size(playheadWidthPx.coerceAtMost(segmentWidth), height),
+                                )
+                            }
+                        }
+                    }
 
                     // 每段末尾绘制 2dp 通高黑色半透明分隔缝
                     if (endX < width) {
@@ -128,10 +173,14 @@ fun ViewPointSegmentBar(
                         )
                     }
 
-                    val segmentWidth = (endX - startX).coerceAtLeast(0f)
                     val textLayout = measuredLabels[index]
                     val textWidth = textLayout.size.width.toFloat()
                     val textHeight = textLayout.size.height.toFloat()
+                    val labelColor = if (isActiveSegment || fillFraction >= 1f) {
+                        Color.White
+                    } else {
+                        upcomingLabelColor
+                    }
 
                     if (segmentWidth > 0f && textWidth > 0f) {
                         if (textWidth > segmentWidth) {
@@ -143,7 +192,7 @@ fun ViewPointSegmentBar(
                             }) {
                                 drawText(
                                     textLayoutResult = textLayout,
-                                    color = Color.White,
+                                    color = labelColor,
                                     topLeft = Offset.Zero,
                                 )
                             }
@@ -152,7 +201,7 @@ fun ViewPointSegmentBar(
                             val drawTop = (height - textHeight) / 2f
                             drawText(
                                 textLayoutResult = textLayout,
-                                color = Color.White,
+                                color = labelColor,
                                 topLeft = Offset(drawLeft, drawTop),
                             )
                         }

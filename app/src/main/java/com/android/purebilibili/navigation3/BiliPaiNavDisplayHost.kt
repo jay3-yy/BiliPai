@@ -280,15 +280,17 @@ internal fun BiliPaiNavDisplayHost(
     val navigationSharedSources = providedNavigationSharedSources ?: remember(navigationSharedEnabled) {
         SettingsSharedContainerSources(allowPartial = true)
     }
-    val navigationSharedStiffnessScale = remember(videoSharedTransitionDurationMillis) {
-        val ratio = 360f / videoSharedTransitionDurationMillis.coerceAtLeast(180).toFloat()
-        (ratio * ratio).coerceIn(0.45f, 1.5f)
+    val cardTiming = remember(speedSettings.motionConfig, videoSharedTransitionDurationMillis) {
+        com.android.purebilibili.core.ui.transition.CardMotionTiming(
+            speedSettings.motionConfig, videoSharedTransitionDurationMillis,
+        )
     }
+    val latestBackStack by rememberUpdatedState(backStack)
     val navigationSharedSnapshot = navigationSharedSources.sources.toMap()
     val navigationContainerTransitions = remember(
         navigationSharedEnabled, navigationSharedSnapshot, stackSnapshot,
         settingsPersistentPanes, activeMainHostRoute, videoTransitionRealtimeBlurEnabled,
-        navBlurMotionTierProvider, navigationSharedStiffnessScale,
+        navBlurMotionTierProvider, cardTiming,
     ) {
         if (!navigationSharedEnabled) emptyMap() else
             navigationSharedSnapshot.filter { (target, origin) ->
@@ -302,7 +304,8 @@ internal fun BiliPaiNavDisplayHost(
                     realtimeBlurEnabled = videoTransitionRealtimeBlurEnabled,
                     blurMotionTier = navBlurMotionTierProvider,
                     navigationControlFallback = true,
-                    stiffnessScale = navigationSharedStiffnessScale,
+                    cardTiming = cardTiming,
+                    returning = { target !in latestBackStack },
                 )
             }
     }
@@ -315,7 +318,16 @@ internal fun BiliPaiNavDisplayHost(
                 .filter { (target, origin) -> target !in activeKeys && origin.sharedBounds == null }
                 .map { it.key }
         }.collect { staleKeys ->
-            staleKeys.forEach(navigationSharedSources.sources::remove)
+            for (target in staleKeys) {
+                val sources = navigationSharedSources.sources
+                val origin = sources[target] ?: continue
+                if (target in backStack || origin.sharedBounds != null) continue
+                sources.remove(target)
+                // 快速返回时目标可能从未挂载，不能依赖目的地的 onDispose 回收预录图层。
+                if (origin.captureGeneration > 0 && origin !in sources.values) {
+                    origin.discardPendingCapture()
+                }
+            }
         }
     }
     val liveContainerSources = remember { com.android.purebilibili.feature.settings.SettingsContainerSources() }
@@ -523,9 +535,16 @@ internal fun BiliPaiNavDisplayHost(
     // 设备未上报圆角时保留方角，与透明窗口及系统窗口的实际边界一致。
     val effectiveDeviceCornerDp = navCornerRadius
     val sourceCoverCornerDp = sourceMetadata.sourceChromeSnapshot?.coverPresentation?.cornerRadiusDp
+    val useFullscreenVideoSwitchTransition =
+        com.android.purebilibili.navigation3.predictiveback.shouldUseFullscreenVideoSwitchTransition(
+            targetKey = stackSnapshot.lastOrNull(),
+            cardMorphAvailable = cardMorphAvailable,
+        )
     val videoCardTransition = remember(
         videoMiniPlayerDeparture,
         cardMorphAvailable,
+        useFullscreenVideoSwitchTransition,
+        reduceMotion,
         sourceMetadata.sourceBounds,
         sourceMetadata.sourceCornerDp,
         sourceMetadata.sourceLayout,
@@ -555,6 +574,12 @@ internal fun BiliPaiNavDisplayHost(
                 sourceLayout = sourceMetadata.sourceLayout,
                 sourceCoverCornerDp = sourceCoverCornerDp,
                 windowCornerRadiiProvider = { hostWindowCornerRadii },
+            )
+        } else if (useFullscreenVideoSwitchTransition) {
+            videoCardTransitionProgress.observe(
+                com.android.purebilibili.navigation3.predictiveback.fullscreenVideoSwitchNavTransition(
+                    reduceMotion = reduceMotion,
+                )
             )
         } else {
             observedVideoFallbackTransition
@@ -1295,8 +1320,9 @@ internal fun BiliPaiNavDisplayHost(
                             // 安卓共享容器也负责来源失效时的淡入，详情的入场归属随路由保持稳定。
                             val navigationOwnsSharedContainer =
                                 sharedContainerEnabled && settingsTransition?.navigationControlFallback == true
-                            val useSettingsContainer = settingsTransition != null && sharedContainerEnabled &&
-                                settingsTransition.origin.available
+                            // 来源丢失时目标仍由容器淡出，原生 Surface 与壁纸不能中途切回普通页面。
+                            val containerOwnsPresentation = navigationOwnsSharedContainer ||
+                                (sharedContainerEnabled && settingsTransition?.origin?.available == true)
                             val navScope = LocalNavTransitionScope.current
                             // 逐帧深度与手势对象必须在 derivedStateOf 内读取，只在布尔边界翻转时通知重组，
                             // 避免共享元素动画每帧触发整个首页与详情页入口重组。
@@ -1319,13 +1345,13 @@ internal fun BiliPaiNavDisplayHost(
                             }
                             val selfSharedSurfaceBlocked by remember(
                                 navScope,
-                                useSettingsContainer,
+                                containerOwnsPresentation,
                             ) {
                                 derivedStateOf(structuralEqualityPolicy()) {
                                     // 展开首帧（prepareEnterFrame 等待期间）relativeDepth <= -0.02f 时即需隐藏原生 Surface，
                                     // 避免动画尚未起跑前短暂闪现 SurfaceView 导致黑框与事务卡顿；
                                     // 展开贴近全屏（>-0.02f）且非返回/手势时提前交还播放器 Surface。
-                                    useSettingsContainer && (
+                                    containerOwnsPresentation && (
                                         navScope.isRemoving ||
                                             navScope.gesture != null ||
                                             navScope.relativeDepth <= -0.02f
@@ -1337,7 +1363,7 @@ internal fun BiliPaiNavDisplayHost(
                                 !selfSharedSurfaceBlocked || settingsTransition?.navigationControlFallback == true
                                 )
                             val replayWallpaperInsideContainer =
-                                useSettingsContainer && entryWallpaperVisible && hasSharedWallpaperBacking
+                                containerOwnsPresentation && entryWallpaperVisible && hasSharedWallpaperBacking
                             val containerBounds = if (settingsTransition != null && sharedContainerEnabled) {
                                 settingsSharedContainerDestination(
                                     origin = settingsTransition.origin,
@@ -1351,6 +1377,7 @@ internal fun BiliPaiNavDisplayHost(
                                     destinationZIndex = settingsTransition.destinationZIndex,
                                     scaleDestinationToWidth = settingsTransition.scaleDestinationToWidth,
                                     deterministicGeometry = settingsTransition.navigationControlFallback,
+                                    cardTiming = settingsTransition.cardTiming,
                                     wallpaperBacking = if (replayWallpaperInsideContainer) {
                                         Modifier.sharedGlobalWallpaperBackground(settingsContainerPageColor.value)
                                     } else Modifier,
@@ -1370,8 +1397,7 @@ internal fun BiliPaiNavDisplayHost(
                                 // 窗口首屏及共享容器的内容随各自的转场入场。
                                 CompositionLocalProvider(
                                     com.android.purebilibili.core.ui.animation.LocalNavigationOwnsContentEntrance
-                                        provides (navigationOwnsSharedContainer || useSettingsContainer ||
-                                            key == systemWindowEntry),
+                                        provides (containerOwnsPresentation || key == systemWindowEntry),
                                     LocalNavigationSharedContainerDestination provides navigationOwnsSharedContainer,
                                     LocalNavigationSharedSurfaceVisible provides !sharedSurfaceBlocked,
                                     LocalNavigationSharedTextureSurfaceVisible provides sharedTextureSurfaceVisible,

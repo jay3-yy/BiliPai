@@ -49,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -110,6 +112,7 @@ fun FrostedSideBar(
     onSidebarExpandedChange: (Boolean) -> Unit = {},
     onToggleSidebar: (() -> Unit)? = null,
     onAccountSwitchClick: (() -> Unit)? = null,
+    isRightSidebar: Boolean = false,
 ) {
     val foldPosture = LocalAppWindowAdaptiveInfo.current.posture
     if (foldPosture == AppFoldPosture.Tabletop) {
@@ -133,6 +136,7 @@ fun FrostedSideBar(
                 onSidebarExpandedChange = onSidebarExpandedChange,
                 onToggleSidebar = onToggleSidebar,
                 onAccountSwitchClick = onAccountSwitchClick,
+                isRightSidebar = isRightSidebar,
             )
         } else if (
             com.android.purebilibili.core.theme.LocalAppUiStyle.current == com.android.purebilibili.core.theme.AppUiStyle.MATERIAL3 &&
@@ -169,6 +173,7 @@ fun FrostedSideBar(
                 onSidebarExpandedChange = onSidebarExpandedChange,
                 onToggleSidebar = onToggleSidebar,
                 onAccountSwitchClick = onAccountSwitchClick,
+                isRightSidebar = isRightSidebar,
             )
         }
     }
@@ -190,6 +195,7 @@ private fun MiuixSideBar(
     onSidebarExpandedChange: (Boolean) -> Unit,
     onToggleSidebar: (() -> Unit)?,
     onAccountSwitchClick: (() -> Unit)?,
+    isRightSidebar: Boolean,
 ) {
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.NAVIGATION)
     val expandable = shouldUseExpandableMiuixSideBar(
@@ -220,22 +226,30 @@ private fun MiuixSideBar(
     var lastHomeClickMs by remember { mutableLongStateOf(0L) }
     var lastDynamicClickMs by remember { mutableLongStateOf(0L) }
 
-    AppPlatformNavigationRail(
-        expanded = expandable,
-        initiallyExpanded = sidebarExpanded,
-        onExpandedChange = onSidebarExpandedChange,
-        modifier = modifier
-            .fillMaxHeight()
-            .then(
-                if (hazeState != null) {
-                    Modifier.unifiedBlur(hazeState, shape = androidx.compose.ui.graphics.RectangleShape)
-                } else {
-                    Modifier
-                }
-            ),
-        color = railColor,
-        showDivider = true,
-    ) {
+    // MiuixNavigationRail 的 showDivider 固定画在右边缘；侧栏靠右时关闭原生分割线，
+    // 改为在贴近内容区的左边缘绘制分割线，避免在屏幕最右边缘出现多出的竖线。
+    Row(modifier = Modifier.fillMaxHeight()) {
+        if (isRightSidebar) {
+            com.android.purebilibili.core.ui.components.AppVerticalDivider(
+                modifier = Modifier.fillMaxHeight(),
+            )
+        }
+        AppPlatformNavigationRail(
+            expanded = expandable,
+            initiallyExpanded = sidebarExpanded,
+            onExpandedChange = onSidebarExpandedChange,
+            modifier = modifier
+                .fillMaxHeight()
+                .then(
+                    if (hazeState != null) {
+                        Modifier.unifiedBlur(hazeState, shape = androidx.compose.ui.graphics.RectangleShape)
+                    } else {
+                        Modifier
+                    }
+                ),
+            color = railColor,
+            showDivider = !isRightSidebar,
+        ) {
         visibleItems.forEachIndexed { itemIndex, item ->
             val isSelected = item == currentItem
             val itemLabel = resolveBottomNavItemLabel(item, itemLabels)
@@ -326,6 +340,7 @@ private fun MiuixSideBar(
                 label = stringResource(R.string.home_switch_to_bottom_bar),
             )
         }
+        }
     }
 }
 
@@ -413,6 +428,7 @@ private fun FrostedSideBarContent(
     onSidebarExpandedChange: (Boolean) -> Unit,
     onToggleSidebar: (() -> Unit)?,
     onAccountSwitchClick: (() -> Unit)?,
+    isRightSidebar: Boolean,
 ) {
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.NAVIGATION)
     var lastHomeClickMs by remember { mutableLongStateOf(0L) }
@@ -449,6 +465,12 @@ private fun FrostedSideBarContent(
         label = "frostedSideBarWidth",
     )
 
+    val contentFacingDividerColor = if (hazeState != null) {
+        AppContentColors.primaryText().copy(alpha = 0.1f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+    }
+
     AppSurface(
         modifier = modifier
             .width(sideBarWidth)
@@ -459,25 +481,20 @@ private fun FrostedSideBarContent(
                 } else {
                     Modifier.background(chromeBackground)
                 }
-            ),
+            )
+            .drawBehind {
+                val strokeWidth = (AppSpacingTokens.Micro / 4).toPx()
+                val edgeX = if (isRightSidebar) strokeWidth / 2f else size.width - strokeWidth / 2f
+                drawLine(
+                    color = contentFacingDividerColor,
+                    start = Offset(edgeX, 0f),
+                    end = Offset(edgeX, size.height),
+                    strokeWidth = strokeWidth,
+                )
+            },
         shape = androidx.compose.ui.graphics.RectangleShape,
         color = sideBarContainerColor,
-        border = if (hazeState != null) {
-            androidx.compose.foundation.BorderStroke(
-                width = AppSpacingTokens.Micro / 4,
-                brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        AppContentColors.primaryText().copy(alpha = 0.1f)
-                    )
-                )
-            )
-        } else {
-            androidx.compose.foundation.BorderStroke(
-                width = AppSpacingTokens.Micro / 4,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-            )
-        }
+        border = null,
     ) {
         Column(
             modifier = Modifier

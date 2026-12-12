@@ -512,7 +512,7 @@ internal fun resolveIsPlayerCollapsed(
     videoHeightPx: Float,
     collapseTolerancePx: Float = 10f
 ): Boolean {
-    if (!swipeHidePlayerEnabled) return false
+    if (!swipeHidePlayerEnabled || videoHeightPx <= collapseTolerancePx) return false
     return playerHeightOffsetPx <= (-videoHeightPx + collapseTolerancePx)
 }
 

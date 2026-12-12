@@ -1456,7 +1456,15 @@ internal fun resolveVideoPlayerCoverMotionSpec(
     holdEntryCoverUnderlay: Boolean = false,
     surfaceRevealDurationMillis: Int = VIDEO_PLAYER_SURFACE_REVEAL_DURATION_MILLIS,
     surfaceCanCrossfade: Boolean = true,
+    isFullscreenSwitch: Boolean = false,
 ): VideoPlayerCoverMotionSpec {
+    if (isFullscreenSwitch && !forceCoverDuringReturnAnimation) {
+        return VideoPlayerCoverMotionSpec(
+            shouldAnimateFade = true,
+            enterFadeDurationMillis = maxOf(VIDEO_PLAYER_COVER_FADE_ENTER_DURATION_MILLIS, 160),
+            exitFadeDurationMillis = maxOf(surfaceRevealDurationMillis.coerceAtLeast(0), 220),
+        )
+    }
     return VideoPlayerCoverMotionSpec(
         shouldAnimateFade = surfaceCanCrossfade &&
             !forceCoverDuringReturnAnimation && !holdEntryCoverUnderlay,

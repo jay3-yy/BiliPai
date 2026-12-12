@@ -22,8 +22,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -50,6 +54,8 @@ internal fun ProfileExpandedAvatar(
     listState: LazyListState,
     flingBehavior: FlingBehavior,
     onCollapse: () -> Unit,
+    photoScrollConnection: NestedScrollConnection? = null,
+    avatarSourceRect: androidx.compose.runtime.MutableState<androidx.compose.ui.geometry.Rect?>? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -109,6 +115,16 @@ internal fun ProfileExpandedAvatar(
                     // Preload the image without any input nodes until the morph is visible.
                     .then(
                         if (visible) Modifier
+                            .then(
+                                if (avatarSourceRect != null) {
+                                    Modifier.onGloballyPositioned { coords ->
+                                        avatarSourceRect.value = coords.boundsInWindow()
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .then(photoScrollConnection?.let { Modifier.nestedScroll(it) } ?: Modifier)
                             .appScrollBoundaryHaptics(listState)
                             .scrollable(listState, Orientation.Vertical, reverseDirection = true, flingBehavior = flingBehavior)
                             .clickable(onClick = onCollapse)

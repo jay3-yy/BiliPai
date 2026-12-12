@@ -1338,15 +1338,8 @@ fun OfflineVideoPlayerScreen(
                             val currentWindowBrightness = attributes?.screenBrightness ?: -1f
 
                             if (currentWindowBrightness < 0) {
-                                try {
-                                    val sysBrightness = Settings.System.getInt(
-                                        context.contentResolver,
-                                        Settings.System.SCREEN_BRIGHTNESS
-                                    )
-                                    startBrightness = sysBrightness / 255f
-                                } catch (e: Exception) {
-                                    startBrightness = 0.5f
-                                }
+                                startBrightness = com.android.purebilibili.core.util.SystemBrightnessController
+                                    .readSystemBrightnessFraction(context)
                             } else {
                                 startBrightness = currentWindowBrightness
                             }
@@ -1431,14 +1424,9 @@ fun OfflineVideoPlayerScreen(
                                             getActivity()?.window?.attributes = getActivity()?.window?.attributes?.apply {
                                                 screenBrightness = newBrightness
                                             }
-                                            if (playerInteractionSettings.setSystemBrightnessEnabled &&
-                                                Settings.System.canWrite(context)
-                                            ) {
-                                                Settings.System.putInt(
-                                                    context.contentResolver,
-                                                    Settings.System.SCREEN_BRIGHTNESS,
-                                                    (newBrightness * 255f).roundToInt().coerceIn(1, 255),
-                                                )
+                                            if (playerInteractionSettings.setSystemBrightnessEnabled) {
+                                                com.android.purebilibili.core.util.SystemBrightnessController
+                                                    .writeSystemBrightnessFraction(context, newBrightness)
                                             }
                                             gesturePercent = newBrightness
                                         }

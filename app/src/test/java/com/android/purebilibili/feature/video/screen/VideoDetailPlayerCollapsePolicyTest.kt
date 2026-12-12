@@ -82,6 +82,15 @@ class VideoDetailPlayerCollapsePolicyTest {
                 collapseTolerancePx = 10f
             )
         )
+
+        assertFalse(
+            resolveIsPlayerCollapsed(
+                swipeHidePlayerEnabled = true,
+                playerHeightOffsetPx = 0f,
+                videoHeightPx = 0f,
+                collapseTolerancePx = 10f
+            )
+        )
     }
 
     @Test

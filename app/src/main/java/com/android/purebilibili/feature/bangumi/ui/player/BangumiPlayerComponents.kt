@@ -422,9 +422,8 @@ internal fun BangumiPlayerView(
     // 亮度状态
     var currentBrightness by remember {
         mutableFloatStateOf(
-            try {
-                android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
-            } catch (e: Exception) { 0.5f }
+            com.android.purebilibili.core.util.SystemBrightnessController
+                .readSystemBrightnessFraction(context)
         )
     }
 

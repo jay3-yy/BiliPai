@@ -1008,9 +1008,14 @@ internal fun VideoContentSection(
     // Match the home bottom dock: one full-size content source, with liquid docks rendered as
     // overlay siblings outside that source. A source attached only to the LazyColumns starts
     // below the tab row, so sampling at the dock's coordinates resolves outside its bounds.
+    val officialProgressiveTopBlurActive =
+        com.android.purebilibili.feature.home.components.isOfficialProgressiveBlurSupported() &&
+            com.android.purebilibili.core.ui.blur.LocalProgressiveBlurRenderer.current ==
+            com.android.purebilibili.core.store.home.ProgressiveBlurRenderer.ANDROID
     val hasVideoContentBackdropConsumer = liquidGlassEnabled ||
-        (progressiveCommentHeaderEnabled && (!isPlayerCollapsed || liquidGlassEnabled))
+        (progressiveCommentHeaderEnabled && (!isPlayerCollapsed || liquidGlassEnabled) && !officialProgressiveTopBlurActive)
     val videoContentBackdropSource = com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+        isolateContentDrawing = true,
         recordingEnabled = hasVideoContentBackdropConsumer &&
             com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
             !com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced(),
@@ -1216,6 +1221,7 @@ internal fun VideoContentSection(
                             backdrop = videoContentMiuixBackdrop,
                             enabled = progressiveCommentHeaderEnabled && chromeBlurActive,
                             surfaceColor = Color.Transparent,
+                            progressiveCompositeEnabled = false,
                         )
                         .topSolidProgressiveFade(
                             surfaceColor = MaterialTheme.colorScheme.surface,

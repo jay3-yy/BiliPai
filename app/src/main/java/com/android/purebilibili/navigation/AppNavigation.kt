@@ -3206,6 +3206,7 @@ fun AppNavigation(
                             itemLabels = bottomBarItemLabels,
                             uiSkinDecoration = bottomBarUiSkinDecoration,
                             sidebarExpanded = appNavigationSettings.sidebarExpanded,
+                            isRightSidebar = isRightSidebar,
                             onSidebarExpandedChange = { expanded ->
                                 coroutineScope.launch {
                                     SettingsManager.setSidebarExpanded(context, expanded)
@@ -7238,8 +7239,11 @@ private fun rememberAppNavigationAudioAndDockState(
     }
     val scrollOffsetState = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val activeSharedNowPlayingOrigin = if (sharedContainerFallbackEnabled && audioNowPlayingItem != null) {
+        val barIdentity = com.android.purebilibili.navigation3.NowPlayingSharedIdentity(
+            audioNowPlayingItem.bvid, audioNowPlayingItem.cid,
+        )
         navigationSharedSources.sources.entries.firstOrNull { (target, origin) ->
-            origin.sourceIdentity == audioNowPlayingItem.bvid &&
+            origin.sourceIdentity == barIdentity &&
                 (target is BiliPaiNavKey.VideoDetail || target is BiliPaiNavKey.AudioMode) &&
                 (target in navigation3BackStack || origin.sharedBounds != null)
         }?.value

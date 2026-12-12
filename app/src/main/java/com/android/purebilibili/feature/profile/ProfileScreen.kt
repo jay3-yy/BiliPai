@@ -1550,9 +1550,14 @@ private fun ProfileSpaceContent(
             }
         )
     }
+    var isExpandedAvatarVisible by remember(user.mid) { mutableStateOf(false) }
     avatarPreview?.let { image ->
         val density = LocalDensity.current
-        val radius = avatarSourceRect.value?.let { with(density) { (minOf(it.width, it.height) / 2f).toDp().value } } ?: 0f
+        val radius = if (isExpandedAvatarVisible) {
+            0f
+        } else {
+            avatarSourceRect.value?.let { with(density) { (minOf(it.width, it.height) / 2f).toDp().value } } ?: 0f
+        }
         ImagePreviewDialog(images = listOf(image), initialIndex = 0, sourceRect = avatarSourceRect.value,
             sourceCornerRadiusDp = radius, onDismiss = { avatarPreview = null })
     }
@@ -1787,7 +1792,12 @@ private fun ProfileSpaceContent(
         wallpaperBoundaryPx = profileStatsTopProvider.takeIf { globalWallpaperVisible },
     )
     val photoConnection = rememberProfileAvatarExpansionConnection(
-        photoState, mobileListState, photoExpansionEnabled, photoRangeProvider, user.face,
+        state = photoState,
+        listState = mobileListState,
+        enabled = photoExpansionEnabled,
+        rangeProvider = photoRangeProvider,
+        photoUrl = user.face,
+        onExpandToFullPreview = openAvatarPreview,
     )
     val photoScope = rememberCoroutineScope()
     val photoMotion = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
@@ -1797,6 +1807,7 @@ private fun ProfileSpaceContent(
         photoScope.launch { photoState.settle(false, photoRangeProvider(), 0f, density.density, photoMotion) }
     }
     val photoVisible by remember(photoState) { derivedStateOf { photoState.offsetPx > 0f } }
+    SideEffect { isExpandedAvatarVisible = photoVisible }
     androidx.activity.compose.BackHandler(enabled = photoVisible) { collapsePhoto() }
     val photoResetRequest = rememberUpdatedState(scrollToTopRequestId to space.selectedTab)
     LaunchedEffect(photoState) {

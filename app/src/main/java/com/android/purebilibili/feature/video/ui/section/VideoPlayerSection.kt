@@ -403,7 +403,7 @@ private fun BoxScope.VideoSubtitleOverlayHost(
     val playerViewportSize = playerViewportSizeState.value
 
     val context = LocalContext.current
-    val subtitleOwner = uiState as VideoPlaybackUiState.Success
+    val subtitleOwner = uiState
     val subtitleSession = remember(subtitleOwner.info.bvid, subtitleOwner.info.cid) {
         com.android.purebilibili.feature.video.subtitle.PiliSubtitleSessions.get(
             subtitleOwner.info.bvid, subtitleOwner.info.cid
@@ -419,11 +419,10 @@ private fun BoxScope.VideoSubtitleOverlayHost(
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val settingsScope = rememberCoroutineScope()
-    val subtitlePollingIdentity = remember(uiState) {
-        val success = uiState as? VideoPlaybackUiState.Success
+    val subtitlePollingIdentity = remember(subtitleOwner.info.bvid, subtitleOwner.info.cid) {
         com.android.purebilibili.feature.video.subtitle.resolveSubtitlePositionPollingIdentity(
-            bvid = success?.info?.bvid,
-            cid = success?.info?.cid ?: 0L,
+            bvid = subtitleOwner.info.bvid,
+            cid = subtitleOwner.info.cid,
         )
     }
     val subtitleTimeline = remember(
@@ -4078,20 +4077,35 @@ private fun rememberVideoPlayerCoverPresentation(
             targetMode = visualSpec.targetMode,
         )
     }
+    val lastFullscreenPlaybackKey = remember(player) { mutableStateOf<Pair<String, Long>?>(null) }
+    val currentFullscreenPlaybackKey = bvid to requestCid
+    val isFullscreenSamePageSwitch = remember(player, bvid, requestCid, isFullscreen, isPortraitFullscreen) {
+        val previous = lastFullscreenPlaybackKey.value
+        val switched = isFullscreen && !isPortraitFullscreen &&
+            previous != null && previous != currentFullscreenPlaybackKey
+        if (isFullscreen && !isPortraitFullscreen) {
+            lastFullscreenPlaybackKey.value = currentFullscreenPlaybackKey
+        } else {
+            lastFullscreenPlaybackKey.value = null
+        }
+        switched
+    }
     val suppressCoverFade = forceCoverDuringReturnAnimation ||
         visualSpec.suppressCoverFade ||
-        holdEntryCoverUnderlay
+        (!isFullscreenSamePageSwitch && holdEntryCoverUnderlay)
     val coverMotionSpec = remember(
         suppressCoverFade,
         holdEntryCoverUnderlay,
         surfaceCanCrossfade,
         surfaceRevealDurationMillis,
+        isFullscreenSamePageSwitch,
     ) {
         resolveVideoPlayerCoverMotionSpec(
             forceCoverDuringReturnAnimation = suppressCoverFade,
             holdEntryCoverUnderlay = holdEntryCoverUnderlay,
             surfaceRevealDurationMillis = surfaceRevealDurationMillis,
             surfaceCanCrossfade = surfaceCanCrossfade,
+            isFullscreenSwitch = isFullscreenSamePageSwitch,
         )
     }
     val coverOverlaySharedBoundsEnabled = shouldEnableCoverOverlaySharedBounds(
@@ -4108,7 +4122,7 @@ private fun rememberVideoPlayerCoverPresentation(
         entryCover?.painter != null || entryCover?.previewPainter != null ||
         entryPresentationSpec.showManualStartPlayButton
     val coverVisibility = remember(bvid, requestCid, player) {
-        MutableTransitionState(showCover && hasCoverContent)
+        MutableTransitionState(if (isFullscreenSamePageSwitch) false else (showCover && hasCoverContent))
     }
     coverVisibility.targetState = showCover && hasCoverContent
     return VideoPlayerCoverPresentation(
@@ -4903,6 +4917,7 @@ private fun Modifier.withPlayerDragGestures(
         playerInteractionSettings.swipeSeekSeconds,
         gestureSensitivity,
         fullscreenGestureReverse,
+        setSystemBrightnessEnabled,
         bottomGestureExclusionHeightDp,
         gestureSeekFallbackDurationMs,
         isPortraitFullscreen
@@ -4991,15 +5006,8 @@ private fun Modifier.withPlayerDragGestures(
                     val currentWindowBrightness = attributes?.screenBrightness ?: -1f
 
                     if (currentWindowBrightness < 0) {
-                        try {
-                            val sysBrightness = Settings.System.getInt(
-                                context.contentResolver,
-                                Settings.System.SCREEN_BRIGHTNESS
-                            )
-                            startBrightness = sysBrightness / 255f
-                        } catch (e: Exception) {
-                            startBrightness = 0.5f
-                        }
+                        startBrightness = com.android.purebilibili.core.util.SystemBrightnessController
+                            .readSystemBrightnessFraction(context)
                     } else {
                         startBrightness = currentWindowBrightness
                     }
@@ -5287,16 +5295,8 @@ private fun Modifier.withPlayerDragGestures(
                                     screenBrightness = newBrightness
                                 }
                                 if (setSystemBrightnessEnabled) {
-                                    runCatching {
-                                        if (Settings.System.canWrite(context)) {
-                                            val value = (newBrightness * 255f).roundToInt().coerceIn(1, 255)
-                                            Settings.System.putInt(
-                                                context.contentResolver,
-                                                Settings.System.SCREEN_BRIGHTNESS,
-                                                value
-                                            )
-                                        }
-                                    }
+                                    com.android.purebilibili.core.util.SystemBrightnessController
+                                        .writeSystemBrightnessFraction(context, newBrightness)
                                 }
                                 gesturePercent = newBrightness
                             }

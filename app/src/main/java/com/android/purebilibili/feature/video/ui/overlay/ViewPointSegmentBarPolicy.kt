@@ -63,6 +63,18 @@ internal fun findViewPointSegmentAt(
     return segments.getOrNull(index)
 }
 
+/** 计算当前播放在单个章节内的进度比例（0f..1f），用于章节条逐步推进高亮绘制。 */
+internal fun resolveViewPointSegmentFillFraction(
+    positionMs: Long,
+    segmentFromMs: Long,
+    segmentToMs: Long,
+): Float {
+    val span = segmentToMs - segmentFromMs
+    if (span <= 0L || positionMs <= segmentFromMs) return 0f
+    if (positionMs >= segmentToMs) return 1f
+    return ((positionMs - segmentFromMs).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+}
+
 /** 章节分段条默认高度与无缝分段尺寸参数。 */
 internal val ViewPointSegmentBarDefaultHeight = 15.dp
 internal val ViewPointSegmentBarProportionalSpacing = 0.dp

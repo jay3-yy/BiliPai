@@ -391,9 +391,8 @@ private fun FullscreenPlayerOverlayContent(
     // 亮度状态
     var currentBrightness by remember {
         mutableFloatStateOf(
-            try {
-                Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
-            } catch (e: Exception) { 0.5f }
+            com.android.purebilibili.core.util.SystemBrightnessController
+                .readSystemBrightnessFraction(context)
         )
     }
 
@@ -1064,6 +1063,10 @@ private fun FullscreenPlayerOverlayContent(
                                     val params = window.attributes
                                     params.screenBrightness = gestureValue
                                     window.attributes = params
+                                }
+                                if (playerInteractionSettings.setSystemBrightnessEnabled) {
+                                    com.android.purebilibili.core.util.SystemBrightnessController
+                                        .writeSystemBrightnessFraction(context, gestureValue)
                                 }
                             }
                             FullscreenGestureMode.Volume -> {

@@ -77,9 +77,8 @@ class PlayerGestureState(
     var dragDelta by mutableFloatStateOf(0f)
     var seekPreviewPosition by mutableLongStateOf(0L)
     var currentBrightness by mutableFloatStateOf(
-        try {
-            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
-        } catch (e: Exception) { 0.5f }
+        com.android.purebilibili.core.util.SystemBrightnessController
+            .readSystemBrightnessFraction(context)
     )
     
     /**

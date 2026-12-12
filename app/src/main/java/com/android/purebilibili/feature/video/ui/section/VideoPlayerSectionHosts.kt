@@ -208,12 +208,8 @@ internal fun VideoPlayerGamepadControllerEffect(
                     val base = if (params.screenBrightness >= 0f) {
                         params.screenBrightness
                     } else {
-                        runCatching {
-                            Settings.System.getInt(
-                                context.contentResolver,
-                                Settings.System.SCREEN_BRIGHTNESS,
-                            ) / 255f
-                        }.getOrDefault(0.5f)
+                        com.android.purebilibili.core.util.SystemBrightnessController
+                            .readSystemBrightnessFraction(context)
                     }
                     params.screenBrightness = (base + action.deltaFraction).coerceIn(0.02f, 1.0f)
                     window.attributes = params

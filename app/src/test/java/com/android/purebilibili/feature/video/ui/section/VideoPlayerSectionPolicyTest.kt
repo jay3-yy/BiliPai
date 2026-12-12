@@ -2148,4 +2148,18 @@ class VideoPlayerSectionPolicyTest {
             )
         )
     }
+
+    @Test
+    fun resolveVideoPlayerCoverMotionSpec_enablesSmoothFadeForFullscreenSwitchEvenWithoutSurfaceCrossfade() {
+        val spec = resolveVideoPlayerCoverMotionSpec(
+            forceCoverDuringReturnAnimation = false,
+            holdEntryCoverUnderlay = true,
+            surfaceRevealDurationMillis = 140,
+            surfaceCanCrossfade = false,
+            isFullscreenSwitch = true,
+        )
+        assertTrue(spec.shouldAnimateFade)
+        assertTrue(spec.enterFadeDurationMillis >= 160)
+        assertTrue(spec.exitFadeDurationMillis >= 220)
+    }
 }

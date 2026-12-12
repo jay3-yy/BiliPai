@@ -87,4 +87,14 @@ class ProfileAvatarExpansionTest {
             profileAvatarExpandDuration(0.33f, 1f, -9000f, 1f),
         )
     }
+
+    @Test
+    fun `over pulling expanded avatar past threshold triggers full preview eligibility`() {
+        val range = 300f
+        val threshold = range * 0.33f * PROFILE_AVATAR_FULL_PREVIEW_OVERPULL_FRACTION
+        assertFalse(shouldOpenProfileAvatarFullPreview(isPulledDown = false, overPullPx = threshold + 10f, rangePx = range))
+        assertFalse(shouldOpenProfileAvatarFullPreview(isPulledDown = true, overPullPx = threshold - 1f, rangePx = range))
+        assertTrue(shouldOpenProfileAvatarFullPreview(isPulledDown = true, overPullPx = threshold, rangePx = range))
+        assertTrue(shouldOpenProfileAvatarFullPreview(isPulledDown = true, overPullPx = threshold + 15f, rangePx = range))
+    }
 }
