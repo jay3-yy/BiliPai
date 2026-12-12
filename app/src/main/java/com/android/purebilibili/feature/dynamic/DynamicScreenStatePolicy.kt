@@ -158,18 +158,23 @@ internal const val DYNAMIC_UP_PANEL_ALL_UID = -1L
 internal fun resolveDynamicUpPanelUsers(
     users: List<SidebarUser>,
     selfUid: Long,
-    selfFace: String
+    selfFace: String,
+    hiddenUserIds: Set<Long>,
+    showHidden: Boolean,
 ): List<SidebarUser> {
     val allItem = SidebarUser(
         uid = DYNAMIC_UP_PANEL_ALL_UID,
         name = w11DynStr(R.string.w11_all_dynamics, "全部动态"),
         face = ""
     )
-    val selfItem = selfUid.takeIf { it > 0L }?.let { uid ->
+    // “我”在关注列表过滤后单独插入，仍需遵守当前账号的隐藏设置。
+    val selfHidden = selfUid in hiddenUserIds
+    val selfItem = selfUid.takeIf { it > 0L && (showHidden || !selfHidden) }?.let { uid ->
         SidebarUser(
             uid = uid,
             name = w11DynStr(R.string.w11_me, "我"),
-            face = selfFace
+            face = selfFace,
+            isHidden = selfHidden,
         )
     }
     val rest = users.filterNot { user ->
@@ -224,6 +229,18 @@ internal fun isDynamicUpPanelAllShortcut(uid: Long?): Boolean {
 
 internal fun isDynamicUpPanelShortcut(uid: Long, selfUid: Long): Boolean {
     return uid == DYNAMIC_UP_PANEL_ALL_UID || (selfUid > 0L && uid == selfUid)
+}
+
+internal enum class DynamicUpPanelMenu(val canHide: Boolean, val canPin: Boolean) {
+    NONE(canHide = false, canPin = false),
+    HIDE_ONLY(canHide = true, canPin = false),
+    PIN_AND_HIDE(canHide = true, canPin = true),
+}
+
+internal fun resolveDynamicUpPanelMenu(uid: Long, selfUid: Long): DynamicUpPanelMenu = when {
+    isDynamicUpPanelAllShortcut(uid) -> DynamicUpPanelMenu.NONE
+    isDynamicUpPanelShortcut(uid, selfUid) -> DynamicUpPanelMenu.HIDE_ONLY
+    else -> DynamicUpPanelMenu.PIN_AND_HIDE
 }
 
 internal fun isDynamicUpPanelItemSelected(

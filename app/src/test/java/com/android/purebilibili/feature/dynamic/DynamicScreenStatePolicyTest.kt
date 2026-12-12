@@ -404,7 +404,9 @@ class DynamicScreenStatePolicyTest {
         val panel = resolveDynamicUpPanelUsers(
             users = users,
             selfUid = 22L,
-            selfFace = "https://i0.hdslb.com/bfs/face/current.jpg"
+            selfFace = "https://i0.hdslb.com/bfs/face/current.jpg",
+            hiddenUserIds = emptySet(),
+            showHidden = false,
         )
 
         assertEquals(listOf(DYNAMIC_UP_PANEL_ALL_UID, 22L, 11L), panel.map { it.uid })
@@ -415,6 +417,62 @@ class DynamicScreenStatePolicyTest {
         assertTrue(isDynamicUpPanelItemSelected(selectedUserId = null, itemUid = -1L))
         assertTrue(isDynamicUpPanelItemSelected(selectedUserId = 11L, itemUid = 11L))
         assertFalse(isDynamicUpPanelItemSelected(selectedUserId = 11L, itemUid = -1L))
+    }
+
+    @Test
+    fun `self has a hide action but only ordinary authors can be pinned`() {
+        val all = resolveDynamicUpPanelMenu(DYNAMIC_UP_PANEL_ALL_UID, selfUid = 22L)
+        val self = resolveDynamicUpPanelMenu(22L, selfUid = 22L)
+        val author = resolveDynamicUpPanelMenu(11L, selfUid = 22L)
+
+        assertFalse(all.canHide)
+        assertFalse(all.canPin)
+        assertTrue(self.canHide)
+        assertFalse(self.canPin)
+        assertTrue(author.canHide)
+        assertTrue(author.canPin)
+    }
+
+    @Test
+    fun `hidden self stays out of the panel even when the feed contains self`() {
+        val author = SidebarUser(uid = 11L, name = "A", face = "a", isPinned = true)
+        val duplicate = SidebarUser(uid = 22L, name = "me", face = "old-me")
+        fun panel(hidden: Set<Long>, showHidden: Boolean) = resolveDynamicUpPanelUsers(
+            users = listOf(author, duplicate),
+            selfUid = 22L,
+            selfFace = "current",
+            hiddenUserIds = hidden,
+            showHidden = showHidden,
+        )
+
+        val hidden = panel(setOf(22L), showHidden = false)
+        assertEquals(listOf(DYNAMIC_UP_PANEL_ALL_UID, 11L), hidden.map { it.uid })
+        assertEquals(author, hidden.last())
+
+        val revealed = panel(setOf(22L), showHidden = true)
+        assertEquals(listOf(DYNAMIC_UP_PANEL_ALL_UID, 22L, 11L), revealed.map { it.uid })
+        assertTrue(revealed[1].isHidden)
+        assertEquals("current", revealed[1].face)
+
+        val restored = panel(emptySet(), showHidden = false)
+        assertEquals(listOf(DYNAMIC_UP_PANEL_ALL_UID, 22L, 11L), restored.map { it.uid })
+        assertFalse(restored[1].isHidden)
+    }
+
+    @Test
+    fun `self visibility works without any followings and guests never get a self shortcut`() {
+        fun panel(uid: Long, showHidden: Boolean) = resolveDynamicUpPanelUsers(
+            users = emptyList(),
+            selfUid = uid,
+            selfFace = "",
+            hiddenUserIds = setOf(22L),
+            showHidden = showHidden,
+        ).map { it.uid }
+
+        assertEquals(listOf(DYNAMIC_UP_PANEL_ALL_UID), panel(22L, showHidden = false))
+        assertEquals(listOf(DYNAMIC_UP_PANEL_ALL_UID, 22L), panel(22L, showHidden = true))
+        assertEquals(listOf(DYNAMIC_UP_PANEL_ALL_UID, 11L), panel(11L, showHidden = false))
+        assertEquals(listOf(DYNAMIC_UP_PANEL_ALL_UID), panel(0L, showHidden = true))
     }
 
     @Test
