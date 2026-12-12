@@ -8,25 +8,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import com.android.purebilibili.core.ui.skeleton.skeletonBackground
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
-
-/**
- * 骨架屏闪光特效 Modifier（深浅色主题自适应）。
- */
-fun Modifier.shimmerEffect(): Modifier = composed {
-    val animationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate(
-        respectComponentMotion = false,
-    )
-    val color = com.android.purebilibili.core.ui.skeleton.rememberContentSkeletonBlockColor(
-        com.android.purebilibili.core.ui.skeleton.rememberContentSkeletonPulseState(animated = animationGate.active),
-    )
-    this.then(animationGate.modifier).skeletonBackground(color)
-}
 
 // =============================================================================
 //  [问题2修复] 防抖点击 - 防止快速点击导致双重导航
@@ -102,28 +88,6 @@ fun <T> rememberDebounceCallback(
             action(param)
         }
     }
-}
-
-/**
- * 视频网格骨架（历史列表等）。
- * 使用与首页一致的绘制阶段扫光，保留封面尺寸。
- */
-@Composable
-fun VideoGridItemSkeleton(
-    coverAspectRatio: Float = 4f / 3f,
-    horizontal: Boolean = false,
-) {
-    val animationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate(
-        respectComponentMotion = false,
-    )
-    val pulse = com.android.purebilibili.core.ui.skeleton.rememberContentSkeletonPulseState(animated = animationGate.active)
-    val blockColor = com.android.purebilibili.core.ui.skeleton.rememberContentSkeletonBlockColor(pulse)
-    com.android.purebilibili.core.ui.skeleton.ContentVideoGridItemSkeleton(
-        coverAspectRatio = coverAspectRatio,
-        modifier = animationGate.modifier,
-        blockColorProvider = blockColor,
-        horizontal = horizontal,
-    )
 }
 
 // =============================================================================

@@ -50,6 +50,7 @@ data class AppThemeConfig(
     val liquidControlsUseThemeColor: Boolean = false,
     val liquidSwitchThumbMode: LiquidSwitchThumbMode = LiquidSwitchThumbMode.THEME,
     val focusViewingHideStatsEnabled: Boolean = false,
+    val skeletonBreathingEnabled: Boolean = false,
 )
 
 fun isMiuixNonGlassEnabled(uiStyle: AppUiStyle, liquidGlassEnabled: Boolean): Boolean =

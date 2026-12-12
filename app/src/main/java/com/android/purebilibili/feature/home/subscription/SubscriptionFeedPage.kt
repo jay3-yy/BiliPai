@@ -971,8 +971,13 @@ private fun SubscriptionFeedGrid(
     }
     val cardFrost = rememberSubscriptionCardFrost()
     val showSkeleton = loading && visibleItems.isEmpty()
+    val skeletonAnimationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate(
+        respectComponentMotion = false,
+    )
     val skeletonBlockColor = if (showSkeleton) {
-        rememberContentSkeletonBlockColor(rememberContentSkeletonPulseState())
+        rememberContentSkeletonBlockColor(
+            rememberContentSkeletonPulseState(animated = skeletonAnimationGate.active)
+        )
     } else null
     val haptics = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
@@ -993,6 +998,7 @@ private fun SubscriptionFeedGrid(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .then(skeletonAnimationGate.modifier)
             .homeFeedPinchZoom(
                 enabled = pinchEnabled,
                 currentColumns = gridColumns.coerceAtLeast(1),
@@ -3015,9 +3021,17 @@ private fun FeedInlineText(
 
 @Composable
 private fun FeedBodySkeleton(modifier: Modifier = Modifier) {
-    val pulse = rememberContentSkeletonPulseState()
+    val animationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate(
+        respectComponentMotion = false,
+    )
+    val pulse = rememberContentSkeletonPulseState(animated = animationGate.active)
     val blockColor = rememberContentSkeletonBlockColor(pulse)
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(animationGate.modifier),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         listOf(0.92f, 1f, 0.78f, 1f, 0.64f).forEach { fraction ->
             ContentSkeletonBlock(
                 color = blockColor,
