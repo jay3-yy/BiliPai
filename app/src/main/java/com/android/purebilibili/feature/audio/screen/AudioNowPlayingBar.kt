@@ -236,13 +236,15 @@ internal fun AudioNowPlayingBar(
             rememberNativeVideoCardLayer()
         } else null
         val sharedBarSource = if (nativeBarLayer != null && state.bvid.isNotBlank()) {
-            com.android.purebilibili.navigation3.rememberNavigationSharedContainerSource(state.bvid)
+            com.android.purebilibili.navigation3.rememberNavigationSharedContainerSource(
+                com.android.purebilibili.navigation3.NowPlayingSharedIdentity(state.bvid, state.cid),
+            )
         } else null
-        val snapshotScope = key(state.bvid, sourceRoute) { rememberCoroutineScope() }
+        val snapshotScope = key(state.bvid, state.cid, sourceRoute) { rememberCoroutineScope() }
         val latestLayoutStable by rememberUpdatedState(isLayoutStable)
-        var captureInProgress by remember(state.bvid, sourceRoute) { mutableStateOf(false) }
-        var freezeSourceLayer by remember(state.bvid, sourceRoute) { mutableStateOf(false) }
-        var pendingSourceFrame by remember(state.bvid, sourceRoute) {
+        var captureInProgress by remember(state.bvid, state.cid, sourceRoute) { mutableStateOf(false) }
+        var freezeSourceLayer by remember(state.bvid, state.cid, sourceRoute) { mutableStateOf(false) }
+        var pendingSourceFrame by remember(state.bvid, state.cid, sourceRoute) {
             mutableStateOf<CompletableDeferred<Unit>?>(null)
         }
         val barCoordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -257,8 +259,8 @@ internal fun AudioNowPlayingBar(
         // 从窗口已绘制的像素截取横条，避免离屏重绘实时模糊/旋转图层。
         // 点按取消立即暂停；粒子首帧隐藏本体，消散完成后再关闭会话。
         val dismissAfterCancel by rememberUpdatedState(onDismiss)
-        var cancelDissolving by remember(state.bvid) { mutableStateOf(false) }
-        var dissolveContentHidden by remember(state.bvid) { mutableStateOf(false) }
+        var cancelDissolving by remember(state.bvid, state.cid) { mutableStateOf(false) }
+        var dissolveContentHidden by remember(state.bvid, state.cid) { mutableStateOf(false) }
         var dissolveEffectView by remember { mutableStateOf<ThanosEffectView?>(null) }
 
         fun finishCancelDissolveCleanup() {
@@ -328,7 +330,7 @@ internal fun AudioNowPlayingBar(
             }
         }
 
-        LaunchedEffect(artworkGate.active, cancelDissolving, state.bvid) {
+        LaunchedEffect(artworkGate.active, cancelDissolving, state.bvid, state.cid) {
             // 关闭已开始而窗口不再呈现时，直接结束粒子和截图任务，不能在后台逐帧运行。
             if (!artworkGate.active && cancelDissolving) {
                 cancelCaptureJob[0]?.cancel()
@@ -336,7 +338,7 @@ internal fun AudioNowPlayingBar(
                 dismissAfterCancel()
             }
         }
-        DisposableEffect(state.bvid) {
+        DisposableEffect(state.bvid, state.cid) {
             onDispose {
                 cancelCaptureJob[0]?.cancel()
                 dissolveEffectView?.dispose()
@@ -406,6 +408,7 @@ internal fun AudioNowPlayingBar(
                 )
                 null
             }
+            if (!CardPositionManager.isActiveVideoCardPixelOwner(sourceOwner)) return
             if (sharedBarSource != null && capturedBitmap != null &&
                 capturedBitmap.width > 1 && capturedBitmap.height > 1
             ) {
@@ -415,9 +418,7 @@ internal fun AudioNowPlayingBar(
                 sharedBarSource.origin.capturedSourceLayerWidth = capturedBitmap.width.toFloat()
                 sharedBarSource.origin.capturedSourceLayerHeight = capturedBitmap.height.toFloat()
             }
-            if (CardPositionManager.isActiveVideoCardPixelOwner(sourceOwner)) {
-                onExpand(true)
-            }
+            onExpand(true)
         }
         val handleExpand = nowPlayingBarExpand@{
             if (onCompactClick != null) {

@@ -13,7 +13,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.core.ui.transition.VideoCardSharedIdentity
 import com.android.purebilibili.feature.settings.SettingsSharedContainerOrigin
+import com.android.purebilibili.feature.settings.SettingsSharedContainerSources
 import com.android.purebilibili.feature.settings.isSettingsSharedContainerAvailableInHost
 import com.android.purebilibili.feature.settings.resolveValidatedSharedSourceRectInHost
 import top.yukonga.miuix.kmp.nav.runtime.NavChange
@@ -188,6 +190,115 @@ class SettingsContainerMotionPolicyTest {
         bounds.resolveAlphas(expanded, 1f, sourceOverlayAvailable = true)
         val duringReturn = bounds.resolveAlphas(returning, 0.33f, sourceOverlayAvailable = true)
         assertEquals(0.5f, duringReturn.sourceOverlayAlpha, 0.001f)
+    }
+
+    private fun openedBounds(origin: SettingsSharedContainerOrigin): SettingsSharedContainerBounds {
+        val expanded = containerScope(IntSize(400, 900), 0f, phase = null, gestureActive = false)
+        return SettingsSharedContainerBounds(
+            origin = origin,
+            destinationZIndex = 1f,
+            sourceVisibility = null,
+            pageVisibility = null,
+            open = mutableFloatStateOf(1f),
+            navigationScope = mutableStateOf(expanded),
+            transition = null,
+            deterministicGeometry = true,
+        ).also { it.resolveAlphas(expanded, 1f, sourceOverlayAvailable = true) }
+    }
+
+    @Test
+    fun lateReturnSnapshotWaitsForTheNextGestureAfterCancellation() {
+        val size = IntSize(400, 900)
+        val bounds = openedBounds(SettingsSharedContainerOrigin(BiliPaiNavKey.MainHost, Color.Black))
+        val preview = containerScope(size, -0.67f, phase = null)
+        val cancelling = containerScope(size, -0.67f, NavSettlePhase.Cancel)
+        val before = bounds.resolveAlphas(preview, 0.33f, sourceOverlayAvailable = false)
+        assertEquals(0f, before.sourceOverlayAlpha)
+        assertEquals(before, bounds.resolveAlphas(preview, 0.33f, sourceOverlayAvailable = true))
+        assertEquals(before, bounds.resolveAlphas(cancelling, 0.33f, sourceOverlayAvailable = true))
+        bounds.resolveAlphas(containerScope(size, 0f, null, gestureActive = false), 1f, true)
+        assertEquals(0.5f, bounds.resolveAlphas(preview, 0.33f, true).sourceOverlayAlpha, 0.001f)
+    }
+
+    @Test
+    fun disposingAnOlderDestinationCannotReleaseARecapturedCard() {
+        val origin = SettingsSharedContainerOrigin(BiliPaiNavKey.MainHost, Color.Black)
+        var releases = 0
+        origin.captureGeneration = 1
+        val previous = openedBounds(origin)
+        origin.sharedBounds = previous
+        origin.releaseCapturedLayer = { releases++ }
+        origin.captureGeneration++
+        origin.finishNavigationCapture(previous)
+        assertEquals(0, releases)
+        assertEquals(2, origin.captureGeneration)
+        val current = openedBounds(origin)
+        origin.sharedBounds = current
+        origin.finishNavigationCapture(previous)
+        assertTrue(origin.sharedBounds === current)
+        origin.finishNavigationCapture(current)
+        origin.finishNavigationCapture(current)
+        assertEquals(1, releases)
+        assertEquals(0, origin.captureGeneration)
+        assertNull(origin.sharedBounds)
+        assertNull(origin.releaseCapturedLayer)
+    }
+
+    @Test
+    fun abandonedPreviewReleasesOnceButNeverDuringAnActiveGesture() {
+        val origin = SettingsSharedContainerOrigin(BiliPaiNavKey.MainHost, Color.Black)
+        var releases = 0
+        origin.captureGeneration = 1
+        origin.releaseCapturedLayer = { releases++ }
+        origin.discardPendingCapture()
+        origin.discardPendingCapture()
+        assertEquals(1, releases)
+        assertEquals(0, origin.captureGeneration)
+
+        origin.captureGeneration = 1
+        origin.releaseCapturedLayer = { releases++ }
+        val bounds = openedBounds(origin)
+        origin.sharedBounds = bounds
+        origin.discardPendingCapture()
+        assertEquals(1, releases)
+        assertTrue(origin.sharedBounds === bounds)
+        origin.finishNavigationCapture(bounds)
+        assertEquals(2, releases)
+    }
+
+    @Test
+    fun detachedGridCardAndAudioBarCannotClaimEachOthersReturn() {
+        val sources = SettingsSharedContainerSources(allowPartial = true)
+        val owner = BiliPaiNavKey.MainHost
+        val target = BiliPaiNavKey.VideoDetail(bvid = "BV1", openId = 1L)
+        val grid = SettingsSharedContainerOrigin(owner, Color.Black, VideoCardSharedIdentity("BV1", 11L))
+        sources.sources[target] = grid
+        assertTrue(sources.detachedOrigin(owner, VideoCardSharedIdentity("BV1", 11L)) === grid)
+        assertNull(sources.detachedOrigin(owner, VideoCardSharedIdentity("BV1", 12L)))
+        assertNull(sources.detachedOrigin(owner, NowPlayingSharedIdentity("BV1", 1L)))
+        val bar = SettingsSharedContainerOrigin(owner, Color.Black, NowPlayingSharedIdentity("BV1", 1L))
+        sources.sources[target] = bar
+        assertNull(sources.detachedOrigin(owner, "BV1"))
+        assertNull(sources.detachedOrigin(owner, NowPlayingSharedIdentity("BV1", 2L)))
+        assertTrue(sources.detachedOrigin(owner, NowPlayingSharedIdentity("BV1", 1L)) === bar)
+    }
+
+    @Test
+    fun partiallyVisibleCardKeepsItsLandingOnlyWhenZoomPushesItOut() {
+        fun available(zoomed: Boolean, resting: Rect?) = isSettingsSharedContainerAvailableInHost(
+            boundsInRoot = Rect.Zero,
+            rowSize = IntSize(180, 120),
+            hostOrigin = Offset(40f, 20f),
+            hostSize = IntSize(400, 900),
+            allowPartial = true,
+            unscaledRestingRectInHost = resting,
+            isParentZoomed = zoomed,
+        )
+        val edge = Rect(20f, 882f, 200f, 1002f)
+        assertTrue(available(true, edge))
+        assertFalse(available(false, edge))
+        assertFalse(available(true, null))
+        assertFalse(available(true, Rect(20f, 901f, 200f, 1021f)))
     }
 
     @Test

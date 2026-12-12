@@ -287,7 +287,7 @@ fun InboxScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
-                                    AppText(uiState.error ?: stringResource(R.string.pm_msg_load_failed))
+                                    AppText(uiState.error)
                                     Spacer(modifier = Modifier.height(8.dp))
                                     AppButton(onClick = { viewModel.loadSessions() }) {
                                         AppText(stringResource(R.string.common_retry))
@@ -368,7 +368,7 @@ fun InboxScreen(
                                                 when {
                                                     entry?.systemNotice == true -> onTopItemClick(MessageCenterDestination.SystemNotice)
                                                     entry?.isPrivate == true -> onSessionClick(session.talker_id, 1, userName)
-                                                    !entry?.chatUrl.isNullOrBlank() -> onOpenLink(entry!!.chatUrl)
+                                                    !entry?.chatUrl.isNullOrBlank() -> onOpenLink(entry.chatUrl)
                                                     session.talker_id > 0 -> onSessionClick(session.talker_id, session.session_type, userName)
                                                 }
                                             }

@@ -22,13 +22,8 @@ internal class HomeCoverPrefetchLedger(
             size > capacity
     }
 
-    /**
-     * 该 key 是否已经预取完成。
-     *
-     * `accessOrder = true` 下 `containsKey` 也算一次访问，因此"再查一次"本身就把这条记录推到
-     * 最近使用端——这正是我们要的：越常被窗口命中的封面越不该被淘汰。
-     */
-    fun isPrefetched(cacheKey: String): Boolean = entries.containsKey(cacheKey)
+    /** 通过 get 更新访问顺序，回滚时刚命中的封面不会被当作最旧条目淘汰。 */
+    fun isPrefetched(cacheKey: String): Boolean = entries[cacheKey] != null
 
     /** 记录一次**成功完成**的预取。失败不记录，这样下次窗口命中时还能重试。 */
     fun recordPrefetched(cacheKey: String) {

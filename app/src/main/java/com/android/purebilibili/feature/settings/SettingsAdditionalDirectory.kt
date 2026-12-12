@@ -241,7 +241,11 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
                 formatCardTransitionMotionSummary(context, config)
             }
         },
-        aliases = listOf("一镜到底曲线", "一镜到底时长", "动画曲线", "动画时长", "贝塞尔", "优雅", "利落", "丝滑", "返回速度", "预设"),
+        aliases = listOf(
+            "一镜到底曲线", "一镜到底时长", "动画曲线", "动画时长", "贝塞尔",
+            "优雅", "利落", "丝滑", "灵动", "极简", "物理弹簧", "阻尼", "刚度",
+            "返回速度", "精确输入", "预设",
+        ),
         target = SettingsSearchTarget.ANIMATION,
     ),
     PlaybackSettingItem(

@@ -240,7 +240,7 @@ fun AnimationSettingsContent(
             initialValue = com.android.purebilibili.core.ui.foldable.FoldableUnfoldFoldMode.AUTO
         )
     var showFoldableDiagnosticsSheet by remember { mutableStateOf(false) }
-    var showCardTransitionMotionDialog by remember { mutableStateOf(false) }
+    var showCardTransitionMotionDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val globalDragFeedbackEnabled by remember(context) { SettingsManager.getGlobalDragFeedbackEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = themeConfiguration.globalDragFeedbackEnabled)
     val externalDragShareEnabled by remember(context) { SettingsManager.getExternalDragShareEnabled(context) }
@@ -258,6 +258,9 @@ fun AnimationSettingsContent(
     val transitionWindowConfiguration = LocalConfiguration.current
     val transitionMethod = homeConfiguration.cardTransitionMethod
     val cardTransitionMotionConfig = homeConfiguration.cardTransitionMotionConfig
+    val cardTransitionCustomDraft by remember(context) {
+        SettingsManager.getCardTransitionCustomDraft(context)
+    }.collectAsStateWithLifecycle(initialValue = null)
     val videoTransitionCapability = remember(context, transitionWindowConfiguration, transitionMethod, state.cardTransitionEnabled) {
         SystemVideoCardTransition.deviceCapability(context.findHostActivity(), transitionMethod)
     }
@@ -1448,13 +1451,12 @@ fun AnimationSettingsContent(
     if (showCardTransitionMotionDialog) {
         CardTransitionMotionDialog(
             initialConfig = cardTransitionMotionConfig,
+            initialCustomConfig = cardTransitionCustomDraft,
             usesSystemWindow = videoTransitionCapability.usesSystemWindow,
             onDismiss = { showCardTransitionMotionDialog = false },
             onConfirm = { updated ->
+                SettingsManager.setCardTransitionMotionConfig(context, updated)
                 showCardTransitionMotionDialog = false
-                scope.launch {
-                    SettingsManager.setCardTransitionMotionConfig(context, updated)
-                }
             },
         )
     }

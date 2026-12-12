@@ -408,6 +408,11 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     internal val KEY_CARD_TRANSITION_MOTION_BEZIER_Y1 = floatPreferencesKey("card_transition_motion_bezier_y1")
     internal val KEY_CARD_TRANSITION_MOTION_BEZIER_X2 = floatPreferencesKey("card_transition_motion_bezier_x2")
     internal val KEY_CARD_TRANSITION_MOTION_BEZIER_Y2 = floatPreferencesKey("card_transition_motion_bezier_y2")
+    internal val KEY_CARD_TRANSITION_MOTION_RETURN_BEZIER = stringPreferencesKey("card_transition_motion_return_bezier")
+    internal val KEY_CARD_TRANSITION_MOTION_SPRING_ENABLED = booleanPreferencesKey("card_transition_motion_spring_enabled")
+    internal val KEY_CARD_TRANSITION_MOTION_SPRING_DAMPING = floatPreferencesKey("card_transition_motion_spring_damping")
+    internal val KEY_CARD_TRANSITION_MOTION_SPRING_STIFFNESS = floatPreferencesKey("card_transition_motion_spring_stiffness")
+    internal val KEY_CARD_TRANSITION_MOTION_CUSTOM_DRAFT = stringPreferencesKey("card_transition_motion_custom_draft")
     internal val KEY_CARD_TRANSITION_MOTION_BLUR_RHYTHM = stringPreferencesKey("card_transition_motion_blur_rhythm")
     internal val KEY_CARD_TRANSITION_MOTION_LARGE_SCREEN_SCALING = booleanPreferencesKey("card_transition_motion_large_screen_scaling")
     internal val KEY_CARD_TRANSITION_SAVED_PRESETS = stringPreferencesKey("card_transition_saved_presets")
@@ -2614,6 +2619,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             bezierY1 = preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_Y1] ?: defaults.bezierY1,
             bezierX2 = preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_X2] ?: defaults.bezierX2,
             bezierY2 = preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_Y2] ?: defaults.bezierY2,
+            returnBezier = preferences[KEY_CARD_TRANSITION_MOTION_RETURN_BEZIER]?.let(CardBezier::parse),
+            springEnabled = preferences[KEY_CARD_TRANSITION_MOTION_SPRING_ENABLED] ?: defaults.springEnabled,
+            springDamping = preferences[KEY_CARD_TRANSITION_MOTION_SPRING_DAMPING] ?: defaults.springDamping,
+            springStiffness = preferences[KEY_CARD_TRANSITION_MOTION_SPRING_STIFFNESS] ?: defaults.springStiffness,
             blurRhythm = blurRhythm,
             largeScreenDurationScalingEnabled = largeScreenScaling,
         ).normalized()
@@ -2622,6 +2631,18 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getCardTransitionMotionConfig(context: Context): Flow<CardTransitionMotionConfig> = context.settingsDataStore.data
         .map(::readCardTransitionMotionConfig)
         .distinctUntilChanged()
+
+    internal fun readCardTransitionCustomDraft(preferences: Preferences): CardTransitionMotionConfig? =
+        preferences[KEY_CARD_TRANSITION_MOTION_CUSTOM_DRAFT]
+            ?.let(CardTransitionPresetCodec::decodeSharePayload)
+            ?.config
+            ?.normalized()
+            ?.takeIf { it.preset == CardTransitionMotionPreset.CUSTOM }
+
+    fun getCardTransitionCustomDraft(context: Context): Flow<CardTransitionMotionConfig?> =
+        context.settingsDataStore.data
+            .map(::readCardTransitionCustomDraft)
+            .distinctUntilChanged()
 
     suspend fun setCardTransitionMotionConfig(context: Context, config: CardTransitionMotionConfig) {
         val safe = config.normalized()
@@ -2634,8 +2655,25 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_Y1] = safe.bezierY1
             preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_X2] = safe.bezierX2
             preferences[KEY_CARD_TRANSITION_MOTION_BEZIER_Y2] = safe.bezierY2
+            preferences[KEY_CARD_TRANSITION_MOTION_RETURN_BEZIER] = safe.returnBezier?.css().orEmpty()
+            preferences[KEY_CARD_TRANSITION_MOTION_SPRING_ENABLED] = safe.springEnabled
+            preferences[KEY_CARD_TRANSITION_MOTION_SPRING_DAMPING] = safe.springDamping
+            preferences[KEY_CARD_TRANSITION_MOTION_SPRING_STIFFNESS] = safe.springStiffness
             preferences[KEY_CARD_TRANSITION_MOTION_BLUR_RHYTHM] = safe.blurRhythm.storageValue
             preferences[KEY_CARD_TRANSITION_MOTION_LARGE_SCREEN_SCALING] = safe.largeScreenDurationScalingEnabled
+            if (safe.preset == CardTransitionMotionPreset.CUSTOM) {
+                preferences[KEY_CARD_TRANSITION_MOTION_CUSTOM_DRAFT] =
+                    CardTransitionPresetCodec.encodeSharePayload("draft", safe)
+            }
+        }
+    }
+
+    suspend fun setCardTransitionCustomDraft(context: Context, config: CardTransitionMotionConfig) {
+        val safe = config.normalized()
+        if (safe.preset != CardTransitionMotionPreset.CUSTOM) return
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_CARD_TRANSITION_MOTION_CUSTOM_DRAFT] =
+                CardTransitionPresetCodec.encodeSharePayload("draft", safe)
         }
     }
 
@@ -2646,9 +2684,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             }
             .distinctUntilChanged()
 
-    suspend fun saveCardTransitionPreset(context: Context, preset: SavedCardTransitionPreset) {
+    enum class CardPresetWrite { SAVED, NAME_CONFLICT, FULL }
+
+    suspend fun saveCardTransitionPreset(context: Context, preset: SavedCardTransitionPreset): CardPresetWrite {
         val safeName = CardTransitionPresetCodec.sanitizeName(preset.name)
-        if (safeName.isEmpty()) return
+        if (safeName.isEmpty()) return CardPresetWrite.NAME_CONFLICT
+        var result = CardPresetWrite.SAVED
         val normalized = preset.copy(
             id = preset.id.ifBlank { java.util.UUID.randomUUID().toString() },
             name = safeName,
@@ -2656,10 +2697,18 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         )
         context.settingsDataStore.edit { preferences ->
             val current = CardTransitionPresetCodec.decodeSavedList(preferences[KEY_CARD_TRANSITION_SAVED_PRESETS])
-            val updated = (listOf(normalized) + current.filterNot { it.id == normalized.id || it.name == normalized.name })
-                .take(CardTransitionPresetCodec.MAX_SAVED_PRESETS)
-            preferences[KEY_CARD_TRANSITION_SAVED_PRESETS] = CardTransitionPresetCodec.encodeSavedList(updated)
+            val others = current.filterNot { it.id == normalized.id }
+            result = when {
+                others.any { it.name == normalized.name } -> CardPresetWrite.NAME_CONFLICT
+                others.size >= CardTransitionPresetCodec.MAX_SAVED_PRESETS -> CardPresetWrite.FULL
+                else -> {
+                    preferences[KEY_CARD_TRANSITION_SAVED_PRESETS] =
+                        CardTransitionPresetCodec.encodeSavedList(listOf(normalized) + others)
+                    CardPresetWrite.SAVED
+                }
+            }
         }
+        return result
     }
 
     suspend fun deleteCardTransitionPreset(context: Context, presetId: String) {

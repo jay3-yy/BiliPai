@@ -19,7 +19,12 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.core.ui.AppThemeConfig
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
+import com.android.purebilibili.feature.video.ui.components.LocalDetailSweepAllowed
+import com.android.purebilibili.feature.video.ui.components.SkeletonBox
+import com.android.purebilibili.feature.video.ui.components.VideoDetailSkeletonLayer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -137,13 +142,64 @@ class VideoDetailSkeletonHandoffUiTest {
             }
         }
         rule.onNodeWithTag("skeleton").assertIsDisplayed()
+        rule.mainClock.autoAdvance = false
         rule.runOnIdle { detailsReady.value = true }
+        rule.mainClock.advanceTimeBy(400)
         rule.onNodeWithTag("skeleton").assertIsDisplayed()
         rule.onNodeWithTag("content").assertDoesNotExist()
 
         rule.runOnIdle { entryReady.value = true }
+        rule.mainClock.advanceTimeBy(64)
         rule.onNodeWithTag("content").assertIsDisplayed()
+        rule.onNodeWithTag("skeleton").assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(200)
         rule.onNodeWithTag("skeleton").assertDoesNotExist()
+    }
+
+    @Test
+    fun sweepOnlyChangesPixelsWhilePageIsActiveAndLoading() {
+        val active = mutableStateOf(true)
+        val loading = mutableStateOf(true)
+        val enabled = mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalDetailSweepAllowed provides active.value,
+                    LocalAppThemeConfig provides AppThemeConfig(skeletonBreathingEnabled = enabled.value),
+                ) {
+                    Box(Modifier.size(120.dp).background(Color.White).testTag("pane")) {
+                        VideoDetailSkeletonLayer(loading.value) {
+                            SkeletonBox(Modifier.fillMaxWidth(), height = 40.dp)
+                        }
+                    }
+                }
+            }
+        }
+        fun centerPixel(): Color {
+            val pixels = rule.onNodeWithTag("pane").captureToImage().toPixelMap()
+            return pixels[pixels.width / 2, pixels.height / 6]
+        }
+        fun changesDuringSweep(): Boolean {
+            rule.mainClock.advanceTimeBy(96)
+            val start = centerPixel()
+            return List(8) {
+                rule.mainClock.advanceTimeBy(160)
+                centerPixel()
+            }.any { it != start }
+        }
+        assertTrue(changesDuringSweep())
+        rule.runOnIdle { active.value = false }
+        assertTrue(!changesDuringSweep())
+        rule.runOnIdle { active.value = true }
+        assertTrue(changesDuringSweep())
+        rule.runOnIdle { loading.value = false }
+        assertTrue(!changesDuringSweep())
+        rule.runOnIdle {
+            loading.value = true
+            enabled.value = false
+        }
+        assertTrue(!changesDuringSweep())
     }
 
     @Test

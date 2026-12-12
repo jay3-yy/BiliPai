@@ -187,6 +187,9 @@ import com.android.purebilibili.core.store.PortraitDanmakuDisplayAreaMode
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.store.player.PlayerSettingsStore
+import com.android.purebilibili.core.util.AppImageLoadPriority
+import com.android.purebilibili.core.util.BackgroundLane
+import com.android.purebilibili.core.util.backgroundImagePreload
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.repository.VideoRepository
 import com.android.purebilibili.data.model.response.Dash
@@ -1721,28 +1724,12 @@ fun PortraitVideoPager(
         }
     }
 
-    // 提前预热下一页封面到 Coil 缓存，降低上下切页时的黑屏闪动；严格受曝光门控约束。
-    val portraitCoverPrefetchAllowed = com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current
-    LaunchedEffect(pagerState, pageItems, isPortraitPlaybackAllowed, canPlayInVisibleWindow, portraitCoverPrefetchAllowed) {
-        if (!isPortraitPlaybackAllowed || !canPlayInVisibleWindow || !portraitCoverPrefetchAllowed) return@LaunchedEffect
-        snapshotFlow {
-            val nextItem = pageItems.getOrNull(pagerState.settledPage + 1)
-            when (nextItem) {
-                is ViewInfo -> nextItem.pic
-                is RelatedVideo -> nextItem.pic
-                else -> ""
-            }
-        }.distinctUntilChanged().collect { rawCover ->
-            val coverUrl = FormatUtils.fixImageUrl(rawCover)
-            if (coverUrl.isBlank()) return@collect
-            coil3.SingletonImageLoader.get(context).enqueue(
-                coil3.request.ImageRequest.Builder(context)
-                    .data(coverUrl)
-                    .size(720, 1280)
-                    .build()
-            )
-        }
-    }
+    PortraitNextCoverPrefetch(
+        pagerState = pagerState,
+        pageItems = pageItems,
+        allowed = isPortraitPlaybackAllowed && canPlayInVisibleWindow && !isLoading &&
+            renderedFirstFrameGeneration == activeLoadGeneration && playbackFailure == null,
+    )
 
     PortraitPagerPrefetchWindowEffect(
         context = context,
@@ -2546,6 +2533,39 @@ private fun PortraitPagerPlayerLifecycleEffects(
             exoPlayer.playWhenReady = true
             if (!exoPlayer.isPlaying) {
                 exoPlayer.play()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PortraitNextCoverPrefetch(
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    pageItems: List<Any>,
+    allowed: Boolean,
+) {
+    val context = LocalContext.current
+    if (!allowed || !com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current ||
+        SettingsManager.isDataSaverActive(context)
+    ) return
+    LaunchedEffect(context, pagerState, pageItems) {
+        snapshotFlow {
+            when (val item = pageItems.getOrNull(pagerState.settledPage + 1)) {
+                is ViewInfo -> item.pic
+                is RelatedVideo -> item.pic
+                else -> ""
+            }
+        }.distinctUntilChanged().collectLatest { rawCover ->
+            val url = FormatUtils.fixImageUrl(rawCover)
+            if (url.isBlank()) return@collectLatest
+            AppImageLoadPriority.background(BackgroundLane.NEAR) {
+                coil3.SingletonImageLoader.get(context).execute(
+                    coil3.request.ImageRequest.Builder(context)
+                        .data(url)
+                        .size(720, 1280)
+                        .backgroundImagePreload()
+                        .build()
+                )
             }
         }
     }

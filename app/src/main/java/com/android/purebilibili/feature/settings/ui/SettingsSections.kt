@@ -1507,9 +1507,7 @@ internal fun SearchLandingPreferencesSection() {
 internal fun NetworkProxySection() {
     val context = LocalContext.current
     val siblingTints = rememberSettingsSiblingIconTints(2, paletteOffset = 2)
-    val proxySettings by NetworkProxyStore.settings.collectAsStateWithLifecycle(
-        initialValue = remember(context) { NetworkProxyStore.getSync(context) }
-    )
+    val proxySettings by NetworkProxyStore.settings.collectAsStateWithLifecycle()
     var showProxyDialog by remember { mutableStateOf(false) }
 
     SettingsCardGroup {

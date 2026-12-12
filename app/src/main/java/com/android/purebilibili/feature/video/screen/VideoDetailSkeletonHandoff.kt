@@ -11,8 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.feature.video.ui.components.VideoDetailSkeletonLayer
 
-/** 分栏独立交接，保留静态骨架直到正文完全覆盖；材质与分栏尺寸由调用方决定。 */
+/** 分栏独立交接，保留骨架直到正文完全覆盖；材质与分栏尺寸由调用方决定。 */
 @Composable
 internal fun VideoDetailSkeletonHandoff(
     identity: String,
@@ -24,8 +25,12 @@ internal fun VideoDetailSkeletonHandoff(
     content: @Composable () -> Unit,
 ) = key(identity) {
     val mountContent = ready && entryContentReady
-    // 挂载许可不重启动画；已有详情继续沿用原先的揭示时机，不追加一次入场淡入。
-    val reveal = rememberVideoDetailLateContentReveal(animateOnMount = false, contentVisible = ready)
+    // 首次组合已有详情时沿用导航入场。迟到的详情等分栏可以绘制后才开始淡入。
+    val seeded = remember { ready }
+    val reveal = rememberVideoDetailLateContentReveal(
+        animateOnMount = false,
+        contentVisible = mountContent || (seeded && ready),
+    )
     val retainSkeleton by remember(ready, loading, entryContentReady) {
         // 详情先到、挂载许可未到时继续保留骨架，避免分栏短暂露出空白。
         derivedStateOf { loading || (ready && (!entryContentReady || reveal.value < 1f)) }
@@ -33,7 +38,7 @@ internal fun VideoDetailSkeletonHandoff(
     Box(modifier) {
         if (retainSkeleton) {
             // 正文带有自己的分栏底色，淡入时自然盖住骨架。
-            Box(Modifier.fillMaxSize()) { skeleton() }
+            VideoDetailSkeletonLayer(loading = loading && !ready, content = skeleton)
         }
         if (mountContent) {
             Box(

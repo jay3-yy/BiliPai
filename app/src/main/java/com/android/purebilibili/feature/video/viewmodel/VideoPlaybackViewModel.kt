@@ -3332,7 +3332,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                 if (context != null) {
                                     launch(Dispatchers.IO) {
                                         com.android.purebilibili.feature.video.playback.policy
-                                            .prefetchEntryPlaybackHead(context, prefetchTargets)
+                                            .prefetchEntryPlaybackHead(context, prefetchTargets, entryHead = true)
                                     }
                                 } else null
                             } else null

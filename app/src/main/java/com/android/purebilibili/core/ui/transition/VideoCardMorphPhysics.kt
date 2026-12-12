@@ -89,7 +89,7 @@ internal object VideoCardMorphSprings {
         val curve = hero.motionConfig.curve
         val blurRhythm = hero.motionConfig.blurRhythm
         if (
-            curve == CardTransitionCurve.STANDARD &&
+            !hero.usesExplicitCurveTween && curve == CardTransitionCurve.STANDARD &&
             blurRhythm == CardTransitionBlurRhythm.FOLLOW_PRESET &&
             abs(openScale - 1f) < 0.001f &&
             abs(closeScale - 1f) < 0.001f
@@ -108,31 +108,31 @@ internal object VideoCardMorphSprings {
         val effectsFactor = blurRhythm.effectsResponseScale
         val maskFactor = blurRhythm.maskResponseScale
         return base.copy(
-            openCurveTween = tween(
+            openCurveTween = if (hero.usesExplicitEnterCurveTween) tween(
                 durationMillis = enterMs,
                 easing = hero.enterSpatialSpec,
-            ),
-            closeCurveTween = tween(
+            ) else null,
+            closeCurveTween = if (hero.usesExplicitReturnCurveTween) tween(
                 durationMillis = returnMs,
                 easing = hero.returnSpatialSpec,
-            ),
+            ) else null,
             // 显式曲线模式下仍保持“压暗先于模糊、返回先清模糊再落位”的光学层次，与卡片主时长及散焦节奏同源缩放。
-            openEffectsTween = tween(
+            openEffectsTween = if (hero.usesExplicitEnterCurveTween) tween(
                 durationMillis = (enterMs * 0.92f * effectsFactor).toInt().coerceAtLeast(1),
                 easing = hero.enterSpatialSpec,
-            ),
-            openMaskTween = tween(
+            ) else null,
+            openMaskTween = if (hero.usesExplicitEnterCurveTween) tween(
                 durationMillis = (enterMs * 0.55f * maskFactor).toInt().coerceAtLeast(1),
                 easing = hero.enterSpatialSpec,
-            ),
-            closeEffectsTween = tween(
+            ) else null,
+            closeEffectsTween = if (hero.usesExplicitReturnCurveTween) tween(
                 durationMillis = (returnMs * 0.62f * effectsFactor).toInt().coerceAtLeast(1),
                 easing = hero.returnSpatialSpec,
-            ),
-            closeMaskTween = tween(
+            ) else null,
+            closeMaskTween = if (hero.usesExplicitReturnCurveTween) tween(
                 durationMillis = (returnMs * 0.72f * maskFactor).toInt().coerceAtLeast(1),
                 easing = hero.returnSpatialSpec,
-            ),
+            ) else null,
         )
     }
 

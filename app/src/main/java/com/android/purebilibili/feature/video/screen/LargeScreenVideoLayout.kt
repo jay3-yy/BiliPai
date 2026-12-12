@@ -242,10 +242,7 @@ internal fun LargeScreenVideoLayout(
             theaterController?.toggle()
         }
         val effectiveBackAction: () -> Unit = if (isTheaterMode) {
-            {
-                theaterController?.toggle()
-                Unit
-            }
+            { theaterController?.toggle() }
         } else {
             onBack
         }
@@ -368,6 +365,8 @@ internal fun LargeScreenVideoLayout(
                     skeleton = {
                         com.android.purebilibili.feature.video.ui.components.VideoDetailSecondaryPaneSkeleton(
                             showComments = !relatedTabFirst || !includeRelatedTab,
+                            showDanmakuActions = secondaryDanmakuActionsEnabled,
+                            applyStatusBarPadding = applySideStatusBarPadding,
                             modifier = Modifier.fillMaxSize(),
                             showIntro = includeIntro,
                         )

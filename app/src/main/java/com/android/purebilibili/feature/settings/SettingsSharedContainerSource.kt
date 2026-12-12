@@ -39,10 +39,28 @@ internal class SettingsSharedContainerOrigin(
     var capturedHostSize: IntSize = IntSize.Zero
     var resolveSourceRectInHost: (() -> Rect?)? = null
     var captureGeneration by mutableIntStateOf(0)
+    var releaseCapturedLayer: (() -> Unit)? = null
     var capturedSourceLayer by mutableStateOf<GraphicsLayer?>(null)
     var capturedSourceBitmap by mutableStateOf<ImageBitmap?>(null)
     var capturedSourceLayerWidth: Float = 0f
     var capturedSourceLayerHeight: Float = 0f
+
+    /** 只允许当前目的地结束这次捕获。来源仍在列表中时，普通重绘不应再次录制。 */
+    fun finishNavigationCapture(bounds: SettingsSharedContainerBounds) {
+        if (sharedBounds !== bounds) return
+        sharedBounds = null
+        if (bounds.captureGeneration == captureGeneration) discardPendingCapture()
+    }
+
+    fun discardPendingCapture() {
+        if (sharedBounds != null) return
+        captureGeneration = 0
+        releaseCapturedLayer?.invoke()
+        releaseCapturedLayer = null
+        capturedSourceBitmap = null
+        capturedSourceLayerWidth = 0f
+        capturedSourceLayerHeight = 0f
+    }
 }
 
 /**
@@ -61,6 +79,17 @@ internal fun resolveUnscaledSharedSourceRectInHost(
     if (width <= 1f || height <= 1f) return null
     val p0 = coordinates.localToRoot(Offset.Zero)
     val p1 = coordinates.localToRoot(Offset(width, height))
+    return restingSharedSourceRect(p0, p1, width, height, hostOrigin, hostSize)
+}
+
+private fun restingSharedSourceRect(
+    p0: Offset,
+    p1: Offset,
+    width: Float,
+    height: Float,
+    hostOrigin: Offset,
+    hostSize: IntSize,
+): Rect {
     val centerInRoot = Offset((p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f)
     val scaleX = abs(p1.x - p0.x) / width
     val restingCenter = if (scaleX > 1.001f && hostSize.width > 1 && hostSize.height > 1) {
@@ -123,7 +152,11 @@ internal fun isSettingsSharedContainerAvailableInHost(
 ): Boolean {
     if (rowSize.width <= 1 || rowSize.height <= 1 || hostSize.width <= 1 || hostSize.height <= 1) return false
     if (allowPartial) {
-        val visible = boundsInRoot.translate(-hostOrigin)
+        // 父层放大可将仅露出一部分的卡片完全推出窗口。仅在放大时用静止落点，
+        // 普通滚动仍服从列表和祖先的真实裁切。
+        val visible = if (isParentZoomed && unscaledRestingRectInHost != null) {
+            unscaledRestingRectInHost
+        } else boundsInRoot.translate(-hostOrigin)
         return minOf(visible.right, hostSize.width.toFloat()) - maxOf(visible.left, 0f) > 1f &&
             minOf(visible.bottom, hostSize.height.toFloat()) - maxOf(visible.top, 0f) > 1f
     }
@@ -150,6 +183,11 @@ internal class SettingsSharedContainerSources(
     var hostOrigin = Offset.Zero
     var hostSize = IntSize.Zero
 
+    fun detachedOrigin(owner: BiliPaiNavKey, identity: Any): SettingsSharedContainerOrigin? =
+        sources.values.singleOrNull {
+            it.owner == owner && it.sourceIdentity == identity && it.coordinates?.isAttached != true
+        }
+
     fun isAvailable(coordinates: LayoutCoordinates): Boolean {
         if (!coordinates.isAttached || coordinates.size.width <= 1 || coordinates.size.height <= 1 ||
             hostSize.width <= 1 || hostSize.height <= 1
@@ -159,8 +197,11 @@ internal class SettingsSharedContainerSources(
         val p0 = coordinates.localToRoot(Offset.Zero)
         val p1 = coordinates.localToRoot(Offset(width, coordinates.size.height.toFloat()))
         val isParentZoomed = abs(p1.x - p0.x) / width > 1.001f
-        val restingRect = if (!allowPartial && isParentZoomed) {
-            resolveUnscaledSharedSourceRectInHost(coordinates, hostOrigin, hostSize)
+        // 部分可见的列表卡片只补偿宿主边缘的缩放，不绕过嵌套列表在宿主内部的裁切。
+        val atHostEdge = p0.x <= hostOrigin.x || p0.y <= hostOrigin.y ||
+            p1.x >= hostOrigin.x + hostSize.width || p1.y >= hostOrigin.y + hostSize.height
+        val restingRect = if (isParentZoomed && (!allowPartial || atHostEdge)) {
+            restingSharedSourceRect(p0, p1, width, coordinates.size.height.toFloat(), hostOrigin, hostSize)
         } else null
         return isSettingsSharedContainerAvailableInHost(
             boundsInRoot = visibleBounds,

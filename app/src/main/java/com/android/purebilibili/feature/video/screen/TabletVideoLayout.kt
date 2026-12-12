@@ -796,6 +796,7 @@ internal fun TabletVideoLayout(
                     skeleton = {
                         VideoDetailSecondaryPaneSkeleton(
                             showComments = !showRelatedFirstSkeleton,
+                            showDanmakuActions = secondaryDanmakuActionsEnabled,
                             modifier = Modifier.fillMaxSize(),
                             showIntro = layoutPolicy.useTabletopLayout,
                         )
@@ -877,6 +878,7 @@ internal fun TabletVideoLayout(
                         skeleton = {
                             VideoDetailSecondaryPaneSkeleton(
                                 showComments = false,
+                                showDanmakuActions = false,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         },

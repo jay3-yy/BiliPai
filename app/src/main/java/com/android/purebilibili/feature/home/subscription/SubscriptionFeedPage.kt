@@ -77,7 +77,6 @@ import com.android.purebilibili.core.util.animateScrollToTop
 import com.android.purebilibili.core.util.Logger
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -142,7 +141,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
@@ -897,9 +895,8 @@ fun SubscriptionFeedPage(
             sourceRects = previewSourceRects,
             // FeedArticleImage 用 MaterialTheme.shapes.medium 裁角，回位圆角保持一致
             sourceCornerRadiusDp = with(density) {
-                (MaterialTheme.shapes.medium as? CornerBasedShape)?.topStart
-                    ?.toPx(Size.Unspecified, this)?.toDp()?.value
-            } ?: 12f,
+                MaterialTheme.shapes.medium.topStart.toPx(Size.Unspecified, this).toDp().value
+            },
             onDismiss = {
                 previewImages = emptyList()
                 previewSourceRects = emptyMap()
@@ -3207,10 +3204,8 @@ private fun SavedArticleNotesSheet(
     onOpenNoteLink: (SavedArticleNote) -> Unit,
     onDeleteNote: (SavedArticleNote) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     AppModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
     ) {
         Column(
             modifier = Modifier

@@ -2,12 +2,10 @@ package com.android.purebilibili.navigation3
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -53,6 +51,9 @@ internal fun supportsNavigationSharedContainer(
     else -> resolveSystemWindowCardIdentity(target) != null
 }
 
+/** 听视频横条与列表里同一视频的卡片是两个不同的返回位置。 */
+internal data class NowPlayingSharedIdentity(val bvid: String, val cid: Long)
+
 internal class NavigationSharedContainerSource(
     val sources: SettingsSharedContainerSources,
     val origin: SettingsSharedContainerOrigin,
@@ -75,8 +76,9 @@ internal fun rememberNavigationSharedContainerSource(identity: Any): NavigationS
         // 来源节点（如底部小横条或回收后重建的列表卡片）返回时重新挂载，
         // 只复用旧节点已卸载（未附着）的原转场 origin；同页并存多张同 bvid 活跃卡片时各自独立，
         // 避免后布局卡片覆写活跃源卡的坐标与快照层。
-        val existing = sources.sources.values.firstOrNull {
-            it.owner == owner && it.sourceIdentity == identity && it.coordinates?.isAttached != true
+        // 只在实例创建时查找一次。其他卡片开始或结束转场无需使整屏列表项失效。
+        val existing = Snapshot.withoutReadObservation {
+            sources.detachedOrigin(owner, identity)
         }
         NavigationSharedContainerSource(
             sources,
@@ -113,6 +115,7 @@ private class SharedSourceLayerHolder(
     fun release(origin: SettingsSharedContainerOrigin) {
         val current = layer ?: return
         if (origin.capturedSourceLayer === current) {
+            origin.releaseCapturedLayer = null
             origin.capturedSourceLayer = null
             origin.capturedSourceLayerWidth = 0f
             origin.capturedSourceLayerHeight = 0f
@@ -137,25 +140,11 @@ internal fun navigationSharedContainerSourceModifier(
     val direction = LocalLayoutDirection.current
     val graphicsContext = LocalGraphicsContext.current
     val layerHolder = remember(source, graphicsContext) { SharedSourceLayerHolder(graphicsContext) }
-    val hadActiveBounds = remember(source) { mutableStateOf(false) }
     DisposableEffect(source, layerHolder) {
         onDispose {
             layerHolder.release(source.origin)
             if (source.origin.sharedBounds == null) {
                 source.origin.capturedSourceBitmap = null
-            }
-        }
-    }
-    LaunchedEffect(source, layerHolder) {
-        snapshotFlow { source.origin.sharedBounds != null }.collect { active ->
-            if (active) {
-                hadActiveBounds.value = true
-            } else if (hadActiveBounds.value) {
-                hadActiveBounds.value = false
-                layerHolder.release(source.origin)
-                source.origin.capturedSourceBitmap = null
-                source.origin.capturedSourceLayerWidth = 0f
-                source.origin.capturedSourceLayerHeight = 0f
             }
         }
     }
@@ -182,9 +171,10 @@ internal fun navigationSharedContainerSourceModifier(
         val origin = source.origin
         val activeBounds = origin.sharedBounds
         val generation = origin.captureGeneration
-        val shouldCapture = recordSourceLayer && generation > 0 && (
-            layerHolder.recordedGeneration != generation ||
-                (activeBounds != null && activeBounds.deterministicGeometry && (
+        // 点击可预录首帧。被子页面覆盖后重新挂载的父转场也可以重新取得自己的图层。
+        val shouldCapture = recordSourceLayer && (
+            (generation > 0 && layerHolder.recordedGeneration != generation) ||
+                (activeBounds?.deterministicGeometry == true && (
                     layerHolder.layer == null ||
                         layerHolder.recordedWidth != size.width ||
                         layerHolder.recordedHeight != size.height ||
@@ -204,15 +194,18 @@ internal fun navigationSharedContainerSourceModifier(
             layerHolder.recordedColor = origin.color
             origin.capturedSourceLayerWidth = size.width
             origin.capturedSourceLayerHeight = size.height
-            origin.capturedSourceLayer = layer
+            if (origin.capturedSourceLayer !== layer) {
+                origin.capturedSourceLayer = layer
+                origin.releaseCapturedLayer = { layerHolder.release(origin) }
+            }
             recordedLayer = layer
         }
         val hideForDeterministicFlight = activeBounds != null &&
             activeBounds.deterministicGeometry &&
             origin.available &&
             activeBounds.destinationPlaced &&
-            origin.resolveSourceRectInHost?.invoke() != null &&
-            isDeterministicSharedSourceCardHidden(activeBounds)
+            isDeterministicSharedSourceCardHidden(activeBounds) &&
+            origin.resolveSourceRectInHost?.invoke() != null
         if (!hideForDeterministicFlight) {
             if (recordedLayer != null) {
                 drawLayer(recordedLayer)

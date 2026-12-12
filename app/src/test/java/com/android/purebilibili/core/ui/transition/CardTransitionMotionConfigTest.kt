@@ -2,12 +2,18 @@ package com.android.purebilibili.core.ui.transition
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.geometry.Rect
+import androidx.datastore.preferences.core.preferencesOf
+import com.android.purebilibili.core.store.CardBezier
 import com.android.purebilibili.core.store.CardTransitionBlurRhythm
+import com.android.purebilibili.feature.settings.CardMotionEditor
+import com.android.purebilibili.feature.settings.editedBezier
+import com.android.purebilibili.navigation3.sharedCardMotion
 import com.android.purebilibili.core.store.CardTransitionCurve
 import com.android.purebilibili.core.store.CardTransitionMotionConfig
 import com.android.purebilibili.core.store.CardTransitionMotionPreset
 import com.android.purebilibili.core.store.CardTransitionPresetCodec
 import com.android.purebilibili.core.store.SavedCardTransitionPreset
+import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.navigation3.predictiveback.resolveVideoHeroNavMotion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +25,163 @@ import org.junit.Test
 import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
 
 class CardTransitionMotionConfigTest {
+
+    @Test
+    fun androidSharedAndPreviewUseTheSameDirectionAndDuration() {
+        val config = CardTransitionMotionConfig.Standard.copy(
+            preset = CardTransitionMotionPreset.CUSTOM,
+            curve = CardTransitionCurve.LINEAR,
+            returnDurationRatio = 0.75f,
+            returnBezier = CardBezier(0.1f, 0.9f, 0.2f, 1f),
+        )
+        val timing = CardMotionTiming(config, 480)
+        val entry = sharedCardMotion(timing, false)
+        val pop = sharedCardMotion(timing, true)
+        val open = entry.programmatic as NavSettleSpec.Tween
+        val close = pop.programmatic as NavSettleSpec.Tween
+        assertEquals(480, open.durationMillis)
+        assertEquals(360, close.durationMillis)
+        assertEquals(0.5f, timing.openness(0.5f, false), 0.0001f)
+        assertTrue(timing.openness(0.5f, true) < 0.15f)
+        for (i in 0..100) {
+            val t = i / 100f
+            assertEquals(open.easing.transform(t), timing.openness(t, false), 0.0001f)
+            assertEquals(1f - close.easing.transform(t), timing.openness(t, true), 0.0001f)
+        }
+        assertTrue(pop.commit is NavSettleSpec.Spring)
+        assertEquals(entry.cancel, pop.cancel)
+    }
+
+    @Test
+    fun livelyKeepsTheShellMonotoneAndMinimalRespectsTheLandingFloor() {
+        val minimal = CardTransitionMotionConfig.forPreset(CardTransitionMotionPreset.MINIMAL)
+        assertEquals(240, minimal.durationMillis)
+        assertEquals(220, CardMotionTiming(minimal, 240).returnMs)
+        val lively = CardTransitionMotionConfig.forPreset(CardTransitionMotionPreset.LIVELY)
+        assertEquals(310, CardMotionTiming(lively, 380).returnMs)
+        assertEquals(1f, cardMotionInnerScale(lively, 0f), 0f)
+        assertEquals(1f, cardMotionInnerScale(lively, 1f), 0f)
+        assertTrue(cardMotionInnerScale(lively, 0.5f) > 1f)
+        for (damping in listOf(0.85f, 1f, 1.35f)) for (stiffness in listOf(180f, 720f)) {
+            val timing = CardMotionTiming(lively.copy(springDamping = damping, springStiffness = stiffness), 380)
+            val samples = (0..240).map { timing.openness(it / 240f, false) }
+            assertEquals(0f, samples.first(), 0f)
+            assertEquals(1f, samples.last(), 0f)
+            assertTrue(samples.zipWithNext().all { (a, b) -> b >= a && b <= 1f })
+            assertTrue((sharedCardMotion(timing, true).commit as NavSettleSpec.Spring).dampingRatio >= 1f)
+        }
+    }
+
+    @Test
+    fun oneDragIsOneUndoStepAndSwitchingPresetsKeepsCustomDraft() {
+        val editor = CardMotionEditor(CardTransitionMotionConfig.Standard)
+        val point = CardBezier(0.12f, 0.7f, 0.22f, 1f)
+        editor.draft = editor.draft.editedBezier(point, false)
+        editor.draft = editor.draft.editedBezier(point.copy(y1 = 0.85f), false)
+        editor.commit()
+        val custom = editor.draft
+        editor.step(true)
+        assertEquals(CardTransitionMotionConfig.Standard, editor.draft)
+        assertFalse(editor.canUndo)
+        editor.step(false)
+        assertEquals(custom, editor.draft)
+        editor.draft = CardTransitionMotionConfig.forPreset(CardTransitionMotionPreset.MINIMAL)
+        editor.commit()
+        assertEquals(custom, editor.custom)
+        editor.step(true)
+        editor.draft = editor.draft.editedBezier(point, true)
+        editor.commit()
+        assertFalse(editor.canRedo)
+        assertEquals(0.85f, editor.draft.bezierY1, 0f)
+        assertEquals(point, editor.draft.returnBezier)
+    }
+
+    @Test
+    fun persistedCustomDraftIsRestoredWithoutOverwritingANewerEdit() {
+        val persisted = CardTransitionMotionConfig.forPreset(CardTransitionMotionPreset.LIVELY)
+            .copy(preset = CardTransitionMotionPreset.CUSTOM)
+        val editor = CardMotionEditor(CardTransitionMotionConfig.Standard, persisted)
+        assertEquals(persisted, editor.custom)
+
+        val current = persisted.copy(springDamping = 0.95f)
+        assertEquals(current, CardMotionEditor(current, persisted).custom)
+
+        val newer = persisted.copy(springDamping = 0.93f)
+        editor.draft = newer
+        editor.commit()
+        editor.seedCustom(persisted)
+        assertEquals(newer, editor.custom)
+
+        val empty = CardMotionEditor(CardTransitionMotionConfig.Standard)
+        empty.seedCustom(persisted)
+        assertEquals(persisted, empty.custom)
+    }
+
+    @Test
+    fun advancedPresetSurvivesSharingAndOldPayloadsRemainLinked() {
+        val point = CardBezier(0.12f, 0.4f, 0.38f, 1f)
+        assertEquals(point, CardBezier.parse(point.css()))
+        assertEquals(point, CardBezier.parse("0.12, .4, .38, 1"))
+        assertNull(CardBezier.parse("0,NaN,0,1"))
+        assertNull(CardBezier.parse("cubic-bezier(0,1,0,1.5)"))
+        val config = CardTransitionMotionConfig.forPreset(CardTransitionMotionPreset.LIVELY)
+            .copy(preset = CardTransitionMotionPreset.CUSTOM, returnBezier = point)
+        val payload = CardTransitionPresetCodec.encodeSharePayload("spring", config)
+        assertEquals(config, CardTransitionPresetCodec.decodeSharePayload(payload)?.config)
+        val old = requireNotNull(CardTransitionPresetCodec.decodeSharePayload(
+            """{"name":"old","curve":"custom_bezier","bezierX1":0.1,"durationMillis":360}""",
+        )).config
+        assertFalse(old.springEnabled)
+        assertNull(old.returnBezier)
+        assertEquals(old.bezierX1, old.returnPoints().x1, 0f)
+    }
+
+    @Test
+    fun settingsReadMigratesOldCustomConfigAndRestoresAdvancedFields() {
+        val old = SettingsManager.readCardTransitionMotionConfig(preferencesOf(
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_PRESET to CardTransitionMotionPreset.CUSTOM.storageValue,
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_CURVE to CardTransitionCurve.CUSTOM_BEZIER.storageValue,
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_DURATION_MS to 420,
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_BEZIER_X1 to 0.1f,
+        ))
+        assertFalse(old.springEnabled)
+        assertNull(old.returnBezier)
+        assertEquals(0.1f, old.bezierX1, 0f)
+        assertEquals(CardTransitionMotionConfig.Standard.returnDurationRatio, old.returnDurationRatio, 0f)
+
+        val point = CardBezier(0.08f, 0.82f, 0.18f, 1f)
+        val advanced = SettingsManager.readCardTransitionMotionConfig(preferencesOf(
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_PRESET to CardTransitionMotionPreset.CUSTOM.storageValue,
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_CURVE to CardTransitionCurve.STANDARD.storageValue,
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_RETURN_BEZIER to point.css(),
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_SPRING_ENABLED to true,
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_SPRING_DAMPING to 0.91f,
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_SPRING_STIFFNESS to 510f,
+        ))
+        assertEquals(point, advanced.returnBezier)
+        assertTrue(advanced.springEnabled)
+        assertEquals(0.91f, advanced.springDamping, 0f)
+        assertEquals(510f, advanced.springStiffness, 0f)
+
+        val builtIn = SettingsManager.readCardTransitionMotionConfig(preferencesOf(
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_PRESET to CardTransitionMotionPreset.LIVELY.storageValue,
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_SPRING_ENABLED to false,
+        ))
+        assertTrue(builtIn.springEnabled)
+        assertEquals(380, builtIn.durationMillis)
+
+        val draft = point.let {
+            CardTransitionMotionConfig.Standard.copy(
+                preset = CardTransitionMotionPreset.CUSTOM,
+                returnBezier = it,
+            )
+        }
+        val storedDraft = SettingsManager.readCardTransitionCustomDraft(preferencesOf(
+            SettingsManager.KEY_CARD_TRANSITION_MOTION_CUSTOM_DRAFT to
+                CardTransitionPresetCodec.encodeSharePayload("draft", draft),
+        ))
+        assertEquals(draft, storedDraft)
+    }
 
     @Test
     fun builtInPresets_resolveDistinctDurationsAndCurves_withStandardMatchingDefault() {
@@ -71,7 +234,7 @@ class CardTransitionMotionConfigTest {
         val hero = resolveVideoHeroMotionSpec(duration, motionConfig = elegant)
 
         assertEquals(460, hero.enterDurationMillis)
-        assertEquals((460 * 0.86f).toInt(), hero.returnDurationMillis)
+        assertEquals(396, hero.returnDurationMillis)
         assertFalse(hero.usesExplicitCurveTween)
 
         val enterMid = hero.enterSpatialSpec.transform(0.5f)
@@ -118,6 +281,23 @@ class CardTransitionMotionConfigTest {
         )
         assertEquals(0.5f, mid.position, 0.01f)
         assertEquals(0.5f, mid.size, 0.01f)
+    }
+
+    @Test
+    fun independentReturnCurveDoesNotRetimeTheOpeningSpring() {
+        val config = CardTransitionMotionConfig.Standard.copy(
+            preset = CardTransitionMotionPreset.CUSTOM,
+            returnBezier = CardBezier(0.12f, 0.86f, 0.28f, 1f),
+        )
+        val hero = resolveVideoHeroMotionSpec(360, motionConfig = config)
+        assertFalse(hero.usesExplicitEnterCurveTween)
+        assertTrue(hero.usesExplicitReturnCurveTween)
+
+        val springs = VideoCardMorphSprings.forHeroMotionSpec(hero)
+        assertNull(springs.openCurveTween)
+        assertNotNull(springs.closeCurveTween)
+        assertTrue(resolveVideoHeroNavMotion(hero, returning = false).programmatic is NavSettleSpec.Spring)
+        assertTrue(resolveVideoHeroNavMotion(hero, returning = true).programmatic is NavSettleSpec.Tween)
     }
 
     @Test

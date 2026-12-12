@@ -74,7 +74,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -137,6 +136,9 @@ import com.android.purebilibili.core.ui.rememberAppPlayerChromeProfile
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AppWindowSystemUiController
+import com.android.purebilibili.core.ui.getWindowNavigationBarColor
+import com.android.purebilibili.core.ui.getWindowStatusBarColor
+import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.core.ui.setWindowNavigationBarColor
 import com.android.purebilibili.core.ui.setWindowStatusBarColor
 //  已改用 AppContentColors.accent()
@@ -355,7 +357,7 @@ internal fun CollapsedPlayerNavigationBar(
                             modifier = Modifier.size(AppChromeSizeTokens.MinimumTouchTarget),
                         ) {
                             AppIcon(
-                                Icons.Filled.ArrowBack,
+                                rememberAppBackIcon(),
                                 contentDescription = "返回",
                                 tint = AppContentColors.primaryText(),
                             )
@@ -367,7 +369,7 @@ internal fun CollapsedPlayerNavigationBar(
                             modifier = Modifier.size(width = 42.dp, height = 34.dp).appElasticPress(),
                         ) {
                             AppIcon(
-                                Icons.Filled.ArrowBack,
+                                rememberAppBackIcon(),
                                 contentDescription = "返回",
                                 tint = AppContentColors.primaryText(),
                             )
@@ -1519,8 +1521,8 @@ internal fun VideoDetailScreenStateHolder(
     var originalSystemBarsSnapshot by remember(window, insetsController) {
         mutableStateOf(
             resolveVideoDetailSystemBarsSnapshot(
-                statusBarColor = window?.statusBarColor,
-                navigationBarColor = window?.navigationBarColor,
+                statusBarColor = window?.let(::getWindowStatusBarColor),
+                navigationBarColor = window?.let(::getWindowNavigationBarColor),
                 lightStatusBars = insetsController?.isAppearanceLightStatusBars,
                 lightNavigationBars = insetsController?.isAppearanceLightNavigationBars,
                 systemBarsBehavior = insetsController?.systemBarsBehavior,
@@ -1547,8 +1549,8 @@ internal fun VideoDetailScreenStateHolder(
             ?.isVisible(visibilityType) ?: true
         if (!systemBarsVisible) return@SideEffect
         originalSystemBarsSnapshot = resolveVideoDetailSystemBarsSnapshot(
-            statusBarColor = hostWindow.statusBarColor,
-            navigationBarColor = hostWindow.navigationBarColor,
+            statusBarColor = getWindowStatusBarColor(hostWindow),
+            navigationBarColor = getWindowNavigationBarColor(hostWindow),
             lightStatusBars = controller.isAppearanceLightStatusBars,
             lightNavigationBars = controller.isAppearanceLightNavigationBars,
             systemBarsBehavior = controller.systemBarsBehavior,
@@ -3870,6 +3872,9 @@ internal fun VideoDetailScreenStateHolder(
     VideoDetailPipPermissionDialog(playerHandlesAndQueue.showPipPermissionDialog)
     androidx.compose.runtime.CompositionLocalProvider(
         LocalPlaybackResumeFeedback provides playbackEventState,
+        com.android.purebilibili.feature.video.ui.components.LocalDetailSweepAllowed provides
+            (isVisible && isScreenActive && isTransitionFinished && !isImmersivePlayback &&
+                !isReturnCoverOwnershipSessionActive && !keepLoadedContentForBackPreview),
         com.android.purebilibili.feature.video.ui.components.LocalVideoDetailLoadingTitle provides
             title.takeIf { currentBvid == bvid }.orEmpty(),
         com.android.purebilibili.feature.video.ui.components.LocalRelatedVideoCardLayout provides relatedVideoCardLayout,

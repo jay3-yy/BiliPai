@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
@@ -100,12 +102,19 @@ internal fun (() -> Color).skeletonBrush(size: Size): Brush {
 }
 
 internal fun Modifier.skeletonBackground(color: () -> Color): Modifier =
+    skeletonBackground(color, shape = null)
+
+// 在同一个绘制节点缓存轮廓与渐变，避免为每个占位块单独创建裁切图层。
+internal fun Modifier.skeletonBackground(color: () -> Color, shape: Shape?): Modifier =
     drawWithCache {
+        val outline = shape?.createOutline(size, layoutDirection, this)
         val fill = color as? SkeletonFill
         if (fill == null) {
-            onDrawBehind { drawRect(color = color()) }
-        } else if (size.width <= 0f) {
-            onDrawBehind { drawRect(color = fill.base) }
+            onDrawBehind {
+                if (outline == null) drawRect(color = color()) else drawOutline(outline, color = color())
+            }
+        } else if (size.width <= 0f || size.height <= 0f) {
+            onDrawBehind { }
         } else {
             val shader = LinearGradient(
                 0f,
@@ -123,11 +132,11 @@ internal fun Modifier.skeletonBackground(color: () -> Color): Modifier =
             onDrawBehind {
                 val position = fill.position()
                 if (!position.isFinite()) {
-                    drawRect(color = fill.base)
+                    if (outline == null) drawRect(color = fill.base) else drawOutline(outline, color = fill.base)
                 } else {
                     matrix.setTranslate(size.width * position, 0f)
                     shader.setLocalMatrix(matrix)
-                    drawRect(brush = brush)
+                    if (outline == null) drawRect(brush = brush) else drawOutline(outline, brush = brush)
                 }
             }
         }

@@ -697,7 +697,9 @@ internal fun resolveVideoHeroNavMotion(
     fun androidx.compose.animation.core.SpringSpec<Float>.nav() = NavSettleSpec.Spring(
         dampingRatio = dampingRatio, stiffness = stiffness, visibilityThreshold = .001f,
     )
-    val programmaticSpec = if (spec.usesExplicitCurveTween) {
+    val programmaticSpec = if (
+        if (returning) spec.usesExplicitReturnCurveTween else spec.usesExplicitEnterCurveTween
+    ) {
         NavSettleSpec.Tween(
             durationMillis = if (returning) spec.returnDurationMillis else spec.enterDurationMillis,
             easing = if (returning) spec.returnSpatialSpec else spec.enterSpatialSpec,

@@ -62,12 +62,13 @@ fun ContentSkeletonBlock(
     color: Color,
     modifier: Modifier = Modifier,
     shape: Shape = AppShapes.container(ContainerLevel.Tag),
+    sweep: (() -> Color)? = null,
 ) {
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(color),
-    )
+    if (sweep == null) {
+        Box(modifier = modifier.clip(shape).background(color))
+    } else {
+        Box(modifier = modifier.skeletonBackground(sweep, shape))
+    }
 }
 
 @Composable
@@ -478,6 +479,7 @@ fun CommentListItemSkeleton(
     modifier: Modifier = Modifier,
     blockColor: Color? = null,
     slotIndex: Int = 0,
+    blockColorProvider: (() -> Color)? = null,
 ) {
     val color = blockColor ?: rememberCommentSkeletonBlockColor()
     val bodyLineCount = resolveCommentSkeletonBodyLineCount(slotIndex)
@@ -494,6 +496,7 @@ fun CommentListItemSkeleton(
         Row(verticalAlignment = Alignment.Top) {
             ContentSkeletonBlock(
                 color = color,
+                sweep = blockColorProvider,
                 shape = CircleShape,
                 modifier = Modifier.size(COMMENT_SKELETON_AVATAR_SIZE_DP.dp),
             )
@@ -501,6 +504,7 @@ fun CommentListItemSkeleton(
             Column(modifier = Modifier.weight(1f)) {
                 ContentSkeletonBlock(
                     color = color,
+                    sweep = blockColorProvider,
                     modifier = Modifier
                         .fillMaxWidth(0.34f)
                         .height(COMMENT_SKELETON_NAME_HEIGHT_DP.dp),
@@ -508,6 +512,7 @@ fun CommentListItemSkeleton(
                 Spacer(modifier = Modifier.height(COMMENT_SKELETON_NAME_GAP_DP.dp))
                 ContentSkeletonBlock(
                     color = color,
+                    sweep = blockColorProvider,
                     modifier = Modifier
                         .fillMaxWidth(0.46f)
                         .height(COMMENT_SKELETON_META_HEIGHT_DP.dp),
@@ -518,6 +523,7 @@ fun CommentListItemSkeleton(
         repeat(bodyLineCount) { line ->
             ContentSkeletonBlock(
                 color = color,
+                sweep = blockColorProvider,
                 modifier = Modifier
                     .fillMaxWidth(if (line == bodyLineCount - 1) 0.72f else 0.96f)
                     .height(COMMENT_SKELETON_BODY_HEIGHT_DP.dp),
@@ -533,6 +539,7 @@ fun CommentListItemSkeleton(
         ) {
             ContentSkeletonBlock(
                 color = color,
+                sweep = blockColorProvider,
                 modifier = Modifier
                     .fillMaxWidth(0.42f)
                     .height(COMMENT_SKELETON_ACTION_BAR_HEIGHT_DP.dp),

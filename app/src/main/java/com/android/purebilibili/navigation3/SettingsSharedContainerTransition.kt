@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.android.purebilibili.BuildConfig
 import com.android.purebilibili.core.ui.adaptive.MotionTier
+import com.android.purebilibili.core.ui.transition.CardMotionTiming
+import com.android.purebilibili.core.ui.transition.cardMotionInnerScale
 import com.android.purebilibili.core.ui.transition.navigationBlurBlend
 import com.android.purebilibili.core.ui.transition.resolveNavigationBlurBlendFrame
 import com.android.purebilibili.feature.settings.LocalSettingsContainerSharedScope
@@ -88,6 +90,21 @@ private const val SHARED_CONTAINER_BACKGROUND_ZOOM = 0.10f
 private const val SHARED_CONTAINER_BLUR_QUANTUM_DP = 4f
 private const val SHARED_CONTAINER_VISIBLE_START = 0.001f
 private const val SHARED_CONTAINER_FULLY_OPEN = 0.999f
+private const val RETURN_OVERLAY_START = 0.48f
+
+/** 自动导航只缓动一次。手势松手交给弹簧承接速度，取消使用独立的恢复响应。 */
+internal fun sharedCardMotion(timing: CardMotionTiming, returning: Boolean): NavMotion {
+    return NavMotion(
+        programmatic = if (returning) NavSettleSpec.Tween(timing.returnMs, timing.exit)
+            else NavSettleSpec.Tween(timing.enterMs, timing.enter),
+        commit = NavSettleSpec.Spring(
+            dampingRatio = timing.commitDamping,
+            stiffness = timing.commitStiffness,
+            visibilityThreshold = 0.002f,
+        ),
+        cancel = NavSettleSpec.Spring(dampingRatio = 1f, stiffness = 520f, visibilityThreshold = 0.002f),
+    )
+}
 
 /** 导航层保留手势和背景模糊，条目与页面的边界由 Compose 共享转场绘制。 */
 internal class SettingsSharedContainerTransition(
@@ -100,32 +117,13 @@ internal class SettingsSharedContainerTransition(
     private val blurMotionTier: () -> MotionTier,
     val navigationControlFallback: Boolean = false,
     val scaleDestinationToWidth: Boolean = navigationControlFallback,
-    val stiffnessScale: Float = 1f,
+    val cardTiming: CardMotionTiming? = null,
+    private val returning: () -> Boolean = { false },
 ) : NavTransition {
     override val preparesEnterFrame = true
     override val handlesOwnClipping = true
-    private val effectiveScale = stiffnessScale.coerceIn(0.45f, 1.5f)
-    override val motion = if (navigationControlFallback) {
-        // 对齐金标卡片的平滑减速曲线：单调收敛，返回略快于打开，收紧尾部避免播放器 Surface 久等。
-        NavMotion(
-            programmatic = NavSettleSpec.Spring(
-                dampingRatio = 1f,
-                stiffness = 310f * effectiveScale,
-                visibilityThreshold = 0.002f,
-            ),
-            commit = NavSettleSpec.Spring(
-                dampingRatio = 1f,
-                stiffness = 390f * effectiveScale,
-                visibilityThreshold = 0.002f,
-            ),
-            cancel = NavSettleSpec.Spring(
-                dampingRatio = 1f,
-                stiffness = 520f * effectiveScale,
-                visibilityThreshold = 0.002f,
-            ),
-        )
-    } else {
-        // 导航弹簧完成整段返回，原条目在共享边界收稳后直接接管绘制。
+
+    private val enterMotion = cardTiming?.let { sharedCardMotion(it, false) } ?: run {
         val settle = NavSettleSpec.Spring(stiffness = 500f, visibilityThreshold = 0.0005f)
         NavMotion(
             programmatic = settle,
@@ -133,6 +131,9 @@ internal class SettingsSharedContainerTransition(
             cancel = NavSettleSpec.Spring(stiffness = 700f, visibilityThreshold = 0.0005f),
         )
     }
+    private val returnMotion = cardTiming?.let { sharedCardMotion(it, true) }
+    override val motion: NavMotion
+        get() = if (returnMotion != null && returning()) returnMotion else enterMotion
 
     override fun scrimFraction(scope: NavTransitionScope): Float = 0f
 
@@ -142,9 +143,12 @@ internal class SettingsSharedContainerTransition(
             val tier = blurMotionTier()
             val lightBackground = pageColor().luminance() > 0.5f
             val density = scope.density.density
-            val maxBlurRadiusPx = (if (lightBackground) 16f else 18f) * density
+            val rhythm = cardTiming?.config?.blurRhythm
+            val maxBlurRadiusPx = (if (lightBackground) 16f else 18f) * density * (rhythm?.blurRadiusScale ?: 1f)
             val blurProgress = if (realtimeBlurEnabled && tier != MotionTier.Reduced) {
-                resolveSettingsContainerBlurProgress(covered)
+                resolveSettingsContainerBlurProgress(
+                    covered / (rhythm?.effectsResponseScale ?: 1f).let { it + (1f - it) * covered },
+                )
             } else 0f
             val rawRadiusPx = maxBlurRadiusPx * blurProgress
             val blurQuantumPx = (SHARED_CONTAINER_BLUR_QUANTUM_DP * density).coerceAtLeast(4f)
@@ -283,7 +287,7 @@ internal fun resolveDeterministicSharedContainerAlpha(
     // 0.48..0.18 在容器比例贴近卡片时平滑交接回来源卡片，0.18..0 以完整来源卡精准落槽。
     // t <= 0.001 时下方真实来源卡片处于可见态，整壳保持透明避免壁纸底图或垫底色在首末帧双层叠加。
     val contentAlpha = if (returning) {
-        smoothstep(0.18f, 0.48f, t)
+        smoothstep(0.18f, RETURN_OVERLAY_START, t)
     } else {
         resolveSettingsContainerContentAlpha(t, returning = false)
     }
@@ -420,12 +424,14 @@ internal class SettingsSharedContainerBounds(
     val scaleDestinationToWidth: Boolean = false,
     val deterministicGeometry: Boolean = false,
 ) {
+    val captureGeneration = origin.captureGeneration
     var sourcePlaced by mutableStateOf(false)
     var destinationPlaced by mutableStateOf(false)
     var destinationCorners by mutableStateOf(WindowCornerRadii())
     var hasOpened: Boolean = false
     var returnFallbackReported: Boolean = false
     private var entryUsesFallback = false
+    private var returnUsesFallback = false
     val clipShape = settingsSharedContainerShape(origin, open) { destinationCorners }
 
     val isMorphing: Boolean
@@ -444,7 +450,10 @@ internal class SettingsSharedContainerBounds(
     fun usesReturnCurve(scope: NavTransitionScope, openFraction: Float): Boolean {
         // 展开途中返回或取消手势时沿原叠化曲线往返，避免同一深度下内容、快照和底色突然换挡。
         // 只有展开至全屏、两条曲线都已交给页面绘制时，才启用完整返回的叠化节奏。
-        if (openFraction >= SHARED_CONTAINER_FULLY_OPEN && !scope.isRemoving) hasOpened = true
+        if (openFraction >= SHARED_CONTAINER_FULLY_OPEN && !scope.isRemoving) {
+            hasOpened = true
+            returnUsesFallback = false
+        }
         return hasOpened
     }
 
@@ -458,10 +467,16 @@ internal class SettingsSharedContainerBounds(
         if (!returning && openFraction > SHARED_CONTAINER_VISIBLE_START && !sourceOverlayAvailable) {
             entryUsesFallback = true
         }
+        // 已进入返回交接区才缺失快照时，本次手势沿无快照曲线收尾。
+        // 取消回到完整页面后解锁，下一次返回仍可使用重建好的来源。
+        if (returning && openFraction < RETURN_OVERLAY_START && !sourceOverlayAvailable) {
+            returnUsesFallback = true
+        }
+        val useFallback = if (returning) returnUsesFallback else entryUsesFallback
         return resolveDeterministicSharedContainerAlpha(
             open = openFraction,
             returning = returning,
-            hasSourceOverlay = sourceOverlayAvailable && (returning || !entryUsesFallback),
+            hasSourceOverlay = sourceOverlayAvailable && !useFallback,
         )
     }
 
@@ -497,6 +512,7 @@ internal fun settingsSharedContainerDestination(
     destinationZIndex: Float = 0f,
     scaleDestinationToWidth: Boolean = false,
     deterministicGeometry: Boolean = false,
+    cardTiming: CardMotionTiming? = null,
     wallpaperBacking: Modifier = Modifier,
 ): Modifier {
     val latestScope = rememberUpdatedState(navScope)
@@ -528,7 +544,7 @@ internal fun settingsSharedContainerDestination(
         DisposableEffect(bounds) {
             origin.sharedBounds = bounds
             onDispose {
-                if (origin.sharedBounds === bounds) origin.sharedBounds = null
+                origin.finishNavigationCapture(bounds)
             }
         }
         val shapeCache = remember(bounds) { DeterministicSharedContainerShapeCache() }
@@ -635,9 +651,14 @@ internal fun settingsSharedContainerDestination(
                     isRemoving = scope.isRemoving,
                     gestureActive = scope.gesture != null,
                 )
-                val sourceRect = if (morphing && origin.available) origin.resolveSourceRectInHost?.invoke() else null
+                if (!morphing) {
+                    bounds.usesReturnCurve(scope, openFraction)
+                    drawContent()
+                    return@drawWithContent
+                }
+                val sourceRect = if (origin.available) origin.resolveSourceRectInHost?.invoke() else null
                 val hasValidSource = sourceRect != null && sourceRect.width > 1f && sourceRect.height > 1f
-                val useReturnCurve = morphing && bounds.usesReturnCurve(scope, openFraction)
+                val useReturnCurve = bounds.usesReturnCurve(scope, openFraction)
                 val sourceLayer = origin.capturedSourceLayer
                 val sourceBitmap = origin.capturedSourceBitmap
                 val layerWidth = origin.capturedSourceLayerWidth
@@ -649,7 +670,7 @@ internal fun settingsSharedContainerDestination(
                 // open <= 0.001f 时下方真实来源卡片处于可见态，跳过飞行壳底色与源层绘制避免首末帧双层叠加或未捕获源层时闪黑；
                 // 极近落位区（0.001..0.12）平滑过渡垫底色透明度，缓解液态玻璃与半透明卡片的质感明暗跳变。
                 val skipGroundedOverlay = openFraction <= SHARED_CONTAINER_VISIBLE_START
-                if (morphing && openFraction < SHARED_CONTAINER_FULLY_OPEN && hasValidSource && !skipGroundedOverlay) {
+                if (openFraction < SHARED_CONTAINER_FULLY_OPEN && hasValidSource && !skipGroundedOverlay) {
                     val colorProgress = if (useReturnCurve) {
                         openFraction
                     } else {
@@ -664,7 +685,7 @@ internal fun settingsSharedContainerDestination(
                     }
                 }
                 drawContent()
-                if (morphing && hasValidSource && !skipGroundedOverlay) {
+                if (hasValidSource && !skipGroundedOverlay) {
                     if (alphas.sourceOverlayAlpha > 0.001f) {
                         val geometry = resolveDeterministicSharedContainerGeometry(
                             source = sourceRect!!,
@@ -706,11 +727,12 @@ internal fun settingsSharedContainerDestination(
                                 drawImage(sourceBitmap, alpha = alphas.sourceOverlayAlpha)
                             }
                         } else if (sourceLayer != null) {
+                            // 硬件画布记录图层引用，回放前复位 alpha 会让中间帧重新变成不透明。
+                            // 此层只供飞行快照使用，来源重新录制时再恢复为 1。
                             sourceLayer.alpha = alphas.sourceOverlayAlpha
                             scale(scaleX = uniformScaleX, scaleY = uniformScaleY, pivot = Offset.Zero) {
                                 drawLayer(sourceLayer)
                             }
-                            sourceLayer.alpha = 1f
                         }
                     }
                 }
@@ -746,8 +768,9 @@ internal fun settingsSharedContainerDestination(
                 )
                 val alphas = bounds.resolveAlphas(scope, openFraction)
                 transformOrigin = geometry.innerTransformOrigin
-                scaleX = geometry.innerScaleX
-                scaleY = geometry.innerScaleY
+                val lift = cardTiming?.let { cardMotionInnerScale(it.config, openFraction) } ?: 1f
+                scaleX = geometry.innerScaleX * lift
+                scaleY = geometry.innerScaleY * lift
                 alpha = alphas.contentAlpha
             }
     }
