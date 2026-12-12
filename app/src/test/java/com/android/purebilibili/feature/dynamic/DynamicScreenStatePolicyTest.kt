@@ -1080,7 +1080,7 @@ class DynamicScreenStatePolicyTest {
     fun reconcileDynamicUplistUpdateMids_hidesSessionDismissedAndPrunesClearedServerEntries() {
         // 已点过的 UP(101) 服务端仍返回未读时继续隐藏；服务端已清零的 UP(202) 从已读集回收。
         val (visible1, retained1) = reconcileDynamicUplistUpdateMids(
-            serverMids = setOf(101L, 102L),
+            serverUpdates = mapOf(101L to true, 102L to true, 202L to false),
             dismissedMids = setOf(101L, 202L),
         )
         assertEquals(setOf(102L), visible1)
@@ -1088,11 +1088,84 @@ class DynamicScreenStatePolicyTest {
 
         // 当 202 后续再发新动态时，由于此前已回收，应重新显示红点。
         val (visible2, retained2) = reconcileDynamicUplistUpdateMids(
-            serverMids = setOf(101L, 202L),
+            serverUpdates = mapOf(101L to true, 202L to true),
             dismissedMids = retained1,
         )
         assertEquals(setOf(202L), visible2)
         assertEquals(setOf(101L), retained2)
+    }
+
+    @Test
+    fun `pinned posts and earlier pages cannot replace the newest post per author`() {
+        val state = DynamicUiState(
+            userItems = listOf(
+                buildDynamicItem("900", 11L, 10L),
+                buildDynamicItem("100", 11L, 100L),
+                buildDynamicItem("80", 11L, 80L),
+            ).toImmutableList(),
+            items = listOf(
+                buildDynamicItem("99", 11L, 99L),
+                buildDynamicItem("110", 22L, 110L),
+                buildDynamicItem("", 22L, 111L),
+            ).toImmutableList(),
+        )
+        val latest = state.latestDynamicPosts(setOf(11L, 22L))
+        assertEquals(DynamicPostMark("100", 100L), latest[11L])
+        assertEquals(DynamicPostMark("110", 110L), latest[22L])
+        assertEquals(setOf(11L), state.latestDynamicPosts(setOf(11L)).keys)
+    }
+
+    @Test
+    fun `read progress includes newer items in another timeline tab`() {
+        val state = updateDynamicTimelinePage(DynamicUiState(), "video") {
+            it.copy(items = listOf(buildDynamicItem("110", 11L, 110L)).toImmutableList())
+        }.copy(userItems = listOf(buildDynamicItem("100", 11L, 100L)).toImmutableList())
+        assertEquals(DynamicPostMark("110", 110L), state.latestDynamicPosts(setOf(11L))[11L])
+    }
+
+    @Test
+    fun `only a strictly newer post can reopen a dismissed dot on refresh`() {
+        fun visible(latest: DynamicPostMark, selected: Long? = null) = reconcileDynamicUplistUpdateMids(
+            serverUpdates = mapOf(11L to true, 22L to true),
+            dismissedMids = setOf(11L),
+            seenPosts = mapOf(11L to DynamicPostMark("100", 100L)),
+            latestPosts = mapOf(11L to latest),
+            selectedUserId = selected,
+        ).first
+        assertEquals(setOf(22L), visible(DynamicPostMark("100", 100L)))
+        assertEquals(setOf(22L), visible(DynamicPostMark("100", 120L)))
+        assertEquals(setOf(22L), visible(DynamicPostMark("900", 50L)))
+        assertEquals(setOf(22L), visible(DynamicPostMark("99", 0L)))
+        assertEquals(setOf(22L), visible(DynamicPostMark("unknown", 0L)))
+        assertEquals(setOf(11L, 22L), visible(DynamicPostMark("101", 100L)))
+        assertEquals(setOf(11L, 22L), visible(DynamicPostMark("101", 0L)))
+        assertEquals(setOf(11L, 22L), visible(DynamicPostMark("90", 101L)))
+        assertEquals(setOf(22L), visible(DynamicPostMark("101", 101L), selected = 11L))
+    }
+
+    @Test
+    fun `temporarily missing author does not clear a local dismissal`() {
+        val (_, retained) = reconcileDynamicUplistUpdateMids(
+            serverUpdates = mapOf(22L to true),
+            dismissedMids = setOf(11L),
+        )
+        assertEquals(setOf(11L), retained)
+        val (visible, _) = reconcileDynamicUplistUpdateMids(
+            serverUpdates = mapOf(11L to true, 22L to true),
+            dismissedMids = retained,
+        )
+        assertEquals(setOf(22L), visible)
+    }
+
+    @Test
+    fun `stale server flags cannot revive a seen post or hide a newer one`() {
+        val (visible, _) = reconcileDynamicUplistUpdateMids(
+            serverUpdates = mapOf(11L to true),
+            dismissedMids = setOf(22L),
+            seenPosts = mapOf(11L to DynamicPostMark("100", 100L), 22L to DynamicPostMark("200", 200L)),
+            latestPosts = mapOf(11L to DynamicPostMark("100", 100L), 22L to DynamicPostMark("201", 201L)),
+        )
+        assertEquals(setOf(22L), visible)
     }
 }
 
