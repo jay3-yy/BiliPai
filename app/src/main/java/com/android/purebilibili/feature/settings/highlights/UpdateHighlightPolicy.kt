@@ -1495,7 +1495,8 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     ),
 ) + communityReleaseHighlights(658) + communityReleaseHighlights(659) + communityReleaseHighlights(660) +
     release0129Highlights(661) + release0129Highlights(662) +
-    release0130Highlights(663) + release0130Highlights(664)
+    release0130Highlights(663) + release0130Highlights(664) +
+    release0131Highlights(665)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1506,6 +1507,50 @@ private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHi
     badge = localizedString(R.string.release653_hl_support_author_badge, "赞赏支持"),
     actionLabel = localizedString(R.string.release653_hl_support_author_action, "支持作者"),
     icon = UpdateHighlightIcon.FAVORITE,
+)
+
+private fun release0131Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "speed_gesture_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release665_hl_speed_gesture_t, "新增双指左右调速"),
+        description = localizedString(R.string.release665_hl_speed_gesture_d, "全屏未放大时支持双指左右滑动调速，与双指上下调速自动互斥，并纳入配置导入导出。"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.SPEED,
+    ),
+    UpdateHighlight(
+        id = "desktop_pointer_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release665_hl_desktop_pointer_t, "大屏键鼠与布局统一"),
+        description = localizedString(R.string.release665_hl_desktop_pointer_d, "全屏播放器支持滚轮调音量、水平或 Shift+滚轮快进快退与右键菜单，同时统一平板与大屏播放布局。"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "orientation_pip_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release665_hl_orientation_pip_t, "方向联动与画中画说明更清晰"),
+        description = localizedString(R.string.release665_hl_orientation_pip_d, "优化自动横竖屏、横屏分栏与躺卧防回正的联动提示并保留原偏好，明确系统画中画弹幕边界。"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.TUNE,
+    ),
+    UpdateHighlight(
+        id = "privacy_webdav_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release665_hl_privacy_webdav_t, "隐私验证与 WebDAV 校验加固"),
+        description = localizedString(R.string.release665_hl_privacy_webdav_d, "更改隐私验证设置前需先通过系统锁屏验证，WebDAV 备份增加服务器地址与凭据完整性检查。"),
+        action = UpdateHighlightAction.OPEN_SETTINGS,
+        icon = UpdateHighlightIcon.NETWORK_SHIELD,
+    ),
+    UpdateHighlight(
+        id = "visual_skeleton_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release665_hl_visual_skeleton_t, "全局骨架与模糊预算优化"),
+        description = localizedString(R.string.release665_hl_visual_skeleton_d, "骨架扫光改为缓存着色器绘制并补齐视口门控，高负载或温控降级时统一降档玻璃与模糊效果。"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
 )
 
 private fun release0130Highlights(versionCode: Int): List<UpdateHighlight> = listOfNotNull(

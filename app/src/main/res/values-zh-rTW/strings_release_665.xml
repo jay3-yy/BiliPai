@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release665_hl_speed_gesture_t">新增雙指左右調速</string>
+    <string name="release665_hl_speed_gesture_d">全螢幕未放大時支援雙指左右滑動調速，與雙指上下調速自動互斥，並納入設定匯入匯出。</string>
+    <string name="release665_hl_desktop_pointer_t">大螢幕鍵鼠與版面統一</string>
+    <string name="release665_hl_desktop_pointer_d">全螢幕播放器支援滾輪調音量、水平或 Shift+滾輪快進快退與右鍵選單，同時統一平板與大螢幕播放版面。</string>
+    <string name="release665_hl_orientation_pip_t">方向聯動與子母畫面說明更清楚</string>
+    <string name="release665_hl_orientation_pip_d">改善自動橫豎屏、橫向分欄與躺臥防回正的聯動提示並保留原偏好，明確系統子母畫面彈幕邊界。</string>
+    <string name="release665_hl_privacy_webdav_t">隱私驗證與 WebDAV 檢查加固</string>
+    <string name="release665_hl_privacy_webdav_d">變更隱私驗證設定前需先通過系統鎖定畫面驗證，WebDAV 備份增加伺服器網址與憑證完整性檢查。</string>
+    <string name="release665_hl_visual_skeleton_t">全域骨架與模糊預算最佳化</string>
+    <string name="release665_hl_visual_skeleton_d">骨架掃光改為快取著色器繪製並補齊視口門控，高負載或溫控降級時統一降檔玻璃與模糊效果。</string>
+</resources>

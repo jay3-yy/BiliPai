@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release665_hl_speed_gesture_t">Two-finger horizontal speed gesture</string>
+    <string name="release665_hl_speed_gesture_d">Swipe horizontally with two fingers in fullscreen to adjust speed, mutually exclusive with vertical speed gestures and included in settings backup.</string>
+    <string name="release665_hl_desktop_pointer_t">Desktop pointer controls &amp; unified large-screen layout</string>
+    <string name="release665_hl_desktop_pointer_d">Use mouse wheel volume, horizontal or Shift+wheel seeking, and context menus in fullscreen alongside a unified tablet and large-screen player layout.</string>
+    <string name="release665_hl_orientation_pip_t">Clearer orientation &amp; PiP rules</string>
+    <string name="release665_hl_orientation_pip_d">Improved interaction hints while preserving saved orientation preferences, and clarified system PiP danmaku visibility rules.</string>
+    <string name="release665_hl_privacy_webdav_t">Privacy lock &amp; WebDAV validation</string>
+    <string name="release665_hl_privacy_webdav_d">Changing privacy authentication now requires device unlock verification, and WebDAV backup validates full HTTP/HTTPS URLs and credentials.</string>
+    <string name="release665_hl_visual_skeleton_t">Skeleton &amp; blur budget polish</string>
+    <string name="release665_hl_visual_skeleton_d">Skeleton sweeps reuse cached shaders with unified viewport gating, and shared glass/blur components automatically step down under high load.</string>
+</resources>
