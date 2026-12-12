@@ -3274,6 +3274,7 @@ interface MessageApi {
 }
 
 object NetworkModule {
+    @Volatile
     var appContext: Context? = null
         private set
     private val appSessionCookieJar = AppSessionCookieJar()
@@ -3299,10 +3300,15 @@ object NetworkModule {
     fun init(context: Context, config: CoreNetworkConfig = CoreNetworkConfig()) {
         CoreNetworkRuntime.config = config
         appContext = context.applicationContext
-        com.android.purebilibili.core.store.NetworkProxyStore.init(context.applicationContext)
-        com.android.purebilibili.core.store.AppDohStore.init(context.applicationContext)
-        com.android.purebilibili.core.store.GithubMirrorStore.init(context.applicationContext)
+        dnsNetworkMonitorScope.launch { prewarmNetworkSettings(context.applicationContext) }
         registerDnsInvalidationOnNetworkChange(context.applicationContext)
+    }
+
+    /** 在 IO 线程恢复实际使用的配置，避免在启动清单中重复维护偏好文件名。 */
+    fun prewarmNetworkSettings(context: Context) {
+        com.android.purebilibili.core.store.NetworkProxyStore.init(context)
+        com.android.purebilibili.core.store.AppDohStore.init(context)
+        com.android.purebilibili.core.store.GithubMirrorStore.init(context)
     }
 
     private fun registerDnsInvalidationOnNetworkChange(context: Context) {

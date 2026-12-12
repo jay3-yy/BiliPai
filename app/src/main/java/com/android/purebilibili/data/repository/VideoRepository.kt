@@ -474,21 +474,13 @@ object VideoRepository {
                 com.android.purebilibili.core.util.Logger.d("VideoRepo", "🚀 Starting home data preload...")
                 try {
                     val feedSources = session.feedSources
-                    if (shouldPrimeBuvidForHomePreload(feedSources)) {
-                        // 移动端推荐流可能依赖 buvid 会话，保留预热。
-                        ensurePlaybackBuvid()
-                    } else {
-                        com.android.purebilibili.core.util.Logger.d(
-                            "VideoRepo",
-                            "🚀 Skip buvid warmup for non-mobile home preload"
-                        )
-                    }
                     getHomeVideosInternal(
                         idx = 0,
                         refreshCount = com.android.purebilibili.core.store.DEFAULT_HOME_REFRESH_COUNT,
                         flush = HOME_FEED_FLUSH_DEFAULT,
                         wideMobileCovers = wideMobileCovers,
                         orderedSources = feedSources.toHomeFeedSources(),
+                        preloading = true,
                     ).also { result ->
                         com.android.purebilibili.core.util.Logger.d(
                             "VideoRepo",
@@ -757,6 +749,7 @@ object VideoRepository {
         orderedSources: List<HomeFeedSource>,
         hdFeedIndex: Int = idx,
         sourceCursors: HomeFeedSourceCursors? = null,
+        preloading: Boolean = false,
     ): Result<HomeFeedPage> {
         try {
             fun cursorFor(source: HomeFeedSource): Int =
@@ -779,6 +772,7 @@ object VideoRepository {
                     }
                     HomeFeedSource.MOBILE -> {
                         val mobileIndex = sourceCursors?.indexFor(HomeFeedSource.MOBILE) ?: hdFeedIndex
+                        if (preloading) ensurePlaybackBuvid()
                         val mobileResult = fetchMobileFeed(
                             idx = sourceIdx,
                             flush = flush,
@@ -802,26 +796,25 @@ object VideoRepository {
                 }
             }
 
-            return coroutineScope {
-                val jobs = orderedSources.map { source ->
-                    val sourceIdx = cursorFor(source)
-                    val mobileHdIdx = sourceCursors?.indexFor(HomeFeedSource.MOBILE) ?: hdFeedIndex
-                    source to async {
-                        when (source) {
-                            HomeFeedSource.WEB -> fetchWebFeed(sourceIdx, refreshCount)
-                            HomeFeedSource.DESKTOP -> fetchDesktopFeed(sourceIdx)
-                            HomeFeedSource.MOBILE -> fetchMobileFeed(
-                                idx = sourceIdx,
-                                flush = flush,
-                                hdFeedIndex = mobileHdIdx,
-                                wideMobileCovers = wideMobileCovers,
-                                allowAnonymous = true,
-                            )
-                        }
+            val results = collectHomeFeeds(orderedSources, initial = idx == 0) { source ->
+                val sourceIdx = cursorFor(source)
+                when (source) {
+                    HomeFeedSource.WEB -> fetchWebFeed(sourceIdx, refreshCount)
+                    HomeFeedSource.DESKTOP -> fetchDesktopFeed(sourceIdx)
+                    HomeFeedSource.MOBILE -> {
+                        // 设备标识只阻塞移动端，不能拖住同时请求的网页与桌面端。
+                        if (preloading) ensurePlaybackBuvid()
+                        fetchMobileFeed(
+                            idx = sourceIdx,
+                            flush = flush,
+                            hdFeedIndex = sourceCursors?.indexFor(source) ?: hdFeedIndex,
+                            wideMobileCovers = wideMobileCovers,
+                            allowAnonymous = true,
+                        )
                     }
                 }
-                mergeOrderedHomeFeedResults(jobs.map { (source, deferred) -> source to deferred.await() })
             }
+            return mergeOrderedHomeFeedResults(results)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1786,10 +1779,10 @@ object VideoRepository {
             val feedSources = SettingsManager.getFeedSourcesSync(context)
             // 仅包含手机端推荐流时预热设备激活，避免纯网页/PC 端冷启动阻塞首页请求。
             if (shouldPrimeBuvidForHomePreload(feedSources)) {
-                runCatching { ensurePlaybackBuvid() }
+                ensurePlaybackBuvid()
             }
             // 使用共享 WbiKeyManager（磁盘恢复已在启动任务中完成），避免再走私有 nav 链路。
-            runCatching { WbiKeyManager.getWbiKeys() }
+            WbiKeyManager.getWbiKeys()
         }
     }
 

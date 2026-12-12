@@ -269,15 +269,10 @@ internal object CdnTransferRuntime {
         if (!enabled) return emptyList()
         val route = routes[path(url)] ?: return emptyList()
         if (nowMs() - route.registeredAtMs > 10 * 60_000L) return emptyList()
-        val isListed = url in route.authorizedUrls || url in route.poolUrls
-        val trustedOverride = !isListed &&
-            com.android.purebilibili.core.network.cdn.CdnUrlClassifier.isTrustedMediaHost(hostFromCdnUrl(url))
-        if (!isListed && !trustedOverride) return emptyList()
-        val basePool = if (trustedOverride) (listOf(url) + route.poolUrls).distinct() else route.poolUrls
-        val allowed = basePool.filter { banList.allows(it) }
-        val ranked = rank(allowed.ifEmpty { basePool })
-        // 若用户显式锁定了可信单节点，将其保留在候选首位，不被多节点池稀释。
-        return if (trustedOverride) (listOf(url) + ranked.filterNot { it == url }) else ranked
+        // 手选和自适应轨道由播放侧显式登记。仅路径相同的其他地址保留单连接，不借用历史候选池。
+        if (url !in route.authorizedUrls && url !in route.poolUrls) return emptyList()
+        val allowed = route.poolUrls.filter { banList.allows(it) }
+        return rank(allowed.ifEmpty { route.poolUrls })
     }
 
     @Synchronized
@@ -301,10 +296,21 @@ internal object CdnTransferRuntime {
         )
     }
 
+    /** 新分片与探测优先使用健康线路。所有节点都在冷却时，正常播放仍可尝试已有地址。 */
+    @Synchronized
+    fun rankForDispatch(urls: List<String>): List<String> {
+        val ranked = rank(urls)
+        val allowed = ranked.filter { banList.allows(it) }.ifEmpty { ranked }
+        val now = nowMs()
+        val cooling = snapshot.nodes.filter { it.cooldownUntilMs > now }.mapTo(hashSetOf()) { it.host }
+        return if (cooling.isEmpty()) allowed
+        else allowed.filterNot { hostFromCdnUrl(it) in cooling }.ifEmpty { allowed }
+    }
+
     @Synchronized
     fun selectDispatchCandidates(urls: List<String>, width: Int): List<String> {
         if (urls.isEmpty()) return emptyList()
-        val ranked = rank(urls)
+        val ranked = rankForDispatch(urls)
         val preferred = snapshot.preferredHost
         if (!preferred.isNullOrBlank()) {
             val pinned = ranked.filter { hostFromCdnUrl(it) == preferred }
@@ -313,11 +319,10 @@ internal object CdnTransferRuntime {
             }
         }
         val now = nowMs()
-        val activePool = ranked.filter { banList.allows(it) }.ifEmpty { ranked }
         val speedsByHost = snapshot.nodes.associate { it.host to it.speedBps }
         val measuredAtByHost = snapshot.nodes.associate { it.host to it.measuredAtMs }
         val (selected, nextCursor) = selectParallelCandidates(
-            pool = activePool,
+            pool = ranked,
             speedsByHost = speedsByHost,
             measuredAtByHost = measuredAtByHost,
             nowMs = now,
@@ -327,9 +332,6 @@ internal object CdnTransferRuntime {
         exploreCursor = nextCursor
         return selected
     }
-
-    @Synchronized
-    fun allowsUrl(url: String): Boolean = banList.allows(url)
 
     @Synchronized
     fun nodeSpeedBps(host: String): Long {

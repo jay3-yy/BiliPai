@@ -1,11 +1,7 @@
 package com.android.purebilibili.feature.plugin
 
 import com.android.purebilibili.plugin.sdk.PlaybackCdnCandidate
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -29,19 +25,9 @@ internal suspend fun measurePlaybackCdnFallback(
     candidates: List<Pair<PlaybackCdnCandidate, String>>,
     range: CdnByteRange,
     timeoutMs: Long = resolveFallbackProbeTimeoutMs(CdnTransferRuntime.medianFirstByteMs()),
-): PlaybackCdnCandidate? = coroutineScope {
-    candidates.map { (candidate, url) ->
-        async {
-            withTimeoutOrNull(timeoutMs) {
-                try {
-                    candidate to readExactCdnRange(client, url, range).elapsedMs
-                } catch (_: IOException) {
-                    null
-                }
-            }
-        }
-    }.awaitAll().filterNotNull().minByOrNull { it.second }?.first
-}
+): PlaybackCdnCandidate? = firstVerifiedCdn(candidates, timeoutMs) { (_, url) ->
+    readExactCdnRange(client, url, range)
+}?.first
 
 /** Strict, bounded range read with immediate socket cancellation when its caller is canceled. */
 internal suspend fun readExactCdnRange(
@@ -67,7 +53,7 @@ internal suspend fun readExactCdnRange(
 
             override fun onResponse(call: Call, response: Response) {
                 try {
-                    val firstByteMs = ((System.nanoTime() - startedAt) / 1_000_000).coerceAtLeast(1)
+                    var firstByteMs = 0L
                     val bytes = response.use {
                         val encoding = it.header("Content-Encoding")
                         if (!isExactCdnRange(it.code, it.header("Content-Range"), range) ||
@@ -75,7 +61,7 @@ internal suspend fun readExactCdnRange(
                         ) {
                             throw IOException("CDN invalid range: HTTP ${it.code}")
                         }
-                        val input = it.body?.byteStream() ?: throw IOException("CDN empty body")
+                        val input = it.body.byteStream()
                         input.use {
                             val data = ByteArray(range.length.toInt())
                             var offset = 0
@@ -84,6 +70,9 @@ internal suspend fun readExactCdnRange(
                                 if (call.isCanceled()) throw IOException("CDN request canceled")
                                 val read = input.read(data, offset, data.size - offset)
                                 if (read < 0) throw IOException("CDN truncated range")
+                                if (offset == 0 && read > 0) {
+                                    firstByteMs = ((System.nanoTime() - startedAt) / 1_000_000).coerceAtLeast(1)
+                                }
                                 offset += read
                                 if (onProgress != null) {
                                     val elapsed = ((System.nanoTime() - startedAt) / 1_000_000).coerceAtLeast(1)

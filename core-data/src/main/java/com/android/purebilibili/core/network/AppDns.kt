@@ -130,6 +130,9 @@ private fun getOrCreateAndroidDnsCache(): DnsCache {
     }
 }
 
+/** 默认网络、DNS 或代理切换后，旧线路的传输记录不再适用。 */
+fun currentNetworkDnsGeneration(): Long = sharedAppDnsCache.currentGeneration()
+
 fun clearAppDnsCache() {
     sharedAppDnsCache.clear()
     sharedAndroidDnsCache?.evictAll()

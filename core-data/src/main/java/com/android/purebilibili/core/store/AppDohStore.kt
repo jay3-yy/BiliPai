@@ -27,6 +27,7 @@ object AppDohStore {
 
     val settings: StateFlow<AppDohSettings> = mutableSettings.asStateFlow()
 
+    @Synchronized
     fun init(context: Context) {
         if (initialized) return
         val loaded = load(context.applicationContext)
@@ -35,13 +36,18 @@ object AppDohStore {
         initialized = true
     }
 
-    fun getSync(): AppDohSettings = cached
+    /** 网络工作线程首个请求可能早于后台预热，必须先恢复配置再选路。UI 订阅 settings。 */
+    fun getSync(): AppDohSettings {
+        if (!initialized) com.android.purebilibili.core.network.NetworkModule.appContext?.let(::init)
+        return cached
+    }
 
     fun getSync(context: Context): AppDohSettings {
         if (!initialized) init(context)
         return cached
     }
 
+    @Synchronized
     fun save(context: Context, settings: AppDohSettings) {
         val normalized = settings.copy(customEndpoint = settings.customEndpoint.trim())
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -51,6 +57,7 @@ object AppDohStore {
             .apply()
         cached = normalized
         mutableSettings.value = normalized
+        initialized = true
         // 切换 DoH 配置后立即失效旧 DNS 缓存，使新解析器即时生效。
         clearAppDnsCache()
     }

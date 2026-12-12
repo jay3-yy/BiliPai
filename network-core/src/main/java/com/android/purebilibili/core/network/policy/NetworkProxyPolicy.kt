@@ -87,18 +87,13 @@ fun selectAppHttpProxies(
     systemProxies: List<Proxy>,
     host: String? = null,
 ): List<Proxy> {
-    val custom = resolveAppHttpProxyOrNull(settings)
-    if (custom == null) return resolveDirectProxies(systemProxies)
-    val useProxy = when (settings.routeMode) {
-        ProxyRouteMode.GLOBAL -> true
-        ProxyRouteMode.SPLIT -> matchesProxyDomain(settings.proxiedDomains, host)
-    }
-    if (!useProxy) return resolveDirectProxies(systemProxies)
-    return if (settings.routeMode == ProxyRouteMode.SPLIT) {
-        listOf(custom, Proxy.NO_PROXY)
-    } else {
-        listOf(custom)
-    }
+    if (!shouldUseAppHttpProxy(settings, host)) return resolveDirectProxies(systemProxies)
+    return configuredProxyRoutes(settings)
+}
+
+private fun configuredProxyRoutes(settings: AppHttpProxySettings): List<Proxy> {
+    val custom = checkNotNull(resolveAppHttpProxyOrNull(settings))
+    return if (settings.routeMode == ProxyRouteMode.SPLIT) listOf(custom, Proxy.NO_PROXY) else listOf(custom)
 }
 
 /**
@@ -111,30 +106,17 @@ fun selectPlaybackHttpProxies(
     settings: AppHttpProxySettings,
     host: String?,
 ): List<Proxy> {
-    val custom = resolveAppHttpProxyOrNull(settings) ?: return listOf(Proxy.NO_PROXY)
-    return when (settings.routeMode) {
-        ProxyRouteMode.SPLIT -> {
-            if (matchesProxyDomain(settings.proxiedDomains, host)) {
-                listOf(custom, Proxy.NO_PROXY)
-            } else {
-                listOf(Proxy.NO_PROXY)
-            }
-        }
-        ProxyRouteMode.GLOBAL -> {
-            if (settings.proxyMediaEnabled) listOf(custom) else listOf(Proxy.NO_PROXY)
-        }
-    }
+    return if (shouldUsePlaybackProxy(settings, host)) configuredProxyRoutes(settings) else listOf(Proxy.NO_PROXY)
 }
 
-fun shouldUseAppHttpProxy(
-    settings: AppHttpProxySettings,
-    host: String?,
-): Boolean = selectAppHttpProxies(settings, listOf(Proxy.NO_PROXY), host).firstOrNull() != Proxy.NO_PROXY
+// 路由判定也在 DNS 和播放器传输选择中使用，不能为判断布尔值提前解析代理主机。
+fun shouldUseAppHttpProxy(settings: AppHttpProxySettings, host: String?): Boolean =
+    settings.enabled && isAppHttpProxyConfigured(settings) &&
+        (settings.routeMode == ProxyRouteMode.GLOBAL || matchesProxyDomain(settings.proxiedDomains, host))
 
-fun shouldUsePlaybackProxy(
-    settings: AppHttpProxySettings,
-    host: String?,
-): Boolean = selectPlaybackHttpProxies(settings, host).firstOrNull() != Proxy.NO_PROXY
+fun shouldUsePlaybackProxy(settings: AppHttpProxySettings, host: String?): Boolean =
+    (settings.routeMode != ProxyRouteMode.GLOBAL || settings.proxyMediaEnabled) &&
+        shouldUseAppHttpProxy(settings, host)
 
 fun formatAppHttpProxyEndpoint(settings: AppHttpProxySettings): String {
     val host = settings.host.trim()

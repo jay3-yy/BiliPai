@@ -638,8 +638,8 @@ private fun TopicHeaderCard(
                             .size(34.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .appActionClickable(enabled = (creator?.uid ?: 0L) > 0L) {
-                                onUserClick(creator?.uid ?: 0L)
+                            .appActionClickable(enabled = creator.uid > 0L) {
+                                onUserClick(creator.uid)
                             },
                         contentScale = ContentScale.Crop
                     )

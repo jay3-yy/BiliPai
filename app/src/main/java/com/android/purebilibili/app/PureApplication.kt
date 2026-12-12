@@ -101,9 +101,6 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
             "player_settings_cache",
             "app_prefs",
             "theme_cache",
-            "network_proxy_prefs",
-            "app_doh_prefs",
-            "github_mirror_prefs",
         )
     }
 
@@ -348,6 +345,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
             return
         }
 
+        AppScope.ioScope.launch { NetworkModule.prewarmNetworkSettings(this@PureApplication) }
         // 尽早在 IO 线程触发冷启及高频首帧必读 SP 文件的异步加载，让后续主线程读取命中内存缓存。
         AppScope.ioScope.launch {
             SettingsManager.prewarmSyncCachePrefs(this@PureApplication)

@@ -176,7 +176,7 @@ internal suspend fun prewarmNextContinuationPlayback(
             isAudioOnlyMode = false,
         )
         if (headTargets.isNotEmpty()) {
-            prefetchEntryPlaybackHead(appContext, headTargets)
+            prefetchEntryPlaybackHead(appContext, headTargets, entryHead = false)
         }
         Logger.d(
             "NextContinuationPrewarm",

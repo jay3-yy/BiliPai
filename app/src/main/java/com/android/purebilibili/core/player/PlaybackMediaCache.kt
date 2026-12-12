@@ -303,11 +303,16 @@ internal object PlaybackMediaCache {
         position: Long,
         length: Long,
         onCancelUpstream: (() -> Unit)? = null,
+        entryHead: Boolean = false,
     ) {
         if (length <= 0L) return
+        currentCoroutineContext().ensureActive()
         val cache = getOrCreateCache(context) ?: return
+        if (cache.isCached(cacheKey, position, length)) return
+        currentCoroutineContext().ensureActive()
         val activeUpstream = AtomicReference<CdnPlaybackDataSource?>()
-        val cancelableFactory = DataSource.Factory {
+        // 当前视频入场时缓冲本来就是零，首段走可取消的单连接，不进入会因低缓冲退让的后台分片队列。
+        val cancelableFactory = if (entryHead) upstreamFactory else DataSource.Factory {
             CdnPlaybackDataSource(
                 upstream = upstreamFactory.createDataSource(),
                 background = true,

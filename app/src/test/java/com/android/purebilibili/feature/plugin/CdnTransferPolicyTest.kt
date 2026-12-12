@@ -94,6 +94,10 @@ class CdnTransferPolicyTest {
             CdnTransferRuntime.avoid("avoid-one.bilivideo.com")
             assertEquals(listOf(second, first), CdnTransferRuntime.rank(listOf(first, second)))
             assertEquals(listOf(first), CdnTransferRuntime.rank(listOf(first)))
+            assertEquals(listOf(second), CdnTransferRuntime.rankForDispatch(listOf(first, second)))
+            assertEquals(listOf(first), CdnTransferRuntime.rankForDispatch(listOf(first)))
+            CdnTransferRuntime.networkChanged("new-network")
+            assertEquals(listOf(first, second), CdnTransferRuntime.rankForDispatch(listOf(first, second)))
         } finally {
             CdnTransferRuntime.restoreRoutes()
         }

@@ -66,6 +66,7 @@ internal fun resolveEntryPlaybackHeadPrefetchTargets(
 internal suspend fun prefetchEntryPlaybackHead(
     context: Context,
     targets: List<EntryPlaybackHeadTarget>,
+    entryHead: Boolean,
 ) {
     if (targets.isEmpty()) return
     val headers = mapOf(
@@ -88,6 +89,7 @@ internal suspend fun prefetchEntryPlaybackHead(
                         position = 0L,
                         length = target.lengthBytes,
                         onCancelUpstream = cancelUpstream,
+                        entryHead = entryHead,
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled

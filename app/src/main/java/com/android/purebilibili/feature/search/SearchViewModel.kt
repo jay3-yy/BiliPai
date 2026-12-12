@@ -363,30 +363,26 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         suggestJob = viewModelScope.launch {
             delay(180) // 防抖 180ms
             if (!searchAutocompleteEnabled) return@launch
-            val result = SearchRepository.getSuggestRich(trimmed)
-            result.onSuccess { suggestions ->
-                if (!searchAutocompleteEnabled || trimmed != _uiState.value.query.trim()) return@onSuccess
-                val remoteModels = suggestions.map { item -> item.toSearchSuggestionUiModel() }
-                val merged = mergeLocalHistoryWithSuggestions(
-                    query = trimmed,
-                    history = _uiState.value.historyList,
-                    remote = remoteModels,
-                    maxItems = 15,
-                )
-                _uiState.update { it.copy(suggestions = merged) }
-            }.onFailure {
-                if (!searchAutocompleteEnabled || trimmed != _uiState.value.query.trim()) return@onFailure
-                val localOnly = mergeLocalHistoryWithSuggestions(
-                    query = trimmed,
-                    history = _uiState.value.historyList,
-                    remote = emptyList(),
-                    maxItems = 15,
-                )
-                _uiState.update { it.copy(suggestions = localOnly) }
-            }
+            publishSuggestions(trimmed, emptyList())
+            val remote = SearchRepository.getSuggestRich(trimmed).getOrNull() ?: return@launch
+            publishSuggestions(trimmed, remote.map { it.toSearchSuggestionUiModel() })
         }
     }
-    
+
+    private fun publishSuggestions(keyword: String, remote: List<SearchSuggestionUiModel>) {
+        if (!searchAutocompleteEnabled) return
+        _uiState.update { state ->
+            if (state.query.trim() != keyword) state else state.copy(
+                suggestions = mergeLocalHistoryWithSuggestions(
+                    query = keyword,
+                    history = if (state.globalPrivacyMode) emptyList() else state.historyList,
+                    remote = remote,
+                    maxItems = 15,
+                )
+            )
+        }
+    }
+
     //  切换搜索类型
     fun setSearchType(type: SearchType) {
         val snapshot = _uiState.value
@@ -558,6 +554,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     fun search(keyword: String, updateDraft: Boolean = true, isOrgQuery: Boolean = false) {
         val normalizedKeyword = keyword.trim()
         if (normalizedKeyword.isBlank()) return
+        suggestJob?.cancel()
         com.android.purebilibili.core.performance.PerformanceCapture.recordDataEvent("search", "query_submitted")
 
         val context = getApplication<android.app.Application>()

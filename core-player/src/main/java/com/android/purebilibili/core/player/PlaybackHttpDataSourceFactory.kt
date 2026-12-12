@@ -10,6 +10,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cronet.CronetDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.android.purebilibili.core.network.currentNetworkDnsGeneration
 import com.android.purebilibili.core.network.CoreDataLog
 import com.android.purebilibili.core.network.CoreNetworkRuntime
 import com.android.purebilibili.core.network.FORCE_COOKIE_HEADER
@@ -42,6 +43,8 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.Executor
 import javax.net.ssl.SSLException
+
+private val cronetHistory = CronetRouteHistory(android.os.SystemClock::elapsedRealtime)
 
 object PlaybackHttpDataSourceFactory {
     private const val TAG = "PlaybackHttpDataSource"
@@ -81,14 +84,18 @@ object PlaybackHttpDataSourceFactory {
                     ) &&
                     request.uri.userInfo == null &&
                     !AppDohStore.getSync().isActive &&
-                    !shouldUsePlaybackProxy(NetworkProxyStore.getSync(), host) &&
-                    context.getSystemService(ConnectivityManager::class.java)?.defaultProxy == null
-                val cronet = if (useCronet) engine else null
-                if (cronet == null) {
+                    !shouldUsePlaybackProxy(NetworkProxyStore.getSync(), host)
+                val route = if (useCronet && host != null) {
+                    CronetRoute(currentNetworkDnsGeneration(), videoPlaybackAccountScope(), host.lowercase())
+                } else null
+                val cronet = if (route != null && !cronetHistory.isCooling(route) &&
+                    context?.getSystemService(ConnectivityManager::class.java)?.defaultProxy == null
+                ) engine else null
+                if (cronet == null || route == null) {
                     createOkHttpTransport(host)
                 } else {
                     val source = Http3ReportingDataSource(cronet, cronetHeaders)
-                    PlaybackTransport(source, source::transportInfo, fallback = { createOkHttpTransport(host) })
+                    PlaybackTransport(source, source::transportInfo, route) { createOkHttpTransport(host) }
                 }
             }
         }
@@ -207,6 +214,7 @@ internal fun cronetOpenFallbackReason(failure: IOException): String? {
 private class PlaybackTransport(
     val source: DataSource,
     val details: () -> PlaybackTransportInfo,
+    val cronetRoute: CronetRoute? = null,
     val fallback: (() -> PlaybackTransport)? = null,
 )
 
@@ -222,13 +230,14 @@ private class PlaybackTransportDataSource(
 
     override fun open(dataSpec: DataSpec): Long {
         val transport = createUpstream(dataSpec)
-        val account = transport.fallback?.let { videoPlaybackAccountScope() }
+        val route = transport.cronetRoute ?: return openTransport(transport, dataSpec)
+        val account = route.accountScope
         try {
-            return openTransport(transport, dataSpec)
+            return openTransport(transport, dataSpec).also { cronetHistory.cronetOpened(route) }
         } catch (failure: IOException) {
             val fallbackFactory = transport.fallback ?: throw failure
             val reason = cronetOpenFallbackReason(failure) ?: throw failure
-            if (account == null || account != videoPlaybackAccountScope() ||
+            if (account != videoPlaybackAccountScope() ||
                 Thread.currentThread().isInterrupted || transport.details().status != null
             ) throw failure
             try {
@@ -241,6 +250,9 @@ private class PlaybackTransportDataSource(
             val fallback = fallbackFactory()
             fun record(result: PlaybackTransportRecovery) {
                 if (account != videoPlaybackAccountScope() || Thread.currentThread().isInterrupted) return
+                if (result.succeeded && route.networkGeneration == currentNetworkDnsGeneration()) {
+                    cronetHistory.recoveredByOkHttp(route)
+                }
                 PlaybackTransportRecoveryDiagnostics.record(
                     dataSpec.uri.toString(), account, result,
                 )

@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.download
 
+import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.network.buildAppDns
+import com.android.purebilibili.core.store.NetworkProxyStore
 import com.android.purebilibili.core.store.AccountSessionIdentity
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.TokenManager
@@ -86,7 +88,8 @@ object DownloadManager {
     private val client by lazy {
         OkHttpClient.Builder()
             .dns(buildAppDns())
-            .protocols(com.android.purebilibili.core.network.NetworkModule.resolveSharedNetworkProtocols())
+            .proxySelector(NetworkModule.buildAppProxySelector())
+            .protocols(NetworkModule.resolveSharedNetworkProtocols())
             .followRedirects(true)
             .addNetworkInterceptor { chain ->
                 val request = chain.request()
@@ -94,9 +97,22 @@ object DownloadManager {
                 chain.proceed(if (acceptsAccountCookie) request else request.newBuilder().removeHeader("Cookie").build())
             }
             .build()
-            .also { com.android.purebilibili.core.network.NetworkModule.registerIdleConnectionPool(it.connectionPool) }
+            .also { NetworkModule.registerIdleConnectionPool(it.connectionPool) }
     }
-    private val assetDownloader by lazy { ResumableAssetDownloader(client) }
+
+    // 复用下载专用 Cookie 规则。代理变更后仅让后续分片重新选路，不打断在途传输。
+    private var mediaClient: Pair<Long, OkHttpClient>? = null
+
+    @Synchronized
+    private fun downloadMediaClient(): OkHttpClient {
+        val revision = NetworkProxyStore.revision()
+        mediaClient?.let { if (it.first == revision) return it.second }
+        return NetworkModule.buildPlaybackOkHttpClient(client).also { mediaClient = revision to it }
+    }
+
+    private val assetDownloader = ResumableAssetDownloader(
+        okhttp3.Call.Factory { request -> downloadMediaClient().newCall(request) }
+    )
     
     private val initializationMutex = Mutex()
     private val initializationReady = CompletableDeferred<Unit>()
@@ -1381,15 +1397,9 @@ object DownloadManager {
             .header("Referer", "https://www.bilibili.com")
             .build()
         
-        val response = client.newCall(request).execute()
-        if (!response.isSuccessful) {
-            throw Exception("HTTP ${response.code}")
-        }
-        
-        response.body.byteStream().use { input ->
-            FileOutputStream(file).use { output ->
-                input.copyTo(output)
-            }
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw java.io.IOException("HTTP ${response.code}")
+            FileOutputStream(file).use { output -> response.body.byteStream().copyTo(output) }
         }
     }
     

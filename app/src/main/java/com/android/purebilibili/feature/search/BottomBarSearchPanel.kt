@@ -109,6 +109,7 @@ internal class BottomBarSearchPanelViewModel(
         suggestJob = viewModelScope.launch {
             delay(BOTTOM_BAR_SUGGEST_DEBOUNCE_MS)
             val loaded = runCatching { suggestionLoader(trimmed) }
+            (loaded.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
             val models = loaded.getOrDefault(emptyList())
             val stale = nextGeneration != generation
             // 过期结果依旧不能覆盖较新输入的结果，诊断只额外记录是否被采用。

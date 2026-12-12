@@ -82,6 +82,29 @@ class CdnRangeRequestTest {
     }
 
     @Test
+    fun `fallback stops an already connected stalled candidate when another range is valid`() = runTest {
+        val stalled = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        withServer { socket ->
+            stalled.countDown()
+            if (socket.getInputStream().read() == -1) closed.countDown()
+        }.use { slow ->
+            withServer { socket ->
+                if (stalled.await(2, TimeUnit.SECONDS)) respond(socket, 206, "bytes 10-13/100", "abcd")
+            }.use { fast ->
+                val candidates = listOf(slow.url, fast.url).map {
+                    PlaybackCdnCandidate(it, null, PlaybackCdnCandidateSource.ORIGINAL) to it
+                }
+                val choice = withContext(Dispatchers.IO) {
+                    measurePlaybackCdnFallback(client, candidates, CdnByteRange(10, 13))
+                }
+                assertEquals(fast.url, choice?.videoUrl)
+                assertTrue(closed.await(2, TimeUnit.SECONDS))
+            }
+        }
+    }
+
+    @Test
     fun `shifted truncated and oversized bodies are rejected`() = runTest {
         listOf("bytes 0-3/100" to "abcd", "bytes 10-13/100" to "abc", "bytes 10-13/100" to "abcde").forEach { (header, body) ->
             withServer { socket -> respond(socket, 206, header, body) }.use { server ->

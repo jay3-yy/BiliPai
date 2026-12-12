@@ -966,14 +966,31 @@ object SearchRepository {
         }
     }
     
-    //  搜索建议/联想（官方 App gRPC Suggest3 优先，失败或空结果回退 Web Suggest）
-    suspend fun getSuggestRich(keyword: String): Result<List<SearchSuggestItem>> = withContext(Dispatchers.IO) {
+    private val richSuggestions = SuggestionRequests<SearchSuggestItem>(timeoutMs = 3_000L)
+    private val webSuggestions = SuggestionRequests<SearchSuggestTag>(timeoutMs = 1_800L)
+
+    private data class SuggestionSession(val generation: Long, val scope: String) {
+        fun isCurrent(): Boolean =
+            TokenManager.accountIdentity.value.generation == generation && recommendationAccountScope() == scope
+    }
+
+    private suspend fun <T> loadSuggestions(
+        keyword: String,
+        requests: SuggestionRequests<T>,
+        fetch: suspend (SuggestionSession) -> Result<List<T>>,
+    ): Result<List<T>> = withContext(Dispatchers.IO) {
         if (keyword.isBlank()) return@withContext Result.success(emptyList())
+        val session = SuggestionSession(TokenManager.accountIdentity.value.generation, recommendationAccountScope())
+        requests.load(keyword, session.generation, session.scope, session::isCurrent) { fetch(session) }
+    }
+
+    //  搜索建议/联想（官方 App gRPC Suggest3 优先，失败或空结果回退 Web Suggest）
+    suspend fun getSuggestRich(keyword: String): Result<List<SearchSuggestItem>> = loadSuggestions(keyword, richSuggestions) { session ->
         if (shouldPreferGrpcSearch()) {
             try {
-                val grpcItems = SearchGrpcApi.suggest3(keyword)
+                val grpcItems = kotlinx.coroutines.withTimeoutOrNull(1_200L) { SearchGrpcApi.suggest3(keyword) }.orEmpty()
                 if (grpcItems.isNotEmpty()) {
-                    return@withContext Result.success(grpcItems)
+                    return@loadSuggestions Result.success(grpcItems)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -984,7 +1001,10 @@ object SearchRepository {
                 )
             }
         }
-        getSuggest(keyword).map { tags ->
+        // 回退沿用输入时的会话，不能在切号后以新身份重发旧查询。
+        webSuggestions.load(keyword, session.generation, session.scope, session::isCurrent) {
+            fetchWebSuggestions(keyword)
+        }.map { tags ->
             tags.map { tag ->
                 val resolved = tag.term.ifBlank { tag.value.ifBlank { cleanSearchText(tag.name) } }
                 SearchSuggestItem(
@@ -998,13 +1018,14 @@ object SearchRepository {
         }
     }
     //  搜索建议/联想
-    suspend fun getSuggest(keyword: String): Result<List<SearchSuggestTag>> = withContext(Dispatchers.IO) {
-        try {
-            if (keyword.isBlank()) return@withContext Result.success(emptyList())
-            
+    suspend fun getSuggest(keyword: String): Result<List<SearchSuggestTag>> =
+        loadSuggestions(keyword, webSuggestions) { fetchWebSuggestions(keyword) }
+
+    private suspend fun fetchWebSuggestions(keyword: String): Result<List<SearchSuggestTag>> {
+        return try {
             val response = api.getSearchSuggest(keyword)
             if (response.code != 0) {
-                return@withContext Result.failure(createSearchError(response.code, coreDataLocalizedString(R.string.cd_srch_sug_fail, "搜索建议加载失败")))
+                return Result.failure(createSearchError(response.code, coreDataLocalizedString(R.string.cd_srch_sug_fail, "搜索建议加载失败")))
             }
             val suggestions = response.result?.tag
                 ?.filter { tag ->
@@ -1013,7 +1034,7 @@ object SearchRepository {
                 ?: emptyList()
             Result.success(suggestions)
         } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             e.printStackTrace()
             Result.failure(e)
         }

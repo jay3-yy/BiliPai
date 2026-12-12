@@ -28,14 +28,13 @@ import java.util.concurrent.atomic.AtomicLong
 
 private val DNS_MESSAGE_MEDIA_TYPE = "application/dns-message".toMediaType()
 private const val DOH_QUERY_TIMEOUT_MS = 2_500L
-private const val DOH_AAAA_GRACE_MS = 200L
 private const val DOH_FAILURE_BREAKER_THRESHOLD = 3
 private const val DOH_FAILURE_COOLDOWN_MS = 30_000L
 
 /**
  * 轻量 RFC 8484 二进制 DoH 解析器：
  * - 独立连接池 + 直连 `Proxy.NO_PROXY` + 预设服务商引导 IP，防止 DNS 递归与污染；
- * - 并行发 A / AAAA 共享单一 2.5s 总截止时间，A 返回后最多额外等待 200ms 合并 IPv6，超时立刻取消在途连接；
+ * - 并行发 A / AAAA 共享单一 2.5s 总截止时间，任一地址族可用后最多额外等待 200ms 合并另一族，超时立刻取消在途连接；
  * - 连续失败 3 次触发 30s 短路退回系统 DNS（切网或修改设置立即重置），避免 DoH 不可达时拖慢全部请求。
  */
 internal object AppDohResolver {
@@ -95,14 +94,7 @@ internal object AppDohResolver {
         val aaaaQuery = queryRecord(endpoint, hostname, DNS_RECORD_TYPE_AAAA)
 
         return try {
-            val ipv4 = awaitWithRemainingMs(aQuery.future, remainingMs(deadlineNs))
-            val aaaaWaitMs = if (ipv4.isNotEmpty()) {
-                minOf(DOH_AAAA_GRACE_MS, remainingMs(deadlineNs))
-            } else {
-                remainingMs(deadlineNs)
-            }
-            val ipv6 = awaitWithRemainingMs(aaaaQuery.future, aaaaWaitMs)
-            val merged = (ipv4 + ipv6).distinctBy { it.address.contentHashCode() to it.hostAddress }
+            val merged = awaitDohAddresses(aQuery.future, aaaaQuery.future, deadlineNs)
             if (merged.isNotEmpty()) {
                 resetCircuitBreaker()
                 merged
@@ -116,26 +108,6 @@ internal object AppDohResolver {
         } finally {
             if (!aQuery.future.isDone) aQuery.call?.cancel()
             if (!aaaaQuery.future.isDone) aaaaQuery.call?.cancel()
-        }
-    }
-
-    private fun remainingMs(deadlineNs: Long): Long =
-        TimeUnit.NANOSECONDS.toMillis(deadlineNs - System.nanoTime()).coerceAtLeast(0L)
-
-    private fun awaitWithRemainingMs(
-        future: CompletableFuture<List<InetAddress>>,
-        timeoutMs: Long,
-    ): List<InetAddress> {
-        if (future.isDone) {
-            return runCatching { future.getNow(emptyList()) }.getOrDefault(emptyList())
-        }
-        if (timeoutMs <= 0L) return emptyList()
-        return try {
-            future.get(timeoutMs, TimeUnit.MILLISECONDS)
-        } catch (interrupted: InterruptedException) {
-            throw interrupted
-        } catch (_: Exception) {
-            emptyList()
         }
     }
 
@@ -166,13 +138,14 @@ internal object AppDohResolver {
             }
 
             override fun onResponse(call: Call, response: Response) {
-                val resolved = response.use { res ->
-                    if (!res.isSuccessful) return@use emptyList()
-                    val bodyBytes = res.body?.bytes() ?: return@use emptyList()
-                    val decoded = decodeDnsWireResponse(bodyBytes) ?: return@use emptyList()
-                    decoded.addresses.mapNotNull { raw ->
-                        runCatching { InetAddress.getByAddress(hostname, raw) }.getOrNull()
+                val resolved = try {
+                    response.use { res ->
+                        if (!res.isSuccessful) return@use emptyList()
+                        val decoded = decodeDnsWireResponse(res.body.bytes()) ?: return@use emptyList()
+                        decoded.addresses.map { InetAddress.getByAddress(hostname, it) }
                     }
+                } catch (_: IOException) {
+                    emptyList()
                 }
                 future.complete(resolved)
             }
