@@ -72,8 +72,11 @@ import com.android.purebilibili.core.store.PortraitPlayerCollapseMode
 import com.android.purebilibili.core.theme.LocalSettingsLiquidGlassEnabled
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.core.util.LocalAppOrientationPolicy
 import com.android.purebilibili.core.util.LocalWindowSizeClass
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
+import com.android.purebilibili.feature.settings.PlaybackOrientationDisableReason
+import com.android.purebilibili.feature.settings.resolvePlaybackOrientationSettingsState
 import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.feature.screenshot.AppScreenshotCaptureMode
@@ -195,14 +198,8 @@ fun PlaybackSettingsContent(
     val focusRequest by SettingsSearchFocusController.request.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val warningTint = AppContentColors.warning()
-    val windowSizeClass = LocalWindowSizeClass.current
-    // val state by viewModel.state.collectAsStateWithLifecycle() // Moved to parameter
-    val deviceUiProfile = remember(windowSizeClass.widthSizeClass) {
-        resolveDeviceUiProfile(
-            widthSizeClass = windowSizeClass.widthSizeClass
-        )
-    }
     var localShowNetworkSettingsPage by rememberSaveable { mutableStateOf(false) }
+    var handledNetworkFocusToken by rememberSaveable { androidx.compose.runtime.mutableLongStateOf(-1L) }
     val openNetworkSettings: () -> Unit = onOpenNetworkSettings ?: { localShowNetworkSettingsPage = true }
     if (onOpenNetworkSettings == null && localShowNetworkSettingsPage) {
         PlaybackNetworkSettingsPage(
@@ -227,9 +224,11 @@ fun PlaybackSettingsContent(
                 "playback.weak_network_degrade_prompt_enabled",
             )
         ) {
-            // 先消费本次聚焦请求再进入二级页，避免从二级页返回后 LaunchedEffect 重复触发死循环。
-            SettingsSearchFocusController.clear(request.token)
-            openNetworkSettings()
+            // 记录已消费 token 避免返回后死循环，同时保留全局 focus 请求给二级页定位高亮。
+            if (handledNetworkFocusToken != request.token) {
+                handledNetworkFocusToken = request.token
+                openNetworkSettings()
+            }
             return@LaunchedEffect
         }
         val index = resolvePlaybackSettingsItemScrollIndex(page, playbackFocusId, request.settingId)
@@ -259,8 +258,8 @@ fun PlaybackSettingsContent(
 
     val miniPlayerMode = playbackPreferences.miniPlayerMode
     val stopPlaybackOnExit = playbackPreferences.stopPlaybackOnExit
-    val backgroundPlaybackEnabled = playbackPreferences.backgroundPlaybackEnabled
-    val modeControlsEnabled = !stopPlaybackOnExit && backgroundPlaybackEnabled
+    val backgroundPlaybackEnabled = !stopPlaybackOnExit && playbackPreferences.backgroundPlaybackEnabled
+    val modeControlsEnabled = backgroundPlaybackEnabled
     var pipPermissionGranted by remember(context) { mutableStateOf<Boolean?>(null) }
     val audioFocusEnabled = playbackPreferences.audioFocusEnabled
     val superIslandMediaShareEnabled = playbackPreferences.superIslandMediaShareEnabled
@@ -276,16 +275,6 @@ fun PlaybackSettingsContent(
     val loudnessNormalizationEnabled = playbackPreferences.loudnessNormalizationEnabled
     val audioSpectrumEnabled = playbackPreferences.audioSpectrumEnabled
     val startupAutoPlayEnabled = playbackPreferences.startupAutoPlayEnabled
-    val playerDiagnosticLoggingEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getPlayerDiagnosticLoggingEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = DEFAULT_PLAYER_DIAGNOSTIC_LOGGING_ENABLED)
-    val playerInsightMode by remember(context) { SettingsManager.getPlayerInsightMode(context) }
-        .collectAsStateWithLifecycle(initialValue = remember(context) { SettingsManager.getPlayerInsightModeSync(context) })
-    val dashSegmentRequestsEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getDashSegmentRequestsEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = DEFAULT_DASH_SEGMENT_REQUESTS_ENABLED)
-    val qualitySwitchFailureDialogEnabled by remember(context) { SettingsManager.getQualitySwitchFailureDialogEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = DEFAULT_QUALITY_SWITCH_FAILURE_DIALOG_ENABLED)
-    val qualitySwitchFailureDialogOnceEnabled by remember(context) { SettingsManager.getQualitySwitchFailureDialogOnceEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = DEFAULT_QUALITY_SWITCH_FAILURE_DIALOG_ONCE_ENABLED)
     val playbackSpeedOptions by remember(context) { SettingsManager.getPlaybackSpeedOptions(context) }
         .collectAsStateWithLifecycle(initialValue = DEFAULT_PLAYBACK_SPEED_OPTIONS)
     val longPressSpeed = playerConfiguration.longPressSpeed
@@ -345,7 +334,7 @@ fun PlaybackSettingsContent(
             item(key = SettingsSearchFocusIds.PLAYBACK_NETWORK + "_title") {
                 Column(modifier = Modifier.entrance()) {
                     if (page == PlaybackSettingsPage.PLAYBACK) {
-                        PlaybackSceneRecipesSection()
+                        PlaybackSceneRecipesSection(viewModel)
                         PlaybackSectionQuickJumpBar(
                             onSelectSection = { focusId ->
                                 com.android.purebilibili.core.util.AnalyticsHelper.logFeatureAction(
@@ -387,12 +376,6 @@ fun PlaybackSettingsContent(
                         options = qualityOptions,
                         selectedValue = id,
                         fallbackLabel = "720P"
-                    )
-
-                    fun getAudioQualityLabel(id: Int): String = resolveSelectionLabel(
-                        options = audioQualityOptions,
-                        selectedValue = id,
-                        fallbackLabel = context.getString(R.string.pb_follow_last)
                     )
 
                     AppPreferenceGroup {
@@ -721,6 +704,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                     stringResource(R.string.pb_lock_feedback_off)
                                 },
                                 checked = longPressSpeedLockFeedbackEnabled,
+                                enabled = longPressSpeedLockEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch {
                                         SettingsManager.setLongPressSpeedLockFeedbackEnabled(context, enabled)
@@ -730,21 +714,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                             )
                         }
                         AppPreferenceDivider()
-                        val twoFingerVerticalSpeedEnabled by remember(context) {
-                            SettingsManager.getTwoFingerVerticalSpeedEnabled(context)
-                        }.collectAsStateWithLifecycle(initialValue = false)
-                        SettingsItemAnchor("playback.two_finger_vertical_speed_enabled") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.LONG_PRESS_SPEED_SLIDE),
-                                title = playbackSettingTitle("playback.two_finger_vertical_speed_enabled", context),
-                                subtitle = stringResource(R.string.pb_two_finger_speed_subtitle),
-                                checked = twoFingerVerticalSpeedEnabled,
-                                onCheckedChange = { enabled ->
-                                    scope.launch { SettingsManager.setTwoFingerVerticalSpeedEnabled(context, enabled) }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                            )
-                        }
+                        TwoFingerSpeedPreferences(context, scope)
                         AppPreferenceDivider()
                         SettingsItemAnchor("playback.long_press_speed_hint_hidden") {
                             AppSwitchPreference(
@@ -764,6 +734,12 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                 iconTint = AppContentColors.secondaryText(),
                             )
                         }
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !longPressSpeedHintHidden,
+                            enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                            exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
+                        ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                         AppPreferenceDivider()
                         Column(
                             modifier = Modifier
@@ -775,7 +751,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                 (LONG_PRESS_SPEED_HINT_SCALE_MAX - LONG_PRESS_SPEED_HINT_SCALE_MIN) /
                                     LONG_PRESS_SPEED_HINT_STEP
                                 ).roundToInt() - 1
-                            var hintScale by remember { mutableFloatStateOf(longPressSpeedHintScale) }
+                            var hintScale by remember(longPressSpeedHintScale) { mutableFloatStateOf(longPressSpeedHintScale) }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -821,7 +797,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                 (LONG_PRESS_SPEED_HINT_ALPHA_MAX - LONG_PRESS_SPEED_HINT_ALPHA_MIN) /
                                     LONG_PRESS_SPEED_HINT_STEP
                                 ).roundToInt() - 1
-                            var hintAlpha by remember { mutableFloatStateOf(longPressSpeedHintAlpha) }
+                            var hintAlpha by remember(longPressSpeedHintAlpha) { mutableFloatStateOf(longPressSpeedHintAlpha) }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -862,6 +838,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                 valueRange = LONG_PRESS_SPEED_HINT_ALPHA_MIN..LONG_PRESS_SPEED_HINT_ALPHA_MAX,
                                 steps = hintAlphaSteps
                             )
+                        }
+                        }
                         }
                         AppPreferenceDivider()
                         Column(
@@ -977,12 +955,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         checked = backgroundPlaybackEnabled,
                         onCheckedChange = { enabled ->
                             settingsScope.launch {
-                                if (enabled && stopPlaybackOnExit) {
-                                    com.android.purebilibili.core.store.SettingsManager
-                                        .setStopPlaybackOnExit(context, false)
-                                }
-                                com.android.purebilibili.core.store.SettingsManager
-                                    .setBackgroundPlaybackEnabled(context, enabled)
+                                SettingsManager.setBackgroundPlaybackEnabled(context, enabled)
                             }
                         },
                         iconTint = AppContentColors.secondaryText()
@@ -1045,18 +1018,10 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         enabled = true,
                         onSelectionChange = { mode ->
                             settingsScope.launch {
-                                if (mode != SettingsManager.MiniPlayerMode.OFF) {
-                                    if (stopPlaybackOnExit) {
-                                        com.android.purebilibili.core.store.SettingsManager
-                                            .setStopPlaybackOnExit(context, false)
-                                    }
-                                    if (!backgroundPlaybackEnabled) {
-                                        com.android.purebilibili.core.store.SettingsManager
-                                            .setBackgroundPlaybackEnabled(context, true)
-                                    }
+                                if (mode != SettingsManager.MiniPlayerMode.OFF && !backgroundPlaybackEnabled) {
+                                    SettingsManager.setBackgroundPlaybackEnabled(context, true)
                                 }
-                                com.android.purebilibili.core.store.SettingsManager
-                                    .setMiniPlayerMode(context, mode)
+                                SettingsManager.setMiniPlayerMode(context, mode)
                             }
                             if (mode.supportsSystemPip &&
                                 !isPictureInPicturePermissionGranted(context)
@@ -1614,7 +1579,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                     SettingsManager.shouldEnableAudioModeAutoPipToggle(miniPlayerMode) &&
                         backgroundPlaybackEnabled && !stopPlaybackOnExit
                 val pipDanmakuToggleEnabled =
-                    backgroundPlaybackEnabled && !stopPlaybackOnExit && miniPlayerMode != SettingsManager.MiniPlayerMode.OFF
+                    SettingsManager.shouldEnablePipNoDanmakuToggle(miniPlayerMode) &&
+                        backgroundPlaybackEnabled && !stopPlaybackOnExit
 
                 if (modeControlsEnabled && miniPlayerMode.supportsSystemPip && pipPermissionGranted == false) {
                     Row(
@@ -1660,7 +1626,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                             stringResource(R.string.w9u_require_stop_playback_off)
                         } else if (!backgroundPlaybackEnabled) {
                             stringResource(R.string.pb_require_bg_play)
-                        } else if (miniPlayerMode != com.android.purebilibili.core.store.SettingsManager.MiniPlayerMode.OFF) {
+                        } else if (miniPlayerMode.supportsSystemPip) {
                             stringResource(if (pipNoDanmakuEnabled) R.string.pb_pip_no_danmaku_on else R.string.pb_pip_no_danmaku_off)
                         } else {
                             stringResource(R.string.pb_pip_mode_required)
@@ -1686,6 +1652,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         title = playbackSettingTitle("playback.audio_mode_auto_pip_enabled", context),
                         subtitle = if (stopPlaybackOnExit) {
                             stringResource(R.string.w9u_require_stop_playback_off)
+                        } else if (!backgroundPlaybackEnabled) {
+                            stringResource(R.string.pb_require_bg_play)
                         } else if (audioModeAutoPipToggleEnabled) {
                             if (audioModeAutoPipEnabled) {
                                 stringResource(R.string.pb_audio_auto_pip_on)
@@ -2002,12 +1970,15 @@ private fun PlaybackInteractionSettingsSection(
             )
             }
         AppPreferenceDivider()
-        val showContinuePartNotice = com.android.purebilibili.core.store.SettingsManager
-            .getShowContinuePartNotice(context)
-            .collectAsStateWithLifecycle(
-                initialValue = com.android.purebilibili.core.store.SettingsManager
+        val showContinuePartNotice by remember(context) {
+            com.android.purebilibili.core.store.SettingsManager
+                .getShowContinuePartNotice(context)
+        }.collectAsStateWithLifecycle(
+            initialValue = remember(context) {
+                com.android.purebilibili.core.store.SettingsManager
                     .getShowContinuePartNoticeSync(context)
-            ).value
+            }
+        )
         SettingsItemAnchor("playback.show_continue_part_notice") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.CONTINUE_PART_NOTICE),
@@ -2112,13 +2083,6 @@ private fun PlaybackInteractionSettingsSection(
             )
         }
         AppPreferenceDivider()
-        val playbackOrderOptions = listOf(
-            AppSegmentOption(PlaybackCompletionBehavior.STOP_AFTER_CURRENT, stringResource(R.string.pb_comp_stop)),
-            AppSegmentOption(PlaybackCompletionBehavior.PLAY_IN_ORDER, stringResource(R.string.pb_comp_order)),
-            AppSegmentOption(PlaybackCompletionBehavior.REPEAT_ONE, stringResource(R.string.pb_comp_repeat_one)),
-            AppSegmentOption(PlaybackCompletionBehavior.LOOP_PLAYLIST, stringResource(R.string.pb_comp_loop_list)),
-            AppSegmentOption(PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC, stringResource(R.string.pb_comp_auto))
-        )
         val autoContinueControlsEnabled =
             playbackCompletionBehavior == PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC
         SettingsItemAnchor("playback.playback_completion_behavior") {
@@ -2126,7 +2090,7 @@ private fun PlaybackInteractionSettingsSection(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYBACK_COMPLETION),
                 title = settingItemTitle("playback.playback_completion_behavior", context),
                 subtitle = stringResource(R.string.pb_completion_subtitle),
-                options = playbackOrderOptions,
+                options = playbackOrderOptions(),
                 selectedValue = playbackCompletionBehavior,
                 onSelectionChange = { behavior ->
                     scope.launch {
@@ -2230,7 +2194,6 @@ SettingsItemAnchor("playback.subtitle_auto_preference") {
                 }
             )
 }
-            AppPreferenceDivider()
         }
         AppPreferenceDivider()
         SettingsItemAnchor("playback.auto_skip_op_ed") {
@@ -2514,9 +2477,10 @@ SettingsItemAnchor("playback.video_tag_size_preset") {
             )
         }
         AppPreferenceDivider()
-        val favoriteQuickSaveDefaultFolder by com.android.purebilibili.core.store.FavoriteInteractionSettingsStore
-            .getQuickSaveDefaultFolder(context)
-            .collectAsStateWithLifecycle(initialValue = false)
+        val favoriteQuickSaveDefaultFolder by remember(context) {
+            com.android.purebilibili.core.store.FavoriteInteractionSettingsStore
+                .getQuickSaveDefaultFolder(context)
+        }.collectAsStateWithLifecycle(initialValue = false)
         SettingsItemAnchor("playback.favorite_quick_save_default_folder") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.FAVORITE_TAP_MODE),
@@ -3514,25 +3478,41 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
     }
 
     fullscreenPreferenceGroup(PlaybackFullscreenGroup.ORIENTATION) {
-        val autoRotateEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getAutoRotateEnabled(context) }.collectAsStateWithLifecycle(initialValue = false)
-        val landscapeHoldEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getLandscapeHoldEnabled(context) }.collectAsStateWithLifecycle(initialValue = false)
-        val windowSizeClass = LocalWindowSizeClass.current
-        val displayContext = LocalAppWindowAdaptiveInfo.current.displayContext
-        val isLargeScreenDevice = windowSizeClass.isTabletDevice ||
-            displayContext.isKnownFoldableDevice
-        val horizontalAdaptationEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getHorizontalAdaptationEnabled(context) }
-            .collectAsStateWithLifecycle(initialValue = isLargeScreenDevice)
+        val (orientationState, autoRotateEnabled, horizontalAdaptationEnabled) = playbackOrientationPreferences(context)
+        val landscapeHoldEnabled by remember(context) { SettingsManager.getLandscapeHoldEnabled(context) }
+            .collectAsStateWithLifecycle(initialValue = false)
         val landscapeBackShowsComments by remember(context) { SettingsManager.getLandscapeBackShowsComments(context) }
             .collectAsStateWithLifecycle(initialValue = false)
-        val autoRotateSubtitle = if (isLargeScreenDevice || horizontalAdaptationEnabled) {
-            stringResource(R.string.pb_auto_rotate_playback)
-        } else {
-            stringResource(R.string.pb_auto_rotate_fullscreen)
+        val autoRotateSubtitle = when (orientationState.autoRotateDisableReason) {
+            PlaybackOrientationDisableReason.GLOBAL_LOCK_LANDSCAPE ->
+                stringResource(R.string.pb_auto_rotate_paused_lock_landscape)
+            PlaybackOrientationDisableReason.GLOBAL_FOLLOW_SYSTEM ->
+                stringResource(R.string.pb_auto_rotate_paused_follow_system)
+            else -> if (orientationState.orientationDrivenFullscreenCapable) {
+                stringResource(R.string.pb_auto_rotate_fullscreen)
+            } else {
+                stringResource(R.string.pb_auto_rotate_playback)
+            }
         }
-        val horizontalAdaptationSubtitle = if (horizontalAdaptationEnabled) {
-            stringResource(R.string.pb_horz_adapt_on)
-        } else {
-            stringResource(R.string.pb_horz_adapt_off)
+        val landscapeHoldSubtitle = when (orientationState.landscapeHoldDisableReason) {
+            PlaybackOrientationDisableReason.GLOBAL_LOCK_LANDSCAPE ->
+                stringResource(R.string.pb_auto_rotate_paused_lock_landscape)
+            PlaybackOrientationDisableReason.GLOBAL_FOLLOW_SYSTEM ->
+                stringResource(R.string.pb_auto_rotate_paused_follow_system)
+            PlaybackOrientationDisableReason.AUTO_ROTATE_DISABLED ->
+                stringResource(R.string.pb_landscape_hold_require_auto_rotate)
+            PlaybackOrientationDisableReason.NON_ORIENTATION_DRIVEN_DEVICE_OR_LAYOUT ->
+                stringResource(R.string.pb_landscape_hold_non_phone_orientation)
+            PlaybackOrientationDisableReason.NONE ->
+                stringResource(R.string.pb_landscape_hold_subtitle)
+        }
+        val horizontalAdaptationSubtitle = when {
+            orientationState.horizontalAdaptationForcedByGlobalLock ->
+                stringResource(R.string.pb_horz_adapt_forced_lock_landscape)
+            horizontalAdaptationEnabled ->
+                stringResource(R.string.pb_horz_adapt_on)
+            else ->
+                stringResource(R.string.pb_horz_adapt_off)
         }
 
         AppPreferenceDivider()
@@ -3542,6 +3522,7 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
                 title = playbackSettingTitle("playback.auto_rotate_enabled", context),
                 subtitle = autoRotateSubtitle,
                 checked = autoRotateEnabled,
+                enabled = orientationState.autoRotateDisableReason == PlaybackOrientationDisableReason.NONE,
                 onCheckedChange = {
                     scope.launch {
                         com.android.purebilibili.core.store.SettingsManager
@@ -3556,9 +3537,9 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.LANDSCAPE_HOLD),
                     title = playbackSettingTitle("playback.landscape_hold_enabled", context),
-                    subtitle = stringResource(R.string.pb_landscape_hold_subtitle),
+                    subtitle = landscapeHoldSubtitle,
                     checked = landscapeHoldEnabled,
-                    enabled = autoRotateEnabled,
+                    enabled = orientationState.landscapeHoldEffective,
                     onCheckedChange = {
                         scope.launch {
                             com.android.purebilibili.core.store.SettingsManager
@@ -3602,8 +3583,17 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
             .collectAsStateWithLifecycle(
                 initialValue = com.android.purebilibili.core.store.PlayerControlVisibilitySettings()
             )
-        val autoRotateEnabledForSensitivity by remember(context) { SettingsManager.getAutoRotateEnabled(context) }
-            .collectAsStateWithLifecycle(initialValue = false)
+        val sensitivityOrientationState = playbackOrientationPreferences(context).state
+        val rotationSensitivityDisabledSubtitle = when (sensitivityOrientationState.rotationSensitivityDisableReason) {
+            PlaybackOrientationDisableReason.GLOBAL_LOCK_LANDSCAPE ->
+                stringResource(R.string.pb_rot_sens_paused_lock_landscape)
+            PlaybackOrientationDisableReason.GLOBAL_FOLLOW_SYSTEM ->
+                stringResource(R.string.pb_rot_sens_paused_follow_system)
+            PlaybackOrientationDisableReason.NON_ORIENTATION_DRIVEN_DEVICE_OR_LAYOUT ->
+                stringResource(R.string.pb_rot_sens_non_phone_orientation)
+            PlaybackOrientationDisableReason.AUTO_ROTATE_DISABLED,
+            PlaybackOrientationDisableReason.NONE -> null
+        }
 
         AppPreferenceDivider()
         SettingsItemAnchor("playback.player_control_visibility.show_cast_button") {
@@ -3624,7 +3614,8 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         com.android.purebilibili.feature.settings.PlayerAdjustmentPersistencePreference()
         AppPreferenceDivider()
         com.android.purebilibili.feature.settings.PlayerRotationSensitivityPreference(
-            enabled = autoRotateEnabledForSensitivity,
+            enabled = sensitivityOrientationState.rotationSensitivityEffective,
+            disabledSubtitle = rotationSensitivityDisabledSubtitle,
         )
         AppPreferenceDivider()
         com.android.purebilibili.feature.settings.PlayerControlsTimeoutPreference()
@@ -3664,27 +3655,22 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
 
     fullscreenPreferenceGroup(PlaybackFullscreenGroup.LAYOUT) {
         val playerConfiguration = rememberSettingsPlayerConfiguration()
-        val autoRotateEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getAutoRotateEnabled(context) }.collectAsStateWithLifecycle(initialValue = false)
         val fullscreenGestureReverse = playerConfiguration.fullscreenGestureReverse
-        val windowSizeClass = LocalWindowSizeClass.current
-        val displayContext = LocalAppWindowAdaptiveInfo.current.displayContext
-        val isLargeScreenDevice = windowSizeClass.isTabletDevice ||
-            displayContext.isKnownFoldableDevice
-        val horizontalAdaptationEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getHorizontalAdaptationEnabled(context) }
-            .collectAsStateWithLifecycle(initialValue = isLargeScreenDevice)
+        val preferences = playbackOrientationPreferences(context)
+        val layoutOrientationState = preferences.state
+        val rightPaneSettingsEnabled = layoutOrientationState.tabletRightPaneSettingsEnabled
         val tabletCommentPanelWidthPreset = playerConfiguration.tabletCommentPanelWidthPreset
         val tabletSecondaryDefaultTab by remember(context) { com.android.purebilibili.core.store.SettingsManager.getTabletSecondaryDefaultTab(context) }
             .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.TabletSecondaryDefaultTab.RELATED)
         val tabletSecondaryDanmakuActionsEnabled by remember(context) {
             com.android.purebilibili.core.store.SettingsManager.getTabletSecondaryDanmakuActionsEnabled(context)
         }.collectAsStateWithLifecycle(initialValue = true)
-        val fullscreenMode by remember(context) { com.android.purebilibili.core.store.SettingsManager.getFullscreenMode(context) }
-            .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.FullscreenMode.AUTO)
+        val fullscreenMode = preferences.fullscreenMode
         val fullscreenAspectRatio = playerConfiguration.fixedFullscreenAspectRatio
         val baseFullscreenModeDesc = localizedFullscreenModeDescription(fullscreenMode)
         val fullscreenModeSubtitle = when {
-            !autoRotateEnabled -> baseFullscreenModeDesc
-            isLargeScreenDevice || horizontalAdaptationEnabled ->
+            !layoutOrientationState.effectiveAutoRotateEnabled -> baseFullscreenModeDesc
+            !layoutOrientationState.orientationDrivenFullscreenCapable ->
                 stringResource(R.string.pb_fs_mode_manual, baseFullscreenModeDesc)
             else ->
                 stringResource(R.string.pb_fs_mode_auto, baseFullscreenModeDesc)
@@ -3695,14 +3681,14 @@ SettingsItemAnchor("playback.tablet_comment_panel_width_preset") {
         SettingsSingleChoicePreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.TABLET_COMMENT_PANEL_WIDTH),
             title = settingItemTitle("playback.tablet_comment_panel_width_preset", context),
-            subtitle = if (horizontalAdaptationEnabled) {
+            subtitle = if (rightPaneSettingsEnabled) {
                 stringResource(R.string.pb_tablet_panel_width_on)
             } else {
                 stringResource(R.string.pb_require_horz_adapt)
             },
             options = localizeTabletPanelWidthOptions(resolveTabletCommentPanelWidthSegmentOptions()),
             selectedValue = tabletCommentPanelWidthPreset,
-            enabled = horizontalAdaptationEnabled,
+            enabled = rightPaneSettingsEnabled,
             onSelectionChange = { preset ->
                 scope.launch {
                     com.android.purebilibili.core.store.SettingsManager
@@ -3716,14 +3702,14 @@ SettingsItemAnchor("playback.tablet_secondary_default_tab") {
         SettingsSingleChoicePreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.TABLET_SECONDARY_TAB),
             title = settingItemTitle("playback.tablet_secondary_default_tab", context),
-            subtitle = if (horizontalAdaptationEnabled) {
+            subtitle = if (rightPaneSettingsEnabled) {
                 stringResource(R.string.pb_tablet_default_tab_on)
             } else {
                 stringResource(R.string.pb_require_horz_adapt)
             },
             options = localizeTabletSecondaryTabOptions(resolveTabletSecondaryDefaultTabOptions()),
             selectedValue = tabletSecondaryDefaultTab,
-            enabled = horizontalAdaptationEnabled,
+            enabled = rightPaneSettingsEnabled,
             onSelectionChange = { tab ->
                 scope.launch {
                     com.android.purebilibili.core.store.SettingsManager
@@ -3737,13 +3723,13 @@ SettingsItemAnchor("playback.tablet_secondary_danmaku_actions_enabled") {
         AppSwitchPreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.TABLET_SECONDARY_DANMAKU_ACTIONS),
             title = settingItemTitle("playback.tablet_secondary_danmaku_actions_enabled", context),
-            subtitle = if (horizontalAdaptationEnabled) {
+            subtitle = if (rightPaneSettingsEnabled) {
                 stringResource(R.string.pb_tablet_danmaku_off_hint)
             } else {
                 stringResource(R.string.pb_require_horz_adapt)
             },
             checked = tabletSecondaryDanmakuActionsEnabled,
-            enabled = horizontalAdaptationEnabled,
+            enabled = rightPaneSettingsEnabled,
             onCheckedChange = { enabled ->
                 scope.launch {
                     com.android.purebilibili.core.store.SettingsManager
@@ -4239,20 +4225,21 @@ SettingsItemAnchor("playback.app_screenshot_capture_mode") {
                 },
             )
         }
-        if (chapterDisplayMode != ChapterDisplayMode.HIDDEN) {
-            AppPreferenceDivider()
-            SettingsItemAnchor("playback.chapter_bar_position") {
-                SettingsSingleChoicePreference(
-                    icon = rememberSettingsSemanticIcon(SettingsIconRole.PARTITION_RAIL_POSITION),
-                    title = stringResource(R.string.pb_title_chapter_bar_position),
-                    subtitle = localizedChapterBarPositionDescription(chapterBarPosition),
-                    options = ChapterBarPosition.entries.map { AppSegmentOption(it, localizedChapterBarPositionLabel(it)) },
-                    selectedValue = chapterBarPosition,
-                    onSelectionChange = { position ->
-                        scope.launch { SettingsManager.setChapterBarPosition(context, position) }
-                    },
-                )
-            }
+        AppPreferenceDivider()
+        SettingsItemAnchor("playback.chapter_bar_position") {
+            SettingsSingleChoicePreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.PARTITION_RAIL_POSITION),
+                title = stringResource(R.string.pb_title_chapter_bar_position),
+                enabled = chapterDisplayMode != ChapterDisplayMode.HIDDEN,
+                subtitle = if (chapterDisplayMode == ChapterDisplayMode.HIDDEN) {
+                    stringResource(R.string.pb_enum_chapter_hidden_desc)
+                } else localizedChapterBarPositionDescription(chapterBarPosition),
+                options = ChapterBarPosition.entries.map { AppSegmentOption(it, localizedChapterBarPositionLabel(it)) },
+                selectedValue = chapterBarPosition,
+                onSelectionChange = { position ->
+                    scope.launch { SettingsManager.setChapterBarPosition(context, position) }
+                },
+            )
         }
         AppPreferenceDivider()
 SettingsItemAnchor("playback.bottom_progress_behavior") {
@@ -5136,4 +5123,73 @@ private fun localizedBottomProgressDescription(mode: BottomProgressBehavior): St
     BottomProgressBehavior.ALWAYS_HIDE -> stringResource(R.string.pb_enum_bottom_prog_hide_desc)
     BottomProgressBehavior.ONLY_SHOW_FULLSCREEN -> stringResource(R.string.pb_enum_bottom_prog_fs_show_desc)
     BottomProgressBehavior.ONLY_HIDE_FULLSCREEN -> stringResource(R.string.pb_enum_bottom_prog_fs_hide_desc)
+}
+
+@Composable
+private fun playbackOrderOptions(): List<AppSegmentOption<PlaybackCompletionBehavior>> = listOf(
+    AppSegmentOption(PlaybackCompletionBehavior.STOP_AFTER_CURRENT, stringResource(R.string.pb_comp_stop)),
+    AppSegmentOption(PlaybackCompletionBehavior.PLAY_IN_ORDER, stringResource(R.string.pb_comp_order)),
+    AppSegmentOption(PlaybackCompletionBehavior.REPEAT_ONE, stringResource(R.string.pb_comp_repeat_one)),
+    AppSegmentOption(PlaybackCompletionBehavior.LOOP_PLAYLIST, stringResource(R.string.pb_comp_loop_list)),
+    AppSegmentOption(PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC, stringResource(R.string.pb_comp_auto))
+)
+
+@Composable
+private fun TwoFingerSpeedPreferences(context: Context, scope: CoroutineScope) {
+    val twoFingerVerticalSpeedEnabled by remember(context) {
+        SettingsManager.getTwoFingerVerticalSpeedEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
+    val twoFingerHorizontalSpeedEnabled by remember(context) {
+        SettingsManager.getTwoFingerHorizontalSpeedEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
+    SettingsItemAnchor("playback.two_finger_vertical_speed_enabled") {
+        AppSwitchPreference(
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.TWO_FINGER_VERTICAL_SPEED),
+            title = playbackSettingTitle("playback.two_finger_vertical_speed_enabled", context),
+            subtitle = stringResource(R.string.pb_two_finger_speed_subtitle),
+            checked = twoFingerVerticalSpeedEnabled,
+            onCheckedChange = { enabled ->
+                scope.launch { SettingsManager.setTwoFingerVerticalSpeedEnabled(context, enabled) }
+            },
+            iconTint = AppContentColors.secondaryText(),
+        )
+    }
+    AppPreferenceDivider()
+    SettingsItemAnchor("playback.two_finger_horizontal_speed_enabled") {
+        AppSwitchPreference(
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.TWO_FINGER_HORIZONTAL_SPEED),
+            title = playbackSettingTitle("playback.two_finger_horizontal_speed_enabled", context),
+            subtitle = stringResource(R.string.pb_two_finger_horizontal_speed_subtitle),
+            checked = twoFingerHorizontalSpeedEnabled,
+            onCheckedChange = { enabled ->
+                scope.launch { SettingsManager.setTwoFingerHorizontalSpeedEnabled(context, enabled) }
+            },
+            iconTint = AppContentColors.secondaryText(),
+        )
+    }
+}
+
+private data class PlaybackOrientationPreferences(
+    val state: com.android.purebilibili.feature.settings.PlaybackOrientationSettingsState,
+    val autoRotate: Boolean,
+    val horizontalAdaptation: Boolean,
+    val fullscreenMode: com.android.purebilibili.core.store.FullscreenMode,
+)
+
+@Composable
+private fun playbackOrientationPreferences(context: Context): PlaybackOrientationPreferences {
+    val display = LocalAppWindowAdaptiveInfo.current.displayContext
+    val policy = LocalAppOrientationPolicy.current
+    val autoRotate by remember(context) { SettingsManager.getAutoRotateEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val horizontal by remember(context) { SettingsManager.getHorizontalAdaptationEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = LocalWindowSizeClass.current.isTabletDevice || display.isKnownFoldableDevice)
+    val mode by remember(context) { SettingsManager.getFullscreenMode(context) }
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.FullscreenMode.AUTO)
+    return remember(display, policy, horizontal, autoRotate, mode) {
+        PlaybackOrientationPreferences(
+            resolvePlaybackOrientationSettingsState(display, policy, horizontal, autoRotate, mode),
+            autoRotate, horizontal, mode,
+        )
+    }
 }

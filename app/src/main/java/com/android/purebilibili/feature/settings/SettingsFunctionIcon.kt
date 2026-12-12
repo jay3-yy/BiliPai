@@ -31,7 +31,7 @@ private fun settingsCategoryIconColor(category: SettingsRootCategory): Color =
     }]
 
 /** Shared names from the directory keep page, search and tablet colors in sync. */
-private val settingsFunctionIconColors: Map<String, Color> by lazy {
+private fun buildSettingsFunctionIconColors(): Map<String, Color> =
     buildMap {
         settingsItemDirectory.forEach { item ->
             // Functional names keep semantic colors stable across page and search.
@@ -44,7 +44,8 @@ private val settingsFunctionIconColors: Map<String, Color> by lazy {
         // 首页入口使用独立色组；同一入口在搜索与侧栏保持一致。
         put(settingsDestinationCopy(SettingsSearchTarget.DONATE).title, AppPreferenceIconPalette[5])
     }
-}
+
+private val settingsFunctionIconColors = LocalizedSettingsCache(::buildSettingsFunctionIconColors)
 
 @Composable
 internal fun settingsIconColors(): Map<String, Color>? =
@@ -53,7 +54,7 @@ internal fun settingsIconColors(): Map<String, Color>? =
             com.android.purebilibili.core.ui.AppIconStyle.SOFT_COLORFUL,
             com.android.purebilibili.core.ui.AppIconStyle.VIVID_COLORFUL,
         )
-    ) settingsFunctionIconColors else null
+    ) settingsFunctionIconColors() else null
 
 /** Also works for dialogs composed beside the page scaffold and the tablet sidebar. */
 @Composable

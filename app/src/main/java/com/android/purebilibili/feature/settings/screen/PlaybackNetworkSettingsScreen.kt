@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,6 +112,20 @@ internal fun PlaybackNetworkSettingsPage(
     var editingCustomDoh by rememberSaveable { mutableStateOf(false) }
     var customDohDraft by remember { mutableStateOf("") }
     var customDohError by remember { mutableStateOf<String?>(null) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val focusRequest by SettingsSearchFocusController.request.collectAsStateWithLifecycle()
+    LaunchedEffect(focusRequest?.token) {
+        val request = focusRequest ?: return@LaunchedEffect
+        val targetIndex = when (request.settingId) {
+            "playback.playback_cdn_preference" -> 1
+            "playback.resilient_video_buffer",
+            "playback.weak_network_degrade_prompt_enabled" -> 3
+            else -> null
+        } ?: return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        listState.scrollToItem(targetIndex)
+        clearUnclaimedSettingsFocusRequest(request.token)
+    }
 
     SettingsPageScaffold(
         title = stringResource(R.string.playback_network_hub_title),
@@ -122,6 +137,7 @@ internal fun PlaybackNetworkSettingsPage(
         topBarBlurEnabled = headerBlurEnabled,
     ) {
         AppLazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 top = LocalSettingsTopContentPadding.current,

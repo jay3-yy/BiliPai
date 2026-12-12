@@ -53,6 +53,19 @@ class SettingsItemSearchPolicyTest {
     }
 
     @Test
+    fun searchLocatesStyleChaptersAndFocusViewingInTheirSections() {
+        val style = resolveSettingsSearchResults("界面风格").first()
+        assertEquals("appearance.ui_style", style.settingId)
+        assertEquals("appearance_display_mode", resolveSettingsItemScrollKey(style.settingId))
+        val chapters = resolveSettingsSearchResults("横屏章节位置").first()
+        assertEquals("playback.chapter_bar_position", chapters.settingId)
+        assertEquals(BiliPaiNavKey.PlaybackSettings, resolveSettingsSearchNavigation(chapters))
+        val focus = resolveSettingsSearchResults("专注观赏").first()
+        assertEquals("content.focus_viewing_hide_stats", focus.settingId)
+        assertEquals("home_options", resolveSettingsItemScrollKey(focus.settingId))
+    }
+
+    @Test
     fun directoryIdsAreUniqueAndHaveConcreteDestinations() {
         assertEquals(playbackSettingDirectory.size, playbackSettingDirectory.map { it.settingId }.toSet().size)
         playbackSettingDirectory.forEach { item ->

@@ -248,9 +248,7 @@ internal fun SettingsSearchResultRow(
     }
     val summaryResId = settingsSearchResultSummaryResource(result.settingId)
     val localizedSummary = if (summaryResId != null) stringResource(summaryResId) else result.subtitle
-    val item = remember(result.settingId) {
-        settingsItemDirectory.firstOrNull { it.settingId == result.settingId }
-    }
+    val item = settingsItemById(result.settingId)
     val valueFlow = remember(item, context) { item?.observeValue?.invoke(context) }
     val seedValue = when (result.settingId) {
         SETTINGS_ICON_GLYPHS_SETTING_ID -> stringResource(currentSettingsIconGlyphs().labelResId)

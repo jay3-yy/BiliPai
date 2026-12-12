@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.android.purebilibili.core.database.entity.CommentFraudRecord
 import com.android.purebilibili.core.theme.*
 import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -43,6 +44,7 @@ import com.android.purebilibili.data.repository.CommentFraudRepository
 import com.android.purebilibili.feature.settings.SettingsIconRole
 import com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon
 import com.android.purebilibili.feature.settings.rememberSettingsVector
+import com.android.purebilibili.feature.settings.ui.LocalSettingsTopContentPadding
 import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import com.android.purebilibili.feature.settings.ui.settingsScrollContentPadding
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -87,10 +89,11 @@ fun CommentFraudHistoryScreen(
     var compatibleExport by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     var recordToDeleteOnBili by remember { mutableStateOf<CommentFraudRecord?>(null) }
+    var recordToDeleteLocally by remember { mutableStateOf<CommentFraudRecord?>(null) }
     var recheckingRpid by remember { mutableStateOf<Long?>(null) }
 
     // 导入选择器
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
                 try {
@@ -157,7 +160,7 @@ fun CommentFraudHistoryScreen(
             bottomContentPadding = bottomPadding,
             scrollHost = com.android.purebilibili.feature.settings.SettingsPageScrollHost.External,
             actions = {
-                AppIconButton(onClick = { importLauncher.launch("application/json") }) {
+                AppIconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) {
                     AppIcon(rememberSettingsVector(R.drawable.ph_file_arrow_down_24, R.drawable.ms_file_download_24), contentDescription = stringResource(R.string.w8s_cf_import_desc), tint = AppContentColors.primaryText())
                 }
                 AppIconButton(enabled = loadedRecords != null, onClick = {
@@ -172,9 +175,10 @@ fun CommentFraudHistoryScreen(
                 }
             }
         ) {
+            val topInset = LocalSettingsTopContentPadding.current
             Column(Modifier.fillMaxSize()) {
                 if (archiveMode) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(top = topInset, start = 16.dp, end = 16.dp)) {
                         AppText(stringResource(R.string.w8s_cf_auto_save_hint), style = MaterialTheme.typography.bodySmall)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -232,7 +236,20 @@ fun CommentFraudHistoryScreen(
                     LazyColumn(
                         state = rememberStatusBarLazyListState(),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = settingsScrollContentPadding(extraHorizontal = 16.dp, extraVertical = 12.dp),
+                        contentPadding = if (archiveMode) {
+                            PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 12.dp,
+                                bottom = bottomPadding + 12.dp,
+                            )
+                        } else {
+                            settingsScrollContentPadding(
+                                extraHorizontal = 16.dp,
+                                extraVertical = 12.dp,
+                                extraBottom = bottomPadding,
+                            )
+                        },
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(records, key = { it.rpid }) { record ->
@@ -241,14 +258,20 @@ fun CommentFraudHistoryScreen(
                                     record = record,
                                     isRechecking = recheckingRpid == record.rpid,
                                     onRecheck = {
+                                        if (recheckingRpid != null) return@CommentFraudItemCard
                                         scope.launch {
                                             recheckingRpid = record.rpid
-                                            val res = CommentFraudRepository.recheckRecord(record)
-                                            recheckingRpid = null
-                                            res.onSuccess { status ->
-                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.w8s_cf_check_done, status))
-                                            }.onFailure {
-                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.w8s_cf_check_failed, it.toUserFriendlyMessage(context.getString(R.string.w8s_cf_try_later))))
+                                            try {
+                                                val res = CommentFraudRepository.recheckRecord(record)
+                                                res.onSuccess { status ->
+                                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w8s_cf_check_done, status))
+                                                }.onFailure {
+                                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w8s_cf_check_failed, it.toUserFriendlyMessage(context.getString(R.string.w8s_cf_try_later))))
+                                                }
+                                            } finally {
+                                                if (recheckingRpid == record.rpid) {
+                                                    recheckingRpid = null
+                                                }
                                             }
                                         }
                                     },
@@ -262,7 +285,7 @@ fun CommentFraudHistoryScreen(
                                         AppStatusPillBus.showOrToast(context, context.getString(R.string.w8s_cf_copied_link))
                                     },
                                     onDeleteLocal = {
-                                        scope.launch { CommentFraudRepository.deleteLocalRecord(record.rpid) }
+                                        recordToDeleteLocally = record
                                     },
                                     onOpenSource = if (archiveMode && onOpenSource != null) {
                                         commentArchiveSourceUrl(record)?.let { url -> { onOpenSource(url) } }
@@ -285,20 +308,31 @@ fun CommentFraudHistoryScreen(
         AppAlertDialog(
             onDismissRequest = { showExportFormat = false },
             title = { AppText(stringResource(R.string.w8s_cf_export_dialog_title)) },
-            text = { AppText(stringResource(R.string.w8s_cf_export_dialog_body)) },
-            confirmButton = {
-                AppTextButton(onClick = {
-                    compatibleExport = false
-                    showExportFormat = false
-                    exportLauncher.launch("BiliPai_comments_${System.currentTimeMillis()}.json")
-                }) { AppText(stringResource(R.string.w8s_cf_export_native)) }
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AppText(stringResource(R.string.w8s_cf_export_dialog_body))
+                    AppOutlinedButton(
+                        onClick = {
+                            compatibleExport = false
+                            showExportFormat = false
+                            exportLauncher.launch("BiliPai_comments_${System.currentTimeMillis()}.json")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { AppText(stringResource(R.string.w8s_cf_export_native)) }
+                    AppOutlinedButton(
+                        onClick = {
+                            compatibleExport = true
+                            showExportFormat = false
+                            exportLauncher.launch("reply_${System.currentTimeMillis()}.json")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { AppText(stringResource(R.string.w8s_cf_export_piliplus)) }
+                }
             },
-            dismissButton = {
-                AppTextButton(onClick = {
-                    compatibleExport = true
-                    showExportFormat = false
-                    exportLauncher.launch("reply_${System.currentTimeMillis()}.json")
-                }) { AppText(stringResource(R.string.w8s_cf_export_piliplus)) }
+            confirmButton = {
+                AppDialogAction(onClick = { showExportFormat = false }) {
+                    AppText(stringResource(R.string.w8s_action_cancel))
+                }
             },
         )
     }
@@ -309,16 +343,34 @@ fun CommentFraudHistoryScreen(
             title = { AppText(stringResource(R.string.w8s_cf_clear_title), fontWeight = FontWeight.Bold) },
             text = { AppText(stringResource(R.string.w8s_cf_clear_body)) },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         scope.launch { CommentFraudRepository.clearAllRecords() }
                         showClearDialog = false
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = AppContentColors.error())
-                ) { AppText(stringResource(R.string.w8s_cf_clear_confirm)) }
+                ) { AppText(stringResource(R.string.w8s_cf_clear_confirm), color = AppContentColors.error()) }
             },
             dismissButton = {
-                AppTextButton(onClick = { showClearDialog = false }) { AppText(stringResource(R.string.w8s_action_cancel)) }
+                AppDialogAction(onClick = { showClearDialog = false }) { AppText(stringResource(R.string.w8s_action_cancel)) }
+            }
+        )
+    }
+
+    recordToDeleteLocally?.let { record ->
+        AppAlertDialog(
+            onDismissRequest = { recordToDeleteLocally = null },
+            title = { AppText(stringResource(R.string.w8s_cf_remove_record), fontWeight = FontWeight.Bold) },
+            text = { AppText(record.message.take(120)) },
+            confirmButton = {
+                AppDialogAction(
+                    onClick = {
+                        scope.launch { CommentFraudRepository.deleteLocalRecord(record.rpid) }
+                        recordToDeleteLocally = null
+                    },
+                ) { AppText(stringResource(R.string.w8s_cf_remove_record), color = AppContentColors.error()) }
+            },
+            dismissButton = {
+                AppDialogAction(onClick = { recordToDeleteLocally = null }) { AppText(stringResource(R.string.w8s_action_cancel)) }
             }
         )
     }
@@ -329,7 +381,7 @@ fun CommentFraudHistoryScreen(
             title = { AppText(stringResource(R.string.w8s_cf_delete_title), fontWeight = FontWeight.Bold, color = AppContentColors.error()) },
             text = { AppText(stringResource(R.string.w8s_cf_delete_body)) },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         scope.launch {
                             if (TokenManager.accountIdentity.value.mid != record.uid) {
@@ -345,11 +397,10 @@ fun CommentFraudHistoryScreen(
                         }
                         recordToDeleteOnBili = null
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = AppContentColors.error())
-                ) { AppText(stringResource(R.string.w8s_cf_delete_permanently)) }
+                ) { AppText(stringResource(R.string.w8s_cf_delete_permanently), color = AppContentColors.error()) }
             },
             dismissButton = {
-                AppTextButton(onClick = { recordToDeleteOnBili = null }) { AppText(stringResource(R.string.w8s_action_cancel)) }
+                AppDialogAction(onClick = { recordToDeleteOnBili = null }) { AppText(stringResource(R.string.w8s_action_cancel)) }
             }
         )
     }
@@ -488,7 +539,15 @@ private fun CommentFraudItemCard(
                     }
 
                     record.initial_status?.let {
-                        val initLabel = CommentFraudRecord.parseStatus(it).name
+                        val initStatus = CommentFraudRecord.parseStatus(it)
+                        val initLabel = stringResource(when (initStatus) {
+                            CommentFraudStatus.NORMAL -> R.string.w8s_cf_status_normal
+                            CommentFraudStatus.SHADOW_BANNED -> R.string.w8s_cf_status_shadow
+                            CommentFraudStatus.DELETED -> R.string.w8s_cf_status_deleted
+                            CommentFraudStatus.INVISIBLE -> R.string.w8s_cf_status_invisible
+                            CommentFraudStatus.UNDER_REVIEW -> R.string.w8s_cf_status_review
+                            CommentFraudStatus.UNKNOWN -> R.string.w8s_cf_status_unknown
+                        })
                         DetailRow(label = stringResource(R.string.w8s_cf_detail_init_status), value = initLabel)
                     }
 

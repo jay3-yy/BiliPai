@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -47,7 +46,7 @@ internal fun SettingsItemAnchor(
     val density = LocalDensity.current
     var rowSize by remember { mutableStateOf(IntSize.Zero) }
     var highlighted by remember { mutableStateOf(false) }
-    var searchQuery by rememberSaveable(settingId) { mutableStateOf("") }
+    var searchQuery by remember(settingId) { mutableStateOf("") }
     LaunchedEffect(request?.token, settingId) {
         val current = request ?: return@LaunchedEffect
         if (current.settingId != settingId || !SettingsSearchFocusController.claim(current.token)) return@LaunchedEffect
@@ -72,9 +71,12 @@ internal fun SettingsItemAnchor(
                 bringIntoView.bringIntoView()
             }
             highlighted = true
-            view.announceForAccessibility(localizedString(R.string.w16a_a11y_located_fmt, "已定位到${settingsItemDirectory.firstOrNull { it.settingId == settingId }?.title.orEmpty()}", settingsItemDirectory.firstOrNull { it.settingId == settingId }?.title.orEmpty()))
+            settingsItemById(settingId)?.title?.let { title ->
+                view.announceForAccessibility(localizedString(R.string.w16a_a11y_located_fmt, "已定位到$title", title))
+            }
             delay(SettingsSearchHighlightTiming.HOLD_MILLIS)
         } finally {
+            searchQuery = ""
             highlighted = false
             SettingsSearchFocusController.clear(current.token)
         }

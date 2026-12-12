@@ -209,9 +209,9 @@ object SettingsManager {
         floatPreferencesKey("long_press_speed_hint_scale")
     private val KEY_LONG_PRESS_SPEED_HINT_ALPHA =
         floatPreferencesKey("long_press_speed_hint_alpha")
-    private val KEY_TWO_FINGER_VERTICAL_SPEED_ENABLED =
+    internal val KEY_TWO_FINGER_VERTICAL_SPEED_ENABLED =
         booleanPreferencesKey("two_finger_vertical_speed_enabled")
-    private val KEY_TWO_FINGER_HORIZONTAL_SPEED_ENABLED =
+    internal val KEY_TWO_FINGER_HORIZONTAL_SPEED_ENABLED =
         booleanPreferencesKey("two_finger_horizontal_speed_enabled")
     private val KEY_HI_RES_LONG_PRESS_COMPAT_HINT_SHOWN =
         booleanPreferencesKey("hi_res_long_press_compat_hint_shown")
@@ -226,11 +226,11 @@ object SettingsManager {
     internal val KEY_REMEMBER_LAST_PLAYBACK_SPEED = booleanPreferencesKey("remember_last_playback_speed")
     private val KEY_LAST_PLAYBACK_SPEED = floatPreferencesKey("last_playback_speed")
     internal val KEY_THEME_COLOR_INDEX = intPreferencesKey("theme_color_index")
-    private val KEY_APP_FONT_SIZE_PRESET = intPreferencesKey("app_font_size_preset")
+    internal val KEY_APP_FONT_SIZE_PRESET = intPreferencesKey("app_font_size_preset")
 private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_APP_FONT_FILE_NAME = stringPreferencesKey("app_font_file_name")
     private val KEY_APP_FONT_DISPLAY_NAME = stringPreferencesKey("app_font_display_name")
-    private val KEY_APP_UI_SCALE_PRESET = intPreferencesKey("app_ui_scale_preset")
+    internal val KEY_APP_UI_SCALE_PRESET = intPreferencesKey("app_ui_scale_preset")
     private val KEY_APP_DPI_OVERRIDE_PERCENT = intPreferencesKey("app_dpi_override_percent")
     //  [新增] 应用图标 Key (Blue, Red, Green...)
     internal val KEY_APP_ICON = androidx.datastore.preferences.core.stringPreferencesKey("app_icon_key")
@@ -260,20 +260,20 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     //  搜索结果页分类栏顺序（SearchType.value 逗号分隔）
     private val KEY_SEARCH_FILTER_TAB_ORDER = stringPreferencesKey("search_filter_tab_order")
     internal val KEY_DYNAMIC_TAB_VISIBLE_TABS = stringPreferencesKey("dynamic_tab_visible_tabs")
-    private val KEY_DYNAMIC_TAB_ORDER = stringPreferencesKey("dynamic_tab_order")
-    private val KEY_LOUDNESS_NORMALIZATION_ENABLED = booleanPreferencesKey("loudness_normalization_enabled")
-    private val KEY_SLEEP_TIMER_FADE_OUT_ENABLED = booleanPreferencesKey("sleep_timer_fade_out_enabled")
-    private val KEY_SLEEP_TIMER_FADE_DURATION_SEC = intPreferencesKey("sleep_timer_fade_duration_sec")
+    internal val KEY_DYNAMIC_TAB_ORDER = stringPreferencesKey("dynamic_tab_order")
+    internal val KEY_LOUDNESS_NORMALIZATION_ENABLED = booleanPreferencesKey("loudness_normalization_enabled")
+    internal val KEY_SLEEP_TIMER_FADE_OUT_ENABLED = booleanPreferencesKey("sleep_timer_fade_out_enabled")
+    internal val KEY_SLEEP_TIMER_FADE_DURATION_SEC = intPreferencesKey("sleep_timer_fade_duration_sec")
     private val KEY_SLEEP_REMINDER_ENABLED = booleanPreferencesKey("sleep_reminder_enabled")
     private val KEY_SLEEP_REMINDER_BEDTIME_MINUTES = intPreferencesKey("sleep_reminder_bedtime_minutes")
     private val KEY_SLEEP_REMINDER_DISMISSED_NIGHT = stringPreferencesKey("sleep_reminder_dismissed_night")
     private val KEY_SETTINGS_RECIPE_GUIDES_ENABLED = booleanPreferencesKey("settings_recipe_guides_enabled")
-    private val KEY_FOCUS_VIEWING_HIDE_STATS_ENABLED = booleanPreferencesKey("focus_viewing_hide_stats_enabled")
-    private val KEY_AUDIO_SPECTRUM_ENABLED = booleanPreferencesKey("audio_spectrum_enabled")
+    internal val KEY_FOCUS_VIEWING_HIDE_STATS_ENABLED = booleanPreferencesKey("focus_viewing_hide_stats_enabled")
+    internal val KEY_AUDIO_SPECTRUM_ENABLED = booleanPreferencesKey("audio_spectrum_enabled")
     private val KEY_STARTUP_AUTO_PLAY_ENABLED = booleanPreferencesKey("startup_auto_play_enabled")
     internal val KEY_DYNAMIC_IMAGE_PREVIEW_TEXT_VISIBLE =
         booleanPreferencesKey("dynamic_image_preview_text_visible")
-    private val KEY_DYNAMIC_DETAIL_IMAGE_LAYOUT = intPreferencesKey("dynamic_detail_image_layout")
+    internal val KEY_DYNAMIC_DETAIL_IMAGE_LAYOUT = intPreferencesKey("dynamic_detail_image_layout")
     internal val KEY_DYNAMIC_TOP_BAR_COLLAPSE_ON_SCROLL =
         booleanPreferencesKey("dynamic_top_bar_collapse_on_scroll")
     private val KEY_DYNAMIC_TOP_ACTIONS_COLLAPSED =
@@ -342,7 +342,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     internal val KEY_HOME_SEARCH_LIQUID_GLASS_ENABLED =
         booleanPreferencesKey("home_search_liquid_glass_enabled")
     internal val KEY_BOTTOM_BAR_LIQUID_GLASS_ENABLED = booleanPreferencesKey("bottom_bar_liquid_glass_enabled")
-    private val KEY_BOTTOM_BAR_SEARCH_ENABLED = booleanPreferencesKey("bottom_bar_search_enabled")
+    internal val KEY_BOTTOM_BAR_SEARCH_ENABLED = booleanPreferencesKey("bottom_bar_search_enabled")
     // internal 供纯单测校验偏好键的默认值与读写映射，不对外暴露 UI。
     internal val KEY_BOTTOM_BAR_SEARCH_PANEL_ENABLED =
         booleanPreferencesKey("bottom_bar_search_panel_enabled")
@@ -518,9 +518,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         floatPreferencesKey("liquid_glass_chromatic_aberration")
     internal val KEY_LIQUID_GLASS_CONTENT_DISTORTION =
         floatPreferencesKey("liquid_glass_content_distortion")
-    private val KEY_PROGRESSIVE_TOP_BLUR_ENABLED =
+    internal val KEY_PROGRESSIVE_TOP_BLUR_ENABLED =
         booleanPreferencesKey("progressive_top_blur_enabled")
-    private val KEY_PROGRESSIVE_TOP_FADE_ENABLED =
+    internal val KEY_PROGRESSIVE_TOP_FADE_ENABLED =
         booleanPreferencesKey("progressive_top_fade_enabled")
     //  [新增] 底栏自定义 - 顺序和可见性
     internal val KEY_BOTTOM_BAR_ORDER = stringPreferencesKey("bottom_bar_order")  // 逗号分隔的项目顺序
@@ -565,7 +565,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     internal val KEY_SUPER_ISLAND_MEDIA_SHARE_ENABLED = booleanPreferencesKey("super_island_media_share_enabled")
     internal val KEY_AUDIO_FOCUS_ENABLED = booleanPreferencesKey("audio_focus_enabled")
     internal val KEY_AUDIO_MODE_AUTO_PIP_ENABLED = booleanPreferencesKey("audio_mode_auto_pip_enabled")
-    private val KEY_AUDIO_NOW_PLAYING_BAR_ENABLED = booleanPreferencesKey("audio_now_playing_bar_enabled")
+    internal val KEY_AUDIO_NOW_PLAYING_BAR_ENABLED = booleanPreferencesKey("audio_now_playing_bar_enabled")
     internal val KEY_AUDIO_NOW_PLAYING_BAR_DELETE_BUTTON = booleanPreferencesKey("audio_now_playing_bar_delete_button")
     private val KEY_AUDIO_NOW_PLAYING_BAR_IMMERSIVE_ENABLED =
         booleanPreferencesKey("audio_now_playing_bar_immersive_enabled")
@@ -949,18 +949,18 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private const val CACHE_KEY_RESUME_PROMPT_SHOWN = "resume_prompt_shown"
     private const val HI_RES_LONG_PRESS_HINT_CACHE_PREFS = "hi_res_long_press_hint_cache"
     private const val CACHE_KEY_HI_RES_LONG_PRESS_HINT_SHOWN = "hi_res_long_press_hint_shown"
-    private const val LONG_PRESS_SPEED_LOCK_CACHE_PREFS = "long_press_speed_lock_cache"
-    private const val CACHE_KEY_LONG_PRESS_SPEED_LOCK_ENABLED = "long_press_speed_lock_enabled"
-    private const val CACHE_KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED =
+    internal const val LONG_PRESS_SPEED_LOCK_CACHE_PREFS = "long_press_speed_lock_cache"
+    internal const val CACHE_KEY_LONG_PRESS_SPEED_LOCK_ENABLED = "long_press_speed_lock_enabled"
+    internal const val CACHE_KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED =
         "long_press_speed_lock_feedback_enabled"
     private const val CACHE_KEY_LONG_PRESS_SPEED_LOCK_HINT_SHOWN = "long_press_speed_lock_hint_shown"
     private const val CACHE_KEY_LONG_PRESS_SPEED_HINT_CLOSE_ENABLED =
         "long_press_speed_hint_close_enabled"
-    private const val CACHE_KEY_LONG_PRESS_SPEED_HINT_HIDDEN = "long_press_speed_hint_hidden"
+    internal const val CACHE_KEY_LONG_PRESS_SPEED_HINT_HIDDEN = "long_press_speed_hint_hidden"
     private const val CACHE_KEY_LONG_PRESS_SPEED_HINT_SCALE = "long_press_speed_hint_scale"
     private const val CACHE_KEY_LONG_PRESS_SPEED_HINT_ALPHA = "long_press_speed_hint_alpha"
-    private const val VIDEO_PAGE_STATUS_BAR_CACHE_PREFS = "video_page_status_bar_cache"
-    private const val CACHE_KEY_HIDE_VIDEO_PAGE_STATUS_BAR = "hide_video_page_status_bar"
+    internal const val VIDEO_PAGE_STATUS_BAR_CACHE_PREFS = "video_page_status_bar_cache"
+    internal const val CACHE_KEY_HIDE_VIDEO_PAGE_STATUS_BAR = "hide_video_page_status_bar"
 
     fun getClickToPlay(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_CLICK_TO_PLAY] ?: true }.distinctUntilChanged()
@@ -1084,12 +1084,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun resetWeakNetworkPromptLearning(context: Context) =
         RuntimeStateStore.resetWeakNetworkPromptLearning(context)
 
-    private val KEY_EXTERNAL_PLAYLIST_AUTO_CONTINUE =
+    internal val KEY_EXTERNAL_PLAYLIST_AUTO_CONTINUE =
         booleanPreferencesKey("external_playlist_auto_continue")
-    private const val CACHE_KEY_EXTERNAL_PLAYLIST_AUTO_CONTINUE = "external_playlist_auto_continue"
-    private val KEY_SPACE_COLLECTION_CONTINUE_TO_UPLOADS =
+    internal const val CACHE_KEY_EXTERNAL_PLAYLIST_AUTO_CONTINUE = "external_playlist_auto_continue"
+    internal val KEY_SPACE_COLLECTION_CONTINUE_TO_UPLOADS =
         booleanPreferencesKey("space_collection_continue_to_uploads")
-    private const val CACHE_KEY_SPACE_COLLECTION_CONTINUE_TO_UPLOADS =
+    internal const val CACHE_KEY_SPACE_COLLECTION_CONTINUE_TO_UPLOADS =
         "space_collection_continue_to_uploads"
     private const val CACHE_KEY_PLAYBACK_COMPLETION_BEHAVIOR = "playback_completion_behavior"
 
@@ -1210,8 +1210,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             .distinctUntilChanged()
             .onEach { behavior ->
                 // Flow（UI）与 Sync（播完回调）对齐：缓存 + 回写 SP，修复「界面顺序播放、实际单循」.
-                rememberPlaybackCompletionBehavior(behavior)
-                healPlaybackCompletionSharedPreferences(context, behavior)
+                syncPlaybackCompletionCache(context, behavior)
             }
 
     suspend fun setPlaybackCompletionBehavior(
@@ -1239,6 +1238,11 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             memoryCacheValue = playbackCompletionBehaviorMemoryCache,
             sharedPreferencesValue = sharedPreferencesValue,
         )
+    }
+
+    internal fun syncPlaybackCompletionCache(context: Context, behavior: PlaybackCompletionBehavior) {
+        rememberPlaybackCompletionBehavior(behavior)
+        healPlaybackCompletionSharedPreferences(context, behavior)
     }
 
     private fun rememberPlaybackCompletionBehavior(behavior: PlaybackCompletionBehavior) {
@@ -1415,12 +1419,29 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getInitialAppThemeSettings(context: Context): AppThemeSettings {
+        val prefs = context.getSharedPreferences("theme_cache", Context.MODE_PRIVATE)
+        val cachedThemeModeRaw = if (prefs.contains("theme_mode")) {
+            prefs.getInt("theme_mode", AppThemeMode.FOLLOW_SYSTEM.value)
+        } else {
+            null
+        }
+        val cachedDarkThemeStyleRaw = if (prefs.contains("dark_theme_style")) {
+            prefs.getInt("dark_theme_style", DarkThemeStyle.DEFAULT.value)
+        } else {
+            null
+        }
         return AppThemeSettings(
-            appLanguage = getAppLanguageSync(context),
+            themeMode = resolveThemeModePreference(cachedThemeModeRaw ?: AppThemeMode.FOLLOW_SYSTEM.value),
             darkThemeSchedule = getCachedDarkThemeSchedule(context),
+            darkThemeStyle = resolveDarkThemeStylePreference(
+                darkThemeStyleValue = cachedDarkThemeStyleRaw,
+                legacyThemeModeValue = cachedThemeModeRaw,
+            ),
+            appLanguage = getAppLanguageSync(context),
+            appIconStyle = resolveAppIconStylePreference(prefs.getString("app_icon_style", null)),
+            appListItemStyle = resolveAppListItemStylePreference(prefs.getString("app_list_item_style", null)),
             settingsIconGlyphs = SettingsIconGlyphs.fromStorageValue(
-                context.getSharedPreferences("theme_cache", Context.MODE_PRIVATE)
-                    .getString(KEY_SETTINGS_ICON_GLYPHS.name, null),
+                prefs.getString(KEY_SETTINGS_ICON_GLYPHS.name, null),
             ),
         )
     }
@@ -1466,11 +1487,15 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             )
         }.distinctUntilChanged()
 
-    suspend fun setThemeMode(context: Context, mode: AppThemeMode) {
+    suspend fun setThemeMode(context: Context, mode: AppThemeMode, disableSchedule: Boolean = false) {
         var resolvedDarkThemeStyle = DarkThemeStyle.DEFAULT
+        var darkScheduleEnabled = false
         val success = editSettingsAndCommitPrefs(
             context, "theme_cache",
             editSettings = {
+                // 设置页手选模式与取消定时一次提交，保留用户配置的起止时间。
+                if (disableSchedule) this[KEY_DARK_SCHEDULE_ENABLED] = false
+                darkScheduleEnabled = this[KEY_DARK_SCHEDULE_ENABLED] == true
                 resolvedDarkThemeStyle = resolveDarkThemeStylePreference(
                     darkThemeStyleValue = this[KEY_DARK_THEME_STYLE],
                     legacyThemeModeValue = this[KEY_THEME_MODE]
@@ -1481,19 +1506,22 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 this[KEY_THEME_MODE] = mode.value
             },
             editPrefs = {
+                if (disableSchedule) putBoolean("dark_theme_schedule_enabled", false)
                 putInt("theme_mode", mode.value)
                 putInt("dark_theme_style", resolvedDarkThemeStyle.value)
             }
         )
         com.android.purebilibili.core.util.Logger.d("SettingsManager", " Theme mode saved: ${mode.value} (${mode.label}), success=$success")
         
-        //  同时应用到 AppCompatDelegate，使当前运行时生效
-        val nightMode = when (mode) {
-            AppThemeMode.FOLLOW_SYSTEM -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-            AppThemeMode.LIGHT -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
-            AppThemeMode.DARK -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+        // 定时深色模式生效时由定时策略统一接管 AppCompatDelegate，避免瞬时切来切去。
+        if (!darkScheduleEnabled) {
+            val nightMode = when (mode) {
+                AppThemeMode.FOLLOW_SYSTEM -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                AppThemeMode.LIGHT -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+                AppThemeMode.DARK -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+            }
+            androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(nightMode)
         }
-        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(nightMode)
     }
 
     suspend fun setAppLanguage(context: Context, appLanguage: AppLanguage) {
@@ -1613,11 +1641,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         liquidGlassEnabled: Boolean,
     ) {
         context.settingsDataStore.edit { preferences ->
+            val wasLiquidGlassEnabled = preferences[KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED] ?: false
+            val effectiveLiquidGlassEnabled =
+                liquidGlassEnabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
             preferences[KEY_THEME_SELECTION] = uiStyle.name
             preferences.remove(KEY_UI_PRESET)
             preferences.remove(KEY_ANDROID_NATIVE_VARIANT)
-            preferences[KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED] = liquidGlassEnabled
-            if (liquidGlassEnabled) {
+            preferences[KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED] = effectiveLiquidGlassEnabled
+            if (effectiveLiquidGlassEnabled && !wasLiquidGlassEnabled) {
                 preferences[KEY_BOTTOM_BAR_BLUR_ENABLED] = false
                 preferences[KEY_HEADER_BLUR_ENABLED] = false
                 preferences[KEY_HOME_HEADER_BLUR_MODE] = HomeHeaderBlurMode.ALWAYS_OFF.value
@@ -3271,7 +3302,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             editSettings = { this[KEY_APP_ICON] = normalizedKey },
             editPrefs = { putString("current_icon", normalizedKey) },
         )
-        com.android.purebilibili.core.notification.syncMultiProcessAppIconKey(context, normalizedKey)
+        if (!(isAppIconDarkOverrideEnabledSync(context) && isSystemNightMode(context))) {
+            com.android.purebilibili.core.notification.syncMultiProcessAppIconKey(context, normalizedKey)
+        }
 
         com.android.purebilibili.core.util.Logger.d("SettingsManager", "App icon saved: $iconKey -> $normalizedKey, persisted to prefs: $success")
     }
@@ -3299,6 +3332,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             context, "app_icon_cache",
             editSettings = { this[KEY_APP_ICON_DARK_OVERRIDE_ENABLED] = enabled },
             editPrefs = { putBoolean("dark_icon_override_enabled", enabled) },
+        )
+        com.android.purebilibili.core.notification.syncMultiProcessAppIconKey(
+            context,
+            getEffectiveAppIconSync(context),
         )
     }
 
@@ -4226,7 +4263,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data
             .map { preferences ->
                 preferences[KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED]
-                    ?: true
+                    ?: false
             }
             .distinctUntilChanged()
 
@@ -5410,9 +5447,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     val DEFAULT_INITIAL_APP_THEME_CONFIG = com.android.purebilibili.core.ui.AppThemeConfig(
         blurIntensity = BlurIntensity.THIN,
-        headerBlurEnabled = true,
+        headerBlurEnabled = false,
         bottomBarBlurEnabled = false,
-        progressiveTopBlurEnabled = true,
+        progressiveTopBlurEnabled = false,
         progressiveTopFadeEnabled = true,
         hapticFeedbackEnabled = true,
         hapticSettings = com.android.purebilibili.core.ui.AppHapticSettings(),
@@ -5426,12 +5463,13 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         seekPreviewPendulumEnabled = true,
         runtimeVisualGuardEnabled = true,
         nativeMiuixPopupsEnabled = true,
-        liquidGlassEnabled = true,
-        playerGlassEnabled = true,
-        popupGlassEnabled = true,
-        nowPlayingGlassEnabled = true,
+        liquidGlassEnabled = false,
+        playerGlassEnabled = false,
+        popupGlassEnabled = false,
+        nowPlayingGlassEnabled = false,
         liquidControlsUseThemeColor = false,
         liquidSwitchThumbMode = com.android.purebilibili.core.ui.LiquidSwitchThumbMode.THEME,
+        skeletonBreathingEnabled = false,
     )
 
     @Volatile
@@ -5444,7 +5482,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getAppThemeConfig(context: Context): Flow<com.android.purebilibili.core.ui.AppThemeConfig> =
         context.settingsDataStore.data
             .map { preferences ->
-                val liquidGlassMasterEnabled = preferences[KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED] ?: true
+                val liquidGlassMasterEnabled = preferences[KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED] ?: false
                 val liquidGlassScenes = com.android.purebilibili.core.ui.AppLiquidGlassSettings(
                     preferences[KEY_LIQUID_GLASS_SCENES_DISABLED] ?: 0
                 )
@@ -5495,6 +5533,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     liquidControlsUseThemeColor = preferences[KEY_LIQUID_CONTROLS_USE_THEME_COLOR] ?: false,
                     liquidSwitchThumbMode = thumbMode,
                     focusViewingHideStatsEnabled = preferences[KEY_FOCUS_VIEWING_HIDE_STATS_ENABLED] ?: false,
+                    skeletonBreathingEnabled = preferences[SkeletonSettingsStore.breathingKey] ?: false,
                 ).also { lastAppThemeConfig = it }
             }
             .distinctUntilChanged()
@@ -6141,12 +6180,20 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getBackgroundPlaybackEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_BACKGROUND_PLAYBACK_ENABLED] ?: true }.distinctUntilChanged()
 
+    fun effectiveBackgroundPlayback(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { it[KEY_STOP_PLAYBACK_ON_EXIT] != true && it[KEY_BACKGROUND_PLAYBACK_ENABLED] != false }
+        .distinctUntilChanged()
+
     suspend fun setBackgroundPlaybackEnabled(context: Context, value: Boolean) {
+        // 菜单记忆与设置页使用同一次写入，避免中途离开页面只改了一项。
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_BACKGROUND_PLAYBACK_ENABLED] = value
+            if (value) preferences[KEY_STOP_PLAYBACK_ON_EXIT] = false
         }
-        context.getSharedPreferences("mini_player", Context.MODE_PRIVATE)
-            .edit().putBoolean("background_playback_enabled", value).apply()
+        val editor = context.getSharedPreferences("mini_player", Context.MODE_PRIVATE).edit()
+            .putBoolean("background_playback_enabled", value)
+        if (value) editor.putBoolean("stop_playback_on_exit", false)
+        editor.apply()
     }
 
     fun getBackgroundPlaybackEnabledSync(context: Context): Boolean {
@@ -6497,6 +6544,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     internal fun shouldEnableAudioModeAutoPipToggle(mode: MiniPlayerMode): Boolean {
+        return mode.supportsSystemPip
+    }
+
+    internal fun shouldEnablePipNoDanmakuToggle(mode: MiniPlayerMode): Boolean {
         return mode.supportsSystemPip
     }
 
@@ -7263,9 +7314,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         }
     }
 
-    private val KEY_VIDEO_AMBIENT_ENABLED = booleanPreferencesKey("video_ambient_enabled")
-    private val KEY_VIDEO_AMBIENT_STRENGTH = intPreferencesKey("video_ambient_strength")
-    private val KEY_VIDEO_AMBIENT_SAVING = booleanPreferencesKey("video_ambient_saving")
+    internal val KEY_VIDEO_AMBIENT_ENABLED = booleanPreferencesKey("video_ambient_enabled")
+    internal val KEY_VIDEO_AMBIENT_STRENGTH = intPreferencesKey("video_ambient_strength")
+    internal val KEY_VIDEO_AMBIENT_SAVING = booleanPreferencesKey("video_ambient_saving")
 
     internal fun getVideoAmbientSettings(context: Context): Flow<com.android.purebilibili.feature.video.ambient.AmbientSettings> =
         context.settingsDataStore.data.map { preferences ->
@@ -7319,8 +7370,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private const val CACHE_KEY_HIDE_GLOBAL_STATUS_BAR = "hide_global_status_bar"
     private const val APP_ORIENTATION_POLICY_CACHE_PREFS = "app_orientation_policy_cache"
     private const val CACHE_KEY_APP_ORIENTATION_POLICY = "app_orientation_policy"
-    private const val HORIZONTAL_ADAPTATION_CACHE_PREFS = "horizontal_adaptation_cache"
-    private const val CACHE_KEY_HORIZONTAL_ADAPTATION = "enabled"
+    internal const val HORIZONTAL_ADAPTATION_CACHE_PREFS = "horizontal_adaptation_cache"
+    internal const val CACHE_KEY_HORIZONTAL_ADAPTATION = "enabled"
 
     /**
      * 主线程启动及高频首帧路径通过 `*Sync` 读取的 SharedPreferences 缓存清单。
@@ -8298,7 +8349,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // ========== [新增] 动态 Feed 布局模式（对齐 BiliPai dynamicsWaterfallFlow） ==========
 
-    private val KEY_DYNAMIC_FEED_LAYOUT_MODE = intPreferencesKey("dynamic_feed_layout_mode")
+    internal val KEY_DYNAMIC_FEED_LAYOUT_MODE = intPreferencesKey("dynamic_feed_layout_mode")
 
     /**
      *  动态 Feed 布局模式

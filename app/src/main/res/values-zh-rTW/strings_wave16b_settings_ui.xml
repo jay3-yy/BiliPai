@@ -128,7 +128,7 @@
     <string name="w16b_recipe_custom_app">已自訂的外觀項目</string>
     <string name="w16b_recipe_pb_title">快速播放配方</string>
     <string name="w16b_recipe_reset_pb">恢復預設播放</string>
-    <string name="w16b_recipe_reset_pb_sub">還原環境光與手勢預設值</string>
+    <string name="w16b_recipe_reset_pb_sub">查看並還原播放配方修改的選項</string>
     <string name="w16b_recipe_reset_pb_msg">已恢復預設播放配方項目</string>
     <string name="w16b_recipe_custom_pb">已自訂的播放項目</string>
     <string name="w16b_modified_cnt_fmt">已改 %1$d 項</string>

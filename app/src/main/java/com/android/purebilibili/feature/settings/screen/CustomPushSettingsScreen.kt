@@ -8,11 +8,8 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -73,6 +70,8 @@ import com.android.purebilibili.feature.settings.ui.LocalSettingsTopContentPaddi
 import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -100,35 +99,21 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
     var showQrExportSheet by remember { mutableStateOf(false) }
     var showQrImportSheet by remember { mutableStateOf(false) }
     var pendingImportedConfig by remember { mutableStateOf<ImportedPushConfig?>(null) }
-    var pendingTestEncrypted by remember { mutableStateOf<Boolean?>(null) }
+    var pendingTestEncrypted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Boolean?>(null) }
 
-    fun refreshEnvironment() {
-        distributors = UnifiedPushProtocol.listInstalledDistributors(context)
-        fcmAvailability = FcmPushController.checkAvailability(context)
-        BiliPaiNotificationDispatcher.ensureChannels(context)
+    suspend fun refreshEnvironment() {
+        val (installed, availability) = withContext(Dispatchers.IO) {
+            BiliPaiNotificationDispatcher.ensureChannels(context)
+            UnifiedPushProtocol.listInstalledDistributors(context) to FcmPushController.checkAvailability(context)
+        }
+        distributors = installed
+        fcmAvailability = availability
     }
 
     fun copyToClipboard(label: String, text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
         AppStatusPillBus.showOrToast(context, context.getString(R.string.w8s_push_copied_format, label))
-    }
-
-    fun openSystemNotificationSettings() {
-        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        }
-        runCatching {
-            context.startActivity(intent)
-        }.onFailure {
-            runCatching {
-                context.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                    },
-                )
-            }
-        }
     }
 
     fun hasNotificationPermission(): Boolean {
@@ -193,6 +178,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
     }
 
     fun refreshFcmToken() {
+        if (isFcmFetching) return
         scope.launch {
             isFcmFetching = true
             try {
@@ -204,8 +190,6 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                         statusMessage = result.reason
                     }
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
             } finally {
                 isFcmFetching = false
             }
@@ -262,7 +246,6 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
 
     LaunchedEffect(context) {
         PushConfigStore.ensureInitialized(context)
-        refreshEnvironment()
     }
 
     LaunchedEffect(config.unifiedPushEndpoint) {
@@ -274,7 +257,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                refreshEnvironment()
+                scope.launch { refreshEnvironment() }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -375,11 +358,13 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                             subtitle = stringResource(R.string.w8s_push_up_dist_missing_sub),
                             value = stringResource(R.string.w8s_push_not_installed),
                             onClick = {
-                                refreshEnvironment()
-                                statusMessage = if (distributors.isEmpty()) {
-                                    context.getString(R.string.w8s_push_rescan_none)
-                                } else {
-                                    context.getString(R.string.w8s_push_detected_count, distributors.size)
+                                scope.launch {
+                                    refreshEnvironment()
+                                    statusMessage = if (distributors.isEmpty()) {
+                                        context.getString(R.string.w8s_push_rescan_none)
+                                    } else {
+                                        context.getString(R.string.w8s_push_detected_count, distributors.size)
+                                    }
                                 }
                             },
                             iconTint = AppContentColors.secondaryText(),
@@ -552,7 +537,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.PERMISSION),
                     title = stringResource(R.string.w8s_push_channels_title),
                     subtitle = stringResource(R.string.w8s_push_channels_sub),
-                    onClick = ::openSystemNotificationSettings,
+                    onClick = { openSystemNotificationSettings(context) },
                     iconTint = AppContentColors.secondaryText(),
                 )
                 AppPreferenceDivider()

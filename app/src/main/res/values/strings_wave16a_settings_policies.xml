@@ -250,6 +250,8 @@
     <string name="w16a_dir_srch_personal">个性化搜索推荐</string>
     <string name="w16a_dir_link_preview">链接即时预览</string>
     <string name="w16a_dir_incognito">不记录历史</string>
+    <string name="privacy_lock_change_title">更改隐私验证设置</string>
+    <string name="privacy_lock_setup_required">请先设置系统锁屏，再更改隐私验证设置</string>
     <string name="w16a_dir_privacy_auth">进入隐私内容时验证</string>
     <string name="w16a_dir_crash_only">仅崩溃报告</string>
     <string name="w16a_dir_analytics_only">仅使用统计</string>
@@ -332,7 +334,7 @@
     <string name="w16a_sdesc_next_hint">视频临近结束时选择关闭、右上角轻量提示或右下角倒计时卡片，关闭不影响自动续播</string>
     <string name="w16a_sdesc_keepsake">追番、合集或多 P 看完最后一集时弹出完结纪念与短评记录面板；关闭后不再弹出，个人回顾中已保存的完结纪念仍可查看与编辑</string>
     <string name="w16a_sdesc_pause_collapse">浏览推荐并缩小画面时暂停，展开后恢复；关闭后缩小播放器时仍继续播放</string>
-    <string name="w16a_sdesc_pip_dm">需先开启后台播放；小窗和画中画中不显示弹幕；小窗和画中画中显示弹幕；选择小窗或画中画模式后生效</string>
+    <string name="w16a_sdesc_pip_dm">需先开启后台播放并选择支持系统画中画的模式；控制仅在系统画中画中是否隐藏弹幕，应用内小窗始终不显示弹幕</string>
     <string name="w16a_sdesc_cdn_pref">新视频优先使用此线路；不可用时换备用线路</string>
     <string name="w16a_sdesc_comp_beh">分 P 与视频合集分别处理；外部列表内先续播当前视频分 P，再按列表切视频。“自动”受下方两个连播开关控制</string>
     <string name="w16a_sdesc_insight">不显示播放状态信息；打开控制栏时显示；发生掉帧或软件解码时保持可见；始终显示编码、码率、掉帧等播放信息</string>
@@ -1156,7 +1158,6 @@
     <string name="w16a_wd_snap_meta_fmt">%1$s · %2$s · 点按恢复或删除</string>
     <string name="w16a_wd_server_url">服务器地址</string>
     <string name="w16a_wd_account_info">账号信息</string>
-    <string name="w16a_wd_enable_auto">启用自动备份</string>
     <string name="w16a_wd_dlg_keep_title">云端自动保留份数</string>
     <string name="w16a_wd_dlg_keep_hint">上传新备份后自动清理超出上限的旧快照，避免网盘空间持续增长。</string>
     <string name="w16a_wd_keep_all">不限制（始终保留全部）</string>
@@ -1179,6 +1180,8 @@
     <string name="w16a_wd_err_empty_bak">备份文件无可恢复内容</string>
     <string name="w16a_wd_err_list_fmt">读取目录失败: HTTP %1$d (PROPFIND %2$s)</string>
     <string name="w16a_wd_err_mkdir_fmt">创建远端目录失败: HTTP %1$d (%2$s)</string>
+    <string name="webdav_invalid_server_url">请填写完整的 HTTP 或 HTTPS 服务器地址，账号和密码请单独填写</string>
+    <string name="webdav_setup_required">请先填写有效的服务器地址、用户名和密码</string>
     <string name="w16a_wd_err_url_empty">请先填写 WebDAV 服务器地址</string>
     <string name="w16a_wd_err_user_empty">请先填写用户名</string>
     <string name="w16a_wd_err_pass_empty">请先填写密码</string>

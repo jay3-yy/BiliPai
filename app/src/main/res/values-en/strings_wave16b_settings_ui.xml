@@ -128,7 +128,7 @@
     <string name="w16b_recipe_custom_app">Customized Appearance Settings</string>
     <string name="w16b_recipe_pb_title">Quick Playback Presets</string>
     <string name="w16b_recipe_reset_pb">Reset Playback Defaults</string>
-    <string name="w16b_recipe_reset_pb_sub">Restore default Ambilight and gesture settings</string>
+    <string name="w16b_recipe_reset_pb_sub">Review and reset playback recipe settings</string>
     <string name="w16b_recipe_reset_pb_msg">Restored default playback preset settings</string>
     <string name="w16b_recipe_custom_pb">Customized Playback Settings</string>
     <string name="w16b_modified_cnt_fmt">%1$d modified</string>

@@ -103,8 +103,6 @@ internal val CacheClearDarkPalette = listOf(
     Color(0xFF8FCF39)
 )
 
-internal val CacheClearChartColors = CacheClearLightPalette
-
 @Composable
 internal fun rememberCacheClearPalette(): List<Color> =
     if (isAppInDarkTheme()) CacheClearDarkPalette else CacheClearLightPalette

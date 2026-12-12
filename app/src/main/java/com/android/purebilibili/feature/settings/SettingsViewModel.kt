@@ -2,6 +2,7 @@
 package com.android.purebilibili.feature.settings
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -95,10 +96,10 @@ data class SettingsUiState(
     val appListItemStyle: AppListItemStyle = AppListItemStyle.AUTO,
     val isBottomBarFloating: Boolean = true,
     val bottomBarLabelMode: Int = 1,  // 0=图标+文字, 1=仅图标, 2=仅文字
-    val headerBlurEnabled: Boolean = true,
-    val progressiveTopBlurEnabled: Boolean = true,
+    val headerBlurEnabled: Boolean = false,
+    val progressiveTopBlurEnabled: Boolean = false,
     val progressiveTopFadeEnabled: Boolean = true,
-    val bottomBarBlurEnabled: Boolean = true,
+    val bottomBarBlurEnabled: Boolean = false,
     val blurIntensity: BlurIntensity = BlurIntensity.THIN,  //  模糊强度
     val displayMode: Int = 0,
     val cardAnimationEnabled: Boolean = false,     //  卡片进场动画（默认关闭）
@@ -129,7 +130,7 @@ data class SettingsUiState(
         BottomBarSearchAutoExpandMode.EXPAND_AT_HOME_TOP,
     val bottomBarSearchLayoutMode: BottomBarSearchLayoutMode =
         BottomBarSearchLayoutMode.FULL_DOCK,
-    val androidNativeLiquidGlassEnabled: Boolean = true,
+    val androidNativeLiquidGlassEnabled: Boolean = false,
     val liquidGlassStyle: com.android.purebilibili.core.store.LiquidGlassStyle = com.android.purebilibili.core.store.LiquidGlassStyle.CLASSIC, // [New]
     val liquidGlassMode: LiquidGlassMode = LiquidGlassMode.BALANCED,
     val liquidGlassStrength: Float = 0.52f,
@@ -194,7 +195,7 @@ data class ExtraSettings(
         BottomBarSearchAutoExpandMode.EXPAND_AT_HOME_TOP,
     val bottomBarSearchLayoutMode: BottomBarSearchLayoutMode =
         BottomBarSearchLayoutMode.FULL_DOCK,
-    val androidNativeLiquidGlassEnabled: Boolean = true,
+    val androidNativeLiquidGlassEnabled: Boolean = false,
     val liquidGlassStyle: com.android.purebilibili.core.store.LiquidGlassStyle, // [New]
     val liquidGlassMode: LiquidGlassMode, // [New]
     val liquidGlassStrength: Float, // [New]
@@ -849,6 +850,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private var recipeJob: Job? = null
+
+    // 配方包含多项写入。滚出列表不应中断保存，连续点按也不应交叉写入。
+    internal fun applySceneRecipe(apply: suspend (Context) -> Unit) {
+        if (recipeJob?.isActive == true) return
+        recipeJob = viewModelScope.launch { apply(context) }
+    }
+
     fun setThemePresentation(selection: AppUiStyle, liquidGlassEnabled: Boolean) {
         viewModelScope.launch {
             SettingsManager.setThemePresentation(context, selection, liquidGlassEnabled)
@@ -867,7 +876,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setThemeMode(mode: AppThemeMode) { 
         viewModelScope.launch { 
-            SettingsManager.setThemeMode(context, mode)
+            SettingsManager.setThemeMode(context, mode, disableSchedule = true)
             com.android.purebilibili.core.util.AnalyticsHelper.logSettingChange("theme_mode", mode.name.lowercase())
         } 
     }

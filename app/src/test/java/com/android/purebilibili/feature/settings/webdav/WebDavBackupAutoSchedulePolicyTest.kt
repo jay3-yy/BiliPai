@@ -20,6 +20,14 @@ class WebDavBackupAutoSchedulePolicyTest {
     }
 
     @Test
+    fun `invalid server address cannot activate automatic backup`() {
+        val config = WebDavBackupConfig(username = "demo", password = "secret", enabled = true)
+        for (url in listOf("https://", "dav.example.com", "ftp://dav.example.com", "https://dav.example.com/folder?x=1")) {
+            assertFalse(shouldScheduleWebDavAutoBackup(config.copy(baseUrl = url)))
+        }
+    }
+
+    @Test
     fun `should not schedule when disabled`() {
         val config = WebDavBackupConfig(
             baseUrl = "https://dav.example.com/dav",

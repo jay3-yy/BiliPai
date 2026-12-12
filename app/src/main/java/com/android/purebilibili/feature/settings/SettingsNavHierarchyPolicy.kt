@@ -145,8 +145,6 @@ internal fun isSettingsSubtreeRoute(routeBase: String?): Boolean {
     return normalized in SETTINGS_SUBTREE_ROUTE_BASES
 }
 
-internal fun resolveSettingsNavRouteBase(key: BiliPaiNavKey): String = key.routeBase
-
 internal fun resolveSettingsNavDepth(routeBase: String?): Int {
     val normalized = routeBase?.substringBefore("?")?.takeIf { it.isNotBlank() } ?: return -1
     return when (normalized) {
@@ -271,16 +269,4 @@ internal fun resolveSettingsNavPopTransition(
         toRoute = toKey.routeBase,
         activeMainHostRoute = activeMainHostRoute,
     )
-}
-
-internal fun isSettingsNavPopTransition(
-    fromKey: BiliPaiNavKey?,
-    toKey: BiliPaiNavKey?,
-    activeMainHostRoute: String? = null,
-): Boolean {
-    return resolveSettingsNavPopTransition(
-        fromKey = fromKey,
-        toKey = toKey,
-        activeMainHostRoute = activeMainHostRoute,
-    ) != null
 }

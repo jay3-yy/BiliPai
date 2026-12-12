@@ -7,7 +7,8 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 
 // State-dependent descriptions use every supported state so search doesn't depend on a toggle.
-private val settingsDynamicDescriptionIndex = mapOf(
+private fun dynamicDescriptions() = mapOf(
+    "content.focus_viewing_hide_stats" to localizedString(R.string.w16b_cd_focus_watch_sub, "隐藏互动数字"),
     "appearance.theme_role_overrides.enabled" to listOf(
         resolveAdvancedPaletteSubtitle(com.android.purebilibili.core.theme.AppUiStyle.MATERIAL3),
         resolveAdvancedPaletteSubtitle(com.android.purebilibili.core.theme.AppUiStyle.MIUIX),
@@ -39,7 +40,14 @@ private val settingsDynamicDescriptionIndex = mapOf(
     "notification.resident_enabled" to localizedString(R.string.w16a_ddesc_keep_alive, "保持应用后台运行以更及时地收到通知；会增加耗电，系统仍可能终止；需要先开启后台消息通知和可用的通知权限"),
 )
 
-internal fun settingSearchDescription(settingId: String): String = listOfNotNull(
-    settingsStaticDescriptionIndex[settingId],
-    settingsDynamicDescriptionIndex[settingId],
-).joinToString("；")
+private class SearchDescriptions {
+    val fixed = settingsStaticDescriptionIndex
+    val variants = dynamicDescriptions()
+}
+
+private val currentDescriptions = LocalizedSettingsCache(::SearchDescriptions)
+
+internal fun settingSearchDescription(settingId: String): String {
+    val descriptions = currentDescriptions()
+    return listOfNotNull(descriptions.fixed[settingId], descriptions.variants[settingId]).joinToString("；")
+}

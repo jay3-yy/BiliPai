@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.settings
 
 import android.os.Build
+import com.android.purebilibili.core.store.PlaybackCompletionBehavior
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -94,41 +95,46 @@ class SettingsDiscoveryPolicyTest {
     }
 
     @Test
-    fun `collectCustomizedAppearanceAndPlaybackSettings only returns non-default items`() {
-        assertTrue(
+    fun appearanceSummaryUsesLightweightDefaultsAndReportsScheduleAndRetoning() {
+        fun summary(glass: Boolean, schedule: Boolean, source: Md3ColorSource) =
             collectCustomizedAppearanceSettings(
                 uiStyleLabel = "Material 3",
                 isDefaultUiStyle = true,
                 themeModeLabel = "跟随系统",
                 isFollowSystemTheme = true,
                 amoledDarkEnabled = false,
-                liquidGlassEnabled = true,
-                dynamicColorEnabled = true,
+                liquidGlassEnabled = glass,
+                colorSource = source,
                 focusViewingHideStatsEnabled = false,
-            ).isEmpty()
-        )
-        val appearanceDiff = collectCustomizedAppearanceSettings(
-            uiStyleLabel = "Miuix",
-            isDefaultUiStyle = false,
-            themeModeLabel = "深色模式",
-            isFollowSystemTheme = false,
-            amoledDarkEnabled = true,
-            liquidGlassEnabled = false,
-            dynamicColorEnabled = true,
-            focusViewingHideStatsEnabled = true,
-        )
-        assertEquals(5, appearanceDiff.size)
+                scheduleEnabled = schedule,
+            )
+        assertTrue(summary(false, false, Md3ColorSource.FOLLOW_WALLPAPER).isEmpty())
+        val changes = summary(true, true, Md3ColorSource.WALLPAPER_RETONED)
+        assertEquals(3, changes.size)
+        assertTrue(changes.any { it.title == "液态玻璃" && it.defaultValue == "已关闭" })
+        assertTrue(changes.any { it.title == "定时深色模式" })
+        assertTrue(changes.any { it.currentValue == Md3ColorSource.WALLPAPER_RETONED.label })
+    }
 
-        val playbackDiff = collectCustomizedPlaybackSettings(
-            autoPlayEnabled = true,
-            bgPlayEnabled = false,
-            loudnessEnabled = true,
-            sleepFadeEnabled = true,
-            sleepFadeDurationSec = 25,
+    @Test
+    fun playbackSummaryIncludesCompletionAndHiddenFadeDuration() {
+        fun summary(defaults: Boolean) = collectCustomizedPlaybackSettings(
+            autoPlayEnabled = !defaults,
+            bgPlayEnabled = !defaults,
+            completion = if (defaults) PlaybackCompletionBehavior.STOP_AFTER_CURRENT
+                else PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC,
+            stopOnExit = defaults,
+            ambientEnabled = !defaults,
+            loudnessEnabled = false,
+            sleepFadeEnabled = defaults,
+            sleepFadeDurationSec = if (defaults) 12 else 25,
             longPressSpeedLockEnabled = false,
-            twoFingerVerticalSpeedEnabled = true,
+            twoFingerVerticalSpeedEnabled = false,
         )
-        assertEquals(4, playbackDiff.size)
-        assertTrue(playbackDiff.any { it.title == "定时渐弱淡出时长" && it.currentValue == "25 秒" })
+        assertTrue(summary(true).isEmpty())
+        val changes = summary(false)
+        assertEquals(7, changes.size)
+        assertTrue(changes.any { it.title == "视频播完后" && it.defaultValue == "播完暂停" })
+        assertTrue(changes.any { it.title == "渐弱淡出时长" && it.currentValue == "25 秒" })
     }
 }

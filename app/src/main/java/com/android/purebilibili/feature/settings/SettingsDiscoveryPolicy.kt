@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.settings
 
 import android.os.Build
 import com.android.purebilibili.R
+import com.android.purebilibili.core.store.PlaybackCompletionBehavior
 import com.android.purebilibili.core.util.localizedString
 
 enum class AppearanceSceneRecipe(
@@ -220,34 +221,68 @@ internal fun collectCustomizedAppearanceSettings(
     isFollowSystemTheme: Boolean,
     amoledDarkEnabled: Boolean,
     liquidGlassEnabled: Boolean,
-    dynamicColorEnabled: Boolean,
+    colorSource: Md3ColorSource,
     focusViewingHideStatsEnabled: Boolean,
+    scheduleEnabled: Boolean,
 ): List<CustomizedSettingSummary> = buildList {
     if (!isDefaultUiStyle) add(CustomizedSettingSummary(localizedString(R.string.appearance_ui_preset_title, "界面风格"), uiStyleLabel, "Material 3"))
     if (!isFollowSystemTheme) add(CustomizedSettingSummary(localizedString(R.string.w16a_disc_theme_mode, "深浅主题"), themeModeLabel, localizedString(R.string.w15_ob_follow_sys, "跟随系统")))
     if (amoledDarkEnabled) add(CustomizedSettingSummary(localizedString(R.string.w16a_disc_dark_style, "深色模式风格"), localizedString(R.string.w16a_dark_amoled_spaced, "AMOLED 纯黑"), localizedString(R.string.dark_theme_style_default, "普通黑")))
-    if (!liquidGlassEnabled) add(CustomizedSettingSummary(localizedString(R.string.w15_ob_step_glass, "液态玻璃"), localizedString(R.string.w9v_already_off, "已关闭"), localizedString(R.string.notify_enabled, "已开启")))
-    if (!dynamicColorEnabled) add(CustomizedSettingSummary(localizedString(R.string.onboarding_dynamic_color_title, "动态取色"), localizedString(R.string.w9v_already_off, "已关闭"), localizedString(R.string.notify_enabled, "已开启")))
-    if (focusViewingHideStatsEnabled) add(CustomizedSettingSummary(localizedString(R.string.w16a_disc_focus_watch, "专注观赏（隐藏互动数字）"), localizedString(R.string.notify_enabled, "已开启"), localizedString(R.string.w9v_already_off, "已关闭")))
+    if (liquidGlassEnabled) add(enabledSetting(localizedString(R.string.w15_ob_step_glass, "液态玻璃")))
+    if (scheduleEnabled) add(enabledSetting(localizedString(R.string.appearance_dark_schedule_title, "定时深色模式")))
+    if (colorSource != Md3ColorSource.FOLLOW_WALLPAPER) {
+        add(CustomizedSettingSummary(
+            localizedString(R.string.appearance_color_source_title, "主题颜色来源"),
+            colorSource.label, Md3ColorSource.FOLLOW_WALLPAPER.label,
+        ))
+    }
+    if (focusViewingHideStatsEnabled) add(enabledSetting(localizedString(R.string.w16a_disc_focus_watch, "专注观赏（隐藏互动数字）")))
 }
+
+private fun enabledSetting(title: String) = CustomizedSettingSummary(
+    title, localizedString(R.string.notify_enabled, "已开启"), localizedString(R.string.w9v_already_off, "已关闭"),
+)
+
+private fun disabledSetting(title: String) = CustomizedSettingSummary(
+    title, localizedString(R.string.w9v_already_off, "已关闭"), localizedString(R.string.notify_enabled, "已开启"),
+)
 
 internal fun collectCustomizedPlaybackSettings(
     autoPlayEnabled: Boolean,
     bgPlayEnabled: Boolean,
+    completion: PlaybackCompletionBehavior,
+    stopOnExit: Boolean,
+    ambientEnabled: Boolean,
     loudnessEnabled: Boolean,
     sleepFadeEnabled: Boolean,
     sleepFadeDurationSec: Int,
     longPressSpeedLockEnabled: Boolean,
     twoFingerVerticalSpeedEnabled: Boolean,
+    twoFingerHorizontalSpeedEnabled: Boolean = false,
 ): List<CustomizedSettingSummary> = buildList {
-    if (autoPlayEnabled) add(CustomizedSettingSummary(localizedString(R.string.w9v_auto_play_next, "自动连播"), localizedString(R.string.notify_enabled, "已开启"), localizedString(R.string.w9v_already_off, "已关闭")))
-    if (bgPlayEnabled) add(CustomizedSettingSummary(localizedString(R.string.w12_live_ctrl_bg_play, "后台播放"), localizedString(R.string.notify_enabled, "已开启"), localizedString(R.string.w9v_already_off, "已关闭")))
-    if (loudnessEnabled) add(CustomizedSettingSummary(localizedString(R.string.settings_search_topic_loudness, "响度均衡"), localizedString(R.string.notify_enabled, "已开启"), localizedString(R.string.w9v_already_off, "已关闭")))
+    if (completion != PlaybackCompletionBehavior.STOP_AFTER_CURRENT) {
+        add(CustomizedSettingSummary(
+            localizedString(R.string.pb_title_playback_completion_behavior, "视频播完后"),
+            completion.label, PlaybackCompletionBehavior.STOP_AFTER_CURRENT.label,
+        ))
+    }
+    if (autoPlayEnabled) add(enabledSetting(localizedString(R.string.w9v_auto_play_next, "自动连播")))
+    if (bgPlayEnabled) add(enabledSetting(localizedString(R.string.w12_live_ctrl_bg_play, "后台播放")))
+    if (!stopOnExit) add(disabledSetting(localizedString(R.string.pb_title_stop_playback_on_exit, "离开播放页后停止")))
+    if (ambientEnabled) add(enabledSetting(localizedString(R.string.pb_title_video_ambient_settings_enabled, "动态环境光")))
+    if (loudnessEnabled) add(enabledSetting(localizedString(R.string.settings_search_topic_loudness, "响度均衡")))
     if (!sleepFadeEnabled) {
         add(CustomizedSettingSummary(localizedString(R.string.pb_title_sleep_timer_fade_out_enabled, "定时结束前渐弱淡出"), localizedString(R.string.w9v_already_off, "已关闭"), localizedString(R.string.notify_enabled, "已开启")))
-    } else if (sleepFadeDurationSec != com.android.purebilibili.feature.audio.player.SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC) {
-        add(CustomizedSettingSummary("定时渐弱淡出时长", localizedString(R.string.w16a_sec_spaced_fmt, "${sleepFadeDurationSec} 秒", sleepFadeDurationSec), "12 秒"))
     }
-    if (longPressSpeedLockEnabled) add(CustomizedSettingSummary(localizedString(R.string.settings_search_topic_speed_lock, "长按锁倍速"), localizedString(R.string.notify_enabled, "已开启"), localizedString(R.string.w9v_already_off, "已关闭")))
-    if (twoFingerVerticalSpeedEnabled) add(CustomizedSettingSummary(localizedString(R.string.w10v_two_finger_v_speed, "双指上下调速"), localizedString(R.string.notify_enabled, "已开启"), localizedString(R.string.w9v_already_off, "已关闭")))
+    val defaultSeconds = com.android.purebilibili.feature.audio.player.SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC
+    if (sleepFadeDurationSec != defaultSeconds) {
+        add(CustomizedSettingSummary(
+            localizedString(R.string.pb_title_sleep_timer_fade_duration_sec, "渐弱淡出时长"),
+            localizedString(R.string.w16a_sec_spaced_fmt, "${sleepFadeDurationSec} 秒", sleepFadeDurationSec),
+            localizedString(R.string.w16a_sec_spaced_fmt, "${defaultSeconds} 秒", defaultSeconds),
+        ))
+    }
+    if (longPressSpeedLockEnabled) add(enabledSetting(localizedString(R.string.settings_search_topic_speed_lock, "长按锁倍速")))
+    if (twoFingerVerticalSpeedEnabled) add(enabledSetting(localizedString(R.string.w10v_two_finger_v_speed, "双指上下调速")))
+    if (twoFingerHorizontalSpeedEnabled) add(enabledSetting(localizedString(R.string.w10v_two_finger_h_speed, "双指左右调速")))
 }

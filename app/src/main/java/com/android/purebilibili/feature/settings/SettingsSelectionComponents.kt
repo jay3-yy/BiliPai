@@ -4,6 +4,7 @@ import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -26,16 +27,19 @@ internal fun <T> SettingsSingleChoicePreference(
     optionLeading: (@Composable (T) -> Unit)? = null,
     onSelectionChange: (T) -> Unit,
 ) {
-    AppSingleChoicePreference(
-        title = title.substringBefore("："),
-        selectedValue = selectedValue,
-        options = options.map { option ->
+    val mappedOptions = remember(options) {
+        options.map { option ->
             AppChoiceOption(
                 value = option.value,
                 label = option.label,
                 description = option.description,
             )
-        },
+        }
+    }
+    AppSingleChoicePreference(
+        title = title.substringBefore("："),
+        selectedValue = selectedValue,
+        options = mappedOptions,
         onValueChange = onSelectionChange,
         modifier = modifier,
         icon = icon,

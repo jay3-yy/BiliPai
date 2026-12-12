@@ -250,6 +250,8 @@
     <string name="w16a_dir_srch_personal">Personalized Search Suggestions</string>
     <string name="w16a_dir_link_preview">Instant Link Preview</string>
     <string name="w16a_dir_incognito">Incognito History</string>
+    <string name="privacy_lock_change_title">Change privacy lock settings</string>
+    <string name="privacy_lock_setup_required">Set up a screen lock before changing privacy lock settings.</string>
     <string name="w16a_dir_privacy_auth">Authenticate for Private Content</string>
     <string name="w16a_dir_crash_only">Crash Reports Only</string>
     <string name="w16a_dir_analytics_only">Usage Analytics Only</string>
@@ -332,7 +334,7 @@
     <string name="w16a_sdesc_next_hint">Choose off, corner pill, or countdown card near video end; does not affect autoplay</string>
     <string name="w16a_sdesc_keepsake">Prompts to save a keepsake note when finishing an anime, series, or multi-part video; existing keepsakes remain accessible</string>
     <string name="w16a_sdesc_pause_collapse">Pauses playback when collapsing the player to browse recommendations and resumes on expand</string>
-    <string name="w16a_sdesc_pip_dm">Controls danmaku visibility inside mini-player and PiP windows when Background Play is enabled</string>
+    <string name="w16a_sdesc_pip_dm">Controls danmaku visibility in system PiP when Background Play and a system PiP mode are enabled (in-app mini player never shows danmaku)</string>
     <string name="w16a_sdesc_cdn_pref">Prefers this CDN route for new videos and falls back to alternates if unavailable</string>
     <string name="w16a_sdesc_comp_beh">Configures completion behavior across multi-part videos and playlists; Auto follows the two toggles below</string>
     <string name="w16a_sdesc_insight">Shows codec, bitrate, and frame-drop telemetry: never, with controls, on drops/SW decode, or always</string>
@@ -1156,7 +1158,6 @@
     <string name="w16a_wd_snap_meta_fmt">%1$s · %2$s · Tap to restore or delete</string>
     <string name="w16a_wd_server_url">Server URL</string>
     <string name="w16a_wd_account_info">Account Credentials</string>
-    <string name="w16a_wd_enable_auto">Enable Auto Backup</string>
     <string name="w16a_wd_dlg_keep_title">Cloud Backup Retention</string>
     <string name="w16a_wd_dlg_keep_hint">Automatically prunes old snapshots past the limit after uploading to save cloud space.</string>
     <string name="w16a_wd_keep_all">Unlimited (keep all)</string>
@@ -1179,6 +1180,8 @@
     <string name="w16a_wd_err_empty_bak">Backup archive contains no restorable data</string>
     <string name="w16a_wd_err_list_fmt">Failed to list directory: HTTP %1$d (PROPFIND %2$s)</string>
     <string name="w16a_wd_err_mkdir_fmt">Failed to create remote directory: HTTP %1$d (%2$s)</string>
+    <string name="webdav_invalid_server_url">Enter a full HTTP or HTTPS server URL. Enter credentials separately.</string>
+    <string name="webdav_setup_required">Enter a valid server URL, username and password first</string>
     <string name="w16a_wd_err_url_empty">Please enter the WebDAV server URL first</string>
     <string name="w16a_wd_err_user_empty">Please enter a username first</string>
     <string name="w16a_wd_err_pass_empty">Please enter a password first</string>

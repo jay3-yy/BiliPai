@@ -148,17 +148,6 @@ fun AppearanceSettingsScreen(
     val restartDialogTitle = stringResource(R.string.app_language_restart_dialog_title)
     val restartDialogMessage = stringResource(R.string.app_language_restart_dialog_message)
     val restartDialogConfirm = stringResource(R.string.app_language_restart_dialog_confirm)
-    val displayLevel = when (state.displayMode) {
-        0 -> 0.35f
-        1 -> 0.6f
-        else -> 0.85f
-    }
-    val appearanceInteractionLevel = (
-        displayLevel +
-            if (state.headerBlurEnabled) 0.1f else 0f +
-            if (state.isBottomBarFloating) 0.1f else 0f
-        ).coerceIn(0f, 1f)
-    val appearanceAnimationSpeed = if (state.dynamicColor) 1.1f else 1f
 
     val bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -617,28 +606,7 @@ fun AppearanceSettingsContent(
         seedPaletteStyle = state.seedPaletteStyle,
         configuration = palettePreviewConfiguration,
     )
-    val fontPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        importAppFontFromUri(context, uri)
-            .onSuccess { imported ->
-                viewModel.setAppFontFile(imported.fileName, imported.displayName)
-                val coverageNotice = resolveAppFontCoverageNotice(imported.coversCjk)
-                val message = if (coverageNotice == null) {
-                    context.getString(R.string.appearance_font_imported, imported.displayName)
-                } else {
-                    context.getString(R.string.appearance_font_imported_coverage, imported.displayName, coverageNotice)
-                }
-                AppStatusPillBus.showOrToast(context, message)
-            }
-            .onFailure { error ->
-                AppStatusPillBus.showOrToast(
-                    context,
-                    error.message ?: context.getString(R.string.appearance_font_import_failed),
-                )
-            }
-    }
+    val pickFont = rememberAppFontPicker(viewModel)
 
     EntranceGroup {
     LazyColumn(
@@ -651,7 +619,7 @@ fun AppearanceSettingsContent(
         if (contentMode == AppearanceSettingsContentMode.APPEARANCE) {
         item(key = "appearance_scene_recipes") {
             Box(modifier = Modifier.entrance()) {
-                AppearanceSceneRecipesSection()
+                AppearanceSceneRecipesSection(viewModel)
             }
         }
         //  显示模式
@@ -712,6 +680,7 @@ fun AppearanceSettingsContent(
 
                         // 液态玻璃总开关与玻璃材质条目位于「动效与反馈」页的玻璃分组。
                         // 这里只保留与玻璃无关的显示样式条目。
+                        AppPreferenceDivider()
 
                         SettingsItemAnchor("appearance.app_list_item_style") {
                             SettingsSingleChoicePreference(
@@ -870,9 +839,7 @@ fun AppearanceSettingsContent(
                                 )
                             },
                             selectedValue = state.themeMode,
-                            onSelectionChange = { mode ->
-                                viewModel.setThemeMode(mode)
-                            }
+                            onSelectionChange = viewModel::setThemeMode
                         )
 
                         AppPreferenceDivider()
@@ -1033,7 +1000,7 @@ fun AppearanceSettingsContent(
                                         configuration = palettePreviewConfiguration,
                                         seed = selectedCustomThemeColor,
                                         paletteStyle = state.colorStyle,
-                                        colorSpec = state.colorSpec,
+                                        colorSpec = effectiveColorSpec,
                                         colorContrast = state.colorContrast,
                                         onRepair = { dark ->
                                             scope.launch {
@@ -1086,7 +1053,7 @@ fun AppearanceSettingsContent(
                                 val seedPreviewSwatches = rememberSeedStyleSwatches(
                                     seedColor = seedPreviewColor,
                                     isDark = resolveColorSchemeIsDark(MaterialTheme.colorScheme),
-                                    colorSpec = state.colorSpec,
+                                    colorSpec = effectiveColorSpec,
                                     configuration = palettePreviewConfiguration,
                                     paletteStyle = state.colorStyle,
                                     colorContrast = state.colorContrast,
@@ -1113,7 +1080,7 @@ fun AppearanceSettingsContent(
                                         seedColor = stylePreviewSeed,
                                         isDark = resolveColorSchemeIsDark(MaterialTheme.colorScheme),
                                         paletteStyles = colorStyleOptions.map { it.value },
-                                        colorSpec = state.colorSpec,
+                                        colorSpec = effectiveColorSpec,
                                         colorContrast = state.colorContrast,
                                         seedPaletteStyle = state.seedPaletteStyle,
                                         configuration = palettePreviewConfiguration,
@@ -1168,7 +1135,7 @@ fun AppearanceSettingsContent(
                                 ThemePaletteContrastSummary(
                                     seed = seedPreviewColor,
                                     style = state.colorStyle,
-                                    spec = state.colorSpec,
+                                    spec = effectiveColorSpec,
                                     contrast = state.colorContrast,
                                     seedStyle = state.seedPaletteStyle,
                                     configuration = palettePreviewConfiguration,
@@ -1416,6 +1383,8 @@ fun AppearanceSettingsContent(
                             )
                         }
 
+                        AppPreferenceDivider()
+
                         SettingsItemAnchor("appearance.app_font_weight_preset") {
                             SettingsSingleChoicePreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.FONT_WEIGHT),
@@ -1446,7 +1415,7 @@ fun AppearanceSettingsContent(
                             },
                             value = context.getString(if (state.appFontDisplayName.isBlank()) R.string.appearance_font_default_value else R.string.appearance_font_change_value),
                             onClick = {
-                                fontPickerLauncher.launch(arrayOf("*/*"))
+                                pickFont()
                             },
                             iconTint = AppContentColors.secondaryText()
                         )
@@ -1463,8 +1432,13 @@ fun AppearanceSettingsContent(
                                     title = context.getString(R.string.appearance_font_reset_title),
                                     subtitle = context.getString(R.string.appearance_font_reset_summary),
                                     onClick = {
-                                        deleteStoredAppFont(context, state.appFontFileName)
+                                        val fileToDelete = state.appFontFileName
                                         viewModel.clearAppFontFile()
+                                        scope.launch {
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                deleteStoredAppFont(context, fileToDelete)
+                                            }
+                                        }
                                         AppStatusPillBus.showOrToast(context, context.getString(R.string.appearance_font_reset_toast))
                                     },
                                     iconTint = AppContentColors.secondaryText(),
@@ -1578,21 +1552,14 @@ fun AppearanceSettingsContent(
                         title = context.getString(R.string.appearance_app_icon_title),
                         value = when(state.appIcon) {
                             "Blue Snow Maid", stringResource(R.string.icon_blue_snow_maid), "icon_blue_snow_maid" -> context.getString(R.string.appearance_icon_blue_snow_maid)
+                            "icon_blue_snow_maid_announcement" -> context.getString(R.string.icon_blue_snow_maid_announcement)
                             "Blue Snow Maid Front", stringResource(R.string.icon_blue_snow_maid_front), "icon_blue_snow_maid_front" -> context.getString(R.string.appearance_icon_blue_snow_maid_front)
-                            // 🎀 二次元少女系列
                             "BiliPai", "icon_bilipai" -> "BiliPai"
                             "BiliPai Pink", "icon_bilipai_pink" -> context.getString(R.string.appearance_icon_bilipai_pink)
                             "BiliPai White", "icon_bilipai_white" -> context.getString(R.string.appearance_icon_bilipai_white)
                             "icon_bilipai_theme" -> context.getString(R.string.icon_bilipai_theme)
                             "BiliPai Monet", "icon_bilipai_monet" -> "BiliPai Monet"
-                            "Yuki" -> context.getString(R.string.appearance_icon_yuki)
-                            "Anime", "icon_anime" -> context.getString(R.string.appearance_icon_anime)
-                            "Headphone" -> context.getString(R.string.appearance_icon_headphone)
-                            // 经典系列
                             "3D", "icon_3d" -> context.getString(R.string.appearance_icon_3d)
-                            "Flat", "icon_flat" -> context.getString(R.string.appearance_icon_flat)
-                            "Telegram Blue", "icon_telegram_blue" -> context.getString(R.string.appearance_icon_telegram_blue)
-                            "Dark", "icon_telegram_dark" -> context.getString(R.string.appearance_icon_telegram_dark)
                             else -> context.getString(R.string.appearance_icon_blue_snow_maid)
                         },
                         onClick = onNavigateToIconSettings,
@@ -2232,6 +2199,7 @@ fun AppearanceSettingsContent(
                                 )
                             },
                             selectedValue = homeConfiguration.refreshLocatorDurationSeconds,
+                            enabled = homeConfiguration.refreshLocatorButtonVisible,
                             onSelectionChange = { seconds ->
                                 scope.launch {
                                     SettingsManager.setRefreshLocatorDurationSeconds(context, seconds)
@@ -2780,7 +2748,7 @@ fun AppearanceSettingsContent(
         ThemeCustomColorPickerDialog(
             initialHex = state.md3CustomColorHex,
             paletteStyle = state.colorStyle,
-            colorSpec = state.colorSpec,
+            colorSpec = effectiveColorSpec,
             colorContrast = state.colorContrast,
             seedPaletteStyle = state.seedPaletteStyle,
             previewConfiguration = palettePreviewConfiguration,
@@ -2798,7 +2766,7 @@ fun AppearanceSettingsContent(
             initialHex = target.read(themeRoleOverrides),
             roleTarget = target,
             paletteStyle = state.colorStyle,
-            colorSpec = state.colorSpec,
+            colorSpec = effectiveColorSpec,
             colorContrast = state.colorContrast,
             seedPaletteStyle = state.seedPaletteStyle,
             previewConfiguration = palettePreviewConfiguration,
@@ -3023,9 +2991,9 @@ internal fun ThemeRoleModeEditor(
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(stringResource(R.string.appearance_theme_preview_primary), color = finalScheme.onSurface)
-                Text(stringResource(R.string.appearance_theme_preview_secondary), color = finalScheme.onSurfaceVariant)
-                Text(stringResource(R.string.appearance_theme_preview_selected), color = finalScheme.onSecondaryContainer,
+                AppText(stringResource(R.string.appearance_theme_preview_primary), color = finalScheme.onSurface)
+                AppText(stringResource(R.string.appearance_theme_preview_secondary), color = finalScheme.onSurfaceVariant)
+                AppText(stringResource(R.string.appearance_theme_preview_selected), color = finalScheme.onSecondaryContainer,
                     modifier = Modifier.background(finalScheme.secondaryContainer,
                         AppShapes.container(ContainerLevel.Field)).padding(8.dp))
             }
@@ -3084,60 +3052,6 @@ internal fun shouldEmitMd3ColorPickerSelectionHaptic(
     minIntervalMs: Long = MD3_COLOR_PICKER_HAPTIC_MIN_INTERVAL_MS
 ): Boolean {
     return lastFeedbackAtMs <= 0L || nowMs - lastFeedbackAtMs >= minIntervalMs
-}
-
-private data class Md3ColorPickerSliderPositions(
-    val hue: Float,
-    val saturation: Float,
-    val brightness: Float
-)
-
-private fun resolveMd3ColorPickerSliderPositions(color: Color): Md3ColorPickerSliderPositions {
-    val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
-    return Md3ColorPickerSliderPositions(
-        hue = (hsv[0] / 360f).coerceIn(0f, 1f),
-        saturation = hsv[1].coerceIn(0f, 1f),
-        brightness = hsv[2].coerceIn(0f, 1f)
-    )
-}
-
-@Composable
-private fun Md3ColorPickerSliderFrame(
-    position: Float,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    val layout = resolveMd3ColorPickerSliderLayout()
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(layout.frameHeight)
-    ) {
-        val thumbDiameter = layout.thumbRadius * 2
-        val thumbTravelWidth = if (maxWidth > thumbDiameter) maxWidth - thumbDiameter else 0.dp
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = layout.horizontalPadding)
-                .fillMaxWidth()
-                .height(layout.trackHeight)
-        ) {
-            content()
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = thumbTravelWidth * position.coerceIn(0f, 1f))
-                .size(thumbDiameter)
-                .background(Color.White, CircleShape)
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
-                    shape = CircleShape
-                )
-        )
-    }
 }
 
 
@@ -3271,7 +3185,7 @@ private fun resolveAppUiScaleSegmentOptions(): List<AppSegmentOption<AppUiScaleP
 }
 
 private fun resolveAppDpiOverrideSegmentOptions(): List<AppSegmentOption<Int>> {
-    return listOf(90, 95, 100, 105, 110).map { percent ->
+    return listOf(90, 95, 100, 105, 110, 115).map { percent ->
         AppSegmentOption(value = percent, label = "$percent%")
     }
 }
@@ -3322,4 +3236,37 @@ internal fun resolveDisplayedAppDpiPercent(
     } else {
         DEFAULT_APP_DPI_OVERRIDE_PERCENT
     }
+}
+
+@Composable
+private fun rememberAppFontPicker(viewModel: SettingsViewModel): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val fontPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                importAppFontFromUri(context, uri)
+            }
+                .onSuccess { imported ->
+                    viewModel.setAppFontFile(imported.fileName, imported.displayName)
+                    val coverageNotice = resolveAppFontCoverageNotice(imported.coversCjk)
+                    val message = if (coverageNotice == null) {
+                        context.getString(R.string.appearance_font_imported, imported.displayName)
+                    } else {
+                        context.getString(R.string.appearance_font_imported_coverage, imported.displayName, coverageNotice)
+                    }
+                    AppStatusPillBus.showOrToast(context, message)
+                }
+                .onFailure { error ->
+                    AppStatusPillBus.showOrToast(
+                        context,
+                        error.message ?: context.getString(R.string.appearance_font_import_failed),
+                    )
+                }
+        }
+    }
+    return { fontPickerLauncher.launch(arrayOf("*/*")) }
 }

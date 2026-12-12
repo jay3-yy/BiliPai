@@ -143,20 +143,20 @@ fun IconSettingsScreen(
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val iconAppearance by SettingsManager.getAppIconAppearance(context)
+    val iconAppearance by remember(context) { SettingsManager.getAppIconAppearance(context) }
         .collectAsStateWithLifecycle(initialValue = AppIconAppearance.FOLLOW_SYSTEM)
-    val darkIconOverrideEnabled by SettingsManager.getAppIconDarkOverrideEnabled(context)
+    val darkIconOverrideEnabled by remember(context) { SettingsManager.getAppIconDarkOverrideEnabled(context) }
         .collectAsStateWithLifecycle(
             initialValue = remember(context) { SettingsManager.isAppIconDarkOverrideEnabledSync(context) },
         )
-    val darkAppIcon by SettingsManager.getAppIconDark(context)
+    val darkAppIcon by remember(context) { SettingsManager.getAppIconDark(context) }
         .collectAsStateWithLifecycle(
             initialValue = remember(context) { SettingsManager.getAppIconDarkSync(context) },
         )
     val screenTitle = stringResource(R.string.icon_settings_title)
     val backLabel = stringResource(R.string.common_back)
 
-    val iconGroups = getIconGroups()
+    val iconGroups = remember { getIconGroups() }
     val bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     SettingsPageScaffold(
@@ -197,8 +197,6 @@ fun IconSettingsContent(
     darkIconOverrideEnabled: Boolean = false,
     darkAppIcon: String = state.appIcon,
 ) {
-    var isVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { isVisible = true }
     var editingDarkSlot by rememberSaveable { mutableStateOf(SettingsManager.isSystemNightMode(context)) }
     val systemNightMode = (LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     val activeEditingDark = darkIconOverrideEnabled && editingDarkSlot

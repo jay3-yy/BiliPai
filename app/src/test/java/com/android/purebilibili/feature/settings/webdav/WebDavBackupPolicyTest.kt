@@ -86,13 +86,11 @@ class WebDavBackupPolicyTest {
         val entries = listOf(
             WebDavBackupEntry(
                 fileName = "bilipai-backup-20260222-090000.zip",
-                href = "/a.zip",
                 sizeBytes = 2048,
                 lastModifiedEpochMs = 1000
             ),
             WebDavBackupEntry(
                 fileName = "bilipai-backup-20260223-100000.zip",
-                href = "/b.zip",
                 sizeBytes = 4096,
                 lastModifiedEpochMs = 2000
             )
@@ -104,16 +102,31 @@ class WebDavBackupPolicyTest {
     }
 
     @Test
-    fun `resolve download url should use origin when href is absolute path`() {
-        val url = resolveWebDavDownloadUrl(
-            baseUrl = "https://dav.example.com/remote.php/dav/files/test",
-            hrefOrPath = "/remote.php/dav/files/test/BiliPai/backups/a.zip"
-        )
-
+    fun `snapshot paths stay in the configured directory and encode folder names`() {
+        val config = WebDavBackupConfig(baseUrl = "https://dav.example.com/files/user/", remoteDir = "/My backups/视频")
         assertEquals(
-            "https://dav.example.com/remote.php/dav/files/test/BiliPai/backups/a.zip",
-            url
+            "https://dav.example.com/files/user/My%20backups/%E8%A7%86%E9%A2%91/bilipai-backup-19700101-000000.zip",
+            webDavSnapshotUrl(config, buildWebDavBackupFileName(0)),
         )
+    }
+
+    @Test
+    fun `retention ignores unrelated zip files and duplicate rows`() {
+        val xml = listOf("other.zip", "bilipai-backup-notes.zip", buildWebDavBackupFileName(0), buildWebDavBackupFileName(0))
+            .joinToString("") { "<d:response><d:href>/files/$it</d:href></d:response>" }
+        val entries = parseWebDavBackupEntries(xml)
+        assertEquals(listOf(buildWebDavBackupFileName(0)), entries.map { it.fileName })
+        assertTrue(selectWebDavBackupsToPrune(entries, 1).isEmpty())
+    }
+
+    @Test
+    fun `switching remote discards snapshots but changing retention keeps them`() {
+        val config = WebDavBackupConfig(baseUrl = "https://dav.example.com", username = "a")
+        val entries = listOf(WebDavBackupEntry(buildWebDavBackupFileName(0), 10, 0))
+        val state = WebDavBackupUiState(config = config, remoteBackups = entries)
+        assertEquals(entries, state.withConfig(config.copy(maxRemoteBackups = 5)).remoteBackups)
+        assertTrue(state.withConfig(config.copy(username = "b")).remoteBackups.isEmpty())
+        assertTrue(state.withConfig(config.copy(remoteDir = "/other")).remoteBackups.isEmpty())
     }
 
     @Test
@@ -138,10 +151,10 @@ class WebDavBackupPolicyTest {
     @Test
     fun `retention pruning keeps newest snapshots and drops oldest beyond limit`() {
         val entries = listOf(
-            WebDavBackupEntry("a.zip", "/a.zip", 100, 1000L),
-            WebDavBackupEntry("b.zip", "/b.zip", 100, 3000L),
-            WebDavBackupEntry("c.zip", "/c.zip", 100, 2000L),
-            WebDavBackupEntry("d.zip", "/d.zip", 100, 4000L),
+            WebDavBackupEntry("a.zip", 100, 1000L),
+            WebDavBackupEntry("b.zip", 100, 3000L),
+            WebDavBackupEntry("c.zip", 100, 2000L),
+            WebDavBackupEntry("d.zip", 100, 4000L),
         )
         val pruned = selectWebDavBackupsToPrune(entries, maxRetained = 2)
         assertEquals(listOf("c.zip", "a.zip"), pruned.map { it.fileName })

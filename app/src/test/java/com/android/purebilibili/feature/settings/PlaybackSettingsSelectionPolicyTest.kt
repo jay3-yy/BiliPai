@@ -4,10 +4,15 @@ import com.android.purebilibili.core.ui.components.AppSegmentOption
 import com.android.purebilibili.core.ui.components.AppSegmentedChrome
 import com.android.purebilibili.core.ui.components.resolveAppSegmentedChrome
 import com.android.purebilibili.core.ui.components.resolveAppSegmentedLabelFontSizeSp
+import com.android.purebilibili.core.store.AppOrientationPolicy
 import com.android.purebilibili.core.store.FullscreenAspectRatio
 import com.android.purebilibili.core.store.FullscreenMode
 import com.android.purebilibili.core.store.player.DEFAULT_AUDIO_QUALITY_FOLLOW_LAST
 import com.android.purebilibili.core.store.PortraitPlayerCollapseMode
+import com.android.purebilibili.core.util.AppDisplayContext
+import com.android.purebilibili.core.util.AppDisplayNaturalOrientation
+import com.android.purebilibili.core.util.AppFoldPosture
+import com.android.purebilibili.core.util.AppFoldableDisplayRole
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -372,6 +377,163 @@ class PlaybackSettingsSelectionPolicyTest {
         assertTrue(source.contains("自动选择账号和设备支持的最高画质"))
         assertTrue(source.contains("视频本身无更高档不打断播放"))
         assertTrue(source.contains("关闭“自动最高画质”后生效"))
+    }
+
+    @Test
+    fun `orientation settings policy keeps right pane enabled under global lock landscape and aligns device rules`() {
+        val phoneDisplay = AppDisplayContext(
+            currentWindowWidthDp = 393,
+            currentWindowHeightDp = 851,
+            maximumWindowWidthDp = 393,
+            maximumWindowHeightDp = 851,
+            foldableDisplayRole = AppFoldableDisplayRole.Standard,
+            isInMultiWindowMode = false,
+            smallestScreenWidthDp = 393,
+            foldPosture = AppFoldPosture.None,
+        )
+        for ((display, mode) in listOf(
+            phoneDisplay to FullscreenMode.NONE,
+            phoneDisplay to FullscreenMode.VERTICAL,
+            phoneDisplay.copy(isInMultiWindowMode = true) to FullscreenMode.AUTO,
+        )) {
+            val state = resolvePlaybackOrientationSettingsState(display, AppOrientationPolicy.AUTO, false, true, mode)
+            assertFalse(state.landscapeHoldEffective)
+            assertFalse(state.rotationSensitivityEffective)
+        }
+        val lockLandscape = resolvePlaybackOrientationSettingsState(
+            displayContext = phoneDisplay,
+            appOrientationPolicy = AppOrientationPolicy.LOCK_LANDSCAPE,
+            horizontalAdaptationEnabled = false,
+            autoRotateEnabled = true,
+        )
+        assertTrue(lockLandscape.effectiveHorizontalAdaptation)
+        assertTrue(lockLandscape.horizontalAdaptationForcedByGlobalLock)
+        assertTrue(lockLandscape.tabletRightPaneSettingsEnabled)
+        assertFalse(lockLandscape.effectiveAutoRotateEnabled)
+        assertEquals(PlaybackOrientationDisableReason.GLOBAL_LOCK_LANDSCAPE, lockLandscape.autoRotateDisableReason)
+        assertFalse(lockLandscape.landscapeHoldEffective)
+        assertEquals(PlaybackOrientationDisableReason.GLOBAL_LOCK_LANDSCAPE, lockLandscape.landscapeHoldDisableReason)
+        assertFalse(lockLandscape.rotationSensitivityEffective)
+        assertEquals(PlaybackOrientationDisableReason.GLOBAL_LOCK_LANDSCAPE, lockLandscape.rotationSensitivityDisableReason)
+
+        val followSystem = resolvePlaybackOrientationSettingsState(
+            displayContext = phoneDisplay,
+            appOrientationPolicy = AppOrientationPolicy.FOLLOW_SYSTEM,
+            horizontalAdaptationEnabled = false,
+            autoRotateEnabled = true,
+        )
+        assertFalse(followSystem.tabletRightPaneSettingsEnabled)
+        assertEquals(PlaybackOrientationDisableReason.GLOBAL_FOLLOW_SYSTEM, followSystem.autoRotateDisableReason)
+        assertEquals(PlaybackOrientationDisableReason.GLOBAL_FOLLOW_SYSTEM, followSystem.landscapeHoldDisableReason)
+        assertEquals(PlaybackOrientationDisableReason.GLOBAL_FOLLOW_SYSTEM, followSystem.rotationSensitivityDisableReason)
+
+        val phoneAuto = resolvePlaybackOrientationSettingsState(
+            displayContext = phoneDisplay,
+            appOrientationPolicy = AppOrientationPolicy.AUTO,
+            horizontalAdaptationEnabled = false,
+            autoRotateEnabled = true,
+        )
+        assertTrue(phoneAuto.orientationDrivenFullscreenCapable)
+        assertTrue(phoneAuto.landscapeHoldEffective)
+        assertTrue(phoneAuto.rotationSensitivityEffective)
+
+        val phoneHorzAdaptOn = resolvePlaybackOrientationSettingsState(
+            displayContext = phoneDisplay,
+            appOrientationPolicy = AppOrientationPolicy.AUTO,
+            horizontalAdaptationEnabled = true,
+            autoRotateEnabled = true,
+        )
+        assertTrue(phoneHorzAdaptOn.tabletRightPaneSettingsEnabled)
+        assertFalse(phoneHorzAdaptOn.orientationDrivenFullscreenCapable)
+        assertFalse(phoneHorzAdaptOn.landscapeHoldEffective)
+        assertEquals(
+            PlaybackOrientationDisableReason.NON_ORIENTATION_DRIVEN_DEVICE_OR_LAYOUT,
+            phoneHorzAdaptOn.landscapeHoldDisableReason,
+        )
+
+        val tabletDisplay = phoneDisplay.copy(
+            smallestScreenWidthDp = 800,
+            currentWindowWidthDp = 1280,
+            currentWindowHeightDp = 800,
+            maximumWindowWidthDp = 1280,
+            maximumWindowHeightDp = 800,
+        )
+        val tabletAuto = resolvePlaybackOrientationSettingsState(
+            displayContext = tabletDisplay,
+            appOrientationPolicy = AppOrientationPolicy.AUTO,
+            horizontalAdaptationEnabled = false,
+            autoRotateEnabled = true,
+        )
+        assertFalse(tabletAuto.orientationDrivenFullscreenCapable)
+        assertFalse(tabletAuto.landscapeHoldEffective)
+        assertEquals(
+            PlaybackOrientationDisableReason.NON_ORIENTATION_DRIVEN_DEVICE_OR_LAYOUT,
+            tabletAuto.rotationSensitivityDisableReason,
+        )
+
+        val clamshellFlat = phoneDisplay.copy(
+            smallestScreenWidthDp = 408,
+            currentWindowWidthDp = 408,
+            currentWindowHeightDp = 970,
+            maximumWindowWidthDp = 408,
+            maximumWindowHeightDp = 970,
+            foldableDisplayRole = AppFoldableDisplayRole.Inner,
+            foldPosture = AppFoldPosture.Flat,
+        )
+        assertTrue(
+            resolvePlaybackOrientationSettingsState(
+                displayContext = clamshellFlat,
+                appOrientationPolicy = AppOrientationPolicy.AUTO,
+                horizontalAdaptationEnabled = false,
+                autoRotateEnabled = true,
+            ).landscapeHoldEffective
+        )
+        assertFalse(
+            resolvePlaybackOrientationSettingsState(
+                displayContext = clamshellFlat.copy(foldPosture = AppFoldPosture.Tabletop),
+                appOrientationPolicy = AppOrientationPolicy.AUTO,
+                horizontalAdaptationEnabled = false,
+                autoRotateEnabled = true,
+            ).landscapeHoldEffective
+        )
+        val landscapeCover = phoneDisplay.copy(
+            currentWindowWidthDp = 616,
+            currentWindowHeightDp = 421,
+            foldableDisplayRole = AppFoldableDisplayRole.Cover,
+            naturalOrientation = AppDisplayNaturalOrientation.Landscape,
+        )
+        assertFalse(
+            resolvePlaybackOrientationSettingsState(
+                displayContext = landscapeCover,
+                appOrientationPolicy = AppOrientationPolicy.AUTO,
+                horizontalAdaptationEnabled = false,
+                autoRotateEnabled = true,
+            ).landscapeHoldEffective
+        )
+    }
+
+    @Test
+    fun `two finger horizontal speed is searchable in playback settings directory`() {
+        val horizontalItem = playbackSettingDirectory.firstOrNull {
+            it.settingId == "playback.two_finger_horizontal_speed_enabled"
+        }
+        assertTrue(horizontalItem != null)
+        assertEquals(SettingsSearchFocusIds.PLAYBACK_SPEED, horizontalItem?.sectionKey)
+        assertTrue(
+            collectCustomizedPlaybackSettings(
+                autoPlayEnabled = false,
+                bgPlayEnabled = false,
+                completion = com.android.purebilibili.core.store.PlaybackCompletionBehavior.STOP_AFTER_CURRENT,
+                stopOnExit = true,
+                ambientEnabled = false,
+                loudnessEnabled = false,
+                sleepFadeEnabled = true,
+                sleepFadeDurationSec = com.android.purebilibili.feature.audio.player.SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC,
+                longPressSpeedLockEnabled = false,
+                twoFingerVerticalSpeedEnabled = false,
+                twoFingerHorizontalSpeedEnabled = true,
+            ).any { it.title.contains("双指左右调速") }
+        )
     }
 
     private fun loadSource(path: String): String {

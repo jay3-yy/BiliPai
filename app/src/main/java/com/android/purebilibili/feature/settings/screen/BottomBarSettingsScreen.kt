@@ -200,26 +200,11 @@ fun BottomBarSettingsContent(
     }.collectAsStateWithLifecycle(initialValue = true)
     val listState = rememberLazyListState()
     StatusBarScrollableContent(listState)
-    val focusRequest by SettingsSearchFocusController.request.collectAsStateWithLifecycle()
-    val deviceUiProfile = remember(windowSizeClass.widthSizeClass) {
-        resolveDeviceUiProfile(
-            widthSizeClass = windowSizeClass.widthSizeClass
-        )
-    }
     SettingsSectionFocusEffect(
         listState = listState,
         target = SettingsSearchTarget.BOTTOM_BAR,
-        sectionKeys = listOf("navigation_intro") + listOf("navigation_behavior", "navigation_display", "navigation_top_tabs", "navigation_partition", "navigation_search_tabs", "navigation_search_display", "navigation_tablet", "navigation_current", "navigation_available").flatMap { listOf(it + "_title", it) } + listOf("navigation_restore", "navigation_hint"),
-        legacyKeys = mapOf(
-            SettingsSearchFocusIds.BOTTOM_BAR_START to "navigation_intro",
-            SettingsSearchFocusIds.BOTTOM_BAR_BEHAVIOR to "navigation_behavior_title",
-            SettingsSearchFocusIds.BOTTOM_BAR_DISPLAY to "navigation_display_title",
-            SettingsSearchFocusIds.BOTTOM_BAR_TOP_TABS to "navigation_top_tabs_title",
-            SettingsSearchFocusIds.BOTTOM_BAR_SEARCH_TABS to "navigation_search_tabs_title",
-            SettingsSearchFocusIds.BOTTOM_BAR_TABLET to "navigation_tablet_title",
-            SettingsSearchFocusIds.BOTTOM_BAR_CURRENT to "navigation_current_title",
-            SettingsSearchFocusIds.BOTTOM_BAR_AVAILABLE to "navigation_available_title",
-        ),
+        sectionKeys = bottomBarSectionKeys,
+        legacyKeys = bottomBarLegacyKeys,
     )
     val homeConfiguration = rememberSettingsHomeConfiguration()
     val navigationConfiguration = rememberSettingsNavigationConfiguration()
@@ -447,12 +432,15 @@ fun BottomBarSettingsContent(
                             )
                         }
                         AppPreferenceDivider()
+                        val scrollBarBehaviorEnabled =
+                            visibilityMode == SettingsManager.BottomBarVisibilityMode.ALWAYS_VISIBLE
                         SettingsItemAnchor("navigation.bottom_bar_scroll_compact_enabled") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SCROLL_COMPACT),
                                 title = settingItemTitle("navigation.bottom_bar_scroll_compact_enabled"),
                                 subtitle = stringResource(R.string.nav_scroll_compact_summary),
                                 checked = bottomBarScrollCompactEnabled,
+                                enabled = scrollBarBehaviorEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch { SettingsManager.setBottomBarScrollCompactEnabled(context, enabled) }
                                 },
@@ -494,6 +482,7 @@ fun BottomBarSettingsContent(
                                 title = settingItemTitle("navigation.linked_dock_merge_on_scroll_enabled"),
                                 subtitle = stringResource(R.string.nav_linked_dock_merge_summary),
                                 checked = linkedDockMergeOnScrollEnabled,
+                                enabled = scrollBarBehaviorEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch {
                                         SettingsManager.setLinkedDockMergeOnScrollEnabled(context, enabled)
@@ -687,6 +676,7 @@ fun BottomBarSettingsContent(
                                 title = settingItemTitle("navigation.home_top_tab_swipe_drawer"),
                                 subtitle = stringResource(R.string.nav_top_tab_swipe_drawer_summary),
                                 checked = homeConfiguration.homeTopTabSwipeDrawerEnabled,
+                                enabled = !hideTopTabs,
                                 onCheckedChange = { enabled ->
                                     scope.launch { SettingsManager.setHomeTopTabSwipeDrawerEnabled(context, enabled) }
                                 },
@@ -999,6 +989,7 @@ fun BottomBarSettingsContent(
                                 iconTint = AppContentColors.secondaryText(),
                             )
                         }
+                        AppPreferenceDivider()
                         SettingsItemAnchor("navigation.tablet_use_sidebar") {
                             AppSwitchPreference(
                                 icon = rememberSettingsVector(R.drawable.ph_sidebar_simple_24, R.drawable.ms_view_sidebar_24),
@@ -1040,12 +1031,14 @@ fun BottomBarSettingsContent(
                                 )
                             }
                         }
+                        AppPreferenceDivider()
                         SettingsItemAnchor("navigation.sidebar_account_switcher_enabled") {
                             AppSwitchPreference(
                                 icon = rememberSettingsVector(R.drawable.ph_arrows_left_right_24, R.drawable.ms_swap_horiz_24),
                                 title = settingItemTitle("navigation.sidebar_account_switcher_enabled"),
                                 subtitle = stringResource(R.string.nav_sidebar_account_switcher_summary),
                                 checked = sidebarAccountSwitcherEnabled,
+                                enabled = tabletUseSidebar && !isVerticalDock,
                                 onCheckedChange = { checked ->
                                     scope.launch {
                                         SettingsManager.setSidebarAccountSwitcherEnabled(context, checked)
@@ -1115,6 +1108,9 @@ fun BottomBarSettingsContent(
                                     if (visible && tab.id !in localOrder) {
                                         localOrder = localOrder + tab.id
                                     }
+                                    if (!visible && navigationConfiguration.startupBottomTabId == tab.id) {
+                                        scope.launch { NavigationSettingsStore.setStartupBottomTabId(context, "") }
+                                    }
                                     saveConfig()
                                 },
                                 onLabelChange = { label ->
@@ -1167,6 +1163,8 @@ fun BottomBarSettingsContent(
                                     // 重置为设备类型默认：平板开侧栏，手机开底栏
                                     SettingsManager.setTabletUseSidebar(context, isLargeScreenCapable)
                                     SettingsManager.clearBottomBarItemLabels(context)
+                                    NavigationSettingsStore.setStartupBottomTabId(context, "")
+                                    NavigationSettingsStore.setPhoneDockPlacement(context, PhoneDockPlacement.Horizontal)
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -1252,7 +1250,10 @@ private fun BottomBarPreview(
                                 }
                             },
                             onDragCancel = {
-                                draggingItemIndex = null
+                                if (draggingItemIndex != null) {
+                                    draggingItemIndex = null
+                                    onDragEnd()
+                                }
                             },
                             onDrag = { change, dragAmount ->
                                 if (draggingItemIndex == null) return@detectDragGesturesAfterLongPress
@@ -1487,3 +1488,28 @@ private fun BottomBarTabItem(
         )
     }
 }
+
+private val bottomBarSectionKeys = buildList {
+    add("navigation_intro")
+    for (section in listOf(
+        "navigation_behavior", "navigation_display", "navigation_top_tabs", "navigation_partition",
+        "navigation_search_tabs", "navigation_search_display", "navigation_tablet",
+        "navigation_current", "navigation_available",
+    )) {
+        add("${section}_title")
+        add(section)
+    }
+    add("navigation_restore")
+    add("navigation_hint")
+}
+
+private val bottomBarLegacyKeys = mapOf(
+    SettingsSearchFocusIds.BOTTOM_BAR_START to "navigation_intro",
+    SettingsSearchFocusIds.BOTTOM_BAR_BEHAVIOR to "navigation_behavior_title",
+    SettingsSearchFocusIds.BOTTOM_BAR_DISPLAY to "navigation_display_title",
+    SettingsSearchFocusIds.BOTTOM_BAR_TOP_TABS to "navigation_top_tabs_title",
+    SettingsSearchFocusIds.BOTTOM_BAR_SEARCH_TABS to "navigation_search_tabs_title",
+    SettingsSearchFocusIds.BOTTOM_BAR_TABLET to "navigation_tablet_title",
+    SettingsSearchFocusIds.BOTTOM_BAR_CURRENT to "navigation_current_title",
+    SettingsSearchFocusIds.BOTTOM_BAR_AVAILABLE to "navigation_available_title",
+)

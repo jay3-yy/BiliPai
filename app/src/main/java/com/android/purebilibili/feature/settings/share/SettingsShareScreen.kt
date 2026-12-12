@@ -123,6 +123,7 @@ fun SettingsShareScreen(
     }
 
     val bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var pendingRestoreProfile by remember { mutableStateOf<SavedSettingsProfile?>(null) }
 
     SettingsPageScaffold(
         title = screenTitle,
@@ -135,7 +136,7 @@ fun SettingsShareScreen(
             LazyColumn(
                 state = rememberStatusBarLazyListState(),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = settingsScrollContentPadding(extraBottom = 24.dp),
+                contentPadding = settingsScrollContentPadding(extraBottom = bottomContentPadding + 24.dp),
             ) {
             item {
                 AppPreferenceSectionTitle(stringResource(R.string.w8s_cf_detail_cur_status))
@@ -201,7 +202,7 @@ fun SettingsShareScreen(
                             ))
                         },
                         onShare = { viewModel.prepareShare() },
-                        onImport = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                        onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                         onSave = { profileName = ""; showSaveProfileDialog = true },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
@@ -214,14 +215,14 @@ fun SettingsShareScreen(
                         } else {
                             stringResource(R.string.w16a_shr_export_file_sub)
                         },
-                        onClick = {
+                        onClick = if (!uiState.isBusy) ({
                             exportLauncher.launch(
                                 buildSettingsShareFileName(
                                     appVersion = BuildConfig.VERSION_NAME,
                                     epochMs = System.currentTimeMillis()
                                 )
                             )
-                        },
+                        }) else null,
                         iconTint = AppContentColors.secondaryText()
                     )
                     AppPreferenceDivider(startIndent = 66.dp)
@@ -229,7 +230,7 @@ fun SettingsShareScreen(
                         icon = rememberSettingsVector(R.drawable.ph_share_network_24, R.drawable.ms_share_fill_24),
                         title = stringResource(R.string.w16a_shr_share_file),
                         subtitle = stringResource(R.string.w16a_shr_share_file_sub),
-                        onClick = { viewModel.prepareShare() },
+                        onClick = if (!uiState.isBusy) ({ viewModel.prepareShare() }) else null,
                         iconTint = AppContentColors.secondaryText()
                     )
                     AppPreferenceDivider(startIndent = 66.dp)
@@ -237,7 +238,7 @@ fun SettingsShareScreen(
                         icon = rememberSettingsVector(R.drawable.ph_file_arrow_up_24, R.drawable.ms_upload_file_fill_24),
                         title = stringResource(R.string.w15_sub_import_file),
                         subtitle = stringResource(R.string.w16a_shr_import_sub),
-                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                        onClick = if (!uiState.isBusy) ({ importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) else null,
                         iconTint = AppContentColors.secondaryText()
                     )
                 }
@@ -251,10 +252,10 @@ fun SettingsShareScreen(
                             icon = rememberSettingsVector(R.drawable.ph_archive_24, R.drawable.ms_download_fill_24),
                             title = stringResource(R.string.w16a_shr_save_profile),
                             subtitle = stringResource(R.string.w16a_shr_save_prof_sub),
-                            onClick = {
+                            onClick = if (!uiState.isBusy) ({
                                 profileName = ""
                                 showSaveProfileDialog = true
-                            },
+                            }) else null,
                             iconTint = AppContentColors.secondaryText(),
                         )
                     }
@@ -276,7 +277,7 @@ fun SettingsShareScreen(
                             ),
                             title = profile.name,
                             subtitle = stringResource(R.string.w16a_shr_tap_restore),
-                            onClick = if (!uiState.isBusy) ({ viewModel.restoreSavedProfile(profile) }) else null,
+                            onClick = if (!uiState.isBusy) ({ pendingRestoreProfile = profile }) else null,
                             iconTint = AppContentColors.secondaryText(),
                         )
                     }
@@ -327,13 +328,40 @@ fun SettingsShareScreen(
             confirmButton = {
                 AppDialogAction(
                     onClick = {
-                        viewModel.saveCurrentProfile(profileName)
-                        showSaveProfileDialog = false
+                        if (profileName.isNotBlank()) {
+                            viewModel.saveCurrentProfile(profileName)
+                            showSaveProfileDialog = false
+                        }
                     },
-                ) { AppText(stringResource(R.string.w11_save)) }
+                ) {
+                    AppText(
+                        stringResource(R.string.w11_save),
+                        color = if (profileName.isNotBlank()) AppContentColors.accent() else AppContentColors.secondaryText().copy(alpha = 0.45f),
+                    )
+                }
             },
             dismissButton = {
                 AppDialogAction(onClick = { showSaveProfileDialog = false }) {
+                    AppText(cancelLabel)
+                }
+            },
+        )
+    }
+    pendingRestoreProfile?.let { profile ->
+        AppAlertDialog(
+            onDismissRequest = { pendingRestoreProfile = null },
+            title = { AppText(profile.name) },
+            text = { AppText(stringResource(R.string.w16a_shr_tap_restore)) },
+            confirmButton = {
+                AppDialogAction(
+                    onClick = {
+                        pendingRestoreProfile = null
+                        viewModel.restoreSavedProfile(profile)
+                    },
+                ) { AppText(stringResource(R.string.w11_confirm)) }
+            },
+            dismissButton = {
+                AppDialogAction(onClick = { pendingRestoreProfile = null }) {
                     AppText(cancelLabel)
                 }
             },

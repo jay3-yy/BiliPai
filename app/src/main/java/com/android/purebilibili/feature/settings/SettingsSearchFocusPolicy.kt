@@ -49,7 +49,7 @@ data class SettingsSceneDetailFocus(
 )
 
 internal fun resolveSettingsItemScrollKey(settingId: String?): String? =
-    settingId?.let { id -> settingsItemDirectory.firstOrNull { it.settingId == id }?.sectionKey }
+    settingId?.let { id -> settingsItemById(id)?.sectionKey }
 
 internal const val HOME_LIST_CARD_ITEMS = "home_list_card_items"
 internal const val HOME_LIST_REFRESH_ITEMS = "home_list_refresh_items"

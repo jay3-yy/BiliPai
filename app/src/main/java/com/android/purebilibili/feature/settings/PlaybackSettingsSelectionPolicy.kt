@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.store.AppOrientationPolicy
 import com.android.purebilibili.core.store.FullscreenAspectRatio
 import com.android.purebilibili.core.store.FullscreenMode
 import com.android.purebilibili.core.store.player.DEFAULT_AUDIO_QUALITY_FOLLOW_LAST
@@ -10,6 +11,11 @@ import com.android.purebilibili.core.store.TabletCommentPanelWidthPreset
 import com.android.purebilibili.core.store.TabletSecondaryDefaultTab
 import com.android.purebilibili.core.ui.components.AppSegmentOption
 import com.android.purebilibili.core.ui.components.AppTagChipSize
+import com.android.purebilibili.core.util.AppDisplayContext
+import com.android.purebilibili.core.util.AppFoldPosture
+import com.android.purebilibili.core.util.resolveEffectiveAutoRotateSensorEnabled
+import com.android.purebilibili.core.util.resolveEffectiveHorizontalAdaptationEnabled
+import com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation
 import com.android.purebilibili.feature.screenshot.AppScreenshotCaptureMode
 import com.android.purebilibili.feature.screenshot.AppScreenshotGestureMode
 import com.android.purebilibili.R
@@ -196,5 +202,85 @@ internal fun resolveAppScreenshotCaptureModeSegmentOptions(): List<AppSegmentOpt
     return listOf(
         AppSegmentOption(AppScreenshotCaptureMode.FULL_WINDOW, localizedString(R.string.w9v_fs_enter, "全屏")),
         AppSegmentOption(AppScreenshotCaptureMode.SELECT_REGION, localizedString(R.string.pb_opt_cap_region, "手选"))
+    )
+}
+
+internal enum class PlaybackOrientationDisableReason {
+    NONE,
+    GLOBAL_LOCK_LANDSCAPE,
+    GLOBAL_FOLLOW_SYSTEM,
+    AUTO_ROTATE_DISABLED,
+    NON_ORIENTATION_DRIVEN_DEVICE_OR_LAYOUT,
+}
+
+internal data class PlaybackOrientationSettingsState(
+    val effectiveHorizontalAdaptation: Boolean,
+    val horizontalAdaptationForcedByGlobalLock: Boolean,
+    val effectiveAutoRotateEnabled: Boolean,
+    val autoRotateDisableReason: PlaybackOrientationDisableReason,
+    val orientationDrivenFullscreenCapable: Boolean,
+    val landscapeHoldEffective: Boolean,
+    val landscapeHoldDisableReason: PlaybackOrientationDisableReason,
+    val rotationSensitivityEffective: Boolean,
+    val rotationSensitivityDisableReason: PlaybackOrientationDisableReason,
+    val tabletRightPaneSettingsEnabled: Boolean,
+)
+
+/**
+ * 与 `PlayerPresentationPolicy` 对齐的播放页方向与分栏生效条件：
+ * - 全局锁横屏会强制启用分栏，右栏设置保持可用；
+ * - 自动旋转、横屏保持与旋转灵敏度均受全局方向与设备/姿态策略约束，但始终保留用户已保存的原偏好。
+ */
+internal fun resolvePlaybackOrientationSettingsState(
+    displayContext: AppDisplayContext,
+    appOrientationPolicy: AppOrientationPolicy,
+    horizontalAdaptationEnabled: Boolean,
+    autoRotateEnabled: Boolean,
+    fullscreenMode: FullscreenMode = FullscreenMode.AUTO,
+): PlaybackOrientationSettingsState {
+    val effectiveHorizontalAdaptation = resolveEffectiveHorizontalAdaptationEnabled(
+        horizontalAdaptationEnabled = horizontalAdaptationEnabled,
+        appOrientationPolicy = appOrientationPolicy,
+    )
+    val horizontalAdaptationForcedByGlobalLock =
+        appOrientationPolicy == AppOrientationPolicy.LOCK_LANDSCAPE && !horizontalAdaptationEnabled
+    val effectiveAutoRotate = resolveEffectiveAutoRotateSensorEnabled(
+        autoRotateEnabled = autoRotateEnabled,
+        appOrientationPolicy = appOrientationPolicy,
+    )
+    val autoRotateDisableReason = when (appOrientationPolicy) {
+        AppOrientationPolicy.LOCK_LANDSCAPE -> PlaybackOrientationDisableReason.GLOBAL_LOCK_LANDSCAPE
+        AppOrientationPolicy.FOLLOW_SYSTEM -> PlaybackOrientationDisableReason.GLOBAL_FOLLOW_SYSTEM
+        AppOrientationPolicy.AUTO -> PlaybackOrientationDisableReason.NONE
+    }
+    val orientationDrivenCapable = !effectiveHorizontalAdaptation &&
+        !displayContext.isInMultiWindowMode &&
+        fullscreenMode != FullscreenMode.NONE && fullscreenMode != FullscreenMode.VERTICAL &&
+        !displayContext.usesInWindowFullscreen &&
+        displayContext.foldPosture != AppFoldPosture.Tabletop &&
+        shouldUsePhonePlayerOrientation(displayContext)
+    val sensorFollowupDisableReason = when {
+        appOrientationPolicy == AppOrientationPolicy.LOCK_LANDSCAPE ->
+            PlaybackOrientationDisableReason.GLOBAL_LOCK_LANDSCAPE
+        appOrientationPolicy == AppOrientationPolicy.FOLLOW_SYSTEM ->
+            PlaybackOrientationDisableReason.GLOBAL_FOLLOW_SYSTEM
+        !autoRotateEnabled ->
+            PlaybackOrientationDisableReason.AUTO_ROTATE_DISABLED
+        !orientationDrivenCapable ->
+            PlaybackOrientationDisableReason.NON_ORIENTATION_DRIVEN_DEVICE_OR_LAYOUT
+        else -> PlaybackOrientationDisableReason.NONE
+    }
+    val sensorFollowupEffective = sensorFollowupDisableReason == PlaybackOrientationDisableReason.NONE
+    return PlaybackOrientationSettingsState(
+        effectiveHorizontalAdaptation = effectiveHorizontalAdaptation,
+        horizontalAdaptationForcedByGlobalLock = horizontalAdaptationForcedByGlobalLock,
+        effectiveAutoRotateEnabled = effectiveAutoRotate,
+        autoRotateDisableReason = autoRotateDisableReason,
+        orientationDrivenFullscreenCapable = orientationDrivenCapable,
+        landscapeHoldEffective = sensorFollowupEffective,
+        landscapeHoldDisableReason = sensorFollowupDisableReason,
+        rotationSensitivityEffective = sensorFollowupEffective,
+        rotationSensitivityDisableReason = sensorFollowupDisableReason,
+        tabletRightPaneSettingsEnabled = effectiveHorizontalAdaptation,
     )
 }

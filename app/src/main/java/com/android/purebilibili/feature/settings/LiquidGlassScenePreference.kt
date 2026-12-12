@@ -61,7 +61,10 @@ internal val LIQUID_GLASS_SCENES_TITLE: String get() = localizedString(R.string.
 
 /** 场景偏好独立保存，关闭总开关不会清空选择。 */
 @Composable
-internal fun LiquidGlassScenePreference(enabled: Boolean) {
+internal fun LiquidGlassScenePreference(
+    enabled: Boolean,
+    supported: Boolean = true,
+) {
     val context = LocalContext.current
     val settings by remember(context) { SettingsManager.getLiquidGlassScenes(context) }
         .collectAsStateWithLifecycle(initialValue = AppLiquidGlassSettings())
@@ -79,11 +82,17 @@ internal fun LiquidGlassScenePreference(enabled: Boolean) {
         AppPreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.LIQUID_GLASS_SCENES),
             title = LIQUID_GLASS_SCENES_TITLE,
-            subtitle = if (enabled) stringResource(R.string.w16b_lg_scenes_sub_on) else stringResource(R.string.w16b_lg_scenes_sub_off),
-            value = countLabel.takeUnless { glassAvailable },
-            showChevron = !glassAvailable,
-            onClick = { expanded = true },
-            trailingContent = if (glassAvailable) {
+            subtitle = when {
+                !supported -> stringResource(R.string.appearance_liquid_glass_unsupported)
+                enabled -> stringResource(R.string.w16b_lg_scenes_sub_on)
+                else -> stringResource(R.string.w16b_lg_scenes_sub_off)
+            },
+            value = countLabel.takeUnless { glassAvailable || !supported },
+            showChevron = !glassAvailable && supported,
+            onClick = if (supported) ({ expanded = true }) else null,
+            textColor = AppContentColors.primaryText().copy(alpha = if (supported) 1f else 0.45f),
+            iconTint = AppContentColors.secondaryText().copy(alpha = if (supported) 1f else 0.45f),
+            trailingContent = if (glassAvailable && supported) {
                 {
                     Row(
                         modifier = Modifier.appGlassMenuSource(popupSource, onOpen = { expanded = true }),

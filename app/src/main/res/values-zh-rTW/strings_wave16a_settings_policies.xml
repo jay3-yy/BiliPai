@@ -250,6 +250,8 @@
     <string name="w16a_dir_srch_personal">個人化搜尋推薦</string>
     <string name="w16a_dir_link_preview">連結即時預覽</string>
     <string name="w16a_dir_incognito">不記錄歷史</string>
+    <string name="privacy_lock_change_title">變更隱私驗證設定</string>
+    <string name="privacy_lock_setup_required">請先設定系統螢幕鎖定，再變更隱私驗證設定</string>
     <string name="w16a_dir_privacy_auth">進入隱私內容時驗證</string>
     <string name="w16a_dir_crash_only">僅當機報告</string>
     <string name="w16a_dir_analytics_only">僅使用統計</string>
@@ -332,7 +334,7 @@
     <string name="w16a_sdesc_next_hint">影片將結束時選擇關閉、右上角提示或右下角倒數卡片，不影響自動續播</string>
     <string name="w16a_sdesc_keepsake">追番、合集或多 P 看完最後一集時彈出完結紀念面板；關閉後不再彈出，已儲存紀錄仍可檢視</string>
     <string name="w16a_sdesc_pause_collapse">瀏覽推薦並縮小畫面時暫停，展開後恢復；關閉後縮小播放器仍繼續播放</string>
-    <string name="w16a_sdesc_pip_dm">需先開啟背景播放並選擇小視窗或子母畫面模式；控制小視窗與子母畫面中是否顯示彈幕</string>
+    <string name="w16a_sdesc_pip_dm">需先開啟背景播放並選擇支援系統子母畫面的模式；控制僅在系統子母畫面中是否隱藏彈幕，應用內小窗始終不顯示彈幕</string>
     <string name="w16a_sdesc_cdn_pref">新影片優先使用此路線；不可用時切換備用路線</string>
     <string name="w16a_sdesc_comp_beh">分 P 與合集分別處理；外部清單先連播目前分 P 再依清單換片。「自動」受下方開關控制</string>
     <string name="w16a_sdesc_insight">不顯示、控制列開啟時顯示、掉幀/軟解時顯示，或始終顯示編碼與碼率等播放資訊</string>
@@ -1156,7 +1158,6 @@
     <string name="w16a_wd_snap_meta_fmt">%1$s · %2$s · 點按還原或刪除</string>
     <string name="w16a_wd_server_url">伺服器位址</string>
     <string name="w16a_wd_account_info">帳號資訊</string>
-    <string name="w16a_wd_enable_auto">啟用自動備份</string>
     <string name="w16a_wd_dlg_keep_title">雲端自動保留份數</string>
     <string name="w16a_wd_dlg_keep_hint">上傳新備份後自動清理超出上限的舊快照，避免雲端空間持續增長。</string>
     <string name="w16a_wd_keep_all">不限制（始終保留全部）</string>
@@ -1179,6 +1180,8 @@
     <string name="w16a_wd_err_empty_bak">備份檔案無可還原內容</string>
     <string name="w16a_wd_err_list_fmt">讀取目錄失敗：HTTP %1$d (PROPFIND %2$s)</string>
     <string name="w16a_wd_err_mkdir_fmt">建立遠端目錄失敗：HTTP %1$d (%2$s)</string>
+    <string name="webdav_invalid_server_url">請填寫完整的 HTTP 或 HTTPS 伺服器位址，帳號和密碼請單獨填寫</string>
+    <string name="webdav_setup_required">請先填寫有效的伺服器位址、使用者名稱和密碼</string>
     <string name="w16a_wd_err_url_empty">請先填寫 WebDAV 伺服器位址</string>
     <string name="w16a_wd_err_user_empty">請先填寫使用者名稱</string>
     <string name="w16a_wd_err_pass_empty">請先填寫密碼</string>

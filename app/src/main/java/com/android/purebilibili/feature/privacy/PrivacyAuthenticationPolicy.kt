@@ -8,13 +8,26 @@ data class PrivacyNavigationTarget(
 )
 
 enum class PrivacyAuthenticationReason(
-    val title: String,
-    val subtitle: String
+    private val titleRes: Int,
+    private val defaultTitle: String,
+    private val subtitleRes: Int,
+    private val defaultSubtitle: String,
 ) {
     OPEN_PRIVACY_CONTENT(
-        title = localizedString(R.string.w15_priv_title, "解锁隐私内容"),
-        subtitle = localizedString(R.string.w15_priv_sub, "使用指纹、人脸或锁屏密码继续")
-    )
+        titleRes = R.string.w15_priv_title,
+        defaultTitle = "解锁隐私内容",
+        subtitleRes = R.string.w15_priv_sub,
+        defaultSubtitle = "使用指纹、人脸或锁屏密码继续",
+    ),
+    CHANGE_PRIVACY_LOCK(
+        titleRes = R.string.privacy_lock_change_title,
+        defaultTitle = "更改隐私验证设置",
+        subtitleRes = R.string.w15_priv_sub,
+        defaultSubtitle = "使用指纹、人脸或锁屏密码继续",
+    );
+
+    val title: String get() = localizedString(titleRes, defaultTitle)
+    val subtitle: String get() = localizedString(subtitleRes, defaultSubtitle)
 }
 
 data class PrivacyAuthenticationRequest(

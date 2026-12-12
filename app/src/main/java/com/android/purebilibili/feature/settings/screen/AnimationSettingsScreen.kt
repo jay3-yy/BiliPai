@@ -156,16 +156,7 @@ fun AnimationSettingsContent(
         mutableStateOf<SettingsShareImportSession?>(null)
     }
     var isLiquidGlassImporting by remember { mutableStateOf(false) }
-    val liquidGlassPreviewImagePicker = rememberLauncherForActivityResult(
-        contract = PickGalleryVisualMedia(),
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            viewModel.setLiquidGlassPreviewImageUri(uri.toString())
-        }
-    }
+    val pickPreviewImage = rememberGlassPreviewImagePicker(viewModel)
     val liquidGlassImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -419,6 +410,7 @@ fun AnimationSettingsContent(
                     AppPreferenceDivider()
                     com.android.purebilibili.feature.settings.LiquidGlassScenePreference(
                         enabled = state.androidNativeLiquidGlassEnabled && isLiquidGlassAvailable,
+                        supported = isLiquidGlassAvailable,
                     )
                     AppPreferenceDivider()
                     SettingsItemAnchor("appearance.liquid_controls_use_theme_color") {
@@ -491,7 +483,8 @@ fun AnimationSettingsContent(
                     }
                 }
             }
-            item(key = ANIMATION_GLASS_PREVIEW, contentType = "settings_preference_group") {
+            if (isLiquidGlassAvailable) {
+                item(key = ANIMATION_GLASS_PREVIEW, contentType = "settings_preference_group") {
                 val previewBottomBarItems = remember(
                     appNavigationSettings.orderedVisibleTabIds,
                     homeConfiguration.isBottomBarSearchEnabled,
@@ -517,11 +510,7 @@ fun AnimationSettingsContent(
                         bottomBarSearchEnabled = state.bottomBarSearchEnabled,
                         onProgressCommitted = viewModel::setLiquidGlassProgress,
                         onPresetCommitted = viewModel::applyLiquidGlassPreset,
-                        onPickPreviewImage = {
-                            liquidGlassPreviewImagePicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
+                        onPickPreviewImage = pickPreviewImage,
                         onPreviewImageChanged = viewModel::setLiquidGlassPreviewImageUri,
                         advancedSettingSearchToken = focusRequest?.takeIf {
                             it.target == SettingsSearchTarget.ANIMATION && isLiquidGlassAdvancedSetting(it.settingId)
@@ -589,6 +578,7 @@ fun AnimationSettingsContent(
                         },
                     )
                 }
+            }
             }
             if (!advancedOnly) {
                 item(key = ANIMATION_GLASS_HEADER, contentType = "settings_preference_group") {
@@ -798,6 +788,7 @@ fun AnimationSettingsContent(
                                     )
                                 },
                                 selectedValue = transitionMethod,
+                                enabled = state.cardTransitionEnabled,
                                 onSelectionChange = { method ->
                                     scope.launch { SettingsManager.setCardTransitionMethod(context, method) }
                                 },
@@ -830,7 +821,7 @@ fun AnimationSettingsContent(
                                 options = CardRemovalDissolveMode.entries.map { mode ->
                                     AppSegmentOption(mode, stringResource(cardRemovalDissolveModeLabel(mode)))
                                 },
-                                selectedValue = rememberSettingsHomeConfiguration().cardRemovalDissolveMode,
+                                selectedValue = homeConfiguration.cardRemovalDissolveMode,
                                 onSelectionChange = { mode ->
                                     scope.launch {
                                         SettingsManager.setCardRemovalDissolveMode(context, mode)
@@ -1467,4 +1458,24 @@ fun AnimationSettingsContent(
             },
         )
     }
+}
+
+@Composable
+private fun rememberGlassPreviewImagePicker(viewModel: SettingsViewModel): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(PickGalleryVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: SecurityException) {
+                    // 部分相册仅提供本次预览的临时读取授权。
+                }
+            }
+            viewModel.setLiquidGlassPreviewImageUri(uri.toString())
+        }
+    }
+    return { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 }
