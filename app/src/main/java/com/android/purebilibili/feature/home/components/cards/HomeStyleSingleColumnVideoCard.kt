@@ -7,7 +7,6 @@ import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
 import com.android.purebilibili.core.ui.transition.videoCardSourceAnchor
 import com.android.purebilibili.core.ui.adaptive.adaptiveExternalTextDragSource
 import com.android.purebilibili.core.ui.adaptive.buildVideoDragShareText
-import com.android.purebilibili.core.ui.components.VideoStatusBadges
 import com.android.purebilibili.core.ui.components.wallpaperAwareMediaCardBackground
 import com.android.purebilibili.core.ui.AppContentColors
 
@@ -51,7 +50,6 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -87,7 +85,6 @@ import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.data.model.response.VideoItem
-import com.android.purebilibili.feature.plugin.rememberSponsorFeedBadgeLabel
 import com.android.purebilibili.feature.home.resolveHomeCoverRequestSpec
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
@@ -122,7 +119,6 @@ internal fun HomeStyleSingleColumnVideoCard(
 ) {
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
-    val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(video.bvid)
     val premiumBadgeLabel = remember(
         video.rights, video.isChargingArc, video.isUpowerExclusive,
         video.isUpowerExclusiveWithQa, video.elecArcType, video.chargingPay,
@@ -141,11 +137,11 @@ internal fun HomeStyleSingleColumnVideoCard(
             localPositionMs = localPositionMs,
         )
     }
-    var cardVisibleInWindow by remember(video.bvid, video.aid) { mutableStateOf(false) }
+    val cardVisibility = rememberVideoCardVisibility(video.bvid, video.cid)
     val publishTimeText = rememberVideoCardPublishTimeText(
         video,
         showPublishTime || replaceOwnerWithPublishTime,
-        cardVisibleInWindow,
+        rememberCardImageWorkAllowed(cardVisibility),
     )
     val isLongPressEnabled = com.android.purebilibili.core.ui.LocalVideoCardLongPressEnabled.current
     val contentTypography = horizontalVideoCardTypography()
@@ -305,9 +301,7 @@ internal fun HomeStyleSingleColumnVideoCard(
         coverShapeOverride = overrideShape,
         modifier = modifier
             .padding(vertical = if (compactPartition) 0.dp else HORIZONTAL_VIDEO_CARD_VERTICAL_PADDING_DP.dp)
-            .onVisibilityChanged(minFractionVisible = 0.01f, minDurationMs = 0L) {
-                cardVisibleInWindow = it
-            }
+            .then(cardVisibility.observerModifier)
             .adaptiveCardHoverEffect(shape = cardShape)
             .onPlaced { coordinates ->
                 cardCoordinates.value = coordinates
@@ -357,9 +351,9 @@ internal fun HomeStyleSingleColumnVideoCard(
             )
         },
         coverOverlayContent = {
-            VideoStatusBadges(
-                labels = (video.statusLabels + listOfNotNull(sponsorStatusLabel))
-                    .ifEmpty { listOfNotNull(premiumBadgeLabel) },
+            VideoCardStatusBadges(
+                video = video,
+                premiumBadgeLabel = premiumBadgeLabel,
                 modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacingTokens.ExtraSmall),
             )
             if (historyProgressState.showProgressBar) {

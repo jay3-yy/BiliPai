@@ -35,6 +35,9 @@ internal fun HomeFeedReturnEffects(
                     firstVisibleItemScrollOffset = gridState.firstVisibleItemScrollOffset,
                     headerOffsetPx = headerScrollState.offsetPx,
                     regularGrid = gridState.regularLayout,
+                    firstVisibleVideoKey = gridState.firstVisibleVideoKey(),
+                    viewportWidthPx = gridState.viewportWidthPx,
+                    columns = gridState.activeColumns,
                 ))
             }
             pagerCoordinator.hasSynced = false
@@ -66,23 +69,33 @@ internal fun HomeFeedReturnEffects(
             state.consumeAnchor(restoreAnchor)
             return@LaunchedEffect
         }
+        val target = restoreAnchor.resolveReturnTarget(
+            currentVideoIndex = restoreAnchor.firstVisibleVideoKey?.let(gridState::indexOfVideo),
+            currentRegularGrid = gridState.regularLayout,
+            currentViewportWidthPx = gridState.viewportWidthPx,
+            currentColumns = gridState.activeColumns,
+        )
         val restorePlan = resolveHomeFeedScrollRestorePlan(
             currentIndex = gridState.firstVisibleItemIndex,
             currentOffset = gridState.firstVisibleItemScrollOffset,
             currentHeaderOffsetPx = headerScrollState.offsetPx,
-            anchor = restoreAnchor,
+            anchor = target ?: restoreAnchor,
             currentRegularGrid = gridState.regularLayout,
         )
-        if (restorePlan.restoreGrid) {
-            gridState.scrollToItem(
-                restoreAnchor.firstVisibleItemIndex,
-                restoreAnchor.firstVisibleItemScrollOffset
-            )
+        if (gridState.isScrollInProgress) {
+            state.consumeAnchor(restoreAnchor)
+            return@LaunchedEffect
+        }
+        if (restorePlan.restoreGrid && target != null &&
+            target.firstVisibleItemIndex < gridState.totalItemsCount
+        ) {
+            gridState.scrollToItem(target.firstVisibleItemIndex, target.firstVisibleItemScrollOffset)
         }
         if (state.pendingAnchor !== restoreAnchor) return@LaunchedEffect
         if (restorePlan.restoreHeader) {
             headerScrollState.setOffsetImmediately(restoreAnchor.headerOffsetPx)
         }
         state.consumeAnchor(restoreAnchor)
+        com.android.purebilibili.core.performance.PerformanceCapture.recordDataEvent("home", "viewport_restored")
     }
 }

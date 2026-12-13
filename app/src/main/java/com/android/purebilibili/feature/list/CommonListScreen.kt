@@ -1393,7 +1393,6 @@ fun CommonListScreen(
                                 videoCardAppearance = videoCardAppearance,
                                 homeDurationStyle = homeSettings.homeDurationStyle,
                                 compactStatsOnCover = homeSettings.compactVideoStatsOnCover,
-                                showHistoryPlaybackStats = true,
                                 onVideoClick = { bvid, cid, coverUrl, isVertical ->
                                     historyViewModel.markPendingRefreshOnReturn()
                                     onVideoClick(bvid, cid, coverUrl, isVertical)
@@ -3331,7 +3330,6 @@ internal fun CommonListContent(
     compactStatsOnCover: Boolean = false,
     showPublishTime: Boolean = false,
     replaceOwnerWithPublishTime: Boolean = false,
-    showHistoryPlaybackStats: Boolean = false,
     onVideoClick: (String, Long, String, Boolean) -> Unit,
     onCollectionClick: ((FavoriteCollectionRoute) -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
@@ -3758,8 +3756,6 @@ internal fun CommonListContent(
                                             .takeIf(::canAddHistoryToWatchLater)
                                             ?.let { eligible -> { onHistoryAddToWatchLater?.invoke(eligible) } },
                                         onDelete = { onHistoryDelete?.invoke(historyKey) },
-                                        showPlaybackStats = showHistoryPlaybackStats,
-                                        compactStatsOnCover = compactStatsOnCover,
                                     )
                                 } else if (cardVariant == CommonListVideoCardVariant.FAVORITE_PERSONAL) {
                                     FavoritePersonalCard(

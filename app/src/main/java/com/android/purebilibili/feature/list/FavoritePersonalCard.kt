@@ -25,8 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import com.android.purebilibili.core.ui.transition.videoCardSourceBoundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -178,12 +176,10 @@ internal fun FavoritePersonalCard(
     PersonalMediaCardFrame(
         stacked = stacked,
         horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,
-        coverModifier = Modifier.onGloballyPositioned {
-            transition.bounds.coverBounds = it.videoCardSourceBoundsInRoot()
-        },
+        coverModifier = transition.bounds.coverModifier,
         modifier = modifier
             .then(transition.shellModifier)
-            .onGloballyPositioned { transition.bounds.cardBounds = it.videoCardSourceBoundsInRoot() },
+            .then(transition.bounds.cardModifier),
         nativeSnapshotModifier = transition.nativeCardSnapshot.modifier,
         coverOverlayModifier = transition.nativeCardSnapshot.coverOverlayModifier,
         headlineContent = {
@@ -247,6 +243,7 @@ internal fun FavoritePersonalCard(
                 playText = playText.takeIf { statPlacement == PersonalCardPlaybackStatPlacement.COVER }.orEmpty(),
                 danmakuText = danmakuText.takeIf { statPlacement == PersonalCardPlaybackStatPlacement.COVER }.orEmpty(),
                 textStyle = coverStatStyle,
+                stackStatsAboveDuration = stacked,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()

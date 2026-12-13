@@ -36,8 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import com.android.purebilibili.core.ui.transition.videoCardSourceBoundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.annotation.StringRes
 import androidx.compose.ui.platform.LocalContext
@@ -66,10 +64,6 @@ import com.android.purebilibili.core.ui.components.AppLinearProgressIndicator
 import com.android.purebilibili.core.ui.LocalUpBadgeVisibility
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.UpBadgeName
-import com.android.purebilibili.feature.home.components.cards.HorizontalVideoStatRow
-import com.android.purebilibili.feature.home.components.cards.PersonalVideoCardCoverMetadata
-import com.android.purebilibili.feature.home.components.cards.rememberVideoCardVisibility
-import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.util.LocalizedFormatUtils
 import com.android.purebilibili.core.ui.feedContentTypography
 import com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock
@@ -106,7 +100,7 @@ internal fun resolveHistoryKindLabel(business: HistoryBusiness): String = when (
 internal fun resolveHistoryProgressLabel(progress: Int, duration: Int): String =
     com.android.purebilibili.data.model.resolveHistoryProgressLabel(progress, duration)
 
-/** 历史列表在打开统计后才显示播放和弹幕；位置跟首页封面统计开关。 */
+/** 收藏和稍后再看的统计位置跟随首页封面统计设置。 */
 internal enum class PersonalCardPlaybackStatPlacement { HIDDEN, INFO, COVER }
 
 internal fun resolvePersonalCardPlaybackStatPlacement(
@@ -200,8 +194,6 @@ internal fun HistoryPersonalCard(
     onAddToWatchLater: (() -> Unit)?,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
-    showPlaybackStats: Boolean = false,
-    compactStatsOnCover: Boolean = false,
     stacked: Boolean = false,
     matchRowHeight: Boolean = false,
     deleteActionLabel: String = "删除记录",
@@ -236,15 +228,6 @@ internal fun HistoryPersonalCard(
             .diskCacheKey(stationaryCoverUrl)
             .build()
     }
-    val statsEnabled = showPlaybackStats && !LocalAppThemeConfig.current.focusViewingHideStatsEnabled
-    val needsStatsLookup = statsEnabled && item.playbackStats == null &&
-        item.business == HistoryBusiness.ARCHIVE
-    val visibility = if (needsStatsLookup) rememberVideoCardVisibility(video.bvid, video.cid) else null
-    val stats = if (statsEnabled) rememberHistoryPlaybackStats(item, visibility?.visible == true) else null
-    val playText = stats?.let { LocalizedFormatUtils.formatStat(lfmtContext, it.view) }.orEmpty()
-    val danmakuText = stats?.let { LocalizedFormatUtils.formatStat(lfmtContext, it.danmaku) }.orEmpty()
-    val statPlacement = resolvePersonalCardPlaybackStatPlacement(stats != null, compactStatsOnCover)
-    val cardModifier = modifier.then(visibility?.observerModifier ?: Modifier)
     val legacyTriggerClick = {
         if (transitionEnabled && usesVideoTransition) {
             transition.recordPosition(
@@ -256,17 +239,16 @@ internal fun HistoryPersonalCard(
                     ownerName = video.owner.name.takeIf { it.isNotBlank() }
                         ?: context.getString(if (item.business == HistoryBusiness.PGC) R.string.w9u_history_kind_pgc else R.string.w9u_unknown_author),
                     ownerFaceUrl = video.owner.face,
-                    viewText = playText,
-                    danmakuText = danmakuText,
-                    durationText = FormatUtils.formatDuration(video.duration),
+                    durationText = resolveHistoryProgressLabel(progressState.progressSec, video.duration),
                     infoPresentation = com.android.purebilibili.core.ui.transition
                         .resolveVideoCardSourceInfoPresentation(
-                            publishTimeText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatHistoryViewTime(lfmtContext, video.view_at),
-                            showStatsInInfo = statPlacement == PersonalCardPlaybackStatPlacement.INFO,
+                            publishTimeText = LocalizedFormatUtils.formatHistoryViewTime(lfmtContext, video.view_at),
+                            showStatsInInfo = false,
                             ownerBeforePublish = true,
                             showOverflowMenu = !batchMode,
                         ),
                     coverPresentation = VideoCardSourceCoverPresentation(
+                        usePersonalCoverMetadata = true,
                         showDurationOnCover = true,
                         showHistoryProgressBar = progressState.showProgressBar,
                         historyProgressFraction = progressState.progressFraction,
@@ -296,9 +278,8 @@ internal fun HistoryPersonalCard(
     val contentTypography = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography()
     val owner = video.owner.name.takeIf { it.isNotBlank() }
         ?: stringResource(if (item.business == HistoryBusiness.PGC) R.string.w9u_history_kind_pgc else R.string.w9u_unknown_author)
-    val viewedAt = com.android.purebilibili.core.util.LocalizedFormatUtils.formatHistoryViewTime(lfmtContext, video.view_at)
+    val viewedAt = LocalizedFormatUtils.formatHistoryViewTime(lfmtContext, video.view_at)
     val titleMaxLines = com.android.purebilibili.core.ui.videoCardTitleMaxLines()
-    // 观看时间始终保留。播放和弹幕只在历史列表打开后，按首页封面统计开关换位置。
     val actionContent: (@Composable () -> Unit)? = if (batchMode) null else {
         {
             val visitUpLabel = stringResource(R.string.w9u_visit_up)
@@ -359,14 +340,12 @@ internal fun HistoryPersonalCard(
             stacked = true,
             stackedSupportingContentAtBottom = matchRowHeight,
             selected = selected,
-            modifier = cardModifier
+            modifier = modifier
                 .then(contentContainer?.modifier ?: transition.shellModifier)
-                .onGloballyPositioned { transition.bounds.cardBounds = it.videoCardSourceBoundsInRoot() },
+                .then(transition.bounds.cardModifier),
             nativeSnapshotModifier = transition.nativeCardSnapshot.modifier,
             coverOverlayModifier = transition.nativeCardSnapshot.coverOverlayModifier,
-            coverModifier = Modifier.onGloballyPositioned {
-                transition.bounds.coverBounds = it.videoCardSourceBoundsInRoot()
-            },
+            coverModifier = transition.bounds.coverModifier,
             headlineContent = {
                 AppText(text = video.title, style = contentTypography.title, maxLines = titleMaxLines, overflow = com.android.purebilibili.core.ui.videoCardTitleOverflow())
             },
@@ -375,9 +354,6 @@ internal fun HistoryPersonalCard(
                     ownerName = owner,
                     ownerFaceUrl = video.owner.face,
                     viewedAt = viewedAt,
-                    statPlacement = statPlacement,
-                    playText = playText,
-                    danmakuText = danmakuText,
                     nameStyle = contentTypography.author,
                 )
             },
@@ -398,12 +374,9 @@ internal fun HistoryPersonalCard(
                     modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacingTokens.ExtraSmall),
                 )
                 HistoryCoverMetadata(
-                    placement = statPlacement,
-                    playText = playText,
-                    danmakuText = danmakuText,
                     progressText = resolveHistoryProgressLabel(progressState.progressSec, video.duration),
                     textStyle = contentTypography.coverBadge.merge(coverOverlayTextStyle),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(
                         start = 6.dp,
                         end = 6.dp,
                         bottom = if (progressState.showProgressBar) 10.dp else 6.dp,
@@ -424,7 +397,7 @@ internal fun HistoryPersonalCard(
 
     HorizontalVideoCardFrame(
         fillInfoHeight = true,
-        modifier = cardModifier
+        modifier = modifier
             .fillMaxWidth()
             .then(contentContainer?.modifier ?: transition.shellModifier)
             .clip(coverShape)
@@ -434,10 +407,8 @@ internal fun HistoryPersonalCard(
                 onClick = triggerClick,
                 onLongClick = onLongClick,
             )
-            .onGloballyPositioned { transition.bounds.cardBounds = it.videoCardSourceBoundsInRoot() },
-        coverModifier = Modifier.onGloballyPositioned {
-            transition.bounds.coverBounds = it.videoCardSourceBoundsInRoot()
-        },
+            .then(transition.bounds.cardModifier),
+        coverModifier = transition.bounds.coverModifier,
         coverOverlayModifier = transition.nativeCardSnapshot.coverOverlayModifier,
         coverContent = {
             PageAwareAsyncImage(
@@ -456,14 +427,11 @@ internal fun HistoryPersonalCard(
                 modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacingTokens.ExtraSmall),
             )
             HistoryCoverMetadata(
-                placement = statPlacement,
-                playText = playText,
-                danmakuText = danmakuText,
                 progressText = resolveHistoryProgressLabel(progressState.progressSec, video.duration),
                 textStyle = feedContentTypography().coverBadge
                     .copy(fontWeight = FontWeight.Medium)
                     .merge(coverOverlayTextStyle),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(
+                modifier = Modifier.align(Alignment.BottomEnd).padding(
                     start = 6.dp,
                     end = 6.dp,
                     bottom = if (progressState.showProgressBar) 10.dp else 8.dp,
@@ -494,9 +462,6 @@ internal fun HistoryPersonalCard(
                 ownerName = owner,
                 ownerFaceUrl = video.owner.face,
                 viewedAt = viewedAt,
-                statPlacement = statPlacement,
-                playText = playText,
-                danmakuText = danmakuText,
                 nameStyle = contentTypography.author,
             )
         },
@@ -509,9 +474,6 @@ private fun HistoryOwnerMetadata(
     ownerName: String,
     ownerFaceUrl: String,
     viewedAt: String,
-    statPlacement: PersonalCardPlaybackStatPlacement,
-    playText: String,
-    danmakuText: String,
     nameStyle: TextStyle,
 ) {
     val showAvatar = LocalUpBadgeVisibility.current.showAvatars && ownerFaceUrl.isNotBlank()
@@ -539,38 +501,22 @@ private fun HistoryOwnerMetadata(
             tapToCopyEnabled = false,
         )
     }
-    if (statPlacement == PersonalCardPlaybackStatPlacement.INFO) {
-        HorizontalVideoStatRow(
-            playText = playText,
-            danmakuText = danmakuText,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
 }
 
 @Composable
 private fun HistoryCoverMetadata(
-    placement: PersonalCardPlaybackStatPlacement,
-    playText: String,
-    danmakuText: String,
     progressText: String,
     textStyle: TextStyle,
     modifier: Modifier = Modifier,
 ) {
-    PersonalVideoCardCoverMetadata(
-        playText = playText.takeIf { placement == PersonalCardPlaybackStatPlacement.COVER }.orEmpty(),
-        danmakuText = danmakuText.takeIf { placement == PersonalCardPlaybackStatPlacement.COVER }.orEmpty(),
-        textStyle = textStyle,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        AppText(
-            text = progressText,
-            color = MediaContrastPalette.Foreground,
-            style = textStyle,
-            maxLines = 1,
-            tapToCopyEnabled = false,
-        )
-    }
+    AppText(
+        text = progressText,
+        modifier = modifier,
+        color = MediaContrastPalette.Foreground,
+        style = textStyle,
+        maxLines = 1,
+        tapToCopyEnabled = false,
+    )
 }
 
 @Composable

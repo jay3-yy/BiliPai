@@ -28,6 +28,31 @@ internal class HomeFeedGridState(
         get() = if (regularLayout) regular.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
             else waterfall.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
 
+    private var videoIndex: ((String) -> Int?)? = null
+
+    var activeColumns: Int = 0
+        private set
+
+    fun bindVideoIndex(columns: Int, lookup: (String) -> Int?): () -> Unit {
+        activeColumns = columns
+        videoIndex = lookup
+        return {
+            if (videoIndex === lookup) {
+                videoIndex = null
+                activeColumns = 0
+            }
+        }
+    }
+
+    fun indexOfVideo(key: String): Int? = videoIndex?.invoke(key)
+
+    fun firstVisibleVideoKey(): String? {
+        val index = firstVisibleItemIndex
+        val key = if (regularLayout) regular.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key
+            else waterfall.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.key
+        return (key as? String)?.takeIf { it.startsWith("home_video_") }
+    }
+
     /** The leading item's actual position, including when it is visible in the padding. */
     fun remainingScrollToTopPx(): Int? {
         val top = if (regularLayout) {

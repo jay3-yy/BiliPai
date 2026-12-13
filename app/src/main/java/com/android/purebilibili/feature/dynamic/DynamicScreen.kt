@@ -2394,7 +2394,7 @@ private fun HorizontalUserList(
                                                 AppContentColors.accent(),
                                                 CircleShape
                                             )
-                                            // 直播态保留主题色圆环，未读更新统一由左下角小红点提示。
+                                            // 直播态保留主题色圆环，未读更新统一由右上角小红点提示。
                                             user.isLive -> Modifier.border(
                                                 2.dp,
                                                 AppContentColors.accent(),
@@ -2424,10 +2424,10 @@ private fun HorizontalUserList(
                                     )
                                 }
                             }
-                            // UP 未读更新提示：有新动态时在头像左下角显示带描边小红点
+                            // UP 未读更新提示：有新动态时在头像右上角显示带描边小红点
                             if (hasUpdate) {
                                 com.android.purebilibili.feature.dynamic.components.DynamicUpUpdateRedDot(
-                                    modifier = Modifier.align(Alignment.BottomStart)
+                                    modifier = Modifier.align(Alignment.TopEnd)
                                 )
                             }
                         }

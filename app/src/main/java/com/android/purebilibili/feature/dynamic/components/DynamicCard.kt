@@ -763,6 +763,7 @@ fun DynamicCardV2(
             val playableBvid = resolveArchivePlayableBvid(archive)
             VideoCardLarge(
                 archive = archive,
+                sourceIdentity = playableBvid ?: archive.bvid,
                 publishTs = author?.pub_ts ?: 0L,
                 cornerBadgeText = resolveDynamicArchiveBadgeLabel(archive),
                 onClick = {
@@ -2402,6 +2403,7 @@ private fun DynamicCardAttachedMedia(
         if (seasonArchive != null) {
             VideoCardLarge(
                 archive = seasonArchive,
+                sourceIdentity = playableBvid ?: seasonArchive.bvid,
                 publishTs = author?.pub_ts ?: 0L,
                 onClick = {
                     playableBvid?.let(onVideoClick)

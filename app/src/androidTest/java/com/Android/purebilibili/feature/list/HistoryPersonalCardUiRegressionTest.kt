@@ -29,7 +29,10 @@ import com.android.purebilibili.core.ui.ProvideAppThemeConfig
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.HistoryBusiness
 import com.android.purebilibili.data.model.response.HistoryData
+import com.android.purebilibili.data.model.response.Stat
 import com.android.purebilibili.feature.home.HomeAlignedVideoRow
+import com.android.purebilibili.feature.home.components.cards.PersonalVideoCardCoverMetadata
+import com.android.purebilibili.feature.home.components.cards.VideoCardCoverDurationText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,6 +40,40 @@ import org.junit.Test
 
 class HistoryPersonalCardUiRegressionTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test
+    fun gridStatsStayAtBottomWhenLongProgressNoLongerFits() {
+        val width = mutableStateOf(280.dp)
+        val progress = "00:02/21:28"
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+                ProvideAppThemeConfig(AppThemeConfig()) {
+                    MaterialTheme {
+                        PersonalVideoCardCoverMetadata(
+                            playText = "200.1万",
+                            danmakuText = "4802",
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            keepStatsAtBottom = true,
+                            modifier = Modifier.width(width.value).testTag("metadata"),
+                        ) {
+                            VideoCardCoverDurationText(text = progress)
+                        }
+                    }
+                }
+            }
+        }
+        val wideStats = textBounds("4802")
+        assertTrue(wideStats.right <= textBounds(progress).left)
+        assertEquals(wideStats.center.y, textBounds(progress).center.y, 1f)
+
+        rule.runOnIdle { width.value = 128.dp }
+        val play = textBounds("200.1万")
+        val danmaku = textBounds("4802")
+        assertEquals(play.center.y, danmaku.center.y, 1f)
+        assertTrue(play.right <= danmaku.left)
+        assertTrue(textBounds(progress).bottom <= play.top)
+        assertEquals(bounds("metadata").bottom, danmaku.bottom, 1f)
+    }
 
     @Test
     fun stackedCardsAlignAuthorViewedTimeAndOverflowAcrossDifferentTitleHeights() {
@@ -47,7 +84,16 @@ class HistoryPersonalCardUiRegressionTest {
         val titles = listOf("短标题", TITLE)
         val keys = listOf("short_title_card", "long_title_card")
         val items = titles.indices.map { index ->
-            HistoryData(title = titles[index], author_name = owners[index], view_at = viewedAt[index]).toHistoryItem()
+            HistoryData(
+                title = titles[index],
+                author_name = owners[index],
+                view_at = viewedAt[index],
+                duration = 120,
+                progress = 30 + index,
+            ).toHistoryItem().copy(
+                business = HistoryBusiness.ARCHIVE,
+                playbackStats = if (index == 0) Stat(view = 876, danmaku = 123) else null,
+            )
         }
         rule.setContent {
             CompositionLocalProvider(
@@ -89,6 +135,10 @@ class HistoryPersonalCardUiRegressionTest {
                     style.value = uiStyle
                     glassEnabled.value = glass
                 }
+                rule.onNodeWithText("876", useUnmergedTree = true).assertDoesNotExist()
+                rule.onNodeWithText("123", useUnmergedTree = true).assertDoesNotExist()
+                val progressBounds = items.map { textBounds(resolveHistoryProgressLabel(it.progress, 120)) }
+                assertEquals(progressBounds[0].bottom, progressBounds[1].bottom, 1f)
                 val authorBounds = owners.map { textBounds(it) }
                 val timeBounds = viewedAt.map { textBounds(FormatUtils.formatHistoryViewTime(it)) }
                 assertTrue(textBounds(TITLE).height > textBounds(titles.first()).height)

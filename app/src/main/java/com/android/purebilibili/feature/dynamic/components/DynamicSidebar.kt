@@ -767,7 +767,7 @@ fun SidebarUserItem(
                 }
                 if (showUnreadBadge) {
                     DynamicUpUpdateRedDot(
-                        modifier = Modifier.align(Alignment.BottomStart)
+                        modifier = Modifier.align(Alignment.TopEnd)
                     )
                 }
             }

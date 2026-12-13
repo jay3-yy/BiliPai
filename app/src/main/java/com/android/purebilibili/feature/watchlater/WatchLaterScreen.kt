@@ -79,8 +79,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -166,7 +164,7 @@ import com.android.purebilibili.feature.home.components.BiliPaiImmersiveTopBar
 import com.android.purebilibili.feature.home.components.shouldUseBiliPaiProgressiveTopBlur
 import com.android.purebilibili.feature.plugin.rememberSponsorFeedBadgeLabel
 import com.android.purebilibili.core.util.CardPositionManager
-import com.android.purebilibili.core.ui.transition.videoCardSourceBoundsInRoot
+import com.android.purebilibili.feature.personal.PersonalCardBoundsHolder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -2149,8 +2147,7 @@ private fun WatchLaterVideoCard(
     val screenHeightPx = remember(configuration.screenHeightDp, density) {
         with(density) { configuration.screenHeightDp.dp.toPx() }
     }
-    val cardBoundsRef = remember { object { var value: androidx.compose.ui.geometry.Rect? = null } }
-    val coverBoundsRef = remember { object { var value: androidx.compose.ui.geometry.Rect? = null } }
+    val sourceBounds = remember(item.bvid) { PersonalCardBoundsHolder() }
     val nativeCardSnapshot = rememberNativeVideoCardSnapshotController(item.bvid)
     val sourceRoute = LocalVideoCardSharedElementSourceRoute.current
     val sharedTransitionSpeedSettings = LocalVideoSharedTransitionSpeedSettings.current
@@ -2195,11 +2192,11 @@ private fun WatchLaterVideoCard(
             // 防抖窗口内的点击注定被导航层拒绝；不得覆写在飞转场的全局记录与冻结像素。
             return@watchLaterCardClick
         }
-        val bounds = cardBoundsRef.value ?: run {
+        val bounds = sourceBounds.cardBounds ?: run {
             onClick()
             return@watchLaterCardClick
         }
-        val sourceCoverBounds = coverBoundsRef.value
+        val sourceCoverBounds = sourceBounds.coverBounds
         CardPositionManager.recordVideoCardPosition(
             bvid = item.bvid,
             sourceRoute = sourceRoute,
@@ -2225,6 +2222,7 @@ private fun WatchLaterVideoCard(
                 coverPresentation = VideoCardSourceCoverPresentation(
                     showStatsOnCover = statPlacement == PersonalCardPlaybackStatPlacement.COVER,
                     usePersonalCoverMetadata = true,
+                    keepStatsAtBottom = stacked,
                     showDurationOnCover = true,
                     showHistoryProgressBar = progressState.showProgressBar,
                     historyProgressFraction = progressState.progressFraction,
@@ -2247,15 +2245,11 @@ private fun WatchLaterVideoCard(
             !com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current,
         horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,
         enabled = enabled,
-        coverModifier = Modifier.onGloballyPositioned { coordinates ->
-            coverBoundsRef.value = coordinates.videoCardSourceBoundsInRoot()
-        },
+        coverModifier = sourceBounds.coverModifier,
         selected = isSelected,
         modifier = modifier
             .videoCardSourceAnchor(item.bvid, cardShellShape)
-            .onGloballyPositioned { coordinates ->
-                cardBoundsRef.value = coordinates.videoCardSourceBoundsInRoot()
-            },
+            .then(sourceBounds.cardModifier),
         nativeSnapshotModifier = nativeCardSnapshot.modifier,
         coverOverlayModifier = nativeCardSnapshot.coverOverlayModifier,
         headlineContent = {
@@ -2354,6 +2348,7 @@ private fun WatchLaterVideoCard(
                 playText = playText.takeIf { statPlacement == PersonalCardPlaybackStatPlacement.COVER }.orEmpty(),
                 danmakuText = danmakuText.takeIf { statPlacement == PersonalCardPlaybackStatPlacement.COVER }.orEmpty(),
                 textStyle = coverStatStyle,
+                keepStatsAtBottom = stacked,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()

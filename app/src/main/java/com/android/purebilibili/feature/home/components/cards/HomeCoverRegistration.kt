@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.home.components.cards
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
@@ -11,6 +13,26 @@ import com.android.purebilibili.core.util.HomeCoverReturnPrefetchEntry
 import com.android.purebilibili.core.util.HomeCoverReturnPrefetchRegistry
 
 internal val LocalHomeCoverViewport = staticCompositionLocalOf<HomeCoverViewport?> { null }
+
+@Composable
+internal fun RegisterVideoCardCover(
+    allowed: State<Boolean>,
+    bvid: String,
+    url: String,
+    cacheKey: String,
+    spec: HomeCoverRequestSpec?,
+    measuredSize: State<IntSize>,
+) {
+    if (!allowed.value) return
+    RegisterVisibleHomeCover(
+        allowed = true,
+        bvid = bvid,
+        url = url,
+        cacheKey = cacheKey,
+        widthPx = spec?.widthPx ?: measuredSize.value.width,
+        heightPx = spec?.heightPx ?: measuredSize.value.height,
+    )
+}
 
 /** Publish once per visible session and cover identity; leaving keeps the return snapshot. */
 @Composable

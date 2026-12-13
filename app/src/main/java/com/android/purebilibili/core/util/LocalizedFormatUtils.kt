@@ -8,23 +8,50 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-internal data class LocalizedFormatStrings(
-    val thousandPattern: String,
-    val tenThousandPattern: String,
-    val millionPattern: String,
-    val hundredMillionPattern: String,
-    val billionPattern: String,
-    val progressWatched: String,
-    val progressUnwatched: String,
-    val progressFinished: String,
-    val progressPercentPattern: String,
-    val justNow: String,
-    val minutesAgoPattern: String,
-    val hoursAgoPattern: String,
-    val yesterdayPattern: String,
-    val daysAgoPattern: String,
-    val todayPattern: String,
-)
+internal interface LocalizedFormatStrings {
+    val thousandPattern: String
+    val tenThousandPattern: String
+    val millionPattern: String
+    val hundredMillionPattern: String
+    val billionPattern: String
+    val progressWatched: String
+    val progressUnwatched: String
+    val progressFinished: String
+    val progressPercentPattern: String
+    val justNow: String
+    val minutesAgoPattern: String
+    val hoursAgoPattern: String
+    val yesterdayPattern: String
+    val daysAgoPattern: String
+    val todayPattern: String
+}
+
+// 只读取当前分支使用的资源，不跨配置或页面持有 Context。
+private class ResourceFormatStrings(private val context: Context) : LocalizedFormatStrings {
+    override val thousandPattern get() = context.getString(R.string.fmt_stat_thousand)
+    override val tenThousandPattern get() = context.getString(R.string.fmt_stat_ten_thousand)
+    override val millionPattern get() = context.getString(R.string.fmt_stat_million)
+    override val hundredMillionPattern get() = context.getString(R.string.fmt_stat_hundred_million)
+    override val billionPattern get() = context.getString(R.string.fmt_stat_billion)
+    override val progressWatched get() = context.getString(R.string.fmt_progress_watched)
+    override val progressUnwatched get() = context.getString(R.string.fmt_progress_unwatched)
+    override val progressFinished get() = context.getString(R.string.fmt_progress_finished)
+    override val progressPercentPattern get() = context.getString(R.string.fmt_progress_percent)
+    override val justNow get() = context.getString(R.string.fmt_time_just_now)
+    override val minutesAgoPattern get() = context.getString(R.string.fmt_time_minutes_ago)
+    override val hoursAgoPattern get() = context.getString(R.string.fmt_time_hours_ago)
+    override val yesterdayPattern get() = context.getString(R.string.fmt_time_yesterday)
+    override val daysAgoPattern get() = context.getString(R.string.fmt_time_days_ago)
+    override val todayPattern get() = context.getString(R.string.fmt_time_today)
+}
+
+private class CalendarFormats(val locale: Locale) {
+    val clock = DateTimeFormatter.ofPattern("HH:mm", locale)
+    val monthDay = DateTimeFormatter.ofPattern("MM-dd", locale)
+    val yearMonthDay = DateTimeFormatter.ofPattern("yyyy-MM-dd", locale)
+    val monthDayTime = DateTimeFormatter.ofPattern("MM-dd HH:mm", locale)
+    val yearMonthDayTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", locale)
+}
 
 /**
  * Locale-aware display formatters backed by `strings_format_utils.xml`.
@@ -33,14 +60,20 @@ internal data class LocalizedFormatStrings(
  * existing API/unit-test contracts.
  */
 object LocalizedFormatUtils {
+    @Volatile private var lastFormats: CalendarFormats? = null
+
+    private fun calendarFormats(locale: Locale): CalendarFormats =
+        lastFormats?.takeIf { it.locale == locale } ?: CalendarFormats(locale).also { lastFormats = it }
+
     private val detailedCommentTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
 
     fun formatStat(context: Context, count: Long): String {
+        if (count < 1_000L) return count.toString()
         return formatStat(
             count = count,
             locale = resolveLocale(context),
-            strings = fromContext(context),
+            strings = ResourceFormatStrings(context),
         )
     }
 
@@ -71,7 +104,7 @@ object LocalizedFormatUtils {
             progress = progress,
             duration = duration,
             locale = resolveLocale(context),
-            strings = fromContext(context),
+            strings = ResourceFormatStrings(context),
         )
     }
 
@@ -103,7 +136,7 @@ object LocalizedFormatUtils {
             nowMs = nowMs,
             zoneId = zoneId,
             locale = resolveLocale(context),
-            strings = fromContext(context),
+            strings = ResourceFormatStrings(context),
         )
     }
 
@@ -127,13 +160,13 @@ object LocalizedFormatUtils {
 
         val elapsedDays = ChronoUnit.DAYS.between(published.toLocalDate(), now.toLocalDate()).coerceAtLeast(0L)
         if (elapsedDays == 1L) {
-            val time = DateTimeFormatter.ofPattern("HH:mm", locale).format(published)
+            val time = calendarFormats(locale).clock.format(published)
             return String.format(locale, strings.yesterdayPattern, time)
         }
         if (elapsedDays < 4L) return String.format(locale, strings.daysAgoPattern, elapsedDays)
 
-        val pattern = if (published.year == now.year) "MM-dd" else "yyyy-MM-dd"
-        return DateTimeFormatter.ofPattern(pattern, locale).format(published)
+        val formats = calendarFormats(locale)
+        return (if (published.year == now.year) formats.monthDay else formats.yearMonthDay).format(published)
     }
 
     fun formatCommentTime(
@@ -149,7 +182,7 @@ object LocalizedFormatUtils {
             nowMs = nowMs,
             zoneId = zoneId,
             locale = resolveLocale(context),
-            strings = fromContext(context),
+            strings = ResourceFormatStrings(context),
         )
     }
 
@@ -187,7 +220,7 @@ object LocalizedFormatUtils {
             nowMs = nowMs,
             zoneId = zoneId,
             locale = resolveLocale(context),
-            strings = fromContext(context),
+            strings = ResourceFormatStrings(context),
         )
     }
 
@@ -202,14 +235,12 @@ object LocalizedFormatUtils {
 
         val viewed = Instant.ofEpochSecond(timestampSeconds).atZone(zoneId)
         val now = Instant.ofEpochMilli(nowMs).atZone(zoneId)
-        val clock = DateTimeFormatter.ofPattern("HH:mm", locale).format(viewed)
+        val formats = calendarFormats(locale)
+        val today = now.toLocalDate()
         return when (viewed.toLocalDate()) {
-            now.toLocalDate() -> String.format(locale, strings.todayPattern, clock)
-            now.toLocalDate().minusDays(1) -> String.format(locale, strings.yesterdayPattern, clock)
-            else -> {
-                val pattern = if (viewed.year == now.year) "MM-dd HH:mm" else "yyyy-MM-dd HH:mm"
-                DateTimeFormatter.ofPattern(pattern, locale).format(viewed)
-            }
+            today -> String.format(locale, strings.todayPattern, formats.clock.format(viewed))
+            today.minusDays(1) -> String.format(locale, strings.yesterdayPattern, formats.clock.format(viewed))
+            else -> (if (viewed.year == now.year) formats.monthDayTime else formats.yearMonthDayTime).format(viewed)
         }
     }
 
@@ -217,22 +248,4 @@ object LocalizedFormatUtils {
         val locales = context.resources.configuration.locales
         return if (!locales.isEmpty) locales[0] else Locale.getDefault()
     }
-
-    private fun fromContext(context: Context): LocalizedFormatStrings = LocalizedFormatStrings(
-        thousandPattern = context.getString(R.string.fmt_stat_thousand),
-        tenThousandPattern = context.getString(R.string.fmt_stat_ten_thousand),
-        millionPattern = context.getString(R.string.fmt_stat_million),
-        hundredMillionPattern = context.getString(R.string.fmt_stat_hundred_million),
-        billionPattern = context.getString(R.string.fmt_stat_billion),
-        progressWatched = context.getString(R.string.fmt_progress_watched),
-        progressUnwatched = context.getString(R.string.fmt_progress_unwatched),
-        progressFinished = context.getString(R.string.fmt_progress_finished),
-        progressPercentPattern = context.getString(R.string.fmt_progress_percent),
-        justNow = context.getString(R.string.fmt_time_just_now),
-        minutesAgoPattern = context.getString(R.string.fmt_time_minutes_ago),
-        hoursAgoPattern = context.getString(R.string.fmt_time_hours_ago),
-        yesterdayPattern = context.getString(R.string.fmt_time_yesterday),
-        daysAgoPattern = context.getString(R.string.fmt_time_days_ago),
-        todayPattern = context.getString(R.string.fmt_time_today),
-    )
 }

@@ -6,9 +6,27 @@ import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+private class TestFormatStrings(
+    override val thousandPattern: String,
+    override val tenThousandPattern: String,
+    override val millionPattern: String,
+    override val hundredMillionPattern: String,
+    override val billionPattern: String,
+    override val progressWatched: String,
+    override val progressUnwatched: String,
+    override val progressFinished: String,
+    override val progressPercentPattern: String,
+    override val justNow: String,
+    override val minutesAgoPattern: String,
+    override val hoursAgoPattern: String,
+    override val yesterdayPattern: String,
+    override val daysAgoPattern: String,
+    override val todayPattern: String,
+) : LocalizedFormatStrings
+
 class LocalizedFormatUtilsTest {
 
-    private val zhCnStrings = LocalizedFormatStrings(
+    private val zhCnStrings = TestFormatStrings(
         thousandPattern = "%1\$.1f千",
         tenThousandPattern = "%1\$.1f万",
         millionPattern = "%1\$.1f万",
@@ -26,7 +44,7 @@ class LocalizedFormatUtilsTest {
         todayPattern = "今天 %1\$s",
     )
 
-    private val zhTwStrings = LocalizedFormatStrings(
+    private val zhTwStrings = TestFormatStrings(
         thousandPattern = "%1\$.1f千",
         tenThousandPattern = "%1\$.1f萬",
         millionPattern = "%1\$.1f萬",
@@ -44,7 +62,7 @@ class LocalizedFormatUtilsTest {
         todayPattern = "今天 %1\$s",
     )
 
-    private val enStrings = LocalizedFormatStrings(
+    private val enStrings = TestFormatStrings(
         thousandPattern = "%1\$.1fK",
         tenThousandPattern = "%1\$.1fK",
         millionPattern = "%1\$.1fM",
@@ -124,6 +142,27 @@ class LocalizedFormatUtilsTest {
         assertEquals(
             "剛剛",
             LocalizedFormatUtils.formatPublishTime(nowMs / 1000L, nowMs, zone, Locale.TRADITIONAL_CHINESE, zhTwStrings),
+        )
+    }
+
+    @Test
+    fun historyDateFollowsLocalYearAndDayAcrossLocaleChanges() {
+        val now = Instant.parse("2026-01-01T01:00:00Z").toEpochMilli()
+        val viewed = Instant.parse("2025-12-31T23:30:00Z").epochSecond
+        val older = Instant.parse("2025-12-20T08:00:00Z").epochSecond
+        assertEquals(
+            "2025-12-20 08:00",
+            LocalizedFormatUtils.formatHistoryViewTime(older, now, ZoneOffset.UTC, Locale.ENGLISH, enStrings),
+        )
+        assertEquals(
+            "今天 07:30",
+            LocalizedFormatUtils.formatHistoryViewTime(
+                viewed, now, ZoneOffset.ofHours(8), Locale.SIMPLIFIED_CHINESE, zhCnStrings,
+            ),
+        )
+        assertEquals(
+            "Yesterday 23:30",
+            LocalizedFormatUtils.formatHistoryViewTime(viewed, now, ZoneOffset.UTC, Locale.ENGLISH, enStrings),
         )
     }
 }

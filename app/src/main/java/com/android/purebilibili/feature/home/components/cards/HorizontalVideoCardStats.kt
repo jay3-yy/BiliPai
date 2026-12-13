@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Subtitles
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.feedContentTypography
+
+// 共享空格布局缓存，测量参数仍取卡片所在的字体、密度和书写方向。
+internal val LocalVideoStatTextMeasurer = compositionLocalOf<TextMeasurer?> { null }
 
 /**
  * Shared statistics row for every horizontal video card.
@@ -44,16 +50,29 @@ internal fun HorizontalVideoStatRow(
     singleLine: Boolean = false,
 ) {
     if (com.android.purebilibili.core.ui.LocalAppThemeConfig.current.focusViewingHideStatsEnabled) return
-    val textMeasurer = rememberTextMeasurer(cacheSize = 1)
-    val spacing = with(LocalDensity.current) {
-        textMeasurer.measure(" ", style = textStyle, maxLines = 1).size.width.toDp()
+    val hasPlay = playText.isNotBlank()
+    val hasDanmaku = danmakuText.isNotBlank()
+    val spacing = if (hasPlay && hasDanmaku) {
+        val measurer = LocalVideoStatTextMeasurer.current ?: rememberTextMeasurer(cacheSize = 1)
+        val density = LocalDensity.current
+        val width = measurer.measure(
+            text = " ",
+            style = textStyle,
+            maxLines = 1,
+            density = density,
+            layoutDirection = LocalLayoutDirection.current,
+            fontFamilyResolver = LocalFontFamilyResolver.current,
+        ).size.width
+        with(density) { width.toDp() }
+    } else {
+        0.dp
     }
     if (singleLine) {
         Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(spacing)) {
-            if (playText.isNotBlank()) {
+            if (hasPlay) {
                 HorizontalVideoStatItem(playIcon, playText, Modifier.weight(1f, fill = false), contentColor, textStyle, constrainText = true)
             }
-            if (danmakuText.isNotBlank()) {
+            if (hasDanmaku) {
                 HorizontalVideoStatItem(danmakuIcon, danmakuText, Modifier.weight(1f, fill = false), contentColor, textStyle, constrainText = true)
             }
         }
@@ -65,7 +84,7 @@ internal fun HorizontalVideoStatRow(
         horizontalArrangement = Arrangement.spacedBy(spacing),
         verticalArrangement = Arrangement.spacedBy(HORIZONTAL_VIDEO_STAT_WRAP_SPACING_DP.dp),
     ) {
-        if (playText.isNotBlank()) {
+        if (hasPlay) {
             HorizontalVideoStatItem(
                 icon = playIcon,
                 text = playText,
@@ -73,7 +92,7 @@ internal fun HorizontalVideoStatRow(
                 textStyle = textStyle,
             )
         }
-        if (danmakuText.isNotBlank()) {
+        if (hasDanmaku) {
             HorizontalVideoStatItem(
                 icon = danmakuIcon,
                 text = danmakuText,

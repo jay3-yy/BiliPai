@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.home.components.cards
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -11,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.TokenManager
-import com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed
 import com.android.purebilibili.core.ui.rememberVisualWorkActive
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.repository.SharedContentRepository
@@ -32,34 +32,33 @@ internal fun VideoItem.canFetchVideoCardPublishTime(): Boolean =
 internal fun rememberVideoCardPublishTimeText(
     video: VideoItem,
     enabled: Boolean,
-    isVisibleInWindow: Boolean,
+    imageWorkAllowed: State<Boolean>,
 ): String {
     if (!enabled) return ""
     val lfmtCtx = androidx.compose.ui.platform.LocalContext.current
     if (video.pubdate > 0L) return resolveCompactPublishTimeRowText(video.pubdate) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtCtx, ts, now) }
-    return rememberMissingVideoCardPublishTimeText(video, isVisibleInWindow)
+    return rememberMissingVideoCardPublishTimeText(video, imageWorkAllowed)
 }
 
 @Composable
 private fun rememberMissingVideoCardPublishTimeText(
     video: VideoItem,
-    isVisibleInWindow: Boolean,
+    imageWorkAllowed: State<Boolean>,
 ): String {
     val accountIdentity by TokenManager.accountIdentity.collectAsStateWithLifecycle()
     var fetchedPubdate by remember(video.bvid, video.aid, accountIdentity) { mutableLongStateOf(0L) }
     var attempted by remember(video.bvid, video.aid, accountIdentity) { mutableStateOf(false) }
     val cachedPubdate = SharedContentRepository.cachedDetailInfo(video.bvid, video.aid)?.pubdate ?: 0L
     val pubdate = cachedPubdate.takeIf { it > 0L } ?: fetchedPubdate
-    val pageAllowsWork = LocalPageImageLoadingAllowed.current
     val visualWorkActive = rememberVisualWorkActive()
     val homeCardAuxiliaryWorkAllowed = LocalHomeCardAuxiliaryWorkAllowed.current
     val latestBaseAllowed = rememberUpdatedState(
-        video.canFetchVideoCardPublishTime() && isVisibleInWindow && pageAllowsWork && visualWorkActive
+        video.canFetchVideoCardPublishTime() && visualWorkActive
     )
 
-    LaunchedEffect(video.bvid, video.aid, accountIdentity, pubdate, homeCardAuxiliaryWorkAllowed) {
+    LaunchedEffect(video.bvid, video.aid, accountIdentity, pubdate, imageWorkAllowed, homeCardAuxiliaryWorkAllowed) {
         if (pubdate > 0L || attempted) return@LaunchedEffect
-        snapshotFlow { latestBaseAllowed.value && homeCardAuxiliaryWorkAllowed.value }
+        snapshotFlow { latestBaseAllowed.value && imageWorkAllowed.value && homeCardAuxiliaryWorkAllowed.value }
             .distinctUntilChanged()
             .collectLatest { allowed ->
                 if (!allowed || pubdate > 0L || attempted) return@collectLatest

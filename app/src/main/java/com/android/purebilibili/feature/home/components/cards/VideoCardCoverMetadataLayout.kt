@@ -2,8 +2,10 @@ package com.android.purebilibili.feature.home.components.cards
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -20,11 +22,12 @@ import com.android.purebilibili.core.ui.MediaContrastPalette
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 
-/** 时长按实际宽度预留空间，窄卡片把统计移到时长上方。 */
+/** 先测量统计的真实宽度，再决定是否分行，避免窄卡片里两者重叠。 */
 @Composable
 internal fun VideoCardCoverMetadataLayout(
     durationAtEnd: Boolean,
     modifier: Modifier = Modifier,
+    keepStatsAtBottom: Boolean = false,
     stats: @Composable () -> Unit,
     duration: @Composable () -> Unit,
 ) {
@@ -38,13 +41,8 @@ internal fun VideoCardCoverMetadataLayout(
         val spacing = 6.dp.roundToPx()
         val durationPlaceable = measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0))
         val hasDuration = durationPlaceable.width > 0
-        val statsWidth = if (!hasDuration) constraints.maxWidth else {
-            (constraints.maxWidth - spacing - durationPlaceable.width).coerceAtLeast(0)
-        }
-        val stack = hasDuration &&
-            measurables[0].maxIntrinsicWidth(constraints.maxHeight) > statsWidth
-        val statsHeight = if (stack && constraints.hasBoundedHeight) {
-            constraints.maxHeight - durationPlaceable.height
+        val statsMaxHeight = if (constraints.hasBoundedHeight) {
+            (constraints.maxHeight - durationPlaceable.height).coerceAtLeast(0)
         } else {
             constraints.maxHeight
         }
@@ -52,21 +50,34 @@ internal fun VideoCardCoverMetadataLayout(
             constraints.copy(
                 minWidth = 0,
                 minHeight = 0,
-                maxWidth = if (stack) constraints.maxWidth else statsWidth,
-                maxHeight = statsHeight,
+                maxWidth = constraints.maxWidth,
+                maxHeight = statsMaxHeight,
             ),
         )
+        val statsWidth = if (!hasDuration) constraints.maxWidth else {
+            (constraints.maxWidth - spacing - durationPlaceable.width).coerceAtLeast(0)
+        }
+        val stack = hasDuration && statsPlaceable.width > statsWidth
         val height = if (stack) statsPlaceable.height + durationPlaceable.height
             else maxOf(statsPlaceable.height, durationPlaceable.height)
         layout(constraints.maxWidth, constraints.constrainHeight(height)) {
-            statsPlaceable.placeRelative(0, if (stack) 0 else (height - statsPlaceable.height) / 2)
+            val statsY = when {
+                !stack -> (height - statsPlaceable.height) / 2
+                keepStatsAtBottom -> durationPlaceable.height
+                else -> 0
+            }
+            statsPlaceable.placeRelative(0, statsY)
             durationPlaceable.placeRelative(
                 x = when {
                     durationAtEnd -> constraints.maxWidth - durationPlaceable.width
                     stack || statsPlaceable.width == 0 -> 0
                     else -> statsPlaceable.width + spacing
                 },
-                y = if (stack) statsPlaceable.height else (height - durationPlaceable.height) / 2,
+                y = when {
+                    !stack -> (height - durationPlaceable.height) / 2
+                    keepStatsAtBottom -> 0
+                    else -> statsPlaceable.height
+                },
             )
         }
     }
@@ -114,13 +125,36 @@ internal fun PersonalVideoCardCoverMetadata(
     danmakuText: String,
     textStyle: TextStyle,
     modifier: Modifier = Modifier,
+    stackStatsAboveDuration: Boolean = false,
+    keepStatsAtBottom: Boolean = false,
     duration: @Composable () -> Unit,
 ) {
+    val hasStats = playText.isNotEmpty() || danmakuText.isNotEmpty()
+    if (stackStatsAboveDuration && hasStats) {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Micro),
+        ) {
+            HorizontalVideoStatRow(
+                playText = playText,
+                danmakuText = danmakuText,
+                contentColor = MediaContrastPalette.Foreground,
+                textStyle = textStyle,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Box(modifier = Modifier.align(Alignment.End)) {
+                duration()
+            }
+        }
+        return
+    }
     VideoCardCoverMetadataLayout(
         durationAtEnd = true,
+        keepStatsAtBottom = keepStatsAtBottom,
         modifier = modifier,
         stats = {
-            if (playText.isNotEmpty() || danmakuText.isNotEmpty()) {
+            if (hasStats) {
                 HorizontalVideoStatRow(
                     playText = playText,
                     danmakuText = danmakuText,

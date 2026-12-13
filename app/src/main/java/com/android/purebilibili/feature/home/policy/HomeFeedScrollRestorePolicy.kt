@@ -17,6 +17,9 @@ internal data class HomeFeedScrollAnchor(
     val firstVisibleItemScrollOffset: Int,
     val headerOffsetPx: Float,
     val regularGrid: Boolean = true,
+    val firstVisibleVideoKey: String? = null,
+    val viewportWidthPx: Int = 0,
+    val columns: Int = 0,
 )
 
 internal val HomeFeedScrollAnchorSaver: Saver<HomeFeedScrollAnchor?, Any> = listSaver(
@@ -32,6 +35,9 @@ internal val HomeFeedScrollAnchorSaver: Saver<HomeFeedScrollAnchor?, Any> = list
                 anchor.firstVisibleItemScrollOffset,
                 anchor.headerOffsetPx,
                 anchor.regularGrid,
+                anchor.firstVisibleVideoKey.orEmpty(),
+                anchor.viewportWidthPx,
+                anchor.columns,
             )
         }
     },
@@ -47,6 +53,9 @@ internal val HomeFeedScrollAnchorSaver: Saver<HomeFeedScrollAnchor?, Any> = list
                 headerOffsetPx = (values[5] as Number).toFloat(),
                 // Saved anchors from the row-based feed belong to its former index space.
                 regularGrid = values.getOrNull(6) as? Boolean ?: false,
+                firstVisibleVideoKey = (values.getOrNull(7) as? String)?.takeIf { it.isNotBlank() },
+                viewportWidthPx = values.getOrNull(8) as? Int ?: 0,
+                columns = values.getOrNull(9) as? Int ?: 0,
             )
         }
     }
@@ -59,6 +68,9 @@ internal fun captureHomeFeedScrollAnchor(
     firstVisibleItemScrollOffset: Int,
     headerOffsetPx: Float,
     regularGrid: Boolean = true,
+    firstVisibleVideoKey: String? = null,
+    viewportWidthPx: Int = 0,
+    columns: Int = 0,
 ): HomeFeedScrollAnchor {
     return HomeFeedScrollAnchor(
         category = category,
@@ -67,6 +79,27 @@ internal fun captureHomeFeedScrollAnchor(
         firstVisibleItemScrollOffset = firstVisibleItemScrollOffset.coerceAtLeast(0),
         headerOffsetPx = headerOffsetPx,
         regularGrid = regularGrid,
+        firstVisibleVideoKey = firstVisibleVideoKey,
+        viewportWidthPx = viewportWidthPx,
+        columns = columns,
+    )
+}
+
+/** 有身份的卡片消失后保留列表自己的邻项锚点，不能拿旧索引覆盖新内容。 */
+internal fun HomeFeedScrollAnchor.resolveReturnTarget(
+    currentVideoIndex: Int?,
+    currentRegularGrid: Boolean,
+    currentViewportWidthPx: Int,
+    currentColumns: Int,
+): HomeFeedScrollAnchor? {
+    if (firstVisibleVideoKey == null) return this
+    if (currentVideoIndex == null) return null
+    val sameLayout = regularGrid == currentRegularGrid && (columns == 0 || columns == currentColumns) &&
+        (viewportWidthPx == 0 || currentViewportWidthPx == viewportWidthPx)
+    return copy(
+        regularGrid = currentRegularGrid,
+        firstVisibleItemIndex = currentVideoIndex,
+        firstVisibleItemScrollOffset = if (sameLayout) firstVisibleItemScrollOffset else 0,
     )
 }
 
