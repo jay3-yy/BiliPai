@@ -1131,17 +1131,6 @@ private fun LightweightHomeTopTabs(
     val resolvedLiquidGlassTuning = remember(liquidGlassStyle, liquidGlassTuning) {
         liquidGlassTuning ?: resolveLiquidGlassTuning(liquidGlassStyle)
     }
-    val adaptiveReadabilityEnabled = isLiquidGlassEnabled &&
-        resolvedLiquidGlassTuning.readabilityMode == LiquidGlassReadabilityMode.ADAPTIVE
-    val adaptiveReadabilityState = rememberLiquidGlassAdaptiveReadabilityState(
-        enabled = adaptiveReadabilityEnabled,
-        samplingAllowed = isViewportSyncEnabled && !isTransitionRunning,
-    )
-    val adaptiveTopTabContentColor = rememberLiquidGlassAdaptiveContentColor(
-        stableColor = AppContentColors.primaryText(),
-        state = adaptiveReadabilityState,
-        enabled = adaptiveReadabilityEnabled,
-    )
     val haptic = com.android.purebilibili.core.util.rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.NAVIGATION)
     val scrollChannel = com.android.purebilibili.feature.home.LocalHomeScrollChannel.current
     val currentOnCategoryReselected by rememberUpdatedState(onCategoryReselected)
@@ -1432,6 +1421,17 @@ private fun LightweightHomeTopTabs(
                 density = density,
             )
         } else {
+        val adaptiveReadabilityEnabled = isLiquidGlassEnabled &&
+            resolvedLiquidGlassTuning.readabilityMode == LiquidGlassReadabilityMode.ADAPTIVE
+        val adaptiveReadabilityState = rememberLiquidGlassAdaptiveReadabilityState(
+            enabled = adaptiveReadabilityEnabled,
+            samplingAllowed = isViewportSyncEnabled && !isTransitionRunning,
+        )
+        val adaptiveTopTabContentColor = rememberLiquidGlassAdaptiveContentColor(
+            stableColor = AppContentColors.primaryText(),
+            state = adaptiveReadabilityState,
+            enabled = adaptiveReadabilityEnabled,
+        )
         // Match the bottom bar's actual app-surface luminance. The system theme can differ
         // from the active app theme and previously produced a dark gray capture on light pages.
         val isDarkTheme = resolveBottomBarDarkTheme(AppSurfaceTokens.background())

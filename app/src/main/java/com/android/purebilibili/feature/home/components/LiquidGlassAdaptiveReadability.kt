@@ -19,29 +19,33 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.layout.findRootCoordinates
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.NonCancellable
-import kotlin.coroutines.suspendCoroutine
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntRect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
+import com.android.purebilibili.core.ui.blur.LocalFoldableChromeBackdropPaused
+import com.android.purebilibili.core.ui.liquidglass.policy.LocalGlassQualityTier
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.coroutines.resume
-import kotlin.math.pow
-import kotlin.math.roundToInt
+import kotlinx.coroutines.withContext
 
 private const val ADAPTIVE_READABILITY_SAMPLE_WIDTH = 24
 private const val ADAPTIVE_READABILITY_SAMPLE_HEIGHT = 8
@@ -85,7 +89,7 @@ internal fun resolveLiquidGlassAdaptiveForegroundTone(
 
 @Stable
 internal class LiquidGlassAdaptiveReadabilityState {
-    internal var sampleBounds: Rect? by mutableStateOf(null)
+    internal var sampleBounds: IntRect? by mutableStateOf(null)
         private set
 
     internal var inViewport by mutableStateOf(false)
@@ -98,23 +102,23 @@ internal class LiquidGlassAdaptiveReadabilityState {
         val top = bounds.top.roundToInt()
         val right = bounds.right.roundToInt()
         val bottom = bounds.bottom.roundToInt()
+        val previous = sampleBounds
+        if (previous != null && previous.left == left && previous.top == top &&
+            previous.right == right && previous.bottom == bottom
+        ) return
         sampleBounds = if (right > left && bottom > top) {
-            Rect(left, top, right, bottom)
+            IntRect(left, top, right, bottom)
         } else {
             null
         }
     }
 
-    internal fun updateLuminance(luminance: Float) {
+    internal fun updateLuminance(region: IntRect, luminance: Float) {
+        if (!inViewport || sampleBounds !== region) return
         foregroundTone = resolveLiquidGlassAdaptiveForegroundTone(
             previous = foregroundTone,
             backgroundLuminance = luminance,
         )
-    }
-
-    internal fun reset() {
-        sampleBounds = null
-        foregroundTone = null
     }
 }
 
@@ -123,58 +127,65 @@ internal fun rememberLiquidGlassAdaptiveReadabilityState(
     enabled: Boolean,
     samplingAllowed: Boolean = true,
 ): LiquidGlassAdaptiveReadabilityState {
+    val state = remember(enabled) { LiquidGlassAdaptiveReadabilityState() }
+    if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !samplingAllowed ||
+        !LocalChromeBackdropRecordingAllowed.current || LocalFoldableChromeBackdropPaused.current ||
+        !com.android.purebilibili.core.ui.rememberVisualWorkActive()
+    ) return state
     val context = LocalContext.current
+    val activity = remember(context) { context.findLiquidGlassHostActivity() } ?: return state
+    val tier = LocalGlassQualityTier.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val activity = remember(context) { context.findLiquidGlassHostActivity() }
-    val state = remember { LiquidGlassAdaptiveReadabilityState() }
-    val visualActive = com.android.purebilibili.core.ui.rememberVisualWorkActive() && samplingAllowed
-    androidx.compose.runtime.LaunchedEffect(enabled, activity, lifecycle, state, visualActive) {
-        if (!enabled || activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            state.reset()
-            return@LaunchedEffect
-        }
+    androidx.compose.runtime.LaunchedEffect(activity, lifecycle, state, tier) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
-                visualActive && state.inViewport && state.sampleBounds != null
+                tier.value.allowsRealtimeBackdrop && state.inViewport && state.sampleBounds != null
             }.collectLatest { active ->
-                if (!active) return@collectLatest
-                val decorView = activity.window.decorView
-                val draws = Channel<Unit>(Channel.CONFLATED)
-                val stopObserving = observeLiquidGlassReadabilityDraws(decorView.viewTreeObserver) {
-                    draws.trySend(Unit)
-                }
-                // 恢复可见时先更新当前背景；之后只响应窗口实际绘制。
-                draws.trySend(Unit)
-                val bitmap = Bitmap.createBitmap(
-                    ADAPTIVE_READABILITY_SAMPLE_WIDTH,
-                    ADAPTIVE_READABILITY_SAMPLE_HEIGHT,
-                    Bitmap.Config.ARGB_8888,
-                )
-                val pixels = IntArray(bitmap.width * bitmap.height)
-                try {
-                    sampleLiquidGlassReadabilityOnDraw(draws, SystemClock::uptimeMillis) {
-                        val sourceBounds = state.sampleBounds?.clampedTo(
-                            width = decorView.width,
-                            height = decorView.height,
-                        )
-                        if (sourceBounds != null) {
-                            val luminance = adaptiveReadabilityPixelCopyMutex.withLock {
-                                sampleWindowLuminance(activity, sourceBounds, bitmap, pixels)
-                            }
-                            // PixelCopy 不可取消；已隐藏的会话只回收结果，不再更新文字。
-                            currentCoroutineContext().ensureActive()
-                            luminance?.let(state::updateLuminance)
-                        }
-                    }
-                } finally {
-                    stopObserving()
-                    draws.close()
-                    bitmap.recycle()
-                }
+                if (active) sampleVisibleChrome(activity, state)
             }
         }
     }
     return state
+}
+
+private suspend fun sampleVisibleChrome(activity: Activity, state: LiquidGlassAdaptiveReadabilityState) {
+    val decorView = activity.window.decorView
+    val bitmap = Bitmap.createBitmap(
+        ADAPTIVE_READABILITY_SAMPLE_WIDTH,
+        ADAPTIVE_READABILITY_SAMPLE_HEIGHT,
+        Bitmap.Config.ARGB_8888,
+    )
+    val pixels = IntArray(bitmap.width * bitmap.height)
+    val draws = Channel<Unit>(Channel.CONFLATED)
+    // 采样等待期间只需一次唤醒。提交拷贝前重新放行，保留拷贝过程中出现的下一帧。
+    var pending = true
+    draws.trySend(Unit)
+    val stopObserving = observeLiquidGlassReadabilityDraws(decorView.viewTreeObserver) {
+        if (!pending) {
+            pending = true
+            draws.trySend(Unit)
+        }
+    }
+    try {
+        sampleLiquidGlassReadabilityOnDraw(draws, SystemClock::uptimeMillis) {
+            adaptiveReadabilityPixelCopyMutex.withLock {
+                pending = false
+                val region = state.sampleBounds ?: return@withLock
+                val width = decorView.width
+                val height = decorView.height
+                val source = region.clampedTo(width, height) ?: return@withLock
+                val luminance = sampleWindowLuminance(activity, source, bitmap, pixels)
+                currentCoroutineContext().ensureActive()
+                if (luminance != null && decorView.width == width && decorView.height == height) {
+                    state.updateLuminance(region, luminance)
+                }
+            }
+        }
+    } finally {
+        stopObserving()
+        draws.close()
+        bitmap.recycle()
+    }
 }
 
 internal fun Modifier.trackLiquidGlassAdaptiveReadability(
@@ -207,11 +218,16 @@ internal fun rememberLiquidGlassAdaptiveContentColor(
     } else {
         stableColor
     }
-    val targetColor = resolveLiquidGlassContrastGuardedForeground(
-        sampledColor = sampledColor,
-        stableColor = stableColor,
-        backgroundColor = contrastBackgroundColor,
-    )
+    val targetColor = remember(sampledColor, stableColor, contrastBackgroundColor) {
+        resolveLiquidGlassContrastGuardedForeground(
+            sampledColor = sampledColor,
+            stableColor = stableColor,
+            backgroundColor = contrastBackgroundColor,
+        )
+    }
+    if (!com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current ||
+        com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
+    ) return targetColor
     val animatedColor by animateColorAsState(
         targetValue = targetColor,
         animationSpec = tween(durationMillis = 240),
@@ -238,8 +254,10 @@ internal fun resolveLiquidGlassContrastGuardedForeground(
 }
 
 private fun liquidGlassContrastRatio(foreground: Color, background: Color): Float {
-    val lighter = maxOf(foreground.luminance(), background.luminance())
-    val darker = minOf(foreground.luminance(), background.luminance())
+    val fg = foreground.luminance()
+    val bg = background.luminance()
+    val lighter = maxOf(fg, bg)
+    val darker = minOf(fg, bg)
     return (lighter + 0.05f) / (darker + 0.05f)
 }
 
@@ -270,23 +288,30 @@ private suspend fun sampleWindowLuminance(
 
 private fun Bitmap.averageRelativeLuminance(pixels: IntArray): Float {
     getPixels(pixels, 0, width, 0, 0, width, height)
+    return averageLiquidGlassLuminance(pixels)
+}
+
+// PixelCopy 固定输出 8 位 sRGB，每个通道值只需线性化一次。
+private object LinearSrgb {
+    val channels = DoubleArray(256) { byte ->
+        val value = byte / 255.0
+        if (value <= 0.04045) value / 12.92 else ((value + 0.055) / 1.055).pow(2.4)
+    }
+}
+
+internal fun averageLiquidGlassLuminance(pixels: IntArray): Float {
     if (pixels.isEmpty()) return 0.5f
+    val linear = LinearSrgb.channels
     var total = 0.0
-    pixels.forEach { pixel ->
-        val red = ((pixel shr 16) and 0xFF) / 255.0
-        val green = ((pixel shr 8) and 0xFF) / 255.0
-        val blue = (pixel and 0xFF) / 255.0
-        total += 0.2126 * red.toLinearChannel() +
-            0.7152 * green.toLinearChannel() +
-            0.0722 * blue.toLinearChannel()
+    for (pixel in pixels) {
+        total += 0.2126 * linear[(pixel ushr 16) and 255] +
+            0.7152 * linear[(pixel ushr 8) and 255] +
+            0.0722 * linear[pixel and 255]
     }
     return (total / pixels.size).toFloat().coerceIn(0f, 1f)
 }
 
-private fun Double.toLinearChannel(): Double =
-    if (this <= 0.04045) this / 12.92 else ((this + 0.055) / 1.055).pow(2.4)
-
-private fun Rect.clampedTo(width: Int, height: Int): Rect? {
+private fun IntRect.clampedTo(width: Int, height: Int): Rect? {
     if (width <= 0 || height <= 0) return null
     val clamped = Rect(
         left.coerceIn(0, width),

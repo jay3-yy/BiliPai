@@ -176,13 +176,8 @@ internal fun BottomBarFloatingSegmentedControl(
         indicatorHeight
     }
     val effectiveItemWidth = itemWidth?.coerceAtLeast(0.dp)
-    // This wrapper can also render without glass. Content-width capsules and shell trimming
-    // belong exclusively to glass; disabled renderers retain their established slot geometry.
-    // 文字标签统一由全局开关控制；自定义图标内容仍由入口声明是否有文字测量依据。
-    // 原生材质不读取此策略，继续使用原来的槽位几何。
-    val dynamicLengthEnabled = com.android.purebilibili.core.ui.animation.LocalLiquidIndicatorDynamicLengthEnabled.current
-    val contentAdaptiveIndicatorEnabled = liquidGlassEnabled && dynamicLengthEnabled &&
-        (itemContent == null || adaptIndicatorToLabel)
+    // 动态长度功能已取消：液态玻璃与原生路径统一覆盖完整槽位，保持稳定一致的几何。
+    val contentAdaptiveIndicatorEnabled = false
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val resolvedLabelFontSize = if (itemContent == null) {
@@ -356,10 +351,10 @@ internal fun BottomBarFloatingSegmentedControl(
                 isScrollInProgressProvider = isScrollInProgressProvider,
             ) {}
         }
+        val scrollHorizontalBloomPx = if (scrollState != null && liquidGlassAllowHorizontalOverflow) {
+            with(density) { captureInsets.horizontalDp.dp.toPx() }
+        } else 0f
         val floatingModifier = if (scrollState != null && contentWidth != null) {
-            val horizontalBloomPx = if (liquidGlassAllowHorizontalOverflow) {
-                with(density) { captureInsets.horizontalDp.dp.toPx() }
-            } else 0f
             Modifier
                 .then(
                     if (liquidGlassEnabled) Modifier.clipLiquidDockScrollContent(
@@ -370,13 +365,13 @@ internal fun BottomBarFloatingSegmentedControl(
                         leadingBloomOverflowPx = {
                             resolveFloatingDockScrollEndBloomOverflowPx(
                                 distanceFromContentEdgePx = scrollState.value.toFloat(),
-                                maxBloomOverflowPx = horizontalBloomPx,
+                                maxBloomOverflowPx = scrollHorizontalBloomPx,
                             )
                         },
                         trailingBloomOverflowPx = {
                             resolveFloatingDockScrollEndBloomOverflowPx(
                                 distanceFromContentEdgePx = (scrollState.maxValue - scrollState.value).toFloat(),
-                                maxBloomOverflowPx = horizontalBloomPx,
+                                maxBloomOverflowPx = scrollHorizontalBloomPx,
                             )
                         },
                     ) else Modifier
@@ -468,6 +463,7 @@ internal fun BottomBarFloatingSegmentedControl(
             dragScrollViewportWidthPx = { constraints.maxWidth.toFloat() },
             dragScrollShellLeadingInsetPx = shellLeadingInsetPx,
             dragScrollShellTrailingInsetPx = shellTrailingInsetPx,
+            dragScrollHorizontalBloomPx = scrollHorizontalBloomPx,
         ) {
             items.forEachIndexed { index, label ->
                 val selected = index == safeSelectedIndex

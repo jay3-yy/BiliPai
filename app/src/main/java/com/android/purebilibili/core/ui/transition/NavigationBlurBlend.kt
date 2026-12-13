@@ -3,14 +3,16 @@ package com.android.purebilibili.core.ui.transition
 import android.os.Build
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.unit.IntSize
 import com.android.purebilibili.core.ui.adaptive.MotionTier
-
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 private const val QUANTIZED_NAVIGATION_BLUR_MAX_DP_DARK = 18f
 private const val QUANTIZED_NAVIGATION_BLUR_MAX_DP_LIGHT = 16f
@@ -45,18 +47,12 @@ internal fun resolveQuantizedNavigationBlurBlendFrame(
         QUANTIZED_NAVIGATION_BLUR_MAX_DP_DARK
     }
     val maxBlurRadiusPx = (maxBlurRadiusDp * safeDensity).coerceAtMost(QUANTIZED_NAVIGATION_BLUR_MAX_PX)
-    val blurQuantumPx = (QUANTIZED_NAVIGATION_BLUR_QUANTUM_DP * safeDensity).coerceAtLeast(4f)
+    val blurQuantumPx = (QUANTIZED_NAVIGATION_BLUR_QUANTUM_DP * safeDensity).coerceIn(4f, maxBlurRadiusPx)
     val rawRadiusPx = maxBlurRadiusPx * clampedProgress
-    val (radiusPx, blurAlpha) = when {
-        rawRadiusPx <= 0.01f -> 0f to 0f
-        rawRadiusPx < blurQuantumPx ->
-            blurQuantumPx to (rawRadiusPx / blurQuantumPx).coerceIn(0f, 1f)
-        else -> {
-            val quantized = (round(rawRadiusPx / blurQuantumPx) * blurQuantumPx)
-                .coerceIn(blurQuantumPx, maxBlurRadiusPx)
-            quantized to 1f
-        }
+    val radiusPx = if (rawRadiusPx <= 0.01f) 0f else {
+        (round(rawRadiusPx / blurQuantumPx) * blurQuantumPx).coerceIn(blurQuantumPx, maxBlurRadiusPx)
     }
+    val blurAlpha = if (radiusPx == 0f) 0f else (rawRadiusPx / blurQuantumPx).coerceAtMost(1f)
     return resolveNavigationBlurBlendFrame(
         progress = blurAlpha,
         motionTier = motionTier,
@@ -78,83 +74,90 @@ internal fun resolveNavigationBlurBlendFrame(
     contentScale: Float = 1f,
     scrimAlpha: Float = 0f,
 ): NavigationBlurBlendFrame {
-    val alpha = if (sdkInt >= Build.VERSION_CODES.S && motionTier != MotionTier.Reduced) {
+    val alpha = if (sdkInt >= Build.VERSION_CODES.S && motionTier != MotionTier.Reduced && progress.isFinite()) {
         progress.coerceIn(0f, 1f)
     } else 0f
     return NavigationBlurBlendFrame(
-        radiusPx = if (alpha > 0f) maxBlurRadiusPx.coerceAtLeast(0f) else 0f,
+        radiusPx = if (alpha > 0f && maxBlurRadiusPx.isFinite()) maxBlurRadiusPx.coerceAtLeast(0f) else 0f,
         alpha = alpha,
-        contentScale = if (motionTier == MotionTier.Reduced) 1f else contentScale.coerceAtLeast(1f),
-        scrimAlpha = scrimAlpha.coerceIn(0f, 1f),
+        contentScale = if (motionTier == MotionTier.Reduced || !contentScale.isFinite()) 1f else contentScale.coerceAtLeast(1f),
+        scrimAlpha = if (scrimAlpha.isFinite()) scrimAlpha.coerceIn(0f, 1f) else 0f,
     )
 }
 
-/** 实时页面只录制内层图层引用；不读回像素，不冻结内容，也不逐帧创建模糊效果。 */
+/** 按实际纹理宽高补偿取整，奇数尺寸的右边和下边也要与原图对齐。 */
+internal class NavigationBlurRaster(viewport: Size, val scale: Float) {
+    val size = resolveVideoCardBlurRasterSize(viewport, scale)
+    val scaleX = size.width / viewport.width
+    val scaleY = size.height / viewport.height
+}
+
+/** 清晰底图始终使用原始尺寸，仅模糊层降采样。两层引用同一份实时页面。 */
 internal fun Modifier.navigationBlurBlend(
     frameProvider: () -> NavigationBlurBlendFrame,
 ): Modifier {
     return drawWithCache {
-        val source = obtainGraphicsLayer()
-        val blurred = obtainGraphicsLayer()
-        val effects = BlurRenderEffectCache()
-        var effectRecorded = false
+        // 页面可能始终只用缩放和遮罩。首次真正模糊时才向当前绘制缓存申请图层。
+        val source by lazy(LazyThreadSafetyMode.NONE) { obtainGraphicsLayer() }
+        val blurred by lazy(LazyThreadSafetyMode.NONE) { obtainGraphicsLayer() }
+        val effects by lazy(LazyThreadSafetyMode.NONE) { VideoCardTransitionBlurEffectCache() }
+        var raster: NavigationBlurRaster? = null
+        var lastRadius = 0f
         onDrawWithContent {
             val frame = frameProvider()
             val useBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                frame.alpha > 0f && frame.radiusPx > 0.01f
+                frame.alpha > 0f && frame.radiusPx.isFinite() && frame.radiusPx > 0.01f &&
+                size.width > 0f && size.height > 0f
             if (!useBlur) {
-                if (effectRecorded) {
+                if (raster != null) {
                     if (!blurred.isReleased) {
                         blurred.renderEffect = null
-                        blurred.record(
-                            density = this,
-                            layoutDirection = layoutDirection,
-                            size = androidx.compose.ui.unit.IntSize(1, 1),
-                        ) {}
+                        blurred.record(this, layoutDirection, IntSize(1, 1)) {}
                     }
-                    if (!source.isReleased) {
-                        source.record(
-                            density = this,
-                            layoutDirection = layoutDirection,
-                            size = androidx.compose.ui.unit.IntSize(1, 1),
-                        ) {}
-                    }
+                    if (!source.isReleased) source.record(this, layoutDirection, IntSize(1, 1)) {}
                     effects.clear()
-                    effectRecorded = false
-                }
-                if (frame.contentScale > 1.0001f) {
-                    clipRect {
-                        scale(frame.contentScale, pivot = center) {
-                            this@onDrawWithContent.drawContent()
-                        }
-                    }
-                } else {
-                    drawContent()
+                    raster = null
+                    lastRadius = 0f
                 }
             } else {
                 source.record { this@onDrawWithContent.drawContent() }
-                if (!effectRecorded) {
-                    blurred.record { drawLayer(source) }
-                    effectRecorded = true
-                }
-                blurred.renderEffect = effects.resolve(frame.radiusPx)
-                blurred.alpha = frame.alpha
-                if (frame.contentScale > 1.0001f) {
-                    clipRect {
-                        scale(frame.contentScale, pivot = center) {
-                            if (frame.alpha < 1f) drawLayer(source)
-                            drawLayer(blurred)
-                        }
+                val radiusPx = frame.radiusPx.roundToInt().coerceAtLeast(1).toFloat()
+                val rasterScale = resolveVideoCardBlurRasterScale(radiusPx, size)
+                if (raster?.scale != rasterScale) {
+                    val target = NavigationBlurRaster(size, rasterScale)
+                    blurred.record(this, layoutDirection, target.size) {
+                        scale(target.scaleX, target.scaleY, pivot = Offset.Zero) { drawLayer(source) }
                     }
-                } else {
+                    blurred.pivotOffset = Offset.Zero
+                    blurred.scaleX = 1f / target.scaleX
+                    blurred.scaleY = 1f / target.scaleY
+                    raster = target
+                }
+                val effectRadius = radiusPx * rasterScale
+                if (lastRadius != effectRadius) {
+                    blurred.renderEffect = effects.resolve(effectRadius)
+                    lastRadius = effectRadius
+                }
+                blurred.alpha = frame.alpha
+            }
+            val zoom = frame.contentScale > 1.0001f
+            val canvas = drawContext.canvas
+            if (zoom) {
+                canvas.save()
+                canvas.clipRect(0f, 0f, size.width, size.height)
+                drawContext.transform.scale(frame.contentScale, frame.contentScale, center)
+            }
+            try {
+                if (useBlur) {
                     if (frame.alpha < 1f) drawLayer(source)
                     drawLayer(blurred)
+                } else {
+                    drawContent()
                 }
+            } finally {
+                if (zoom) canvas.restore()
             }
-            if (frame.scrimAlpha > 0.001f) {
-                drawRect(Color.Black.copy(alpha = frame.scrimAlpha))
-            }
+            if (frame.scrimAlpha > 0.001f) drawRect(Color.Black.copy(alpha = frame.scrimAlpha))
         }
-    // 内层缓存正文绘制指令；外层动画重录的是它的引用，内容自身失效仍正常更新。
     }.graphicsLayer()
 }

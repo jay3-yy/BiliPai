@@ -1,11 +1,47 @@
 package com.android.purebilibili.core.ui.transition
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.IntSize
 import com.android.purebilibili.core.ui.adaptive.MotionTier
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class NavigationBlurBlendTest {
+    @Test
+    fun downsampledNavigationCoversTheSameViewportWhenReversingAcrossBlurLevels() {
+        for (viewport in listOf(Size(1081f, 2401f), Size(2561f, 1601f), Size(3001f, 2001f), Size(613f, 1019f))) {
+            for (radius in listOf(4f, 8f, 12f, 24f, 12f, 8f, 4f)) {
+                val target = NavigationBlurRaster(viewport, resolveVideoCardBlurRasterScale(radius, viewport))
+                assertEquals(viewport.width, target.size.width / target.scaleX, 0.001f)
+                assertEquals(viewport.height, target.size.height / target.scaleY, 0.001f)
+                if (radius <= 6f) {
+                    assertEquals(IntSize(viewport.width.toInt(), viewport.height.toInt()), target.size)
+                } else {
+                    assertTrue(target.size.width <= (viewport.width.toInt() + 1) / 2)
+                    assertTrue(target.size.height <= (viewport.height.toInt() + 1) / 2)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun coveredPageProgressNeverReversesBlurOrExceedsItsBudget() {
+        for (density in listOf(1f, 2.625f, 3f, 4f, 5f)) {
+            for (light in listOf(false, true)) {
+                var previous = 0f
+                for (step in 0..200) {
+                    val frame = resolveQuantizedNavigationBlurBlendFrame(
+                        progress = step / 200f, density = density, isLightBackground = light, sdkInt = 35,
+                    )
+                    assertTrue(frame.radiusPx in previous..72f)
+                    assertTrue(frame.alpha in 0f..1f)
+                    previous = frame.radiusPx
+                }
+            }
+        }
+    }
+
     @Test
     fun smallGestureChangesVaryBlendContinuouslyWithoutChangingEffectRadius() {
         for (light in listOf(false, true)) {

@@ -806,7 +806,8 @@ internal fun resolveHomeNativeTopProtectionAlpha(
     progressiveChromeActive: Boolean = false,
 ): Float = when {
     liquidGlassActive -> 0f
-    progressiveChromeActive -> 0.24f * contentRevealFraction.coerceIn(0f, 1f)
+    // 非玻璃渐进模糊顶栏需要足够的可读性遮罩保护状态栏与分类文字，同时保留柔和透色层次。
+    progressiveChromeActive -> 0.52f * contentRevealFraction.coerceIn(0f, 1f)
     blurActive -> 0.96f * contentRevealFraction.coerceIn(0f, 1f)
     else -> contentRevealFraction.coerceIn(0f, 1f)
 }
