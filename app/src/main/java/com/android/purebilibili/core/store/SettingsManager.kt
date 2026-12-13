@@ -426,6 +426,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_LIVE_SUPER_CHAT_FLASH_ENABLED =
         booleanPreferencesKey("live_super_chat_flash_enabled")
     private val KEY_LIVE_DANMAKU_ENABLED = booleanPreferencesKey("live_danmaku_enabled")
+    private val KEY_BLOCK_LIVE_IMAGE_ONLY_DANMAKU =
+        booleanPreferencesKey("live_block_image_only_danmaku")
     private val KEY_LIVE_AUTO_WEAR_MEDAL = booleanPreferencesKey("live_auto_wear_medal")
     internal val KEY_LIVE_AUTO_MINI_PLAYER_ENABLED = booleanPreferencesKey("live_auto_mini_player_enabled")
     private val KEY_LIVE_SUPER_CHAT_PERSISTENT =
@@ -2782,6 +2784,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setLiveDanmakuEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_LIVE_DANMAKU_ENABLED] = value
+        }
+    }
+
+    fun getBlockLiveImageOnlyDanmaku(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data
+            .map { preferences -> preferences[KEY_BLOCK_LIVE_IMAGE_ONLY_DANMAKU] ?: false }
+            .distinctUntilChanged()
+
+    suspend fun setBlockLiveImageOnlyDanmaku(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_BLOCK_LIVE_IMAGE_ONLY_DANMAKU] = value
         }
     }
 

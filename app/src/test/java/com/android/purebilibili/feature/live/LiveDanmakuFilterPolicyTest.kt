@@ -15,14 +15,44 @@ class LiveDanmakuFilterPolicyTest {
         userLevelKnown: Boolean = false,
         userRank: Int = 0,
         userRankKnown: Boolean = false,
+        inlineEmotes: Map<String, com.android.purebilibili.data.model.response.LiveMessageEmote> = emptyMap(),
+        emoticon: com.android.purebilibili.data.model.response.LiveMessageEmote? = null,
     ) = LiveDanmakuItem(
         text = text,
         uid = uid,
+        inlineEmotes = inlineEmotes,
+        emoticon = emoticon,
         userLevel = userLevel,
         userLevelKnown = userLevelKnown,
         userRank = userRank,
         userRankKnown = userRankKnown,
     )
+
+    @Test
+    fun `image only danmaku blocks only when the switch is enabled`() {
+        val item = item(text = "[热]", inlineEmotes = mapOf(
+            "[热]" to com.android.purebilibili.data.model.response.LiveMessageEmote("https://example.com/hot.png")
+        ))
+        val disabled = LiveDanmakuFilterPolicy()
+        assertFalse(disabled.blocks(item))
+
+        val enabled = LiveDanmakuFilterPolicy(blockImageOnlyDanmaku = true)
+        assertTrue(enabled.blocks(item.copy(text = "[热][热]")))
+        assertTrue(enabled.blocks(item.copy(text = " [热] ")))
+        assertFalse(enabled.blocks(item.copy(text = "看一下[热]")))
+        assertFalse(enabled.blocks(item.copy(text = "赛事", inlineEmotes = emptyMap())))
+        assertTrue(enabled.blocks(item.copy(text = "", emoticon = com.android.purebilibili.data.model.response.LiveMessageEmote("https://example.com/e.png"))))
+    }
+
+    @Test
+    fun `mixed text and emoticons remain visible but unknown square tokens do not block`() {
+        val resources = mapOf(
+            "[热]" to com.android.purebilibili.data.model.response.LiveMessageEmote("https://example.com/hot.png")
+        )
+        val filter = LiveDanmakuFilterPolicy(blockImageOnlyDanmaku = true)
+        assertFalse(filter.blocks(item(text = "热[热]", inlineEmotes = resources)))
+        assertFalse(filter.blocks(item(text = "[未知]", inlineEmotes = resources)))
+    }
 
     @Test
     fun `keyword and user rules independently block matching messages`() {
