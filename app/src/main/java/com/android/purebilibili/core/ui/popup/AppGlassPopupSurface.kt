@@ -1,6 +1,5 @@
 package com.android.purebilibili.core.ui.popup
 
-import com.android.purebilibili.core.ui.effect.BackdropRenderEffectCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -13,8 +12,6 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
-import top.yukonga.miuix.kmp.blur.BackdropEffectScope
-import top.yukonga.miuix.kmp.blur.runtimeShaderEffect
 
 internal fun popupUnionBounds(a: Rect, b: Rect): Rect = Rect(
     min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom),
@@ -167,92 +164,3 @@ internal class PopupSurfaceOutlineCache {
         }
     }
 }
-
-/** 同一弹窗的降采样档独立缓存，避免混合采样时反复替换效果。 */
-internal class PopupSurfaceLensCache {
-    private val levels = mutableMapOf<Float, BackdropRenderEffectCache>()
-    fun forScale(factor: Float): BackdropRenderEffectCache =
-        levels.getOrPut(factor) { BackdropRenderEffectCache(15) }
-}
-
-internal fun BackdropEffectScope.popupSurfaceLens(
-    frame: AppGlassPopupFrame,
-    origin: Offset,
-    height: Float,
-    amount: Float,
-    cache: PopupSurfaceLensCache,
-) {
-    if (height <= 0f || amount <= 0f || frame.rect.isEmpty) return
-    padding = max(padding, amount)
-    val sf = downscaleFactor
-    val main = frame.rect.translate(-origin)
-    val source = (frame.sourceRect ?: frame.rect).translate(-origin)
-    val effectCache = cache.forScale(sf)
-    effectCache[0] = -padding / sf
-    effectCache[1] = -padding / sf
-    effectCache[2] = main.center.x / sf
-    effectCache[3] = main.center.y / sf
-    effectCache[4] = main.width / (2f * sf)
-    effectCache[5] = main.height / (2f * sf)
-    effectCache[6] = source.center.x / sf
-    effectCache[7] = source.center.y / sf
-    effectCache[8] = source.width / (2f * sf)
-    effectCache[9] = source.height / (2f * sf)
-    effectCache[10] = frame.radius / sf
-    effectCache[11] = source.minDimension / (2f * sf)
-    effectCache[12] = if (frame.sourceRect == null) 0f else frame.surfaceBlend / sf
-    effectCache[13] = height / sf
-    effectCache[14] = -amount / sf
-    if (effectCache.needsUpdate) {
-        val input = renderEffect
-        try {
-            renderEffect = null
-            runtimeShaderEffect("SettingsPopupUnionLens", PopupUnionLensShader, "content") {
-                setFloatUniform("offset", -padding / sf, -padding / sf)
-                setFloatUniform("mainRect", main.center.x / sf, main.center.y / sf, main.width / (2f * sf), main.height / (2f * sf))
-                setFloatUniform("sourceRect", source.center.x / sf, source.center.y / sf, source.width / (2f * sf), source.height / (2f * sf))
-                setFloatUniform("radii", frame.radius / sf, source.minDimension / (2f * sf))
-                setFloatUniform("blend", if (frame.sourceRect == null) 0f else frame.surfaceBlend / sf)
-                setFloatUniform("band", height / sf)
-                setFloatUniform("amount", -amount / sf)
-            }
-            effectCache.store(renderEffect)
-        } finally {
-            renderEffect = input
-        }
-    }
-    effectCache.applyTo(this)
-}
-
-private const val PopupUnionLensShader = """
-uniform shader content;
-uniform float2 offset;
-uniform float4 mainRect;
-uniform float4 sourceRect;
-uniform float2 radii;
-uniform float blend;
-uniform float band;
-uniform float amount;
-float roundedDistance(float2 p, float4 rect, float radius) {
-    float r = min(radius, min(rect.z, rect.w));
-    float2 q = abs(p - rect.xy) - rect.zw + r;
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
-float surfaceDistance(float2 p) {
-    float a = roundedDistance(p, mainRect, radii.x);
-    float b = roundedDistance(p, sourceRect, radii.y);
-    float h = max(blend - abs(a - b), 0.0) / max(blend, 0.001);
-    return min(a, b) - h * h * blend * 0.25;
-}
-half4 main(float2 coord) {
-    float2 p = coord + offset;
-    float d = surfaceDistance(p);
-    if (-d >= band) return content.eval(coord);
-    float2 grad = float2(surfaceDistance(p + float2(0.5, 0.0)) - surfaceDistance(p - float2(0.5, 0.0)),
-                         surfaceDistance(p + float2(0.0, 0.5)) - surfaceDistance(p - float2(0.0, 0.5)));
-    grad /= max(length(grad), 0.001);
-    float t = clamp(1.0 + d / band, 0.0, 1.0);
-    float shift = (1.0 - sqrt(max(0.0, 1.0 - t * t))) * amount;
-    return content.eval(coord + shift * grad);
-}
-"""

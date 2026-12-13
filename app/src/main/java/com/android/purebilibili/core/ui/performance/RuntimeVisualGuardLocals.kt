@@ -65,6 +65,9 @@ internal fun ProvideRuntimeVisualGuard(
     CompositionLocalProvider(
         LocalRuntimeVisualGuard provides decision,
         com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced provides lowBlurForcedState,
-        content = content,
-    )
+    ) {
+        com.android.purebilibili.core.ui.liquidglass.policy.ProvideGlassQualityTier(
+            content = content,
+        )
+    }
 }

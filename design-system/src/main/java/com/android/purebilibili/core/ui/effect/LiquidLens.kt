@@ -12,10 +12,24 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtMost
 import com.android.purebilibili.core.ui.adaptive.DeviceThermalBudgetState
 import com.android.purebilibili.core.ui.adaptive.DeviceThermalTier
+import com.android.purebilibili.core.ui.liquidglass.policy.GlassQualityTier
 import top.yukonga.miuix.kmp.blur.BackdropEffectScope
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.runtimeShaderEffect
 import kotlin.math.ceil
+
+internal fun shouldRunLiquidLens(
+    refractionHeight: Float,
+    refractionAmount: Float,
+    qualityTier: GlassQualityTier?,
+): Boolean = refractionHeight > 0f && refractionAmount > 0f &&
+    (qualityTier == null || qualityTier.allowsRefraction)
+
+internal fun shouldUseFastLiquidLensDispersion(
+    qualityTier: GlassQualityTier?,
+    thermalTier: DeviceThermalTier,
+): Boolean = qualityTier?.usesFastDispersion == true ||
+    (qualityTier == null && thermalTier != DeviceThermalTier.NORMAL)
 
 /**
  * Rounded-rect refraction lens with optional chromatic dispersion.
@@ -37,9 +51,10 @@ fun BackdropEffectScope.lens(
     outlineRadius: Float? = null,
     /** 纵向 dock 显式切到左右外溢带；默认仍沿用横向 dock 的上下外溢带。 */
     chromaticBandHorizontal: Boolean = false,
+    qualityTier: GlassQualityTier? = null,
 ) {
     if (!isRuntimeShaderSupported()) return
-    if (refractionHeight <= 0f || refractionAmount <= 0f) return
+    if (!shouldRunLiquidLens(refractionHeight, refractionAmount, qualityTier)) return
 
     val lensWidth = outlineBounds?.width ?: size.width
     val lensHeight = outlineBounds?.height ?: size.height
@@ -83,7 +98,8 @@ fun BackdropEffectScope.lens(
     // replacing the whole effect chain at the track boundary.
     // 设备温热或省电态下自动将 7-tap 光谱色散降阶为 3-tap RGB 色散，纹理带宽直降 57%。
     val dispersionEnabled = chromaticAberration > 0f
-    val useFastDispersion = dispersionEnabled && DeviceThermalBudgetState.tier != DeviceThermalTier.NORMAL
+    val useFastDispersion = dispersionEnabled &&
+        shouldUseFastLiquidLensDispersion(qualityTier, DeviceThermalBudgetState.tier)
     val shaderString = when {
         !dispersionEnabled -> ROUNDED_RECT_REFRACTION_SHADER
         useFastDispersion -> ROUNDED_RECT_REFRACTION_WITH_FAST_DISPERSION_SHADER
@@ -183,9 +199,10 @@ float radiusAt(float2 coord, float4 radii) {
 
 float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
     float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
-    float outside = length(max(cornerCoord, 0.0)) - radius;
-    float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);
-    return outside + inside;
+    if (min(cornerCoord.x, cornerCoord.y) <= 0.0) {
+        return max(cornerCoord.x, cornerCoord.y) - radius;
+    }
+    return length(cornerCoord) - radius;
 }
 
 float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
@@ -297,6 +314,7 @@ half4 main(float2 coord) {
     }
     float dispersionIntensity = chromaticAberration * dispersionWeight;
     float2 dispersedCoord = d * grad * dispersionIntensity;
+    if (length(dispersedCoord) <= 0.15) return content.eval(refractedCoord);
 
     half4 color = half4(0.0);
 
@@ -381,6 +399,7 @@ half4 main(float2 coord) {
         if (dispersionWeight <= 0.0) return content.eval(refractedCoord);
     }
     float2 dispersedCoord = d * grad * (chromaticAberration * dispersionWeight);
+    if (length(dispersedCoord) <= 0.15) return content.eval(refractedCoord);
 
     half4 red = content.eval(refractedCoord + dispersedCoord);
     half4 green = content.eval(refractedCoord);

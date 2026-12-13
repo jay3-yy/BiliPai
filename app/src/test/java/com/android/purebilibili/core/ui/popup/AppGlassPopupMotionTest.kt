@@ -32,6 +32,60 @@ class AppGlassPopupMotionTest {
     }
 
     @Test
+    fun gpuSdfMetaballLensSpecMapsQualityTiersAndSoftShadowCleanly() {
+        val frame = AppGlassPopupFrame(
+            rect = card,
+            radius = 24f,
+            contentScale = 1f,
+            contentAlpha = 1f,
+            contentBlur = 0f,
+            surfaceAlpha = 1f,
+            sourceRect = anchor,
+            surfaceBlend = 18f,
+            materialProgress = 1f,
+            lensProgress = 1f,
+        )
+        val origin = Offset(20f, 100f)
+        val fullSpec = resolveMetaballPopupLensSpec(
+            frame = frame,
+            origin = origin,
+            refractionHeightPx = 12f,
+            refractionAmountPx = 16f,
+            shadowBlurPx = 12f,
+            shadowOffsetYPx = 4f,
+            isDark = true,
+            ownership = 1f,
+            shouldDrawLens = true,
+            qualityTier = com.android.purebilibili.core.ui.liquidglass.policy.GlassQualityTier.T3_FULL,
+        )
+        assertEquals(18f, fullSpec.smoothBlendPx, 0.001f)
+        assertEquals(12f, fullSpec.refractionHeightPx, 0.001f)
+        assertEquals(16f, fullSpec.refractionAmountPx, 0.001f)
+        assertTrue(fullSpec.chromaticAberration > 0f)
+        assertTrue(fullSpec.shadowAlpha > 0.2f)
+        assertTrue(!fullSpec.maskToShape)
+        assertEquals(0f, fullSpec.rimHighlightAlpha, 0.001f)
+        assertEquals(card.left - origin.x, fullSpec.primaryBounds.left, 0.001f)
+
+        val lightSpec = resolveMetaballPopupLensSpec(
+            frame = frame,
+            origin = origin,
+            refractionHeightPx = 12f,
+            refractionAmountPx = 16f,
+            shadowBlurPx = 12f,
+            shadowOffsetYPx = 4f,
+            isDark = true,
+            ownership = 1f,
+            shouldDrawLens = true,
+            qualityTier = com.android.purebilibili.core.ui.liquidglass.policy.GlassQualityTier.T1_LIGHT,
+        )
+        assertEquals(0f, lightSpec.refractionAmountPx, 0.001f)
+        assertEquals(0f, lightSpec.chromaticAberration, 0.001f)
+        assertEquals(18f, lightSpec.smoothBlendPx, 0.001f)
+        assertTrue(lightSpec.shadowAlpha > 0.2f)
+    }
+
+    @Test
     fun anchoredOpeningStartsAsACapsuleAtTheControl() {
         val frame = AppGlassPopupMotion.opening(0f, card, anchor, 24f)
         assertEquals(anchor.center, frame.rect.center)

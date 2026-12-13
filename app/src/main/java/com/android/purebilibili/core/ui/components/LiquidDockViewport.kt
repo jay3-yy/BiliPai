@@ -6,12 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -138,14 +135,21 @@ internal fun Modifier.liquidDockViewport(
             ).verticalDp.dp.toPx()
         }
         if (leadingBloomOverflowPx == null && trailingBloomOverflowPx == null) {
-            val outline = shape.createOutline(
-                Size(size.width, size.height + overflowPx * 2f),
-                layoutDirection,
-                this,
-            )
+            val radius = if (shape == CircleShape) {
+                minOf(size.width, size.height) / 2f
+            } else {
+                miuixCardCornerDp.toPx()
+            }
             val path = Path().apply {
-                addOutline(outline)
-                translate(Offset(0f, -overflowPx))
+                addRoundRect(
+                    RoundRect(
+                        left = 0f,
+                        top = -overflowPx,
+                        right = size.width,
+                        bottom = size.height + overflowPx,
+                        cornerRadius = CornerRadius(radius),
+                    )
+                )
             }
             onDrawWithContent {
                 clipPath(path) { this@onDrawWithContent.drawContent() }
@@ -158,9 +162,9 @@ internal fun Modifier.liquidDockViewport(
                 val leftOverflow = if (layoutDirection == LayoutDirection.Ltr) leading else trailing
                 val rightOverflow = if (layoutDirection == LayoutDirection.Ltr) trailing else leading
                 val totalWidth = size.width + leftOverflow + rightOverflow
-                val totalHeight = size.height + overflowPx * 2f
                 val radius = if (shape == CircleShape) {
-                    minOf(totalWidth, totalHeight) / 2f
+                    // 按壳体自身高度而非膨胀后总高计算圆角，避免大圆弧向内斜切靠边指示器的高光边缘。
+                    minOf(totalWidth, size.height) / 2f
                 } else {
                     miuixCardCornerDp.toPx()
                 }

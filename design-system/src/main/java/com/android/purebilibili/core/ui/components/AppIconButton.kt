@@ -96,16 +96,28 @@ private fun AppIconButtonImpl(
         }
         return@AppExactTouchTargets
     }
-    // 玻璃图标的弹性由外层 dock 提供，普通 MD3 图标保留原生涟漪与固定形状。
+    // 开启液态玻璃时 MD3 与 Miuix 共用统一弹性反馈；关闭玻璃时 MD3 保留原生涟漪与固定形状。
+    val glassDecision = com.android.purebilibili.core.ui.liquidglass.policy.currentLiquidGlassDecision(
+        scene = com.android.purebilibili.core.ui.AppLiquidGlassScene.OTHER_COMPONENTS,
+    )
     val elasticFeedbackEnabled = enabled &&
-        ((LocalAppUiStyle.current == AppUiStyle.MIUIX &&
-            com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled) ||
-            LocalAppIconButtonGlassSurfaceProvided.current)
+        glassDecision.motionEnabled &&
+        (glassDecision.useGlassSurface || LocalAppIconButtonGlassSurfaceProvided.current)
+    val glassHighlightShape = androidx.compose.foundation.shape.RoundedCornerShape(
+        com.android.purebilibili.core.ui.AppChromeSizeTokens.MiuixNativeCompactCornerRadiusDp.dp,
+    )
     ProvideAppElasticFeedback(enabled = elasticFeedbackEnabled) {
         when (LocalAppUiStyle.current) {
             AppUiStyle.MATERIAL3 -> AppMaterial3IconButton(
                 onClick = feedbackClick,
-                modifier = modifier,
+                modifier = if (glassDecision.useGlassSurface && !LocalAppIconButtonGlassSurfaceProvided.current) {
+                    modifier.appElasticPress(
+                        enabled = elasticFeedbackEnabled,
+                        highlightShape = glassHighlightShape,
+                    )
+                } else {
+                    modifier
+                },
                 enabled = enabled,
                 colors = colors,
                 interactionSource = interactionSource,
@@ -116,9 +128,7 @@ private fun AppIconButtonImpl(
                 onClick = feedbackClick,
                 modifier = modifier.appElasticPress(
                     enabled = elasticFeedbackEnabled,
-                    highlightShape = androidx.compose.foundation.shape.RoundedCornerShape(
-                        com.android.purebilibili.core.ui.AppChromeSizeTokens.MiuixNativeCompactCornerRadiusDp.dp,
-                    ),
+                    highlightShape = glassHighlightShape,
                 ),
                 enabled = enabled,
                 colors = colors,

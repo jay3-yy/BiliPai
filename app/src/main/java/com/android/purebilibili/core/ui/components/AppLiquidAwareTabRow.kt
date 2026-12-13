@@ -2,6 +2,7 @@ package com.android.purebilibili.core.ui.components
 
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.core.util.LocalWindowSizeClass
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -317,7 +318,7 @@ fun <T> AppLiquidAwareTabRow(
     val requestedMinSlotWidth = resolveHomeTopDockMinimumSlotWidth(
         shellHeight = height,
         contentMinWidth = resolvedMinTabWidth,
-        liquidGlassEnabled = liquidGlassEnabled && com.android.purebilibili.core.ui.animation.LocalLiquidIndicatorDynamicLengthEnabled.current,
+        liquidGlassEnabled = false,
     )
     val preferredSlotHorizontalPadding = if (liquidGlassEnabled) {
         liquidGlassLabelHorizontalPadding ?: resolveLiquidGlassTabSlotHorizontalPadding(options.size)

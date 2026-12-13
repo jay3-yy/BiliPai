@@ -109,7 +109,9 @@ class AppGlassPopupGesturesTest {
         val swell = 1f + 16f / 360f
         assertEquals((240f + 15f) * swell, actual.rect.width, 0.001f)
         assertEquals((360f + 20f) * swell, actual.rect.height, 0.001f)
-        assertEquals(base.rect.center + Offset(30f, -20f), actual.rect.center)
+        val expectedCenter = base.rect.center + Offset(30f, -20f)
+        assertEquals(expectedCenter.x, actual.rect.center.x, 0.001f)
+        assertEquals(expectedCenter.y, actual.rect.center.y, 0.001f)
     }
 
     @Test
