@@ -2,6 +2,7 @@ package com.android.purebilibili.navigation3
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import com.android.purebilibili.core.util.HomeCoverReturnPrefetchEntry
 import com.android.purebilibili.core.ui.transition.VideoCardSourceChromeSnapshot
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionExposure
@@ -11,6 +12,29 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class BiliPaiReturnSessionStateTest {
+    @Test
+    fun onlyMatchingClickCanSupplyTheReturnCoverAfterAReflow() {
+        val key = "home?category=RECOMMEND:BV_A"
+        val visible = HomeCoverReturnPrefetchEntry("BV_A", "visible", "new", 320, 180)
+        fun capture(recorded: String) = VideoCardTransitionSession.create(
+            bvid = "BV_A", source = BiliPaiVideoSource("home?category=RECOMMEND", key),
+            recordedSourceKey = recorded, cardBounds = Rect(0f, 0f, 320f, 220f),
+            sourceCornerDp = 12, cardSourceDirection = BiliPaiNavCardSourceDirection.NONE,
+            coverIdentity = null, cardFullyVisible = true, isSingleColumnCard = false,
+            sourceChromeSnapshot = VideoCardSourceChromeSnapshot(
+                title = "", ownerName = "", coverUrl = "clicked", coverCacheKey = "origin",
+                coverDecodeWidthPx = 640, coverDecodeHeightPx = 360,
+            ),
+            visibleCovers = listOf(visible),
+        )
+        val session = capture(key)
+        assertEquals(
+            HomeCoverReturnPrefetchEntry("BV_A", "clicked", "origin", 640, 360),
+            session.withReturnBounds(null).returnCovers.first(),
+        )
+        assertEquals(listOf(visible), capture("video/BV_B:BV_A").returnCovers)
+    }
+
 
     @Test
     fun relatedSourceRestoreWaitsForObservedTransitionThenIdle() {

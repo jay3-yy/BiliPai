@@ -17,7 +17,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
-internal const val SPACE_BANNER_FULL_PREVIEW_PULL_FRACTION = 0.62f
+internal const val SPACE_BANNER_PULL_RUBBER_COEFFICIENT = 0.78f
+internal const val SPACE_BANNER_FULL_PREVIEW_PULL_FRACTION = 0.50f
+private const val SPACE_BANNER_FULL_PREVIEW_HANDOFF_HOLD_MS = 220L
 
 /** UP 主空间轮播头图下拉超过阈值后，松手直接展开为全图预览。 */
 internal fun shouldExpandSpaceBannerToFullPreview(
@@ -39,6 +41,8 @@ internal class SpaceBannerPullConnection(
 ) : NestedScrollConnection {
     var offsetPx by mutableFloatStateOf(0f)
         private set
+    var holdingForFullPreview: Boolean = false
+        private set
     private var settleJob: Job? = null
     private var thresholdNotified = false
 
@@ -47,7 +51,8 @@ internal class SpaceBannerPullConnection(
             return Offset.Zero
         }
         settleJob?.cancel()
-        val step = resolveElasticPullStep(offsetPx, available.y, maxPullPx)
+        holdingForFullPreview = false
+        val step = resolveElasticPullStep(offsetPx, available.y, maxPullPx, SPACE_BANNER_PULL_RUBBER_COEFFICIENT)
         offsetPx = step.offsetPx
         if (!shouldExpandSpaceBannerToFullPreview(offsetPx, maxPullPx)) {
             thresholdNotified = false
@@ -60,7 +65,8 @@ internal class SpaceBannerPullConnection(
             return Offset.Zero
         }
         settleJob?.cancel()
-        val step = resolveElasticPullStep(offsetPx, available.y, maxPullPx)
+        holdingForFullPreview = false
+        val step = resolveElasticPullStep(offsetPx, available.y, maxPullPx, SPACE_BANNER_PULL_RUBBER_COEFFICIENT)
         offsetPx = step.offsetPx
         if (
             onExpandToFullPreview != null &&
@@ -79,13 +85,29 @@ internal class SpaceBannerPullConnection(
             shouldExpandSpaceBannerToFullPreview(offsetPx, maxPullPx)
         thresholdNotified = false
         if (shouldExpand) {
+            // 保持当前拉伸位置直到全图预览接管屏幕，避免松手瞬间轮播图反向回弹与展开动画冲突。
+            holdForFullPreview()
             onExpandToFullPreview?.invoke()
-            settle(0f)
         } else {
             settle(available.y.coerceAtLeast(0f))
         }
         // 已经拉伸时，只有向下的速度交给封面，向上甩动仍由列表处理。
         return Velocity(0f, available.y.coerceAtLeast(0f))
+    }
+
+    private fun holdForFullPreview() {
+        settleJob?.cancel()
+        holdingForFullPreview = true
+        settleJob = scope.launch {
+            kotlinx.coroutines.delay(SPACE_BANNER_FULL_PREVIEW_HANDOFF_HOLD_MS)
+            releaseFullPreviewHold()
+        }
+    }
+
+    fun releaseFullPreviewHold() {
+        if (!holdingForFullPreview) return
+        holdingForFullPreview = false
+        offsetPx = 0f
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
@@ -101,7 +123,7 @@ internal class SpaceBannerPullConnection(
         val initialOffset = offsetPx
         // 到顶惯性按当前拉伸张力切线斜率折算初速度，避免快速甩动拉满整个封面行程。
         val maxVelocity = (maxPullPx - initialOffset) * sqrt(Spring.StiffnessMediumLow) * 0.55f
-        val tangentSlope = rubberBandSlopeAtOffset(initialOffset, maxPullPx)
+        val tangentSlope = rubberBandSlopeAtOffset(initialOffset, maxPullPx, SPACE_BANNER_PULL_RUBBER_COEFFICIENT)
         settleJob = scope.launch {
             animate(
                 initialValue = initialOffset,
@@ -120,6 +142,7 @@ internal class SpaceBannerPullConnection(
     fun cancel() {
         settleJob?.cancel()
         thresholdNotified = false
+        holdingForFullPreview = false
         offsetPx = 0f
     }
 }

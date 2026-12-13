@@ -1822,6 +1822,15 @@ private fun ProfileSpaceContent(
     }
     val photoVisible by remember(photoState) { derivedStateOf { photoState.offsetPx > 0f } }
     SideEffect { isExpandedAvatarVisible = photoVisible }
+    // 全图预览展开接管后（或关闭瞬间）静默归位过拉位移，避免展开时底图反向回弹、关闭时精准落回方图。
+    LaunchedEffect(avatarPreview) {
+        if (avatarPreview != null) {
+            kotlinx.coroutines.delay(220L)
+            photoState.releaseFullPreviewHold()
+        } else {
+            photoState.releaseFullPreviewHold()
+        }
+    }
     androidx.activity.compose.BackHandler(enabled = photoVisible) { collapsePhoto() }
     val photoResetRequest = rememberUpdatedState(scrollToTopRequestId to space.selectedTab)
     LaunchedEffect(photoState) {

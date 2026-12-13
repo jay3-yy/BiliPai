@@ -59,8 +59,15 @@ class SpaceBannerPullConnectionTest {
         assertTrue(shouldExpandSpaceBannerToFullPreview(connection.offsetPx, 120f))
         assertEquals(1, thresholdHits)
 
+        val stretchedOffset = connection.offsetPx
         connection.onPreFling(Velocity.Zero)
         assertEquals(1, expandHits)
+        // 松手触发全图预览时应保持当前拉伸位移不反向回弹，直至预览接管释放。
+        assertTrue(connection.holdingForFullPreview)
+        assertEquals(stretchedOffset, connection.offsetPx, 0.01f)
+        connection.releaseFullPreviewHold()
+        assertFalse(connection.holdingForFullPreview)
+        assertEquals(0f, connection.offsetPx, 0.01f)
         connection.cancel()
     }
 }

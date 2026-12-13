@@ -88,6 +88,12 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import com.android.purebilibili.core.util.CardPositionManager
 import com.android.purebilibili.core.ui.transition.LocalVideoCardSharedElementSourceRoute
+import com.android.purebilibili.navigation3.BiliPaiNavKey
+import com.android.purebilibili.navigation3.ChatSpaceBackBoundsRef
+import com.android.purebilibili.navigation3.ChatSpaceSource
+import com.android.purebilibili.navigation3.chatSpaceBackButtonSource
+import com.android.purebilibili.navigation3.navigationSharedContainerSourceModifier
+import com.android.purebilibili.navigation3.rememberChatSpaceSource
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.core.ui.transition.VideoCardSourceChromeSnapshot
 import com.android.purebilibili.core.ui.transition.VideoCardSourceCoverPresentation
@@ -337,6 +343,27 @@ fun ChatScreen(
     ChatWallpaperHost(
         wallpaperBackdropSource = chatWallpaperBackdropSource,
     ) { wallpaperContent ->
+    val peerName = if (sessionType == 1) uiState.userInfo?.name?.takeIf { it.isNotBlank() } ?: userName else userName
+    val face = uiState.userInfo?.face?.takeIf { it.isNotBlank() } ?: userFace
+    val chatBackBoundsRef = remember { ChatSpaceBackBoundsRef() }
+    val peerSource = if (sessionType == 1 && talkerId > 0L) {
+        rememberChatSpaceSource(
+            ChatSpaceSource(
+                mid = talkerId,
+                account = accountIdentity,
+                name = peerName,
+                face = face,
+                glass = chatThemeConfig.liquidGlassEnabled,
+                backdrop = chatWallpaperBackdropSource,
+                backBoundsRef = chatBackBoundsRef,
+                chatBackIsClose = showCloseButton,
+            )
+        )
+    } else null
+    val openPeer: () -> Unit = {
+        peerSource?.activate(BiliPaiNavKey.Space(talkerId))
+        onOpenBilibiliLink("bilibili://space/$talkerId")
+    }
     AppScaffold(
         containerColor = Color.Transparent,
         topBarSurfaceColor = AppSurfaceTokens.chromeBackground(),
@@ -346,11 +373,19 @@ fun ChatScreen(
         blurContentReady = !uiState.isLoading,
         topBar = {
             AppTopBar(
-                title = if (sessionType == 1) uiState.userInfo?.name?.takeIf { it.isNotBlank() } ?: userName else userName,
-                modifier = if (sessionType == 1) Modifier.clickable { onOpenBilibiliLink("bilibili://space/$talkerId") } else Modifier,
+                title = peerName,
+                modifier = if (sessionType == 1) Modifier.clickable(onClick = openPeer) else Modifier,
                 navigationIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppIconButton(onClick = onBack) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(
+                            if (chatThemeConfig.liquidGlassEnabled) 10.dp else 4.dp,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppIconButton(
+                            onClick = onBack,
+                            modifier = Modifier.chatSpaceBackButtonSource(chatBackBoundsRef),
+                        ) {
                             if (showCloseButton) {
                                 AppIcon(
                                     Icons.Filled.Close,
@@ -361,10 +396,20 @@ fun ChatScreen(
                             }
                         }
                         if (sessionType == 1) {
-                            val face = uiState.userInfo?.face?.takeIf { it.isNotBlank() } ?: userFace
-                            AppIconButton(onClick = { onOpenBilibiliLink("bilibili://space/$talkerId") }) {
-                                if (face.isBlank()) AppIcon(Icons.Default.Person, stringResource(R.string.pm_msg_peer_profile))
-                                else PageAwareAsyncImage(model = face, contentDescription = stringResource(R.string.pm_msg_peer_avatar), modifier = Modifier.size(32.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                            val anchor = navigationSharedContainerSourceModifier(peerSource, CircleShape, recordSourceLayer = false)
+                            AppIconButton(onClick = openPeer) {
+                                Box(Modifier.size(32.dp).then(anchor), contentAlignment = Alignment.Center) {
+                                    if (face.isBlank()) {
+                                        AppIcon(Icons.Default.Person, stringResource(R.string.pm_msg_peer_profile))
+                                    } else {
+                                        PageAwareAsyncImage(
+                                            model = face,
+                                            contentDescription = stringResource(R.string.pm_msg_peer_avatar),
+                                            modifier = Modifier.size(32.dp).clip(CircleShape),
+                                            contentScale = ContentScale.Crop,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

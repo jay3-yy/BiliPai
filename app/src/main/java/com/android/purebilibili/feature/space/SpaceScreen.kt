@@ -148,6 +148,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.Composable
+import com.android.purebilibili.navigation3.spaceBackButtonAnchor
+import com.android.purebilibili.navigation3.spaceIdentityAnchor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -660,6 +662,7 @@ fun SpaceScreen(
                     navigationIcon = {
                         CompositionLocalProvider(LocalAppTopBarIconBackdrop provides spaceTopBarIconBackdrop) {
                             AppIconButton(
+                                modifier = Modifier.spaceBackButtonAnchor(mid),
                                 onClick = {
                                     if (isSearchMode) {
                                         viewModel.setSearchMode(false)
@@ -4100,14 +4103,16 @@ private fun SpaceHeader(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
+                                    val pullDownPx = bannerPullDownPxProvider()
                                     val effect = resolveSpaceBannerScrollEffect(
                                         scrollOffsetPx = bannerScrollOffsetPxProvider(),
                                         scrollRangePx = bannerEffectScrollRangePx,
-                                        pullDownPx = bannerPullDownPxProvider(),
+                                        pullDownPx = pullDownPx,
                                         pullRangePx = bannerPullEffectRangePx,
                                         heroHeightPx = heroHeightPx,
                                         scaleEnabled = bannerMotionEnabled,
-                                        blurEnabled = bannerBlurEnabled,
+                                        // 下拉准备展开全图时保持清晰，避免进入全屏预览瞬间从模糊跳变到清晰。
+                                        blurEnabled = bannerBlurEnabled && !(bannerPreviewEligible && pullDownPx > 0f),
                                     )
                                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                                     scaleX = effect.scale
@@ -4170,6 +4175,7 @@ private fun SpaceHeader(
                 Box(
                     modifier = Modifier
                         .size(avatarSize)
+                        .spaceIdentityAnchor(userInfo.mid, avatar = true)
                         .imagePreviewSourceBounds(avatarRect)
                         .alpha(if (avatarHidden) 0f else 1f)
                         .appActionClickable(
@@ -4375,6 +4381,7 @@ private fun SpaceHeaderIdentityInfo(
                     text = userInfo.name,
                     modifier = Modifier
                         .weight(1f, fill = false)
+                        .spaceIdentityAnchor(userInfo.mid, avatar = false)
                         .copyOnLongPress(userInfo.name, stringResource(R.string.pm_spc_up_name)),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = resolveUpNameColor(
@@ -4978,7 +4985,7 @@ private fun SpaceHomeVideoCard(
     progressState: VideoProgressDisplayState,
     badgeLabel: String? = null,
     isLocateHighlight: Boolean = false,
-    coverAspectRatio: Float = 16f / 9f,
+    coverAspectRatio: Float = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
     onClick: () -> Unit,
     sharedTransitionKey: String? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
@@ -5130,7 +5137,7 @@ private fun SpaceHomeVideoCard(
                 dimInDarkTheme = true,
                 model = stationaryCoverRequest,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(coverAspectRatio)
@@ -5752,7 +5759,9 @@ private fun SpaceArchiveListItemRow(
                 dimInDarkTheme = true,
                 model = stationaryCoverRequest,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(
+                    com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                ),
                 modifier = Modifier.fillMaxSize()
             )
         },
