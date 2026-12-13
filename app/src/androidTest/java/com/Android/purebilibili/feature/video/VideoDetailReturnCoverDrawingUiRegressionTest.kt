@@ -207,12 +207,22 @@ class VideoDetailReturnCoverDrawingUiRegressionTest {
 
     @Test
     fun tallerCoverPaintsBelowThePlayerViewportThroughReturnAndCancellation() {
+        assertCoverHandoffPixels(opaque = false)
+    }
+
+    @Test
+    fun opaqueCoverBlendsDirectlyWithoutDarkeningTheVideo() {
+        assertCoverHandoffPixels(opaque = true)
+    }
+
+    private fun assertCoverHandoffPixels(opaque: Boolean) {
         val ratio = mutableFloatStateOf(4f / 3f)
         val progress = mutableFloatStateOf(0f)
         val decoded = mutableIntStateOf(0)
         // Deterministic local image; blue must fill the complete cover, including its lower edge.
         val bitmap = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888).apply {
             eraseColor(android.graphics.Color.BLUE)
+            setHasAlpha(!opaque)
         }
         rule.setContent {
             val context = LocalContext.current
@@ -253,7 +263,7 @@ class VideoDetailReturnCoverDrawingUiRegressionTest {
                 val height = 135f + (240f / coverRatio - 135f) * handoff
                 val lowerEdge = pixels[pixels.width / 2, ((height - 4f) * density).toInt()]
                 assertTrue("Missing cover below player: ratio=$coverRatio progress=$handoff", lowerEdge.blue > 0.4f)
-                assertTrue("Unpainted cover shows background: ratio=$coverRatio progress=$handoff", lowerEdge.red < 0.7f)
+                assertTrue("Video should remain visible: ratio=$coverRatio progress=$handoff", lowerEdge.red in 0.4f..0.6f)
             }
         }
     }

@@ -60,4 +60,52 @@ class PlaybackServicePolicyTest {
             resolvePlaybackServiceFallbackIconRes("unknown")
         )
     }
+
+    @Test
+    fun `unexpected foreground service destroy dismisses active local playback`() {
+        assertTrue(
+            shouldDismissPlaybackOnUnexpectedServiceDestroy(
+                wasForegroundStarted = true,
+                isMiniPlayerActive = true,
+                isRemoteAudioActive = false,
+                isPlayerActive = true,
+            )
+        )
+    }
+
+    @Test
+    fun `intentional stop or remote handoff does not dismiss on service destroy`() {
+        assertFalse(
+            shouldDismissPlaybackOnUnexpectedServiceDestroy(
+                wasForegroundStarted = false,
+                isMiniPlayerActive = true,
+                isRemoteAudioActive = false,
+                isPlayerActive = true,
+            )
+        )
+        assertFalse(
+            shouldDismissPlaybackOnUnexpectedServiceDestroy(
+                wasForegroundStarted = true,
+                isMiniPlayerActive = true,
+                isRemoteAudioActive = true,
+                isPlayerActive = true,
+            )
+        )
+        assertFalse(
+            shouldDismissPlaybackOnUnexpectedServiceDestroy(
+                wasForegroundStarted = true,
+                isMiniPlayerActive = false,
+                isRemoteAudioActive = false,
+                isPlayerActive = true,
+            )
+        )
+        assertFalse(
+            shouldDismissPlaybackOnUnexpectedServiceDestroy(
+                wasForegroundStarted = true,
+                isMiniPlayerActive = true,
+                isRemoteAudioActive = false,
+                isPlayerActive = false,
+            )
+        )
+    }
 }

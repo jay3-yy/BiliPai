@@ -2089,8 +2089,9 @@ internal fun VideoDetailScreenStateHolder(
         bvid = bvid,
         cid = cid,
         hasRenderedFirstFrame = hasRenderedFirstFrameForReturn,
-        enabled = hasResidentReturnCover &&
-            (transitionEnabled || (deferVideoDetailEntryContent && autoPlayOnOpenEnabled)),
+        playerMediaReady = playerEntryMediaReady,
+        enabled = hasResidentReturnCover && autoPlayOnOpenEnabled &&
+            (transitionEnabled || deferVideoDetailEntryContent),
     )
     // 全量 Success 但无首帧 / 强制封面 UI 时禁止 LIVE，避免黑壳缩回。
     val hasRenderableLiveFrameForReturn = shouldTreatLiveSurfaceRenderableForReturnMorph(

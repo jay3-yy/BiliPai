@@ -1869,17 +1869,18 @@ private fun TabletCollectionPane(
                 shape = AppShapes.container(ContainerLevel.Card),
                 modifier = Modifier.fillMaxWidth()
             ) {
+                val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
                 Box(
                     modifier = Modifier
                         .width(112.dp)
-                        .aspectRatio(16f / 9f)
+                        .aspectRatio(coverAspectRatio)
                         .clip(AppShapes.container(ContainerLevel.Chip)),
                 ) {
                     PageAwareAsyncImage(
                         colorFilter = rememberContentImageDimFilter(),
                         model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(episode.arc?.pic.orEmpty()),
                         contentDescription = episode.title,
-                        contentScale = ContentScale.Crop,
+                        contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                         modifier = Modifier.fillMaxSize()
                     )
                     com.android.purebilibili.feature.video.ui.components.CollectionAccessBadge(
@@ -2386,7 +2387,7 @@ private fun TabletRelatedCarouselSkeleton(modifier: Modifier = Modifier) {
                     com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock(
                         color = color,
                         shape = AppShapes.container(ContainerLevel.Chip),
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1.6f),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(com.android.purebilibili.core.ui.videoCardCoverAspectRatio()),
                     )
                     Spacer(Modifier.height(6.dp))
                     com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
@@ -2478,10 +2479,11 @@ private fun TabletIntroRelatedSection(
                                 onRelatedVideoClick(video.bvid, navOptions)
                             },
                     ) {
+                        val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(1.6f)
+                                .aspectRatio(coverAspectRatio)
                                 .clip(AppShapes.container(ContainerLevel.Chip))
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                         ) {
@@ -2489,7 +2491,7 @@ private fun TabletIntroRelatedSection(
                                 colorFilter = rememberContentImageDimFilter(),
                                 model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(video.pic),
                                 contentDescription = null,
-                                contentScale = ContentScale.Crop,
+                                contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                                 modifier = Modifier.fillMaxSize(),
                             )
                             com.android.purebilibili.core.ui.components.VideoStatusBadges(
@@ -2581,10 +2583,11 @@ private fun TabletIntroCollectionStrip(
                     modifier = Modifier.width(142.dp),
                 ) {
                     Column(modifier = Modifier.padding(8.dp)) {
+                        val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(16f / 9f)
+                                .aspectRatio(coverAspectRatio)
                                 .clip(AppShapes.container(ContainerLevel.Chip))
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                         ) {
@@ -2594,7 +2597,7 @@ private fun TabletIntroCollectionStrip(
                                     episode.arc?.pic.orEmpty(),
                                 ),
                                 contentDescription = episode.title,
-                                contentScale = ContentScale.Crop,
+                                contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                                 modifier = Modifier.fillMaxSize(),
                             )
                             com.android.purebilibili.feature.video.ui.components.CollectionAccessBadge(

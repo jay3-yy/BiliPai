@@ -2932,14 +2932,12 @@ private fun VideoPageItem(
             exoPlayer, selectedQualityId,
         )
     } else requiresHdrSurfaceOutput(selectedQualityId)
+    val playerGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.playerGlassEnabled
     val portraitGlassSupported = com.android.purebilibili.feature.video.ui.section.supportsPlayerPageGlass(
-        liquidGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
+        liquidGlassEnabled = playerGlassEnabled,
         fullscreen = true,
         portraitFullscreen = true,
-        hdr = requiresHdrSurfaceOutput(
-            currentQualityId = selectedQualityId,
-            colorTransfer = exoPlayer.videoFormat?.colorInfo?.colorTransfer ?: 0,
-        ),
+        hdr = surfaceHdrRequired,
         anime4k = enhancement.pipelineActive,
         audioOnly = isAudioOnly,
         pip = isInPipMode,
@@ -3338,7 +3336,7 @@ private fun VideoPageItem(
             currentVideoAspect = portraitPagerViewportAspect,
             fillContainer = portraitPagerFillContainer,
             isLandscape = portraitPageWidthPx > portraitPageHeightPx,
-            liquidGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
+            liquidGlassEnabled = playerGlassEnabled,
         ).dp.toPx()
     }
     val danmakuInputVisible by viewModel.showDanmakuInputDialog.collectAsStateWithLifecycle()
@@ -3569,25 +3567,11 @@ private fun VideoPageItem(
                 anyOverlaySheetExpanding,
         )
     // 后台音频许可不作为采集许可；仅当前页聚焦且玻璃控件实际可见时录制背景，评论/详情弹窗遮挡或清屏时暂停录制。
-    val portraitCaptureActive = portraitVisualWorkActive && isCurrentPage && isPortraitPlaybackAllowed &&
-        !isInPipMode && !entryTransitionInProgress
-    val portraitGlassVisibility = androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (portraitGlassSupported && portraitCaptureActive && portraitOverlayControlsVisible) 1f else 0f,
-        animationSpec = if (!portraitCaptureActive || !portraitGlassSupported) {
-            androidx.compose.animation.core.snap<Float>()
-        } else androidx.compose.animation.core.tween<Float>(
-            com.android.purebilibili.feature.video.ui.overlay.PLAYER_GLASS_VISIBILITY_DURATION_MS,
-        ),
-        label = "portraitPlayerGlassCapture",
-    )
-    val portraitGlassCaptureVisible by remember(portraitGlassVisibility) {
-        derivedStateOf { portraitGlassVisibility.value > 0f }
-    }
-    val capturePortraitPage = portraitGlassSupported && portraitCaptureActive &&
-        com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
-        (portraitOverlayControlsVisible || portraitGlassCaptureVisible)
-    val portraitPageBackdrop = com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
-        recordingEnabled = capturePortraitPage,
+    val portraitPageBackdrop = rememberPortraitPageBackdrop(
+        glassSupported = portraitGlassSupported,
+        active = portraitVisualWorkActive && isCurrentPage && isPortraitPlaybackAllowed &&
+            !isInPipMode && !entryTransitionInProgress,
+        controlsVisible = portraitOverlayControlsVisible,
     )
     com.android.purebilibili.core.ui.LocalNavigationBackHandler(
         enabled = isCurrentPage && portraitCleanScreen && !controlsOverlayOpen && !isInPipMode,
@@ -3644,10 +3628,7 @@ private fun VideoPageItem(
         height = letterboxViewportSize.height,
         enabled = shouldCaptureLetterboxAmbient && isPortraitPlaybackAllowed && !isInPipMode && !isAudioOnly,
         firstFrameReady = hasRenderedFirstFrame && isPlayerSurfaceReady,
-        hdr = requiresHdrSurfaceOutput(
-            currentQualityId = selectedQualityId,
-            colorTransfer = exoPlayer.videoFormat?.colorInfo?.colorTransfer ?: 0,
-        ),
+        hdr = surfaceHdrRequired,
         anime4k = enhancement.pipelineActive,
     )
 
@@ -3880,7 +3861,7 @@ private fun VideoPageItem(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(portraitPageBackdrop.modifier)
+                .then(portraitPageBackdrop?.modifier ?: Modifier)
                 .portraitPageGestures(
                     context = context,
                     bvid = bvid,
@@ -3939,7 +3920,7 @@ private fun VideoPageItem(
             aspectRatio = aspectRatio,
             videoWidth = exoPlayer.videoSize.width,
             videoHeight = exoPlayer.videoSize.height,
-            liquidGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
+            liquidGlassEnabled = playerGlassEnabled,
         )
         val safeTopPx = with(density) { pageDanmakuTopInset.roundToPx() }
         val danmakuMinimumHeightPx = resolveDanmakuLayerLineHeightPx(
@@ -4031,7 +4012,7 @@ private fun VideoPageItem(
             .shouldUseIndependentDanmakuSurface(
                 useTextureVideoSurface = preferTexture,
                 anime4kActive = enhancement.pipelineActive,
-                capturePlayerPage = capturePortraitPage,
+                capturePlayerPage = portraitPageBackdrop != null,
                 isInPipMode = isInPipMode,
                 fullscreenAmbientGlowEnabled = portraitAmbient != null,
             ) && !isAudioOnly
@@ -4455,10 +4436,9 @@ private fun VideoPageItem(
     CompositionLocalProvider(
         com.android.purebilibili.feature.video.ui.components.LocalFavoriteFolderMenuAnchor provides favoriteFolderMenuAnchor,
         com.android.purebilibili.feature.video.ui.overlay.LocalPlayerPageBackdrop provides
-            portraitPageBackdrop.backdrop.takeIf {
-                capturePortraitPage && portraitPageBackdrop.isReady &&
-                    (!isPlayerReadyForThisVideo || playerViewRef?.videoSurfaceView is android.view.TextureView)
-            },
+            portraitPageBackdrop?.takeIf {
+                it.isReady && (!isPlayerReadyForThisVideo || playerViewRef?.videoSurfaceView is android.view.TextureView)
+            }?.backdrop,
     ) {
     // 系统小窗不合成竖屏流装饰层：标题 / 互动 / 进度条 / 旋转等控件在小窗里无法操作，
     // 缩放后只会变成错误渲染，播放面本身仍在下方正常输出。
@@ -4995,7 +4975,7 @@ private fun VideoPageItem(
                 resolvePortraitQualityMenuLabels(availableQualityIds)
             }
             var portraitSoftwareOverloadVisible by remember(bvid, snapshotCid) { mutableStateOf(false) }
-            val portraitBannerUseGlass = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.playerGlassEnabled &&
+            val portraitBannerUseGlass = playerGlassEnabled &&
                 com.android.purebilibili.feature.video.ui.overlay.LocalPlayerPageBackdrop.current != null
             val portraitBannerModifier = Modifier
                 .align(Alignment.TopStart)
@@ -5548,6 +5528,30 @@ internal fun shouldAllowPortraitPlayback(
     return isCurrentStoryTab && isLifecycleResumed
 }
 
+/** 预组合的相邻页无需背景图层。当前页保留到控制条淡出结束，离屏立即撤下。 */
+@Composable
+private fun rememberPortraitPageBackdrop(
+    glassSupported: Boolean,
+    active: Boolean,
+    controlsVisible: Boolean,
+): com.android.purebilibili.core.ui.blur.ChromeBackdropSource? {
+    if (!glassSupported || !active ||
+        !com.android.purebilibili.feature.video.ui.section.playerBackdropRecordingAllowed()
+    ) return null
+    val visibility = androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (controlsVisible) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(
+            com.android.purebilibili.feature.video.ui.overlay.PLAYER_GLASS_VISIBILITY_DURATION_MS,
+        ),
+        label = "portraitPlayerGlassCapture",
+    )
+    val exitVisible by remember(visibility) { derivedStateOf { visibility.value > 0f } }
+    val capturing = controlsVisible || exitVisible
+    return com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+        recordingEnabled = capturing,
+    ).takeIf { capturing }
+}
+
 internal fun resolvePortraitVideoViewportVerticalOffsetDp(
     currentVideoAspect: Float,
     fillContainer: Boolean,
@@ -5599,7 +5603,7 @@ internal fun PortraitVideoViewportContainer(
     videoHeight: Int = 0,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val liquidGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
+    val liquidGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.playerGlassEnabled
     BoxWithConstraints(modifier = modifier.clipToBounds()) {
         val density = LocalDensity.current
         val viewportSize = with(density) {

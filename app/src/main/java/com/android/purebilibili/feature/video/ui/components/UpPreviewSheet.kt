@@ -667,10 +667,11 @@ private fun UpPreviewVideoCard(
             .clip(AppShapes.container(ContainerLevel.Field))
             .clickable(onClick = onClick)
     ) {
+        val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 10f)
+                .aspectRatio(coverAspectRatio)
                 .clip(AppShapes.container(ContainerLevel.Field))
                 .background(colors.coverPlaceholderColor)
         ) {
@@ -678,7 +679,7 @@ private fun UpPreviewVideoCard(
                 model = FormatUtils.fixImageUrl(item.coverUrl),
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
+                contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
             )
             com.android.purebilibili.core.ui.components.VideoStatusBadges(
                 labels = item.statusLabels,

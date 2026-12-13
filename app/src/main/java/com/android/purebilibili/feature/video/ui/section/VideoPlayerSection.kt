@@ -94,6 +94,7 @@ import com.android.purebilibili.feature.video.ui.gesture.resolveTwoFingerGesture
 import com.android.purebilibili.feature.video.ui.gesture.resolveTwoFingerSpeedGestureMode
 import com.android.purebilibili.feature.video.playback.policy.resolveDisplayedQualityId
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
+import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.motion.continuityTween
 import com.android.purebilibili.core.ui.motion.emphasizedEnterTween
 import com.android.purebilibili.core.ui.motion.emphasizedExitTween
@@ -3495,7 +3496,9 @@ private fun rememberVideoPlayerRevealAndSurfaceState(
     val playerSurfaceAlpha = key(currentPlaybackIdentity, player) {
         animateFloatAsState(
             targetValue = surfaceRevealSpec.alpha,
-            animationSpec = tween(revealMotionSpec.surfaceRevealDurationMillis),
+            animationSpec = if (LocalComponentMotionEnabled.current) {
+                tween(revealMotionSpec.surfaceRevealDurationMillis)
+            } else snap(),
             label = "playerSurfaceAlpha",
         )
     }
@@ -4090,7 +4093,7 @@ private fun rememberVideoPlayerCoverPresentation(
         }
         switched
     }
-    val suppressCoverFade = forceCoverDuringReturnAnimation ||
+    val suppressCoverFade = !LocalComponentMotionEnabled.current || forceCoverDuringReturnAnimation ||
         visualSpec.suppressCoverFade ||
         (!isFullscreenSamePageSwitch && holdEntryCoverUnderlay)
     val coverMotionSpec = remember(
@@ -4119,7 +4122,7 @@ private fun rememberVideoPlayerCoverPresentation(
         sourceRouteForSharedElement
     )
     val hasCoverContent = currentCoverUrl.isNotEmpty() || openingCoverPainter != null ||
-        entryCover?.painter != null || entryCover?.previewPainter != null ||
+        entryCover?.painter != null ||
         entryPresentationSpec.showManualStartPlayButton
     val coverVisibility = remember(bvid, requestCid, player) {
         MutableTransitionState(if (isFullscreenSamePageSwitch) false else (showCover && hasCoverContent))
@@ -6629,11 +6632,11 @@ private fun VideoPlayerCoverLayer(
                     }
                 } else null
                 val coverDecoded = remember(coverRequest) { mutableStateOf(false) }
-                val coverUnderlay = entryCover?.painter ?: entryCover?.previewPainter ?: openingCoverPainter
+                val coverUnderlay = entryCover?.painter ?: openingCoverPainter
                 var openingCoverNeedsBlend by remember(coverRequest) { mutableStateOf(false) }
                 val openingCoverAlpha = if (coverRequest != null && coverUnderlay != null) {
                     val reduceMotion = rememberSystemReduceMotion() ||
-                        !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
+                        !LocalComponentMotionEnabled.current
                     animateFloatAsState(
                         targetValue = if (coverDecoded.value) 1f else 0f,
                         animationSpec = if (openingCoverNeedsBlend && !reduceMotion) {
@@ -6642,20 +6645,21 @@ private fun VideoPlayerCoverLayer(
                         label = "openingCoverImageBlend",
                     )
                 } else null
-                // 两种起播方式都保留已显示的封面，直到新图片接管其像素。
-                if (coverUnderlay != null) {
+                // 淡入期间底图始终不透明。新图完全接管后移除底图，无需常驻透明图层。
+                val showUnderlay by remember(coverDecoded, openingCoverAlpha) {
+                    derivedStateOf {
+                        !coverDecoded.value || (openingCoverAlpha != null && openingCoverAlpha.value < 1f)
+                    }
+                }
+                if (coverUnderlay != null && showUnderlay) {
                     androidx.compose.foundation.Image(
                         painter = coverUnderlay,
                         contentDescription = null,
                         contentScale = if (coverUnderlay === openingCoverPainter) ContentScale.Crop else coverContentScale,
                         colorFilter = if (coverUnderlay === openingCoverPainter) null else rememberContentImageDimFilter(),
                         alignment = Alignment.Center,
-                        modifier = Modifier.matchParentSize().graphicsLayer {
-                            alpha = if (openingCoverAlpha == null || !coverDecoded.value ||
-                                openingCoverAlpha.value < 1f
-                            ) 1f else 0f
-                        }.reportVideoDetailEntryCoverDraw(entryCover) {
-                            openingCoverAlpha == null || !coverDecoded.value || openingCoverAlpha.value < 1f
+                        modifier = Modifier.matchParentSize().reportVideoDetailEntryCoverDraw(entryCover) {
+                            showUnderlay
                         },
                     )
                 }

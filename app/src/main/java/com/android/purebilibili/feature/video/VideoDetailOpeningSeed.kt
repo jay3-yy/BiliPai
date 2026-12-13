@@ -39,18 +39,22 @@ internal class VideoDetailEntryCover(
     val bvid: String,
     private val previewSlot: State<PageImageSlot>,
 ) {
-    var painter by mutableStateOf<Painter?>(null)
+    val painter: Painter? get() = previewSlot.value.retained
     var defaultInlinePreviewPlaced = false
     var playerMediaReady by mutableStateOf(false)
         private set
 
-    val previewPainter: Painter? get() = previewSlot.value.retained
     private var playerCoverDrawPosted = false
 
     fun retainPreview(image: BitmapImage) {
         // The opening composable's PageAwareAsyncImage releases its painter on disposal.
+        retainCover(BitmapPainter(image.bitmap.asImageBitmap()), image)
+    }
+
+    // 正式封面替换预览，页面释放时两者都由同一个槽位断开引用。
+    fun retainCover(painter: Painter, image: coil3.Image? = null) {
         val slot = previewSlot.value
-        slot.retain(slot.hold(image, BitmapPainter(image.bitmap.asImageBitmap())))
+        if (slot.active) slot.retain(slot.hold(image, painter))
     }
 
     fun onPlayerCoverDrawn(view: View) {

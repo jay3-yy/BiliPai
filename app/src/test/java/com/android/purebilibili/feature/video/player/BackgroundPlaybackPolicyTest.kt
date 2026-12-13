@@ -1614,4 +1614,44 @@ class BackgroundPlaybackPolicyTest {
             )
         )
     }
+
+    @Test
+    fun foregroundVideoTrackRestorationOnlyDefersForDetachedAudioBar() {
+        assertTrue(
+            shouldRestoreVideoTrackOnEnterForeground(
+                isPageRetained = false,
+                isAudioNowPlayingActive = false,
+                isMiniMode = false,
+                isPipActiveOrPending = false,
+                isLiveMode = true,
+            )
+        )
+        assertTrue(
+            shouldRestoreVideoTrackOnEnterForeground(
+                isPageRetained = true,
+                isAudioNowPlayingActive = true,
+                isMiniMode = false,
+                isPipActiveOrPending = false,
+                isLiveMode = false,
+            )
+        )
+        assertTrue(
+            shouldRestoreVideoTrackOnEnterForeground(
+                isPageRetained = false,
+                isAudioNowPlayingActive = false,
+                isMiniMode = false,
+                isPipActiveOrPending = false,
+                isLiveMode = false,
+            )
+        )
+        assertFalse(
+            shouldRestoreVideoTrackOnEnterForeground(
+                isPageRetained = false,
+                isAudioNowPlayingActive = true,
+                isMiniMode = false,
+                isPipActiveOrPending = false,
+                isLiveMode = false,
+            )
+        )
+    }
 }

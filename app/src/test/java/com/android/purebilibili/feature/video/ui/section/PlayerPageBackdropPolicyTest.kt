@@ -6,6 +6,27 @@ import kotlin.test.assertTrue
 
 class PlayerPageBackdropPolicyTest {
     @Test
+    fun losingRecordingPermissionStopsEvenAnExitFadeWithoutChangingTheSurface() {
+        for (controls in listOf(false, true)) {
+            for (fading in listOf(false, true)) {
+                fun capture(allowed: Boolean) = shouldCapturePlayerPageBackdrop(
+                    glassSupported = true,
+                    controlsRequestCapture = controls,
+                    controlsExitVisible = fading,
+                    visualWorkActive = true,
+                    miniMode = false,
+                    overlaysSuppressed = false,
+                    recordingAllowed = allowed,
+                )
+                assertFalse(capture(false))
+                if (controls || fading) assertTrue(capture(true)) else assertFalse(capture(true))
+            }
+        }
+        assertTrue(shouldUsePlayerPageTexture(false, true, false, false))
+        assertFalse(shouldUsePlayerPageTexture(true, true, true, true))
+    }
+
+    @Test
     fun morphHidesGlassCaptureWithoutChangingTheRetainedVideoSurface() {
         assertFalse(shouldCapturePlayerPageBackdrop(true, true, true, true, false, true))
         assertTrue(shouldUsePlayerPageTexture(true, true, false, true))

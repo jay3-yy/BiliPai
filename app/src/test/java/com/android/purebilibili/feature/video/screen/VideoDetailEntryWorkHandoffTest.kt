@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.screen
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
@@ -38,6 +39,33 @@ class VideoDetailEntryWorkHandoffTest {
         kotlin.test.assertEquals(0.5f, coverAlpha(0.5f))
         kotlin.test.assertEquals(0f, coverAlpha(1f))
         kotlin.test.assertEquals(0f, coverAlpha(0f, failed = true))
+    }
+
+    @Test
+    fun firstFrameFadeDoesNotRunBehindAnUndrawnPlayer() = runTest {
+        for (reduceMotion in listOf(false, true)) {
+            val ready = mutableStateOf(false)
+            val clock = BroadcastFrameClock()
+            val reveal = Animatable(0f)
+            val job = launch(clock, start = CoroutineStart.UNDISPATCHED) {
+                revealVideoDetailFirstFrame(reveal, { ready.value }, reduceMotion)
+            }
+            fun frame(ms: Long) {
+                clock.sendFrame(ms * 1_000_000L)
+                runCurrent()
+            }
+            frame(1)
+            frame(500)
+            kotlin.test.assertEquals(0f, reveal.value)
+            Snapshot.withMutableSnapshot { ready.value = true }
+            runCurrent()
+            frame(510)
+            frame(550)
+            assertTrue(reveal.value > 0f && reveal.value < 1f)
+            frame(710)
+            kotlin.test.assertEquals(1f, reveal.value)
+            assertTrue(job.isCompleted)
+        }
     }
 
     @Test

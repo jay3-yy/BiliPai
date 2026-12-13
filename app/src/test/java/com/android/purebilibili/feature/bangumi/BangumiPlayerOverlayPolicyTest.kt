@@ -173,6 +173,128 @@ class BangumiPlayerOverlayPolicyTest {
     }
 
     @Test
+    fun resolveBangumiWaitingForManualStart_staysActiveDuringEntryLoadingAndYieldsOnFailure() {
+        // 关闭自动播放、刚进页面 Loading（未播放、无手动起播意图）时应保持待播态
+        assertTrue(
+            resolveBangumiWaitingForManualStart(
+                isLoadFailed = false,
+                playWhenReady = false,
+                currentPositionMs = 0L,
+                autoPlayEnabled = false,
+                hasManualStartPlaybackIntent = false,
+                hasPlayedCurrentMedia = false,
+            )
+        )
+        // 有历史续播进度但用户尚未手动点播时，仍保持待播封面
+        assertTrue(
+            resolveBangumiWaitingForManualStart(
+                isLoadFailed = false,
+                playWhenReady = false,
+                currentPositionMs = 120_000L,
+                autoPlayEnabled = false,
+                hasManualStartPlaybackIntent = false,
+                hasPlayedCurrentMedia = false,
+            )
+        )
+        // 加载失败时让位给错误覆盖层
+        assertFalse(
+            resolveBangumiWaitingForManualStart(
+                isLoadFailed = true,
+                playWhenReady = false,
+                currentPositionMs = 0L,
+                autoPlayEnabled = false,
+                hasManualStartPlaybackIntent = false,
+                hasPlayedCurrentMedia = false,
+            )
+        )
+        // 用户点播并开始播放后退出待播态
+        assertFalse(
+            resolveBangumiWaitingForManualStart(
+                isLoadFailed = false,
+                playWhenReady = true,
+                currentPositionMs = 0L,
+                autoPlayEnabled = false,
+                hasManualStartPlaybackIntent = true,
+                hasPlayedCurrentMedia = false,
+            )
+        )
+    }
+
+    @Test
+    fun shouldShowBangumiPlayerControls_hidesControlsBeforeMediaReadyOrDuringManualStart() {
+        // 媒体未就绪（Loading）时隐藏 00:00/00:00 控制栏
+        assertFalse(
+            shouldShowBangumiPlayerControls(
+                showControls = true,
+                waitingForManualStart = false,
+                mediaReady = false,
+                gestureActive = false,
+                isInPipMode = false,
+            )
+        )
+        // 手动待播态隐藏播放控制栏
+        assertFalse(
+            shouldShowBangumiPlayerControls(
+                showControls = true,
+                waitingForManualStart = true,
+                mediaReady = true,
+                gestureActive = false,
+                isInPipMode = false,
+            )
+        )
+        // 正常起播就绪后显示控制栏
+        assertTrue(
+            shouldShowBangumiPlayerControls(
+                showControls = true,
+                waitingForManualStart = false,
+                mediaReady = true,
+                gestureActive = false,
+                isInPipMode = false,
+            )
+        )
+    }
+
+    @Test
+    fun shouldSaveBangumiLocalProgressOnHeartbeat_skipsZeroProgressBeforePlaybackStarts() {
+        // 未起播状态下定时心跳不得把 0ms 写入本地覆盖历史进度
+        assertFalse(
+            shouldSaveBangumiLocalProgressOnHeartbeat(
+                bvid = "BV1xx411c7mD",
+                isPlaying = false,
+                requirePlaying = true,
+                currentPositionMs = 0L,
+            )
+        )
+        // 退出刷盘时若进度仍为 0ms 也不覆盖已有历史进度
+        assertFalse(
+            shouldSaveBangumiLocalProgressOnHeartbeat(
+                bvid = "BV1xx411c7mD",
+                isPlaying = false,
+                requirePlaying = false,
+                currentPositionMs = 0L,
+            )
+        )
+        // 实际播放中正常保存
+        assertTrue(
+            shouldSaveBangumiLocalProgressOnHeartbeat(
+                bvid = "BV1xx411c7mD",
+                isPlaying = true,
+                requirePlaying = true,
+                currentPositionMs = 45_000L,
+            )
+        )
+        // 暂停退出刷盘且已有有效进度时允许保存
+        assertTrue(
+            shouldSaveBangumiLocalProgressOnHeartbeat(
+                bvid = "BV1xx411c7mD",
+                isPlaying = false,
+                requirePlaying = false,
+                currentPositionMs = 45_000L,
+            )
+        )
+    }
+
+    @Test
     fun resolveBangumiPlaybackDebugInfo_marksRenderedFirstFrame() {
         val info = resolveBangumiPlaybackDebugInfo(
             BangumiPlaybackDebugSnapshot(

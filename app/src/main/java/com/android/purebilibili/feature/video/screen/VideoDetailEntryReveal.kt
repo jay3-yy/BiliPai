@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.video.screen
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -52,6 +53,7 @@ internal fun rememberVideoDetailFirstFrameReveal(
     bvid: String,
     cid: Long,
     hasRenderedFirstFrame: Boolean,
+    playerMediaReady: () -> Boolean,
     enabled: Boolean,
 ): State<Float> {
     val reduceMotion = rememberSystemReduceMotion()
@@ -59,26 +61,36 @@ internal fun rememberVideoDetailFirstFrameReveal(
         // Reused/live players already showing a frame must never acquire a new cover.
         Animatable(if (hasRenderedFirstFrame) 1f else 0f)
     }
+    val animate = enabled && LocalComponentMotionEnabled.current
     val latestFirstFrame = rememberUpdatedState(hasRenderedFirstFrame)
-    val latestEnabled = rememberUpdatedState(enabled)
-    LaunchedEffect(reveal, reduceMotion) {
-        if (reveal.value < 1f) {
+    // 一旦开始交接，后续的缓冲或换源不能把旧封面停在半透明状态。
+    LaunchedEffect(reveal, playerMediaReady, animate, reduceMotion) {
+        if (reveal.value >= 1f) return@LaunchedEffect
+        if (animate) {
+            revealVideoDetailFirstFrame(reveal, { latestFirstFrame.value && playerMediaReady() }, reduceMotion)
+        } else {
             snapshotFlow { latestFirstFrame.value }.first { it }
-            if (latestEnabled.value) {
-                reveal.animateTo(
-                    1f,
-                    tween(
-                        durationMillis = if (reduceMotion) VIDEO_DETAIL_REDUCED_REVEAL_DURATION_MS
-                        else VIDEO_DETAIL_ENTRY_REVEAL_DURATION_MS,
-                        easing = AppMotionEasing.Md3StandardDecelerate,
-                    ),
-                )
-            } else {
-                reveal.snapTo(1f)
-            }
+            reveal.snapTo(1f)
         }
     }
     return reveal.asState()
+}
+
+/** 解码回调可能早于播放器封面或输出面的实际绘制，等下层可见再开始淡出。 */
+internal suspend fun revealVideoDetailFirstFrame(
+    reveal: Animatable<Float, AnimationVector1D>,
+    playerMediaReady: () -> Boolean,
+    reduceMotion: Boolean,
+) {
+    snapshotFlow { playerMediaReady() }.first { it }
+    reveal.animateTo(
+        1f,
+        tween(
+            durationMillis = if (reduceMotion) VIDEO_DETAIL_REDUCED_REVEAL_DURATION_MS
+            else VIDEO_DETAIL_ENTRY_REVEAL_DURATION_MS,
+            easing = AppMotionEasing.Md3StandardDecelerate,
+        ),
+    )
 }
 
 /**

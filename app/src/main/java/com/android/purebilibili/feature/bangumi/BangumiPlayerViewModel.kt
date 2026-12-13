@@ -2250,7 +2250,14 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         requirePlaying: Boolean = true
     ) {
         val currentPositionMs = getPlayerCurrentPosition()
-        if (bvid.isNotBlank()) {
+        val isPlaying = if (requirePlaying) exoPlayer?.isPlaying == true else true
+        if (shouldSaveBangumiLocalProgressOnHeartbeat(
+                bvid = bvid,
+                isPlaying = isPlaying,
+                requirePlaying = requirePlaying,
+                currentPositionMs = currentPositionMs,
+            )
+        ) {
             progressManager?.savePosition(
                 bvid = bvid,
                 cid = episode.cid,
@@ -2258,7 +2265,6 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                 durationMs = getPlayerDuration()
             )
         }
-        val isPlaying = if (requirePlaying) exoPlayer?.isPlaying == true else true
         if (!shouldSendBangumiPlaybackHeartbeat(
                 isPlaying = isPlaying,
                 bvid = bvid,

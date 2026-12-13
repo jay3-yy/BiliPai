@@ -303,7 +303,7 @@ internal fun RelatedVideoGridRowSkeleton(
         val stacked = presentation == RelatedVideoCardLayout.STACKED
         RelatedVideoItemSkeleton(
             modifier = Modifier.fillMaxWidth().padding(vertical = if (stacked) 7.dp else 6.dp),
-            coverAspectRatio = cardLayout.coverAspectRatio.takeIf { stacked },
+            coverAspectRatio = cardLayout.coverAspectRatio,
             stacked = stacked,
         )
     }

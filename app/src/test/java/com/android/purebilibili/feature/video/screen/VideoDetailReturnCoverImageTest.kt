@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 class VideoDetailReturnCoverImageTest {
     @Test
@@ -27,6 +28,23 @@ class VideoDetailReturnCoverImageTest {
         )
         assertEquals(-18f, endpoint.offset.x)
         assertEquals(200f, endpoint.size.height, .0001f)
+    }
+
+    @Test
+    fun onlyOpaqueCoversReachingAllFourEdgesCanFadeWithoutABacking() {
+        for (direction in LayoutDirection.entries) {
+            for (viewport in listOf(Size(320f, 180f), Size(400f, 300f), Size(720f, 450f))) {
+                val portrait = Size(180f, 320f)
+                val crop = resolveVideoDetailCoverDrawGeometry(portrait, viewport, ContentScale.Crop, direction)
+                val fit = resolveVideoDetailCoverDrawGeometry(portrait, viewport, ContentScale.Fit, direction)
+                assertTrue(crop.coversViewport(viewport, opaque = true))
+                assertFalse(crop.coversViewport(viewport, opaque = false))
+                assertFalse(fit.coversViewport(viewport, opaque = true))
+                for (edge in listOf(Offset(1f, 0f), Offset(-1f, 0f), Offset(0f, 1f), Offset(0f, -1f))) {
+                    assertFalse(VideoDetailCoverDrawGeometry(viewport, edge).coversViewport(viewport, opaque = true))
+                }
+            }
+        }
     }
 
     @Test

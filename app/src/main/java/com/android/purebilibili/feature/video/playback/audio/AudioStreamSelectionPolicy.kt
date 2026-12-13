@@ -115,12 +115,20 @@ fun resolveAudioStreamSelection(
     isDolbyAudioSupported: Boolean = true,
     isDolbyAudioSoftwareDecoded: Boolean = false
 ): AudioSelectionDecision {
-    val normalizedRequestedAudioQuality = normalizeAudioQualityPreference(requestedAudioQuality)
     val candidates = collectAudioStreamCandidates(
         dash = dash,
         isDolbyAudioSupported = isDolbyAudioSupported,
         isDolbyAudioSoftwareDecoded = isDolbyAudioSoftwareDecoded
     )
+    return resolveAudioStreamSelection(candidates, requestedAudioQuality, playbackSpeed)
+}
+
+internal fun resolveAudioStreamSelection(
+    candidates: List<AudioStreamCandidate>,
+    requestedAudioQuality: Int,
+    playbackSpeed: Float,
+): AudioSelectionDecision {
+    val normalizedRequestedAudioQuality = normalizeAudioQualityPreference(requestedAudioQuality)
     val availableOptions = buildAvailableAudioQualityOptions(candidates)
     if (candidates.isEmpty()) {
         return AudioSelectionDecision(

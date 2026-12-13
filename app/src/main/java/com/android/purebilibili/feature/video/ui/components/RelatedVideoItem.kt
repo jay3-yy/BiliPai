@@ -114,7 +114,8 @@ import com.android.purebilibili.core.ui.AppStatusPillBus
 /**
  * PiliPlus horizontal cards use a 16:10 cover.
  */
-internal const val RELATED_VIDEO_CARD_COVER_ASPECT_RATIO = 16f / 10f
+internal const val RELATED_VIDEO_CARD_COVER_ASPECT_RATIO =
+    com.android.purebilibili.core.ui.DEFAULT_VIDEO_CARD_COVER_ASPECT_RATIO
 
 internal const val RELATED_VIDEO_GRID_COLUMNS = 1
 
@@ -186,7 +187,7 @@ internal fun rememberRelatedVideoCardLayout(): HomeFeedCardLayout {
     val context = LocalContext.current
     val homeFeedCardStyle by SettingsManager
         .getHomeFeedCardStyle(context)
-        .collectAsStateWithLifecycle(initialValue = HomeFeedCardStyle.CURRENT)
+        .collectAsStateWithLifecycle(initialValue = HomeFeedCardStyle.DEFAULT)
     return remember(homeFeedCardStyle) {
         resolveHomeFeedCardLayout(homeFeedCardStyle)
     }
@@ -363,9 +364,10 @@ fun RelatedVideoItem(
             .clip(cardShape)
             .clickable(onClick = triggerRelatedVideoClick)
     ) {
+        val effectiveCoverAspectRatio = stackedCoverAspectRatio ?: com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
         HorizontalVideoCardFrame(
             plainHorizontal = true,
-            coverAspectRatio = stackedCoverAspectRatio.takeIf { stacked },
+            coverAspectRatio = effectiveCoverAspectRatio,
             stacked = stacked,
             fillInfoHeight = true,
             coverModifier = Modifier.onPlaced { coordinates ->
@@ -380,7 +382,7 @@ fun RelatedVideoItem(
                     colorFilter = rememberContentImageDimFilter(),
                     model = coverRequest,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(effectiveCoverAspectRatio),
                     alignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize(),
                 )

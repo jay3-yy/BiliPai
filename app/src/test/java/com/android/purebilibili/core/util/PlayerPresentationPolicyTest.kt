@@ -421,8 +421,6 @@ class PlayerPresentationPolicyTest {
             maximumWindowHeightDp = 393,
             isInMultiWindowMode = false,
             foldableDisplayRole = AppFoldableDisplayRole.Standard,
-            hasCurrentFoldingFeature = false,
-            hasHingeAngleSensor = false,
         )
         val landscapeDetail = resolvePlayerPresentationPolicy(
             displayContext = phoneDisplay,
@@ -456,8 +454,6 @@ class PlayerPresentationPolicyTest {
             maximumWindowHeightDp = 393,
             isInMultiWindowMode = false,
             foldableDisplayRole = AppFoldableDisplayRole.Standard,
-            hasCurrentFoldingFeature = false,
-            hasHingeAngleSensor = false,
         )
         val presentation = resolvePlayerPresentationPolicy(
             displayContext = phoneDisplay,

@@ -58,7 +58,6 @@ import com.android.purebilibili.data.repository.ViewGrpcRepository
 import com.android.purebilibili.data.repository.resolveVideoPlaybackAuthState
 import com.android.purebilibili.data.repository.isExactRequestedQualitySelected
 import com.android.purebilibili.data.repository.resolveHdrAutoUpgradeCandidates
-import com.android.purebilibili.data.repository.playableVideoQualityIds
 import com.android.purebilibili.data.repository.shouldScheduleHdrAutoUpgrade
 import com.android.purebilibili.feature.plugin.CdnTransferRuntime
 import com.android.purebilibili.feature.video.state.PlaybackDiagnosticEvent
@@ -3209,60 +3208,35 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     },
                     // videoInfoDeferred publishes as soon as metadata arrives.
                     videoInfoLoader = { videoInfoDeferred.await() },
-                    onPlaybackDataReady = { preparedCid, data ->
-                        // 详情已确认当前分 P；暂停准备与进度读取、入场重叠，不提前播放。
-                        if (!shouldSkipPlayerPrepare && !_isInAudioMode.value && preparedCid > 0L
-                        ) withContext(Dispatchers.Main.immediate) provisional@{
-                            playbackPreparationAllowed.first { it }
-                            if (currentLoadRequestToken == requestToken &&
-                                preparationAccount == com.android.purebilibili.data.repository.videoPlaybackAccountScope()
-                            ) {
-                                val selection = withContext(Dispatchers.Default) {
-                                    val target = if (loadQuality >= 127) playbackUseCase.resolveAutoHighestTargetQuality(
-                                        data.playableVideoQualityIds().ifEmpty { listOf(data.quality) },
-                                        isHdrSupported,
-                                        isDolbyVisionSupported,
-                                    ) else if (loadQuality > 0) loadQuality else data.quality
-                                    playbackUseCase.resolvePlaybackSelection(
-                                        playUrlData = data,
-                                        targetQuality = target,
-                                        audioQualityPreference = audioQualityPreference,
-                                        playbackSpeed = playbackSpeed ?: 1f,
-                                        videoCodecPreference = videoCodecPreference,
-                                        videoSecondCodecPreference = videoSecondCodecPreference,
-                                        isAv1Supported = isAv1Supported,
-                                        isDolbyVisionSupported = isDolbyVisionSupported,
-                                        allowPremiumApiOnlyQualities = !com.android.purebilibili.data.repository.VideoRepository.isAppApiCoolingDown(),
-                                        lockSelectedQuality = true,
-                                    )
-                                }
-                                // 后台计算期间可能离页、切片或切账号；仅当前请求仍允许准备时绑定媒体。
+                    onPlaybackSelectionReady = { preparedCid, selection ->
+                        // 仅当前请求可暂停准备，等待入场期间仍可能离页、切片或切账号。
+                        if (!shouldSkipPlayerPrepare && !_isInAudioMode.value && preparedCid > 0L) {
+                            withContext(Dispatchers.Main.immediate) provisional@{
+                                playbackPreparationAllowed.first { it }
                                 if (!playbackPreparationAllowed.value || shouldSkipPlayerPrepare ||
                                     _isInAudioMode.value || currentLoadRequestToken != requestToken ||
                                     preparationAccount != com.android.purebilibili.data.repository.videoPlaybackAccountScope()
                                 ) return@provisional
-                                val player = exoPlayer
-                                if (selection != null && player != null) {
-                                    val cdn = resolvePlaybackCdnCandidateSelection(
-                                        videoUrl = selection.videoUrl, audioUrl = selection.audioUrl,
-                                        quality = selection.actualQuality,
-                                        cachedDashVideos = selection.cachedDashVideos,
-                                        cachedDashAudios = selection.cachedDashAudios,
-                                        adaptiveDashSource = selection.adaptiveDashSource,
-                                    )
-                                    provisionalCid = preparedCid
-                                    provisionalPlayer = player
-                                    provisionalVideoUrl = cdn.playUrl
-                                    provisionalAudioUrl = cdn.audioUrl
-                                    provisionalSource = cdn.adaptiveDashSource
-                                    playResolvedPlayback(cdn.playUrl, cdn.audioUrl, cdn.adaptiveDashSource,
-                                        if (ignoreSavedProgress) 0L else requestedStartPositionMs,
-                                        playWhenReady = false,
-                                        cdnCacheKeysByUrl = cdn.cdnCacheKeysByUrl,
-                                        mediaCid = preparedCid)
-                                    provisionalMediaItem = player.currentMediaItem
-                                    logVideoLoadStage(VideoLoadStage.PLAYER_PREBUFFER_REQUESTED, requestToken)
-                                }
+                                val player = exoPlayer ?: return@provisional
+                                val cdn = resolvePlaybackCdnCandidateSelection(
+                                    videoUrl = selection.videoUrl, audioUrl = selection.audioUrl,
+                                    quality = selection.actualQuality,
+                                    cachedDashVideos = selection.cachedDashVideos,
+                                    cachedDashAudios = selection.cachedDashAudios,
+                                    adaptiveDashSource = selection.adaptiveDashSource,
+                                )
+                                provisionalCid = preparedCid
+                                provisionalPlayer = player
+                                provisionalVideoUrl = cdn.playUrl
+                                provisionalAudioUrl = cdn.audioUrl
+                                provisionalSource = cdn.adaptiveDashSource
+                                playResolvedPlayback(cdn.playUrl, cdn.audioUrl, cdn.adaptiveDashSource,
+                                    if (ignoreSavedProgress) 0L else requestedStartPositionMs,
+                                    playWhenReady = false,
+                                    cdnCacheKeysByUrl = cdn.cdnCacheKeysByUrl,
+                                    mediaCid = preparedCid)
+                                provisionalMediaItem = player.currentMediaItem
+                                logVideoLoadStage(VideoLoadStage.PLAYER_PREBUFFER_REQUESTED, requestToken)
                             }
                         }
                     },

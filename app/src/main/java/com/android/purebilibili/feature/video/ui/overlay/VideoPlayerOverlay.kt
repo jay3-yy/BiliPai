@@ -4110,16 +4110,17 @@ private fun LandscapeVideoItem(
             .padding(4.dp)
     ) {
         // 封面
+        val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
         Box(
             modifier = Modifier
-                .aspectRatio(16f / 9f)
+                .aspectRatio(coverAspectRatio)
                 .fillMaxHeight()
                 .clip(AppShapes.container(ContainerLevel.Tag))
         ) {
              PageAwareAsyncImage(
                 model = video.pic,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                 modifier = Modifier.fillMaxSize()
             )
             com.android.purebilibili.feature.home.components.cards.VideoCardCoverDurationText(
@@ -4176,9 +4177,10 @@ private fun LandscapeEpisodeItem(
         // 1. 封面 (如果有 arc 信息)
         if (episode.arc != null && requireNotNull(episode.arc).pic.isNotEmpty()) {
             val checkedEpisodeArc = requireNotNull(episode.arc)
+            val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
             Box(
                 modifier = Modifier
-                    .aspectRatio(16f / 9f)
+                    .aspectRatio(coverAspectRatio)
                     .fillMaxHeight()
                     .clip(AppShapes.container(ContainerLevel.Tag))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
@@ -4186,7 +4188,7 @@ private fun LandscapeEpisodeItem(
                 PageAwareAsyncImage(
                     model = checkedEpisodeArc.pic,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                     modifier = Modifier.fillMaxSize()
                 )
                 com.android.purebilibili.feature.video.ui.components.CollectionAccessBadge(

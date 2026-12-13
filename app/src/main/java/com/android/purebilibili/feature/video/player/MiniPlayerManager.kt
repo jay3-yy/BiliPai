@@ -57,6 +57,7 @@ import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.player.HiResCompatibleRenderersFactory
 import com.android.purebilibili.core.player.PlaybackHttpDataSourceFactory
 import com.android.purebilibili.core.player.PlaybackMediaCache
+import com.android.purebilibili.core.player.PlaybackProgressManager
 import com.android.purebilibili.core.player.PlayerVolumeController
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.AppThemeSettings
@@ -336,6 +337,20 @@ internal fun shouldOptimizeDetachedAudioPlayback(
     !isMiniMode &&
     !isPipActiveOrPending &&
     !isLiveMode
+
+internal fun shouldRestoreVideoTrackOnEnterForeground(
+    isPageRetained: Boolean,
+    isAudioNowPlayingActive: Boolean,
+    isMiniMode: Boolean,
+    isPipActiveOrPending: Boolean,
+    isLiveMode: Boolean,
+): Boolean = !shouldOptimizeDetachedAudioPlayback(
+    isPageRetained = isPageRetained,
+    isAudioNowPlayingActive = isAudioNowPlayingActive,
+    isMiniMode = isMiniMode,
+    isPipActiveOrPending = isPipActiveOrPending,
+    isLiveMode = isLiveMode,
+)
 
 internal fun shouldRetainBackgroundAudioSession(
     shouldContinueBackgroundAudio: Boolean,
@@ -1212,11 +1227,18 @@ class MiniPlayerManager private constructor(private val context: Context) :
     /** Called by the video entry effect before preparing its local player. */
     internal suspend fun reclaimRemoteAudioForVideo(): com.android.purebilibili.feature.audio.player.BackgroundAudioSnapshot? =
         remoteReclaimMutex.withLock {
+            val stopGeneration = playbackStopGeneration
             remoteTransferJob?.cancel()
             remoteTransferJob?.join()
+            val progressManager: PlaybackProgressManager
+            val writeScope: PlaybackProgressManager.WriteScope
             val state = try {
                 if (!remoteAudio.active) recoverRemoteAudioIfPresentLocked(failOnError = true)
                 if (!remoteAudio.active) return@withLock null
+                val session = TokenManager.accountIdentity.value
+                progressManager = PlaybackProgressManager.awaitInstance(context)
+                if (stopGeneration != playbackStopGeneration) return@withLock null
+                writeScope = progressManager.captureWriteScope(session)
                 remotePreferencesJob?.cancel()
                 remoteAudio.reclaim() ?: return@withLock null
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1229,21 +1251,28 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 remoteAudio.close()
                 return@withLock null
             }
+            if (stopGeneration != playbackStopGeneration) return@withLock null
+            remoteBackgroundOverride = null
+            _remoteSleepTimer.value = null
+            cachedUiState = null
+            isPlaying = false
+            if (state.accountMid != TokenManager.midCache || writeScope.session != TokenManager.accountIdentity.value) {
+                pendingBackgroundOverride = null
+                return@withLock null
+            }
             pendingBackgroundOverride = state.backgroundPlaybackOverride?.let { value ->
                 state.backgroundOverrideBvid?.takeIf { it == state.current?.bvid }?.let { it to value }
             }
-            remoteBackgroundOverride = null
-            _remoteSleepTimer.value = null
             state.current?.let { item ->
-                com.android.purebilibili.core.player.PlaybackProgressManager.getInstance(context).apply {
-                    // A return near the beginning must replace an older (>5s) cached position too.
-                    clearPosition(item.bvid, item.cid)
-                    savePosition(item.bvid, item.cid, state.positionMs)
-                }
+                progressManager.savePosition(
+                    bvid = item.bvid,
+                    cid = item.cid,
+                    positionMs = state.positionMs,
+                    expectedScope = writeScope,
+                    clearIfNearStart = true,
+                )
                 PlaylistManager.adoptCurrentPlayback(item)
             }
-            cachedUiState = null
-            isPlaying = false
             state
         }
 
@@ -1828,9 +1857,13 @@ class MiniPlayerManager private constructor(private val context: Context) :
         )
         
         // 恢复视频轨道（仅当前页面确实需要视频画面时才立刻恢复，避免只停留在底部播放条时触发无谓的轨道重建）
-        val needsVideoSurfaceNow = pageOwnership.isRetained(currentPlayer) ||
-            isMiniMode ||
-            shouldKeepPlaybackForPipTransition()
+        val needsVideoSurfaceNow = shouldRestoreVideoTrackOnEnterForeground(
+            isPageRetained = pageOwnership.isRetained(currentPlayer),
+            isAudioNowPlayingActive = AudioNowPlayingSession.active.value,
+            isMiniMode = isMiniMode,
+            isPipActiveOrPending = shouldKeepPlaybackForPipTransition(),
+            isLiveMode = isLiveMode,
+        )
         var restoredVideoTrackNow = false
         savedTrackParams?.let { originalParams ->
             savedTrackParams = null
@@ -1988,16 +2021,24 @@ class MiniPlayerManager private constructor(private val context: Context) :
     private fun scheduleLongIdlePlayerTeardown(currentPlayer: Player) {
         backgroundLongIdleTeardownJob?.cancel()
         if (pageOwnership.isRetained(currentPlayer)) return
+        val bvid = currentBvid
+        val cid = currentCid
+        val session = TokenManager.accountIdentity.value
+        val history = PlayerHistorySessions.forPlayer(currentPlayer)
         backgroundLongIdleTeardownJob = scope.launch {
+            val progressManager = if (bvid != null && history.canWriteHistory(bvid, cid)) {
+                PlaybackProgressManager.awaitInstance(context)
+            } else null
+            val writeScope = progressManager?.captureWriteScope(session)
             delay(BACKGROUND_LONG_IDLE_TEARDOWN_DELAY_MS)
             backgroundLongIdleTeardownJob = null
             val activePlayer = player
+            if (activePlayer !== currentPlayer || bvid != currentBvid || cid != currentCid) return@launch
             if (
                 !shouldTeardownLongIdleBackgroundPlayer(
                     isInBackground = BackgroundManager.isInBackground,
                     didApplyIdleRelease = didApplyIdlePlaybackRelease,
-                    ownsBackgroundPlayer = activePlayer === currentPlayer &&
-                        backgroundOptimizationPlayer === currentPlayer,
+                    ownsBackgroundPlayer = backgroundOptimizationPlayer === currentPlayer,
                     isPageRetained = pageOwnership.isRetained(currentPlayer),
                     isPipActiveOrPending = shouldKeepPlaybackForPipTransition(),
                     isRemoteAudioActive = remoteAudio.active,
@@ -2007,12 +2048,14 @@ class MiniPlayerManager private constructor(private val context: Context) :
             ) {
                 return@launch
             }
-            val bvid = currentBvid
-            if (!bvid.isNullOrBlank()) {
-                val pos = currentPlayer.currentPosition.coerceAtLeast(0L)
-                com.android.purebilibili.core.player.PlaybackProgressManager
-                    .getInstance(context)
-                    .savePosition(bvid, currentCid, pos)
+            if (bvid != null && progressManager != null && writeScope != null && history.canWriteHistory(bvid, cid)) {
+                progressManager.savePosition(
+                    bvid = bvid,
+                    cid = cid,
+                    positionMs = currentPlayer.currentPosition.coerceAtLeast(0L),
+                    durationMs = currentPlayer.duration.coerceAtLeast(0L),
+                    expectedScope = writeScope,
+                )
             }
             Logger.d(TAG, "🔋 后台超长闲置：彻底释放无宿主 ExoPlayer 与 MediaSession")
             dismiss()
@@ -2403,7 +2446,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
         playbackServiceRequested = false
         clearPlaybackNotificationArtifacts()
         currentBvid?.takeIf { it.isNotBlank() }?.let { bvid ->
-            com.android.purebilibili.core.player.PlaybackProgressManager
+            PlaybackProgressManager
                 .getInstance(context)
                 .clearPosition(bvid, currentCid)
         }

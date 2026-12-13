@@ -143,6 +143,56 @@ internal fun resolveBangumiOverlayShareTitle(
 
 internal fun shouldShowBangumiOverlayDislikeAction(): Boolean = false
 
+/**
+ * 番剧手动起播待播态判定：
+ * - 关闭自动播放且未手动点播时，从入页 Loading 到媒体就绪全程保持待播态，避免先露 00:00 控制栏再切封面；
+ * - 加载失败或不可播放时让位给错误提示层，不再叠加待播按钮。
+ */
+internal fun resolveBangumiWaitingForManualStart(
+    isLoadFailed: Boolean,
+    playWhenReady: Boolean,
+    currentPositionMs: Long,
+    autoPlayEnabled: Boolean,
+    hasManualStartPlaybackIntent: Boolean,
+    hasPlayedCurrentMedia: Boolean,
+): Boolean {
+    if (isLoadFailed) return false
+    return com.android.purebilibili.feature.video.ui.section.shouldKeepCoverForManualStart(
+        playWhenReady = playWhenReady,
+        currentPositionMs = currentPositionMs,
+        autoPlayEnabled = autoPlayEnabled,
+        hasManualStartPlaybackIntent = hasManualStartPlaybackIntent,
+        hasPlayedCurrentMedia = hasPlayedCurrentMedia,
+    )
+}
+
+/**
+ * 番剧播放控制栏可见性：
+ * 媒体尚未就绪（例如入页 Loading 阶段）或处于手动待播态时隐藏 00:00/00:00 控制栏。
+ */
+internal fun shouldShowBangumiPlayerControls(
+    showControls: Boolean,
+    waitingForManualStart: Boolean,
+    mediaReady: Boolean,
+    gestureActive: Boolean,
+    isInPipMode: Boolean,
+): Boolean = showControls && !waitingForManualStart && mediaReady && !gestureActive && !isInPipMode
+
+/**
+ * 番剧心跳写入本地进度门控：
+ * 未实际起播前不得把 0ms 写入本地进度缓存，防止覆盖用户原有的续播位置。
+ */
+internal fun shouldSaveBangumiLocalProgressOnHeartbeat(
+    bvid: String,
+    isPlaying: Boolean,
+    requirePlaying: Boolean,
+    currentPositionMs: Long,
+): Boolean {
+    if (bvid.isBlank()) return false
+    if (isPlaying) return true
+    return !requirePlaying && currentPositionMs > 0L
+}
+
 internal data class BangumiPlaybackDebugSnapshot(
     val episodeId: Long = 0L,
     val cid: Long = 0L,

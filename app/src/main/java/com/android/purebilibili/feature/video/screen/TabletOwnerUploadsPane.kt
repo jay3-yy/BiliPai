@@ -63,14 +63,15 @@ internal fun TabletOwnerUploadsPane(
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
                     PageAwareAsyncImage(
                         colorFilter = rememberContentImageDimFilter(),
                         model = FormatUtils.fixImageUrl(video.pic),
                         contentDescription = video.title,
-                        contentScale = ContentScale.Crop,
+                        contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                         modifier = Modifier
                             .width(112.dp)
-                            .aspectRatio(16f / 9f)
+                            .aspectRatio(coverAspectRatio)
                             .clip(AppShapes.container(ContainerLevel.Chip))
                     )
                     Spacer(Modifier.width(10.dp))

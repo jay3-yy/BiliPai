@@ -52,7 +52,7 @@ internal fun Modifier.commentThreadNavigationBlur(
     if (!enabled) return this
     val density = LocalDensity.current.density
     val isDarkTheme = isAppInDarkTheme()
-    // 玻璃与原生共用；按屏幕密度换算稳定半径（由 BlurRenderEffectCache 缓存）并叠加轻度暗化，
+    // 玻璃与原生共用；按屏幕密度换算稳定半径并叠加轻度暗化，
     // 仅在绘制阶段读取连续权重，确保高分屏下楼中楼与主评论分层清晰。
     return navigationBlurBlend {
         resolveCommentThreadBlurFrame(

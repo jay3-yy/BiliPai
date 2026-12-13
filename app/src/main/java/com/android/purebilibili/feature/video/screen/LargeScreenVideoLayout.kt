@@ -174,7 +174,7 @@ internal fun LargeScreenVideoLayout(
         // 舞台 dock 的播放页 backdrop 出口：VideoPlayerSection 采样门控变化时写回，
         // dock 玻璃路径据此采样真实折射并随控制条显隐。
         val stageBackdropOutlet = remember { PlayerPageBackdropOutlet() }
-        val liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
+        val playerGlassEnabled = LocalAppThemeConfig.current.playerGlassEnabled
         CompositionLocalProvider(LocalStagePageBackdropOutlet provides stageBackdropOutlet) {
         val commentWidthPreset by rememberTabletCommentPanelWidthPreset(context)
         val metrics = remember(windowWidthDp, windowHeightDp, isVerticalVideo, commentWidthPreset) {
@@ -570,7 +570,7 @@ internal fun LargeScreenVideoLayout(
                             ) {
                                 // Row 嵌套作用域内必须显式限定顶层重载，避免误解析到 RowScope 扩展版本。
                                 androidx.compose.animation.AnimatedVisibility(
-                                    visible = !liquidGlassEnabled || stageBackdropOutlet.visible,
+                                    visible = !playerGlassEnabled || stageBackdropOutlet.visible,
                                     enter = fadeIn(animationSpec = tween(PLAYER_GLASS_VISIBILITY_DURATION_MS)),
                                     exit = fadeOut(animationSpec = tween(PLAYER_GLASS_VISIBILITY_DURATION_MS)),
                                     modifier = Modifier
@@ -578,7 +578,7 @@ internal fun LargeScreenVideoLayout(
                                         .videoDetailTransitionChrome(transitionChromeAlphaProvider),
                                 ) {
                                     PlayerControlsBackdropHost(
-                                        enabled = true,
+                                        enabled = playerGlassEnabled,
                                         modifier = Modifier.padding(end = 8.dp),
                                     ) {
                                         PortraitEngagementRail(

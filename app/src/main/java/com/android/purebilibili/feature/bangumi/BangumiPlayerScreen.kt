@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import com.android.purebilibili.feature.video.viewmodel.PlaybackEndResult
 import com.android.purebilibili.feature.video.ui.section.PlayerAutoFullscreenEffect
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
+import com.android.purebilibili.core.ui.components.suppressGlobalImagePlaceholder
+import coil3.request.crossfade
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
@@ -41,7 +43,7 @@ import com.android.purebilibili.feature.video.ui.overlay.InlineVideoStatusBarSta
 import com.android.purebilibili.feature.video.ui.overlay.rememberInlineVideoStatusBarState
 import com.android.purebilibili.feature.video.ui.overlay.resolveOverlayPlaybackButtonPlayingState
 import com.android.purebilibili.feature.video.playback.session.PlaybackFirstFrameTracker
-import com.android.purebilibili.feature.video.ui.section.shouldKeepCoverForManualStart
+import com.android.purebilibili.feature.video.usecase.playPlayerFromUserAction
 import com.android.purebilibili.feature.video.usecase.togglePlayerPlaybackFromUserAction
 import android.app.Activity
 import com.android.purebilibili.feature.bangumi.ui.player.BangumiPlayerFeatures
@@ -228,11 +230,17 @@ fun BangumiPlayerScreen(
         )
     }
     // 与普通视频共用同一套手动起播判定：本集是否真的开始过、播放器是否已进入播放态。
-    var hasManualStartPlaybackIntent by remember(exoPlayer, currentEpisodeIdForDebug) {
-        mutableStateOf(exoPlayer.playWhenReady)
+    var hasManualStartPlaybackIntent by remember(exoPlayer, seasonId, epId) {
+        mutableStateOf(false)
+    }
+    var manualStartPending by remember(exoPlayer, seasonId, epId) {
+        mutableStateOf(false)
     }
     var observedPlayWhenReady by remember(exoPlayer) {
         mutableStateOf(exoPlayer.playWhenReady)
+    }
+    var observedHasMediaItem by remember(exoPlayer) {
+        mutableStateOf(exoPlayer.mediaItemCount > 0)
     }
     val hasPlayedCurrentMedia by PlaybackFirstFrameTracker
         .observeHasPlayed(exoPlayer)
@@ -244,6 +252,31 @@ fun BangumiPlayerScreen(
                 com.android.purebilibili.core.store.SettingsManager.getClickToPlaySync(context)
             }
         )
+    val currentMediaPrepared = successState?.playUrl?.isNotBlank() == true && observedHasMediaItem
+    val isPlaybackLoadFailed = uiState is BangumiPlayerState.Error ||
+        (successState != null && successState.playUrl.isNullOrBlank() && successState.playbackErrorMessage != null)
+    LaunchedEffect(currentMediaPrepared, observedPlayWhenReady) {
+        if (currentMediaPrepared && observedPlayWhenReady) {
+            hasManualStartPlaybackIntent = true
+        }
+    }
+    val playFromManualStartCover: () -> Unit = {
+        if (currentMediaPrepared) {
+            hasManualStartPlaybackIntent = true
+            playPlayerFromUserAction(exoPlayer)
+        } else if (!isPlaybackLoadFailed) {
+            manualStartPending = true
+        }
+    }
+    LaunchedEffect(manualStartPending, currentMediaPrepared, isPlaybackLoadFailed) {
+        if (manualStartPending && currentMediaPrepared && !isPlaybackLoadFailed) {
+            hasManualStartPlaybackIntent = true
+            manualStartPending = false
+            playPlayerFromUserAction(exoPlayer)
+        } else if (isPlaybackLoadFailed) {
+            manualStartPending = false
+        }
+    }
     val latestDebugEpisodeId by rememberUpdatedState(currentEpisodeIdForDebug)
     val latestDebugCid by rememberUpdatedState(currentCidForDebug)
     val latestPlaybackDebugSnapshot by rememberUpdatedState(playbackDebugSnapshot)
@@ -465,20 +498,28 @@ fun BangumiPlayerScreen(
         onDispose { exoPlayer.removeListener(errorListener) }
     }
 
-    DisposableEffect(exoPlayer, currentEpisodeIdForDebug) {
+    DisposableEffect(exoPlayer) {
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 observedPlayWhenReady = playWhenReady
-                if (playWhenReady) hasManualStartPlaybackIntent = true
+                observedHasMediaItem = exoPlayer.mediaItemCount > 0
+                if (playWhenReady && observedHasMediaItem) hasManualStartPlaybackIntent = true
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                observedPlayWhenReady = exoPlayer.playWhenReady
+                observedHasMediaItem = exoPlayer.mediaItemCount > 0
+            }
+
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                observedHasMediaItem = exoPlayer.mediaItemCount > 0
                 observedPlayWhenReady = exoPlayer.playWhenReady
             }
         }
         exoPlayer.addListener(listener)
         observedPlayWhenReady = exoPlayer.playWhenReady
-        if (exoPlayer.playWhenReady) hasManualStartPlaybackIntent = true
+        observedHasMediaItem = exoPlayer.mediaItemCount > 0
+        if (exoPlayer.playWhenReady && observedHasMediaItem) hasManualStartPlaybackIntent = true
         onDispose { exoPlayer.removeListener(listener) }
     }
 
@@ -1238,14 +1279,17 @@ fun BangumiPlayerScreen(
                             coverUrl = successState?.let { state ->
                                 state.currentEpisode.cover.ifBlank { state.seasonDetail.cover }
                             }.orEmpty(),
-                            waitingForManualStart = successState?.playUrl?.isNotBlank() == true &&
-                                shouldKeepCoverForManualStart(
-                                    playWhenReady = observedPlayWhenReady,
-                                    currentPositionMs = exoPlayer.currentPosition,
-                                    autoPlayEnabled = autoPlayOnOpenEnabled,
-                                    hasManualStartPlaybackIntent = hasManualStartPlaybackIntent,
-                                    hasPlayedCurrentMedia = hasPlayedCurrentMedia,
-                                ),
+                            waitingForManualStart = resolveBangumiWaitingForManualStart(
+                                isLoadFailed = isPlaybackLoadFailed,
+                                playWhenReady = observedPlayWhenReady,
+                                currentPositionMs = exoPlayer.currentPosition,
+                                autoPlayEnabled = autoPlayOnOpenEnabled,
+                                hasManualStartPlaybackIntent = hasManualStartPlaybackIntent,
+                                hasPlayedCurrentMedia = hasPlayedCurrentMedia,
+                            ),
+                            manualStartPending = manualStartPending,
+                            mediaReady = currentMediaPrepared,
+                            onManualStartPlay = playFromManualStartCover,
                             statusBarBackdrop = statusBarBackdrop,
                             currentVideoUrl = successState?.playUrl.orEmpty(),
                             currentAudioUrl = successState?.audioUrl.orEmpty(),
@@ -2121,9 +2165,17 @@ private fun BangumiPlayNoticeOverlay(
         contentAlignment = Alignment.Center
     ) {
         if (coverUrl.isNotBlank()) {
+            val noticeContext = LocalContext.current
+            val noticeCoverRequest = remember(noticeContext, coverUrl) {
+                coil3.request.ImageRequest.Builder(noticeContext)
+                    .data(FormatUtils.resolveVideoCoverUrl(coverUrl, useLowQuality = false))
+                    .suppressGlobalImagePlaceholder()
+                    .crossfade(false)
+                    .build()
+            }
             PageAwareAsyncImage(
                 colorFilter = rememberContentImageDimFilter(),
-                model = FormatUtils.resolveVideoCoverUrl(coverUrl, useLowQuality = false),
+                model = noticeCoverRequest,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,

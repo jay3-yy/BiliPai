@@ -448,10 +448,11 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                         onQueueItemClick(item)
                                     }
                             ) {
+                                val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .aspectRatio(16f / 9f)
+                                        .aspectRatio(coverAspectRatio)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(Color.White.copy(alpha = 0.08f))
                                         .then(
@@ -465,7 +466,7 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                     PageAwareAsyncImage(
                                         model = FormatUtils.fixImageUrl(item.cover),
                                         contentDescription = item.title,
-                                        contentScale = ContentScale.Crop,
+                                        contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                     if (isCurrent) {
@@ -564,17 +565,18 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                         onVideoClick(video)
                                     }
                             ) {
+                                val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .aspectRatio(16f / 9f)
+                                        .aspectRatio(coverAspectRatio)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(Color.White.copy(alpha = 0.08f))
                                 ) {
                                     PageAwareAsyncImage(
                                         model = FormatUtils.fixImageUrl(video.pic),
                                         contentDescription = video.title,
-                                        contentScale = ContentScale.Crop,
+                                        contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                     com.android.purebilibili.core.ui.components.VideoStatusBadges(
@@ -688,17 +690,18 @@ internal fun EndScreenUpNextCountdownCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(rowSpacing),
                     ) {
+                        val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
                         Box(
                             modifier = Modifier
                                 .width(thumbWidth)
-                                .aspectRatio(16f / 9f)
+                                .aspectRatio(coverAspectRatio)
                                 .clip(thumbShape)
                                 .background(Color.White.copy(alpha = 0.08f))
                         ) {
                             PageAwareAsyncImage(
                                 model = FormatUtils.fixImageUrl(nextVideo.pic),
                                 contentDescription = nextVideo.title,
-                                contentScale = ContentScale.Crop,
+                                contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                                 modifier = Modifier.fillMaxSize(),
                             )
                             if (!compact) {
