@@ -687,7 +687,7 @@ internal fun HomeScreen(
     }.collectAsStateWithLifecycle(initialValue = false)
     val homeFeedCardStyle by remember(context) {
         SettingsManager.getHomeFeedCardStyle(context)
-    }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.HomeFeedCardStyle.CURRENT,
+    }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.HomeFeedCardStyle.DEFAULT,
             context = kotlin.coroutines.EmptyCoroutineContext)
     val topChromePolicy = rememberAppTopChromePolicy()
     val pullRefreshProfile = rememberAppPullRefreshProfile()

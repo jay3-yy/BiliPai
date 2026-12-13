@@ -471,10 +471,6 @@ internal object SettingsShareRegistry {
             BooleanShareablePreferenceDefinition(KEY_INTERACTIVE_IME_SCROLL_ENABLED, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_SEEK_PREVIEW_PENDULUM_ENABLED, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(
-                com.android.purebilibili.core.store.navigation.liquidIndicatorDynamicLengthPreferencesKey,
-                SettingsShareSection.APPEARANCE,
-            ),
-            BooleanShareablePreferenceDefinition(
                 com.android.purebilibili.core.store.navigation.liquidIndicatorWobblePreferencesKey,
                 SettingsShareSection.APPEARANCE,
             ),

@@ -72,6 +72,7 @@ internal fun HomeFeedSkeletonCard(
         HomeHorizontalFeedSkeletonCard(
             pulse = pulse,
             showPublishTime = showPublishTime,
+            coverAspectRatio = coverAspectRatio,
             modifier = modifier,
         )
         return
@@ -271,6 +272,7 @@ internal fun HomeFeedSkeletonCard(
 private fun HomeHorizontalFeedSkeletonCard(
     pulse: () -> Float,
     showPublishTime: Boolean,
+    coverAspectRatio: Float = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
     modifier: Modifier = Modifier,
 ) {
     val isDarkCardTheme = AppSurfaceTokens.chromeBackground().luminance() < 0.5f
@@ -280,6 +282,7 @@ private fun HomeHorizontalFeedSkeletonCard(
     com.android.purebilibili.feature.home.components.cards.HorizontalVideoCardFrame(
         plainHorizontal = true,
         fillInfoHeight = true,
+        coverAspectRatio = coverAspectRatio,
         modifier = modifier.padding(vertical = HORIZONTAL_VIDEO_CARD_VERTICAL_PADDING_DP.dp),
         trailingContent = { Spacer(Modifier.size(29.dp)) },
         coverContent = {

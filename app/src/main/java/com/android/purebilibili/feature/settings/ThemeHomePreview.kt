@@ -156,7 +156,7 @@ private fun ThemePreviewCard(coverVariant: Int, modifier: Modifier = Modifier, e
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 10f)
+                .aspectRatio(com.android.purebilibili.core.ui.videoCardCoverAspectRatio())
                 .clip(coverShape)
                 .background(AppSurfaceTokens.primaryContainer())
                 .border(AppSurfaceTokens.OutlineWidth, AppSurfaceTokens.divider(), coverShape),

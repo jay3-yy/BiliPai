@@ -85,7 +85,7 @@ class HomeSettingsMappingPolicyTest {
         assertEquals(CardRemovalDissolveMode.STANDARD, result.cardRemovalDissolveMode)
         assertFalse(result.smartVisualGuardEnabled)
         assertFalse(result.compactVideoStatsOnCover)
-        assertEquals(HomeFeedCardStyle.CURRENT, result.homeFeedCardStyle)
+        assertEquals(HomeFeedCardStyle.DEFAULT, result.homeFeedCardStyle)
         assertEquals(HomeDurationStyle.OUTSIDE_COVER, result.homeDurationStyle)
         assertEquals(HomeWallpaperEffectMode.OFF, result.homeWallpaperEffectMode)
         assertEquals(HomeWallpaperEffectScope.GLOBAL, result.homeWallpaperEffectScope)
@@ -414,14 +414,14 @@ class HomeSettingsMappingPolicyTest {
     }
 
     @Test
-    fun legacyAndroidNativeTopTabLiquidGlassKey_mapsToGlobalOptIn() {
+    fun legacyAndroidNativeTopTabLiquidGlassKey_doesNotAutoEnableRetiredFlag() {
         val prefs = mutablePreferencesOf(
             booleanPreferencesKey("android_native_top_tab_liquid_glass_enabled") to true
         )
 
         val result = mapHomeSettingsFromPreferences(prefs)
 
-        assertTrue(result.androidNativeLiquidGlassEnabled)
+        assertFalse(result.androidNativeLiquidGlassEnabled)
     }
 
     @Test
@@ -476,7 +476,7 @@ class HomeSettingsMappingPolicyTest {
 
         val result = mapHomeSettingsFromPreferences(prefs)
 
-        assertEquals(0.5f, result.liquidGlassProgress)
+        assertEquals(0.5064f, result.liquidGlassProgress, 0.0001f)
     }
 
     @Test
@@ -502,7 +502,7 @@ class HomeSettingsMappingPolicyTest {
 
         assertFalse(result.isTopBarLiquidGlassEnabled)
         assertTrue(result.isBottomBarLiquidGlassEnabled)
-        assertTrue(result.isLiquidGlassEnabled)
+        assertFalse(result.isLiquidGlassEnabled)
     }
 
     @Test
@@ -516,7 +516,7 @@ class HomeSettingsMappingPolicyTest {
         )
 
         assertEquals(HomeDurationStyle.OVERLAY_TEXT_ONLY, explicit.homeDurationStyle)
-        assertEquals(HomeFeedCardStyle.CURRENT, explicit.homeFeedCardStyle)
+        assertEquals(HomeFeedCardStyle.DEFAULT, explicit.homeFeedCardStyle)
     }
 
     @Test

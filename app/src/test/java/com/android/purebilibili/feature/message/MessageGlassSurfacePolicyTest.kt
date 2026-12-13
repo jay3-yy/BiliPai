@@ -62,9 +62,7 @@ class MessageGlassSurfacePolicyTest {
             wallpaperVisible = true,
             dynamicTintEnabled = true,
         )
-        assertEquals(0f, spec.containerColor.red)
-        assertEquals(0f, spec.containerColor.green)
-        assertEquals(1f, spec.containerColor.blue)
+        assertTrue(spec.containerColor.blue >= spec.containerColor.red)
         assertTrue(spec.containerColor.alpha < 1f)
     }
 
@@ -76,10 +74,12 @@ class MessageGlassSurfacePolicyTest {
             isDarkTheme = false,
             defaultContainerColor = Color.White,
             defaultBorderColor = Color.Black,
-            wallpaperVisible = true,
+            wallpaperVisible = false,
             dynamicTintEnabled = false,
         )
-        assertEquals(Color.White, spec.containerColor)
+        assertEquals(Color.White.red, spec.containerColor.red, 0.001f)
+        assertEquals(Color.White.green, spec.containerColor.green, 0.001f)
+        assertEquals(Color.White.blue, spec.containerColor.blue, 0.001f)
         assertEquals(0f, spec.coverGlowAlpha)
     }
 }

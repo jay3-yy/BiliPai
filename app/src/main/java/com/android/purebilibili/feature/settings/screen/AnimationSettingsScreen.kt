@@ -457,20 +457,6 @@ fun AnimationSettingsContent(
                         )
                     }
                     AppPreferenceDivider()
-                    SettingsItemAnchor("animation.app_navigation_settings.liquid_indicator_dynamic_length_enabled") {
-                        AppSwitchPreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.LIQUID_INDICATOR_DYNAMIC_LENGTH),
-                            title = stringResource(R.string.animation_indicator_dynamic_length_title),
-                            subtitle = stringResource(R.string.animation_indicator_dynamic_length_summary),
-                            checked = appNavigationSettings.liquidIndicatorDynamicLengthEnabled,
-                            enabled = state.androidNativeLiquidGlassEnabled && isLiquidGlassAvailable,
-                            onCheckedChange = { enabled ->
-                                scope.launch { SettingsManager.setLiquidIndicatorDynamicLengthEnabled(context, enabled) }
-                            },
-                            iconTint = AppContentColors.secondaryText(),
-                        )
-                    }
-                    AppPreferenceDivider()
                     SettingsItemAnchor("animation.app_navigation_settings.liquid_indicator_wobble_enabled") {
                         AppSwitchPreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.LIQUID_INDICATOR_WOBBLE),

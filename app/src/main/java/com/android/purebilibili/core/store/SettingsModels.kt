@@ -685,10 +685,10 @@ enum class HomeFeedCardWidthPreset(
 }
 
 /**
- * 视频卡封面框三档：
+ * 全局视频卡片封面框三档：
+ * - [BILIPAI] 16:10（默认）：介于 16:9 与 4:3 之间，居中铺满
  * - [CURRENT] 16:9：完整容纳封面
  * - [OFFICIAL] 4:3：较高的框，等比铺满
- * - [BILIPAI] 16:10：介于两者之间，居中铺满
  */
 enum class HomeFeedCardStyle(val value: Int, private val defaultLabel: String, private val defaultSubtitle: String) {
     CURRENT(0, "16:9", "等比完整显示，比例不同时留边"),
@@ -704,8 +704,12 @@ enum class HomeFeedCardStyle(val value: Int, private val defaultLabel: String, p
         }?.let { localizedString(it, defaultSubtitle) } ?: defaultSubtitle
 
     companion object {
+        val DEFAULT: HomeFeedCardStyle = BILIPAI
+
+        val displayOrder: List<HomeFeedCardStyle> = listOf(BILIPAI, CURRENT, OFFICIAL)
+
         fun fromValue(value: Int): HomeFeedCardStyle =
-            entries.find { it.value == value } ?: CURRENT
+            entries.find { it.value == value } ?: DEFAULT
     }
 }
 
@@ -1238,7 +1242,7 @@ data class HomeSettings(
     val gridColumnsSharedAcrossPages: Boolean = true,
     val pinchToChangeGridColumnsEnabled: Boolean = true, // [新增] 双指缩放切换网格列数
     val homeFeedCardWidthPreset: HomeFeedCardWidthPreset = HomeFeedCardWidthPreset.AUTO,
-    val homeFeedCardStyle: HomeFeedCardStyle = HomeFeedCardStyle.CURRENT,
+    val homeFeedCardStyle: HomeFeedCardStyle = HomeFeedCardStyle.DEFAULT,
     val singleColumnCardStyle: SingleColumnCardStyle = SingleColumnCardStyle.HORIZONTAL,
     val homeHeroCarouselEnabled: Boolean = false,
     val homeHeroCarouselAutoplayEnabled: Boolean = false,
@@ -1797,7 +1801,6 @@ data class AppNavigationSettings(
     val miuixPredictiveBackMaxProgressPercent: Int = 100,
     val settingsContainerMorphEnabled: Boolean = true,
     val liquidIndicatorWobbleEnabled: Boolean = true,
-    val liquidIndicatorDynamicLengthEnabled: Boolean = true,
     // 编辑器保留原始配置，不能用运行时过滤后的可见项或生效策略反写用户选择。
     val bottomBarOrder: List<String> = listOf("HOME", "DYNAMIC", "HISTORY", "LISTEN_VIDEO", "PROFILE"),
     val bottomBarVisibleTabs: Set<String> = setOf("HOME", "DYNAMIC", "HISTORY", "LISTEN_VIDEO", "PROFILE"),

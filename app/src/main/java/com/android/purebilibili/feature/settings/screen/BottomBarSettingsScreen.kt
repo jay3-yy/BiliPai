@@ -1206,19 +1206,22 @@ private fun BottomBarPreview(
     // 拖拽状态
     var draggingItemIndex by remember { mutableStateOf<Int?>(null) }
     var draggingItemCenter by remember { mutableFloatStateOf(0f) }
+    val dockGlassDecision = com.android.purebilibili.core.ui.liquidglass.policy.currentLiquidGlassDecision(
+        scene = com.android.purebilibili.core.ui.AppLiquidGlassScene.BOTTOM_DOCK,
+    )
+    val previewDark = com.android.purebilibili.core.ui.isAppInDarkTheme()
+    val previewGlassShellColor = if (previewDark) {
+        Color(0xFF1F2229).copy(alpha = 0.68f)
+    } else {
+        Color.White.copy(alpha = 0.72f)
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-    AppSurface(
-        modifier = Modifier
-            .weight(1f)
-            .clip(AppShapes.container(ContainerLevel.Dialog)),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        tonalElevation = 2.dp
-    ) {
+    val previewDockContent: @Composable () -> Unit = {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1361,21 +1364,57 @@ private fun BottomBarPreview(
             }
         }
     }
-    if (showDetachedSearch) {
+    if (dockGlassDecision.useGlassSurface) {
+        com.android.purebilibili.core.ui.liquidglass.primitives.GlassSurface(
+            modifier = Modifier.weight(1f),
+            shape = androidx.compose.foundation.shape.CircleShape,
+            containerColor = previewGlassShellColor,
+            rimHighlightAlpha = if (previewDark) 0.24f else 0.36f,
+        ) {
+            previewDockContent()
+        }
+    } else {
         AppSurface(
             modifier = Modifier
-                .size(48.dp)
-                .clip(androidx.compose.foundation.shape.CircleShape),
+                .weight(1f)
+                .clip(AppShapes.container(ContainerLevel.Dialog)),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
             tonalElevation = 2.dp,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
+            content = previewDockContent,
+        )
+    }
+    if (showDetachedSearch) {
+        if (dockGlassDecision.useGlassSurface) {
+            com.android.purebilibili.core.ui.liquidglass.primitives.GlassSurface(
+                modifier = Modifier.size(48.dp),
+                shape = androidx.compose.foundation.shape.CircleShape,
+                containerColor = previewGlassShellColor,
+                rimHighlightAlpha = if (previewDark) 0.24f else 0.36f,
+                contentAlignment = Alignment.Center,
+            ) {
                 AppIcon(
                     imageVector = searchPreviewIcon,
                     contentDescription = stringResource(R.string.common_search),
                     tint = AppContentColors.secondaryText(),
                     modifier = Modifier.size(22.dp),
                 )
+            }
+        } else {
+            AppSurface(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                tonalElevation = 2.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    AppIcon(
+                        imageVector = searchPreviewIcon,
+                        contentDescription = stringResource(R.string.common_search),
+                        tint = AppContentColors.secondaryText(),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }

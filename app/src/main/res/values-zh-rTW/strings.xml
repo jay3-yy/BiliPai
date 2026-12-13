@@ -1076,7 +1076,7 @@
     <string name="home_settings_card_ratio_current">等比完整顯示，比例不同時留邊</string>
     <string name="home_settings_card_ratio_official">等比鋪滿封面框，比例不同時置中裁切</string>
     <string name="home_settings_card_ratio_bilipai">介於 16:9 與 4:3 之間，置中鋪滿</string>
-    <string name="home_settings_card_ratio_horizontal_fixed">。橫向清單固定 16:9。</string>
+    <string name="home_settings_card_ratio_global_scope">。套用於全域影片卡片。</string>
     <string name="home_settings_search_full_card_title">完整顯示標題</string>
     <string name="home_settings_search_card_ratio_title">卡片封面比例</string>
     <string name="appearance_wallpaper_effect_off">關閉</string>
@@ -1189,9 +1189,9 @@
     <string name="appearance_home_duration_outside">封面外</string>
     <string name="appearance_home_duration_overlay">封面內無底色</string>
     <string name="appearance_home_duration_hidden">隱藏</string>
-    <string name="appearance_home_card_ratio_current_label">16:9（預設）</string>
+    <string name="appearance_home_card_ratio_current_label">16:9</string>
     <string name="appearance_home_card_ratio_official_label">4:3（官方比例）</string>
-    <string name="appearance_home_card_ratio_bilipai_label">16:10</string>
+    <string name="appearance_home_card_ratio_bilipai_label">16:10（預設）</string>
     <string name="animation_indicator_wobble_title">液態玻璃指示器甩尾</string>
     <string name="animation_indicator_wobble_summary">輕觸切換與拖動放開時追加形變回彈，僅作用於液態玻璃指示器；關閉後保留原有位移和按壓意見回饋</string>
     <string name="home_settings_grid_customization_summary">關閉後恢復各頁面自動布局，保留已選列數；不影響單列影片模式</string>
