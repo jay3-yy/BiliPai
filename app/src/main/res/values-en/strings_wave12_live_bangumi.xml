@@ -305,6 +305,8 @@
     <string name="w12_live_block_user_title">Block user</string>
     <string name="w12_live_block_user_uid_hint">User UID</string>
     <string name="w12_live_confirm_delete_rule">Delete this rule?</string>
+    <string name="w12_live_block_image_only_danmaku">Block emoticon-only danmaku</string>
+    <string name="w12_live_block_image_only_danmaku_summary">Hide messages made only of emoticons. Messages with text and emoticons stay visible.</string>
     <string name="w12_live_global_block">Global Blocking</string>
     <string name="w12_live_block_enabled">Blocking enabled</string>
     <string name="w12_live_block_disabled">Blocking disabled</string>

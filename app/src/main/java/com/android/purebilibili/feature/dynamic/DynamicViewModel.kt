@@ -261,7 +261,8 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
 
     private var sortAnchorUpdateMids: Set<Long> = emptySet()
     private var dismissedUplistUpdateMids: Set<Long> = emptySet()
-    private var dismissedUplistSeenDynamicIds: Map<Long, String> = emptyMap()
+    private val seenUplistPosts = mutableMapOf<Long, DynamicPostMark>()
+    private var uplistUpdatesJob: Job? = null
     private var upListSortMode: com.android.purebilibili.core.store.home.DynamicUpListSortMode =
         com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST
 
@@ -350,7 +351,8 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 cachedFollowings = emptyList()
                 sortAnchorUpdateMids = emptySet()
                 dismissedUplistUpdateMids = emptySet()
-                dismissedUplistSeenDynamicIds = emptyMap()
+                seenUplistPosts.clear()
+                uplistUpdatesJob = null
                 lastFollowingsLoadMs = 0L
                 isFollowingsLoading = false
                 _authorSearchLoading.value = false
@@ -1270,22 +1272,22 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
 
     //  拉取关注 UP 列表未读标记（优先 web-dynamic/v1/portal，失败或空结果时降级到 w_dyn_uplist）
     fun loadUplistUpdates() {
-        launchAccount {
+        uplistUpdatesJob?.cancel()
+        uplistUpdatesJob = launchAccount {
             pageActivity.first { it }
             try {
                 val csrf = TokenManager.csrfCache
                 if (csrf.isNullOrEmpty()) return@launchAccount
-                val serverMids = fetchDynamicUplistUpdateMids() ?: return@launchAccount
-                val latestFeedIds = collectLatestDynamicIdsByMid()
+                val updates = fetchDynamicUplistUpdates() ?: return@launchAccount
+                currentCoroutineContext().ensureActive()
                 val (visibleMids, retainedDismissed) = reconcileDynamicUplistUpdateMids(
-                    serverMids = serverMids,
+                    serverUpdates = updates,
                     dismissedMids = dismissedUplistUpdateMids,
-                    dismissedSeenDynamicIds = dismissedUplistSeenDynamicIds,
-                    latestFeedDynamicIdsByMid = latestFeedIds,
+                    seenPosts = seenUplistPosts,
+                    latestPosts = _uiState.value.latestDynamicPosts(seenUplistPosts.keys),
                     selectedUserId = _selectedUserId.value,
                 )
                 dismissedUplistUpdateMids = retainedDismissed
-                dismissedUplistSeenDynamicIds = dismissedUplistSeenDynamicIds.filterKeys { it in retainedDismissed }
                 sortAnchorUpdateMids = visibleMids
                 _uiState.update { it.copy(uplistUpdateMids = visibleMids.toImmutableSet()) }
                 rebuildFollowedUsers()
@@ -1297,59 +1299,48 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun collectLatestDynamicIdsByMid(): Map<Long, String> {
-        val state = _uiState.value
-        val result = LinkedHashMap<Long, String>()
-        (state.userItems + state.items).forEach { item ->
-            val mid = item.modules.module_author?.mid ?: return@forEach
-            val id = item.id_str
-            if (mid > 0L && id.isNotBlank() && mid !in result) {
-                result[mid] = id
-            }
-        }
-        return result
-    }
-
-    private suspend fun fetchDynamicUplistUpdateMids(): Set<Long>? {
-        val portalMids = try {
+    private suspend fun fetchDynamicUplistUpdates(): Map<Long, Boolean>? {
+        val portalUpdates = try {
             val portal = NetworkModule.dynamicApi.getDynamicAuthorUpdatesPortal()
-            if (portal.code == 0 && portal.data?.upList != null) {
-                portal.data?.upList?.items
-                    ?.filter { it.hasUpdate == true }
-                    ?.mapNotNull { it.mid }
-                    ?.filter { it > 0L }
-                    ?.toSet()
+            if (portal.code == 0) {
+                portal.data?.upList?.items?.mapNotNull { item ->
+                    val mid = item.mid?.takeIf { it > 0L } ?: return@mapNotNull null
+                    val updated = item.hasUpdate ?: return@mapNotNull null
+                    mid to updated
+                }?.toMap()
             } else null
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         }
-        if (!portalMids.isNullOrEmpty()) return portalMids
+        if (!portalUpdates.isNullOrEmpty()) return portalUpdates
 
-        val legacyMids = try {
+        val legacyUpdates = try {
             val response = NetworkModule.dynamicApi.getDynamicUplist()
             if (response.code == 0 && response.data != null) {
-                response.data?.items
-                    ?.filter { it.has_update == 1 }
-                    ?.mapNotNull { it.user_profile?.info?.uid }
-                    ?.filter { it > 0L }
-                    ?.toSet()
+                response.data?.items?.mapNotNull { item ->
+                    val mid = item.user_profile?.info?.uid?.takeIf { it > 0L } ?: return@mapNotNull null
+                    if (item.has_update !in 0..1) return@mapNotNull null
+                    mid to (item.has_update == 1)
+                }?.toMap()
             } else null
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         }
-        return legacyMids ?: portalMids
+        return legacyUpdates ?: portalUpdates
     }
 
     //  加载完 UP 动态后清除该用户红点，并记录最新已读动态 ID 避免下拉刷新复现，同时在发新动态时可重新触发
     fun clearUplistUpdate(mid: Long) {
         if (mid <= 0L) return
         dismissedUplistUpdateMids = dismissedUplistUpdateMids + mid
-        collectLatestDynamicIdsByMid()[mid]?.let { latestId ->
-            dismissedUplistSeenDynamicIds = dismissedUplistSeenDynamicIds + (mid to latestId)
+        val latest = _uiState.value.latestDynamicPosts(setOf(mid))[mid]
+        val seen = seenUplistPosts[mid]
+        if (latest != null && (seen == null || latest.isNewerThan(seen))) {
+            seenUplistPosts[mid] = latest
         }
         sortAnchorUpdateMids = sortAnchorUpdateMids - mid
         _uiState.update { state ->

@@ -250,6 +250,8 @@ internal fun LiveDmBlockSheet(
     onUnblockUser: (LiveShieldUser) -> Unit,
     onSetRule: (LiveShieldRule, Int) -> Unit,
     onSetGlobalEnabled: (Boolean) -> Unit,
+    blockImageOnlyDanmaku: Boolean,
+    onBlockImageOnlyDanmakuChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var showAdd by remember { mutableStateOf(false) }
@@ -281,7 +283,14 @@ internal fun LiveDmBlockSheet(
                     val rules: @Composable () -> Unit = {
                         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp)) {
                             if (!isLoggedIn) AppText(stringResource(R.string.w12_live_login_sync_block), color = AppContentColors.secondaryText())
-                            LiveRuleSection(shieldInfo, isLoggedIn && !isUpdatingRules, onSetRule, onSetGlobalEnabled)
+                            LiveRuleSection(
+                                shieldInfo,
+                                isLoggedIn && !isUpdatingRules,
+                                onSetRule,
+                                onSetGlobalEnabled,
+                                blockImageOnlyDanmaku,
+                                onBlockImageOnlyDanmakuChange,
+                            )
                         }
                     }
                     val lists: @Composable () -> Unit = {
@@ -366,6 +375,8 @@ private fun LiveRuleSection(
     enabled: Boolean,
     onSetRule: (LiveShieldRule, Int) -> Unit,
     onSetGlobalEnabled: (Boolean) -> Unit,
+    blockImageOnlyDanmaku: Boolean,
+    onBlockImageOnlyDanmakuChange: (Boolean) -> Unit,
 ) {
     val savedLevel = shieldInfo?.level ?: 0
     var level by remember(savedLevel) { androidx.compose.runtime.mutableFloatStateOf(savedLevel.toFloat()) }
@@ -396,6 +407,16 @@ private fun LiveRuleSection(
             },
             modifier = Modifier.fillMaxWidth(),
         )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppText(
+                stringResource(R.string.w12_live_block_image_only_danmaku),
+                modifier = Modifier.weight(1f),
+            )
+            com.android.purebilibili.core.ui.components.AppSwitch(
+                checked = blockImageOnlyDanmaku,
+                onCheckedChange = onBlockImageOnlyDanmakuChange,
+            )
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
             AppFilterChip(
                 selected = (shieldInfo?.rank ?: 0) > 0,

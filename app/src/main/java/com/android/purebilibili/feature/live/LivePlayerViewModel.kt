@@ -249,6 +249,7 @@ class LivePlayerViewModel : ViewModel() {
 
     private val _shieldInfo = MutableStateFlow<LiveShieldInfo?>(null)
     val shieldInfo = _shieldInfo.asStateFlow()
+    private var blockImageOnlyDanmaku = false
     private var danmakuFilter = LiveDanmakuFilterPolicy()
     private val shieldInfoMutex = Mutex()
     private var shieldRoomGeneration = 0L
@@ -299,7 +300,7 @@ class LivePlayerViewModel : ViewModel() {
                 if (account == shieldAccount) return@collectLatest
                 shieldAccount = account
                 _shieldInfo.value = null
-                danmakuFilter = LiveDanmakuFilterPolicy()
+                danmakuFilter = LiveDanmakuFilterPolicy(blockImageOnlyDanmaku = blockImageOnlyDanmaku)
                 if (currentRoomId > 0L) refreshLiveShieldInfo(currentRoomId)
             }
         }
@@ -785,6 +786,16 @@ class LivePlayerViewModel : ViewModel() {
     fun toggleDanmaku() {
         val currentState = _uiState.value as? LivePlayerState.Success ?: return
         setDanmakuEnabled(!currentState.isDanmakuEnabled)
+    }
+
+    fun setBlockImageOnlyDanmaku(enabled: Boolean) {
+        blockImageOnlyDanmaku = enabled
+        danmakuFilter = when (val info = _shieldInfo.value) {
+            null -> LiveDanmakuFilterPolicy(blockImageOnlyDanmaku = enabled)
+            else -> LiveDanmakuFilterPolicy(info, enabled)
+        }
+        val removed = recentChatMessages.removeAll { danmakuFilter.blocks(it.item) }
+        if (removed || chatHistoryPublishJob != null) publishChatHistory()
     }
 
     fun setDanmakuEnabled(enabled: Boolean) {
@@ -1535,7 +1546,7 @@ class LivePlayerViewModel : ViewModel() {
     private fun applyLiveShieldInfo(info: LiveShieldInfo, account: AccountSessionIdentity) {
         shieldAccount = account
         _shieldInfo.value = info
-        danmakuFilter = LiveDanmakuFilterPolicy(info)
+        danmakuFilter = LiveDanmakuFilterPolicy(info, blockImageOnlyDanmaku)
         val removed = recentChatMessages.removeAll { danmakuFilter.blocks(it.item) }
         if (removed || chatHistoryPublishJob != null) publishChatHistory()
     }

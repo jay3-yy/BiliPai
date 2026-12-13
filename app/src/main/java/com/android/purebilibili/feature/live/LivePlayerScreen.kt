@@ -575,6 +575,12 @@ private fun LiveRoomScreen(
     val liveDanmakuEnabledPreference by remember(context) {
         SettingsManager.getLiveDanmakuEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = true)
+    val blockLiveImageOnlyDanmaku by remember(context) {
+        SettingsManager.getBlockLiveImageOnlyDanmaku(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
+    LaunchedEffect(blockLiveImageOnlyDanmaku) {
+        viewModel.setBlockImageOnlyDanmaku(blockLiveImageOnlyDanmaku)
+    }
     val pipNoDanmaku by remember(context) {
         SettingsManager.getPipNoDanmakuEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = false)
@@ -729,7 +735,13 @@ private fun LiveRoomScreen(
                     showLiveFeedback(event.message)
                 }
                 is LivePlayerEvent.LikeFeedback -> {
-                    likeBulletinController.showOrToast(context, event.message)
+                    likeBulletinController.showOrToast(
+                        context = context,
+                        message = event.message,
+                        tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
+                        compact = true,
+                        durationMs = 1_200L,
+                    )
                 }
                 is LivePlayerEvent.DanmakuSent -> {
                     if (danmakuDraft.text.trim() == event.message) {
@@ -1961,6 +1973,11 @@ private fun LiveRoomScreen(
         showLiveFeedback = showLiveFeedback,
         showBlockDialogState = showBlockDialogState,
         reportTargetState = reportTargetState,
+        blockImageOnlyDanmaku = blockLiveImageOnlyDanmaku,
+        onBlockImageOnlyDanmakuChange = { enabled ->
+            viewModel.setBlockImageOnlyDanmaku(enabled)
+            coroutineScope.launch { SettingsManager.setBlockLiveImageOnlyDanmaku(context, enabled) }
+        },
         showPlayerInfoDialog = showPlayerInfoDialog,
         onDismissPlayerInfoDialog = { showPlayerInfoDialog = false },
         bilibiliRoomId = bilibiliRoomId,
@@ -2174,6 +2191,8 @@ private fun LiveRoomSettingsAndSheetDialogsHost(
     showLiveFeedback: (String) -> Unit,
     showBlockDialogState: MutableState<Boolean>,
     reportTargetState: MutableState<LiveDanmakuItem?>,
+    blockImageOnlyDanmaku: Boolean,
+    onBlockImageOnlyDanmakuChange: (Boolean) -> Unit,
     showPlayerInfoDialog: Boolean,
     onDismissPlayerInfoDialog: () -> Unit,
     bilibiliRoomId: Long,
@@ -2331,6 +2350,8 @@ private fun LiveRoomSettingsAndSheetDialogsHost(
         viewModel = viewModel,
         showBlockDialogState = showBlockDialogState,
         reportTargetState = reportTargetState,
+        blockImageOnlyDanmaku = blockImageOnlyDanmaku,
+        onBlockImageOnlyDanmakuChange = onBlockImageOnlyDanmakuChange,
     )
 
     if (showPlayerInfoDialog) {
@@ -3248,6 +3269,8 @@ private fun LiveModerationDialogs(
     viewModel: LivePlayerViewModel,
     showBlockDialogState: MutableState<Boolean>,
     reportTargetState: MutableState<LiveDanmakuItem?>,
+    blockImageOnlyDanmaku: Boolean,
+    onBlockImageOnlyDanmakuChange: (Boolean) -> Unit,
 ) {
     var showBlockDialog by showBlockDialogState
     var reportTarget by reportTargetState
@@ -3265,6 +3288,8 @@ private fun LiveModerationDialogs(
             onUnblockUser = { user -> viewModel.unshieldUser(user.uid) },
             onSetRule = viewModel::setSilentRule,
             onSetGlobalEnabled = viewModel::setGlobalShieldEnabled,
+            blockImageOnlyDanmaku = blockImageOnlyDanmaku,
+            onBlockImageOnlyDanmakuChange = onBlockImageOnlyDanmakuChange,
             onDismiss = { showBlockDialog = false }
         )
     }

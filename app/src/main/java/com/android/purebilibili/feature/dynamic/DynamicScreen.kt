@@ -420,16 +420,18 @@ fun DynamicScreen(
         handledScrollAccountGeneration = accountIdentity.generation
     }
     val selfFace = selfUser?.takeIf { it.uid == selfUid }?.face.orEmpty()
-    val displayUsers = remember(followedUsers, selfUid, selfFace) {
+    val showHiddenUsers by viewModel.showHiddenUsers.collectAsStateWithLifecycle()
+    val hiddenUserIds by viewModel.hiddenUserIds.collectAsStateWithLifecycle()
+    val displayUsers = remember(followedUsers, selfUid, selfFace, hiddenUserIds, showHiddenUsers) {
         resolveDynamicUpPanelUsers(
             users = followedUsers,
             selfUid = selfUid,
-            selfFace = selfFace
+            selfFace = selfFace,
+            hiddenUserIds = hiddenUserIds,
+            showHidden = showHiddenUsers,
         )
     }
     val isSidebarExpanded by viewModel.isSidebarExpanded.collectAsStateWithLifecycle()
-    val showHiddenUsers by viewModel.showHiddenUsers.collectAsStateWithLifecycle()
-    val hiddenUserIds by viewModel.hiddenUserIds.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val selectedUserName = remember(displayUsers, selectedUserId) {
         displayUsers.firstOrNull { it.uid == selectedUserId }?.name.orEmpty()
@@ -2323,7 +2325,7 @@ private fun HorizontalUserList(
                 },
             ) { user ->
                 val isSelected = isDynamicUpPanelItemSelected(selectedUserId, user.uid)
-                val isShortcut = isDynamicUpPanelShortcut(user.uid, selfUid)
+                val menu = resolveDynamicUpPanelMenu(user.uid, selfUid)
                 var showMenu by remember { mutableStateOf(false) }
                 val glassMenuAvailable = com.android.purebilibili.core.ui.components.appGlassMenuAvailable()
                 val displayName = if (user.isHidden) {
@@ -2343,13 +2345,13 @@ private fun HorizontalUserList(
                     label = "horizontalUserFocusAlpha",
                 )
 
-                DynamicUserMenuAnchor(user, enabled = !isShortcut, onOpen = { showMenu = true }) { avatarModifier, menuSource ->
+                DynamicUserMenuAnchor(user, enabled = menu.canHide, onOpen = { showMenu = true }) { avatarModifier, menuSource ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .appCombinedClickable(
                                 onClick = appActionWithFeedback { onUserClick(user.uid) },
-                                onLongClick = if (glassMenuAvailable) null else ({ if (!isShortcut) showMenu = true })
+                                onLongClick = if (glassMenuAvailable || !menu.canHide) null else ({ showMenu = true })
                             )
                             .padding(AppSpacingTokens.ExtraSmall)
                             .graphicsLayer { alpha = animatedAlpha }
@@ -2436,13 +2438,15 @@ private fun HorizontalUserList(
                         onDismissRequest = { showMenu = false },
                         glassSource = menuSource,
                     ) {
-                        AppDropdownMenuItem(
-                            text = { AppText(stringResource(if (user.isPinned) R.string.sm_dyn_unpin else R.string.sm_dyn_pin)) },
-                            onClick = {
-                                showMenu = false
-                                onTogglePin(user.uid)
-                            }
-                        )
+                        if (menu.canPin) {
+                            AppDropdownMenuItem(
+                                text = { AppText(stringResource(if (user.isPinned) R.string.sm_dyn_unpin else R.string.sm_dyn_pin)) },
+                                onClick = {
+                                    showMenu = false
+                                    onTogglePin(user.uid)
+                                }
+                            )
+                        }
                         AppDropdownMenuItem(
                             text = { AppText(stringResource(if (user.isHidden) R.string.sm_dyn_unhide else R.string.sm_dyn_hide)) },
                             onClick = {

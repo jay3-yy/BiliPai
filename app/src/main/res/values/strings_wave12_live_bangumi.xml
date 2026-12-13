@@ -305,6 +305,8 @@
     <string name="w12_live_block_user_title">屏蔽用户</string>
     <string name="w12_live_block_user_uid_hint">用户 UID</string>
     <string name="w12_live_confirm_delete_rule">确定删除该规则？</string>
+    <string name="w12_live_block_image_only_danmaku">屏蔽表情弹幕</string>
+    <string name="w12_live_block_image_only_danmaku_summary">开启后隐藏整条只含表情、没有真实文字的弹幕；文字加表情的弹幕不受影响。</string>
     <string name="w12_live_global_block">全局屏蔽</string>
     <string name="w12_live_block_enabled">屏蔽已开启</string>
     <string name="w12_live_block_disabled">屏蔽未开启</string>
