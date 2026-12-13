@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release667_hl_chat_space_t">Chat avatar opens creator space</string>
+    <string name="release667_hl_chat_space_d">Tap the creator avatar or title in chat to enter their space with a shared-container transition, then return to the same anchor and background.</string>
+    <string name="release667_hl_cover_1610_t">16:10 is now the global cover default</string>
+    <string name="release667_hl_cover_1610_d">Video cards across home, recommendations, favorites, and history share a 16:10 frame; 4:3 mode prefers the official portrait cover.</string>
+    <string name="release667_hl_pull_preview_t">Pull once to open the full image</string>
+    <string name="release667_hl_pull_preview_d">Pull profile avatars and creator banners past the threshold, then release to open full-screen preview; release velocity decides whether it opens or settles back.</string>
+    <string name="release667_hl_resume_scope_t">Resume progress follows the viewing account</string>
+    <string name="release667_hl_resume_scope_d">Playback positions are written only after checking both the main session and watch-history account, so switching accounts never restores another account's progress.</string>
+    <string name="release667_hl_glass_dock_t">Unified liquid-glass dock and popups</string>
+    <string name="release667_hl_glass_dock_d">The dock, menus, and popups now share one optical shader and quality tier, reducing blur, refraction, and dispersion on budget-constrained devices.</string>
+    <string name="release667_hl_cover_prefetch_t">Faster cover return</string>
+    <string name="release667_hl_cover_prefetch_d">Cover preloading follows the currently visible items, warms a bounded set before returning from details, and releases the queue when a gesture is cancelled.</string>
+</resources>

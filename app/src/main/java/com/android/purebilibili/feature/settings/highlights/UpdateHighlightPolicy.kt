@@ -1496,7 +1496,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
 ) + communityReleaseHighlights(658) + communityReleaseHighlights(659) + communityReleaseHighlights(660) +
     release0129Highlights(661) + release0129Highlights(662) +
     release0130Highlights(663) + release0130Highlights(664) +
-    release0131Highlights(665) + release0132Highlights(666)
+    release0131Highlights(665) + release0132Highlights(666) + release0133Highlights(667)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1542,6 +1542,60 @@ private fun release0132Highlights(versionCode: Int): List<UpdateHighlight> = lis
         title = localizedString(R.string.release666_hl_comment_network_t, "评论层级、网络与动效细节优化"),
         description = localizedString(R.string.release666_hl_comment_network_d, "增强评论楼中楼预览层级背景区分，优化代理、DoH、CDN 预取竞速、封面预加载与卡片动效。"),
         icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+)
+
+private fun release0133Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "chat_space_transition_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release667_hl_chat_space_t, "聊天头像直达个人空间"),
+        description = localizedString(R.string.release667_hl_chat_space_d, "点击聊天页的 UP 主头像或标题，以共享容器转场进入个人空间；返回会话时恢复头像位置与背景。"),
+        icon = UpdateHighlightIcon.CREATOR_PROFILE,
+    ),
+    UpdateHighlight(
+        id = "global_cover_1610_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release667_hl_cover_1610_t, "16:10 成为全局封面默认"),
+        description = localizedString(R.string.release667_hl_cover_1610_d, "首页、推荐、收藏与历史等视频卡片统一使用 16:10 封面框；4:3 模式优先读取官方竖版封面。"),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        actionLabel = localizedString(R.string.w16a_hl_app_settings_btn, "外观设置"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    UpdateHighlight(
+        id = "continuous_pull_preview_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release667_hl_pull_preview_t, "连续下拉直接展开全图"),
+        description = localizedString(R.string.release667_hl_pull_preview_d, "个人头像与空间轮播图可一次下拉越过阈值后松手展开全图，按松手速度决定展开或回弹。"),
+        icon = UpdateHighlightIcon.SWIPE_COLLAPSE,
+    ),
+    UpdateHighlight(
+        id = "resume_scope_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release667_hl_resume_scope_t, "按观看账号保存续播进度"),
+        description = localizedString(R.string.release667_hl_resume_scope_d, "续播位置按主会话与观看历史账号分别校验写入，切换账号后不会读到其他账号的进度。"),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "glass_dock_unified_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release667_hl_glass_dock_t, "液态玻璃底栏与弹窗统一"),
+        description = localizedString(R.string.release667_hl_glass_dock_d, "底栏、菜单与浮层共用光学着色器和质量分级，在低预算设备上自动降低模糊、折射与色散。"),
+        action = UpdateHighlightAction.OPEN_BOTTOM_BAR_SETTINGS,
+        actionLabel = localizedString(R.string.w16a_hl_bar_settings_btn, "底栏设置"),
+        icon = UpdateHighlightIcon.TUNE,
+    ),
+    UpdateHighlight(
+        id = "cover_return_prefetch_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release667_hl_cover_prefetch_t, "返回首页封面更快"),
+        description = localizedString(R.string.release667_hl_cover_prefetch_d, "封面预加载按当前可见项判定，返回详情前用转场会话做有界预热，取消手势时立即释放。"),
+        action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
+        actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        icon = UpdateHighlightIcon.HOME,
     ),
 )
 

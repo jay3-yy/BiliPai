@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release667_hl_chat_space_t">聊天頭像直達個人空間</string>
+    <string name="release667_hl_chat_space_d">點擊聊天頁的 UP 主頭像或標題，以共享容器轉場進入個人空間；返回會話時恢復頭像位置與背景。</string>
+    <string name="release667_hl_cover_1610_t">16:10 成為全域封面預設</string>
+    <string name="release667_hl_cover_1610_d">首頁、推薦、收藏與歷史等影片卡片統一使用 16:10 封面框；4:3 模式優先讀取官方直式封面。</string>
+    <string name="release667_hl_pull_preview_t">連續下拉直接展開全圖</string>
+    <string name="release667_hl_pull_preview_d">個人頭像與空間輪播圖可一次下拉越過閾值後放手展開全圖，依放手速度決定展開或回彈。</string>
+    <string name="release667_hl_resume_scope_t">依觀看帳號保存續播進度</string>
+    <string name="release667_hl_resume_scope_d">續播位置依主會話與觀看歷史帳號分別校驗寫入，切換帳號後不會讀到其他帳號的進度。</string>
+    <string name="release667_hl_glass_dock_t">液態玻璃底欄與彈窗統一</string>
+    <string name="release667_hl_glass_dock_d">底欄、選單與浮層共用光學著色器和品質分級，在低預算裝置上自動降低模糊、折射與色散。</string>
+    <string name="release667_hl_cover_prefetch_t">返回首頁封面更快</string>
+    <string name="release667_hl_cover_prefetch_d">封面預載依目前可見項目判定，返回詳情前用轉場會話做有界預熱，取消手勢時立即釋放。</string>
+</resources>
