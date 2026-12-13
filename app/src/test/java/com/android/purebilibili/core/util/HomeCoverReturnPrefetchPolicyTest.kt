@@ -15,7 +15,47 @@ class HomeCoverReturnPrefetchPolicyTest {
         HomeCoverReturnPrefetchRegistry.clearForTest()
     }
 
-    // --- resolveHomeCoverReturnPrefetchCandidates ---
+    @Test
+    fun visibleSnapshotSurvivesDisposalWithoutCollectingOldOrForeignCards() {
+        val viewport = HomeCoverViewport()
+        val otherWindow = HomeCoverViewport()
+        val first = entry("A", "a", "a")
+        val second = entry("B", "b", "b")
+        val offscreen = viewport.register(entry("old", "old", "old"))
+        val firstCopy = viewport.register(first)
+        val lastCopy = viewport.register(first)
+        val adjacent = viewport.register(second)
+        otherWindow.register(entry("foreign", "other", "other"))
+        viewport.unregister(offscreen)
+        viewport.unregister(firstCopy)
+        val snapshot = viewport.snapshot()
+        viewport.unregister(lastCopy)
+        viewport.unregister(adjacent)
+
+        assertTrue(viewport.snapshot().isEmpty())
+        assertEquals(listOf(second, first), snapshot)
+    }
+
+    @Test
+    fun clickedAssetWinsOverNewerVariantsEvenWithOneDecodeLeft() {
+        val source = entry("BV_A", "selected", "clicked")
+        val other = entry("BV_A", "newer", "different")
+        for (clicked in listOf(source, source.copy(decodeWidthPx = 640))) {
+            for (visible in listOf(listOf(other, source), listOf(source, other), listOf(other), emptyList())) {
+                val result = resolveHomeCoverReturnPrefetchCandidates(
+                    visible, "BV_A", maxCount = 1, clickedCover = clicked,
+                )
+                assertEquals(listOf(clicked), result)
+            }
+        }
+        for (invalid in listOf(source.copy(bvid = "BV_B"), source.copy(decodeWidthPx = 0), source.copy(url = ""))) {
+            assertEquals(
+                listOf(other),
+                resolveHomeCoverReturnPrefetchCandidates(listOf(other), "BV_A", maxCount = 1, clickedCover = invalid),
+            )
+        }
+    }
+
 
     @Test
     fun candidates_putsSourceCardFirst() {

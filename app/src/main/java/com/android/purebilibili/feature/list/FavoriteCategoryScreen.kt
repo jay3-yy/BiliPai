@@ -1074,7 +1074,9 @@ private fun FavoriteGenericCategoryCard(
                 dimInDarkTheme = true,
                 model = FormatUtils.fixImageUrl(item.cover),
                 contentDescription = item.title,
-                contentScale = ContentScale.Crop,
+                contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(
+                    com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                ),
                 modifier = Modifier.fillMaxSize(),
             )
         },

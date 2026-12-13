@@ -296,7 +296,12 @@ internal fun StoryVideoCard(
     val coverContentScale = resolveHomeFeedCoverContentScale(coverAspectRatio)
     val useLowQualityCover = isDataSaverActive && preferLowQualityCover
     val coverSource = remember(video.bvid, video.id, video.cid, video.title, video.pic, useLowQualityCover, coverRequestSpec) {
-        resolveHomeCoverImageSource(video, useLowQualityCover, coverRequestSpec)
+        resolveHomeCoverImageSource(
+            video = video,
+            useLowQualityCover = useLowQualityCover,
+            requestSpec = coverRequestSpec,
+            coverAspectRatio = coverAspectRatio,
+        )
     }
     val coverUrl = coverSource.url
     val coverCacheKey = coverSource.cacheKey
@@ -433,14 +438,21 @@ internal fun StoryVideoCard(
         isSharedReturnTarget = isSharedReturnTarget,
     )
     val context = LocalContext.current
-    val coverImageRequest = remember(context, coverUrl, coverCacheKey, coverRequestSpec, coverCrossfadeEnabled) {
+    val pinned = rememberPinnedVideoCardCover(
+        isSharedReturnTarget, sharedSourceInstanceId, coverUrl, coverCacheKey, coverRequestSpec,
+    )
+    val requestUrl = pinned?.url ?: coverUrl
+    val requestKey = pinned?.cacheKey ?: coverCacheKey
+    val requestSpec = if (pinned != null) pinned.spec else coverRequestSpec
+    val coverImageRequest = remember(context, requestUrl, requestKey, requestSpec, coverCrossfadeEnabled) {
         ImageRequest.Builder(context)
-            .data(coverUrl)
+            .data(requestUrl)
             .homeCoverDecodePolicy()
-            .apply { coverRequestSpec?.let { size(it.widthPx, it.heightPx) } }
+            .apply { requestSpec?.let { size(it.widthPx, it.heightPx) } }
+            .placeholderMemoryCacheKey(requestKey)
             .crossfade(coverCrossfadeEnabled)
-            .memoryCacheKey(coverCacheKey)
-            .diskCacheKey(coverCacheKey)
+            .memoryCacheKey(requestKey)
+            .diskCacheKey(requestKey)
             .build()
     }
     val coverWorkAllowed = LocalPageImageLoadingAllowed.current && cardVisibleInWindow

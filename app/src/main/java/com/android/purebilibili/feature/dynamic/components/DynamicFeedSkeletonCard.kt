@@ -128,7 +128,7 @@ internal fun DynamicFeedSkeletonCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 10f)
+                .aspectRatio(com.android.purebilibili.core.ui.videoCardCoverAspectRatio())
                 .clip(cardShape)
                 .dynamicSkeletonBlockBackground(resolvedBlockColor)
         )

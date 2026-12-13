@@ -71,14 +71,6 @@ internal fun rememberHomeCardAuxiliaryWorkAllowedState(
     }
 }
 
-/** 普通封面请求仅覆盖可见范围；离屏封面由可取消的串行预加载入口处理。 */
-internal fun resolveHomeCoverLoadRange(
-    firstVisibleVideoIndex: Int?,
-    lastVisibleVideoIndex: Int?,
-    itemCount: Int,
-): IntRange? {
-    val first = firstVisibleVideoIndex ?: return null
-    val last = lastVisibleVideoIndex ?: return null
-    if (itemCount <= 0 || first !in 0 until itemCount || last !in first until itemCount) return null
-    return first..last
-}
+/** 瀑布流的可见项可能不连续，首尾下标只用于定位预取边界。 */
+internal fun homeCoverInViewport(visibleKeys: State<Set<Any>>, key: String): State<Boolean> =
+    derivedStateOf { key in visibleKeys.value }

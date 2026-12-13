@@ -3,12 +3,21 @@ package com.android.purebilibili.feature.home
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.home.components.cards.resolveVideoCardCoverCacheKey
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+
+internal fun isOfficialFourByThreeCoverRatio(coverAspectRatio: Float): Boolean =
+    abs(coverAspectRatio - HOME_FEED_OFFICIAL_COVER_ASPECT_RATIO) < 0.01f
+
+/** 4:3 档位优先使用官方 pic_4_3 / cover43 封面，无专用封面或宽屏档位回退原 pic。 */
+internal fun VideoItem.resolvePreferredCoverUrl(preferOfficial43: Boolean): String =
+    if (preferOfficial43 && pic43.isNotBlank()) pic43 else pic
 
 internal data class HomeCoverRequestSpec(
     val widthPx: Int,
     val heightPx: Int,
+    val preferOfficial43Cover: Boolean = false,
 ) {
     val cacheKeySuffix: String = "source_${widthPx}x$heightPx"
 
@@ -23,11 +32,22 @@ internal fun resolveHomeCoverImageSource(
     video: VideoItem,
     useLowQualityCover: Boolean,
     requestSpec: HomeCoverRequestSpec? = null,
-): HomeCoverImageSource = HomeCoverImageSource(
-    url = requestSpec?.resolveUrl(video.pic)
-        ?: FormatUtils.resolveVideoCoverUrl(video.pic, useLowQuality = useLowQualityCover),
-    cacheKey = resolveVideoCardCoverCacheKey(video, useLowQualityCover, requestSpec),
-)
+    coverAspectRatio: Float? = null,
+): HomeCoverImageSource {
+    val preferOfficial43 = requestSpec?.preferOfficial43Cover
+        ?: (coverAspectRatio != null && isOfficialFourByThreeCoverRatio(coverAspectRatio))
+    val rawCoverUrl = video.resolvePreferredCoverUrl(preferOfficial43)
+    return HomeCoverImageSource(
+        url = requestSpec?.resolveUrl(rawCoverUrl)
+            ?: FormatUtils.resolveVideoCoverUrl(rawCoverUrl, useLowQuality = useLowQualityCover),
+        cacheKey = resolveVideoCardCoverCacheKey(
+            video = video,
+            useLowQualityCover = useLowQualityCover,
+            requestSpec = requestSpec,
+            rawCoverUrl = rawCoverUrl,
+        ),
+    )
+}
 
 internal fun resolveHomeCoverRequestSpec(
     cardWidthDp: Float,
@@ -45,5 +65,6 @@ internal fun resolveHomeCoverRequestSpec(
     return HomeCoverRequestSpec(
         widthPx = widthPx,
         heightPx = (widthPx / coverAspectRatio).roundToInt(),
+        preferOfficial43Cover = isOfficialFourByThreeCoverRatio(coverAspectRatio),
     )
 }

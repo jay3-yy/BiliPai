@@ -565,16 +565,6 @@ internal fun HomeCategoryPageContent(
         }.first { it != null }
         firstVisible?.let { prewarmStartupVideo(it) }
     }
-    val coverLoadRange = remember(
-        visibleVideoRange, visibleGridVideos.size,
-    ) {
-        derivedStateOf {
-            val visible = visibleVideoRange.value
-            resolveHomeCoverLoadRange(
-                visible?.first, visible?.last, visibleGridVideos.size,
-            )
-        }
-    }
     val coverLoadingActive = (pageOnScreen && coverRequestsAllowed) || visibleDuringNavigation
     val pageImageWorkAllowed = LocalPageImageLoadingAllowed.current && isActive
     val visualWorkActive = rememberVisualWorkActive()
@@ -719,7 +709,6 @@ internal fun HomeCategoryPageContent(
             returnSourceKey = returnSourceKey,
             returningFromDetail = returningFromDetail,
             quickReturningFromDetail = quickReturningFromDetail,
-            coverLoadRange = coverLoadRange,
             coverLoadingActive = coverLoadingActive,
             auxiliaryWorkAllowed = auxiliaryWorkAllowed,
             downloadSelection = downloadSelection,
@@ -1068,7 +1057,6 @@ private fun HomeCategoryVideoCardSlot(
     returnSourceKey: () -> String?,
     returningFromDetail: State<Boolean>,
     quickReturningFromDetail: State<Boolean>,
-    coverLoadRange: State<IntRange?>,
     coverLoadingActive: Boolean,
     auxiliaryWorkAllowed: State<Boolean>,
     downloadSelection: HomeDownloadSelection?,
@@ -1100,8 +1088,8 @@ private fun HomeCategoryVideoCardSlot(
     )
     val cardVisibility = remember(lazyItemKey) { VideoCardVisibilityState() }
     val cardVisible = cardVisibility.visible
-    val coverInLoadWindow by remember(coverLoadRange, index) {
-        derivedStateOf { coverLoadRange.value?.contains(index) == true }
+    val coverInLoadWindow by remember(visibleLazyItemKeys, lazyItemKey) {
+        homeCoverInViewport(visibleLazyItemKeys, lazyItemKey)
     }
     val cardImageWorkAllowed = LocalPageImageLoadingAllowed.current && coverLoadingActive && cardVisible
     val cardCoverWorkAllowed = LocalPageImageLoadingAllowed.current && coverLoadingActive && coverInLoadWindow

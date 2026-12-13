@@ -293,10 +293,11 @@ private fun VideoCardLargeCover(
     overlayModifier: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
+    val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(16f / 10f)
+            .aspectRatio(coverAspectRatio)
             .clip(coverShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
     ) {
@@ -308,7 +309,7 @@ private fun VideoCardLargeCover(
                 model = coverRequest,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio)
             )
         }
 

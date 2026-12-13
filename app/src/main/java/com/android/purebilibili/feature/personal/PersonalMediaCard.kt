@@ -87,7 +87,8 @@ internal fun PersonalMediaCardFrame(
     stackedSupportingContentAtBottom: Boolean = false,
 ) {
     val fontScale = LocalDensity.current.fontScale
-    val minimumHeight = resolvePersonalMediaCardMinHeightDp(fontScale).dp
+    val resolvedCoverAspectRatio = coverAspectRatio ?: com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+    val minimumHeight = resolvePersonalMediaCardMinHeightDp(fontScale, resolvedCoverAspectRatio).dp
     val cardShape = AppShapes.container(ContainerLevel.Card)
     val cardSurface = wallpaperMediaCardSurface(AppSurfaceTokens.cardContainer(), cardShape)
 
@@ -108,7 +109,7 @@ internal fun PersonalMediaCardFrame(
     ) {
         Box {
             if (stacked) {
-                val stackedCoverAspectRatio = coverAspectRatio ?: com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                val stackedCoverAspectRatio = resolvedCoverAspectRatio
                 Column(
                     modifier = if (stackedSupportingContentAtBottom) Modifier.fillMaxHeight() else Modifier,
                 ) {

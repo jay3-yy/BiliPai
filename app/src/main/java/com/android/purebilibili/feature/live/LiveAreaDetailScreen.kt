@@ -6,7 +6,6 @@ import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
 import com.android.purebilibili.core.ui.AppContentColors
-import com.android.purebilibili.core.ui.animation.LocalLiquidIndicatorDynamicLengthEnabled
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -144,29 +143,27 @@ fun LiveAreaDetailScreen(
                 }
                 if (hasTabs) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        CompositionLocalProvider(LocalLiquidIndicatorDynamicLengthEnabled provides false) {
-                            AppThemeAdaptiveTabRow(
-                                // Glass indicator fills the measured slot; native geometry keeps its defaults.
-                                liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
-                                role = AppTabRowRole.SECONDARY,
-                                options = tabs.mapIndexed { index, tab -> AppSegmentOption(index, tab.title) },
-                                selectedValue = pager.tabSelectedPage,
-                                scrollable = true,
-                                centerContent = false,
-                                onSelectionChange = { target ->
-                                    scope.launch {
-                                        if (target == pager.settledPage && !pager.isScrollInProgress) {
-                                            scrollAreaToTop(tabs[target].id)
-                                        } else {
-                                            animatePagerSelection(pager, target)
-                                        }
+                        AppThemeAdaptiveTabRow(
+                            // Glass indicator fills the measured slot; native geometry keeps its defaults.
+                            liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
+                            role = AppTabRowRole.SECONDARY,
+                            options = tabs.mapIndexed { index, tab -> AppSegmentOption(index, tab.title) },
+                            selectedValue = pager.tabSelectedPage,
+                            scrollable = true,
+                            centerContent = false,
+                            onSelectionChange = { target ->
+                                scope.launch {
+                                    if (target == pager.settledPage && !pager.isScrollInProgress) {
+                                        scrollAreaToTop(tabs[target].id)
+                                    } else {
+                                        animatePagerSelection(pager, target)
                                     }
-                                },
-                                indicatorPositionProvider = { pager.tabIndicatorPosition },
-                                isScrollInProgressProvider = { pager.isScrollInProgress },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                                }
+                            },
+                            indicatorPositionProvider = { pager.tabIndicatorPosition },
+                            isScrollInProgressProvider = { pager.isScrollInProgress },
+                            modifier = Modifier.weight(1f),
+                        )
                         AppIconButton(onClick = { showFirstFrame = !showFirstFrame }) {
                             AppIcon(
                                 if (showFirstFrame) LiveFirstFrameIcon else Icons.Outlined.Image,

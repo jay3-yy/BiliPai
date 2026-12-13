@@ -1499,13 +1499,14 @@ private fun PartitionSideRailMovingIndicator(
 
     val shape = indicatorShape
     val isDarkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme()
+    val qualityTier = com.android.purebilibili.core.ui.liquidglass.policy.LocalGlassQualityTier.current.value
     val opticalBackdrop = if (shouldUseBottomBarCombinedIndicatorBackdrop(liquidGlassPreset)) {
         contentBackdrop
     } else backdrop
     val indicatorHeightPx = with(density) { indicatorHeight.toPx() }
     val centeringOffsetPx = ((itemHeightPx - indicatorHeightPx) / 2f).coerceAtLeast(0f)
     val idleColor = resolveAndroidNativeIdleIndicatorSurfaceColor(darkTheme = isDarkTheme)
-    if (!liquidGlassIndicatorEnabled || opticalBackdrop == null) {
+    if (!liquidGlassIndicatorEnabled || opticalBackdrop == null || !qualityTier.allowsRealtimeBackdrop) {
         val color = if (liquidGlassIndicatorEnabled) idleColor else AppInteractionColors.miuixNavigationBarIndicatorColor()
         Box(modifier = modifier) {
             Box(
@@ -1521,6 +1522,7 @@ private fun PartitionSideRailMovingIndicator(
         }
         return
     }
+    val effectiveIndicatorEffectsEnabled = indicatorEffectsEnabled && qualityTier.allowsRefraction
     val motionSpec = remember { resolveSegmentedControlMotionSpec() }
     val pressProgress = dragAnimation.pressProgress
     val refractionMotionProfile = resolveBottomBarRefractionMotionProfile(
@@ -1560,7 +1562,7 @@ private fun PartitionSideRailMovingIndicator(
                 effectivePressProgress = pressProgress,
                 indicatorIdleSurfaceColor = idleColor,
                 glassEnabled = true,
-                indicatorEffectsEnabled = indicatorEffectsEnabled,
+                indicatorEffectsEnabled = effectiveIndicatorEffectsEnabled,
                 motionProgress = motionProgress,
                 velocityItemsPerSecond = dragAnimation.velocity,
                 isDragging = dragAnimation.isDragging,
@@ -1785,12 +1787,13 @@ private fun PartitionVideoList(
     when {
         state.videos.isEmpty() && state.isLoading -> {
             BoxWithConstraints(modifier = modifier.fillMaxHeight().padding(contentPadding)) {
+                val partitionCoverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
                 ContentMediaListSkeleton(
                     modifier = Modifier.fillMaxSize(),
                     itemCount = 8,
                     contentPadding = PaddingValues(0.dp),
-                    mediaRowCoverWidth = resolvePlainHorizontalVideoCoverWidthDp(maxWidth.value).dp,
-                    mediaRowCoverAspectRatio = HORIZONTAL_VIDEO_CARD_COVER_ASPECT_RATIO,
+                    mediaRowCoverWidth = resolvePlainHorizontalVideoCoverWidthDp(maxWidth.value, partitionCoverAspectRatio).dp,
+                    mediaRowCoverAspectRatio = partitionCoverAspectRatio,
                     mediaRowContentPadding = PaddingValues(vertical = 6.dp),
                     mediaRowContentGap = 10.dp,
                 )

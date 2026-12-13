@@ -1,14 +1,16 @@
 package com.android.purebilibili.core.util
 
 import android.content.Context
-import coil3.SingletonImageLoader
 import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * 首页封面「返回预热」注册表。
@@ -35,6 +37,23 @@ internal fun HomeCoverReturnPrefetchEntry.estimatedDecodeBytes(): Long? {
     if (decodeWidthPx <= 0 || decodeHeightPx <= 0) return null
     val pixels = decodeWidthPx.toLong() * decodeHeightPx
     return if (pixels > Long.MAX_VALUE / 4L) null else pixels * 4L
+}
+
+/** 每个导航宿主独立记录当前可见的卡片实例，同一封面可以出现在多个位置。 */
+internal class HomeCoverViewport {
+    private val visible = LinkedHashMap<Any, HomeCoverReturnPrefetchEntry>()
+
+    fun register(entry: HomeCoverReturnPrefetchEntry): Any {
+        val owner = Any()
+        visible[owner] = entry
+        return owner
+    }
+
+    fun unregister(owner: Any) {
+        visible.remove(owner)
+    }
+
+    fun snapshot(): List<HomeCoverReturnPrefetchEntry> = visible.values.toList().asReversed()
 }
 
 internal object HomeCoverReturnPrefetchRegistry {
@@ -78,6 +97,7 @@ internal fun resolveHomeCoverReturnPrefetchCandidates(
     sourceBvid: String?,
     maxCount: Int = 24,
     maxDecodeBytes: Long = HOME_COVER_RETURN_PREFETCH_MAX_BYTES,
+    clickedCover: HomeCoverReturnPrefetchEntry? = null,
 ): List<HomeCoverReturnPrefetchEntry> {
     if (maxCount <= 0 || maxDecodeBytes <= 0L) return emptyList()
     val normalizedSourceBvid = sourceBvid?.trim()?.takeIf { it.isNotEmpty() }
@@ -90,7 +110,10 @@ internal fun resolveHomeCoverReturnPrefetchCandidates(
         result[entry.cacheKey] = entry
         remainingBytes -= bytes
     }
-    val sourceEntry = visibleEntries.firstOrNull {
+    if (clickedCover != null && clickedCover.bvid == normalizedSourceBvid) {
+        addWithinBudget(clickedCover)
+    }
+    val sourceEntry = if (result.isNotEmpty()) null else visibleEntries.firstOrNull {
         it.bvid == normalizedSourceBvid && it.url.isNotBlank() && it.cacheKey.isNotBlank() &&
             it.estimatedDecodeBytes()?.let { bytes -> bytes <= maxDecodeBytes } == true
     }
@@ -113,6 +136,7 @@ internal suspend fun prefetchHomeCoverImages(
     context: Context,
     entries: List<HomeCoverReturnPrefetchEntry>,
     imageLoader: ImageLoader? = null,
+    cacheOnly: Boolean = false,
 ) {
     if (entries.isEmpty()) return
     val loader = imageLoader ?: SingletonImageLoader.get(context)
@@ -126,6 +150,10 @@ internal suspend fun prefetchHomeCoverImages(
                 .homeCoverDecodePolicy()
                 .memoryCacheKey(entry.cacheKey)
                 .diskCacheKey(entry.cacheKey)
+                .apply {
+                    // 预测手势可能撤销，缺失的封面由实际露出的列表按需加载。
+                    if (cacheOnly) networkCachePolicy(CachePolicy.DISABLED)
+                }
                 .build()
         )
     }
@@ -137,14 +165,30 @@ internal suspend fun prefetchHomeCoversWithBudget(
     entries: List<HomeCoverReturnPrefetchEntry>,
     load: suspend (HomeCoverReturnPrefetchEntry) -> Unit,
 ) {
-    val permits = Semaphore(HOME_COVER_RETURN_PREFETCH_PARALLELISM)
+    val nextIndex = AtomicInteger()
     coroutineScope {
-        entries.map { entry ->
-            async {
-                permits.withPermit {
+        repeat(minOf(entries.size, HOME_COVER_RETURN_PREFETCH_PARALLELISM)) {
+            launch {
+                while (isActive) {
+                    val entry = entries.getOrNull(nextIndex.getAndIncrement()) ?: break
                     load(entry)
                 }
             }
-        }.awaitAll()
+        }
+    }
+}
+
+/** 一次返回手势和它的提交只启动一批。撤销后允许下一次重新预热。主线程调用。 */
+internal class HomeCoverReturnPrefetch {
+    private var job: Job? = null
+
+    fun start(scope: CoroutineScope, load: suspend () -> Unit) {
+        if (job != null) return
+        job = scope.launch { load() }
+    }
+
+    fun cancel() {
+        job?.cancel()
+        job = null
     }
 }

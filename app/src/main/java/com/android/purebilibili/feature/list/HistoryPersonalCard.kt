@@ -385,7 +385,9 @@ internal fun HistoryPersonalCard(
                 PageAwareAsyncImage(
                     model = stationaryCoverRequest,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                    contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(
+                        com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                    ),
                     modifier = Modifier.fillMaxSize(),
                     dimInDarkTheme = true,
                 )
@@ -442,7 +444,9 @@ internal fun HistoryPersonalCard(
                 dimInDarkTheme = true,
                 model = stationaryCoverRequest,
                 contentDescription = video.title,
-                contentScale = ContentScale.Crop,
+                contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(
+                    com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                ),
                 modifier = Modifier.fillMaxSize(),
             )
         },

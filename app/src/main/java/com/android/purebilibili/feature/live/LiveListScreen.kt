@@ -1361,7 +1361,9 @@ private fun LiveAreaHomeChipRow(
                 // 标签集合异步更新时仍平滑调整槽宽，关闭玻璃后沿用原生标签布局。
                 liquidGlassAdaptIndicatorToLabel = true,
                 liquidGlassAnimateLabelWidthChanges = true,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
             )
         } else {
             LazyRow(

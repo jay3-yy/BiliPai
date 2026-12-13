@@ -118,6 +118,7 @@ internal fun HomeStyleSingleColumnVideoCard(
     transparentCardBackground: Boolean = false,
     compactPartition: Boolean = false,
     cardCornerRadiusDp: Int? = null,
+    coverAspectRatio: Float = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
 ) {
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
@@ -201,16 +202,21 @@ internal fun HomeStyleSingleColumnVideoCard(
         sourceRoute = sourceRoute,
         transitionEnabled = sharedReady,
     )
-    val coverRequestSpec = remember(densityValue, useLowQualityCover) {
+    val coverRequestSpec = remember(densityValue, useLowQualityCover, coverAspectRatio) {
         resolveHomeCoverRequestSpec(
             cardWidthDp = HORIZONTAL_VIDEO_CARD_COVER_WIDTH_DP.toFloat(),
             density = densityValue,
             useLowQualityCover = useLowQualityCover,
-            coverAspectRatio = HORIZONTAL_VIDEO_CARD_COVER_ASPECT_RATIO,
+            coverAspectRatio = coverAspectRatio,
         )
     }
-    val stationaryCoverUrl = remember(video.pic, coverRequestSpec) {
-        coverRequestSpec.resolveUrl(video.pic)
+    val stationaryCoverUrl = remember(video.pic, video.pic43, coverRequestSpec) {
+        val rawCoverUrl = if (coverRequestSpec.preferOfficial43Cover && video.pic43.isNotBlank()) {
+            video.pic43
+        } else {
+            video.pic
+        }
+        coverRequestSpec.resolveUrl(rawCoverUrl)
     }
     val stationaryCoverCacheKey = remember(stationaryCoverUrl, coverRequestSpec) {
         "${stationaryCoverUrl}_${coverRequestSpec.cacheKeySuffix}"
@@ -295,6 +301,7 @@ internal fun HomeStyleSingleColumnVideoCard(
         plainHorizontal = !compactPartition,
         fillInfoHeight = true,
         compactPartition = compactPartition,
+        coverAspectRatio = coverAspectRatio,
         coverShapeOverride = overrideShape,
         modifier = modifier
             .padding(vertical = if (compactPartition) 0.dp else HORIZONTAL_VIDEO_CARD_VERTICAL_PADDING_DP.dp)
@@ -345,7 +352,7 @@ internal fun HomeStyleSingleColumnVideoCard(
                     ?: com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current,
                 model = coverRequest,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                 modifier = Modifier.fillMaxSize(),
             )
         },

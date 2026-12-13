@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import com.android.purebilibili.core.util.BackgroundLane
 import com.android.purebilibili.core.util.ImageLoadPriority
 import kotlinx.coroutines.CompletableDeferred
@@ -18,6 +20,35 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeCoverPreloadSchedulerTest {
+    @Test
+    fun reversingWithinTheSameRowAndStoppingBypassesTheScrollThrottle() = runTest {
+        val visible = mutableStateOf<IntRange?>(10..13)
+        val motion = mutableStateOf(HomeCoverScrollMotion(true, HomeScrollDirection.FORWARD))
+        val windows = MutableStateFlow(HomeCoverPreloadWindow())
+        val producer = launch {
+            produceHomeCoverPreloadWindows(
+                motion = { motion.value }, visibleVideoRange = visible, visibleItemCount = { 4 },
+                totalItemCount = 30, columns = 2, isLowRamDevice = false, isMeteredNetwork = false,
+                maxItems = 12, windowFlow = windows,
+            )
+        }
+        runCurrent()
+        assertEquals(14..15, windows.value.near)
+        Snapshot.withMutableSnapshot { motion.value = HomeCoverScrollMotion(true, HomeScrollDirection.BACKWARD) }
+        runCurrent()
+        assertEquals(8..9, windows.value.near)
+        assertTrue(windows.value.backward)
+        assertEquals(null, windows.value.far)
+        Snapshot.withMutableSnapshot { motion.value = motion.value.copy(scrolling = false) }
+        runCurrent()
+        assertEquals(4..7, windows.value.far)
+        assertEquals(0L, testScheduler.currentTime)
+        Snapshot.withMutableSnapshot { visible.value = null }
+        runCurrent()
+        assertTrue(windows.value.isEmpty)
+        producer.cancelAndJoin()
+    }
+
     @Test
     fun backwardScrollLoadsClosestFirstAndRefreshesRecentlyUsedCovers() = runTest {
         val windows = MutableStateFlow(resolveHomeCoverPreloadWindow(

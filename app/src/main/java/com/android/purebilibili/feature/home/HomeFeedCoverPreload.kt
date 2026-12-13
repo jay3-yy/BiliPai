@@ -16,6 +16,7 @@ import coil3.ImageLoader
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import com.android.purebilibili.core.ui.components.LocalPageImageMemory
 import com.android.purebilibili.core.util.BackgroundLane
 import com.android.purebilibili.core.util.backgroundImagePreload
 import com.android.purebilibili.core.util.homeCoverDecodePolicy
@@ -26,7 +27,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** Headers have no video range; aligned rows and waterfall cards share this mapping. */
@@ -58,51 +59,13 @@ internal fun resolveHomeCoverVisibleRowCount(visibleItemCount: Int, columns: Int
     return (visibleItemCount + safeColumns - 1) / safeColumns
 }
 
-/**
- * 一次采样：滚动窗口 + 可见视频区间 + 是否在滚动。
- *
- * 三者必须一起进 `distinctUntilChanged`：只比索引会让"停下但索引没变"的样本被吞掉，
- * 而远场窗口恰恰只在停下之后才允许铺开。
- */
 @Immutable
-private data class HomeCoverPreloadSample(
-    val scroll: HomeFeedScrollSample,
-    val visibleVideoRange: IntRange?,
-    val isScrolling: Boolean,
+internal data class HomeCoverScrollMotion(
+    val scrolling: Boolean,
+    val direction: HomeScrollDirection,
 )
 
-/**
- * 首页封面预取泵：把"可见区"翻译成"近场 / 远场两条后台车道上的加载"。
- *
- * 结构与旧实现的根本差别（旧实现见 8f37735a2 之前的版本）：
- * 1. **效果身份稳定**。[LaunchedEffect] 的 key 里只有"换掉就该整体重来"的东西
- *    （loader、列表、尺寸、策略开关）；`visibleVideoRange` / `isScrolling` 这些**每帧都变**的
- *    状态只允许出现在 `snapshotFlow` 内部，否则滚动会不断取消并重建整个效果，预取永远走不出第一项。
- * 2. **生产 / 消费分离**。生产者把窗口写成 [MutableStateFlow]，两条车道独立消费最新窗口；
- *    窗口更新不打断已经在飞的请求，尚未开始的旧窗口请求在放行前丢弃。
- * 3. **近场优先、远场机会性**。近场走 [BackgroundLane.NEAR]（滚动中也能推进），
- *    远场走 [BackgroundLane.FAR]（等 220ms 前台静默），远场等待不阻塞近场。
- * 4. **去重**。[HomeCoverPrefetchLedger] 记住已完成的 cacheKey，`inFlight` 挡住同一轮里的重复项，
- *    因此"窗口抖动"不会变成"重复请求"。
- *
- * 请求身份（url / size / 解码策略 / memoryCacheKey / diskCacheKey / 预取标记）一个字节都不能改：
- * 它必须与卡片自己发出的可见请求逐字段一致，否则预取解出来的位图永远命不中内存缓存，
- * 表现为"预取了但滑过去还是要转圈"。
- *
- * @param videos 已做轮播排除与行分组的展示列表。
- * @param visibleVideoRange "lazy key -> 视频下标"映射之后的可见视频闭区间。
- * @param gridState 行级采样来源（只读索引，不读像素偏移）。
- * @param columns 网格列数，用于把"可见 item 数"折成行数。
- * @param requestSpec 封面请求尺寸，同时决定单张解码预算。
- * @param allowed 上游放行开关（页面在屏、图片工作允许等）。
- * @param isDataSaverActive 省流模式；开启时整条泵不启动。
- * @param isLowRamDevice 低端机；只砍远场。
- * @param isMeteredNetwork 计费网络；只砍远场。
- * @param aheadCount 兼容参数：`<= 0` 时整条泵关闭，张数不再由它决定。
- * @param isScrolling 额外的滚动来源（首页 pager 的拖动等）。**不得**进入 [LaunchedEffect] 的 key。
- * @param imageLoader 测试注入用。
- * @param warmCoverTint 当前卡片的信息区使用封面配色时，近场预取完成后预热代表色。
- */
+/** 列表或尺寸变化会替换请求；滚动只更新窗口，不中断已开始的图片解码。 */
 @Composable
 internal fun HomeFeedCoverPreload(
     videos: List<VideoItem>,
@@ -121,28 +84,30 @@ internal fun HomeFeedCoverPreload(
 ) {
     val context = LocalContext.current
     val loader = imageLoader ?: context.imageLoader
-    // ledger 放在效果之外：省流开关、旋转、数据刷新都会重建效果，但"已经预取过"是跨效果的既成事实。
-    val ledger = remember { HomeCoverPrefetchLedger() }
+    val memory = LocalPageImageMemory.current
+    val enabled = allowed && !memory.released && !isDataSaverActive && aheadCount > 0
+    val ledger = remember(loader, memory, memory.generation) { HomeCoverPrefetchLedger() }
     // 配色来源切换时只取消取色子任务，图片预取继续消费当前窗口。
-    val tintScope = if (warmCoverTint && allowed && !isDataSaverActive && aheadCount > 0) {
-        key(videos, requestSpec, loader) { rememberCoroutineScope() }
+    val tintScope = if (warmCoverTint && enabled) {
+        key(videos, requestSpec, ledger) { rememberCoroutineScope() }
     } else null
     val latestTintScope by rememberUpdatedState(tintScope)
 
     LaunchedEffect(
         context,
         loader,
+        ledger,
+        gridState,
+        visibleVideoRange,
+        isScrolling,
         videos,
         requestSpec,
-        allowed,
+        enabled,
         columns,
-        isDataSaverActive,
         isLowRamDevice,
         isMeteredNetwork,
-        aheadCount,
     ) {
-        // 兜底判断：调用方的 allowed 已含省流条件，这里再判一次，避免上游漏传时省流形同虚设。
-        if (!allowed || isDataSaverActive || aheadCount <= 0) return@LaunchedEffect
+        if (!enabled) return@LaunchedEffect
 
         val maxItems = resolveCoverPreloadItemBudget(requestSpec.widthPx, requestSpec.heightPx)
         // maxItems 为 0（尺寸还没测量完）时不提前退出：窗口函数会返回空窗口，等尺寸就绪后
@@ -153,12 +118,20 @@ internal fun HomeFeedCoverPreload(
         coroutineScope {
             launch {
                 produceHomeCoverPreloadWindows(
-                    gridState = gridState,
+                    motion = {
+                        HomeCoverScrollMotion(
+                            scrolling = isScrolling?.value == true || gridState.isScrollInProgress,
+                            direction = when {
+                                gridState.lastScrolledBackward -> HomeScrollDirection.BACKWARD
+                                gridState.lastScrolledForward -> HomeScrollDirection.FORWARD
+                                else -> HomeScrollDirection.IDLE
+                            },
+                        )
+                    },
                     visibleVideoRange = visibleVideoRange,
-                    isScrolling = isScrolling,
+                    visibleItemCount = { gridState.visibleItemKeys().size },
                     totalItemCount = videos.size,
                     columns = columns,
-                    isDataSaverActive = isDataSaverActive,
                     isLowRamDevice = isLowRamDevice,
                     isMeteredNetwork = isMeteredNetwork,
                     maxItems = maxItems,
@@ -191,59 +164,35 @@ internal fun HomeFeedCoverPreload(
     }
 }
 
-/**
- * 生产者：把"现在看到哪几行"折成窗口，写进 [windowFlow]。
- *
- * 采样只含索引级状态，`snapshotFlow` 自带 conflate，加上滚动期间主动节流
- * [HOME_COVER_PRELOAD_SCROLL_THROTTLE_MS]，一次 fling 里最多产生 7~8 次窗口重算，
- * 而不是每帧一次。节流用"消费完再 delay"实现：delay 期间的新状态会被 conflate 成最新一个，
- * 最后一个状态**永远不会丢**，这也保证停下后的远场窗口一定能发出来。
- */
-private suspend fun produceHomeCoverPreloadWindows(
-    gridState: HomeFeedGridState,
+/** 反向、起滚和停滚立即更新；同方向跨行仍限频。只取消旧的采样等待，加载由独立协程持有。 */
+internal suspend fun produceHomeCoverPreloadWindows(
+    motion: () -> HomeCoverScrollMotion,
     visibleVideoRange: State<IntRange?>,
-    isScrolling: State<Boolean>?,
+    visibleItemCount: () -> Int,
     totalItemCount: Int,
     columns: Int,
-    isDataSaverActive: Boolean,
     isLowRamDevice: Boolean,
     isMeteredNetwork: Boolean,
     maxItems: Int,
     windowFlow: MutableStateFlow<HomeCoverPreloadWindow>,
 ) {
-    var previousFirstVisibleIndex: Int? = null
-    var lastDirection = HomeScrollDirection.IDLE
-    snapshotFlow {
-        HomeCoverPreloadSample(
-            scroll = gridState.scrollSample(),
-            visibleVideoRange = visibleVideoRange.value,
-            // pager 拖动时 grid 可能没有 isScrollInProgress，两个来源取或，语义仍是"用户正在动"。
-            isScrolling = isScrolling?.value == true || gridState.isScrollInProgress,
-        )
-    }
-        .distinctUntilChanged()
-        .collect { sample ->
-            val direction = resolveHomeScrollDirection(
-                previousFirstVisibleIndex = previousFirstVisibleIndex,
-                currentFirstVisibleIndex = sample.scroll.firstVisibleIndex,
-            )
-            // 停止滑动本身也会发射样本。索引没变时沿用刚才的方向，避免回滚后又预取下方。
-            if (direction != HomeScrollDirection.IDLE) lastDirection = direction
-            previousFirstVisibleIndex = sample.scroll.firstVisibleIndex
+    snapshotFlow(motion).collectLatest { movement ->
+        snapshotFlow { visibleVideoRange.value }.collect { visible ->
             windowFlow.value = resolveHomeCoverPreloadWindow(
-                visibleVideoRange = sample.visibleVideoRange,
+                visibleVideoRange = visible,
                 totalItemCount = totalItemCount,
                 columns = columns,
-                visibleRowCount = resolveHomeCoverVisibleRowCount(sample.scroll.visibleItemCount, columns),
-                direction = lastDirection,
-                isScrolling = sample.isScrolling,
-                isDataSaverActive = isDataSaverActive,
+                visibleRowCount = resolveHomeCoverVisibleRowCount(visibleItemCount(), columns),
+                direction = movement.direction,
+                isScrolling = movement.scrolling,
+                isDataSaverActive = false,
                 isLowRamDevice = isLowRamDevice,
                 isMeteredNetwork = isMeteredNetwork,
                 maxItems = maxItems,
             )
-            if (sample.isScrolling) delay(HOME_COVER_PRELOAD_SCROLL_THROTTLE_MS)
+            if (movement.scrolling) delay(HOME_COVER_PRELOAD_SCROLL_THROTTLE_MS)
         }
+    }
 }
 
 /** 调度器已复核窗口与许可；同键去重在开始加载时占位，避免远场等待阻塞近场。 */
@@ -276,7 +225,7 @@ private suspend fun preloadHomeCover(
             // 取色挂在页面效果作用域，不阻塞下一张封面；过期窗口不再追加预热。
             if (lane == BackgroundLane.NEAR && isCurrent()) {
                 tintScope()?.launch {
-                    warmHomeCardCoverTint(context, source.cacheKey, source.url)
+                    warmHomeCardCoverTint(context, source.cacheKey, source.url, isCurrent = isCurrent)
                 }
             }
         }

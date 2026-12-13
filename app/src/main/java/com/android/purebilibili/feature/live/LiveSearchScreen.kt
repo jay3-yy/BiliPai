@@ -7,7 +7,6 @@ import com.android.purebilibili.core.util.animateScrollToTop
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
 import com.android.purebilibili.core.ui.AppContentColors
-import com.android.purebilibili.core.ui.animation.LocalLiquidIndicatorDynamicLengthEnabled
 
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.focus.focusRequester
@@ -185,27 +184,25 @@ fun LiveSearchScreen(
                     }
                 }
                 if (submitted) {
-                    CompositionLocalProvider(LocalLiquidIndicatorDynamicLengthEnabled provides false) {
-                        AppThemeAdaptiveTabRow(
-                            // 固定槽位保证加载前、实际为零和长计数下的指示器几何一致。
-                            scrollable = glass,
-                            forceEqualWidth = !glass,
-                            liquidGlassAdaptIndicatorToLabel = false,
-                            role = AppTabRowRole.SECONDARY,
-                            options = tabs,
-                            selectedValue = pager.tabSelectedPage,
-                            onSelectionChange = { target ->
-                                scope.launch {
-                                    if (pager.settledPage == target && !pager.isScrollInProgress) {
-                                        scrollResultsToTop(target)
-                                    } else animatePagerSelection(pager, target)
-                                }
-                            },
-                            indicatorPositionProvider = { pager.tabIndicatorPosition },
-                            isScrollInProgressProvider = { pager.isScrollInProgress },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    AppThemeAdaptiveTabRow(
+                        // 固定槽位保证加载前、实际为零和长计数下的指示器几何一致。
+                        scrollable = glass,
+                        forceEqualWidth = !glass,
+                        liquidGlassAdaptIndicatorToLabel = false,
+                        role = AppTabRowRole.SECONDARY,
+                        options = tabs,
+                        selectedValue = pager.tabSelectedPage,
+                        onSelectionChange = { target ->
+                            scope.launch {
+                                if (pager.settledPage == target && !pager.isScrollInProgress) {
+                                    scrollResultsToTop(target)
+                                } else animatePagerSelection(pager, target)
+                            }
+                        },
+                        indicatorPositionProvider = { pager.tabIndicatorPosition },
+                        isScrollInProgressProvider = { pager.isScrollInProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         },

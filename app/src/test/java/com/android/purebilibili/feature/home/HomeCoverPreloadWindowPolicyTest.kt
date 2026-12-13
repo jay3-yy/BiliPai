@@ -255,27 +255,6 @@ class HomeCoverPreloadWindowPolicyTest {
         assertEquals(12, result.nearCount + result.farCount)
     }
 
-    // W23
-    @Test
-    fun scrollDirectionIsDerivedFromPreviousFirstVisibleIndex() {
-        assertEquals(
-            HomeScrollDirection.BACKWARD,
-            resolveHomeScrollDirection(previousFirstVisibleIndex = 12, currentFirstVisibleIndex = 8),
-        )
-        assertEquals(
-            HomeScrollDirection.FORWARD,
-            resolveHomeScrollDirection(previousFirstVisibleIndex = 8, currentFirstVisibleIndex = 12),
-        )
-        assertEquals(
-            HomeScrollDirection.IDLE,
-            resolveHomeScrollDirection(previousFirstVisibleIndex = 8, currentFirstVisibleIndex = 8),
-        )
-        assertEquals(
-            HomeScrollDirection.IDLE,
-            resolveHomeScrollDirection(previousFirstVisibleIndex = null, currentFirstVisibleIndex = 8),
-        )
-    }
-
     // W24
     @Test
     fun decodeBudgetIsDerivedFromPerItemBytes() {

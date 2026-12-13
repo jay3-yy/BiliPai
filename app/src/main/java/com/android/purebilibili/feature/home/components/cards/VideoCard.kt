@@ -241,15 +241,21 @@ internal fun resolveVideoCardCoverCacheKey(
     video: VideoItem,
     useLowQualityCover: Boolean,
     requestSpec: HomeCoverRequestSpec? = null,
+    rawCoverUrl: String = video.pic,
 ): String {
+    val trimmedCoverUrl = rawCoverUrl.trim()
     val normalizedIdentity = video.bvid.trim().ifEmpty {
-        video.pic.trim().ifEmpty {
+        trimmedCoverUrl.ifEmpty {
             "fallback_${video.id.coerceAtLeast(0L)}_${video.cid.coerceAtLeast(0L)}_${video.title.hashCode()}"
         }
     }
     val baseKey = resolveVideoSharedCoverCacheKey(normalizedIdentity, useLowQualityCover)
-    // The same video may have distinct feed and archive cover assets.
-    return requestSpec?.let { "$baseKey|${video.pic.trim()}|${it.cacheKeySuffix}" } ?: baseKey
+    // The same video may have distinct feed (e.g. pic_4_3) and archive cover assets.
+    return when {
+        requestSpec != null -> "$baseKey|$trimmedCoverUrl|${requestSpec.cacheKeySuffix}"
+        trimmedCoverUrl.isNotEmpty() && trimmedCoverUrl != video.pic.trim() -> "$baseKey|$trimmedCoverUrl"
+        else -> baseKey
+    }
 }
 
 private data class VideoCardPillColors(
@@ -846,7 +852,12 @@ internal fun ElegantVideoCard(
         useLowQualityCover,
         styleConfig.coverRequestSpec,
     ) {
-        val source = resolveHomeCoverImageSource(video, useLowQualityCover, styleConfig.coverRequestSpec)
+        val source = resolveHomeCoverImageSource(
+            video = video,
+            useLowQualityCover = useLowQualityCover,
+            requestSpec = styleConfig.coverRequestSpec,
+            coverAspectRatio = styleConfig.coverAspectRatio,
+        )
         Triple(
             source.cacheKey,
             source.url,
@@ -1083,6 +1094,7 @@ internal fun ElegantVideoCard(
             sharedSourceInstanceId = sharedSourceInstanceId,
             coverUrl = coverUrl,
             coverCacheKey = coverCacheKey,
+            coverRequestSpec = styleConfig.coverRequestSpec,
         )
         // sharedBounds 与卡片底色拆开：
         // - 外层 Box 量尺寸 + 画 surface（只在源布局层，不进 overlay）
@@ -1666,6 +1678,7 @@ private class VideoCardSharedTransitionState(
     val coverCrossfadeEnabled: Boolean,
     val requestCoverUrl: String,
     val requestCoverCacheKey: String,
+    val requestCoverSpec: HomeCoverRequestSpec?,
 )
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -1682,6 +1695,7 @@ private fun rememberVideoCardSharedTransitionState(
     sharedSourceInstanceId: Long,
     coverUrl: String,
     coverCacheKey: String,
+    coverRequestSpec: HomeCoverRequestSpec?,
 ): VideoCardSharedTransitionState {
     // 尝试获取共享元素作用域。首页点击视频时，由卡片主容器承载整体放大/回收。
     val sharedTransitionScope = LocalSharedTransitionScope.current
@@ -1755,14 +1769,9 @@ private fun rememberVideoCardSharedTransitionState(
         useCoverSharedBounds = useCardShellSharedBounds || miuixCardPixelOwnership,
         isSharedReturnTarget = isCoverSharedReturnTarget
     )
-    // lastClicked 生命周期内钉住点击时的封面源，避免返回途中换 URL/质量触发重解码闪烁。
-    val pinnedSharedReturnCover = remember(isCoverSharedReturnTarget) {
-        if (shouldPinVideoCardCoverForSharedReturn(isCoverSharedReturnTarget)) {
-            coverUrl to coverCacheKey
-        } else {
-            null
-        }
-    }
+    val pinnedSharedReturnCover = rememberPinnedVideoCardCover(
+        isCoverSharedReturnTarget, sharedSourceInstanceId, coverUrl, coverCacheKey, coverRequestSpec,
+    )
     val coverSharedBoundsEnabled = shouldEnableVideoCoverSharedTransition(
         transitionEnabled = sharedTransitionOwnership.useCoverSharedBounds,
         hasSharedTransitionScope = sharedTransitionScope != null,
@@ -1773,8 +1782,9 @@ private fun rememberVideoCardSharedTransitionState(
         homeSharedTransitionMotionSpec = homeSharedTransitionSpecs.motion,
         useCardShellSharedBounds = useCardShellSharedBounds,
         coverCrossfadeEnabled = coverCrossfadeEnabled,
-        requestCoverUrl = pinnedSharedReturnCover?.first ?: coverUrl,
-        requestCoverCacheKey = pinnedSharedReturnCover?.second ?: coverCacheKey,
+        requestCoverUrl = pinnedSharedReturnCover?.url ?: coverUrl,
+        requestCoverCacheKey = pinnedSharedReturnCover?.cacheKey ?: coverCacheKey,
+        requestCoverSpec = if (pinnedSharedReturnCover != null) pinnedSharedReturnCover.spec else coverRequestSpec,
     )
 }
 
@@ -2091,7 +2101,7 @@ private fun VideoCardCoverSection(
             requestCoverUrl = sharedTransitionState.requestCoverUrl,
             requestCoverCacheKey = sharedTransitionState.requestCoverCacheKey,
             coverCacheKey = coverCacheKey,
-            coverRequestSpec = styleConfig.coverRequestSpec,
+            coverRequestSpec = sharedTransitionState.requestCoverSpec,
             coverContentScale = coverContentScale,
             coverCrossfadeEnabled = sharedTransitionState.coverCrossfadeEnabled,
             coverSurfaceState = surfaceTints.coverSurfaceState,
@@ -2688,6 +2698,7 @@ private fun SingleColumnVideoCard(
         showPublishTime = styleConfig.showPublishTime,
         replaceOwnerWithPublishTime = styleConfig.replaceOwnerWithPublishTime,
         useLowQualityCover = styleConfig.isDataSaverActive && styleConfig.preferLowQualityCover,
+        coverAspectRatio = styleConfig.coverAspectRatio,
         modifier = modifier,
         highlightedTitle = highlightedTitle,
         onClick = { onClick(video.bvid, video.cid) },

@@ -237,10 +237,11 @@ private fun FavoriteFolderCard(
                 )
             }
         }
+        val coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
         Box(
             modifier = Modifier
                 .width(150.dp)
-                .aspectRatio(16f / 10f)
+                .aspectRatio(coverAspectRatio)
                 .clip(AppShapes.mediaCover())
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
@@ -250,7 +251,7 @@ private fun FavoriteFolderCard(
                     dimInDarkTheme = true,
                     model = FormatUtils.fixImageUrl(coverUrl),
                     contentDescription = folder.title,
-                    contentScale = ContentScale.Crop,
+                    contentScale = com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale(coverAspectRatio),
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
