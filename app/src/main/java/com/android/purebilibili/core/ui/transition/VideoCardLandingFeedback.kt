@@ -69,8 +69,8 @@ internal fun Modifier.videoCardLandingFeedback(
     // shrink more than feed tiles. Read animated values only in the graphics layer.
     val edgeCompression = remember(layer, bvid, sourceRoute, density) { Animatable(0f, 0.015f) }
     val edgeRelease = remember(layer, bvid, sourceRoute, density) { Animatable(0f, 0.005f) }
-    // 同一事件只启动一次：morph 末段在 Returning 下已提前起弹簧，exposure 转 Idle
-    // 的那一帧不得把压缩重置归零，否则峰位被推回落位之后，空档又回来了。
+    // 同一事件只启动一次：morph 末段在 Returning 下已进入释放，exposure 转 Idle
+    // 的那一帧不得重置首帧压缩，否则落位后又会追加一次向内挤压。
     var handledEvent by remember { mutableStateOf<VideoCardLandingEvent?>(null) }
     // 动画放在收集器外启动：collectLatest 对每条新发射都会取消上一段处理，
     // Returning→Idle 的同事件发射会打断提前起跑的压缩弹簧。
@@ -109,8 +109,8 @@ internal fun Modifier.videoCardLandingFeedback(
                 }
                 return@collectLatest
             }
-            // Returning 期间事件已在 morph 末段发布：压缩弹簧提前起跑，峰位正好压住
-            // 落位尾巴；飞行壳未卸层时列表卡被盖住，图形层仍按 Idle 门控渲染 1x。
+            // Returning 期间事件已在 morph 末段发布：列表卡先以压缩状态接手，
+            // 飞行壳卸层时直接向外释放；图形层仍按 Idle 门控，避免影响冻结来源像素。
             if (readyFrame.first != VideoCardTransitionExposure.Idle &&
                 readyFrame.first != VideoCardTransitionExposure.Returning
             ) {
@@ -138,10 +138,14 @@ internal fun Modifier.videoCardLandingFeedback(
                     density = density,
                     sourceLayout = event.sourceLayout,
                 )
+                val handoffTravelDp = resolveVideoCardLandingHandoffTravelDp(
+                    edgeCompressionDp = compressionDp,
+                    releaseVelocity = event.releaseVelocity,
+                )
                 // Start together on the frame clock. A newer event cancels this job, so the
                 // outward response cannot survive its owning return or restart independently.
                 feedbackAnimationJob = feedbackScope.launch {
-                    edgeCompression.snapTo(0f)
+                    edgeCompression.snapTo(handoffTravelDp)
                     edgeRelease.snapTo(0f)
                     coroutineScope {
                         launch {
@@ -152,8 +156,7 @@ internal fun Modifier.videoCardLandingFeedback(
                                     stiffness = motion.stiffness,
                                     visibilityThreshold = 0.015f,
                                 ),
-                                initialVelocity = resolveVideoCardLandingImpulseVelocity(compressionDp, event.sourceLayout) *
-                                    resolveVideoCardLandingImpulseScale(event.releaseVelocity),
+                                initialVelocity = 0f,
                             )
                         }
                         launch {

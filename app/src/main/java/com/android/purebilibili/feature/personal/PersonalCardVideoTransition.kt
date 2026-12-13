@@ -7,6 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import com.android.purebilibili.core.ui.transition.videoCardSourceBoundsInRoot
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -26,10 +29,18 @@ import com.android.purebilibili.core.ui.transition.shouldUseVideoCardShellShared
 import com.android.purebilibili.core.ui.transition.withMeasuredCoverDecodeSize
 import com.android.purebilibili.core.util.CardPositionManager
 
-/** 卡片/封面 bounds 持有器，由 onGloballyPositioned 写入。 */
+/** 滚动时只保留布局引用，点击时再读取未裁切的转场边界。 */
 internal class PersonalCardBoundsHolder {
-    var cardBounds: Rect? = null
-    var coverBounds: Rect? = null
+    private var card: LayoutCoordinates? = null
+    private var cover: LayoutCoordinates? = null
+
+    val cardModifier = Modifier.onPlaced { card = it }
+    val coverModifier = Modifier.onPlaced { cover = it }
+
+    val cardBounds: Rect?
+        get() = card?.takeIf { it.isAttached }?.videoCardSourceBoundsInRoot()
+    val coverBounds: Rect?
+        get() = cover?.takeIf { it.isAttached }?.videoCardSourceBoundsInRoot()
 }
 
 /**

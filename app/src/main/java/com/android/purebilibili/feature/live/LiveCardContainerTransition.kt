@@ -110,15 +110,19 @@ internal fun rememberLiveCardContainerTransition(
         val disabledSystemSource = com.android.purebilibili.navigation3.rememberSystemWindowCardSource(disabledTarget)
             ?: return LiveCardContainerTransition(Modifier, onClick)
         val disabledRadiusPx = with(LocalDensity.current) { cornerRadius.toPx() }
-        val disabledLayer = rememberGraphicsLayer()
-        DisposableEffect(disabledLayer) {
-            onDispose {
-                if (!com.android.purebilibili.core.util.CardPositionManager.isNativeVideoCardLayerCurrentOwner(disabledLayer)) {
-                    clearLiveTransitionLayer(disabledLayer)
+        val captureNativeLayer =
+            com.android.purebilibili.core.ui.transition.LocalSystemVideoCardCaptureEnabled.current
+        val disabledLayer = if (captureNativeLayer) rememberGraphicsLayer() else null
+        if (disabledLayer != null) {
+            DisposableEffect(disabledLayer) {
+                onDispose {
+                    if (!com.android.purebilibili.core.util.CardPositionManager.isNativeVideoCardLayerCurrentOwner(disabledLayer)) {
+                        clearLiveTransitionLayer(disabledLayer)
+                    }
                 }
             }
         }
-        // 容器形变关闭时仍登记系统窗口来源，系统一镜到底不受直播容器开关影响。
+        // 容器形变关闭时仍登记来源；仅系统窗口协议需要逐帧原生层快照，共享容器由点击按需录制。
         return LiveCardContainerTransition(
             modifier = Modifier
                 .onGloballyPositioned { disabledSystemSource.coordinates = it }
@@ -126,10 +130,16 @@ internal fun rememberLiveCardContainerTransition(
                     disabledSystemSource.identity,
                     androidx.compose.foundation.shape.RoundedCornerShape(cornerRadius),
                 )
-                .drawWithContent {
-                    disabledLayer.record { this@drawWithContent.drawContent() }
-                    drawLayer(disabledLayer)
-                },
+                .then(
+                    if (disabledLayer != null) {
+                        Modifier.drawWithContent {
+                            disabledLayer.record { this@drawWithContent.drawContent() }
+                            drawLayer(disabledLayer)
+                        }
+                    } else {
+                        Modifier
+                    }
+                ),
             onClick = {
                 disabledSystemSource.record(disabledRadiusPx, disabledLayer)
                 onClick()

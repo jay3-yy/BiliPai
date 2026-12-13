@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.transition.NavigationReturnLanding
+import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.SettingsSharedContainerBounds
 import kotlin.math.abs
@@ -37,6 +38,7 @@ internal class SettingsSharedContainerOrigin(
     var radiusUpdater: ((LayoutCoordinates) -> Unit)? = null
     var capturedRectInHost: Rect? = null
     var capturedHostSize: IntSize = IntSize.Zero
+    var depthZoomPivot: Offset = Offset(0.5f, 0.5f)
     var resolveSourceRectInHost: (() -> Rect?)? = null
     var captureGeneration by mutableIntStateOf(0)
     var releaseCapturedLayer: (() -> Unit)? = null
@@ -44,6 +46,8 @@ internal class SettingsSharedContainerOrigin(
     var capturedSourceBitmap by mutableStateOf<ImageBitmap?>(null)
     var capturedSourceLayerWidth: Float = 0f
     var capturedSourceLayerHeight: Float = 0f
+    var coverFractionInSource: Rect? = null
+    var videoCardSourceLayout: VideoCardSourceLayout? = null
 
     /** 只允许当前目的地结束这次捕获。来源仍在列表中时，普通重绘不应再次录制。 */
     fun finishNavigationCapture(bounds: SettingsSharedContainerBounds) {
@@ -60,18 +64,73 @@ internal class SettingsSharedContainerOrigin(
         capturedSourceBitmap = null
         capturedSourceLayerWidth = 0f
         capturedSourceLayerHeight = 0f
+        coverFractionInSource = null
+        videoCardSourceLayout = null
     }
 }
 
 /**
+ * 将视频卡片实测封面矩形归一化到整卡录制图层 `[0, 1]` 坐标系内，
+ * 供飞行期将封面与标题/UP 信息区拆成两拍独立交接；纯封面卡片或无效矩形返回 null。
+ */
+internal fun resolveNormalizedCoverFractionInCard(
+    cardBounds: Rect?,
+    coverBounds: Rect?,
+    sourceLayout: VideoCardSourceLayout?,
+): Rect? {
+    if (sourceLayout == VideoCardSourceLayout.COVER_ONLY) return null
+    val card = cardBounds?.takeIf {
+        it.left.isFinite() && it.top.isFinite() && it.right.isFinite() && it.bottom.isFinite() &&
+            it.width > 1f && it.height > 1f
+    } ?: return null
+    val cover = coverBounds?.takeIf {
+        it.left.isFinite() && it.top.isFinite() && it.right.isFinite() && it.bottom.isFinite() &&
+            it.width > 1f && it.height > 1f
+    } ?: return null
+    val left = ((cover.left - card.left) / card.width).coerceIn(0f, 1f)
+    val top = ((cover.top - card.top) / card.height).coerceIn(0f, 1f)
+    val right = ((cover.right - card.left) / card.width).coerceIn(0f, 1f)
+    val bottom = ((cover.bottom - card.top) / card.height).coerceIn(0f, 1f)
+    val width = right - left
+    val height = bottom - top
+    if (width < 0.15f || height < 0.15f) return null
+    // 封面几乎铺满整卡（无独立信息区）时无需分层交接。
+    if (width > 0.96f && height > 0.94f) return null
+    return Rect(left, top, right, bottom)
+}
+
+/**
+ * 将被覆盖父页的景深缩放锚点从屏幕正中向点击来源卡片中心偏置 35%，
+ * 让背景以来源位置为视觉焦点轻推后退并收敛在 [0.25, 0.75] 防止边缘过度拉伸。
+ */
+internal fun resolveSourceBiasedDepthPivot(
+    sourceRect: Rect?,
+    hostSize: IntSize,
+): Offset {
+    if (sourceRect == null || hostSize.width <= 1 || hostSize.height <= 1) {
+        return Offset(0.5f, 0.5f)
+    }
+    if (!sourceRect.left.isFinite() || !sourceRect.top.isFinite() ||
+        !sourceRect.right.isFinite() || !sourceRect.bottom.isFinite()
+    ) return Offset(0.5f, 0.5f)
+    val centerX = (sourceRect.center.x / hostSize.width.toFloat()).coerceIn(0f, 1f)
+    val centerY = (sourceRect.center.y / hostSize.height.toFloat()).coerceIn(0f, 1f)
+    return Offset(
+        x = (0.5f + (centerX - 0.5f) * 0.35f).coerceIn(0.25f, 0.75f),
+        y = (0.5f + (centerY - 0.5f) * 0.35f).coerceIn(0.25f, 0.75f),
+    )
+}
+
+/**
  * 恢复来源节点在宿主坐标系下的静止未裁切矩形。
- * 被覆盖父页在过渡期间会围绕宿主中心缩放（> 1f），这里按实测缩放比反算静止落点，
+ * 被覆盖父页在过渡期间会围绕景深锚点缩放（> 1f），这里按实测缩放比与真实偏置锚点反算静止落点，
  * 同时避免卡片按压缩放（< 1f）偏移左上角。
  */
 internal fun resolveUnscaledSharedSourceRectInHost(
     coordinates: LayoutCoordinates,
     hostOrigin: Offset,
     hostSize: IntSize,
+    pivotFraction: Offset = Offset(0.5f, 0.5f),
 ): Rect? {
     if (!coordinates.isAttached) return null
     val width = coordinates.size.width.toFloat()
@@ -79,25 +138,28 @@ internal fun resolveUnscaledSharedSourceRectInHost(
     if (width <= 1f || height <= 1f) return null
     val p0 = coordinates.localToRoot(Offset.Zero)
     val p1 = coordinates.localToRoot(Offset(width, height))
-    return restingSharedSourceRect(p0, p1, width, height, hostOrigin, hostSize)
+    return restingSharedSourceRect(p0, p1, width, height, hostOrigin, hostSize, pivotFraction)
 }
 
-private fun restingSharedSourceRect(
+internal fun restingSharedSourceRect(
     p0: Offset,
     p1: Offset,
     width: Float,
     height: Float,
     hostOrigin: Offset,
     hostSize: IntSize,
+    pivotFraction: Offset = Offset(0.5f, 0.5f),
 ): Rect {
     val centerInRoot = Offset((p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f)
     val scaleX = abs(p1.x - p0.x) / width
     val restingCenter = if (scaleX > 1.001f && hostSize.width > 1 && hostSize.height > 1) {
-        val hostCenterX = hostOrigin.x + hostSize.width * 0.5f
-        val hostCenterY = hostOrigin.y + hostSize.height * 0.5f
+        val px = pivotFraction.x.coerceIn(0f, 1f)
+        val py = pivotFraction.y.coerceIn(0f, 1f)
+        val pivotInRootX = hostOrigin.x + hostSize.width * px
+        val pivotInRootY = hostOrigin.y + hostSize.height * py
         Offset(
-            (centerInRoot.x - hostCenterX) / scaleX + hostSize.width * 0.5f,
-            (centerInRoot.y - hostCenterY) / scaleX + hostSize.height * 0.5f,
+            (centerInRoot.x - pivotInRootX) / scaleX + hostSize.width * px,
+            (centerInRoot.y - pivotInRootY) / scaleX + hostSize.height * py,
         )
     } else {
         centerInRoot - hostOrigin
@@ -188,7 +250,10 @@ internal class SettingsSharedContainerSources(
             it.owner == owner && it.sourceIdentity == identity && it.coordinates?.isAttached != true
         }
 
-    fun isAvailable(coordinates: LayoutCoordinates): Boolean {
+    fun isAvailable(
+        coordinates: LayoutCoordinates,
+        pivotFraction: Offset = Offset(0.5f, 0.5f),
+    ): Boolean {
         if (!coordinates.isAttached || coordinates.size.width <= 1 || coordinates.size.height <= 1 ||
             hostSize.width <= 1 || hostSize.height <= 1
         ) return false
@@ -201,7 +266,15 @@ internal class SettingsSharedContainerSources(
         val atHostEdge = p0.x <= hostOrigin.x || p0.y <= hostOrigin.y ||
             p1.x >= hostOrigin.x + hostSize.width || p1.y >= hostOrigin.y + hostSize.height
         val restingRect = if (isParentZoomed && (!allowPartial || atHostEdge)) {
-            restingSharedSourceRect(p0, p1, width, coordinates.size.height.toFloat(), hostOrigin, hostSize)
+            restingSharedSourceRect(
+                p0,
+                p1,
+                width,
+                coordinates.size.height.toFloat(),
+                hostOrigin,
+                hostSize,
+                pivotFraction,
+            )
         } else null
         return isSettingsSharedContainerAvailableInHost(
             boundsInRoot = visibleBounds,
@@ -219,14 +292,19 @@ internal class SettingsSharedContainerSources(
         val coordinates = origin.coordinates
         if (coordinates != null && coordinates.isAttached) {
             origin.radiusUpdater?.invoke(coordinates)
-            origin.capturedRectInHost = resolveUnscaledSharedSourceRectInHost(coordinates, hostOrigin, hostSize)
+            val rect = resolveUnscaledSharedSourceRectInHost(coordinates, hostOrigin, hostSize)
+            origin.capturedRectInHost = rect
             origin.capturedHostSize = hostSize
+            origin.depthZoomPivot = resolveSourceBiasedDepthPivot(rect, hostSize)
         } else {
             origin.capturedRectInHost = null
             origin.capturedHostSize = IntSize.Zero
+            origin.depthZoomPivot = Offset(0.5f, 0.5f)
         }
         origin.resolveSourceRectInHost = {
-            val live = origin.coordinates?.let { resolveUnscaledSharedSourceRectInHost(it, hostOrigin, hostSize) }
+            val live = origin.coordinates?.let {
+                resolveUnscaledSharedSourceRectInHost(it, hostOrigin, hostSize, origin.depthZoomPivot)
+            }
             val validated = resolveValidatedSharedSourceRectInHost(
                 liveRect = live,
                 capturedRect = origin.capturedRectInHost,
@@ -239,7 +317,7 @@ internal class SettingsSharedContainerSources(
             }
             validated
         }
-        origin.available = coordinates != null && isAvailable(coordinates)
+        origin.available = coordinates != null && isAvailable(coordinates, origin.depthZoomPivot)
         if (origin.available) {
             origin.captureGeneration += 1
             sources[target] = origin

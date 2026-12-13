@@ -1,8 +1,11 @@
 package com.android.purebilibili.navigation3.predictiveback
 
 import com.android.purebilibili.navigation3.BiliPaiNavKey
+import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class FullscreenVideoSwitchTransitionPolicyTest {
@@ -36,6 +39,19 @@ class FullscreenVideoSwitchTransitionPolicyTest {
                 targetKey = BiliPaiNavKey.MainHost,
                 cardMorphAvailable = false,
             )
+        )
+    }
+
+    @Test
+    fun `reduced motion uses instant zero duration transition for fullscreen switch`() {
+        val reduced = fullscreenVideoSwitchNavTransition(reduceMotion = true)
+        val normal = fullscreenVideoSwitchNavTransition(reduceMotion = false)
+
+        assertSame(InstantPageNavTransition, reduced)
+        assertEquals(0, (reduced.motion.programmatic as NavSettleSpec.Tween).durationMillis)
+        assertEquals(
+            FULLSCREEN_VIDEO_SWITCH_DURATION_MILLIS,
+            (normal.motion.programmatic as NavSettleSpec.Tween).durationMillis,
         )
     }
 }

@@ -316,7 +316,11 @@ fun AnimationSettingsContent(
         AppSegmentOption(false, stringResource(R.string.animation_settings_container_default)),
     )
     val predictiveBackStyleOptions = listOf(
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.NONE, stringResource(R.string.animation_back_style_none)),
+            AppSegmentOption(
+                value = BiliPaiPredictiveBackAnimationStyle.NONE,
+                label = stringResource(R.string.animation_back_style_none),
+                description = stringResource(R.string.animation_back_style_none_summary),
+            ),
             AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.AOSP, "AOSP"),
             AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.MIUIX, "Miuix"),
             AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.SCALE, stringResource(R.string.animation_back_style_scale)),
@@ -334,7 +338,11 @@ fun AnimationSettingsContent(
             AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.IOS, stringResource(R.string.animation_page_ios)),
             AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.SIZE, stringResource(R.string.animation_page_size)),
             AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.SHARED_AXIS, stringResource(R.string.animation_page_shared_axis)),
-            AppSegmentOption(BiliPaiPredictiveBackAnimationStyle.NO_TRANSITION, stringResource(R.string.animation_page_instant)),
+            AppSegmentOption(
+                value = BiliPaiPredictiveBackAnimationStyle.NO_TRANSITION,
+                label = stringResource(R.string.animation_page_instant),
+                description = stringResource(R.string.animation_page_instant_summary),
+            ),
     )
     val predictiveBackExitDirection = remember(appNavigationSettings.predictiveBackExitDirection) {
         BiliPaiPredictiveBackExitDirection.fromStorageValue(
@@ -891,7 +899,9 @@ fun AnimationSettingsContent(
                                 )
                             }
                         }
-                        if (predictiveBackStyle != BiliPaiPredictiveBackAnimationStyle.NONE) {
+                        if (predictiveBackStyle != BiliPaiPredictiveBackAnimationStyle.NONE &&
+                            predictiveBackStyle != BiliPaiPredictiveBackAnimationStyle.NO_TRANSITION
+                        ) {
                             AppPreferenceDivider()
                             SettingsItemAnchor("animation.app_navigation_settings.miuix_transition_blur_enabled") {
                                 AppSwitchPreference(

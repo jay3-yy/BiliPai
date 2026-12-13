@@ -1,9 +1,12 @@
 package com.android.purebilibili.navigation3
 
+import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SystemWindowControlNeighborMotionTest {
@@ -77,5 +80,45 @@ class SystemWindowControlNeighborMotionTest {
     fun misalignedNeighborMustStillShareHalfOfTheRow() {
         val source = Rect(100f, 100f, 140f, 140f)
         assertNull(resolveSystemWindowNeighborDirection(source, Rect(150f, 135f, 190f, 175f), 24f))
+    }
+
+    @Test
+    fun sharedNeighborPressurePeaksNearSlotAndClearsAtBothEndpoints() {
+        assertEquals(0f, navigationSharedNeighborPressure(0f), 0.0001f)
+        assertEquals(0f, navigationSharedNeighborPressure(0.85f), 0.0001f)
+        assertEquals(0f, navigationSharedNeighborPressure(1f), 0.0001f)
+        assertEquals(0f, navigationSharedNeighborPressure(Float.NaN), 0.0001f)
+
+        val nearSlot = navigationSharedNeighborPressure(0.2125f)
+        val halfOpen = navigationSharedNeighborPressure(0.5f)
+        assertEquals(1f, nearSlot, 0.01f)
+        assertTrue(nearSlot > halfOpen * 2f)
+    }
+
+    @Test
+    fun neighborWaveDecaysWithDistanceAndProducesJellyRebound() {
+        val nearAttenuation = resolveNeighborWaveAttenuation(distancePx = 120f, density = 3f)
+        val farAttenuation = resolveNeighborWaveAttenuation(distancePx = 720f, density = 3f)
+        assertTrue(nearAttenuation > farAttenuation)
+        assertTrue(farAttenuation >= 0.42f)
+
+        assertEquals(0f, resolveControlNeighborLandingInitialVelocity(2f, 0f), 0f)
+        val initialVelocity = resolveControlNeighborLandingInitialVelocity(
+            releaseVelocity = 1.5f,
+            existingPressure = 0.4f,
+        )
+        val animation = TargetBasedAnimation(
+            animationSpec = controlNeighborJellyLandingSpring(),
+            typeConverter = Float.VectorConverter,
+            initialValue = 0.4f,
+            targetValue = 0f,
+            initialVelocity = initialVelocity,
+        )
+        val durationMs = (animation.durationNanos / 1_000_000L).toInt()
+        val samples = (0..durationMs).map { animation.getValueFromNanos(it * 1_000_000L) }
+        assertEquals(0.4f, samples.max(), 0.001f)
+        assertTrue(samples[1] < samples.first())
+        assertTrue(samples.min() < -0.10f)
+        assertEquals(0f, samples.last(), 0.01f)
     }
 }

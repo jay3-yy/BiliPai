@@ -1,15 +1,38 @@
 package com.android.purebilibili.core.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
+import com.android.purebilibili.core.ui.AppChromeSizeTokens
+import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.renderer.material3.AppMaterial3IconButton
 import com.android.purebilibili.core.ui.renderer.miuix.AppMiuixIconButton
+import com.android.purebilibili.core.ui.transition.AppBackCapsuleLabelChip
+import com.android.purebilibili.core.ui.transition.LocalNavBackButtonAnchorRegistry
+import com.android.purebilibili.core.ui.transition.LocalNavBackButtonAutoLabel
+import com.android.purebilibili.core.ui.transition.navBackButtonTransitionAnchor
 
 @Immutable
 data class AppIconButtonColors(
@@ -88,8 +111,68 @@ private fun AppIconButtonImpl(
     val decorator = LocalAppTopBarIconDecorator.current.takeIf {
         LocalAppTopBarIconDecorationEnabled.current
     }
+    val autoBackLabel = LocalNavBackButtonAutoLabel.current?.takeIf { label ->
+        if (!LocalAppTopBarNavBackAutoCapsuleActive.current || variant != AppIconButtonVariant.Standard || label.text.isBlank()) {
+            return@takeIf false
+        }
+        val registry = LocalNavBackButtonAnchorRegistry.current
+        registry == null || registry.hostView == null || registry.hostView === LocalView.current
+    }
+    if (autoBackLabel != null) {
+        val contentColor = LocalContentColor.current
+        val anchorModifier = modifier.navBackButtonTransitionAnchor(
+            autoSlot = false,
+            isCloseIcon = false,
+            label = autoBackLabel,
+        )
+        val capsuleBody: @Composable (Modifier) -> Unit = { shellModifier ->
+            val glassSurfaceProvided = LocalAppIconButtonGlassSurfaceProvided.current
+            val fallbackBackground = if (glassSurfaceProvided || !LocalAppThemeConfig.current.liquidGlassEnabled) {
+                Color.Transparent
+            } else {
+                AppSurfaceTokens.surfaceContainer().copy(alpha = 0.72f)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = shellModifier
+                    .height(AppChromeSizeTokens.TopBarIconVisualSize)
+                    .defaultMinSize(minWidth = AppChromeSizeTokens.TopBarIconVisualSize)
+                    .clip(CircleShape)
+                    .then(
+                        if (fallbackBackground != Color.Transparent) {
+                            Modifier.background(fallbackBackground, CircleShape)
+                        } else Modifier
+                    )
+                    .clickable(enabled = enabled, role = Role.Button, onClick = feedbackClick)
+                    .padding(start = 10.dp, end = if (autoBackLabel.isNumericBadge) 10.dp else 13.dp),
+            ) {
+                Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                    content()
+                }
+                AppBackCapsuleLabelChip(
+                    label = autoBackLabel,
+                    contentColor = contentColor,
+                )
+            }
+        }
+        CompositionLocalProvider(
+            LocalAppTopBarIconDecorationEnabled provides false,
+            LocalAppTopBarNavBackAutoCapsuleActive provides false,
+        ) {
+            if (decorator != null) {
+                decorator.RenderCapsule(anchorModifier, enabled = enabled, content = capsuleBody)
+            } else {
+                capsuleBody(anchorModifier)
+            }
+        }
+        return@AppExactTouchTargets
+    }
     if (decorator != null) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalAppTopBarIconDecorationEnabled provides false) {
+        CompositionLocalProvider(
+            LocalAppTopBarIconDecorationEnabled provides false,
+            LocalAppTopBarNavBackAutoCapsuleActive provides false,
+        ) {
             decorator.Render(modifier, enabled) { innerModifier ->
                 AppIconButtonImpl(onClick, innerModifier, enabled, colors, interactionSource, variant, content)
             }

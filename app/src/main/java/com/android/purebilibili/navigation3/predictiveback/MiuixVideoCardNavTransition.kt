@@ -41,6 +41,7 @@ import top.yukonga.miuix.kmp.nav.transition.NavRole
 import top.yukonga.miuix.kmp.nav.transition.NavSettle
 import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
 import top.yukonga.miuix.kmp.nav.transition.NavTransition
+import com.android.purebilibili.navigation3.landingVelocity
 import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
 import top.yukonga.miuix.kmp.nav.transition.NavSettlePhase
 
@@ -633,6 +634,8 @@ internal class MiuixVideoCardTransitionProgress(
     fun isGestureInProgress(): Boolean = gestureInProgress
 
     fun depthOrNull(): Float? = topScope?.let { spatialFrame(it).size }
+
+    fun landingVelocity(): Float = topScope?.landingVelocity() ?: 0f
 
     fun releaseVelocity(): Float = topScope?.settle?.releaseVelocity ?: 0f
 

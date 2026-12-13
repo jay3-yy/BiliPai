@@ -39,7 +39,7 @@ internal fun MainBottomPagerHost(
             } else {
                 AnimatedContentTransitionScope.SlideDirection.End
             }
-            val transform = if (state.reduceMotion) {
+            val transform = if (state.reduceMotion || state.shouldSnapTo(targetState)) {
                 EnterTransition.None togetherWith ExitTransition.None
             } else {
                 slideIntoContainer(direction, iosMorphTween(AppTabIndicatorMotion.DurationMillis)) togetherWith

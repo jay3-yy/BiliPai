@@ -56,6 +56,7 @@ import dev.chrisbanes.haze.hazeSource
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.theme.resolveAndroidNativeChromeTokens
+import com.android.purebilibili.core.ui.transition.navBackButtonTransitionAnchor
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior as rememberMiuixTopAppBarScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior as MiuixTopAppBarScrollBehavior
@@ -359,6 +360,8 @@ private fun Modifier.nonEmptyHorizontalEdgeInset(
     }
 }
 
+val LocalTopBarActionTransition = androidx.compose.runtime.staticCompositionLocalOf<Modifier> { Modifier }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdaptiveTopAppBar(
@@ -411,6 +414,7 @@ fun AdaptiveTopAppBar(
             navigationIcon = {
                 CompositionLocalProvider(
                     com.android.purebilibili.core.ui.components.LocalAppTopBarIconDecorationEnabled provides true,
+                    com.android.purebilibili.core.ui.components.LocalAppTopBarNavBackAutoCapsuleActive provides true,
                     com.android.purebilibili.core.ui.components.LocalAppActionContentColor provides LocalContentColor.current,
                     top.yukonga.miuix.kmp.theme.LocalContentColor provides LocalContentColor.current,
                 ) {
@@ -419,6 +423,7 @@ fun AdaptiveTopAppBar(
                             Modifier
                                 .nonEmptyHorizontalEdgeInset(start = glassEdgeInset)
                                 .padding(end = 6.dp)
+                                .navBackButtonTransitionAnchor(autoSlot = true)
                         ) { navigationIcon() }
                     }
                 }
@@ -431,7 +436,8 @@ fun AdaptiveTopAppBar(
                         top.yukonga.miuix.kmp.theme.LocalContentColor provides LocalContentColor.current,
                     ) {
                         Row(
-                            modifier = Modifier.nonEmptyHorizontalEdgeInset(end = glassEdgeInset),
+                            modifier = Modifier.nonEmptyHorizontalEdgeInset(end = glassEdgeInset)
+                                .then(LocalTopBarActionTransition.current),
                             horizontalArrangement = Arrangement.spacedBy(
                                 if (hasGlassActionSurface) 8.dp else 0.dp
                             ),

@@ -2,6 +2,8 @@ package com.android.purebilibili.navigation3.predictiveback
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -10,6 +12,7 @@ import top.yukonga.miuix.kmp.nav.transition.NavGesture
 import top.yukonga.miuix.kmp.nav.transition.NavRole
 import top.yukonga.miuix.kmp.nav.transition.NavSettle
 import top.yukonga.miuix.kmp.nav.transition.NavSettlePhase
+import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeEdge
 import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
@@ -83,5 +86,40 @@ class BiliPaiMiuixNavTransitionTest {
             override val density = Density(3f)
         }
         assertEquals(0.5f, wrapped.scrimFraction(scope), 0.0001f)
+    }
+
+    @Test
+    fun pagePresetClippingAvoidsAsymmetricLeadingClipOnVerticalLeftAndFadeStyles() {
+        assertTrue(pagePresetUsesHostCornerClip(BiliPaiPredictiveBackAnimationStyle.ZOOM))
+        assertTrue(pagePresetUsesHostCornerClip(BiliPaiPredictiveBackAnimationStyle.RIGHT_TO_LEFT))
+        assertTrue(pagePresetUsesHostCornerClip(BiliPaiPredictiveBackAnimationStyle.RIGHT_TO_LEFT_FADE))
+        assertFalse(pagePresetNavTransition(BiliPaiPredictiveBackAnimationStyle.ZOOM).handlesOwnClipping)
+
+        for (style in listOf(
+            BiliPaiPredictiveBackAnimationStyle.LEFT_TO_RIGHT,
+            BiliPaiPredictiveBackAnimationStyle.LEFT_TO_RIGHT_FADE,
+            BiliPaiPredictiveBackAnimationStyle.UP_TO_DOWN,
+            BiliPaiPredictiveBackAnimationStyle.DOWN_TO_UP,
+            BiliPaiPredictiveBackAnimationStyle.FADE,
+            BiliPaiPredictiveBackAnimationStyle.FADE_IN,
+        )) {
+            assertFalse(pagePresetUsesHostCornerClip(style), "$style host clip")
+            assertTrue(pagePresetNavTransition(style).handlesOwnClipping, "$style own clip")
+        }
+    }
+
+    @Test
+    fun aospPredictiveHorizontalSignMirrorsRightEdgeSwipeAndRtlFallback() {
+        assertEquals(1f, resolveAospPredictiveHorizontalSign(NavSwipeEdge.Left, isRtl = false))
+        assertEquals(-1f, resolveAospPredictiveHorizontalSign(NavSwipeEdge.Right, isRtl = false))
+        assertEquals(1f, resolveAospPredictiveHorizontalSign(null, isRtl = false))
+        assertEquals(-1f, resolveAospPredictiveHorizontalSign(null, isRtl = true))
+    }
+
+    @Test
+    fun scaleCommitDurationMatchesCrispExitWithoutInvisibleTail() {
+        val transition = scaleNavTransition(BiliPaiPredictiveBackExitDirection.ALWAYS_RIGHT)
+        val commit = transition.motion.commit as NavSettleSpec.Tween
+        assertEquals(SCALE_COMMIT_DURATION_MILLIS, commit.durationMillis)
     }
 }

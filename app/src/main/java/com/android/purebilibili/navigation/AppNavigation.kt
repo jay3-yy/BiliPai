@@ -882,6 +882,10 @@ fun AppNavigation(
             if (mainBottomPagerState.selectedPage != page) videoNavigationRequests.invalidate()
             mainBottomPagerState.switchToPage(page)
         }
+        fun snapMainBottomPagerPage(page: Int) {
+            if (mainBottomPagerState.selectedPage != page) videoNavigationRequests.invalidate()
+            mainBottomPagerState.snapToPage(page)
+        }
         com.android.purebilibili.navigation3.RegisterFairMemoryNavigationState(
             activity = hostActivity,
             backStack = navigation3BackStack,
@@ -1173,7 +1177,7 @@ fun AppNavigation(
         }
         var lastVideoDetailOpenId by remember { mutableLongStateOf(0L) }
         val preparedVideoPlayers = remember {
-            mutableMapOf<Long, com.android.purebilibili.core.lifecycle.PendingResource<androidx.media3.exoplayer.ExoPlayer>>()
+            mutableMapOf<Long, com.android.purebilibili.feature.video.screen.PreparedVideoEntry>()
         }
         DisposableEffect(preparedVideoPlayers) {
             onDispose {
@@ -1275,7 +1279,7 @@ fun AppNavigation(
             targetKey: BiliPaiNavKey,
             hasCardReturnSource: Boolean = true,
         ): Boolean {
-            if (!cardTransitionEnabled || !miniPlayerMotionEnabled || isPlayerDestinationKey(targetKey) ||
+            if (!sharedVideoCardTransitionEnabled || !miniPlayerMotionEnabled || isPlayerDestinationKey(targetKey) ||
                 (windowConfiguration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
                     !windowSizeClass.isTablet) ||
                 com.android.purebilibili.feature.audio.screen.hasAudioNowPlayingConflictingBottomBarDestination(
@@ -1739,10 +1743,16 @@ fun AppNavigation(
                 beforeNavigation?.invoke()
                 // Same-level bottom tabs switch directly through the pager. Keep Nav3 out of the
                 // path when MainHost is already the sole destination.
-                if (shouldResetNavigation3BackStackForBottomPager(navigation3BackStack)) {
+                val resettingStack = shouldResetNavigation3BackStackForBottomPager(navigation3BackStack)
+                if (resettingStack) {
+                    (navigation3BackStack.lastOrNull() as? BiliPaiNavKey.VideoDetail)?.let { leavingVideo ->
+                        prepareVideoPlaybackForNavigationExit(leavingVideo, BiliPaiNavKey.MainHost)
+                    }
                     replaceNavigation3BackStack(listOf(BiliPaiNavKey.MainHost))
+                    snapMainBottomPagerPage(page)
+                } else {
+                    switchMainBottomPagerPage(page)
                 }
-                switchMainBottomPagerPage(page)
             }
             if (
                 shouldRequirePrivacyAuthentication(
@@ -2016,11 +2026,21 @@ fun AppNavigation(
                 }
                 else -> parsedKey
             }
+            transitionSession.sourcePixelOwner?.let { owner ->
+                com.android.purebilibili.core.performance.PerformanceCapture.recordDataEvent(
+                    "video_detail", "navigation_requested", owner.clickNs,
+                )
+            }
             fun commitInAppVideoNavigation(targetKey: BiliPaiNavKey = key): Boolean {
                 val videoBvid = videoKey?.bvid.orEmpty()
+                // 异步准备期间列表可能已滚动或重排，沿用同一来源实例的最新边界。
+                val openingSession = if (targetKey is BiliPaiNavKey.VideoDetail &&
+                    targetKey.openId in preparedVideoPlayers && transitionSession.sourceAnchor != null
+                ) transitionSession.refreshedForReturn().copy(hostOriginInRoot = navigationHostOriginInRoot)
+                else transitionSession
                 navigation3ReturnSession = navigation3ReturnSession
                     .recordTransitionSession(
-                        session = transitionSession,
+                        session = openingSession,
                         preserveCurrentSession = !shouldReplaceVideoChain() &&
                             navigation3BackStack.any { it is BiliPaiNavKey.VideoDetail },
                     )
@@ -2035,7 +2055,7 @@ fun AppNavigation(
                 latestPushNavigation3WithSource.value(
                     targetKey,
                     null,
-                    transitionSession.sourceAnchor.takeIf { sharedContainerFallbackEnabled && !fromExternalLink },
+                    openingSession.sourceAnchor.takeIf { sharedContainerFallbackEnabled && !fromExternalLink },
                     targetKey is BiliPaiNavKey.VideoDetail && !fromExternalLink,
                 )
                 // 预备播放器期间窗口可能已具备开分栏的条件。仅实际入栈才提交独立详情。
@@ -2055,6 +2075,7 @@ fun AppNavigation(
                 ) return
                 // 只有共享卡片入口需要让完整详情从形变首帧参与；普通导航先推入封面。
                 if (key !is BiliPaiNavKey.VideoDetail || key.sourceRoute.isNullOrBlank() ||
+                    (transitionSession.cardBounds == null && transitionSession.sourceAnchor == null) ||
                     !shouldEnableVideoDetailSharedTransition(
                         cardTransitionEnabled = sharedVideoCardTransitionEnabled,
                         sourceRoute = key.sourceRoute,
@@ -2075,22 +2096,29 @@ fun AppNavigation(
                     commitInAppVideoNavigation()
                     return
                 }
-                val pending = com.android.purebilibili.feature.video.state.prepareVideoDetailPlayer(context)
+                val entryAccount = com.android.purebilibili.core.store.TokenManager.accountIdentity.value
+                val metadata = com.android.purebilibili.feature.video.screen.startVideoEntryMetadata(
+                    coroutineScope, key.bvid, key.cid,
+                )
+                var entry: com.android.purebilibili.feature.video.screen.PreparedVideoEntry? = null
                 var published = false
                 var openId = 0L
                 try {
+                    val pending = com.android.purebilibili.feature.video.state.prepareVideoDetailPlayer(context)
+                    entry = com.android.purebilibili.feature.video.screen.PreparedVideoEntry(pending, metadata)
+                    if (entryAccount != com.android.purebilibili.core.store.TokenManager.accountIdentity.value) return
                     if (!videoNavigationRequests.isCurrent(
                             navigationRequest, navigation3BackStack, navigation3ReturnSession.sourceGeneration,
                         ) || !(hostActivity.window.decorView.hasWindowFocus() || hostWindowResumed)
                     ) return
                     openId = maxOf(SystemClock.uptimeMillis(), lastVideoDetailOpenId + 1L)
                     lastVideoDetailOpenId = openId
-                    preparedVideoPlayers[openId] = pending
+                    preparedVideoPlayers[openId] = entry
                     published = commitInAppVideoNavigation(key.copy(openId = openId))
                 } finally {
                     if (!published) {
                         preparedVideoPlayers.remove(openId)
-                        pending.dispose()
+                        if (entry == null) metadata?.cancel() else entry.dispose()
                     }
                 }
             }
@@ -2905,6 +2933,7 @@ fun AppNavigation(
             showAudioNowPlayingIndependent = showAudioNowPlayingIndependent,
             floatingBackdropDemand = floatingBackdropDemand,
             cardTransitionEnabled = cardTransitionEnabled,
+            sharedVideoCardTransitionEnabled = sharedVideoCardTransitionEnabled,
             systemReduceMotion = systemReduceMotion,
             backgroundColor = backgroundColor,
             navigationWindowVisible = navigationWindowVisible,
@@ -4533,7 +4562,10 @@ fun AppNavigation(
 
                     VideoDetailScreen(
                         bvid = videoKey.bvid,
-                        preparedPlayer = preparedVideoPlayers[videoKey.openId],
+                        preparedPlayer = preparedVideoPlayers[videoKey.openId]?.player,
+                        sourceClickNs = navigation3ReturnSession.transitionSession
+                            ?.takeIf { it.bvid == videoKey.bvid && it.sourceRoute == videoKey.sourceRoute }
+                            ?.sourcePixelOwner?.clickNs,
                         coverUrl = videoKey.coverUrl,
                         title = videoKey.title,
                         cid = videoKey.cid,
@@ -5918,6 +5950,9 @@ fun AppNavigation(
                     onBack = { performSystemBackAction() },
                     onInterceptVideoBack = { interceptVideoBackForPlaybackHandoff() },
                     onPrepareVideoCardGesture = {
+                        com.android.purebilibili.core.performance.PerformanceCapture.recordDataEvent(
+                            "video_detail", "return_preview",
+                        )
                         refreshVideoCardReturnGeometry()
                         maybePrefetchHomeCoversForVideoReturn(preview = true)
                     },
@@ -5925,6 +5960,9 @@ fun AppNavigation(
                         startVideoMiniPlayerBackGesture(progress) || prepareNowPlayingBackPreview()
                     },
                     onCancelVideoCardGesture = {
+                        com.android.purebilibili.core.performance.PerformanceCapture.recordDataEvent(
+                            "video_detail", "return_cancelled",
+                        )
                         homeCoverPrefetch.cancel()
                         nowPlayingBackPreview = false
                         val miniPlayerRestoring = miniPlayerMotion?.cancelBackGesture() == true
@@ -5938,6 +5976,9 @@ fun AppNavigation(
                         }
                     },
                     onPrepareVideoCardSharedReturn = {
+                        com.android.purebilibili.core.performance.PerformanceCapture.recordDataEvent(
+                            "video_detail", "return_commit_requested",
+                        )
                         // 普通返回(顶部按钮/系统手势提交)兜底预热。
                         maybePrefetchHomeCoversForVideoReturn(preview = false)
                         val previousKey =
@@ -7257,10 +7298,11 @@ private fun rememberAppNavigationAudioAndDockState(
                 it.isRunning || it.isRemoving || it.gesture != null
             } == true
         )
+    val sharedNowPlayingOwnerOnBottomBar = activeSharedNowPlayingOrigin?.owner == BiliPaiNavKey.MainHost
     val finalBottomBarVisible = feedPaneVisible &&
         (
             (showBottomBar && (driveBottomBarByProgress || videoCardSourceChromeVisible)) ||
-                (sharedNowPlayingTransitionVisible && sourceIsBottomBarDestination)
+                (sharedNowPlayingTransitionVisible && (sourceIsBottomBarDestination || sharedNowPlayingOwnerOnBottomBar))
             ) &&
         resolveBottomBarVisibleForMode(
             mode = bottomBarVisibilityMode,
@@ -7503,6 +7545,7 @@ private fun rememberAppNavigationBottomBarBackdropState(
     showAudioNowPlayingIndependent: Boolean,
     floatingBackdropDemand: com.android.purebilibili.core.ui.blur.FloatingChromeBackdropDemand,
     cardTransitionEnabled: Boolean,
+    sharedVideoCardTransitionEnabled: Boolean,
     systemReduceMotion: Boolean,
     backgroundColor: Color,
     navigationWindowVisible: Boolean,
@@ -7562,7 +7605,7 @@ private fun rememberAppNavigationBottomBarBackdropState(
     val componentMotionEnabled = com.android.purebilibili.core.ui.resolveComponentMotionEnabled(
         entranceEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.uiEntranceAnimationEnabled,
         cardEntranceEnabled = cardAnimationEnabled,
-        cardTransitionEnabled = cardTransitionEnabled,
+        cardTransitionEnabled = sharedVideoCardTransitionEnabled,
         navigationEnabled = predictiveBackAnimationStyle != BiliPaiPredictiveBackAnimationStyle.NONE,
         systemReduceMotion = systemReduceMotion,
     )

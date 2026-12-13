@@ -62,27 +62,27 @@ internal fun shouldUseFullscreenVideoSwitchTransition(
 
 internal fun fullscreenVideoSwitchNavTransition(
     reduceMotion: Boolean = false,
-): NavTransition = navGraphicsTransition(
-    opaqueDepth = 1f,
-    motion = FullscreenVideoSwitchMotion,
-    scrim = { 0.35f },
-) { scope ->
-    val depth = scope.relativeDepth
-    val width = scope.layoutSize.width.toFloat()
-    if (depth <= 0f) {
-        val progress = topProgress(depth)
-        val remaining = 1f - progress
-        alpha = progress
-        if (!reduceMotion) {
+): NavTransition = if (reduceMotion) {
+    InstantPageNavTransition
+} else {
+    navGraphicsTransition(
+        opaqueDepth = 1f,
+        motion = FullscreenVideoSwitchMotion,
+        scrim = { 0.35f },
+    ) { scope ->
+        val depth = scope.relativeDepth
+        val width = scope.layoutSize.width.toFloat()
+        if (depth <= 0f) {
+            val progress = topProgress(depth)
+            val remaining = 1f - progress
+            alpha = progress
             val scale = 0.965f + 0.035f * progress
             scaleX = scale
             scaleY = scale
             translationX = snapTranslationToPixelEdge(0.06f * remaining * width, scale, width)
-        }
-    } else {
-        val cover = coverProgress(depth)
-        alpha = (1f - 0.85f * cover).coerceIn(0f, 1f)
-        if (!reduceMotion) {
+        } else {
+            val cover = coverProgress(depth)
+            alpha = (1f - 0.85f * cover).coerceIn(0f, 1f)
             val scale = 1f - 0.03f * cover
             scaleX = scale
             scaleY = scale
@@ -91,10 +91,19 @@ internal fun fullscreenVideoSwitchNavTransition(
     }
 }
 
+/** 仅右侧进场或四角缩放预设使用宿主圆角裁切，纵向/左向/纯淡入避免只裁左侧出现不对称圆角。 */
+internal fun pagePresetUsesHostCornerClip(style: BiliPaiPredictiveBackAnimationStyle): Boolean =
+    when (style) {
+        BiliPaiPredictiveBackAnimationStyle.ZOOM,
+        BiliPaiPredictiveBackAnimationStyle.RIGHT_TO_LEFT,
+        BiliPaiPredictiveBackAnimationStyle.RIGHT_TO_LEFT_FADE -> true
+        else -> false
+    }
+
 /** 普通页面共用；卡片、设置容器和分栏通过 entry 自身的转场覆盖此策略。 */
 internal fun pagePresetNavTransition(style: BiliPaiPredictiveBackAnimationStyle): NavTransition {
     val preset = resolvePageTransitionPreset(style)
-    return navGraphicsTransition(
+    val base = navGraphicsTransition(
         opaqueDepth = 1f,
         motion = PagePresetMotion,
         scrim = { 0f },
@@ -116,6 +125,13 @@ internal fun pagePresetNavTransition(style: BiliPaiPredictiveBackAnimationStyle)
             alpha = if (preset.fades) progress else 1f
         } else if (preset.coveredPageMovement) {
             translationX = -preset.originX * coverProgress(depth) * width
+        }
+    }
+    return if (pagePresetUsesHostCornerClip(style)) {
+        base
+    } else {
+        object : NavTransition by base {
+            override val handlesOwnClipping: Boolean = true
         }
     }
 }

@@ -164,7 +164,7 @@ internal fun navigationSharedContainerSourceModifier(
         origin.coordinates = it
         // 列表静止滚动期不逐帧算可见边界与圆角，仅在点击 capture 与共享转场激活时更新。
         if (origin.sharedBounds != null) {
-            origin.available = source.sources.isAvailable(it)
+            origin.available = source.sources.isAvailable(it, origin.depthZoomPivot)
             updateRadius(it)
         }
     }.drawWithContent {

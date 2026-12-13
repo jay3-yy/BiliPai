@@ -49,7 +49,9 @@ import com.android.purebilibili.feature.home.components.BiliPaiImmersiveTopBar
 import com.android.purebilibili.feature.home.components.shouldUseBiliPaiProgressiveTopBlur
 import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
 import com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -75,7 +77,12 @@ import com.android.purebilibili.core.ui.isMiuixNonGlassEnabled
 import com.android.purebilibili.core.ui.rememberAppTopBarCollapseBehavior
 import com.android.purebilibili.R
 import com.android.purebilibili.feature.settings.rememberSettingsVector
-import com.android.purebilibili.core.ui.components.AppIconButton
+import com.android.purebilibili.core.ui.transition.AppTopBarBackCapsule
+import com.android.purebilibili.core.ui.transition.LocalNavBackButtonAutoLabel
+import com.android.purebilibili.core.ui.transition.NavBackButtonLabelSpec
+import com.android.purebilibili.feature.settings.LocalSettingsContainerOwner
+import com.android.purebilibili.feature.settings.screen.settingsHasPersistentPanes
+import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.core.ui.components.AppPreferenceIconTreatment
 import com.android.purebilibili.core.ui.components.AppPreferenceGroupPresentation
 import com.android.purebilibili.core.ui.components.LocalAppPreferenceIconTreatment
@@ -145,6 +152,32 @@ internal fun SettingsBottomBarScrollEffect(listState: LazyListState) {
     }
 }
 
+/**
+ * 二级及更深层设置页返回胶囊文字策略（如 `< 设置`）：
+ * - 根设置页（无论是独立栈页 `Settings` 还是底栏宿主页 `MainHost` 内嵌的设置 Tab）、
+ *   当前页标题与返回标签同名（避免 `[← 设置] 设置` 重复）、双栏分屏平板及窄屏（< 360dp）均保持精简单图标返回；
+ * - 英文等长标签（> 6 字符）在紧凑手机（< 420dp）避免挤压居中标题，仅在宽屏展示文字。
+ */
+internal fun resolveSettingsSubpageBackLabel(
+    owner: BiliPaiNavKey?,
+    hasPersistentPanes: Boolean,
+    screenWidthDp: Int,
+    settingsLabelText: String,
+    currentPageTitle: String = "",
+): NavBackButtonLabelSpec? {
+    val trimmed = settingsLabelText.trim()
+    if (trimmed.isEmpty()) return null
+    if (hasPersistentPanes ||
+        owner == null ||
+        owner == BiliPaiNavKey.MainHost ||
+        owner == BiliPaiNavKey.Settings
+    ) return null
+    if (currentPageTitle.trim() == trimmed) return null
+    if (screenWidthDp < 360) return null
+    if (trimmed.length > 6 && screenWidthDp < 420) return null
+    return NavBackButtonLabelSpec(text = trimmed, isNumericBadge = false)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsPageScaffold(
@@ -160,6 +193,7 @@ internal fun SettingsPageScaffold(
     topBarStyle: AppTopBarStyle = AppTopBarStyle.CENTERED,
     // 显式整页背景可延伸到系统栏；未提供时保留 MD3 / Miuix 原生及玻璃默认底色。
     pageBackgroundModifier: Modifier? = null,
+    backLabel: NavBackButtonLabelSpec? = null,
     actions: @Composable RowScope.() -> Unit = {},
     header: (@Composable () -> Unit)? = null,
     glassSearchHeader: (@Composable (Backdrop?) -> Unit)? = null,
@@ -272,18 +306,34 @@ internal fun SettingsPageScaffold(
                             settingsContentWidth
                         } else headerMaterial,
                         navigationIcon = {
-                            // 设置页自行提供导航边距；不修改共用顶栏默认值，玻璃与原生路径共用。
+                            val currentOwner = LocalSettingsContainerOwner.current
+                            val hasPersistentPanes = settingsHasPersistentPanes()
+                            val screenWidthDp = LocalConfiguration.current.screenWidthDp
+                            val settingsLabelText = stringResource(R.string.settings_title)
+                            val autoParentBackLabel = LocalNavBackButtonAutoLabel.current
+                                ?.takeIf { it.text.trim() != title.trim() }
+                            val resolvedBackLabel = backLabel
+                                ?: autoParentBackLabel
+                                ?: resolveSettingsSubpageBackLabel(
+                                    owner = currentOwner,
+                                    hasPersistentPanes = hasPersistentPanes,
+                                    screenWidthDp = screenWidthDp,
+                                    settingsLabelText = settingsLabelText,
+                                    currentPageTitle = title,
+                                )
+                            val backIcon = rememberSettingsVector(R.drawable.ph_arrow_left_24) { rememberAppBackIcon() }
+                            // 设置页自行提供导航边距；显式胶囊锚点直接落在按钮本体，避免将 start padding 误算进胶囊宽度。
                             Box(modifier = Modifier.padding(start = navigationStartInset)) {
                                 AdaptivePlainTooltipBox(
                                     text = backContentDescription,
                                     enabled = true,
                                 ) {
-                                    AppIconButton(onClick = onBack) {
-                                        AppIcon(
-                                            imageVector = rememberSettingsVector(R.drawable.ph_arrow_left_24) { rememberAppBackIcon() },
-                                            contentDescription = backContentDescription,
-                                        )
-                                    }
+                                    AppTopBarBackCapsule(
+                                        onClick = onBack,
+                                        contentDescription = backContentDescription,
+                                        label = resolvedBackLabel,
+                                        icon = backIcon,
+                                    )
                                 }
                             }
                         },
