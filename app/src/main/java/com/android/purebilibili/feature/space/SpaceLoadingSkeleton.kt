@@ -1,7 +1,16 @@
 package com.android.purebilibili.feature.space
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.navigation3.ChatSpaceAvatar
+import com.android.purebilibili.navigation3.ChatSpaceSource
+import com.android.purebilibili.navigation3.currentChatSpacePeer
+import com.android.purebilibili.navigation3.spaceIdentityAnchor
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -72,12 +81,66 @@ internal fun LazyStaggeredGridScope.SpaceLoadingSkeleton(
     }
 }
 
+/** 私信已知的头像与昵称只用于展示，不让占位用户参与关注、私信等业务操作。 */
+@Composable
+private fun ChatSpaceHeaderPlaceholder(
+    peer: ChatSpaceSource,
+    bannerHeightDp: Float,
+    expanded: Boolean,
+    blockColor: Color,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth()) {
+            ContentSkeletonBlock(
+                blockColor,
+                Modifier.fillMaxWidth().height(bannerHeightDp.dp),
+                AppShapes.container(ContainerLevel.Card),
+            )
+            Row(Modifier.padding(start = 4.dp, top = (bannerHeightDp - 20f).coerceAtLeast(0f).dp)) {
+                ChatSpaceAvatar(peer, Modifier.size(80.dp).spaceIdentityAnchor(peer.mid, avatar = true))
+                Spacer(Modifier.width(16.dp))
+                if (expanded) {
+                    ChatSpacePlaceholderName(peer, Modifier.weight(1f).padding(top = 20.dp))
+                    Spacer(Modifier.width(24.dp))
+                }
+                Column(
+                    Modifier.weight(if (expanded) 0.8f else 1f).padding(top = 25.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    ContentSkeletonBlock(blockColor, Modifier.fillMaxWidth().height(36.dp))
+                    ContentSkeletonBlock(blockColor, Modifier.fillMaxWidth().height(40.dp))
+                }
+            }
+        }
+        if (!expanded) ChatSpacePlaceholderName(peer, Modifier.padding(start = 4.dp, top = 10.dp))
+        ContentSkeletonBlock(blockColor, Modifier.padding(4.dp).fillMaxWidth(0.6f).height(14.dp))
+    }
+}
+
+@Composable
+private fun ChatSpacePlaceholderName(peer: ChatSpaceSource, modifier: Modifier) {
+    Box(modifier) {
+        AppText(
+            text = peer.name,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.spaceIdentityAnchor(peer.mid, avatar = false),
+        )
+    }
+}
+
 @Composable
 private fun SpaceHeaderSkeleton(
     bannerHeightDp: Float,
     useExpandedHeader: Boolean,
     blockColor: Color,
 ) {
+    val peer = currentChatSpacePeer()
+    if (peer != null) {
+        ChatSpaceHeaderPlaceholder(peer, bannerHeightDp, useExpandedHeader, blockColor)
+        return
+    }
     Column(Modifier.fillMaxWidth()) {
         ContentSkeletonBlock(
             blockColor,

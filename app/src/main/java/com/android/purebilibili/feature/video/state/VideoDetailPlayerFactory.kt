@@ -59,11 +59,13 @@ internal fun ExoPlayer.Builder.applyAppPlaybackDefaults(
 private data class BuiltVideoDetailPlayer(
     val player: ExoPlayer,
     val preferHardware: Boolean,
+    val playbackSpeed: Float,
 )
 
 /** 构造与页面接管分开；播放器操作及事件仍绑定主线程 Looper。 */
 internal fun createVideoDetailPlayer(context: Context): ExoPlayer {
     val built = buildVideoDetailPlayerRaw(context)
+    built.player.setPlaybackSpeed(built.playbackSpeed)
     return VideoDecoderDiagnostics.attach(built.player, built.preferHardware, context)
 }
 
@@ -95,6 +97,7 @@ private fun buildVideoDetailPlayerRaw(context: Context): BuiltVideoDetailPlayer 
         .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         .withVideoDecoderPreference(preferHardware)
 
+    val playbackSpeed = SettingsManager.getPreferredPlaybackSpeedSync(context)
     val player = ExoPlayer.Builder(context)
         .setLooper(android.os.Looper.getMainLooper())
         .setRenderersFactory(renderersFactory)
@@ -106,7 +109,7 @@ private fun buildVideoDetailPlayerRaw(context: Context): BuiltVideoDetailPlayer 
         )
         .applyAppPlaybackDefaults(context)
         .build()
-    return BuiltVideoDetailPlayer(player = player, preferHardware = preferHardware)
+    return BuiltVideoDetailPlayer(player = player, preferHardware = preferHardware, playbackSpeed = playbackSpeed)
 }
 
 /** 调用方持有未交接资源；取消创建也等待构造结束并在主线程释放。 */
@@ -121,6 +124,7 @@ internal suspend fun prepareVideoDetailPlayer(context: Context): PendingResource
         }
         val built = requireNotNull(created)
         withContext(Dispatchers.Main.immediate) {
+            built.player.setPlaybackSpeed(built.playbackSpeed)
             VideoDecoderDiagnostics.attach(built.player, built.preferHardware, appContext)
         }
         val pending = PendingResource(built.player) { it.release() }

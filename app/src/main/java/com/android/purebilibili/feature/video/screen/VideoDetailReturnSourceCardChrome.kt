@@ -847,6 +847,7 @@ private fun BoxScope.LandingCoverChrome(
 
     if (presentation.usePersonalCoverMetadata) {
         PersonalVideoCardCoverMetadata(
+            keepStatsAtBottom = presentation.keepStatsAtBottom,
             playText = model.viewText.takeIf { presentation.showStatsOnCover }.orEmpty(),
             danmakuText = model.danmakuText.takeIf { presentation.showStatsOnCover }.orEmpty(),
             textStyle = feedContentTypography().coverBadge.merge(overlayStyle),

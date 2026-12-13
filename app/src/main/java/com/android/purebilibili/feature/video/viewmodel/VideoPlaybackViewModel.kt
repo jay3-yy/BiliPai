@@ -383,6 +383,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
     private fun logVideoLoadStage(stage: VideoLoadStage, requestToken: Long) {
         val elapsedMs = videoLoadTimeline.mark(stage, requestToken) ?: return
+        videoLoadTimeline.clickFor(requestToken)?.let {
+            com.android.purebilibili.core.performance.PerformanceCapture.recordDataEvent("video_detail", stage.name, it)
+        }
         Logger.d("VideoLoadTiming", "bvid=$currentBvid token=$requestToken stage=$stage elapsedMs=$elapsedMs")
     }
 
@@ -2775,6 +2778,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         fallbackResumePositionMs: Long = 0L,
         linkStartPositionMs: Long? = null,
         refreshingMediaSource: Boolean = false,
+        entryClickNs: Long? = null,
     ) {
         if (bvid.isBlank()) return
         // 详情恢复和转场解锁可能再次加载同一媒体，链接定位只消费一次。
@@ -3050,7 +3054,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val requestToken = loadRequestContext.requestToken
         val loadAccount = com.android.purebilibili.data.repository.videoPlaybackAccountScope()
         pendingPlaybackResumeNotice = null
-        videoLoadTimeline.start(requestToken)
+        videoLoadTimeline.start(requestToken, entryClickNs)
+        entryClickNs?.let {
+            com.android.purebilibili.core.performance.PerformanceCapture.recordDataEvent("video_detail", "load_started", it)
+        }
         relatedPlaybackPreparedToken = -1L
         playerInfoJob?.cancel()
         activeLoadJob?.cancel()
@@ -3492,6 +3499,15 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             videoDurationMs = result.duration
                         )
                         _uiState.value = readyState
+                        // 同一预缓冲媒体可能在进度确认前已出帧，启动跳转会先清除旧帧标记。
+                        if (!shouldSkipPlayerPrepare && provisionalPlayer != null &&
+                            provisionalPlayer === exoPlayer && provisionalPlayer?.currentMediaItem === provisionalMediaItem &&
+                            provisionalMediaItem != null &&
+                            com.android.purebilibili.feature.video.playback.session.PlaybackFirstFrameTracker
+                                .observe(requireNotNull(provisionalPlayer)).value
+                        ) {
+                            logVideoLoadStage(VideoLoadStage.FIRST_FRAME, requestToken)
+                        }
                         // prepare 的 BUFFERING 回调可能早于 Success 发布，补齐首次起播保护。
                         schedulePlaybackStallRecovery()
                         publishSubjectSnapshot(readyState)

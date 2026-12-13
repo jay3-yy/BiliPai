@@ -672,7 +672,7 @@ fun SpaceScreen(
                                 }
                             ) {
                                 AppIcon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                    imageVector = com.android.purebilibili.core.ui.rememberAppBackIcon(),
                                     contentDescription = backLabel
                                 )
                             }
@@ -4111,8 +4111,7 @@ private fun SpaceHeader(
                                         pullRangePx = bannerPullEffectRangePx,
                                         heroHeightPx = heroHeightPx,
                                         scaleEnabled = bannerMotionEnabled,
-                                        // 下拉准备展开全图时保持清晰，避免进入全屏预览瞬间从模糊跳变到清晰。
-                                        blurEnabled = bannerBlurEnabled && !(bannerPreviewEligible && pullDownPx > 0f),
+                                        blurEnabled = bannerBlurEnabled,
                                     )
                                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
                                     scaleX = effect.scale
@@ -4191,8 +4190,12 @@ private fun SpaceHeader(
                             .crossfade(false)
                             .build()
                     }
+                    val chatAvatar = com.android.purebilibili.navigation3.currentChatSpacePeer()
+                        ?.takeIf { it.mid == userInfo.mid }?.avatarPainter
                     PageAwareAsyncImage(
                         model = avatarRequest,
+                        placeholder = chatAvatar,
+                        error = chatAvatar,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

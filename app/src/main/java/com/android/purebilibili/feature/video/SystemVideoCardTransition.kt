@@ -131,7 +131,9 @@ internal object SystemVideoCardTransition {
                 ) return@Runnable
                 motionPhase = phase
                 neighborMotion?.invoke(phase)
-                if (phase == SystemWindowMotionPhase.RETURNED) sourceAnchor.requestReturnLanding()
+                if (phase == SystemWindowMotionPhase.RETURNED) {
+                    sourceAnchor.requestReturnLanding(triggerImmediately = true)
+                }
                 if (phase.returning) onReturn?.invoke(phase)
             }
             if (Looper.myLooper() == Looper.getMainLooper()) deliver.run()
@@ -297,27 +299,24 @@ internal object SystemVideoCardTransition {
             val captureBounds = anchor.bounds(windowCoordinates = true) ?: return rejected("source_bounds_unavailable")
             captureWindowRegion(activity, captureBounds) ?: return rejected("source_pixels_unavailable")
         }
-        val windowRequest = if (request.initialRoute.isNotBlank()) {
-            request
-        } else {
-            val directPortraitEntryEnabled = runCatching {
-                com.android.purebilibili.core.store.SettingsManager
-                    .getAutoPortraitFullscreen(activity)
-                    .first()
-            }.getOrDefault(false)
-            request.forSystemCardTransition(
-                isVerticalVideo = request.initialVertical ||
-                    com.android.purebilibili.data.repository.VideoRepository.getCachedVerticalFlag(request.bvid) == true,
-                directPortraitEntryEnabled = directPortraitEntryEnabled,
-            )
+        val vertical = request.initialVertical || (request.initialRoute.isBlank() &&
+            com.android.purebilibili.data.repository.VideoRepository.getCachedVerticalFlag(request.bvid) == true)
+        val windowRequest = if (!vertical || request.initialRoute.isNotBlank() || request.startAudio ||
+            request.commentRootRpid > 0L || request.commentTargetRpid > 0L || request.linkStartPositionMs != null
+        ) request else {
+            val directPortrait = try {
+                com.android.purebilibili.core.store.SettingsManager.getAutoPortraitFullscreen(activity).first()
+            } catch (error: java.io.IOException) {
+                Logger.w("SystemVideoCardTransition", "竖屏偏好读取失败：${error.javaClass.simpleName}")
+                false
+            }
+            request.forSystemCardTransition(isVerticalVideo = true, directPortraitEntryEnabled = directPortrait)
         }
-        // 像素准备期间可能已换卡或离开窗口，不为过期请求创建系统转场配置。
         if (!isCurrent() || !CardPositionManager.isActiveVideoCardPixelOwner(owner)) return rejected("request_expired_after_pixels")
-        // 胶囊图层只录制横条自身。合成像素期间若整条仅移动，提交时使用最新位置；
-        // 尺寸仍由下方校验，窗口截图也仍绑定原始截图矩形。
-        val bounds = if (isNowPlayingBar && layer != null) {
-            anchor.bounds(windowCoordinates, allowPartial = true) ?: return rejected("source_bounds_unavailable")
-        } else capturedBounds
+        // 整卡录制可随来源平移，窗口截图只能用于原矩形。布局变化交给应用内转场。
+        val bounds = anchor.bounds(windowCoordinates, allowPartial = layer != null)
+            ?: return rejected("source_bounds_unavailable")
+        if (layer == null && bounds != capturedBounds) return rejected("source_moved_after_capture")
         if (kotlin.math.abs(thumbnail.width - bounds.width()) > 1 ||
             kotlin.math.abs(thumbnail.height - bounds.height()) > 1) return rejected(
                 "source_size_mismatch bitmap=${thumbnail.width}x${thumbnail.height} bounds=$bounds")

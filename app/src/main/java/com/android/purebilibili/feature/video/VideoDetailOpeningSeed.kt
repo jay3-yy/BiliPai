@@ -29,6 +29,7 @@ internal data class VideoDetailOpeningSeed(
     val bvid: String,
     val bitmap: Bitmap,
     val coverPixels: IntRect,
+    val clickNs: Long? = null,
 )
 
 internal val LocalVideoDetailOpeningSeed = staticCompositionLocalOf<VideoDetailOpeningSeed?> { null }
@@ -38,13 +39,40 @@ internal val LocalVideoDetailOpeningSeed = staticCompositionLocalOf<VideoDetailO
 internal class VideoDetailEntryCover(
     val bvid: String,
     private val previewSlot: State<PageImageSlot>,
+    private val clickNs: Long? = null,
 ) {
     val painter: Painter? get() = previewSlot.value.retained
     var defaultInlinePreviewPlaced = false
+    private var compositionReported = false
+
+    fun onComposed() {
+        if (compositionReported) return
+        compositionReported = true
+        reportEntryStage("entry_composed")
+    }
+
     var playerMediaReady by mutableStateOf(false)
         private set
 
     private var playerCoverDrawPosted = false
+    private var loadStarted = false
+    private val handoff = clickNs?.let { VideoEntryHandoff(::reportEntryStage) }
+
+    fun takeLoadClickNs(): Long? {
+        if (loadStarted) return null
+        loadStarted = true
+        return clickNs
+    }
+
+    fun reportReveal() {
+        handoff?.coverReleased()
+    }
+
+    private fun reportEntryStage(stage: String) {
+        if (clickNs != null) {
+            com.android.purebilibili.core.performance.PerformanceCapture.recordDataEvent("video_detail", stage, clickNs)
+        }
+    }
 
     fun retainPreview(image: BitmapImage) {
         // The opening composable's PageAwareAsyncImage releases its painter on disposal.
@@ -65,19 +93,43 @@ internal class VideoDetailEntryCover(
     }
 
     fun onPlayerFrameVisible() {
+        handoff?.surfaceReady()
         playerMediaReady = true
+    }
+}
+
+/** 两个信号可能以任意顺序到达。只计首次交接，不将缓冲恢复或取消返回当成新入口。 */
+internal class VideoEntryHandoff(private val report: (String) -> Unit) {
+    private var released = false
+    private var ready = false
+
+    fun coverReleased() {
+        if (released) return
+        released = true
+        report("entry_cover_released")
+        if (ready) report("entry_media_ready")
+    }
+
+    fun surfaceReady() {
+        if (ready) return
+        ready = true
+        report("player_surface_revealed")
+        if (released) report("entry_media_ready")
     }
 }
 
 internal val LocalVideoDetailEntryCover = staticCompositionLocalOf<VideoDetailEntryCover?> { null }
 
 @Composable
-internal fun rememberVideoDetailEntryCover(bvid: String): VideoDetailEntryCover {
+internal fun rememberVideoDetailEntryCover(bvid: String, clickNs: Long? = null): VideoDetailEntryCover {
     val memory = LocalPageImageMemory.current
     val slot = remember(bvid, memory, memory.generation) { PageImageSlot(memory) }
     val previewSlot = rememberUpdatedState(slot)
-    val cover = remember(bvid) { VideoDetailEntryCover(bvid, previewSlot) }
+    val cover = remember(bvid) {
+        VideoDetailEntryCover(bvid, previewSlot, clickNs)
+    }
     DisposableEffect(memory, slot) {
+        cover.onComposed()
         memory.register(slot)
         onDispose { memory.unregister(slot) }
     }
@@ -89,7 +141,7 @@ internal fun videoDetailOpeningSeed(
     source: VideoCardTransitionSession,
 ): VideoDetailOpeningSeed? = resolveVideoDetailOpeningSeedCrop(
     source.cardBounds, source.coverBounds, source.sourceLayout, bitmap.width, bitmap.height,
-)?.let { VideoDetailOpeningSeed(source.bvid, bitmap, it) }
+)?.let { VideoDetailOpeningSeed(source.bvid, bitmap, it, source.sourcePixelOwner?.clickNs) }
 
 /** 卡片和封面使用同一套根坐标；先取相对位置，再映射到实际截图像素。 */
 internal fun resolveVideoDetailOpeningSeedCrop(

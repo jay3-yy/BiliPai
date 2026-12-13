@@ -145,7 +145,7 @@
     <string name="w15_ff_exempt_following_sub">推薦串流中已關注的 UP 主不受過濾影響</string>
     <string name="w15_ff_sec_keywords">關鍵字過濾</string>
     <string name="w15_ff_zone_kw_title">分區關鍵字</string>
-    <string name="w15_ff_zone_kw_sub">依視訊分區名(tname)過濾，每行一個，支援正則</string>
+    <string name="w15_ff_zone_kw_sub">依影片分區名(tname)過濾，如「手機遊戲」「單機遊戲」；不是標題或標籤。每行一個，支援正則</string>
     <string name="w15_ff_sec_users">封鎖使用者 / 白名單</string>
     <string name="w15_ff_whitelist_title">白名單使用者</string>
     <string name="w15_ff_whitelist_sub">每行一個 UID，白名單使用者完全豁免過濾</string>

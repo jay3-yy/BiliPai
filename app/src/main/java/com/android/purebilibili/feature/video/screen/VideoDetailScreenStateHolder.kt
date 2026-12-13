@@ -2049,30 +2049,8 @@ internal fun VideoDetailScreenStateHolder(
         window = window,
         player = playerState.player,
     )
-    val isVideoPlaying by produceState(
-        initialValue = playerState.player.isPlaying,
-        key1 = playerState.player
-    ) {
-        val player = playerState.player
-        value = player.isPlaying
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                value = isPlaying
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                value = player.isPlaying
-            }
-
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                value = player.isPlaying
-            }
-        }
-        player.addListener(listener)
-        awaitDispose {
-            player.removeListener(listener)
-        }
-    }
+    val playbackFlags = rememberDetailPlaybackFlags(playerState.player)
+    val isVideoPlaying = playbackFlags.playing
     LaunchedEffect(currentBvid, isVideoPlaying) {
         if (isVideoPlaying) {
             hasStartedCurrentVideoPlayback = true
@@ -2083,12 +2061,13 @@ internal fun VideoDetailScreenStateHolder(
         lifecycle = lifecycleOwner.lifecycle,
     )
     // 玻璃与原生共用：进度确认前的暂停预备帧不能揭开封面或作为返回画面。
-    val hasRenderedFirstFrameForReturn = playerHasRenderedFirstFrame &&
-        uiState is VideoPlaybackUiState.Success
+    val hasRenderedFirstFrameForReturn = uiState is VideoPlaybackUiState.Success &&
+        playerHasRenderedFirstFrame
     val entryFirstFrameReveal = rememberVideoDetailFirstFrameReveal(
         bvid = bvid,
         cid = cid,
         hasRenderedFirstFrame = hasRenderedFirstFrameForReturn,
+        entryCover = detailEntryCover?.takeIf { it.bvid == currentBvid },
         playerMediaReady = playerEntryMediaReady,
         enabled = hasResidentReturnCover && autoPlayOnOpenEnabled &&
             (transitionEnabled || deferVideoDetailEntryContent),
@@ -2278,43 +2257,7 @@ internal fun VideoDetailScreenStateHolder(
         viewModel = viewModel,
         player = playerState.player,
     )
-    val isPlaybackPaused by produceState(
-        initialValue = resolveIsPlaybackPausedForCollapse(
-            playWhenReady = playerState.player.playWhenReady,
-            playbackState = playerState.player.playbackState
-        ),
-        key1 = playerState.player,
-        key2 = currentBvid,
-        key3 = currentBvidCid
-    ) {
-        val player = playerState.player
-
-        fun updatePausedState() {
-            value = resolveIsPlaybackPausedForCollapse(
-                playWhenReady = player.playWhenReady,
-                playbackState = player.playbackState
-            )
-        }
-
-        updatePausedState()
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                updatePausedState()
-            }
-
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                updatePausedState()
-            }
-
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                updatePausedState()
-            }
-        }
-        player.addListener(listener)
-        awaitDispose {
-            player.removeListener(listener)
-        }
-    }
+    val isPlaybackPaused = playbackFlags.pausedForCollapse
     val subtitleOverrideState = rememberVideoDetailSubtitleOverrideState(
         context = context,
         lifecycleOwner = lifecycleOwner,
@@ -3010,19 +2953,8 @@ internal fun VideoDetailScreenStateHolder(
                 (portraitSyncSnapshotCid > 0L && portraitSyncSnapshotCid != (uiSuccessState?.info?.cid ?: 0L))
             )
         )
-    val showDanmakuDialogHandle = viewModel.showDanmakuDialog.collectAsStateWithLifecycle()
-    val isSendingDanmakuHandle = viewModel.isSendingDanmaku.collectAsStateWithLifecycle()
-    val composerDraftsHandle = viewModel.composerDrafts.collectAsStateWithLifecycle()
+    val inputState = rememberDetailInputState(context, viewModel, uiStateHandle)
     val danmakuSendPreferenceScope = rememberCoroutineScope()
-    val rememberedDanmakuSendColor by remember(context) {
-        com.android.purebilibili.core.store.SettingsManager.getDanmakuSendColor(context)
-    }.collectAsStateWithLifecycle(initialValue = 16777215)
-    val rememberedDanmakuSendMode by remember(context) {
-        com.android.purebilibili.core.store.SettingsManager.getDanmakuSendMode(context)
-    }.collectAsStateWithLifecycle(initialValue = 1)
-    val rememberedDanmakuSendFontSize by remember(context) {
-        com.android.purebilibili.core.store.SettingsManager.getDanmakuSendFontSize(context)
-    }.collectAsStateWithLifecycle(initialValue = 25)
     val continuousPlayerUnitState = remember { mutableFloatStateOf(1f) }
     // Entry lifetime, not BVID lifetime: once attached, never defer the player again.
     val continuousPlayerHostMounted = remember { mutableStateOf(false) }
@@ -3054,9 +2986,10 @@ internal fun VideoDetailScreenStateHolder(
             val showSponsorSkipButton by detailSettingsState.showSponsorSkipButtonHandle
             val sponsorContributionState by detailSettingsState.sponsorContributionStateHandle
             val sleepTimerMinutes by playerHandlesAndQueue.sleepTimerMinutesHandle
-            val showDanmakuDialog by showDanmakuDialogHandle
-            val isSendingDanmaku by isSendingDanmakuHandle
-            val composerDrafts by composerDraftsHandle
+            val showDanmakuDialog by inputState.showDanmaku
+            val isSendingDanmaku by inputState.sendingDanmaku
+            val composerDrafts by inputState.drafts
+            val sendPreferences by inputState.preferences
             PortraitInlineVideoPlayerHost(
             moreMenuRequested = collapsedPlayerMoreRequested,
             moreMenuSource = collapsedPlayerMoreSource,
@@ -3149,9 +3082,9 @@ internal fun VideoDetailScreenStateHolder(
                 danmakuComposerInitialText = composerDrafts.danmaku.text,
                 danmakuComposerInitialAttentionCommand =
                     composerDrafts.danmaku.attentionCommand,
-                danmakuComposerInitialColor = rememberedDanmakuSendColor,
-                danmakuComposerInitialMode = rememberedDanmakuSendMode,
-                danmakuComposerInitialFontSize = rememberedDanmakuSendFontSize,
+                danmakuComposerInitialColor = sendPreferences.color,
+                danmakuComposerInitialMode = sendPreferences.mode,
+                danmakuComposerInitialFontSize = sendPreferences.fontSize,
                 onDanmakuComposerDraftChange = viewModel::updateDanmakuDraft,
                 onDanmakuComposerSelectionChange = { color, mode, fontSize ->
                     danmakuSendPreferenceScope.launch {
@@ -3769,6 +3702,7 @@ internal fun VideoDetailScreenStateHolder(
         )
 
         val inputOverlayLayoutInfo = VideoDetailInputOverlayAdapter(
+            inputState = inputState,
             context = context,
             configuration = configuration,
             viewModel = viewModel,
@@ -5656,4 +5590,35 @@ private fun rememberVideoDetailPlayerHandlesAndQueueState(
         shouldShowExternalPlaylistQueueBar = shouldShowExternalPlaylistQueueBar,
         externalPlaylistQueueTitle = externalPlaylistQueueTitle,
     )
+}
+
+private class DetailPlaybackFlags(player: Player) {
+    var playing by mutableStateOf(player.isPlaying)
+        private set
+    var pausedForCollapse by mutableStateOf(resolveIsPlaybackPausedForCollapse(player.playWhenReady, player.playbackState))
+        private set
+
+    fun sync(player: Player) {
+        playing = player.isPlaying
+        pausedForCollapse = resolveIsPlaybackPausedForCollapse(player.playWhenReady, player.playbackState)
+    }
+}
+
+@Composable
+private fun rememberDetailPlaybackFlags(player: Player): DetailPlaybackFlags {
+    val flags = remember(player) { DetailPlaybackFlags(player) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) ||
+                    events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) ||
+                    events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)
+                ) flags.sync(player)
+            }
+        }
+        player.addListener(listener)
+        flags.sync(player)
+        onDispose { player.removeListener(listener) }
+    }
+    return flags
 }

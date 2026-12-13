@@ -3624,7 +3624,11 @@ private fun BoxScope.VideoPlayerCoverAndRevealHost(
     val openingCoverPainter = rememberVideoDetailOpeningCoverImage(bvid)?.painter
     val entryCover = com.android.purebilibili.feature.video.LocalVideoDetailEntryCover.current
         ?.takeIf { it.bvid == bvid }
-    ReportVideoDetailEntryFrame(entryCover, hasCurrentOutputFrame && hasSurfaceRevealSettled)
+    ReportVideoDetailEntryFrame(
+        entryCover,
+        uiState is VideoPlaybackUiState.Success && hasCurrentOutputFrame && hasSurfaceRevealSettled &&
+            isPlayerSurfaceReady && !forceCoverDuringReturnAnimation && !keepCoverForManualStart,
+    )
 
     val canRevealFirstFrame = isPlayerSurfaceReady && shouldCommitSmoothCoverReveal(
         isPlaybackConfirmed = uiState is VideoPlaybackUiState.Success,

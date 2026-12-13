@@ -49,21 +49,28 @@ internal object MessageUserInfoLoader {
         return merged
     }
 
-    suspend fun fetch(mid: Long): UserBasicInfo? = withContext(Dispatchers.IO) {
+    private fun isProfileSatisfied(info: UserBasicInfo?, verifySpaceProfile: Boolean): Boolean {
+        if (!InboxUserInfoResolver.hasCompleteUserInfo(info)) return false
+        return !verifySpaceProfile || info?.hasSpaceProfile != null
+    }
+
+    private fun isMissingUserResponseCode(code: Int): Boolean = code == -404 || code == -400
+
+    suspend fun fetch(mid: Long, verifySpaceProfile: Boolean = false): UserBasicInfo? = withContext(Dispatchers.IO) {
         if (mid <= 0L) return@withContext null
         val identity = TokenManager.accountIdentity.value
         val existing = cached(mid)
-        if (InboxUserInfoResolver.hasCompleteUserInfo(existing)) return@withContext existing
+        if (isProfileSatisfied(existing, verifySpaceProfile)) return@withContext existing
         inFlightRequests.getOrLoad(identity to mid) {
             val latestExisting = cached(mid)
-            if (InboxUserInfoResolver.hasCompleteUserInfo(latestExisting)) {
+            if (isProfileSatisfied(latestExisting, verifySpaceProfile)) {
                 latestExisting
             } else {
                 val cardInfo = InboxUserInfoResolver.mergeFetchedUserInfo(latestExisting, fetchUserCardInfo(mid))
-                val user = if (InboxUserInfoResolver.hasCompleteUserInfo(cardInfo)) {
-                    cardInfo
-                } else {
-                    InboxUserInfoResolver.mergeFetchedUserInfo(cardInfo, fetchSpaceUserInfo(mid))
+                val user = when {
+                    cardInfo?.hasSpaceProfile == false -> cardInfo
+                    isProfileSatisfied(cardInfo, verifySpaceProfile) -> cardInfo
+                    else -> InboxUserInfoResolver.mergeFetchedUserInfo(cardInfo, fetchSpaceUserInfo(mid))
                 }
                 user?.let { remember(it, identity) }
             }
@@ -74,13 +81,20 @@ internal object MessageUserInfoLoader {
         return try {
             val response = NetworkModule.api.getUserCard(mid = mid, photo = true)
             val card = response.data?.card
-            if (response.code != 0 || card == null) return null
+            if (response.code != 0 || card == null) {
+                return if (isMissingUserResponseCode(response.code) || (response.code == 0 && card == null)) {
+                    UserBasicInfo(mid = mid, name = "", face = "", hasSpaceProfile = false)
+                } else {
+                    null
+                }
+            }
             InboxUserInfoResolver.mergeFetchedUserInfo(
                 existing = null,
                 fetched = UserBasicInfo(
                     mid = card.mid.toLongOrNull() ?: mid,
                     name = card.name,
                     face = card.face,
+                    hasSpaceProfile = true,
                 ),
             )
         } catch (error: CancellationException) {
@@ -99,13 +113,20 @@ internal object MessageUserInfoLoader {
             val params = WbiUtils.sign(mapOf("mid" to mid.toString()), keys.first, keys.second)
             val response = NetworkModule.spaceApi.getSpaceInfo(params)
             val user = response.data
-            if (response.code != 0 || user == null) return null
+            if (response.code != 0 || user == null) {
+                return if (isMissingUserResponseCode(response.code) || (response.code == 0 && user == null)) {
+                    UserBasicInfo(mid = mid, name = "", face = "", hasSpaceProfile = false)
+                } else {
+                    null
+                }
+            }
             InboxUserInfoResolver.mergeFetchedUserInfo(
                 existing = null,
                 fetched = UserBasicInfo(
                     mid = user.mid.takeIf { it > 0L } ?: mid,
                     name = user.name,
                     face = user.face,
+                    hasSpaceProfile = true,
                 ),
             )
         } catch (error: CancellationException) {

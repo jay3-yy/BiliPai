@@ -1366,10 +1366,11 @@ fun rememberVideoPlayerState(
     //  [修复] 添加唯一 key 强制在每次进入时重新创建 player
     // 解决重复打开同一视频时 player 已被释放导致无声音的问题
     val playerCreationKey = remember { System.currentTimeMillis() }
-    val preferredPlaybackSpeed = remember(context) {
-        SettingsManager.getPreferredPlaybackSpeedSync(context)
-    }
     
+    // 只在新建媒体会话时读取一次点击偏好，小窗回接保留当前播放意图。
+    val entryPlayIntent = remember(context, bvid, cid, playbackSessionActive, reusedPlaybackIntentAtEntry) {
+        reusedPlaybackIntentAtEntry ?: (playbackSessionActive && SettingsManager.getClickToPlaySync(context))
+    }
     val player = remember(context, bvid, playerCreationKey) {
         // 如果小窗有这个视频的 player，直接复用
         val reusedPlayer = if (reuseFromMiniPlayerAtEntry) {
@@ -1393,12 +1394,11 @@ fun rememberVideoPlayerState(
                         com.android.purebilibili.core.player.PlayerVolumeController
                             .preferredVolumeSync()
                     }
-                    setPlaybackSpeed(preferredPlaybackSpeed)
                     //  [重构] 不在此处调用 prepare()，因为还没有媒体源
                     // prepare() 和 playWhenReady 将在 attachPlayer/loadVideo 设置媒体源后调用
                     playWhenReady = !startPaused &&
                         playbackSessionActive &&
-                        playbackReturnState.resolveAutoPlay(bvid, cid, SettingsManager.getClickToPlaySync(context))
+                        playbackReturnState.resolveAutoPlay(bvid, cid, entryPlayIntent)
                 }
         }
         AbandonableResource(rememberedPlayer) {
@@ -1854,6 +1854,7 @@ fun rememberVideoPlayerState(
         onDispose { viewModel.setRelatedPublicationAllowed(true) }
     }
 
+    val detailEntryCover = com.android.purebilibili.feature.video.LocalVideoDetailEntryCover.current
     // 入场完成只放行已有的准备任务。切换媒体或重建播放器时才重新校正会话。
     LaunchedEffect(
         viewModel,
@@ -1933,11 +1934,12 @@ fun rememberVideoPlayerState(
         viewModel.loadVideo(
             bvid = bvid,
             cid = cid,
+            entryClickNs = detailEntryCover?.takeIf { it.bvid == bvid }?.takeLoadClickNs(),
             fallbackResumePositionMs = if (resumeSameRemoteItem) remoteResume?.positionMs ?: fallbackResumePositionMs else fallbackResumePositionMs,
             linkStartPositionMs = linkStartPositionMs,
             autoPlay = if (resumeSameRemoteItem) remoteResume?.playing
                 else playbackReturnState.resolveAutoPlay(
-                    bvid, cid, reusedPlaybackIntentAtEntry ?: SettingsManager.getClickToPlaySync(context)
+                    bvid, cid, entryPlayIntent
                 ),
         )
     }

@@ -159,4 +159,48 @@ class InboxUserInfoResolverTest {
             InboxUserInfoResolver.mergeFetchedUserInfo(sessionInfo, partialProfile),
         )
     }
+
+    @Test
+    fun sessionUserInfo_marksOfficialServiceSessionWithoutProfileMidAsNoSpace() {
+        val official = SessionItem(
+            talker_id = 844424930131966L,
+            session_type = 1,
+            account_info = SessionAccountInfo(name = "社区中心", pic_url = "https://cdn.example/community.png"),
+        )
+        val user = InboxUserInfoResolver.sessionUserInfo(official, profileMid = 0L)
+
+        assertEquals(false, user?.hasSpaceProfile)
+        assertFalse(canOpenChatPeerSpace(sessionType = 1, talkerId = official.talker_id, hasSpaceProfile = user?.hasSpaceProfile))
+
+        val mergedFallback = InboxUserInfoResolver.mergeFetchedUserInfo(
+            existing = user,
+            fetched = UserBasicInfo(mid = official.talker_id, name = "社区中心", face = ""),
+        )
+        assertEquals(false, mergedFallback?.hasSpaceProfile)
+    }
+
+    @Test
+    fun mergeFetchedUserInfo_appliesVerifiedNoSpaceWithoutLosingDisplayInfo() {
+        val existing = UserBasicInfo(
+            mid = 844424930131966L,
+            name = "社区中心",
+            face = "https://cdn.example/community.png",
+        )
+        val verifiedMissing = UserBasicInfo(
+            mid = 844424930131966L,
+            name = "",
+            face = "",
+            hasSpaceProfile = false,
+        )
+
+        val merged = InboxUserInfoResolver.mergeFetchedUserInfo(existing, verifiedMissing)
+
+        assertEquals("社区中心", merged?.name)
+        assertEquals("https://cdn.example/community.png", merged?.face)
+        assertEquals(false, merged?.hasSpaceProfile)
+        assertFalse(canOpenChatPeerSpace(sessionType = 1, talkerId = existing.mid, hasSpaceProfile = merged?.hasSpaceProfile))
+        assertTrue(canOpenChatPeerSpace(sessionType = 1, talkerId = 42L, hasSpaceProfile = true))
+        assertTrue(canOpenChatPeerSpace(sessionType = 1, talkerId = 42L, hasSpaceProfile = null))
+        assertFalse(canOpenChatPeerSpace(sessionType = 2, talkerId = 42L, hasSpaceProfile = true))
+    }
 }

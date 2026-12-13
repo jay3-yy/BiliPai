@@ -145,7 +145,7 @@
     <string name="w15_ff_exempt_following_sub">Videos from followed creators won\'t be filtered</string>
     <string name="w15_ff_sec_keywords">Keyword Filters</string>
     <string name="w15_ff_zone_kw_title">Category Keywords</string>
-    <string name="w15_ff_zone_kw_sub">Filter by category name (tname), one per line, regex supported</string>
+    <string name="w15_ff_zone_kw_sub">Filter by category name (tname), such as Mobile Games or Console Games—not titles or tags. One per line; regex supported</string>
     <string name="w15_ff_sec_users">Blocked Users &amp; Whitelist</string>
     <string name="w15_ff_whitelist_title">Whitelisted Creators</string>
     <string name="w15_ff_whitelist_sub">One UID per line; whitelisted creators bypass all filters</string>

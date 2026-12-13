@@ -373,7 +373,11 @@ fun InboxScreen(
                                                 }
                                             }
                                         },
-                                        onAvatarClick = viewModel.entry(session)?.profileMid?.takeIf { it > 0L }?.let { mid -> { onOpenLink("bilibili://space/$mid") } },
+                                        onAvatarClick = imEntry
+                                            ?.takeIf { it.isPrivate }
+                                            ?.profileMid
+                                            ?.takeIf { mid -> mid > 0L && userInfo?.hasSpaceProfile != false }
+                                            ?.let { mid -> { onOpenLink("bilibili://space/$mid") } },
                                         onRemove = { pendingRemoveSession = session },
                                         onMarkRead = { viewModel.markRead(session) },
                                         isPrivate = imEntry?.isPrivate == true,

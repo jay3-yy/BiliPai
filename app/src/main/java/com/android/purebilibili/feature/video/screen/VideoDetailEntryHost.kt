@@ -48,7 +48,37 @@ import com.android.purebilibili.feature.video.VideoDetailEntryCover
 import com.android.purebilibili.feature.video.state.prepareVideoDetailPlayer
 import com.android.purebilibili.feature.video.ui.overlay.rememberVideoDetailOpeningCoverImage
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import com.android.purebilibili.core.cooldown.PlaybackCooldownManager
+import com.android.purebilibili.core.cooldown.CooldownStatus
+import com.android.purebilibili.data.repository.SharedContentRepository
 import kotlinx.coroutines.flow.first
+
+/** 与播放器构造并行，只使用账号隔离的详情缓存。正式播放仍独立确认分 P 和权限。 */
+internal fun startVideoEntryMetadata(scope: CoroutineScope, bvid: String, cid: Long): Job? {
+    if (!bvid.startsWith("BV")) return null
+    val account = com.android.purebilibili.core.store.TokenManager.accountIdentity.value
+    return scope.launch(Dispatchers.IO) {
+        if (account == com.android.purebilibili.core.store.TokenManager.accountIdentity.value &&
+            PlaybackCooldownManager.getCooldownStatus(bvid) is CooldownStatus.Ready
+        ) {
+            SharedContentRepository.detail(bvid, requestedCid = cid)
+        }
+    }
+}
+
+internal class PreparedVideoEntry(
+    val player: PendingResource<ExoPlayer>,
+    private val metadata: Job?,
+) {
+    fun dispose() {
+        metadata?.cancel()
+        player.dispose()
+    }
+}
 
 /** 详情接管前由入场协程持有新实例；返回或切走当前路由时释放尚未交接的实例。 */
 @Composable
@@ -67,6 +97,7 @@ internal fun rememberVideoDetailEntryPlayer(
     LaunchedEffect(entryPlayer, reuseAtEntry) {
         if (reuseAtEntry || entryPlayer.value != null) return@LaunchedEffect
         snapshotFlow { prepareAllowed.value }.first { it }
+        startVideoEntryMetadata(this, bvid, cid)
         val pending = prepareVideoDetailPlayer(context)
         try {
             // 构造期间页面可能已被覆盖，等会话重新可用再创建完整详情。

@@ -29,7 +29,7 @@ import com.android.purebilibili.data.model.response.ViewPoint
 
 /**
  * 全宽按时间比例铺满的紧凑章节分段条：
- * - 单画布绘制 15dp 半透明灰底、逐步推进的章节高亮进度与 2dp 通高黑色半透明分隔缝；
+ * - 单画布绘制 15dp 半透明灰底、逐步推进的章节高亮进度与半透明白色分隔线；
  * - 10sp 标题按段宽水平居中，超出段宽时整段等比缩放适配而不截断；
  * - 播放进度仅在 drawBehind 阶段延迟读取，零重组开销；
  * - 点击按横向位置比例直接命中对应章节并跳转至章节起点。
@@ -87,7 +87,7 @@ fun ViewPointSegmentBar(
     val activeFillColor = accentColor.copy(alpha = 0.74f)
     val playheadColor = Color.White.copy(alpha = 0.92f)
     val upcomingLabelColor = Color.White.copy(alpha = 0.80f)
-    val dividerColor = Color.Black.copy(alpha = 0.50f)
+    val dividerColor = Color.White.copy(alpha = 0.60f)
 
     Box(
         modifier = modifier
@@ -119,7 +119,9 @@ fun ViewPointSegmentBar(
                 // 全宽半透明灰底条
                 drawRect(color = barBackgroundColor, size = Size(width, height))
 
-                val dividerWidthPx = 2.dp.toPx()
+                val dividerGapPx = 2.dp.toPx()
+                val dividerWidthPx = 1.dp.toPx()
+                val dividerInsetPx = (dividerGapPx - dividerWidthPx) / 2f
                 val playheadWidthPx = 1.5.dp.toPx()
                 val durationFloat = durationMs.toFloat()
                 val currentPosMs = displayedPosition().coerceIn(0L, durationMs)
@@ -164,11 +166,11 @@ fun ViewPointSegmentBar(
                         }
                     }
 
-                    // 每段末尾绘制 2dp 通高黑色半透明分隔缝
+                    // 细线居中，保留两侧章节文字的间距。
                     if (endX < width) {
                         drawRect(
                             color = dividerColor,
-                            topLeft = Offset(endX, 0f),
+                            topLeft = Offset(endX + dividerInsetPx, 0f),
                             size = Size(dividerWidthPx, height),
                         )
                     }
@@ -207,7 +209,7 @@ fun ViewPointSegmentBar(
                         }
                     }
 
-                    prevEnd = endX + dividerWidthPx
+                    prevEnd = endX + dividerGapPx
                 }
             },
     )

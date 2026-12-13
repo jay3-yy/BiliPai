@@ -534,9 +534,9 @@ class VideoCommentViewModel : ViewModel() {
         if (cached != null && shouldApplyCommentSubjectResult(requestSubject, currentSubject)) {
             allReplies = sentReplies.merge(cached.replies)
             val cachedRepliesList = allReplies.toImmutableList()
-            val flattenedCached = allReplies.flatMap { listOf(it) + it.replies.orEmpty() }
-            val cachedLiked = reactionIds(emptySet(), flattenedCached, 1)
-            val cachedHated = reactionIds(emptySet(), flattenedCached, 2)
+            val reactions = VideoCommentReactions(allReplies)
+            val cachedLiked = reactions.resolve(emptySet(), reactionOverrides, 1)
+            val cachedHated = reactions.resolve(emptySet(), reactionOverrides, 2)
             val cachedPinned = cached.pinnedReplyIds.toImmutableSet()
             _commentState.update { latest ->
                 latest.copy(
@@ -555,73 +555,50 @@ class VideoCommentViewModel : ViewModel() {
                 )
             }
         }
+        var preparedPage: VideoCommentPage? = null
+        val requestAccount = commentAccount
         var initialPageApplied = false
         lateinit var session: CommentPagingSession
         session = CommentPagingSession(
             initial = CommentPageRequest(pageToLoad, if (pageToLoad == 1) null else currentState.mainListContinuation),
             mainList = true,
             load = { request ->
-                CommentRepository.getMobileCommentsForSubject(applyDisplayFilter = false,
+                val data = CommentRepository.getMobileCommentsForSubject(applyDisplayFilter = false,
                     oid = requestSubject.oid, type = requestSubject.type, page = request.page,
                     ps = VIDEO_COMMENT_PAGE_SIZE, mode = currentState.sortMode.apiMode,
                     continuation = request.continuation, fallbackOnMissingLocation = requestSubject.type == 1,
                     expectedCount = currentState.replyCount.takeIf { currentState.replyCountSubject == requestSubject } ?: 0,
                     continueAfterGoodsFilter = true,
                 ).getOrThrow()
+                withContext(Dispatchers.Main.immediate) {
+                    val previous = allReplies
+                    preparedPage = withContext(Dispatchers.Default) {
+                        prepareVideoCommentPage(data, request.page, previous)
+                    }
+                }
+                data
             },
             onPage = success@ { request, data ->
                 if (mainPagingSession !== session || requestId != commentLoadRequestId ||
+                    requestAccount != TokenManager.accountIdentity.value ||
                     !shouldApplyCommentSubjectResult(requestSubject, currentSubject)) return@success
                 val pageToLoad = request.page
                 initialPageApplied = true
-                val current = _commentState.value
-                val newReplies = data.replies ?: emptyList()
+                val newReplies = data.replies.orEmpty()
                 val previousRepliesSize = if (refresh) 0 else allReplies.size
-                
-                // 第一页时先合并置顶和热评
-                val topReplies = if (pageToLoad == 1) data.collectTopReplies() else emptyList()
-                val hotReplies = if (pageToLoad == 1) data.hots ?: emptyList() else emptyList()
-                val pinnedReplyIds = if (pageToLoad == 1) {
-                    topReplies.mapTo(mutableSetOf()) { it.rpid }
-                } else {
-                    current.pinnedReplyIds
-                }
-                
-                // 合并到原始列表（置顶 -> 热评 -> 普通评论）
-                val remoteReplies = if (pageToLoad == 1) {
-                    (topReplies + hotReplies + newReplies).distinctBy { it.rpid }
-                } else {
-                    (allReplies + newReplies).distinctBy { it.rpid }
-                }
-                val mergedReplies = sentReplies.merge(remoteReplies)
-                val combinedReplies = if (mergedReplies.size > VIDEO_COMMENT_MAX_ITEMS) {
-                    mergedReplies.take(VIDEO_COMMENT_MAX_ITEMS)
-                } else {
-                    mergedReplies
-                }
+                // 翻页途中可能发生本地发送或删除，只有相同基线才能直接采用后台结果。
+                val page = preparedPage?.takeIf {
+                    it.data === data && (pageToLoad == 1 || it.previous === allReplies)
+                } ?: prepareVideoCommentPage(data, pageToLoad, allReplies)
+                preparedPage = null
+                val merged = sentReplies.merge(page.replies)
+                val combinedReplies = if (merged.size > VIDEO_COMMENT_MAX_ITEMS) {
+                    merged.take(VIDEO_COMMENT_MAX_ITEMS).toImmutableList()
+                } else if (merged === page.replies) page.replies else merged.toImmutableList()
+                val reactions = if (merged === page.replies) page.reactions else VideoCommentReactions(combinedReplies)
                 allReplies = combinedReplies
-                
-                // 统一获取评论总数和结束标志 (兼容 WBI 游客 all_count=0 场景)
-                val pageResolution = resolveCommentPageResolution(
-                    data = data,
-                    pageToLoad = pageToLoad,
-                    previousRepliesSize = previousRepliesSize,
-                    combinedRepliesSize = combinedReplies.size,
-                    newRepliesSize = newReplies.size,
-                    fallbackCount = current.replyCount
-                )
-                val totalCount = pageResolution.totalCount
-                // 手机入口已按所选接口解析末页；不因本页去重后没有新增而截断有效游标，到达本地上限时停止继续拉取。
                 val isEnd = data.cursor.isEnd || combinedReplies.size >= VIDEO_COMMENT_MAX_ITEMS
-                
-                android.util.Log.d(
-                    "CommentVM",
-                    " loadComments result: page=$pageToLoad, new=${newReplies.size}, hot=${hotReplies.size}, top=${topReplies.size}, total=${allReplies.size}, allCount=$totalCount, isEnd=$isEnd"
-                )
-                
-                val immutableCombinedReplies = combinedReplies.toImmutableList()
-                val flattenedCombined = combinedReplies.flatMap { listOf(it) + it.replies.orEmpty() }
-                val firstPagePinnedIds = if (pageToLoad == 1) topReplies.mapTo(mutableSetOf()) { it.rpid }.toImmutableSet() else null
+                val overrides = reactionOverrides.toMap()
                 _commentState.update { latest ->
                     val resolvedTotalCount = resolveCommentPageResolution(
                         data = data,
@@ -632,12 +609,12 @@ class VideoCommentViewModel : ViewModel() {
                         fallbackCount = latest.replyCount
                     ).totalCount
                     latest.copy(
-                        replies = immutableCombinedReplies,
+                        replies = combinedReplies,
                         upMid = latest.upMid.takeIf { it > 0L } ?: data.upper?.mid?.takeIf { it > 0L } ?: 0L,
                         voteCard = if (pageToLoad == 1) data.voteCard else latest.voteCard,
                         pageControl = if (pageToLoad == 1) data.control else latest.pageControl,
-                        likedComments = reactionIds(latest.likedComments, flattenedCombined, 1),
-                        hatedComments = reactionIds(latest.hatedComments, flattenedCombined, 2),
+                        likedComments = reactions.resolve(latest.likedComments, overrides, 1),
+                        hatedComments = reactions.resolve(latest.hatedComments, overrides, 2),
                         replyCount = resolvedTotalCount,
                         replyCountSubject = requestSubject,
                         replyCountIsAuthoritative = true,
@@ -652,7 +629,7 @@ class VideoCommentViewModel : ViewModel() {
                         canInputComment = data.control?.inputDisable?.not() ?: (latest.commentReadBlocked || latest.canInputComment),
                         commentReadBlocked = false,
                         showUpFlag = data.config?.showUpFlag ?: latest.showUpFlag,
-                        pinnedReplyIds = firstPagePinnedIds ?: latest.pinnedReplyIds,
+                        pinnedReplyIds = page.pinned ?: latest.pinnedReplyIds,
                         grpcNextOffset = data.grpcNextOffset.takeIf { it.isNotBlank() },
                         mainListContinuation = data.mainListContinuation,
                     )
@@ -664,6 +641,7 @@ class VideoCommentViewModel : ViewModel() {
             },
             onState = { loading, end, failure ->
                 if (mainPagingSession === session && requestId == commentLoadRequestId &&
+                    requestAccount == TokenManager.accountIdentity.value &&
                     shouldApplyCommentSubjectResult(requestSubject, currentSubject)) {
                     val blocked = (failure as? CommentReadException)?.commentInputBlocked == true
                     _commentState.update { it.copy(

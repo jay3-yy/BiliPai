@@ -386,6 +386,8 @@
     <string name="animation_speed_slow">慢速</string>
     <string name="animation_speed_custom">自訂</string>
     <string name="animation_back_style_none">無</string>
+    <string name="animation_back_style_none_summary">僅關閉返回手勢預覽，保留常規頁面滑動</string>
+    <string name="animation_page_instant_summary">關閉所有頁面過渡動畫，立即切換頁面</string>
     <string name="animation_back_style_scale">縮放</string>
     <string name="animation_back_style_classic">經典</string>
     <string name="animation_exit_follow_gesture">跟隨手勢</string>

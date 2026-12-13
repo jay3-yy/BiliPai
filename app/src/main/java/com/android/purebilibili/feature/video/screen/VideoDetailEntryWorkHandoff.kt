@@ -29,11 +29,11 @@ internal suspend fun runVideoDetailEntryWorkHandoff(
     bodyPlaced: State<Boolean>? = null,
     playerPlaced: State<Boolean>? = null,
 ) {
-    // A frame callback runs before composition/draw. Two boundaries give the preceding
-    // phase a frame to render; a single boundary can batch both phases into one frame.
+    // 正文 onPlaced 已经过组合与测量，只需跨到下一帧。没有布局信号时仍留完整绘制帧。
     if (startPhase < VideoDetailEntryWorkPhase.Playback) {
         if (bodyPlaced != null) snapshotFlow { bodyPlaced.value }.first { it }
-        repeat(2) { withFrameNanos { } }
+        else withFrameNanos { }
+        withFrameNanos { }
         onPlaybackReady()
     }
     if (startPhase < VideoDetailEntryWorkPhase.Comments) {

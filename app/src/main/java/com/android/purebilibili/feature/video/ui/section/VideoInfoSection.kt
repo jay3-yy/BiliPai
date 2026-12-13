@@ -736,16 +736,12 @@ fun VideoTitleWithDesc(
         val inlineDeclarations = argueMsgShown && (argueMsg.isNotBlank() || noReprint) &&
             videoBadges.isEmpty() && honorChips.isEmpty()
 
-        // 各材质共用：在线人数紧跟发布时间，作为同一组参与流式测量。
-        // AI/笔记独立占据统计区右侧，不能覆盖文字；窄窗口可将时间与人数整组换行。
-        val statsTextStyle = if (isMaterial3) {
-            MaterialTheme.typography.labelSmall
-        } else {
-            MaterialTheme.typography.labelMedium
-        }
+        // 各材质共用：在线人数紧跟发布时间，作为同一组参与流式测量；紧凑字号与间距让常规手机宽度下尽量单行完整展示。
+        // AI/笔记独立占据统计区右侧，不能覆盖文字；极窄窗口或大字号下仍可将时间与人数整组换行。
+        val statsTextStyle = MaterialTheme.typography.labelSmall
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.Top,
         ) {
             Column(
@@ -758,7 +754,7 @@ fun VideoTitleWithDesc(
             ) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     // Stats Row split for shared element transitions
@@ -804,7 +800,7 @@ fun VideoTitleWithDesc(
                             )
                         }
 
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(6.dp))
 
                         // Danmaku
                         var danmakuModifier = Modifier.wrapContentSize()
@@ -848,7 +844,7 @@ fun VideoTitleWithDesc(
                     if (publishTimeRowText.isNotBlank() || showOnlineCount) {
                         Row(
                             modifier = Modifier.width(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (publishTimeRowText.isNotBlank()) {
@@ -1325,10 +1321,13 @@ fun UpInfoSection(
             com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpStatsCtx, it)
         }.single()
     }
-    val followerLabel = resolveVideoDetailOwnerStatsLabels(
+    val resolvedFollowerLabel = resolveVideoDetailOwnerStatsLabels(
         followerCount ?: cachedOwner?.followerCount, null, context = lfmtUpStatsCtx,
     ) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpStatsCtx, it) }
-        .firstOrNull() ?: stringResource(R.string.vp_info_fans_placeholder)
+        .firstOrNull()
+    val followerLabel = resolvedFollowerLabel ?: stringResource(R.string.vp_info_fans_placeholder)
+    // 真实粉丝数到来后改用真实宽度测量，避免千万/亿级粉丝被固定 "888.9万" 占位宽度截断。
+    val followerSlotMeasurementLabel = resolvedFollowerLabel ?: followerMeasurementLabel
     val videoCountLabel = resolveVideoDetailOwnerStatsLabels(
         null, videoCount ?: cachedOwner?.videoCount, context = lfmtUpStatsCtx,
     ) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpStatsCtx, it) }
@@ -1611,7 +1610,7 @@ fun UpInfoSection(
                 Column(modifier = Modifier.weight(1f)) {
                     upNameContent(if (isCompact) Modifier.fillMaxWidth() else Modifier)
                     Spacer(modifier = Modifier.height(2.dp))
-                    OwnerStatsRow(followerLabel, videoCountLabel, followerMeasurementLabel)
+                    OwnerStatsRow(followerLabel, videoCountLabel, followerSlotMeasurementLabel)
                 }
             }
         }
@@ -1989,13 +1988,16 @@ private fun VideoDetailBgmSlot(
 @Composable
 private fun VideoDetailOnlineCountSlot(text: String, style: androidx.compose.ui.text.TextStyle) {
     val color = AppContentColors.accent().copy(alpha = 0.82f)
+    val placeholder = stringResource(R.string.w10b_watching_now_fmt, "8888")
+    // 占位宽度跟随真实人数，避免固定 "8888" 宽度把 "5000+" 一类更长的人数截断。
+    val measurementText = text.ifBlank { placeholder }
     Box {
         VideoOnlineCountLabel(
             color = color,
             modifier = Modifier.alpha(0f).clearAndSetSemantics { },
         ) {
             AppText(
-                text = stringResource(R.string.w10b_watching_now_fmt, "8888"),
+                text = measurementText,
                 style = style,
                 maxLines = 1,
             )
@@ -2254,12 +2256,14 @@ private fun OwnerStatsRow(followerLabel: String, videoCountLabel: String, follow
                 modifier = Modifier.matchParentSize(),
             )
         }
-        AppText(
-            text = videoCountLabel,
-            style = style,
-            color = color,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Box(modifier = Modifier.weight(1f, fill = false)) {
+            AppText(
+                text = videoCountLabel,
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

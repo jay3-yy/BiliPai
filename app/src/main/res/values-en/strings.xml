@@ -390,6 +390,8 @@
     <string name="animation_speed_slow">Slow</string>
     <string name="animation_speed_custom">Custom</string>
     <string name="animation_back_style_none">None</string>
+    <string name="animation_back_style_none_summary">Disables predictive back preview while keeping standard page sliding</string>
+    <string name="animation_page_instant_summary">Disables all page transition animations and switches immediately</string>
     <string name="animation_back_style_scale">Scale</string>
     <string name="animation_back_style_classic">Classic</string>
     <string name="animation_exit_follow_gesture">Follow gesture</string>

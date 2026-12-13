@@ -96,7 +96,9 @@ class VideoDetailEntryWorkHandoffTest {
         assertTrue(events.isEmpty())
         Snapshot.withMutableSnapshot { bodyPlaced.value = true }
         runCurrent()
-        advanceFrames()
+        assertTrue(events.isEmpty())
+        clock.sendFrame(++timestamp)
+        runCurrent()
         assertEquals(listOf("playback"), events)
 
         advanceFrames()

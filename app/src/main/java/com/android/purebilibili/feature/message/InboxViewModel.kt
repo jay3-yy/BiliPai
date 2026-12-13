@@ -129,9 +129,11 @@ class InboxViewModel : ViewModel() {
         return mergeReadAck(entry, _uiState.value.entries[key]?.item?.ack_seqno ?: 0L)
     }
 
-    private fun rememberSessionUsers(items: List<SessionItem>): ImmutableMap<Long, UserBasicInfo> =
-        items.mapNotNull { item ->
-            val user = InboxUserInfoResolver.sessionUserInfo(item) ?: return@mapNotNull null
+    private fun rememberSessionUsers(entries: Collection<ImSession>): ImmutableMap<Long, UserBasicInfo> =
+        entries.mapNotNull { entry ->
+            val item = entry.item
+            val user = InboxUserInfoResolver.sessionUserInfo(item, profileMid = entry.profileMid)
+                ?: return@mapNotNull null
             MessageUserInfoLoader.remember(user)?.let { item.talker_id to it }
         }.toMap().toImmutableMap()
 
@@ -192,7 +194,7 @@ class InboxViewModel : ViewModel() {
                     val entries = data.sessions.distinctBy { it.key }.map(::retainReadAck)
                     val items = entries.map { it.item }.toImmutableList()
                     val entryMap = entries.associateBy { InboxSessionPaginationPolicy.resolveSessionKey(it.item) }.toImmutableMap()
-                    val userMap = rememberSessionUsers(items)
+                    val userMap = rememberSessionUsers(entries)
                     val menuItems = data.menu.toImmutableList()
                     val outsideItems = data.outside.toImmutableList()
                     _uiState.update { it.copy(
@@ -230,7 +232,7 @@ class InboxViewModel : ViewModel() {
                     val items = orderedKeys.mapNotNull { entries[it]?.item }.toImmutableList()
                     state.copy(
                         isLoadingMore = false, sessions = items, entries = entries,
-                        userInfoMap = rememberSessionUsers(items),
+                        userInfoMap = rememberSessionUsers(entries.values),
                         hasMore = data.hasMore && advanced, page = state.page + 1, endTs = state.endTs + 1,
                     )
                 }

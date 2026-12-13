@@ -53,6 +53,7 @@ internal fun rememberVideoDetailFirstFrameReveal(
     bvid: String,
     cid: Long,
     hasRenderedFirstFrame: Boolean,
+    entryCover: com.android.purebilibili.feature.video.VideoDetailEntryCover?,
     playerMediaReady: () -> Boolean,
     enabled: Boolean,
 ): State<Float> {
@@ -65,13 +66,15 @@ internal fun rememberVideoDetailFirstFrameReveal(
     val latestFirstFrame = rememberUpdatedState(hasRenderedFirstFrame)
     // 一旦开始交接，后续的缓冲或换源不能把旧封面停在半透明状态。
     LaunchedEffect(reveal, playerMediaReady, animate, reduceMotion) {
-        if (reveal.value >= 1f) return@LaunchedEffect
-        if (animate) {
-            revealVideoDetailFirstFrame(reveal, { latestFirstFrame.value && playerMediaReady() }, reduceMotion)
-        } else {
-            snapshotFlow { latestFirstFrame.value }.first { it }
-            reveal.snapTo(1f)
+        if (reveal.value < 1f) {
+            if (animate) {
+                revealVideoDetailFirstFrame(reveal, { latestFirstFrame.value && playerMediaReady() }, reduceMotion)
+            } else {
+                snapshotFlow { latestFirstFrame.value }.first { it }
+                reveal.snapTo(1f)
+            }
         }
+        entryCover?.reportReveal()
     }
     return reveal.asState()
 }

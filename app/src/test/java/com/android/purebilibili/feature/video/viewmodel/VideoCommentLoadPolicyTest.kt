@@ -1,12 +1,33 @@
 package com.android.purebilibili.feature.video.viewmodel
 
 import com.android.purebilibili.data.model.response.ReplyItem
+import com.android.purebilibili.data.model.response.ReplyData
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class VideoCommentLoadPolicyTest {
+    @Test
+    fun preparedPageKeepsPinnedOrderAndAppliesLateReactionsToRootAndPreview() {
+        val pinned = ReplyItem(rpid = 10L, action = 1, replies = listOf(ReplyItem(rpid = 11L, action = 2)))
+        val hot = ReplyItem(rpid = 20L, action = 1)
+        val first = prepareVideoCommentPage(
+            ReplyData(topReplies = listOf(pinned), hots = listOf(hot), replies = listOf(hot, pinned)),
+            1, emptyList(),
+        )
+        assertEquals(listOf(10L, 20L), first.replies.map { it.rpid })
+        assertEquals(setOf(10L), first.pinned?.toSet())
+        val overrides = mapOf(10L to 0, 11L to 1)
+        assertEquals(setOf(11L, 20L, 99L), first.reactions.resolve(setOf(99L), overrides, 1).toSet())
+        assertTrue(first.reactions.resolve(setOf(11L), overrides, 2).isEmpty())
+        val next = prepareVideoCommentPage(
+            ReplyData(replies = listOf(hot, ReplyItem(rpid = 30L))), 2, first.replies,
+        )
+        assertEquals(listOf(10L, 20L, 30L), next.replies.map { it.rpid })
+        assertNull(next.pinned)
+    }
+
 
     @Test
     fun `comment skeleton slot count fills the viewport within sane bounds`() {
