@@ -38,6 +38,7 @@ enum class CommentBlockRuleType {
 data class CommentBlockRules(
     val enabled: Boolean = true,
     val mentionMode: CommentBlockMentionMode = CommentBlockMentionMode.OFF,
+    val pureEmotionOnly: Boolean = false,
     val authors: Set<String> = emptySet(),
     val nicknames: Set<String> = emptySet(),
     val keywords: Set<String> = emptySet(),
@@ -49,7 +50,8 @@ data class CommentBlockRules(
 
     val active: Boolean
         get() = enabled && (authors.isNotEmpty() || nicknameKeywords.isNotEmpty() ||
-            exactNicknameMatches.isNotEmpty() || keywords.isNotEmpty() || mentionMode != CommentBlockMentionMode.OFF)
+            exactNicknameMatches.isNotEmpty() || keywords.isNotEmpty() ||
+            mentionMode != CommentBlockMentionMode.OFF || pureEmotionOnly)
 
     fun entries(type: CommentBlockRuleType): Set<String> = when (type) {
         CommentBlockRuleType.AUTHOR -> authors
@@ -67,7 +69,9 @@ data class CommentBlockRules(
                 return true
             }
         }
-        if (blocksCommentsByMentions(commentBodyWithoutReplyPrefix(body))) return true
+        val effectiveBody = commentBodyWithoutReplyPrefix(body)
+        if (blocksCommentsByMentions(effectiveBody)) return true
+        if (pureEmotionOnly && isPureEmotionComment(effectiveBody)) return true
         return keywords.any { it.isNotBlank() && body.contains(it, ignoreCase = true) }
     }
 
@@ -144,4 +148,22 @@ private fun isPureMentionComment(body: String): Boolean {
         hasMention = true
     }
     return hasMention
+}
+
+private val COMMENT_PURE_EMOTION_TOKEN_REGEX = Regex("""\[[^\s\[\]]+\]""")
+
+private fun isPureEmotionComment(body: String): Boolean {
+    var cursor = 0
+    var hasEmotion = false
+    while (cursor < body.length) {
+        val current = body[cursor]
+        if (current.isWhitespace() || (current == '[' && cursor + 1 < body.length && body[cursor + 1] == '[')) {
+            cursor++
+            continue
+        }
+        val match = COMMENT_PURE_EMOTION_TOKEN_REGEX.matchAt(body, cursor) ?: return false
+        cursor += match.value.length
+        hasEmotion = true
+    }
+    return hasEmotion
 }

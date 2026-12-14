@@ -12,6 +12,8 @@
     <string name="comment_block_mention_mode_two_or_more_description">Additionally hide comments with two or more mentions, on top of pure-mention comments.</string>
     <string name="comment_block_mention_mode_any">Block all @</string>
     <string name="comment_block_mention_mode_any_description">Hide comments containing any mention.</string>
+    <string name="comment_block_pure_emotion_only_title">Block pure emote comments</string>
+    <string name="comment_block_pure_emotion_only_summary">Hide comments made only of emotes and whitespace</string>
     <string name="comment_block_authors">Block by account UID</string>
     <string name="comment_block_nicknames">Nickname contains</string>
     <string name="comment_block_exact_nicknames">Exact nickname</string>

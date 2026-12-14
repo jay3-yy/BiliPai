@@ -101,6 +101,17 @@ class LocalCommentBlockTest {
     }
 
     @Test
+    fun `pure emotion comments are hidden independently from mention modes`() {
+        val rules = CommentBlockRules(pureEmotionOnly = true)
+        assertTrue(rules.blocks(1, "Tester", "[doge]"))
+        assertTrue(rules.blocks(1, "Tester", "[doge] [热词]"))
+        assertFalse(rules.blocks(1, "Tester", "[doge] 哈哈"))
+        assertFalse(rules.blocks(1, "Tester", "普通评论"))
+        assertFalse(CommentBlockRules(mentionMode = CommentBlockMentionMode.ANY).blocks(1, "Tester", "[doge]"))
+        assertFalse(CommentBlockRules(pureEmotionOnly = true, enabled = false).blocks(1, "Tester", "[doge]"))
+    }
+
+    @Test
     fun `local rules reach the comment filter before the shared plugin starts`() = runBlocking<Unit> {
         val shared = MutableStateFlow<ContentFilterSnapshot?>(null)
         val local = MutableStateFlow<CommentBlockRules?>(CommentBlockRules(nicknames = setOf("Tester")))

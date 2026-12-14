@@ -12,6 +12,8 @@
     <string name="comment_block_mention_mode_two_or_more_description">在纯@规则基础上，额外隐藏包含两个或更多@称呼的评论</string>
     <string name="comment_block_mention_mode_any">屏蔽所有@</string>
     <string name="comment_block_mention_mode_any_description">隐藏正文里出现任何@称呼的评论</string>
+    <string name="comment_block_pure_emotion_only_title">屏蔽纯表情评论</string>
+    <string name="comment_block_pure_emotion_only_summary">隐藏只由表情和空白组成的评论</string>
     <string name="comment_block_authors">按账号 UID 屏蔽</string>
     <string name="comment_block_nicknames">昵称包含屏蔽</string>
     <string name="comment_block_exact_nicknames">昵称精确屏蔽</string>

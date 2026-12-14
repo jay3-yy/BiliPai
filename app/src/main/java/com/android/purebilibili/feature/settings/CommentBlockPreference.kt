@@ -82,6 +82,16 @@ internal fun CommentBlockPreference() {
         enabled = rules != null,
         onValueChange = { mode -> scope.launch { ContentFilterRules.setCommentBlockMentionMode(context, mode) } },
     )
+    AppPreferenceDivider()
+    AppSwitchPreference(
+        title = stringResource(R.string.comment_block_pure_emotion_only_title),
+        subtitle = stringResource(R.string.comment_block_pure_emotion_only_summary),
+        checked = rules?.pureEmotionOnly ?: false,
+        enabled = rules != null,
+        onCheckedChange = { checked ->
+            scope.launch { ContentFilterRules.setCommentBlockPureEmotionOnly(context, checked) }
+        },
+    )
     for (type in CommentBlockRuleType.entries) {
         AppPreferenceDivider()
         AppPreference(

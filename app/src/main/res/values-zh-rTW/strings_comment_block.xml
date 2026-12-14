@@ -12,6 +12,8 @@
     <string name="comment_block_mention_mode_two_or_more_description">在純@規則基礎上，額外隱藏包含兩個或更多@稱呼的留言</string>
     <string name="comment_block_mention_mode_any">封鎖所有@</string>
     <string name="comment_block_mention_mode_any_description">隱藏正文裡出現任何@稱呼的留言</string>
+    <string name="comment_block_pure_emotion_only_title">封鎖純表情留言</string>
+    <string name="comment_block_pure_emotion_only_summary">隱藏只由表情和空白組成的留言</string>
     <string name="comment_block_authors">依帳號 UID 封鎖</string>
     <string name="comment_block_nicknames">暱稱包含封鎖</string>
     <string name="comment_block_exact_nicknames">暱稱精確封鎖</string>
