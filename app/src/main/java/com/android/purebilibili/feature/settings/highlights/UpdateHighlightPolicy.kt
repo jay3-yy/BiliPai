@@ -76,7 +76,7 @@ internal data class UpdateHighlight(
  * Each release adds entries tagged with its `introducedVersionCode` (matching `app/build.gradle.kts`).
  * `latestReleaseHighlights(versionCode)` always resolves only the highest `introducedVersionCode <= versionCode`,
  * so every new version automatically replaces the previous release's preview cards.
- * 每版的赞赏入口默认放在第一位。只有点击「支持作者」时才打开赞赏弹窗。
+ * 历史版本的赞赏入口仅在点击「支持作者」时打开赞赏弹窗。
  */
 internal val updateHighlightCatalog: List<UpdateHighlight>
     get() = listOf(
@@ -1497,7 +1497,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0129Highlights(661) + release0129Highlights(662) +
     release0130Highlights(663) + release0130Highlights(664) +
     release0131Highlights(665) + release0132Highlights(666) + release0133Highlights(667) +
-    release0134Highlights(669)
+    release0134Highlights(669) + release0136Highlights(672)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1543,6 +1543,60 @@ private fun release0132Highlights(versionCode: Int): List<UpdateHighlight> = lis
         title = localizedString(R.string.release666_hl_comment_network_t, "评论层级、网络与动效细节优化"),
         description = localizedString(R.string.release666_hl_comment_network_d, "增强评论楼中楼预览层级背景区分，优化代理、DoH、CDN 预取竞速、封面预加载与卡片动效。"),
         icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+)
+
+private fun release0136Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    UpdateHighlight(
+        id = "wallpaper_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release672_hl_wallpaper_t, "壁纸新增「浏览页面」范围"),
+        description = localizedString(R.string.release672_hl_wallpaper_d, "首页、动态、搜索和列表可共用壁纸。即使选择全局页面，设置页也始终使用主题背景。"),
+        icon = UpdateHighlightIcon.PALETTE,
+    ),
+    UpdateHighlight(
+        id = "search_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release672_hl_search_t, "综合搜索新增直播活动"),
+        description = localizedString(R.string.release672_hl_search_d, "在综合结果中查看直播活动。翻页时会合并重复视频，分类结果计数也已调整。"),
+        icon = UpdateHighlightIcon.SEARCH,
+    ),
+    UpdateHighlight(
+        id = "portrait_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release672_hl_portrait_t, "竖向视频全屏居中"),
+        description = localizedString(R.string.release672_hl_portrait_d, "从详情页直接点全屏，画面会按全屏区域重新布局，避免偏左或停留在原来的大小。"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "comments_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release672_hl_comments_t, "收起播放器时评论连续滚动"),
+        description = localizedString(R.string.release672_hl_comments_d, "关闭液态玻璃后，评论标题栏随列表移动，播放器收起时渐进模糊不再突然消失。"),
+        icon = UpdateHighlightIcon.SWIPE_COLLAPSE,
+    ),
+    UpdateHighlight(
+        id = "glass_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release672_hl_glass_t, "音量和亮度提示向上淡出"),
+        description = localizedString(R.string.release672_hl_glass_d, "玻璃提示从上方滑入，松手后向上淡出，直到完全消失才停止背景采样。"),
+        icon = UpdateHighlightIcon.TUNE,
+    ),
+    UpdateHighlight(
+        id = "refresh_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release672_hl_refresh_t, "弹幕空闲时释放高刷请求"),
+        description = localizedString(R.string.release672_hl_refresh_d, "自动模式下，遇到较长的弹幕空档，刷新率交回系统调节。下一条弹幕临近时恢复调度。"),
+        icon = UpdateHighlightIcon.SPEED,
+    ),
+    UpdateHighlight(
+        id = "cache_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release672_hl_cache_t, "分开查看磁盘和内存占用"),
+        description = localizedString(R.string.release672_hl_cache_d, "清理缓存前，可分别查看能腾出的磁盘空间和估算的内存占用。"),
+        action = UpdateHighlightAction.OPEN_STORAGE_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_storage_title, "下载与备份"),
+        icon = UpdateHighlightIcon.CLEANING_SERVICES,
     ),
 )
 

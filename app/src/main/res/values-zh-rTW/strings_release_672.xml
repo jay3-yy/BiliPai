@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release672_hl_wallpaper_t">桌布新增「瀏覽頁面」範圍</string>
+    <string name="release672_hl_wallpaper_d">首頁、動態、搜尋和清單可共用桌布。即使選擇全域頁面，設定頁也一律使用主題背景。</string>
+    <string name="release672_hl_search_t">綜合搜尋新增直播活動</string>
+    <string name="release672_hl_search_d">在綜合結果中查看直播活動。翻頁時會合併重複影片，分類結果計數也已調整。</string>
+    <string name="release672_hl_portrait_t">直式影片全螢幕置中</string>
+    <string name="release672_hl_portrait_d">從詳情頁直接點選全螢幕，畫面會依全螢幕區域重新排版，避免偏左或停留在原來的大小。</string>
+    <string name="release672_hl_comments_t">收合播放器時留言連續捲動</string>
+    <string name="release672_hl_comments_d">關閉液態玻璃後，留言標題列隨清單移動，播放器收合時漸進模糊不再突然消失。</string>
+    <string name="release672_hl_glass_t">音量與亮度提示向上淡出</string>
+    <string name="release672_hl_glass_d">玻璃提示從上方滑入，放手後向上淡出，直到完全消失才停止背景取樣。</string>
+    <string name="release672_hl_refresh_t">彈幕閒置時釋放高更新率請求</string>
+    <string name="release672_hl_refresh_d">自動模式下，遇到較長的彈幕空檔，更新率交回系統調節。下一則彈幕即將出現時恢復調度。</string>
+    <string name="release672_hl_cache_t">分開查看磁碟和記憶體用量</string>
+    <string name="release672_hl_cache_d">清理快取前，可分別查看可釋放的磁碟空間和預估的記憶體用量。</string>
+</resources>

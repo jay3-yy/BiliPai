@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release672_hl_wallpaper_t">壁纸新增「浏览页面」范围</string>
+    <string name="release672_hl_wallpaper_d">首页、动态、搜索和列表可共用壁纸。即使选择全局页面，设置页也始终使用主题背景。</string>
+    <string name="release672_hl_search_t">综合搜索新增直播活动</string>
+    <string name="release672_hl_search_d">在综合结果中查看直播活动。翻页时会合并重复视频，分类结果计数也已调整。</string>
+    <string name="release672_hl_portrait_t">竖向视频全屏居中</string>
+    <string name="release672_hl_portrait_d">从详情页直接点全屏，画面会按全屏区域重新布局，避免偏左或停留在原来的大小。</string>
+    <string name="release672_hl_comments_t">收起播放器时评论连续滚动</string>
+    <string name="release672_hl_comments_d">关闭液态玻璃后，评论标题栏随列表移动，播放器收起时渐进模糊不再突然消失。</string>
+    <string name="release672_hl_glass_t">音量和亮度提示向上淡出</string>
+    <string name="release672_hl_glass_d">玻璃提示从上方滑入，松手后向上淡出，直到完全消失才停止背景采样。</string>
+    <string name="release672_hl_refresh_t">弹幕空闲时释放高刷请求</string>
+    <string name="release672_hl_refresh_d">自动模式下，遇到较长的弹幕空档，刷新率交回系统调节。下一条弹幕临近时恢复调度。</string>
+    <string name="release672_hl_cache_t">分开查看磁盘和内存占用</string>
+    <string name="release672_hl_cache_d">清理缓存前，可分别查看能腾出的磁盘空间和估算的内存占用。</string>
+</resources>

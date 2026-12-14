@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release672_hl_wallpaper_t">Wallpaper for browsing pages</string>
+    <string name="release672_hl_wallpaper_d">Use one wallpaper across Home, Dynamics, search and lists. Settings keeps its theme background even with All pages selected.</string>
+    <string name="release672_hl_search_t">Live events in search</string>
+    <string name="release672_hl_search_d">Find live events in All results. Search now removes duplicate videos across pages and updates category counts.</string>
+    <string name="release672_hl_portrait_t">Portrait videos fit the full screen</string>
+    <string name="release672_hl_portrait_d">Opening full screen from video details now resizes and centers portrait videos instead of leaving them at the inline size.</string>
+    <string name="release672_hl_comments_t">Smoother scrolling through comments</string>
+    <string name="release672_hl_comments_d">With Liquid Glass off, the comment header follows the list and progressive blur stays visible as the player collapses.</string>
+    <string name="release672_hl_glass_t">Volume and brightness controls glide away</string>
+    <string name="release672_hl_glass_d">Glass indicators slide in from above and fade upward after you let go. Their background stays live through the exit.</string>
+    <string name="release672_hl_refresh_t">Automatic refresh adapts to gaps</string>
+    <string name="release672_hl_refresh_d">During long gaps in scrolling comments, Auto releases its high refresh rate request. It resumes as the next comment approaches.</string>
+    <string name="release672_hl_cache_t">Separate storage and memory estimates</string>
+    <string name="release672_hl_cache_d">Before clearing the cache, see how much disk space you can reclaim and how much memory the cache uses.</string>
+</resources>
