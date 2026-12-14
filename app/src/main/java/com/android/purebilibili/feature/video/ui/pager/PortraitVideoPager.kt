@@ -6,6 +6,7 @@
 package com.android.purebilibili.feature.video.ui.pager
 
 import androidx.compose.foundation.layout.navigationBarsPadding
+import com.android.purebilibili.feature.video.ui.section.PlayerSurfaceGlassLayer
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
 import com.android.purebilibili.feature.download.downloadAudioBackupUrls
@@ -2963,12 +2964,6 @@ private fun VideoPageItem(
     val currentAudioQuality = requestedAudioQuality
     val bvid = if (item is ViewInfo) item.bvid else (item as RelatedVideo).bvid
     val itemCid = if (item is ViewInfo) item.cid else (item as RelatedVideo).cid
-    // 进入系统画中画时保留已启用的 TextureView，避免 surface 类型切换触发 PlayerView 销毁重建导致小窗闪烁；
-    // HDR 场景仍由 shouldUsePlayerPageTexture 强制使用 SurfaceView。
-    var hasUsedPortraitGlassTexture by remember(bvid) { mutableStateOf(portraitGlassSupported) }
-    LaunchedEffect(portraitGlassSupported) {
-        if (portraitGlassSupported) hasUsedPortraitGlassTexture = true
-    }
     val itemAid = if (item is ViewInfo) item.aid else (item as RelatedVideo).aid
     val currentUiState = viewModel.uiState.collectAsStateWithLifecycle().value
     val currentSuccess = currentUiState as? VideoPlaybackUiState.Success
@@ -3567,7 +3562,9 @@ private fun VideoPageItem(
                 anyOverlaySheetExpanding,
         )
     // 后台音频许可不作为采集许可；仅当前页聚焦且玻璃控件实际可见时录制背景，评论/详情弹窗遮挡或清屏时暂停录制。
+    val sampleSurface = playerViewRef?.videoSurfaceView is android.view.SurfaceView && isPlayerReadyForThisVideo
     val portraitPageBackdrop = rememberPortraitPageBackdrop(
+        sampleSurface = sampleSurface,
         glassSupported = portraitGlassSupported,
         active = portraitVisualWorkActive && isCurrentPage && isPortraitPlaybackAllowed &&
             !isInPipMode && !entryTransitionInProgress,
@@ -3619,7 +3616,16 @@ private fun VideoPageItem(
         letterboxBarHeightPx = letterboxBarHeightPx,
         isPlayerReadyForThisVideo = isPlayerReadyForThisVideo,
     )
-    val portraitAmbient = com.android.purebilibili.feature.video.ambient.rememberPortraitAmbientPresentation(
+    val portraitGlassFrame = if (portraitPageBackdrop != null && sampleSurface) {
+        remember(bvid, snapshotCid, playerViewRef) {
+            mutableStateOf<com.android.purebilibili.feature.video.ambient.AmbientRenderFrame?>(null)
+        }
+    } else null
+    val portraitGlassReady by remember(portraitGlassFrame) {
+        derivedStateOf { portraitGlassFrame?.value?.videoBoundsInWindow != null }
+    }
+    val portraitAmbient = com.android.purebilibili.feature.video.ambient.rememberStandaloneAmbientPresentation(
+        glassFrame = portraitGlassFrame,
         player = exoPlayer,
         playerView = playerViewRef,
         identity = bvid to snapshotCid,
@@ -3861,7 +3867,7 @@ private fun VideoPageItem(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(portraitPageBackdrop?.modifier ?: Modifier)
+                .then(if (sampleSurface) Modifier else portraitPageBackdrop?.modifier ?: Modifier)
                 .portraitPageGestures(
                     context = context,
                     bvid = bvid,
@@ -3884,6 +3890,9 @@ private fun VideoPageItem(
                     callbacks = portraitGestureCallbacks,
                 ),
         ) {
+        if (portraitPageBackdrop != null && portraitGlassFrame != null) {
+            PlayerSurfaceGlassLayer(portraitPageBackdrop, portraitGlassFrame)
+        }
         val mediaLayerModifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
@@ -3988,8 +3997,6 @@ private fun VideoPageItem(
 
         // Wait for persisted surface settings while retaining format-aware HDR selection.
         val preferTexture = com.android.purebilibili.feature.video.ui.section.shouldUsePlayerPageTexture(
-            glassSupported = portraitGlassSupported,
-            retainedGlassTexture = hasUsedPortraitGlassTexture,
             hdr = surfaceHdrRequired,
             existingTextureRequest = shouldUseTextureSurfaceForFlip(
                 isFlippedHorizontal = portraitFlippedHorizontal && !surfaceHdrRequired,
@@ -4012,9 +4019,8 @@ private fun VideoPageItem(
             .shouldUseIndependentDanmakuSurface(
                 useTextureVideoSurface = preferTexture,
                 anime4kActive = enhancement.pipelineActive,
-                capturePlayerPage = portraitPageBackdrop != null,
                 isInPipMode = isInPipMode,
-                fullscreenAmbientGlowEnabled = portraitAmbient != null,
+                fullscreenAmbientGlowEnabled = portraitAmbient?.layoutEnabled == true,
             ) && !isAudioOnly
         val portraitDanmakuSurfaceVisible = portraitDanmakuVisible && (
             !useIndependentPortraitDanmakuSurface ||
@@ -4437,7 +4443,8 @@ private fun VideoPageItem(
         com.android.purebilibili.feature.video.ui.components.LocalFavoriteFolderMenuAnchor provides favoriteFolderMenuAnchor,
         com.android.purebilibili.feature.video.ui.overlay.LocalPlayerPageBackdrop provides
             portraitPageBackdrop?.takeIf {
-                it.isReady && (!isPlayerReadyForThisVideo || playerViewRef?.videoSurfaceView is android.view.TextureView)
+                it.isReady && (!isPlayerReadyForThisVideo || portraitGlassReady ||
+                    playerViewRef?.videoSurfaceView is android.view.TextureView)
             }?.backdrop,
     ) {
     // 系统小窗不合成竖屏流装饰层：标题 / 互动 / 进度条 / 旋转等控件在小窗里无法操作，
@@ -5531,6 +5538,7 @@ internal fun shouldAllowPortraitPlayback(
 /** 预组合的相邻页无需背景图层。当前页保留到控制条淡出结束，离屏立即撤下。 */
 @Composable
 private fun rememberPortraitPageBackdrop(
+    sampleSurface: Boolean,
     glassSupported: Boolean,
     active: Boolean,
     controlsVisible: Boolean,
@@ -5547,9 +5555,12 @@ private fun rememberPortraitPageBackdrop(
     )
     val exitVisible by remember(visibility) { derivedStateOf { visibility.value > 0f } }
     val capturing = controlsVisible || exitVisible
-    return com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
-        recordingEnabled = capturing,
-    ).takeIf { capturing }
+    return androidx.compose.runtime.key(sampleSurface) {
+        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+            recordingEnabled = capturing,
+            drawContentToScreen = !sampleSurface,
+        )
+    }.takeIf { capturing }
 }
 
 internal fun resolvePortraitVideoViewportVerticalOffsetDp(

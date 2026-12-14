@@ -4868,6 +4868,10 @@ fun AppNavigation(
                                     !isInPipMode && !hasPendingExternalNavigation
                             ),
                             com.android.purebilibili.feature.video.screen.LocalVideoCompanionPane provides companionCanSplit,
+                            com.android.purebilibili.feature.video.screen.LocalCompanionVideoFillsWindow provides
+                                companionVideoFillsWindow.takeIf {
+                                    companionCanSplit && companionPaneState.mode == CompanionPaneMode.Split
+                                },
                             LocalWindowSizeClass provides paneWindowSizeClass,
                             LocalAppWindowAdaptiveInfo provides appWindowAdaptiveInfo.copy(windowSizeClass = paneWindowSizeClass),
                             com.android.purebilibili.core.ui.LocalVisualWorkAllowed provides (

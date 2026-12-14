@@ -1209,8 +1209,9 @@ internal fun resolveGestureLevelOverlayVisualPolicy(
 internal fun resolveNavigationLiveSurfaceTextureEnabled(
     cardTransitionEnabled: Boolean,
     liveSurfaceCardTransitionEnabled: Boolean,
+    sharedContainerActive: Boolean = false,
 ): Boolean {
-    return cardTransitionEnabled && liveSurfaceCardTransitionEnabled
+    return liveSurfaceCardTransitionEnabled && (cardTransitionEnabled || sharedContainerActive)
 }
 
 /**
@@ -1782,6 +1783,19 @@ internal fun shouldRebindInlineSurfaceAfterPortraitFullscreenExit(
     hasPlayerView: Boolean,
 ): Boolean = wasPortraitFullscreen && !isPortraitFullscreen &&
     shouldBindInlinePlayerView && hasPlayerView
+
+internal enum class PlayerViewportSource { Native, AwaitingPane, Placed }
+
+/** 详情先切换播放模式，外层伴随面板下一次布局才展开或收回，期间的非零尺寸仍属于旧宿主。 */
+internal fun resolvePlayerViewportSource(
+    isFullscreen: Boolean,
+    companionFillsWindow: Boolean?,
+    usePlacedLandscapeViewport: Boolean,
+): PlayerViewportSource = when {
+    companionFillsWindow != null && companionFillsWindow != isFullscreen -> PlayerViewportSource.AwaitingPane
+    companionFillsWindow != null || (isFullscreen && usePlacedLandscapeViewport) -> PlayerViewportSource.Placed
+    else -> PlayerViewportSource.Native
+}
 
 /** 大屏横屏全屏直接使用新宿主尺寸；手机旋转和分屏继续等待原生布局。 */
 internal fun shouldUsePlacedLandscapeFullscreenViewport(

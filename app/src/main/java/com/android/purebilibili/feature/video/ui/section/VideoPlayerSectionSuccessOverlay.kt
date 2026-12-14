@@ -2,7 +2,6 @@ package com.android.purebilibili.feature.video.ui.section
 
 import android.content.Context
 import android.content.res.Configuration
-import android.view.TextureView
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -202,11 +201,7 @@ internal fun BoxScope.VideoPlayerSectionSuccessOverlay(
         VideoPlayerOverlayHost(
             panelViewport = runtime.panelViewport.takeIf { runtime.panelAvoidanceEnabled },
             levelGestureActive = runtime.shouldShowLevelIndicator,
-            pageBackdropProvider = {
-                runtime.pageBackdropCapture.readyBackdrop.takeIf {
-                    runtime.playerViewProvider()?.videoSurfaceView is TextureView
-                }
-            },
+            pageBackdropProvider = { runtime.pageBackdropCapture.readyBackdrop },
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {

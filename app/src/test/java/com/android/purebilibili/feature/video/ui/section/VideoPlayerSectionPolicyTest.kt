@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackParameters
@@ -2129,6 +2130,50 @@ class VideoPlayerSectionPolicyTest {
                 isLandscape = true,
             )
         )
+    }
+
+    @Test
+    fun `companion fullscreen and return reject the previous host even when it has a nonzero size`() {
+        val pane = IntSize(1024, 658)
+        val window = IntSize(1893, 1280)
+        for (entering in listOf(true, false)) {
+            val oldSize = if (entering) pane else window
+            val target = if (entering) window else pane
+            val pending = PlayerViewportPlacement(
+                resolvePlayerViewportSource(
+                    isFullscreen = entering,
+                    companionFillsWindow = !entering,
+                    usePlacedLandscapeViewport = true,
+                )
+            )
+            assertEquals(PlayerViewportSource.AwaitingPane, pending.source)
+            pending.onPlaced(oldSize)
+            assertEquals(IntSize.Zero, pending.size)
+
+            val settled = PlayerViewportPlacement(
+                resolvePlayerViewportSource(
+                    isFullscreen = entering,
+                    companionFillsWindow = entering,
+                    usePlacedLandscapeViewport = false,
+                )
+            )
+            assertEquals(PlayerViewportSource.Placed, settled.source)
+            settled.onPlaced(IntSize(0, target.height))
+            assertEquals(IntSize.Zero, settled.size)
+            settled.onPlaced(target)
+            pending.onPlaced(oldSize)
+            assertEquals(target, settled.size)
+            val resized = IntSize(target.width - 80, target.height)
+            settled.onPlaced(resized)
+            assertEquals(resized, settled.size)
+        }
+    }
+
+    @Test
+    fun `outside companion split only eligible landscape fullscreen requires placement`() {
+        assertEquals(PlayerViewportSource.Native, resolvePlayerViewportSource(false, null, true))
+        assertEquals(PlayerViewportSource.Native, resolvePlayerViewportSource(true, null, false))
+        assertEquals(PlayerViewportSource.Placed, resolvePlayerViewportSource(true, null, true))
     }
 
     @Test

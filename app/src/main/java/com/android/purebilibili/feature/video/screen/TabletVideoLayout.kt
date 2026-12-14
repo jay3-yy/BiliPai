@@ -326,7 +326,7 @@ internal fun TabletVideoLayout(
     onPlayModeClick: () -> Unit = {},
     forceCoverOnlyOnReturn: Boolean = false,
     predictiveBackCancelRecoveryGeneration: Int = 0,
-    liveSurfaceCardTransitionEnabled: Boolean = true,
+    liveSurfaceCardTransitionEnabled: Boolean = false,
     isPlayerSurfaceReady: Boolean = true,
     primaryContentReady: Boolean = true,
     commentsContentReady: Boolean = true,

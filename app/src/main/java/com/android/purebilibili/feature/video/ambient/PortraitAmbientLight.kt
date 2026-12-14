@@ -3,13 +3,14 @@ package com.android.purebilibili.feature.video.ambient
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.MutableState
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
 
-/** 竖屏留白复用全屏动态环境光，开关、强度与省电策略由同一设置来源控制。 */
+/** 竖屏和直播没有外部采样宿主。玻璃可独立请求底图，不开启额外的氛围光。 */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-internal fun rememberPortraitAmbientPresentation(
+internal fun rememberStandaloneAmbientPresentation(
     player: Player,
     playerView: PlayerView?,
     identity: Any,
@@ -20,8 +21,9 @@ internal fun rememberPortraitAmbientPresentation(
     firstFrameReady: Boolean,
     hdr: Boolean,
     anime4k: Boolean,
+    glassFrame: MutableState<AmbientRenderFrame?>? = null,
 ): AmbientPresentation? {
-    if (!enabled) return null
+    if (!enabled && glassFrame == null) return null
     val presentation = remember(player, identity) { AmbientPresentation() }
     val controller = remember(presentation) { AmbientFrameController(presentation) }
     CompositionLocalProvider(
@@ -42,8 +44,10 @@ internal fun rememberPortraitAmbientPresentation(
             transitioning = false,
             firstFrameReady = firstFrameReady,
             statusBar = false,
+            glassFrame = glassFrame,
+            allowGlow = enabled,
             diagnosticLogging = false,
         )
     }
-    return presentation
+    return presentation.takeIf { enabled }
 }

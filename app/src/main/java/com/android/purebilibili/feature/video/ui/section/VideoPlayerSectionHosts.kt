@@ -642,7 +642,6 @@ internal fun VideoPlayerDanmakuLayerHost(
     val useIndependentSurface = shouldUseIndependentDanmakuSurface(
         useTextureVideoSurface = useTextureVideoSurface,
         anime4kActive = anime4kActive,
-        capturePlayerPage = pageBackdropCapture?.activePage != null,
         isInPipMode = isInPipMode,
         fullscreenAmbientGlowEnabled = fullscreenAmbientGlowEnabled,
     )

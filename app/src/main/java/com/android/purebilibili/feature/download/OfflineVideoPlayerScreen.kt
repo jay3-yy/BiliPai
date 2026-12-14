@@ -1812,7 +1812,6 @@ fun OfflineVideoPlayerScreen(
                 val useIndependentDanmakuSurface = shouldUseIndependentDanmakuSurface(
                     useTextureVideoSurface = useTextureSurface,
                     anime4kActive = false,
-                    capturePlayerPage = false,
                     isInPipMode = isOfflineInPipMode,
                 )
                 val danmakuOverlayVisible = showDanmakuLayer && sharedDanmakuVisible

@@ -1805,12 +1805,6 @@ private fun VideoPlayerSectionContent(
         pip = isInPipMode,
         detailInline = !isFullscreen && !isPortraitFullscreen,
     )
-    // Keep TextureView after leaving fullscreen to avoid a second surface recreation.
-    // HDR always overrides this retained SDR choice.
-    var hasUsedPageGlassTexture by remember(bvid) { mutableStateOf(false) }
-    LaunchedEffect(pageGlassSupported) {
-        if (pageGlassSupported) hasUsedPageGlassTexture = true
-    }
     val pageBackdropCapture = remember { PlayerPageBackdropCapture() }
     val transitionAdaptiveInfo = LocalVideoTransitionAdaptiveInfo.current
     val sharedElementResult = rememberVideoPlayerRootSharedElementResult(
@@ -1996,7 +1990,6 @@ private fun VideoPlayerSectionContent(
             isGestureVisibleProvider = { isGestureVisible },
             gestureModeProvider = { gestureMode },
             playerViewProvider = { playerViewRef },
-            hasUsedPageGlassTexture = hasUsedPageGlassTexture,
             effectiveFlippedHorizontal = effectiveFlippedHorizontal,
             effectiveFlippedVertical = effectiveFlippedVertical,
             liveBackPreview = liveBackPreview,
@@ -2769,8 +2762,9 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
     val isPortraitFullscreen = state.isPortraitFullscreen
     val isInPipMode = state.isInPipMode
     val videoOutputRouter = anime4kRuntime.videoOutputRouter
-    val landscapeFullscreenViewport = rememberLandscapeFullscreenViewport(
-        enabled = isFullscreen && !isPortraitFullscreen && !isInPipMode,
+    val viewportPlacement = rememberPlayerViewportPlacement(
+        isFullscreen = isFullscreen,
+        enabled = !isPortraitFullscreen && !isInPipMode,
     )
     VideoPlayerOutputRebindEffects(
         bvid = bvid,
@@ -2784,7 +2778,7 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
         isFullscreen = isFullscreen,
         isInPipMode = isInPipMode,
         isPortraitFullscreen = isPortraitFullscreen,
-        landscapeFullscreenViewport = landscapeFullscreenViewport,
+        viewportPlacement = viewportPlacement,
     )
     VideoPlayerForegroundRecoveryEffects(
         bvid = bvid,
@@ -2863,7 +2857,7 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
             playerSurfaceAlpha = revealState.playerSurfaceAlpha,
             playerViewState = playerViewState,
             measuredPlayerViewportSize = measuredPlayerViewportSize,
-            landscapeFullscreenViewport = landscapeFullscreenViewport,
+            viewportPlacement = viewportPlacement,
             keepVideoPlaybackAwakeState = keepVideoPlaybackAwakeState,
             anime4kFrameVisible = anime4kFrameVisible,
             keepCoverForManualStart = manualStartState.keepCoverForManualStart,
@@ -3418,7 +3412,6 @@ private fun rememberVideoPlayerRevealAndSurfaceState(
     isGestureVisibleProvider: () -> Boolean,
     gestureModeProvider: () -> VideoGestureMode,
     playerViewProvider: () -> PlayerView?,
-    hasUsedPageGlassTexture: Boolean,
     effectiveFlippedHorizontal: Boolean,
     effectiveFlippedVertical: Boolean,
     liveBackPreview: Boolean,
@@ -3508,8 +3501,6 @@ private fun rememberVideoPlayerRevealAndSurfaceState(
         colorTransfer = videoInputFormat?.colorInfo?.colorTransfer ?: 0,
     )
     val useTextureSurface = shouldUsePlayerPageTexture(
-        glassSupported = pageGlassSupported,
-        retainedGlassTexture = hasUsedPageGlassTexture,
         hdr = requiresHdrSurface,
         // 平板分栏和同窗全屏共用同一纹理输出，避免独立 SurfaceView 留在旧分栏位置。
         inWindowFullscreenHost = !shouldUseAnime4kPipeline &&

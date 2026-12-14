@@ -22,14 +22,13 @@ class PlayerPageBackdropPolicyTest {
                 if (controls || fading) assertTrue(capture(true)) else assertFalse(capture(true))
             }
         }
-        assertTrue(shouldUsePlayerPageTexture(false, true, false, false))
-        assertFalse(shouldUsePlayerPageTexture(true, true, true, true))
+        assertFalse(shouldUsePlayerPageTexture(hdr = false, existingTextureRequest = false))
     }
 
     @Test
     fun morphHidesGlassCaptureWithoutChangingTheRetainedVideoSurface() {
         assertFalse(shouldCapturePlayerPageBackdrop(true, true, true, true, false, true))
-        assertTrue(shouldUsePlayerPageTexture(true, true, false, true))
+        assertTrue(shouldUsePlayerPageTexture(hdr = false, existingTextureRequest = true))
         // 取消返回，控制层可见时立刻恢复；普通淡出尾段仍允许采样。
         assertTrue(shouldCapturePlayerPageBackdrop(true, true, false, true, false, false))
         assertTrue(shouldCapturePlayerPageBackdrop(true, false, true, true, false, false))
@@ -71,29 +70,26 @@ class PlayerPageBackdropPolicyTest {
     }
 
     @Test
-    fun hdrOverridesEveryTextureRequestIncludingRetainedGlass() {
-        for (glass in listOf(false, true)) {
-            for (retained in listOf(false, true)) {
-                for (existing in listOf(false, true)) {
-                    assertFalse(shouldUsePlayerPageTexture(glass, retained, true, existing))
-                }
-            }
-        }
-    }
-
-    @Test
-    fun sdrRetainsTextureAfterGlassExitAndHonorsOtherTextureUsers() {
-        assertTrue(shouldUsePlayerPageTexture(true, false, false, false))
-        assertTrue(shouldUsePlayerPageTexture(false, true, false, false))
-        assertTrue(shouldUsePlayerPageTexture(false, false, false, true))
-        assertFalse(shouldUsePlayerPageTexture(false, false, false, false))
+    fun glassRecordingDoesNotRequireTextureOrWindowDanmaku() {
+        assertTrue(shouldCapturePlayerPageBackdrop(true, true, false, true, false, false))
+        val texture = shouldUsePlayerPageTexture(hdr = false, existingTextureRequest = false)
+        assertFalse(texture)
+        assertTrue(
+            com.android.purebilibili.feature.video.danmaku.shouldUseIndependentDanmakuSurface(
+                useTextureVideoSurface = texture,
+                anime4kActive = false,
+                isInPipMode = false,
+                sdkInt = android.os.Build.VERSION_CODES.TIRAMISU,
+                preferCompatibleTextureSurface = false,
+            )
+        )
+        assertTrue(shouldUsePlayerPageTexture(hdr = false, existingTextureRequest = true))
+        assertFalse(shouldUsePlayerPageTexture(hdr = true, existingTextureRequest = true))
     }
 
     @Test
     fun inWindowFullscreenKeepsSdrTextureWithPlayerGlassOff() {
         fun usesTexture(hdr: Boolean) = shouldUsePlayerPageTexture(
-            glassSupported = false,
-            retainedGlassTexture = false,
             hdr = hdr,
             existingTextureRequest = false,
             inWindowFullscreenHost = true,

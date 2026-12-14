@@ -126,6 +126,7 @@ import com.android.purebilibili.feature.video.playback.audio.AudioQualityOption
 import com.android.purebilibili.feature.video.ui.section.FULLSCREEN_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP
 import com.android.purebilibili.feature.video.ui.section.DanmakuViewportHost
 import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropCapture
+import com.android.purebilibili.feature.video.ui.section.PlayerSurfaceGlassLayer
 import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropCaptureEffect
 import com.android.purebilibili.feature.video.ui.section.VideoDanmakuRenderSurface
 import com.android.purebilibili.feature.video.ui.section.rememberDanmakuRenderWorkActive
@@ -335,13 +336,7 @@ internal fun BangumiPlayerView(
         audioOnly = features.isAudioOnly,
         pip = features.isInPipMode,
     )
-    var hasUsedPageGlassTexture by remember(exoPlayer) { mutableStateOf(false) }
-    LaunchedEffect(pageGlassSupported) {
-        if (pageGlassSupported) hasUsedPageGlassTexture = true
-    }
     val useTextureSurface = com.android.purebilibili.feature.video.ui.section.shouldUsePlayerPageTexture(
-        glassSupported = pageGlassSupported,
-        retainedGlassTexture = hasUsedPageGlassTexture,
         hdr = requiresHdrSurface,
         existingTextureRequest = com.android.purebilibili.feature.video.ui.section.shouldUseTextureSurfaceForFlip(
             isFlippedHorizontal = features.isFlippedHorizontal,
@@ -359,6 +354,7 @@ internal fun BangumiPlayerView(
 
     var firstFrameReady by remember(exoPlayer, epId, cid, useTextureSurface) { mutableStateOf(false) }
     val outputFrameReady = if (shouldRenderAnime4kPipeline) anime4kFrameVisible else firstFrameReady
+    val pageBackdropCapture = remember { PlayerPageBackdropCapture() }
     val videoFrameVisible = sharedSurfaceVisible && !waitingForManualStart && outputFrameReady
     com.android.purebilibili.feature.video.ambient.BindPlayerAmbient(
         player = exoPlayer,
@@ -368,7 +364,9 @@ internal fun BangumiPlayerView(
         width = videoSizeState.first,
         height = videoSizeState.second,
         foreground = hostLifecycleStarted,
-        excluded = isFullscreen || features.isInPipMode || features.isAudioOnly,
+        excluded = features.isInPipMode || features.isAudioOnly,
+        allowGlow = !isFullscreen,
+        glassFrame = pageBackdropCapture.surfaceFrame,
         hdr = com.android.purebilibili.feature.video.ui.section.requiresHdrSurfaceOutput(
             currentQualityId = currentQuality,
             colorTransfer = videoInputFormat?.colorInfo?.colorTransfer ?: 0,
@@ -376,7 +374,7 @@ internal fun BangumiPlayerView(
         anime4k = shouldUseAnime4kPipeline,
         transitioning = !sharedSurfaceVisible,
         firstFrameReady = videoFrameVisible,
-        statusBar = statusBarBackdrop?.enabled == true && statusBarBackdrop.targetCid == cid &&
+        statusBar = !isFullscreen && statusBarBackdrop?.enabled == true && statusBarBackdrop.targetCid == cid &&
             LocalChromeBackdropRecordingAllowed.current,
         diagnosticLogging = false,
         statusBarCollapseProgress = statusBarBackdrop?.collapseProgress,
@@ -453,7 +451,6 @@ internal fun BangumiPlayerView(
         }
     }
 
-    val pageBackdropCapture = remember { PlayerPageBackdropCapture() }
     PlayerPageBackdropCaptureEffect(
         capture = pageBackdropCapture,
         glassSupported = pageGlassSupported,
@@ -710,6 +707,7 @@ internal fun BangumiPlayerView(
             contentAlignment = Alignment.Center
         ) {
             val density = LocalDensity.current
+            PlayerSurfaceGlassLayer(pageBackdropCapture)
             val playerFrameViewport = remember(
                 maxWidth,
                 maxHeight,
@@ -865,11 +863,7 @@ internal fun BangumiPlayerView(
 
         // 详情页与全屏都显示当前手势反馈；悬停态锚定在上半屏避免压在水平折痕上。
         val showGestureIndicator = gestureMode != BangumiGestureMode.None
-        val readyPageBackdrop = if (playerViewRef?.videoSurfaceView is TextureView) {
-            pageBackdropCapture.readyBackdrop
-        } else {
-            null
-        }
+        val readyPageBackdrop = pageBackdropCapture.readyBackdrop
         Box(modifier = bangumiTabletopUpperModifier.fillMaxSize()) {
             GestureLevelOverlayHost(
                 visible = gestureMode == BangumiGestureMode.Brightness || gestureMode == BangumiGestureMode.Volume,
@@ -1280,7 +1274,6 @@ private fun BangumiDanmakuLayer(
     val useIndependentSurface = shouldUseIndependentDanmakuSurface(
         useTextureVideoSurface = useTextureVideoSurface,
         anime4kActive = anime4kActive,
-        capturePlayerPage = pageGlassSupported,
         isInPipMode = false,
     )
     val targetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(
@@ -1288,7 +1281,7 @@ private fun BangumiDanmakuLayer(
         isPlaying = isPlaying && !renderingPaused,
         videoSurfaceView = videoSurfaceView,
     )
-    val viewportModifier = if (pageGlassSupported) modifier.graphicsLayer() else modifier
+    val viewportModifier = if (pageGlassSupported && useTextureVideoSurface) modifier.graphicsLayer() else modifier
     DanmakuViewportHost(viewportModifier) { viewport ->
         VideoDanmakuRenderSurface(
             manager = manager,

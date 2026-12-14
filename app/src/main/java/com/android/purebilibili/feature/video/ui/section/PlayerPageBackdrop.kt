@@ -1,8 +1,11 @@
 package com.android.purebilibili.feature.video.ui.section
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -13,6 +16,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.android.purebilibili.core.ui.blur.ChromeBackdropSource
 import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
 import com.android.purebilibili.core.ui.blur.LocalFoldableChromeBackdropPaused
@@ -20,7 +28,9 @@ import com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource
 import com.android.purebilibili.core.ui.liquidglass.policy.LocalGlassQualityTier
 import com.android.purebilibili.core.ui.motion.continuityTween
 import com.android.purebilibili.feature.home.components.liquid.rememberCombinedBackdrop
+import com.android.purebilibili.feature.video.ambient.AmbientRenderFrame
 import com.android.purebilibili.feature.video.ui.overlay.PLAYER_GLASS_VISIBILITY_DURATION_MS
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.blur.Backdrop
 
 /**
@@ -31,29 +41,39 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 @Stable
 internal class PlayerPageBackdrop(
     val video: ChromeBackdropSource,
+    val surfaceFrame: MutableState<AmbientRenderFrame?>?,
     val cover: ChromeBackdropSource,
-    val danmaku: ChromeBackdropSource,
+    val danmaku: ChromeBackdropSource?,
     val subtitles: ChromeBackdropSource,
     val backdrop: Backdrop,
-)
+) {
+    val ready by derivedStateOf {
+        video.isReady && (surfaceFrame == null || surfaceFrame.value?.videoBoundsInWindow != null)
+    }
+}
 
 @Composable
 internal fun rememberPlayerPageBackdrop(
     recordingEnabled: Boolean = LocalChromeBackdropRecordingAllowed.current,
     drawVideoDirectly: Boolean = false,
+    surfaceOutput: Boolean,
 ): PlayerPageBackdrop {
-    val video = rememberChromeBackdropSource(
-        recordingEnabled = recordingEnabled,
-        drawScreenContentDirectly = drawVideoDirectly,
-    )
+    val surfaceFrame = if (surfaceOutput) remember { mutableStateOf<AmbientRenderFrame?>(null) } else null
+    val video = androidx.compose.runtime.key(surfaceOutput) {
+        rememberChromeBackdropSource(
+            recordingEnabled = recordingEnabled,
+            drawContentToScreen = !surfaceOutput,
+            drawScreenContentDirectly = drawVideoDirectly,
+        )
+    }
     val cover = rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
-    val danmaku = rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
+    val danmaku = if (surfaceOutput) null else rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
     val subtitles = rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
     val videoAndCover = rememberCombinedBackdrop(video.backdrop, cover.backdrop)
-    val withDanmaku = rememberCombinedBackdrop(videoAndCover, danmaku.backdrop)
+    val withDanmaku = if (danmaku == null) videoAndCover else rememberCombinedBackdrop(videoAndCover, danmaku.backdrop)
     val page = rememberCombinedBackdrop(withDanmaku, subtitles.backdrop)
     return remember(video, cover, danmaku, subtitles, page) {
-        PlayerPageBackdrop(video, cover, danmaku, subtitles, page)
+        PlayerPageBackdrop(video, surfaceFrame, cover, danmaku, subtitles, page)
     }
 }
 
@@ -61,15 +81,16 @@ internal fun rememberPlayerPageBackdrop(
 internal class PlayerPageBackdropCapture {
     var activePage by mutableStateOf<PlayerPageBackdrop?>(null)
 
-    // Resolve the recording modifier in its own scope. Showing chrome must not
-    // invalidate the composition that owns the PlayerView and its first-frame state.
-    val videoModifier = Modifier.composed { activePage?.video?.modifier ?: Modifier }
+    // 隐藏底图的录制节点只能挂在采样 Canvas 上，绝不能包住真实的 SurfaceView。
+    val videoModifier = Modifier.composed { activePage?.takeIf { it.surfaceFrame == null }?.video?.modifier ?: Modifier }
     val coverModifier = Modifier.composed { activePage?.cover?.modifier ?: Modifier }
     val danmakuModifier = Modifier.composed { activePage?.danmaku?.modifier ?: Modifier }
     val subtitlesModifier = Modifier.composed { activePage?.subtitles?.modifier ?: Modifier }
 
+    val surfaceFrame: MutableState<AmbientRenderFrame?>? get() = activePage?.surfaceFrame
+
     val readyBackdrop: Backdrop?
-        get() = activePage?.takeIf { it.video.isReady }?.backdrop
+        get() = activePage?.takeIf { it.ready }?.backdrop
 }
 
 @Composable
@@ -107,12 +128,16 @@ internal fun PlayerPageBackdropCaptureEffect(
     )
     // 同一播放器的控件反复显隐时复用图层，原生路径无需创建四组背景源。
     val page = if (glassSupported) {
-        rememberPlayerPageBackdrop(recordingEnabled = capturing, drawVideoDirectly = drawVideoDirectly)
+        rememberPlayerPageBackdrop(
+            recordingEnabled = capturing,
+            drawVideoDirectly = drawVideoDirectly,
+            surfaceOutput = !hasTextureView(),
+        )
     } else null
     SideEffect { capture.activePage = page.takeIf { capturing } }
 
     if (outlet != null) {
-        val backdrop = if (capturing && page != null && page.video.isReady && hasTextureView()) page.backdrop else null
+        val backdrop = if (capturing && page != null && page.ready) page.backdrop else null
         DisposableEffect(outlet) {
             onDispose {
                 outlet.backdrop = null
@@ -153,18 +178,18 @@ internal fun supportsPlayerPageGlass(
     !hdr && !anime4k && !audioOnly && !pip
 
 internal fun shouldUsePlayerPageTexture(
-    glassSupported: Boolean,
-    retainedGlassTexture: Boolean,
     hdr: Boolean,
     existingTextureRequest: Boolean,
     inWindowFullscreenHost: Boolean = false,
 ): Boolean = !hdr &&
-    (inWindowFullscreenHost || glassSupported || retainedGlassTexture || existingTextureRequest)
+    (inWindowFullscreenHost || existingTextureRequest)
 
 /** 只在是否允许录制发生变化时更新采样层。画质切档不改变视频输出面。 */
 @Composable
 internal fun playerBackdropRecordingAllowed(): Boolean {
-    if (!LocalChromeBackdropRecordingAllowed.current || LocalFoldableChromeBackdropPaused.current) return false
+    if (!LocalChromeBackdropRecordingAllowed.current || LocalFoldableChromeBackdropPaused.current ||
+        com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
+    ) return false
     val tier = LocalGlassQualityTier.current
     return remember(tier) { derivedStateOf { tier.value.allowsRealtimeBackdrop } }.value
 }
@@ -180,3 +205,34 @@ internal fun shouldCapturePlayerPageBackdrop(
     recordingAllowed: Boolean = true,
 ): Boolean = glassSupported && recordingAllowed && visualWorkActive && !miniMode && !overlaysSuppressed &&
     (controlsRequestCapture || controlsExitVisible)
+
+/** 仅录入玻璃的隐藏底图，绝不把低分辨率帧叠到实际播放画面上。 */
+@Composable
+internal fun BoxScope.PlayerSurfaceGlassLayer(capture: PlayerPageBackdropCapture) {
+    val page = capture.activePage ?: return
+    PlayerSurfaceGlassLayer(page.video, page.surfaceFrame ?: return)
+}
+
+@Composable
+internal fun BoxScope.PlayerSurfaceGlassLayer(
+    source: ChromeBackdropSource,
+    frame: MutableState<AmbientRenderFrame?>,
+) {
+    val ready by remember(frame) { derivedStateOf { frame.value?.videoBoundsInWindow != null } }
+    if (!ready) return
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    Canvas(
+        Modifier.matchParentSize()
+            .onGloballyPositioned { origin = it.positionInWindow() }
+            .then(source.modifier),
+    ) {
+        val sample = frame.value ?: return@Canvas
+        val bounds = sample.videoBoundsInWindow ?: return@Canvas
+        drawRect(androidx.compose.ui.graphics.Color.Black)
+        drawImage(
+            image = sample.raw,
+            dstOffset = IntOffset((bounds.left - origin.x).roundToInt(), (bounds.top - origin.y).roundToInt()),
+            dstSize = IntSize(bounds.width.roundToInt().coerceAtLeast(1), bounds.height.roundToInt().coerceAtLeast(1)),
+        )
+    }
+}

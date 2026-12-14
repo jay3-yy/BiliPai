@@ -174,6 +174,7 @@ import com.android.purebilibili.feature.video.ui.section.rememberVideoPlayerDesk
 import com.android.purebilibili.feature.video.ui.section.withBasicDesktopPlayerPointerInteractions
 import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropCapture
 import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropCaptureEffect
+import com.android.purebilibili.feature.video.ui.section.PlayerSurfaceGlassLayer
 import com.android.purebilibili.feature.video.ui.section.playerOutputViewport
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.AnimatedVisibility
@@ -836,15 +837,11 @@ private fun LiveRoomScreen(
         player = exoPlayer,
     )
     val liveHdrSurfaceRequired = com.android.purebilibili.feature.video.ui.components.rememberVideoSurfaceHdrRequired(exoPlayer)
-    // 横竖屏播放器共用玻璃采样与纹理请求；关闭玻璃后不改变原生控件布局。
+    // 横竖屏播放器共用玻璃采样；关闭玻璃后不改变原生控件布局。
     val livePageGlassSupported =
         com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled &&
             com.android.purebilibili.core.ui.blur.shouldAllowHomeChromeLiquidGlass(android.os.Build.VERSION.SDK_INT) &&
             !liveHdrSurfaceRequired && !isLiveAudioOnly && !pipPresentation
-    var retainedLiveGlassTexture by remember(roomId, siteId) { mutableStateOf(false) }
-    LaunchedEffect(livePageGlassSupported) {
-        if (livePageGlassSupported) retainedLiveGlassTexture = true
-    }
     val liveHostLifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     LaunchedEffect(liveHostLifecycleState, pipPresentation, exoPlayer) {
         // 从系统小窗直接关闭时，页面已经暂停，需在窗口结束后重新应用后台播放开关。
@@ -880,8 +877,6 @@ private fun LiveRoomScreen(
         }
     }
     val useTextureSurfaceForLivePlayer = com.android.purebilibili.feature.video.ui.section.shouldUsePlayerPageTexture(
-        glassSupported = livePageGlassSupported,
-        retainedGlassTexture = retainedLiveGlassTexture,
         hdr = liveHdrSurfaceRequired,
         existingTextureRequest = shouldUseTextureSurfaceForLivePlayer(
             hasSharedTransitionScope = sharedTransitionScope != null,
@@ -894,7 +889,7 @@ private fun LiveRoomScreen(
     val hasLiveTextureView = playerViewRef?.videoSurfaceView is android.view.TextureView
     PlayerPageBackdropCaptureEffect(
         capture = livePlayerBackdrop,
-        glassSupported = livePageGlassSupported && hasLiveTextureView,
+        glassSupported = livePageGlassSupported,
         visualWorkActive = liveVisualWorkActive,
         miniMode = miniPlayerManager.isMiniMode,
         overlaysSuppressed = liveTransitionCapturePaused || !sharedSurfaceVisible ||
@@ -945,6 +940,19 @@ private fun LiveRoomScreen(
     var liveReadySourceKey by remember(exoPlayer) { mutableStateOf<Pair<String, Long>?>(null) }
     val hasPlaybackReadyForCurrentSource =
         !playUrl.isNullOrEmpty() && liveReadySourceKey == (playUrl to currentPlaybackRevision)
+    com.android.purebilibili.feature.video.ambient.rememberStandaloneAmbientPresentation(
+        player = exoPlayer,
+        playerView = playerViewRef,
+        identity = liveReadySourceKey ?: roomId,
+        quality = 0,
+        width = liveVideoSize.width,
+        height = liveVideoSize.height,
+        enabled = false,
+        firstFrameReady = hasPlaybackReadyForCurrentSource,
+        hdr = liveHdrSurfaceRequired,
+        anime4k = false,
+        glassFrame = livePlayerBackdrop.surfaceFrame,
+    )
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
@@ -1304,6 +1312,7 @@ private fun LiveRoomScreen(
                     .then(livePlayerBackdrop.videoModifier),
                 contentAlignment = if (liveLayoutMode == LiveRoomLayoutMode.PortraitVerticalOverlay && !isFullscreen) Alignment.TopCenter else Alignment.Center
             ) {
+                PlayerSurfaceGlassLayer(livePlayerBackdrop)
                 val viewportAspectRatio = videoAspectRatio
                 val displayVideoSize = remember(liveVideoSize) {
                     androidx.media3.common.VideoSize(
@@ -1385,7 +1394,6 @@ private fun LiveRoomScreen(
                 val useIndependentLiveDanmakuSurface = shouldUseIndependentDanmakuSurface(
                     useTextureVideoSurface = useTextureSurfaceForLivePlayer,
                     anime4kActive = false,
-                    capturePlayerPage = livePageGlassSupported,
                     isInPipMode = liveDanmakuInPip,
                 )
                 val liveDanmakuTargetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(

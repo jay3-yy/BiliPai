@@ -5,6 +5,12 @@ import com.android.purebilibili.core.ui.transition.VideoCardSourceCoverPresentat
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundPhase
 import com.android.purebilibili.core.ui.transition.VideoSharedTransitionPlaybackIntent
+import com.android.purebilibili.core.ui.transition.VideoCardReturnCoverOwnership
+import com.android.purebilibili.feature.video.danmaku.shouldUseIndependentDanmakuSurface
+import com.android.purebilibili.feature.video.ui.section.resolveNavigationLiveSurfaceTextureEnabled
+import com.android.purebilibili.feature.video.ui.section.shouldUsePlayerPageTexture
+import com.android.purebilibili.feature.video.ui.section.shouldUseTextureSurfaceForFlip
+import com.android.purebilibili.navigation.shouldEnableVideoDetailSharedTransition
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1914,9 +1920,52 @@ class VideoDetailReturnCoverPolicyTest {
             .substringBefore("val handleBack =")
 
         assertFalse(actionBlock.contains("forceCoverOnlyOnReturn = true"))
-        assertTrue(source.contains("useTextureSurfaceForNavigation = useTextureSurfaceForNavigation"))
-        assertTrue(source.contains("resolveNavigationLiveSurfaceTextureEnabled("))
-        assertTrue(source.contains("getLiveSurfaceCardTransitionEnabled("))
+    }
+
+    @Test
+    fun sharedCardReturnsWithCoverAndKeepsIndependentPlaybackUnlessLiveFramesAreRequested() {
+        val transitionEnabled = shouldEnableVideoDetailSharedTransition(
+            cardTransitionEnabled = true,
+            sourceRoute = "home",
+        )
+        for (live in listOf(false, true)) {
+            val useLiveFrames = resolveNavigationLiveSurfaceTextureEnabled(
+                cardTransitionEnabled = transitionEnabled,
+                sharedContainerActive = true,
+                liveSurfaceCardTransitionEnabled = live,
+            )
+            val texture = shouldUsePlayerPageTexture(
+                hdr = false,
+                existingTextureRequest = shouldUseTextureSurfaceForFlip(
+                    isFlippedHorizontal = false,
+                    isFlippedVertical = false,
+                    navigationTransformEnabled = useLiveFrames,
+                    preferCompatibleTextureSurface = false,
+                ),
+            )
+            assertEquals(live, texture)
+            val independentDanmaku = shouldUseIndependentDanmakuSurface(
+                useTextureVideoSurface = texture,
+                anime4kActive = false,
+                isInPipMode = false,
+                sdkInt = android.os.Build.VERSION_CODES.R,
+                preferCompatibleTextureSurface = false,
+            )
+            assertEquals(!live, independentDanmaku)
+            val ownership = resolveVideoDetailReturnCoverOwnership(
+                transitionEnabled = transitionEnabled,
+                sharedBoundsActive = true,
+                keepLoadedContentForBackPreview = false,
+                playbackIntent = VideoSharedTransitionPlaybackIntent.ImmediatePlayback,
+                detailContentReady = true,
+                hasResidentCover = true,
+                liveSurfaceCardTransitionEnabled = useLiveFrames,
+            )
+            assertEquals(
+                if (live) VideoCardReturnCoverOwnership.LIVE_SURFACE else VideoCardReturnCoverOwnership.RESIDENT_COVER,
+                ownership,
+            )
+        }
     }
 
     @Test
