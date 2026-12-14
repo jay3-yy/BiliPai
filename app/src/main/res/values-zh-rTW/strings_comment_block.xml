@@ -2,6 +2,14 @@
 <resources>
     <string name="comment_block_title">留言封鎖</string>
     <string name="comment_block_summary">依作者或正文，只隱藏本應用程式中的留言和回覆</string>
+    <string name="comment_block_mention_mode_title">封鎖@留言模式</string>
+    <string name="comment_block_mention_mode_summary">依純@或多@留言隱藏內容</string>
+    <string name="comment_block_mention_mode_off">關閉</string>
+    <string name="comment_block_mention_mode_off_description">不依@數量封鎖留言</string>
+    <string name="comment_block_mention_mode_pure_only">封鎖純@留言</string>
+    <string name="comment_block_mention_mode_pure_only_description">隱藏只由@稱呼和分隔符組成的留言</string>
+    <string name="comment_block_mention_mode_two_or_more">封鎖兩個以上@</string>
+    <string name="comment_block_mention_mode_two_or_more_description">隱藏包含兩個或更多@稱呼的留言</string>
     <string name="comment_block_authors">依帳號 UID 封鎖</string>
     <string name="comment_block_nicknames">暱稱包含封鎖</string>
     <string name="comment_block_exact_nicknames">暱稱精確封鎖</string>

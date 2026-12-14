@@ -1,5 +1,6 @@
 package com.android.purebilibili.data.repository
 
+import com.android.purebilibili.core.store.CommentBlockMentionMode
 import com.android.purebilibili.core.store.CommentBlockRuleType
 import com.android.purebilibili.core.store.CommentBlockRules
 import com.android.purebilibili.core.store.ContentFilterSnapshot
@@ -63,6 +64,29 @@ class LocalCommentBlockTest {
         val existing = setOf("＠Alice", "Alice B", "推广")
         assertEquals(setOf("Alice B", "推广"), removeCommentNicknameConflicts(existing, setOf("alice")))
         assertEquals(existing, removeCommentNicknameConflicts(existing, setOf("Bob")))
+    }
+
+    @Test
+    fun `mention modes hide pure or multi mention comments`() {
+        val off = CommentBlockRules(mentionMode = CommentBlockMentionMode.OFF)
+        assertFalse(off.blocks(1, "Tester", "普通评论"))
+        assertFalse(off.blocks(1, "Tester", "@Tester 你好"))
+
+        val pureOnly = CommentBlockRules(mentionMode = CommentBlockMentionMode.PURE_ONLY)
+        assertTrue(pureOnly.blocks(1, "Tester", "@Tester"))
+        assertTrue(pureOnly.blocks(1, "Tester", "[@Tester @Bob]"))
+        assertTrue(pureOnly.blocks(1, "Tester", "＠Tester，＠Bob"))
+        assertFalse(pureOnly.blocks(1, "Tester", "看这个 @Tester"))
+        assertFalse(pureOnly.blocks(1, "Tester", "看这个@Tester"))
+
+        val twoOrMore = CommentBlockRules(mentionMode = CommentBlockMentionMode.TWO_OR_MORE)
+        assertTrue(twoOrMore.blocks(1, "Tester", "@Tester @Bob"))
+        assertTrue(twoOrMore.blocks(1, "Tester", "[@Tester @Bob] 有事吗"))
+        assertFalse(twoOrMore.blocks(1, "Tester", "@Tester 你好"))
+        assertFalse(twoOrMore.blocks(1, "Tester", "普通评论"))
+
+        val paused = CommentBlockRules(mentionMode = CommentBlockMentionMode.TWO_OR_MORE, enabled = false)
+        assertFalse(paused.blocks(1, "Tester", "@Tester @Bob"))
     }
 
     @Test

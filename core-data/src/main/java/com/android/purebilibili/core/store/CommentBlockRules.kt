@@ -2,6 +2,17 @@ package com.android.purebilibili.core.store
 
 import java.text.Normalizer
 
+enum class CommentBlockMentionMode(val value: Int) {
+    OFF(0),
+    PURE_ONLY(1),
+    TWO_OR_MORE(2);
+
+    companion object {
+        fun fromValue(value: Int): CommentBlockMentionMode =
+            entries.firstOrNull { it.value == value } ?: OFF
+    }
+}
+
 enum class CommentBlockRuleType {
     AUTHOR,
     NICKNAME,
@@ -25,6 +36,7 @@ enum class CommentBlockRuleType {
 
 data class CommentBlockRules(
     val enabled: Boolean = true,
+    val mentionMode: CommentBlockMentionMode = CommentBlockMentionMode.OFF,
     val authors: Set<String> = emptySet(),
     val nicknames: Set<String> = emptySet(),
     val keywords: Set<String> = emptySet(),
@@ -36,7 +48,7 @@ data class CommentBlockRules(
 
     val active: Boolean
         get() = enabled && (authors.isNotEmpty() || nicknameKeywords.isNotEmpty() ||
-            exactNicknameMatches.isNotEmpty() || keywords.isNotEmpty())
+            exactNicknameMatches.isNotEmpty() || keywords.isNotEmpty() || mentionMode != CommentBlockMentionMode.OFF)
 
     fun entries(type: CommentBlockRuleType): Set<String> = when (type) {
         CommentBlockRuleType.AUTHOR -> authors
@@ -54,7 +66,16 @@ data class CommentBlockRules(
                 return true
             }
         }
+        if (blocksCommentsByMentions(body)) return true
         return keywords.any { it.isNotBlank() && body.contains(it, ignoreCase = true) }
+    }
+
+    private fun blocksCommentsByMentions(body: String): Boolean {
+        return when (mentionMode) {
+            CommentBlockMentionMode.OFF -> false
+            CommentBlockMentionMode.PURE_ONLY -> isPureMentionComment(body)
+            CommentBlockMentionMode.TWO_OR_MORE -> countCommentMentions(body) >= 2
+        }
     }
 }
 
@@ -97,4 +118,17 @@ internal fun editCommentBlockEntries(
     for (value in removed) type.key(value)?.let { rules.remove(it, value.trim()) }
     for (value in added) type.key(value)?.let { rules.putIfAbsent(it, value.trim()) }
     return rules.values.toSet()
+}
+
+private val COMMENT_MENTION_REGEX = Regex("""@[^@\s]+|＠[^＠\s]+""")
+
+private fun countCommentMentions(body: String): Int = COMMENT_MENTION_REGEX.findAll(body).count()
+
+private fun isPureMentionComment(body: String): Boolean {
+    val normalized = body.filterNot { it.isWhitespace() || it in "[],，。．、" }.trim()
+    if (normalized.isEmpty()) return false
+    return COMMENT_MENTION_REGEX.findAll(normalized)
+        .map { it.value }
+        .joinToString("")
+        .let { it.length == normalized.length && it.isNotBlank() }
 }

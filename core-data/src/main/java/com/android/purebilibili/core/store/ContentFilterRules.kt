@@ -101,6 +101,7 @@ object ContentFilterRules {
     private val scopeKey = stringSetPreferencesKey("content.shared_keyword_scopes")
     private val legacyWords = stringPreferencesKey(ContentDisplaySettings.COMMENT_BLOCKED_KEYWORDS)
     private val commentBlockEnabled = booleanPreferencesKey("content.local_comment_block_enabled")
+    private val commentBlockMentionMode = intPreferencesKey("content.local_comment_block_mention_mode")
     private val commentBlockKeys = mapOf(
         CommentBlockRuleType.AUTHOR to stringSetPreferencesKey("content.local_comment_block_authors"),
         CommentBlockRuleType.NICKNAME to stringSetPreferencesKey("content.local_comment_block_nicknames"),
@@ -152,6 +153,7 @@ object ContentFilterRules {
 
     private fun Preferences.readCommentBlockRules() = CommentBlockRules(
         enabled = this[commentBlockEnabled] ?: true,
+        mentionMode = CommentBlockMentionMode.fromValue(this[commentBlockMentionMode] ?: 0),
         authors = this[commentBlockKeys.getValue(CommentBlockRuleType.AUTHOR)].orEmpty(),
         nicknames = this[commentBlockKeys.getValue(CommentBlockRuleType.NICKNAME)].orEmpty(),
         exactNicknames = this[commentBlockKeys.getValue(CommentBlockRuleType.EXACT_NICKNAME)].orEmpty(),
@@ -209,6 +211,10 @@ object ContentFilterRules {
 
     suspend fun setCommentBlockEnabled(context: Context, enabled: Boolean) {
         store(context).edit { it[commentBlockEnabled] = enabled }
+    }
+
+    suspend fun setCommentBlockMentionMode(context: Context, mode: CommentBlockMentionMode) {
+        store(context).edit { it[commentBlockMentionMode] = mode.value }
     }
 
     suspend fun updateCommentBlockRules(

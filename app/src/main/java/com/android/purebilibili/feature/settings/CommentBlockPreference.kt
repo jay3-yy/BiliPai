@@ -9,17 +9,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.R
 import com.android.purebilibili.core.coroutines.AppScope
+import com.android.purebilibili.core.store.CommentBlockMentionMode
 import com.android.purebilibili.core.store.CommentBlockRuleType
 import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppStatusPillAction
 import com.android.purebilibili.core.ui.AppStatusPillBus
 import com.android.purebilibili.core.ui.components.AppPreference
+import com.android.purebilibili.core.ui.components.AppChoiceOption
 import com.android.purebilibili.core.ui.components.AppPreferenceDivider
+import com.android.purebilibili.core.ui.components.AppSingleChoicePreference
+import com.android.purebilibili.core.ui.components.AppSingleChoicePresentation
 import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
@@ -61,6 +66,22 @@ internal fun CommentBlockPreference() {
         icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_BLOCKED_KEYWORDS),
         onCheckedChange = { checked -> scope.launch { ContentFilterRules.setCommentBlockEnabled(context, checked) } },
     )
+    AppPreferenceDivider()
+    AppSingleChoicePreference(
+        title = stringResource(R.string.comment_block_mention_mode_title),
+        subtitle = stringResource(R.string.comment_block_mention_mode_summary),
+        selectedValue = rules?.mentionMode,
+        options = CommentBlockMentionMode.entries.map { mode ->
+            AppChoiceOption(
+                value = mode,
+                label = stringResource(mentionModeLabelRes(mode)),
+                description = stringResource(mentionModeDescriptionRes(mode)),
+            )
+        },
+        presentation = AppSingleChoicePresentation.WINDOW_POPUP,
+        enabled = rules != null,
+        onValueChange = { mode -> scope.launch { ContentFilterRules.setCommentBlockMentionMode(context, mode) } },
+    )
     for (type in CommentBlockRuleType.entries) {
         AppPreferenceDivider()
         AppPreference(
@@ -91,6 +112,20 @@ internal fun CommentBlockPreference() {
             },
         )
     }
+}
+
+@StringRes
+private fun mentionModeLabelRes(mode: CommentBlockMentionMode): Int = when (mode) {
+    CommentBlockMentionMode.OFF -> R.string.comment_block_mention_mode_off
+    CommentBlockMentionMode.PURE_ONLY -> R.string.comment_block_mention_mode_pure_only
+    CommentBlockMentionMode.TWO_OR_MORE -> R.string.comment_block_mention_mode_two_or_more
+}
+
+@StringRes
+private fun mentionModeDescriptionRes(mode: CommentBlockMentionMode): Int = when (mode) {
+    CommentBlockMentionMode.OFF -> R.string.comment_block_mention_mode_off_description
+    CommentBlockMentionMode.PURE_ONLY -> R.string.comment_block_mention_mode_pure_only_description
+    CommentBlockMentionMode.TWO_OR_MORE -> R.string.comment_block_mention_mode_two_or_more_description
 }
 
 @Composable
