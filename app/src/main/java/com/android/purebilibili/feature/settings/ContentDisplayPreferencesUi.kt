@@ -64,7 +64,7 @@ internal object ContentDisplaySetting {
     }
     fun dimLabel(value: Int) = if (value == 0) localizedString(R.string.w15_off, "关闭") else localizedString(R.string.w16a_cd_dim_fmt, "减亮 $value%", value)
     fun danmakuRefreshLabel(mode: Int): String = when (ContentDisplayPreferences.normalizeDanmakuRefreshMode(mode)) {
-        ContentDisplayPreferences.DANMAKU_REFRESH_POWER_SAVING -> localizedString(R.string.w16a_cd_danmaku_refresh_power, "省电 · 60Hz")
+        ContentDisplayPreferences.DANMAKU_REFRESH_POWER_SAVING -> localizedString(R.string.w16a_cd_danmaku_refresh_power, "省电 · 60 FPS")
         ContentDisplayPreferences.DANMAKU_REFRESH_SMOOTH -> localizedString(R.string.w16a_cd_danmaku_refresh_smooth, "流畅 · 最高刷新率")
         else -> localizedString(R.string.w16a_cd_danmaku_refresh_auto, "自动")
     }
@@ -222,7 +222,7 @@ internal fun PlayerDanmakuRefreshPreference(modifier: Modifier = Modifier) {
             icon = rememberSettingsSemanticIcon(SettingsIconRole.SCREEN_REFRESH_RATE),
             subtitle = localizedString(
                 R.string.w16a_cd_danmaku_refresh_desc,
-                "弹幕滚动时的屏幕刷新率。自动和流畅使用当前分辨率的最高刷新率，省电固定 60Hz",
+                "自动根据弹幕密度和设备负载调整，省电将弹幕限制在每秒 60 帧以内，流畅优先使用最高刷新率。实际表现受屏幕设置和温控影响。",
             ),
             selectedValue = selected,
             options = listOf(

@@ -62,21 +62,35 @@ class RenderFrameCadenceTest {
     }
 
     @Test
-    fun `non-divisor target on 90Hz panel keeps native cadence instead of degrading to 45fps`() {
-        assertFalse(isHarmonicFrameRateDivisor(displayRefreshRateHz = 90f, targetFrameRateHz = 60f))
-        assertFalse(isHarmonicFrameRateDivisor(displayRefreshRateHz = 144f, targetFrameRateHz = 60f))
-        assertTrue(isHarmonicFrameRateDivisor(displayRefreshRateHz = 120f, targetFrameRateHz = 60f))
-        assertTrue(isHarmonicFrameRateDivisor(displayRefreshRateHz = 90f, targetFrameRateHz = 30f))
-
-        val cadence = RenderFrameCadence().apply { updateCadence(targetFps = 60f, displayHz = 90f) }
-        var rendered = 0
-        repeat(90 * 3) { tick ->
-            val time = tick * 1_000_000_000L / 90
-            if (cadence.shouldRender(time)) {
-                cadence.onFrame(time)
-                rendered++
+    fun `non-divisor panels average 60 fps with bounded gaps`() {
+        for (hz in listOf(90, 144)) {
+            val cadence = RenderFrameCadence().apply { updateCadence(60f, hz.toFloat()) }
+            val ticks = (0 until hz * 10).filter { tick ->
+                val time = tick * 1_000_000_000L / hz
+                cadence.shouldRender(time).also { if (it) cadence.onFrame(time) }
             }
+            assertEquals(600, ticks.size)
+            val gaps = ticks.zipWithNext { a, b -> b - a }.toSet()
+            assertEquals(if (hz == 90) setOf(1, 2) else setOf(2, 3), gaps)
         }
-        assertEquals(90 * 3, rendered)
+    }
+
+    @Test
+    fun `switches release the cap and stalls do not accumulate catch-up frames`() {
+        val cadence = RenderFrameCadence()
+        cadence.updateCadence(60f, 120f)
+        cadence.onFrame(0L)
+        assertFalse(cadence.shouldRender(8_333_333L))
+        cadence.updateCadence(120f, 120f)
+        assertTrue(cadence.shouldRender(8_333_333L))
+        cadence.updateCadence(60f, 60f)
+        cadence.onFrame(20_000_000L)
+        cadence.updateCadence(60f, 120f)
+        cadence.onFrame(40_000_000L)
+        assertFalse(cadence.shouldRender(48_333_333L))
+        cadence.onFrame(2_000_000_000L)
+        assertFalse(cadence.shouldRender(2_008_333_333L))
+        cadence.updateCadence(0f, 120f)
+        assertTrue(cadence.shouldRender(2_008_333_333L))
     }
 }

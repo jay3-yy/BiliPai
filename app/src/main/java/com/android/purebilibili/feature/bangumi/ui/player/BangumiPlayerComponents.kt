@@ -1277,6 +1277,7 @@ private fun BangumiDanmakuLayer(
         isInPipMode = false,
     )
     val targetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(
+        sparseDanmaku = manager.sparseDanmaku,
         player = player,
         isPlaying = isPlaying && !renderingPaused,
         videoSurfaceView = videoSurfaceView,

@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.video.danmaku
 
 import android.os.Build
 import com.android.purebilibili.core.ui.adaptive.DeviceThermalTier
+import com.android.purebilibili.danmaku.engine.DanmakuRefreshPreference
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -119,7 +120,7 @@ class DanmakuSurfacePolicyTest {
                 isPlaying = true,
                 thermalTier = DeviceThermalTier.NORMAL,
                 pinnedDisplayRefreshRateHz = 120f,
-                preference = com.android.purebilibili.danmaku.engine.DanmakuRefreshPreference.POWER_SAVING,
+                preference = DanmakuRefreshPreference.POWER_SAVING,
             ),
         )
         assertEquals(
@@ -130,7 +131,7 @@ class DanmakuSurfacePolicyTest {
                 isPlaying = true,
                 thermalTier = DeviceThermalTier.NORMAL,
                 pinnedDisplayRefreshRateHz = 120f,
-                preference = com.android.purebilibili.danmaku.engine.DanmakuRefreshPreference.SMOOTH,
+                preference = DanmakuRefreshPreference.SMOOTH,
             ),
         )
         assertEquals(
@@ -196,5 +197,37 @@ class DanmakuSurfacePolicyTest {
                 pinnedDisplayRefreshRateHz = 120f,
             ),
         )
+    }
+
+    @Test
+    fun `auto preserves even video pacing and smooth ignores jank but respects thermal caps`() {
+        fun target(
+            fps: Float,
+            speed: Float = 1f,
+            preference: DanmakuRefreshPreference = DanmakuRefreshPreference.AUTO,
+            jank: Boolean = false,
+            thermal: DeviceThermalTier = DeviceThermalTier.NORMAL,
+            peak: Float = 120f,
+        ) = resolveDanmakuTargetFrameRateHz(
+            videoFrameRateHz = fps,
+            playbackSpeed = speed,
+            isPlaying = true,
+            thermalTier = thermal,
+            pinnedDisplayRefreshRateHz = peak,
+            preference = preference,
+            sustainedJank = jank,
+            sparseDanmaku = true,
+            supports90Hz = true,
+        )
+
+        assertEquals(90f, target(29.97f))
+        assertEquals(90f, target(30f))
+        assertEquals(120f, target(24f))
+        assertEquals(120f, target(30f, speed = 2f))
+        assertEquals(120f, target(0f))
+        assertEquals(60f, target(30f, jank = true))
+        assertEquals(120f, target(30f, preference = DanmakuRefreshPreference.SMOOTH, jank = true))
+        assertEquals(30f, target(30f, preference = DanmakuRefreshPreference.SMOOTH, thermal = DeviceThermalTier.CRITICAL))
+        assertEquals(48f, target(60f, thermal = DeviceThermalTier.ELEVATED, peak = 48f))
     }
 }

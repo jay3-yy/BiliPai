@@ -86,28 +86,32 @@ fun stabilizeVideoFrameRateHz(previousHz: Float, nextHz: Float): Float {
 /** 普通播放的刷新率下限。再低就会让滚动弹幕发糊。 */
 const val DANMAKU_REFRESH_FLOOR_HZ = 60f
 
-/** 播放时刷新率。自动和流畅使用当前分辨率的最高档；省电固定 60Hz。 */
+/** 播放时刷新率。自动依据负载和弹幕密度调整，流畅优先最高档，省电限制在 60fps。 */
 enum class DanmakuRefreshPreference {
     AUTO,
     POWER_SAVING,
     SMOOTH,
 }
 
-/**
- * 弹幕播放期间的刷新率，不超过屏幕档位。
- * 自动和流畅都停在当前分辨率的最高档，避免把 120Hz 面板锁进 60Hz 模式后无法再升上去。
- * 省电停在 60Hz。热档和暂停由调用方另行压低。
- */
+/** 只在当前分辨率有匹配档位时选 90Hz，避免要求面板合成不存在的模式。 */
 fun resolveDanmakuPlaybackRefreshRateHz(
     pinnedDisplayRefreshRateHz: Float,
     preference: DanmakuRefreshPreference = DanmakuRefreshPreference.AUTO,
+    sustainedJank: Boolean = false,
+    sparseDanmaku: Boolean = false,
+    supports90Hz: Boolean = false,
 ): Float {
-    if (!pinnedDisplayRefreshRateHz.isFinite() || pinnedDisplayRefreshRateHz <= 1f) return 0f
-    val floor = minOf(pinnedDisplayRefreshRateHz, DANMAKU_REFRESH_FLOOR_HZ)
+    val peak = pinnedDisplayRefreshRateHz
+    if (!peak.isFinite() || peak <= 1f) return 0f
+    val saving = minOf(peak, DANMAKU_REFRESH_FLOOR_HZ)
     return when (preference) {
-        DanmakuRefreshPreference.POWER_SAVING -> floor
-        DanmakuRefreshPreference.AUTO,
-        DanmakuRefreshPreference.SMOOTH -> pinnedDisplayRefreshRateHz
+        DanmakuRefreshPreference.POWER_SAVING -> saving
+        DanmakuRefreshPreference.SMOOTH -> peak
+        DanmakuRefreshPreference.AUTO -> when {
+            sustainedJank -> saving
+            sparseDanmaku && supports90Hz -> minOf(peak, 90f)
+            else -> peak
+        }
     }
 }
 

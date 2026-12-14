@@ -1396,11 +1396,6 @@ private fun LiveRoomScreen(
                     anime4kActive = false,
                     isInPipMode = liveDanmakuInPip,
                 )
-                val liveDanmakuTargetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(
-                    player = exoPlayer,
-                    isPlaying = isPlaying && liveDanmakuActive,
-                    videoSurfaceView = playerViewRef?.videoSurfaceView,
-                )
                 // 隐藏时保留渲染器并暂停，恢复后跟随直播时间；画中画沿用弹幕显示偏好。
                 LiveDanmakuOverlay(
                     danmakuFlow = viewModel.danmakuFlow,
@@ -1419,7 +1414,14 @@ private fun LiveRoomScreen(
                     danmakuSettings = liveDanmakuSettings,
                     useIndependentSurface = useIndependentLiveDanmakuSurface,
                     surfaceVisible = showLiveDanmakuOverlay,
-                    targetFrameRateHz = liveDanmakuTargetFrameRateHz,
+                    targetFrameRate = { view ->
+                        rememberPlayerDanmakuTargetFrameRateHz(
+                            player = exoPlayer,
+                            isPlaying = isPlaying && liveDanmakuActive,
+                            videoSurfaceView = playerViewRef?.videoSurfaceView,
+                            sparseDanmaku = view?.sparseDanmaku,
+                        )
+                    },
                     modifier = Modifier.fillMaxSize()
                         .then(livePlayerBackdrop.danmakuModifier)
                         .graphicsLayer {

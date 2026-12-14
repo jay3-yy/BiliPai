@@ -178,6 +178,7 @@ fun ExternalMediaPlayerScreen(
     var externalPlaying by remember { mutableStateOf(player.isPlaying) }
     val externalDanmakuHolding = danmakuEnabled && danmakuItems.isNotEmpty() && externalPlaying
     val externalTargetFrameRateHz = com.android.purebilibili.feature.video.danmaku.rememberPlayerDanmakuTargetFrameRateHz(
+        sparseDanmaku = danmakuRenderView.sparseDanmaku,
         player = player,
         isPlaying = externalDanmakuHolding,
         videoSurfaceView = externalVideoSurface,

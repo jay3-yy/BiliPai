@@ -80,7 +80,7 @@ fun LiveDanmakuOverlay(
     danmakuSettings: DanmakuSettings = DanmakuSettings(),
     useIndependentSurface: Boolean = false,
     surfaceVisible: Boolean = true,
-    targetFrameRateHz: Float = 0f,
+    targetFrameRate: @Composable (DanmakuRenderView?) -> Float = { 0f },
     modifier: Modifier = Modifier
 ) = key(sessionKey, useIndependentSurface) {
     val context = LocalContext.current
@@ -98,6 +98,7 @@ fun LiveDanmakuOverlay(
     val sources = remember { IdentityHashMap<DanmakuItem, LiveDanmakuItem>() }
     var selection by remember { mutableStateOf<LiveOverlaySelection?>(null) }
     var renderView by remember { mutableStateOf<DanmakuRenderView?>(null) }
+    val targetFrameRateHz = targetFrameRate(renderView)
     var engine by remember { mutableStateOf<DanmakuEngine?>(null) }
     var startTime by remember { mutableLongStateOf(0L) }
     var isStarted by remember { mutableStateOf(false) }

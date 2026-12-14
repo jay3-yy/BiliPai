@@ -4011,6 +4011,7 @@ private fun VideoPageItem(
             !portraitDanmakuVisible || !isPortraitPlaybackAllowed
         val portraitDanmakuTargetFrameRateHz = com.android.purebilibili.feature.video.danmaku
             .rememberPlayerDanmakuTargetFrameRateHz(
+                sparseDanmaku = danmakuManager.sparseDanmaku,
                 player = exoPlayer,
                 isPlaying = isPlaying && !portraitDanmakuPaused,
                 videoSurfaceView = playerViewRef?.videoSurfaceView,

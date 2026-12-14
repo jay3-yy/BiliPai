@@ -647,6 +647,7 @@ internal fun VideoPlayerDanmakuLayerHost(
     )
     val renderingPaused = !shouldShowDanmakuLayer || !danmakuRenderWorkActive
     val targetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(
+        sparseDanmaku = danmakuManager.sparseDanmaku,
         player = playerState.player,
         isPlaying = observedIsPlaying && !renderingPaused,
         videoSurfaceView = videoSurfaceView,

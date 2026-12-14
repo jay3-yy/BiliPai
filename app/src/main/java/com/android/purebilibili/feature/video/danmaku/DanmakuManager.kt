@@ -52,6 +52,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -121,6 +122,8 @@ class DanmakuManager private constructor(
     
     // 视图和控制器
     private var danmakuView: DanmakuRenderView? = null
+    internal var sparseDanmaku by mutableStateOf<StateFlow<Boolean>?>(null)
+        private set
     private val renderTargets = LinkedHashSet<DanmakuRenderView>()
     private val viewCoordinates = java.util.WeakHashMap<DanmakuRenderView, androidx.compose.ui.layout.LayoutCoordinates>()
     private val renderPauseState = DanmakuRenderPauseState<DanmakuRenderView>()
@@ -1494,6 +1497,7 @@ class DanmakuManager private constructor(
             previousController?.setPlaybackPositionProvider(null)
         }
         danmakuView = view
+        sparseDanmaku = view.sparseDanmaku
         controller = view.engine
         controller?.setPlaybackPositionProvider(if (player != null) playbackPositionProvider else null)
         controller?.upOwnerUserHash = pendingUpOwnerUserHash
@@ -1652,6 +1656,7 @@ class DanmakuManager private constructor(
         controller = null
         view.releaseRenderer()
         danmakuView = null
+        sparseDanmaku = null
         renderTargets.lastOrNull()?.let { attachView(it) }
     }
     
@@ -3273,6 +3278,7 @@ class DanmakuManager private constructor(
         renderTargets.clear()
         renderPauseState.clear()
         danmakuView = null
+        sparseDanmaku = null
         
         //  [修复] 重置尺寸记录
         lastAppliedWidth = 0

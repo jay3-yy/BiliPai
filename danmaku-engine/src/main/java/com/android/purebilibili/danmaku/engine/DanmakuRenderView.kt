@@ -1,6 +1,7 @@
 package com.android.purebilibili.danmaku.engine
 
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.util.AttributeSet
 import android.view.View
 import android.widget.FrameLayout
@@ -25,6 +26,8 @@ class DanmakuRenderView @JvmOverloads constructor(
 
     private val rendererView: View = rendererHost.asView()
 
+    val sparseDanmaku = rendererHost.controller.densityTracker.isSparse
+
     val engine: DanmakuEngine = ByteDanceDanmakuEngine(rendererHost)
 
     init {
@@ -34,6 +37,35 @@ class DanmakuRenderView @JvmOverloads constructor(
             rendererView,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         )
+    }
+
+    private var observedRefreshRate = 0f
+    private var observedModeId = -1
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            val panel = display ?: return
+            if (!isAttachedToWindow || panel.displayId != displayId) return
+            val rate = panel.refreshRate
+            val mode = panel.mode.modeId
+            if (rate == observedRefreshRate && mode == observedModeId) return
+            observedRefreshRate = rate
+            observedModeId = mode
+            rendererHost.onDisplayRefreshChanged()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        observedRefreshRate = display?.refreshRate ?: 0f
+        observedModeId = display?.mode?.modeId ?: -1
+        context.getSystemService(DisplayManager::class.java)?.registerDisplayListener(displayListener, null)
+    }
+
+    override fun onDetachedFromWindow() {
+        context.getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayListener)
+        super.onDetachedFromWindow()
     }
 
     fun setRendererTouchable(touchable: Boolean) {
