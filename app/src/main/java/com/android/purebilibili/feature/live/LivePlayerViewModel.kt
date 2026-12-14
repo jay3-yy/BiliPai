@@ -1824,17 +1824,19 @@ class LivePlayerViewModel : ViewModel() {
     }
 
     private fun emitLiveChatItem(item: LiveDanmakuItem) {
-        if (danmakuFilter.blocks(item)) return
+        // 先补齐房间表情资源，再执行过滤；否则房间全局表情尚未异步加载完成时，
+        // 纯表情和带表情的弹幕会以不同状态进入过滤器，甚至被误判成普通文字。
+        val resolved = messageEmoteResolver.resolve(item).copy(originRoomId = currentRoomId)
+        if (danmakuFilter.blocks(resolved)) return
         val myMid = com.android.purebilibili.core.store.TokenManager.midCache ?: 0L
-        val isRecentlyMySent = item.uid == myMid
-            && item.text == recentSentDanmaku
+        val isRecentlyMySent = resolved.uid == myMid
+            && resolved.text == recentSentDanmaku
             && (System.currentTimeMillis() - recentSentTime) < 10_000L
         if (isRecentlyMySent) {
             recentSentDanmaku = null
-            android.util.Log.d("LivePlayer", "🔄 Skipped duplicate self-sent danmaku: ${item.text}")
+            android.util.Log.d("LivePlayer", "🔄 Skipped duplicate self-sent danmaku: ${resolved.text}")
             return
         }
-        val resolved = messageEmoteResolver.resolve(item).copy(originRoomId = currentRoomId)
         appendChatHistory(resolved)
         if (!resolved.isSuperChat) _danmakuFlow.tryEmit(resolved)
     }

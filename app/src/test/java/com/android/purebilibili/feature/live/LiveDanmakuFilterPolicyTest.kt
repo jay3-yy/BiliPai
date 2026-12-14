@@ -55,6 +55,49 @@ class LiveDanmakuFilterPolicyTest {
     }
 
     @Test
+    fun `resolved room emote resources do not make ordinary or mixed text image only`() {
+        val hot = com.android.purebilibili.data.model.response.LiveMessageEmote("https://example.com/hot.png")
+        val filter = LiveDanmakuFilterPolicy(blockImageOnlyDanmaku = true)
+
+        // 房间表情解析后，普通文字没有资源，不应被表情屏蔽误杀。
+        assertFalse(filter.blocks(item(text = "普通文字", inlineEmotes = emptyMap())))
+
+        // 混合内容解析出资源后仍保留真实文字，不能按纯表情处理。
+        assertFalse(filter.blocks(item(text = "热[热]", inlineEmotes = mapOf("[热]" to hot))))
+
+        // 房间全局表情解析后的纯表情应被正确屏蔽。
+        assertTrue(filter.blocks(item(text = "[热]", inlineEmotes = mapOf("[热]" to hot))))
+    }
+
+    @Test
+    fun `resolver output feeding the filter keeps fullscreen ordinary danmaku visible`() {
+        // 对应 emitLiveChatItem 的顺序：先 resolve，再 blocks。全屏与聊天共用同一条 resolved 流。
+        val packages = listOf(
+            com.android.purebilibili.data.repository.LiveEmoticonPackage(
+                id = 1,
+                name = "test",
+                items = listOf(
+                    com.android.purebilibili.data.repository.LiveEmoticonItem(
+                        emoji = "[热]",
+                        url = "https://example.com/hot.png",
+                        dmType = 0,
+                        width = 128,
+                        height = 128,
+                    )
+                )
+            )
+        )
+        val resolver = LiveMessageEmoteResolver(packages)
+        val filter = LiveDanmakuFilterPolicy(blockImageOnlyDanmaku = true)
+
+        val ordinary = resolver.resolve(item(text = "普通弹幕"))
+        assertFalse(filter.blocks(ordinary))
+
+        val imageOnly = resolver.resolve(item(text = "[热]"))
+        assertTrue(filter.blocks(imageOnly))
+    }
+
+    @Test
     fun `keyword and user rules independently block matching messages`() {
         val filter = LiveDanmakuFilterPolicy(
             LiveShieldInfo(
