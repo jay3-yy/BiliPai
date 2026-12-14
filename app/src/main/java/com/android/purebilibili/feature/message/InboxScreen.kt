@@ -546,7 +546,7 @@ private fun MessageCenterShortcutCard(
 }
 
 @Composable
-private fun MessageUnreadBadge(
+internal fun MessageUnreadBadge(
     text: String,
     modifier: Modifier = Modifier,
     isDot: Boolean = false
@@ -572,6 +572,7 @@ private fun MessageUnreadBadge(
     ) {
         AppText(
             text = text,
+            tapToCopyEnabled = false,
             color = AppContentColors.onAccent(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold
