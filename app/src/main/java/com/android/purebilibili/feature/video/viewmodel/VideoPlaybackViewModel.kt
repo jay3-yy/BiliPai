@@ -752,6 +752,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     private val _sponsorContributionUiState = MutableStateFlow(SponsorContributionUiState())
     val sponsorContributionUiState = _sponsorContributionUiState.asStateFlow()
     private var sponsorContributionRequest: SponsorContributionRequest? = null
+    private val sponsorContributionDraftMemory = SponsorContributionDraftMemory()
+    private val sponsorContributionExplicitStarts = mutableSetOf<Int>()
+    private val sponsorContributionExplicitEnds = mutableSetOf<Int>()
     private var sponsorPreviewJob: Job? = null
     private var sponsorMuteRestoreAtMs: Long? = null
     private var sponsorMutedOriginalVolume: Float? = null
@@ -8845,6 +8848,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         sponsorContributionRequest = null
         sponsorPreviewJob?.cancel()
         sponsorPreviewJob = null
+        sponsorContributionDraftMemory.clear()
         _sponsorContributionUiState.value = SponsorContributionUiState()
         restoreSponsorMutedVolume()
     }
@@ -8977,6 +8981,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                 sponsorContributionRequest = null
                                 sponsorPreviewJob?.cancel()
                                 sponsorPreviewJob = null
+                                sponsorContributionDraftMemory.clear()
                                 _sponsorContributionUiState.value = SponsorContributionUiState()
                                 refreshSponsorContributionAvailability()
                             }
@@ -9454,16 +9459,27 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         if (_sponsorContributionUiState.value.phase != SponsorContributionPhase.READY) return
         sponsorContributionRequest = request
         val position = playbackUseCase.getCurrentPosition().coerceIn(0L, request.durationMs)
+        val defaultStart = formatSponsorContributionTime(0L)
+        val defaultEnd = if (position > 0L) formatSponsorContributionTime(position) else ""
+        val remembered = if (wholeVideo) null
+        else sponsorContributionDraftMemory.restore(request.bvid, request.cid)
+        sponsorContributionExplicitStarts.clear()
+        sponsorContributionExplicitEnds.clear()
+        remembered?.forEach { entry ->
+            entry.start?.let { sponsorContributionExplicitStarts += entry.id }
+            entry.end?.let { sponsorContributionExplicitEnds += entry.id }
+        }
         _sponsorContributionUiState.value = SponsorContributionUiState(
             phase = SponsorContributionPhase.REVIEW,
-            drafts = listOf(
-                SponsorContributionDraftFields(
-                    id = 0,
-                    start = formatSponsorContributionTime(0L),
-                    end = if (position > 0L) formatSponsorContributionTime(position) else "",
-                    actionType = if (wholeVideo) SponsorActionType.FULL else SponsorActionType.SKIP,
-                )
-            ),
+            drafts = remembered?.let { resolveRestoredSponsorContributionDrafts(it, defaultStart, defaultEnd) }
+                ?: listOf(
+                    SponsorContributionDraftFields(
+                        id = 0,
+                        start = defaultStart,
+                        end = defaultEnd,
+                        actionType = if (wholeVideo) SponsorActionType.FULL else SponsorActionType.SKIP,
+                    )
+                ),
             durationMs = request.durationMs,
             serverBaseUrl = request.plugin.getCommunityServerBaseUrl(),
             savesLocally = request.plugin.savesCommunitySubmissionsLocally(),
@@ -9516,8 +9532,34 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 }
                 is SponsorContributionEditorAction.Preview -> state.drafts
             }
+            when (action) {
+                is SponsorContributionEditorAction.SetTime -> markSponsorContributionBoundaryExplicit(action.id, action.start)
+                is SponsorContributionEditorAction.SetBoundary -> markSponsorContributionBoundaryExplicit(action.id, action.start)
+                is SponsorContributionEditorAction.Remove -> {
+                    sponsorContributionExplicitStarts -= action.id
+                    sponsorContributionExplicitEnds -= action.id
+                }
+                else -> Unit
+            }
             state.copy(drafts = drafts, message = null)
         }
+        sponsorContributionDraftMemory.remember(
+            bvid = request.bvid,
+            cid = request.cid,
+            // 整段标记不是时间草稿，不进记忆。
+            entries = buildSponsorContributionMemoryEntries(
+                drafts = _sponsorContributionUiState.value.drafts
+                    .filterNot { it.actionType == SponsorActionType.FULL },
+                explicit = SponsorContributionExplicitBoundaries(
+                    starts = sponsorContributionExplicitStarts.toSet(),
+                    ends = sponsorContributionExplicitEnds.toSet(),
+                ),
+            ),
+        )
+    }
+
+    private fun markSponsorContributionBoundaryExplicit(id: Int, start: Boolean) {
+        if (start) sponsorContributionExplicitStarts += id else sponsorContributionExplicitEnds += id
     }
 
     private fun previewSponsorContribution(request: SponsorContributionRequest, id: Int) {
@@ -9596,6 +9638,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 publishSponsorSegments(request.plugin)
                 updateSponsorVideoLabel(request.bvid, request.cid, request.plugin.getSegments(), allowClear = true)
                 signalPlaybackTaskChanges()
+                // 提交成功后草稿作废，下次标记从当前播放位置重新开始。
+                sponsorContributionDraftMemory.clear()
                 val detail = outcome.remoteError
                 _sponsorContributionUiState.update {
                     it.copy(
@@ -9627,6 +9671,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         if (_sponsorContributionUiState.value.phase == SponsorContributionPhase.PREVIEWING) {
             sponsorPreviewJob?.cancel()
             return
+        }
+        // 关面板只延长有效期，计时从关闭算起。
+        sponsorContributionRequest?.let { request ->
+            sponsorContributionDraftMemory.touch(request.bvid, request.cid)
         }
         sponsorContributionRequest = null
         _sponsorContributionUiState.value = SponsorContributionUiState()
