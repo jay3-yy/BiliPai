@@ -253,6 +253,7 @@ data class ReplyItem(
     @Transient val aiBotFolded: Boolean = false,
     @Transient val aiManuallyFolded: Boolean = false,
     @Transient val repeatedReplyFolded: Boolean = false,
+    @Transient val localCommentBlocked: Boolean = false,
 )
 
 //  UP主操作信息

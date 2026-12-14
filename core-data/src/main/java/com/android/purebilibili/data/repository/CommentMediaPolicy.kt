@@ -1,6 +1,8 @@
 package com.android.purebilibili.data.repository
 
 import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.core.store.commentBodyWithoutReplyPrefix
+import com.android.purebilibili.data.model.response.ReplyContent
 import com.android.purebilibili.data.model.response.ReplyPicture
 
 /**
@@ -12,6 +14,30 @@ import com.android.purebilibili.data.model.response.ReplyPicture
 
 /** 评论正文中的表情占位 token，如「[doge]」。原手机端 EMOTE_TOKEN_PATTERN 语义保持不变。 */
 val COMMENT_EMOTE_TOKEN_PATTERN = """\[(.*?)\]""".toRegex()
+
+internal val DEFAULT_COMMENT_EMOTES = mapOf(
+    "[doge]" to "http://i0.hdslb.com/bfs/emote/6f8743c3c13009f4705307b2750e32f5068225e3.png",
+    "[笑哭]" to "http://i0.hdslb.com/bfs/emote/500b63b2f293309a909403a746566fdd6104d498.png",
+    "[妙啊]" to "http://i0.hdslb.com/bfs/emote/03c39c8eb009f63568971032b49c716259c72441.png",
+)
+
+internal fun ReplyContent.isPureEmoteComment(): Boolean {
+    if (!pictures.isNullOrEmpty() || vote != null) return false
+    val body = commentBodyWithoutReplyPrefix(message)
+    var cursor = 0
+    var found = false
+    while (cursor < body.length) {
+        if (body[cursor].isWhitespace()) {
+            cursor++
+            continue
+        }
+        val token = COMMENT_EMOTE_TOKEN_PATTERN.matchAt(body, cursor)?.value ?: return false
+        if (token !in DEFAULT_COMMENT_EMOTES && emote?.containsKey(token) != true) return false
+        cursor += token.length
+        found = true
+    }
+    return found
+}
 
 /** 楼中楼与主评论共用的表情行高占位（相对正文字号的 em 数），与手机端一致。 */
 const val COMMENT_EMOTE_INLINE_EM = 1.4f
