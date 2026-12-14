@@ -98,6 +98,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.Backdrop
 import java.time.LocalDateTime
+import com.android.purebilibili.core.ui.AppDialogAction
 
 private const val SLEEP_REMINDER_AUTO_DISMISS_DELAY_MS = 8_000L
 
@@ -536,17 +537,17 @@ internal fun HomeSleepReminderDialog(
             }
         },
         confirmButton = {
-            AppTextButton(onClick = { onSave(enabled, selectedMinutes) }) {
+            AppDialogAction(onClick = { onSave(enabled, selectedMinutes) }) {
                 AppText(stringResource(R.string.w8h_confirm))
             }
         },
         dismissButton = {
             if (showDismissTonightButton) {
-                AppTextButton(onClick = onDismissTonight) {
+                AppDialogAction(onClick = onDismissTonight) {
                     AppText(stringResource(R.string.w8h_sleep_reminder_dismiss_tonight))
                 }
             } else {
-                AppTextButton(onClick = onDismissRequest) {
+                AppDialogAction(onClick = onDismissRequest) {
                     AppText(stringResource(android.R.string.cancel))
                 }
             }

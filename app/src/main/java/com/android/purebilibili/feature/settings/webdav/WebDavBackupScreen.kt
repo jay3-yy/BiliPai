@@ -586,16 +586,24 @@ fun WebDavBackupScreen(
                 }
             },
             dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     AppDialogAction(
                         onClick = {
                             selectedRemoteEntry = null
                             pendingDeleteRemoteEntry = entry
                         },
+                        modifier = Modifier.weight(1f),
+                        tone = com.android.purebilibili.core.ui.AppDialogActionTone.DESTRUCTIVE,
                     ) {
-                        AppText(stringResource(R.string.w11_delete), color = MaterialTheme.colorScheme.error)
+                        AppText(stringResource(R.string.w11_delete))
                     }
-                    AppDialogAction(onClick = { selectedRemoteEntry = null }) {
+                    AppDialogAction(
+                        onClick = { selectedRemoteEntry = null },
+                        modifier = Modifier.weight(1f),
+                    ) {
                         AppText(cancelLabel)
                     }
                 }
@@ -614,8 +622,9 @@ fun WebDavBackupScreen(
                         pendingDeleteRemoteEntry = null
                         viewModel.deleteRemoteBackup(entry)
                     },
+                    tone = com.android.purebilibili.core.ui.AppDialogActionTone.DESTRUCTIVE,
                 ) {
-                    AppText(stringResource(R.string.w11_delete), color = MaterialTheme.colorScheme.error)
+                    AppText(stringResource(R.string.w11_delete))
                 }
             },
             dismissButton = {

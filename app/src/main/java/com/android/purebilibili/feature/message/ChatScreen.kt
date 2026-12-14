@@ -161,6 +161,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.android.purebilibili.core.ui.AppDialogAction
 
 private const val MESSAGE_LARGE_VIDEO_COVER_ASPECT_RATIO = 4f / 3f
 private val CHAT_INPUT_DOCK_HEIGHT = AppSpacingTokens.TripleExtraLarge + AppSpacingTokens.Small
@@ -359,7 +360,12 @@ fun ChatScreen(
         showCloseButton = showCloseButton,
         screenWidthDp = LocalConfiguration.current.screenWidthDp,
     ) ?: if (!showCloseButton) LocalNavBackButtonAutoLabel.current else null
-    val chatBackBoundsRef = remember(accountIdentity, talkerId, face) { ChatSpaceBackBoundsRef() }
+    val chatBackBoundsRef = remember(accountIdentity, talkerId) { ChatSpaceBackBoundsRef() }
+    val lastBoundFace = remember(chatBackBoundsRef) { arrayOf(face) }
+    if (lastBoundFace[0] != face) {
+        lastBoundFace[0] = face
+        chatBackBoundsRef.avatarPainter = null
+    }
     val canOpenPeerSpace = canOpenChatPeerSpace(
         sessionType = sessionType,
         talkerId = talkerId,
@@ -770,7 +776,7 @@ fun ChatScreen(
             title = { AppText(stringResource(R.string.pm_msg_intercept_title)) },
             text = { AppText(stringResource(R.string.pm_msg_intercept_msg)) },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         viewModel.toggleIntercept()
                         showInterceptConfirm = false
@@ -780,7 +786,7 @@ fun ChatScreen(
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { showInterceptConfirm = false }) {
+                AppDialogAction(onClick = { showInterceptConfirm = false }) {
                     AppText(stringResource(R.string.common_cancel))
                 }
             }
@@ -1449,7 +1455,12 @@ private fun MessageLargeVideoCard(
     Column(
         modifier = modifier
             .onPlaced { cardCoordinates.value = it }
-            .videoCardSourceAnchor(preview.bvid, cardShape, landingStyle = NavigationReturnLandingStyle.VIDEO_CARD)
+            .videoCardSourceAnchor(
+                preview.bvid,
+                cardShape,
+                landingStyle = NavigationReturnLandingStyle.VIDEO_CARD,
+                sourceLayout = VideoCardSourceLayout.STACKED,
+            )
             .then(nativeSnapshot.modifier)
             .clip(cardShape)
             .messageGlassContainer(

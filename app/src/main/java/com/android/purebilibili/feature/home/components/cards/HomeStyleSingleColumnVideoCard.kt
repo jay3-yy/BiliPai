@@ -80,6 +80,7 @@ import com.android.purebilibili.core.ui.adaptive.adaptiveCardHoverEffect
 import com.android.purebilibili.core.ui.transition.shouldUseVideoCardShellSharedBounds
 import com.android.purebilibili.core.util.homeCoverDecodePolicy
 import com.android.purebilibili.core.util.CardPositionManager
+import com.android.purebilibili.core.util.VideoCardPixelOwner
 import com.android.purebilibili.core.ui.transition.videoCardSourceBoundsInRoot
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.HapticType
@@ -155,9 +156,11 @@ internal fun HomeStyleSingleColumnVideoCard(
         with(density) { configuration.screenHeightDp.dp.toPx() }
     }
     val latestOnClick = rememberUpdatedState(onClick)
+    val clickIdentity = remember(video.bvid, video.cid, sourceRoute) { Any() }
+    val currentIdentity = rememberUpdatedState(clickIdentity)
     val clickScope = rememberCoroutineScope()
-    var forceSharedTransitionForClick by remember { mutableStateOf(false) }
-    val effectiveTransitionEnabled = transitionEnabled || forceSharedTransitionForClick
+    var forcedTransitionOwner by remember(clickIdentity) { mutableStateOf<VideoCardPixelOwner?>(null) }
+    val effectiveTransitionEnabled = transitionEnabled || forcedTransitionOwner != null
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
     val sharedReady = effectiveTransitionEnabled &&
@@ -227,12 +230,21 @@ internal fun HomeStyleSingleColumnVideoCard(
             .diskCacheKey(stationaryCoverCacheKey)
             .build()
     }
-    val continueNavigation: () -> Unit = {
-        if (sharedTransitionEnabled && !transitionEnabled) {
-            forceSharedTransitionForClick = true
+    val continueNavigation: () -> Unit = navigate@{
+        if (currentIdentity.value !== clickIdentity) return@navigate
+        val owner = CardPositionManager.lastClickedVideoPixelOwner
+        if (sharedTransitionEnabled && !transitionEnabled && owner != null) {
+            forcedTransitionOwner = owner
             clickScope.launch {
                 withFrameNanos { }
                 withFrameNanos { }
+                if (currentIdentity.value !== clickIdentity ||
+                    !CardPositionManager.isActiveVideoCardPixelOwner(owner) ||
+                    CardPositionManager.isVideoNavigationDebounceActive()
+                ) {
+                    if (forcedTransitionOwner === owner) forcedTransitionOwner = null
+                    return@launch
+                }
                 latestOnClick.value()
             }
         } else {
@@ -246,7 +258,8 @@ internal fun HomeStyleSingleColumnVideoCard(
         }
         val coordinates = cardCoordinates.value?.takeIf { it.isAttached }
             ?: run {
-                continueNavigation()
+                // 无可用来源时直接打开，不能等待另一张卡的共享边界。
+                latestOnClick.value()
                 return@appActionWithFeedback
             }
         val bounds = coordinates.videoCardSourceBoundsInRoot()

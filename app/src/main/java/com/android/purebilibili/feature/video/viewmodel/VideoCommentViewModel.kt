@@ -324,12 +324,15 @@ class VideoCommentViewModel : ViewModel() {
      */
     private fun cacheCurrentComments(
         replies: List<ReplyItem>,
+        cacheGeneration: Long,
         sortModeApiMode: Int = _commentState.value.sortMode.apiMode,
     ) {
         val subject = currentSubject
         if (!subject.isValid || replies.isEmpty()) return
         val state = _commentState.value
+        if (com.android.purebilibili.core.lifecycle.BackgroundManager.isInBackground) return
         commentCache.put(
+            expectedGeneration = cacheGeneration,
             key = videoCommentCacheKey(
                 oid = subject.oid,
                 type = subject.type,
@@ -530,6 +533,7 @@ class VideoCommentViewModel : ViewModel() {
         // stale-while-revalidate：首页命中缓存就先把旧评论铺出来（列表立刻有内容、
         // 不再白屏），请求照常发出，回来后再整体覆盖。这里刻意保持 isRepliesLoading
         // 为 true，否则列表底部的自动翻页会在刷新途中把这次请求取消掉。
+        val cacheGeneration = commentCache.generation
         val cached = if (pageToLoad == 1 && !refresh) commentCache.get(cacheKey) else null
         if (cached != null && shouldApplyCommentSubjectResult(requestSubject, currentSubject)) {
             allReplies = sentReplies.merge(cached.replies)
@@ -636,7 +640,7 @@ class VideoCommentViewModel : ViewModel() {
                 }
                 // 只缓存首页：后续页没有缓存时也能从首页继续翻，缓存整段会让内存迅速膨胀。
                 if (pageToLoad == 1) {
-                    cacheCurrentComments(combinedReplies)
+                    cacheCurrentComments(combinedReplies, cacheGeneration)
                 }
             },
             onState = { loading, end, failure ->

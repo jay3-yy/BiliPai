@@ -15,15 +15,15 @@ class BackgroundImageCacheBudgetTest {
         val cache = MemoryCache.Builder().maxSizeBytes(96 * mib).build()
         val budget = BackgroundImageCacheBudget(cache)
         fun writeImages() {
-            repeat(8) { cache[MemoryCache.Key("cover-$it")] = MemoryCache.Value(SizedImage(20 * mib)) }
+            repeat(12) { cache[MemoryCache.Key("cover-$it")] = MemoryCache.Value(SizedImage(4 * mib)) }
         }
         writeImages()
-        assertTrue(cache.size > 32 * mib)
+        assertTrue(cache.size > BACKGROUND_IMAGE_CACHE_MAX_BYTES)
         budget.background()
-        assertEquals(32 * mib, cache.maxSize)
-        assertTrue(cache.size <= 32 * mib)
+        assertEquals(BACKGROUND_IMAGE_CACHE_MAX_BYTES, cache.maxSize)
+        assertTrue(cache.size <= BACKGROUND_IMAGE_CACHE_MAX_BYTES)
         writeImages()
-        assertTrue(cache.size <= 32 * mib)
+        assertTrue(cache.size <= BACKGROUND_IMAGE_CACHE_MAX_BYTES)
         val retainedBytes = cache.size
         budget.foreground()
         assertEquals(96 * mib, cache.maxSize)
@@ -32,12 +32,12 @@ class BackgroundImageCacheBudgetTest {
 
     @Test
     fun backgroundNeverRaisesASmallDeviceCacheBudget() {
-        val cache = MemoryCache.Builder().maxSizeBytes(16 * mib).build()
+        val cache = MemoryCache.Builder().maxSizeBytes(8 * mib).build()
         val budget = BackgroundImageCacheBudget(cache)
         budget.background()
-        assertEquals(16 * mib, cache.maxSize)
+        assertEquals(8 * mib, cache.maxSize)
         budget.foreground()
-        assertEquals(16 * mib, cache.maxSize)
+        assertEquals(8 * mib, cache.maxSize)
     }
 
     // 使用真实 MemoryCache 的写入与淘汰行为，不分配大位图。

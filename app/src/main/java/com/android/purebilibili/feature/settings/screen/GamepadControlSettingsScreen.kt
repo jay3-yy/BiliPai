@@ -851,7 +851,7 @@ private fun GamepadKeyCaptureDialog(
             }
         },
         confirmButton = {
-            AppTextButton(
+            com.android.purebilibili.core.ui.AppDialogAction(
                 enabled = capturedKeyCode != null,
                 onClick = { capturedKeyCode?.let(onSave) },
             ) {
@@ -859,18 +859,30 @@ private fun GamepadKeyCaptureDialog(
             }
         },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 if (slot.allowUnbind && currentKeyCode != GamepadKeyCodes.UNBOUND) {
-                    AppTextButton(onClick = onUnbindSlot) {
+                    com.android.purebilibili.core.ui.AppDialogAction(
+                        onClick = onUnbindSlot,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         AppText(stringResource(R.string.w8s_gp_unbind))
                     }
                 }
                 if (isCustomized) {
-                    AppTextButton(onClick = onResetSlot) {
+                    com.android.purebilibili.core.ui.AppDialogAction(
+                        onClick = onResetSlot,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         AppText(stringResource(R.string.w8s_gp_default_btn))
                     }
                 }
-                AppTextButton(onClick = onDismiss) {
+                com.android.purebilibili.core.ui.AppDialogAction(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                ) {
                     AppText(stringResource(R.string.w8s_action_cancel))
                 }
             }

@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -277,15 +278,25 @@ internal class ChatSpaceTransition(
     override fun Modifier.transformEntry(scope: NavTransitionScope) = this
     override fun scrimFraction(scope: NavTransitionScope): Float {
         if (source() == null) return 0f
-        return chatSpaceScrimFraction(scope.chatSpaceOpen())
+        // scrimFraction 接收被覆盖层（Chat）的 scope，relativeDepth ∈ [0, 1]（0 露出、1 完全覆盖）。
+        return chatSpaceScrimFraction(scope.relativeDepth.coerceIn(0f, 1f))
     }
 
     val avatarAnchor = ChatSpaceIdentityAnchor()
     val titleAnchor = ChatSpaceIdentityAnchor()
-    val avatar get() = avatarAnchor.bounds
-    val title get() = titleAnchor.bounds
+    val avatar get() = avatarAnchor.visibleBounds()
+    val title get() = titleAnchor.visibleBounds()
     var backButton by mutableStateOf<Rect?>(null)
     val isReturning: Boolean get() = returning()
+    var hasOpened: Boolean = false
+        private set
+
+    /** 返回顶栏下沿像素，避免头像滚入顶栏遮挡区后返回仍凭空飞出。 */
+    fun minVisibleIdentityTopPx(): Float =
+        backButton?.bottom?.let { (it - 4f).coerceAtLeast(0f) } ?: 0f
+
+    fun currentContentInnerScale(scope: NavTransitionScope): Float =
+        cardTiming?.let { cardMotionInnerScale(it.config, scope.chatSpaceOpen()) } ?: 1f
 
     fun source(): Rect? = origin.capturedRectInHost?.takeIf {
         origin.capturedHostSize == sources.hostSize && peer.account == TokenManager.accountIdentity.value
@@ -309,6 +320,7 @@ internal class ChatSpaceTransition(
         val handoffPaint = Paint()
         onDrawWithContent {
             val p = scope.chatSpaceOpen()
+            if (p >= 1f && !scope.isRemoving) hasOpened = true
             val shellOpacity = chatSpaceShellOpacity(p)
             if (shellOpacity <= 0f) return@onDrawWithContent
             val source = source()
@@ -376,11 +388,12 @@ internal class ChatSpaceTransition(
             )
         }
         // 头部已滚走时没有飞行头像接管，让私信顶栏在收口前自然露出。
-        val revealSource = if (avatar == null) Modifier.graphicsLayer {
-            alpha = if (isReturning || scope.isRemoving || scope.gesture != null) {
+        // 在 graphicsLayer 内延迟读取 avatar，避免锚点微调触发整块背景与 drawBackdrop 重组。
+        val revealSource = Modifier.graphicsLayer {
+            alpha = if (avatar == null && (isReturning || scope.isRemoving || scope.gesture != null)) {
                 chatSpacePhase(0f, 0.35f, scope.chatSpaceOpen())
             } else 1f
-        } else Modifier
+        }
         Box(
             Modifier.fillMaxSize().then(revealSource).then(material).drawBehind {
                 val p = scope.chatSpaceOpen()
@@ -404,23 +417,56 @@ private fun NavTransitionScope.chatSpaceOpen() = (1f + relativeDepth).coerceIn(0
 /** 骨架与正文可能占用相同矩形，旧节点卸载只能清除自己登记的落点。 */
 internal class ChatSpaceIdentityAnchor {
     private var owner: Any? = null
+    private var visibilityCheck: () -> Boolean = { true }
     var bounds by mutableStateOf<Rect?>(null)
         private set
 
-    fun place(token: Any, rect: Rect) {
+    fun visibleBounds(): Rect? = bounds?.takeIf { visibilityCheck() }
+
+    fun place(token: Any, rect: Rect, isVisible: () -> Boolean = { true }) {
         owner = token
+        visibilityCheck = isVisible
         bounds = rect
     }
 
     fun remove(token: Any) {
         if (owner !== token) return
         owner = null
+        visibilityCheck = { true }
         bounds = null
     }
 }
 
+internal fun unscalePointInHost(
+    point: androidx.compose.ui.geometry.Offset,
+    sizeWidth: Float,
+    sizeHeight: Float,
+    hostSize: androidx.compose.ui.unit.IntSize,
+    innerScale: Float,
+): Rect {
+    if (!innerScale.isFinite() || innerScale <= 1.001f || hostSize.width <= 1 || hostSize.height <= 1) {
+        return Rect(point.x, point.y, point.x + sizeWidth, point.y + sizeHeight)
+    }
+    val hostCenterX = hostSize.width * 0.5f
+    val hostCenterY = hostSize.height * 0.5f
+    val scaledCenterX = point.x + sizeWidth * innerScale * 0.5f
+    val scaledCenterY = point.y + sizeHeight * innerScale * 0.5f
+    val restingCenterX = (scaledCenterX - hostCenterX) / innerScale + hostCenterX
+    val restingCenterY = (scaledCenterY - hostCenterY) / innerScale + hostCenterY
+    return Rect(
+        left = restingCenterX - sizeWidth * 0.5f,
+        top = restingCenterY - sizeHeight * 0.5f,
+        right = restingCenterX + sizeWidth * 0.5f,
+        bottom = restingCenterY + sizeHeight * 0.5f,
+    )
+}
+
 @Composable
-internal fun Modifier.spaceIdentityAnchor(mid: Long, avatar: Boolean): Modifier {
+internal fun Modifier.spaceIdentityAnchor(
+    mid: Long,
+    avatar: Boolean,
+    visibleProvider: () -> Boolean = { true },
+): Modifier {
     val motion = LocalNavEntryTransition.current as? ChatSpaceTransition ?: return this
     if (motion.peer.mid != mid) return this
     val scope = LocalNavTransitionScope.current
@@ -436,9 +482,15 @@ internal fun Modifier.spaceIdentityAnchor(mid: Long, avatar: Boolean): Modifier 
                 return@onGloballyPositioned
             }
             val point = it.positionInRoot() - motion.sources.hostOrigin
-            val bounds = Rect(point.x, point.y, point.x + it.size.width, point.y + it.size.height)
-            if (isChatSpaceIdentityTargetVisible(bounds, motion.sources.hostSize)) {
-                anchor.place(token, bounds)
+            val bounds = unscalePointInHost(
+                point = point,
+                sizeWidth = it.size.width.toFloat(),
+                sizeHeight = it.size.height.toFloat(),
+                hostSize = motion.sources.hostSize,
+                innerScale = motion.currentContentInnerScale(scope),
+            )
+            if (isChatSpaceIdentityTargetVisible(bounds, motion.sources.hostSize, motion.minVisibleIdentityTopPx())) {
+                anchor.place(token, bounds, visibleProvider)
             } else {
                 anchor.remove(token)
             }
@@ -452,7 +504,7 @@ internal fun Modifier.spaceIdentityAnchor(mid: Long, avatar: Boolean): Modifier 
             }
             val returning = motion.isReturning || scope.isRemoving || scope.gesture != null
             val measured = if (avatar) motion.avatar else motion.title
-            if (returning && !isChatSpaceIdentityTargetVisible(measured, motion.sources.hostSize)) {
+            if (returning && !isChatSpaceIdentityTargetVisible(measured, motion.sources.hostSize, motion.minVisibleIdentityTopPx())) {
                 alpha = 1f
                 return@graphicsLayer
             }
@@ -497,7 +549,11 @@ internal fun ChatSpaceIdentity(motion: ChatSpaceTransition, scope: NavTransition
                 false
             } else {
                 val returning = motion.isReturning || scope.isRemoving || scope.gesture != null
-                !returning || isChatSpaceIdentityTargetVisible(motion.avatar, motion.sources.hostSize)
+                !returning || isChatSpaceIdentityTargetVisible(
+                    motion.avatar,
+                    motion.sources.hostSize,
+                    motion.minVisibleIdentityTopPx(),
+                )
             }
         }
         onDispose { ref?.hideAvatarPredicate = null }
@@ -518,7 +574,8 @@ internal fun ChatSpaceIdentity(motion: ChatSpaceTransition, scope: NavTransition
     val maxTitleWidth = with(density) { (motion.sources.hostSize.width * 0.52f).toDp() }
     val fallbackTargets = resolveChatSpaceFallbackIdentityTargets(
         hostSize = motion.sources.hostSize,
-        statusBarTopPx = statusBarTop,
+        // SpaceScreen 列表顶部内边距包含状态栏与 56dp 顶栏高度，估算落点需同步计入顶栏。
+        statusBarTopPx = statusBarTop + with(density) { 56.dp.toPx() },
         heroHeightPx = with(density) { bannerMetrics.heroHeightDp.dp.toPx() },
         avatarOverlapPx = with(density) { 20.dp.toPx() },
         avatarSizePx = with(density) { 80.dp.toPx() },
@@ -625,7 +682,7 @@ internal fun ChatSpaceBackMorphOverlay(
         derivedStateOf {
             chatSpaceBackMorph(
                 open = scope.chatSpaceOpen(),
-                returning = motion.isReturning || scope.isRemoving || scope.gesture != null,
+                returning = motion.hasOpened,
                 glass = glass,
                 lowBlurBudget = lowBlurBudgetState.value,
                 iconsMatch = iconsMatch,
@@ -635,10 +692,18 @@ internal fun ChatSpaceBackMorphOverlay(
     }
     val ref = motion.peer.backBoundsRef
     DisposableEffect(motion, scope, ref) {
-        ref?.hidePredicate = {
-            motion.source() != null && scope.isChatSpaceActive() && scope.chatSpaceOpen().let { it > BACK_MORPH_HANDOFF_MIN && it < BACK_MORPH_HANDOFF_MAX }
+        val predicate: () -> Boolean = {
+            motion.source() != null &&
+                motion.chatBackRect() != null &&
+                scope.isChatSpaceActive() &&
+                scope.chatSpaceOpen().let { it > BACK_MORPH_HANDOFF_MIN && it < BACK_MORPH_HANDOFF_MAX }
         }
-        onDispose { ref?.hidePredicate = null }
+        ref?.hidePredicate = predicate
+        onDispose {
+            if (ref?.hidePredicate === predicate) {
+                ref.hidePredicate = null
+            }
+        }
     }
     val capsuleClipShape = remember(motion, scope, rtl, buttonFrame) {
         DynamicCapsuleClipShape {
@@ -652,6 +717,7 @@ internal fun ChatSpaceBackMorphOverlay(
         }
     }
     Box(
+        contentAlignment = AbsoluteAlignment.TopLeft,
         modifier = Modifier
             .fillMaxSize()
             .zIndex(2f)
@@ -665,7 +731,8 @@ internal fun ChatSpaceBackMorphOverlay(
                 if (!frame.showOverlay || frame.pillAlpha <= 0.005f) return@drawBehind
                 val geom = resolveNavBackButtonCapsuleGeometry(start, target, p, frame, rtl = rtl)
                 val rect = geom.capsuleRect
-                val corner = CornerRadius(rect.height * 0.5f, rect.height * 0.5f)
+                val radius = minOf(rect.width, rect.height) * 0.5f
+                val corner = CornerRadius(radius, radius)
                 drawRoundRect(
                     color = pillSurface.copy(alpha = pillSurface.alpha * frame.pillAlpha),
                     topLeft = rect.topLeft,
@@ -738,9 +805,7 @@ internal fun ChatSpaceBackMorphOverlay(
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.graphicsLayer {
-                    val p = scope.chatSpaceOpen()
-                    val frame = buttonFrame.value
-                    alpha = frame.sourceIconAlpha
+                    alpha = buttonFrame.value.sourceIconAlpha
                 },
             )
             if (motion.peer.chatBackIsClose) {
@@ -749,15 +814,14 @@ internal fun ChatSpaceBackMorphOverlay(
                     contentDescription = null,
                     tint = iconTint,
                     modifier = Modifier.graphicsLayer {
-                        val p = scope.chatSpaceOpen()
-                        val frame = buttonFrame.value
-                        alpha = frame.destinationIconAlpha
+                        alpha = buttonFrame.value.destinationIconAlpha
                     },
                 )
             }
         }
         if (chatBackLabel != null) {
             Box(
+                contentAlignment = AbsoluteAlignment.TopLeft,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -830,11 +894,13 @@ private fun Modifier.identityFlight(
     }
     val target = if (avatar) motion.avatar else motion.title
     val returning = motion.isReturning || scope.isRemoving || scope.gesture != null
+    val minVisibleTopPx = motion.minVisibleIdentityTopPx()
     val end = resolveChatSpaceIdentityTarget(
         measuredTarget = target,
         hostSize = motion.sources.hostSize,
         fallbackTarget = fallbackTarget,
         returning = returning,
+        minVisibleTopPx = minVisibleTopPx,
     )
     if (end == null) {
         alpha = 0f
@@ -853,16 +919,16 @@ private fun Modifier.identityFlight(
     scaleX = scale
     scaleY = scale
     val avatarEnd = fallbackAvatar?.let {
-        resolveChatSpaceIdentityTarget(motion.avatar, motion.sources.hostSize, it, returning)
+        resolveChatSpaceIdentityTarget(motion.avatar, motion.sources.hostSize, it, returning, minVisibleTopPx)
     }
     val left = if (avatarEnd != null) {
         val avatarFrame = chatSpaceIdentityFrame(source, avatarEnd, shell, p, avatar = true)
         chatSpaceTitleLeft(frame, size.width * scale, avatarFrame, rtl)
+    } else if (rtl && !avatar) {
+        frame.right - size.width * scale
     } else frame.left
     translationX = if (rtl) left - (motion.sources.hostSize.width - size.width) else left
     translationY = frame.top
-    // 私信端由外层统一交接，单独淡出头像和昵称会露出底板。
-    alpha = if (isChatSpaceIdentityTargetVisible(target, motion.sources.hostSize)) {
-        chatSpaceFlightIdentityAlpha(p)
-    } else 1f
+    // 无论目标锚点是否完成测量（含错误态或回退估算落点），展开末段统一平滑淡出，避免末帧硬闪。
+    alpha = chatSpaceFlightIdentityAlpha(p)
 }

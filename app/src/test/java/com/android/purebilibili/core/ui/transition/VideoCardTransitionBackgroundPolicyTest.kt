@@ -12,6 +12,43 @@ import kotlin.test.assertTrue
 
 class VideoCardTransitionBackgroundPolicyTest {
     @Test
+    fun interruptingAnOpeningRetainsBlurThroughReleaseAndRegrab() {
+        val state = VideoCardTransitionSnapshotLayerState()
+        for (depth in listOf(0.09f, 0.22f, 0.38f)) {
+            state.frozenAlpha(VideoCardTransitionExposure.Opening, depth)
+            assertEquals(1f, state.frozenAlpha(VideoCardTransitionExposure.BackPreview, depth), 0.0001f)
+            val mid = state.frozenAlpha(VideoCardTransitionExposure.Returning, depth * 0.7f)
+            assertTrue(mid > 0f && mid < 1f)
+            assertEquals(mid, state.frozenAlpha(VideoCardTransitionExposure.Restoring, depth * 0.7f))
+            assertEquals(mid, state.frozenAlpha(VideoCardTransitionExposure.BackPreview, depth * 0.7f))
+            assertEquals(0f, state.frozenAlpha(VideoCardTransitionExposure.Returning, 0f))
+            state.reset()
+            assertEquals(0f, state.frozenAlpha(VideoCardTransitionExposure.BackPreview, 0.15f))
+        }
+    }
+
+    @Test
+    fun cachedBackgroundSeparatesBlurFromPositionAndScrim() {
+        val cache = VideoCardTransitionBackgroundFrameCache()
+        fun at(blur: Float) = cache.resolve(
+            progress = 0.4f, phase = VideoCardTransitionBackgroundPhase.RETURNING,
+            motionTier = MotionTier.Normal, isLightBackground = false,
+            isGestureRestoreInProgress = false, density = 3f, deviceCornerRadiusPx = 0f,
+            scaleReduction = 0.03f, maskProgress = 0.7f, blurProgress = blur,
+        )
+        val first = at(0.2f)
+        val next = at(0.6f)
+        assertEquals(0.2f, first.blurAlpha)
+        assertEquals(0.6f, next.blurAlpha)
+        assertEquals(first.contentScale, next.contentScale)
+        assertEquals(first.scrimAlpha, next.scrimAlpha)
+        assertEquals(first, at(0.2f))
+        assertEquals(0f, resolveVideoCardSnapshotBlurRadiusPx(MotionTier.Reduced, 3f, 1f))
+        val normal = resolveVideoCardSnapshotBlurRadiusPx(MotionTier.Normal, 3f, 1f)
+        assertEquals(normal * 0.55f, resolveVideoCardSnapshotBlurRadiusPx(MotionTier.Normal, 3f, 0.55f))
+    }
+
+    @Test
     fun reversingAtAnyDepthKeepsTheSameBlurRadiusAcrossPhasesAndDensities() {
         for (density in listOf(1f, 1.5f, 2.75f, 3f)) {
             for (step in 0..240) {

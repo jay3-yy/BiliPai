@@ -15,11 +15,13 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -102,27 +104,13 @@ internal data class NavBackButtonMorphFrame(
     val capsuleWidthProgress: Float? = null,
     val geometryOpen: Float? = null,
     val landingScale: Float = 1f,
+    val landingScaleX: Float = landingScale,
+    val landingScaleY: Float = landingScale,
 )
 
 internal fun backMorphSmoothstep(edge0: Float, edge1: Float, x: Float): Float {
     val u = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
     return u * u * (3f - 2f * u)
-}
-
-private fun backButtonLandingScale(remaining: Float, labeled: Boolean, glass: Boolean): Float {
-    if (remaining >= 0.14f) return 1f
-    val compression = when {
-        !glass -> 0.04f
-        labeled -> 0.065f
-        else -> 0.10f
-    }
-    val rebound = compression * 0.32f
-    return when {
-        remaining >= 0.065f -> 1f - compression * (1f - backMorphSmoothstep(0.065f, 0.14f, remaining))
-        remaining >= 0.020f -> 1f + rebound -
-            (compression + rebound) * backMorphSmoothstep(0.020f, 0.065f, remaining)
-        else -> 1f + rebound * backMorphSmoothstep(BACK_MORPH_HANDOFF_MIN, 0.020f, remaining)
-    }
 }
 
 /**
@@ -167,25 +155,31 @@ internal fun resolveNavBackButtonCapsuleGeometry(
             bottom = posRect.bottom,
         )
     }
-    val extraStretchDamping = (1f - (widthDelta / baseHeight).coerceIn(0f, 1f) * 0.65f).coerceIn(0.35f, 1f)
     val breathPx = morphedHeight * frame.heightBreathRatio
-    val stretchPx = if (frame.capsuleWidthProgress != null) {
-        // 私信胶囊的高度与宽度同步膨起，收成圆钮时不能让高度超过宽度。
+    val isDropletBloom = frame.heightBreathRatio > 0.001f || frame.capsuleWidthProgress != null
+    val stretchPx = if (isDropletBloom) {
+        // 液态水滴膨起时保持宽不小于高，收成圆形返回钮时始终保持正圆弧而非竖椭圆。
         maxOf(morphedHeight * frame.trailingStretchRatio, morphedHeight + breathPx - morphedWidth)
     } else {
+        val extraStretchDamping = (1f - (widthDelta / baseHeight).coerceIn(0f, 1f) * 0.65f).coerceIn(0.35f, 1f)
         (morphedHeight * frame.trailingStretchRatio * extraStretchDamping).coerceAtLeast(0f)
     }
-    val leading = if (frame.capsuleWidthProgress != null) breathPx * 0.72f
-        else stretchPx * BACK_MORPH_LEADING_ANCHOR_SHARE
+    val leading = if (isDropletBloom) {
+        // 参考录屏：左缘随高度膨起先行外扩并先于右尾归位，形成非对称液态收尾质感。
+        val leadShare = if (frame.capsuleWidthProgress != null) 0.65f else 0.50f
+        (breathPx * leadShare).coerceIn(0f, stretchPx * 0.5f)
+    } else {
+        stretchPx * BACK_MORPH_LEADING_ANCHOR_SHARE
+    }
     val trailing = stretchPx - leading
     val left = base.left - (if (rtl) trailing else leading)
     val right = base.right + (if (rtl) leading else trailing)
     val top = base.top - breathPx * 0.5f
     val bottom = base.bottom + breathPx * 0.5f
-    val insetX = (right - left) * (1f - frame.landingScale) * 0.5f
-    val insetY = (bottom - top) * (1f - frame.landingScale) * 0.5f
+    val insetX = (right - left) * (1f - frame.landingScaleX) * 0.5f
+    val insetY = (bottom - top) * (1f - frame.landingScaleY) * 0.5f
     val capsule = Rect(left + insetX, top + insetY, right - insetX, bottom - insetY)
-    val leadingSlotDiameter = if (frame.capsuleWidthProgress != null) capsule.height
+    val leadingSlotDiameter = if (isDropletBloom) minOf(capsule.width, capsule.height)
         else morphedHeight * frame.landingScale
     val iconCenterX = if (rtl) {
         capsule.right - leadingSlotDiameter * 0.5f
@@ -292,16 +286,20 @@ internal fun resolveNavBackButtonMorphFrame(
             heightBreathRatio = 0f,
         )
     }
-    // 先让轮廓接近目标，避免残余拉伸抵消压缩。按同一导航进度压入、回升、收稳。
-    val remaining = if (returning) raw else 1f - raw
-    val travel = remaining * backMorphSmoothstep(0.052f, 0.14f, remaining)
-    val p = if (returning) travel else 1f - travel
-    val landsOnLabel = if (returning) hasSourceLabel else hasDestinationLabel
-    val landingScale = backButtonLandingScale(remaining, landsOnLabel, glass)
-    val bell = (4f * p * (1f - p)).coerceIn(0f, 1f)
-    val blurBell = bell * bell
+    // 严格对齐录屏单段相移液态收尾曲线（无末段竖蛋晃动、无低于静止尺寸的二次压扁）：
+    // - 高度（`heightSwell`）先膨起并先于宽度落稳（`progress / 0.94`），左缘随之先归位；
+    // - 横向尾端（`widthSwell` / `overshoot`）相位略滞后达峰，并在整个后半程丝滑收回至最终圆形或扁圆。
+    val p = raw
+    val progress = if (returning) 1f - p else p
+    val heightProgress = (progress / 0.94f).coerceIn(0f, 1f)
+    val heightTravel = heightProgress.pow(0.95f)
+    val heightSwell = (4f * heightTravel * (1f - heightTravel)).coerceIn(0f, 1f)
+    val widthTravel = progress.pow(1.38f)
+    val widthSwell = (4f * widthTravel * (1f - widthTravel)).coerceIn(0f, 1f)
+    val swell = ((heightSwell + widthSwell) * 0.5f).coerceIn(0f, 1f)
+    val blurBell = swell * swell
     val sourceIconAlpha = if (iconsMatch) {
-        if (glass) 1f - 0.18f * blurBell else 1f
+        if (glass) 1f - 0.34f * blurBell else 1f
     } else {
         1f - backMorphSmoothstep(0.22f, 0.56f, p)
     }
@@ -311,28 +309,27 @@ internal fun resolveNavBackButtonMorphFrame(
         backMorphSmoothstep(0.44f, 0.78f, p)
     }
     // 文字/未读计数融解节奏（对齐录屏 < 1219 <-> <）：
-    // - 源端文字在 0.08..0.46 快速模糊淡出并向起始边轻滑；
-    // - 目标端文字在 0.54..0.92 从雾化态迅速收清显现。
+    // - 展开（进入空间）前中段柔和模糊淡出；
+    // - 返回（退回私信）在中段快速凝清显现，随后右尾继续平滑收稳。
     val sourceLabelAlpha = when {
         !hasSourceLabel -> 0f
-        labelsMatch -> if (glass) 1f - 0.20f * blurBell else 1f
-        else -> 1f - backMorphSmoothstep(0.08f, 0.46f, p)
+        labelsMatch -> if (glass) 1f - 0.24f * blurBell else 1f
+        else -> 1f - backMorphSmoothstep(0.08f, 0.54f, p)
     }
     val destLabelAlpha = when {
         !hasDestinationLabel || labelsMatch -> 0f
-        else -> backMorphSmoothstep(0.54f, 0.92f, p)
+        else -> backMorphSmoothstep(0.46f, 0.92f, p)
     }
-    val sourceLabelSlide = if (hasSourceLabel && !labelsMatch) backMorphSmoothstep(0.04f, 0.48f, p) else 0f
-    val destLabelSlide = if (hasDestinationLabel && !labelsMatch) 1f - backMorphSmoothstep(0.52f, 0.96f, p) else 0f
-    // 水滴凝聚缩放：消散时微微收拢、浮现时随清晰度同步饱满，对齐录屏 0.26s..0.34s / 0.56s..0.62s 质感。
-    val sourceLabelScale = if (hasSourceLabel && !labelsMatch) 0.78f + 0.22f * sourceLabelAlpha else 1f
-    val destLabelScale = if (hasDestinationLabel && !labelsMatch) 0.78f + 0.22f * destLabelAlpha else 1f
+    val sourceLabelSlide = if (hasSourceLabel && !labelsMatch) backMorphSmoothstep(0.04f, 0.56f, p) else 0f
+    val destLabelSlide = if (hasDestinationLabel && !labelsMatch) 1f - backMorphSmoothstep(0.44f, 0.96f, p) else 0f
+    val sourceLabelScale = if (hasSourceLabel && !labelsMatch) 0.86f + 0.14f * sourceLabelAlpha else 1f
+    val destLabelScale = if (hasDestinationLabel && !labelsMatch) 0.86f + 0.14f * destLabelAlpha else 1f
     val startIconScale = if (hasSourceLabel) BACK_MORPH_LABELED_ICON_SCALE else 1f
     val endIconScale = if (hasDestinationLabel) BACK_MORPH_LABELED_ICON_SCALE else 1f
     val baseIconSizeScale = startIconScale + (endIconScale - startIconScale) * p
     val anyLabel = hasSourceLabel || hasDestinationLabel
     val labelBlurDp = if (glass && !lowBlurBudget && anyLabel) {
-        BACK_MORPH_LABEL_MAX_BLUR_DP * bell
+        BACK_MORPH_LABEL_MAX_BLUR_DP * blurBell
     } else 0f
 
     if (!glass) {
@@ -342,8 +339,10 @@ internal fun resolveNavBackButtonMorphFrame(
             hideDestinationReal = true,
             destinationRealTransform = NavBackButtonRealTransform(alpha = 0f),
             geometryOpen = p,
-            landingScale = landingScale,
-            iconScale = landingScale * baseIconSizeScale * (1f + (if (returning) 0.04f else 0.03f) * bell),
+            landingScale = 1f,
+            landingScaleX = 1f,
+            landingScaleY = 1f,
+            iconScale = baseIconSizeScale * (1f + (if (returning) 0.04f else 0.03f) * swell),
             pillAlpha = 0f,
             topSheenAlpha = 0f,
             edgeAlpha = 0f,
@@ -357,45 +356,68 @@ internal fun resolveNavBackButtonMorphFrame(
             labelBlurRadiusDp = 0f,
             sourceLabelSlideFraction = sourceLabelSlide,
             destinationLabelSlideFraction = destLabelSlide,
-            sourceLabelScale = sourceLabelScale * landingScale,
-            destinationLabelScale = destLabelScale * landingScale,
+            sourceLabelScale = sourceLabelScale,
+            destinationLabelScale = destLabelScale,
         )
     }
-    val stretchMax = if (returning) 0.42f else 0.28f
-    val heightBreath = if (returning) -0.08f else -0.05f
+    // 胶囊底板保持实色接管，仅附加反光随容器描边一起收尾。
+    val highlight = if (lowBlurBudget) 0f else sharedGlassHighlightEnvelope(p)
+    val tailOvershoot = backMorphSmoothstep(0.24f, 0.72f, progress) *
+        (1f - backMorphSmoothstep(0.72f, 1f, progress))
+    val widthProgress = if (anyLabel) {
+        if (returning) 1f - backMorphSmoothstep(0f, 0.88f, progress)
+        else p.pow(1.25f)
+    } else null
+    val heightBreath = when {
+        anyLabel -> (if (returning) 0.23f else 0.21f) * heightSwell
+        returning -> 0.20f * heightSwell
+        else -> 0.17f * heightSwell
+    }
+    val trailingStretch = when {
+        anyLabel && returning -> 0.28f * tailOvershoot
+        anyLabel -> 0.06f * widthSwell
+        returning -> 0.32f * widthSwell + 0.14f * tailOvershoot
+        else -> 0.26f * widthSwell + 0.08f * tailOvershoot
+    }
     return NavBackButtonMorphFrame(
         showOverlay = true,
         hideSourceReal = true,
         hideDestinationReal = true,
         destinationRealTransform = NavBackButtonRealTransform(alpha = 0f),
+        capsuleWidthProgress = widthProgress,
         geometryOpen = p,
-        landingScale = landingScale,
-        iconScale = landingScale * baseIconSizeScale * (1f - 0.08f * bell),
+        landingScale = 1f,
+        landingScaleX = 1f,
+        landingScaleY = 1f,
+        iconScale = baseIconSizeScale * (1f + 0.04f * heightSwell),
         pillAlpha = 1f,
-        topSheenAlpha = if (lowBlurBudget) 0f else 0.10f + 0.08f * bell,
-        edgeAlpha = if (lowBlurBudget) 0f else 0.14f + 0.16f * bell,
+        topSheenAlpha = highlight * (0.10f + 0.10f * swell),
+        edgeAlpha = highlight * (0.14f + 0.18f * swell),
         sourceIconAlpha = sourceIconAlpha,
         destinationIconAlpha = destIconAlpha,
-        iconBlurRadiusDp = if (lowBlurBudget) 0f else BACK_MORPH_MAX_BLUR_DP * bell,
-        trailingStretchRatio = stretchMax * bell,
-        heightBreathRatio = heightBreath * bell,
+        iconBlurRadiusDp = if (lowBlurBudget) 0f else BACK_MORPH_MAX_BLUR_DP * blurBell,
+        trailingStretchRatio = trailingStretch,
+        heightBreathRatio = heightBreath,
         sourceLabelAlpha = sourceLabelAlpha,
         destinationLabelAlpha = destLabelAlpha,
         labelBlurRadiusDp = labelBlurDp,
         sourceLabelSlideFraction = sourceLabelSlide,
         destinationLabelSlideFraction = destLabelSlide,
-        sourceLabelScale = sourceLabelScale * landingScale,
-        destinationLabelScale = destLabelScale * landingScale,
+        sourceLabelScale = sourceLabelScale,
+        destinationLabelScale = destLabelScale,
     )
 }
 
-internal data class NavBackButtonAnchorSnapshot(
+internal class NavBackButtonAnchorSnapshot(
     val token: Any,
-    val rectInHost: Rect,
+    rectInHost: Rect,
     val explicit: Boolean,
     val isCloseIcon: Boolean,
     val label: NavBackButtonLabelSpec? = null,
-)
+) {
+    // 仅图层读取坐标，分屏或顶栏重排时无需重新组合按钮。
+    var rectInHost by mutableStateOf(rectInHost)
+}
 
 internal class ActiveNavBackMorphSession(
     val sourceOwner: BiliPaiNavKey,
@@ -412,13 +434,18 @@ internal class NavBackButtonMorphRegistry(
     override val hostView: View?,
 ) : NavBackButtonAnchorRegistry {
     private val anchors = mutableMapOf<Any, MutableMap<Any, NavBackButtonAnchorSnapshot>>()
-    private val sessions = mutableListOf<ActiveNavBackMorphSession>()
+    private val sessions = mutableStateListOf<ActiveNavBackMorphSession>()
 
     var anchorVersion by mutableIntStateOf(0)
         private set
 
-    var activeSession by mutableStateOf<ActiveNavBackMorphSession?>(null)
-        private set
+    // 连退时多个离场页可能共存，只有位于当前两层之间的页面能接管全局按钮。
+    val activeSession by derivedStateOf(structuralEqualityPolicy()) {
+        sessions.lastOrNull { session ->
+            val depth = session.navScopeState.value.relativeDepth
+            depth > -1f && depth <= 0f
+        }
+    }
 
     fun resolveAnchor(owner: Any): NavBackButtonAnchorSnapshot? {
         val entries = anchors[owner] ?: return null
@@ -436,6 +463,13 @@ internal class NavBackButtonMorphRegistry(
     ) {
         val previous = resolveAnchor(owner)
         val map = anchors.getOrPut(owner) { mutableMapOf() }
+        val existing = map[token]
+        if (existing != null && existing.explicit == explicit &&
+            existing.isCloseIcon == isCloseIcon && existing.label == label
+        ) {
+            existing.rectInHost = rectInHost
+            return
+        }
         map[token] = NavBackButtonAnchorSnapshot(
             token = token,
             rectInHost = rectInHost,
@@ -444,22 +478,20 @@ internal class NavBackButtonMorphRegistry(
             label = label,
         )
         val updated = resolveAnchor(owner)
-        if (previous == null ||
-            updated == null ||
-            previous.isCloseIcon != updated.isCloseIcon ||
-            previous.label != updated.label
-        ) {
+        if (previous !== updated) {
             anchorVersion += 1
         }
     }
 
     override fun clearAnchor(owner: Any, token: Any) {
         val map = anchors[owner] ?: return
+        val previous = resolveAnchor(owner)
         val removed = map.remove(token)
         if (map.isEmpty()) {
             anchors.remove(owner)
         }
-        if (removed != null && anchors[owner] == null) {
+        val updated = resolveAnchor(owner)
+        if (removed != null && previous != updated) {
             anchorVersion += 1
         }
     }
@@ -467,15 +499,15 @@ internal class NavBackButtonMorphRegistry(
     fun attachSession(session: ActiveNavBackMorphSession) {
         sessions.removeAll { it === session }
         sessions.add(session)
-        activeSession = sessions.lastOrNull()
     }
 
     fun detachSession(session: ActiveNavBackMorphSession) {
         sessions.removeAll { it === session }
-        activeSession = sessions.lastOrNull()
     }
 
     override fun resolveRealButtonTransform(owner: Any, token: Any): NavBackButtonRealTransform {
+        @Suppress("UNUSED_VARIABLE")
+        val observedVersion = anchorVersion
         val session = activeSession ?: return NavBackButtonRealTransform.Identity
         if (owner != session.sourceOwner && owner != session.destinationOwner) {
             return NavBackButtonRealTransform.Identity
@@ -495,7 +527,7 @@ internal class NavBackButtonMorphRegistry(
         val openFraction = (1f + scope.relativeDepth.coerceAtMost(0f)).coerceIn(0f, 1f)
         val frame = resolveNavBackButtonMorphFrame(
             open = openFraction,
-            returning = session.isReturning() || scope.isRemoving || scope.gesture != null,
+            returning = session.isReturning(),
             glass = session.liquidGlassEnabled(),
             lowBlurBudget = session.lowBlurBudgetForced(),
             reducedMotion = session.reducedMotion() || session.motionTier() == MotionTier.Reduced,
@@ -546,6 +578,7 @@ internal fun BindNavBackButtonMorphSession(
             )
         }
     }
+    val latestReturning = rememberUpdatedState(isReturning)
     DisposableEffect(registry, sourceOwner, destinationOwner, morphing) {
         if (!morphing) {
             onDispose {}
@@ -554,7 +587,7 @@ internal fun BindNavBackButtonMorphSession(
                 sourceOwner = sourceOwner,
                 destinationOwner = destinationOwner,
                 navScopeState = latestScope,
-                isReturning = isReturning,
+                isReturning = { latestReturning.value() },
                 liquidGlassEnabled = liquidGlassEnabled,
                 lowBlurBudgetForced = lowBlurBudgetForced,
                 motionTier = motionTier,
@@ -566,12 +599,43 @@ internal fun BindNavBackButtonMorphSession(
     }
 }
 
+private fun resolveBackOverlayGeometry(
+    session: ActiveNavBackMorphSession,
+    source: NavBackButtonAnchorSnapshot,
+    destination: NavBackButtonAnchorSnapshot,
+    rtl: Boolean,
+    glassEnabled: Boolean,
+    lowBudget: Boolean,
+): Pair<NavBackButtonMorphFrame, NavBackButtonCapsuleGeometry>? {
+    val scope = session.navScopeState.value
+    val depth = scope.relativeDepth
+    if (!isDeterministicSharedContainerMorphing(depth, scope.isRunning, scope.isRemoving, scope.gesture != null)) {
+        return null
+    }
+    val p = (1f + depth).coerceIn(0f, 1f)
+    val frame = resolveNavBackButtonMorphFrame(
+        open = p,
+        returning = session.isReturning(),
+        glass = glassEnabled && session.liquidGlassEnabled(),
+        lowBlurBudget = lowBudget || session.lowBlurBudgetForced(),
+        reducedMotion = session.reducedMotion() || session.motionTier() == MotionTier.Reduced,
+        hasSourceBack = true,
+        hasDestinationBack = true,
+        iconsMatch = source.isCloseIcon == destination.isCloseIcon,
+        hasSourceLabel = source.label != null,
+        hasDestinationLabel = destination.label != null,
+        labelsMatch = source.label != null && source.label == destination.label,
+    )
+    if (!frame.showOverlay) return null
+    return frame to resolveNavBackButtonCapsuleGeometry(source.rectInHost, destination.rectInHost, p, frame, rtl = rtl)
+}
+
 internal class DynamicCapsuleClipShape(
     private val rectProvider: () -> Rect?,
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val rect = rectProvider() ?: return Outline.Rectangle(Rect(Offset.Zero, size))
-        val r = rect.height * 0.5f
+        val r = minOf(rect.width, rect.height) * 0.5f
         return Outline.Rounded(RoundRect(rect = rect, cornerRadius = CornerRadius(r, r)))
     }
 }
@@ -628,49 +692,29 @@ internal fun NavBackButtonMorphOverlay(
     val iconBlurCache = remember(session) { NavBackButtonBlurEffectCache() }
     val labelBlurCache = remember(session) { NavBackButtonBlurEffectCache() }
 
-    fun resolveLiveFrameAndGeometry(): Pair<NavBackButtonMorphFrame, NavBackButtonCapsuleGeometry>? {
-        val scope = session.navScopeState.value
-        val start = registry.resolveAnchor(session.sourceOwner)?.rectInHost ?: return null
-        val end = registry.resolveAnchor(session.destinationOwner)?.rectInHost ?: return null
-        val morphing = isDeterministicSharedContainerMorphing(
-            relativeDepth = scope.relativeDepth,
-            isRunning = scope.isRunning,
-            isRemoving = scope.isRemoving,
-            gestureActive = scope.gesture != null,
-        )
-        if (!morphing) return null
-        val p = (1f + scope.relativeDepth.coerceAtMost(0f)).coerceIn(0f, 1f)
-        val frame = resolveNavBackButtonMorphFrame(
-            open = p,
-            returning = session.isReturning() || scope.isRemoving || scope.gesture != null,
-            glass = glassEnabled && session.liquidGlassEnabled(),
-            lowBlurBudget = lowBlurBudgetState.value || session.lowBlurBudgetForced(),
-            reducedMotion = session.reducedMotion() || session.motionTier() == MotionTier.Reduced,
-            hasSourceBack = true,
-            hasDestinationBack = true,
-            iconsMatch = iconsMatch,
-            hasSourceLabel = sourceLabel != null,
-            hasDestinationLabel = destLabel != null,
-            labelsMatch = labelsMatch,
-        )
-        if (!frame.showOverlay) return null
-        val geom = resolveNavBackButtonCapsuleGeometry(start, end, p, frame, rtl = rtl)
-        return frame to geom
+    // 轮廓、图标和两端文字共用一次几何计算，进度只在绘制层读取。
+    val liveFrame = remember(registry, session, initialSource, initialDest, rtl, glassEnabled, lowBlurBudgetState) {
+        derivedStateOf {
+            if (registry.activeSession !== session) null else resolveBackOverlayGeometry(
+                session, initialSource, initialDest, rtl, glassEnabled, lowBlurBudgetState.value,
+            )
+        }
     }
-
-    val capsuleClipShape = remember(session, rtl, glassEnabled, iconsMatch, sourceLabel, destLabel) {
-        DynamicCapsuleClipShape { resolveLiveFrameAndGeometry()?.second?.capsuleRect }
+    val capsuleClipShape = remember(liveFrame) {
+        DynamicCapsuleClipShape { liveFrame.value?.second?.capsuleRect }
     }
 
     Box(
+        contentAlignment = AbsoluteAlignment.TopLeft,
         modifier = Modifier
             .fillMaxSize()
             .clearAndSetSemantics {}
             .drawBehind {
-                val (frame, geom) = resolveLiveFrameAndGeometry() ?: return@drawBehind
+                val (frame, geom) = liveFrame.value ?: return@drawBehind
                 if (frame.pillAlpha <= 0.005f) return@drawBehind
                 val rect = geom.capsuleRect
-                val corner = CornerRadius(rect.height * 0.5f, rect.height * 0.5f)
+                val radius = minOf(rect.width, rect.height) * 0.5f
+                val corner = CornerRadius(radius, radius)
                 drawRoundRect(
                     color = pillSurface.copy(alpha = pillSurface.alpha * frame.pillAlpha),
                     topLeft = rect.topLeft,
@@ -715,7 +759,7 @@ internal fun NavBackButtonMorphOverlay(
             modifier = Modifier
                 .size(48.dp)
                 .graphicsLayer {
-                    val resolved = resolveLiveFrameAndGeometry()
+                    val resolved = liveFrame.value
                     if (resolved == null || size.width <= 0f || size.height <= 0f) {
                         alpha = 0f
                         renderEffect = null
@@ -736,7 +780,7 @@ internal fun NavBackButtonMorphOverlay(
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.graphicsLayer {
-                    val resolved = resolveLiveFrameAndGeometry()
+                    val resolved = liveFrame.value
                     alpha = resolved?.first?.sourceIconAlpha ?: 0f
                 },
             )
@@ -746,7 +790,7 @@ internal fun NavBackButtonMorphOverlay(
                     contentDescription = null,
                     tint = iconTint,
                     modifier = Modifier.graphicsLayer {
-                        val resolved = resolveLiveFrameAndGeometry()
+                        val resolved = liveFrame.value
                         alpha = resolved?.first?.destinationIconAlpha ?: 0f
                     },
                 )
@@ -754,10 +798,11 @@ internal fun NavBackButtonMorphOverlay(
         }
         if (sourceLabel != null || destLabel != null) {
             Box(
+                contentAlignment = AbsoluteAlignment.TopLeft,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val active = resolveLiveFrameAndGeometry() != null
+                        val active = liveFrame.value != null
                         clip = active
                         shape = capsuleClipShape
                         alpha = if (active) 1f else 0f
@@ -768,7 +813,7 @@ internal fun NavBackButtonMorphOverlay(
                         contentAlignment = if (rtl) Alignment.CenterEnd else Alignment.CenterStart,
                         modifier = Modifier
                             .graphicsLayer {
-                                val resolved = resolveLiveFrameAndGeometry()
+                                val resolved = liveFrame.value
                                 if (resolved == null || size.width <= 0f || size.height <= 0f) {
                                     alpha = 0f
                                     renderEffect = null
@@ -800,7 +845,7 @@ internal fun NavBackButtonMorphOverlay(
                         contentAlignment = if (rtl) Alignment.CenterEnd else Alignment.CenterStart,
                         modifier = Modifier
                             .graphicsLayer {
-                                val resolved = resolveLiveFrameAndGeometry()
+                                val resolved = liveFrame.value
                                 if (resolved == null || size.width <= 0f || size.height <= 0f) {
                                     alpha = 0f
                                     renderEffect = null

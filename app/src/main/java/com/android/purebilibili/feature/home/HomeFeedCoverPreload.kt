@@ -17,13 +17,13 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import com.android.purebilibili.core.ui.components.LocalPageImageMemory
+import com.android.purebilibili.core.ui.components.PageImageMemory
 import com.android.purebilibili.core.util.BackgroundLane
 import com.android.purebilibili.core.util.backgroundImagePreload
 import com.android.purebilibili.core.util.homeCoverDecodePolicy
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.home.components.cards.warmHomeCardCoverTint
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -86,7 +86,8 @@ internal fun HomeFeedCoverPreload(
     val loader = imageLoader ?: context.imageLoader
     val memory = LocalPageImageMemory.current
     val enabled = allowed && !memory.released && !isDataSaverActive && aheadCount > 0
-    val ledger = remember(loader, memory, memory.generation) { HomeCoverPrefetchLedger() }
+    val generation = memory.generation
+    val ledger = remember(loader, memory, generation) { HomeCoverPrefetchLedger() }
     // 配色来源切换时只取消取色子任务，图片预取继续消费当前窗口。
     val tintScope = if (warmCoverTint && enabled) {
         key(videos, requestSpec, ledger) { rememberCoroutineScope() }
@@ -115,7 +116,7 @@ internal fun HomeFeedCoverPreload(
         val windowFlow = MutableStateFlow(HomeCoverPreloadWindow())
         val inFlight = mutableSetOf<String>()
 
-        coroutineScope {
+        memory.runPreload(generation) {
             launch {
                 produceHomeCoverPreloadWindows(
                     motion = {
@@ -157,6 +158,8 @@ internal fun HomeFeedCoverPreload(
                         context = context,
                         loader = loader,
                         tintScope = { latestTintScope },
+                        memory = memory,
+                        generation = generation,
                     )
                 }
             }
@@ -207,6 +210,8 @@ private suspend fun preloadHomeCover(
     context: Context,
     loader: ImageLoader,
     tintScope: () -> CoroutineScope?,
+    memory: PageImageMemory,
+    generation: Long,
 ) {
     val video = videos[index]
     val source = resolveHomeCoverImageSource(video, false, requestSpec)
@@ -225,7 +230,9 @@ private suspend fun preloadHomeCover(
             // 取色挂在页面效果作用域，不阻塞下一张封面；过期窗口不再追加预热。
             if (lane == BackgroundLane.NEAR && isCurrent()) {
                 tintScope()?.launch {
-                    warmHomeCardCoverTint(context, source.cacheKey, source.url, isCurrent = isCurrent)
+                    memory.runPreload(generation) {
+                        warmHomeCardCoverTint(context, source.cacheKey, source.url, isCurrent = isCurrent)
+                    }
                 }
             }
         }

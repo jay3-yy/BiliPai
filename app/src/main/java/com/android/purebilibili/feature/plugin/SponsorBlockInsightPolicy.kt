@@ -352,4 +352,15 @@ internal object SponsorBlockInsightStore {
             )
         }
     }
+
+    suspend fun clearRecords(context: Context) {
+        writeMutex.withLock {
+            PluginStore.setDataJson(
+                context = context,
+                pluginId = BuiltinPluginIds.SPONSOR_BLOCK,
+                name = SPONSOR_BLOCK_HISTORY_STORE_NAME,
+                dataJson = "[]"
+            )
+        }
+    }
 }

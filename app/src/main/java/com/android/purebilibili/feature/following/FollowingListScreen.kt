@@ -113,6 +113,7 @@ import kotlinx.collections.immutable.toPersistentSet
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.core.ui.AppDialogAction
 
 // UI 状态
 @Immutable
@@ -1162,7 +1163,7 @@ fun FollowingListScreen(
                                 title = { AppText(stringResource(R.string.w14_batch_unfollow_title)) },
                                 text = { AppText(stringResource(R.string.w14_batch_unfollow_confirm_fmt, selectedCount)) },
                                 confirmButton = {
-                                    AppButton(
+                                    AppDialogAction(
                                         onClick = {
                                             val targets = selectedMids.toList()
                                             scope.launch {
@@ -1186,7 +1187,7 @@ fun FollowingListScreen(
                                     }
                                 },
                                 dismissButton = {
-                                    AppTextButton(
+                                    AppDialogAction(
                                         onClick = { showBatchUnfollowConfirm = false },
                                         enabled = !isBatchUnfollowing
                                     ) {
@@ -1276,7 +1277,7 @@ fun FollowingListScreen(
                                     }
                                 },
                                 confirmButton = {
-                                    AppButton(
+                                    AppDialogAction(
                                         onClick = {
                                             groupDialogSaving = true
                                             scope.launch {
@@ -1313,7 +1314,7 @@ fun FollowingListScreen(
                                     }
                                 },
                                 dismissButton = {
-                                    AppTextButton(
+                                    AppDialogAction(
                                         onClick = { showBatchGroupDialog = false },
                                         enabled = !groupDialogSaving
                                     ) {

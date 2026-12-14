@@ -10,6 +10,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.AppDialogAction
 
 @Composable
 internal fun DanmakuSameSendConfirmation(
@@ -29,10 +30,10 @@ internal fun DanmakuSameSendConfirmation(
             }
         },
         confirmButton = {
-            AppTextButton(onClick = onConfirm, enabled = !isSending && text.isNotBlank()) {
+            AppDialogAction(onClick = onConfirm, enabled = !isSending && text.isNotBlank()) {
                 AppText(stringResource(if (isSending) R.string.w9v_sending_dots else R.string.w9v_send))
             }
         },
-        dismissButton = { AppTextButton(onClick = onDismiss, enabled = !isSending) { AppText(stringResource(R.string.w9v_cancel)) } },
+        dismissButton = { AppDialogAction(onClick = onDismiss, enabled = !isSending) { AppText(stringResource(R.string.w9v_cancel)) } },
     )
 }

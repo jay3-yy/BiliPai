@@ -144,6 +144,7 @@ import com.android.purebilibili.feature.list.HistoryViewModel
 import com.android.purebilibili.feature.list.LikedVideosViewModel
 import com.android.purebilibili.feature.list.FavoriteViewModel
 import com.android.purebilibili.feature.list.FavoriteCollectionRoute
+import com.android.purebilibili.feature.list.toDetailKey
 import com.android.purebilibili.feature.list.HistoryNavigationKind
 import com.android.purebilibili.feature.list.resolveHistoryCardContainerTarget
 import com.android.purebilibili.feature.list.ListScopedSearchChannelKind
@@ -292,6 +293,7 @@ import com.android.purebilibili.navigation3.BiliPaiProgrammaticBackDispatcher
 import com.android.purebilibili.navigation3.BiliPaiNavCardSourceDirection
 import com.android.purebilibili.navigation3.BiliPaiNavEntryContentRole
 import com.android.purebilibili.navigation3.BiliPaiNavKey
+import com.android.purebilibili.navigation3.resolveDynamicCollectionTarget
 import com.android.purebilibili.navigation3.BiliPaiNavSourceMetadata
 import com.android.purebilibili.navigation3.BiliPaiReturnSessionState
 import com.android.purebilibili.navigation3.BiliPaiVideoSource
@@ -3417,6 +3419,7 @@ fun AppNavigation(
                                         if (applyHostOwnedSnapshotOnRoute) {
                                             pinnedModifier.videoCardTransitionBackgroundEffect(
                                                 progressProvider = backgroundState.progressProvider,
+                                                blurProgressProvider = backgroundState.blurProgressProvider,
                                                 maskProgressProvider = backgroundState.maskProgressProvider,
                                                 phaseProvider = backgroundState.phaseProvider,
                                                 exposureProvider = backgroundState.exposureProvider,
@@ -3438,6 +3441,8 @@ fun AppNavigation(
                                         } else if (!useHostOwnedBackgroundSnapshot) {
                                             pinnedModifier.videoCardTransitionLiveBackgroundEffect(
                                                 progressProvider = backgroundState.progressProvider,
+                                                blurProgressProvider = backgroundState.blurProgressProvider,
+                                                maskProgressProvider = backgroundState.maskProgressProvider,
                                                 phaseProvider = backgroundState.phaseProvider,
                                                 exposureProvider = backgroundState.exposureProvider,
                                                 isGestureRestoreInProgressProvider = backgroundState.isGestureRestoreInProgressProvider,
@@ -3527,18 +3532,7 @@ fun AppNavigation(
                                 if (musicId > 0L) pushNavigation3Key(BiliPaiNavKey.MusicDetail(musicId))
                             },
                             onCollectionClick = { mediaId, ownerMid, title, url ->
-                                if (mediaId > 0L && url.contains("medialist/detail/ml", ignoreCase = true)) {
-                                    pushNavigation3Key(
-                                        BiliPaiNavKey.SeasonSeriesDetail(
-                                            type = "favorite",
-                                            id = mediaId,
-                                            mid = ownerMid,
-                                            title = title,
-                                        )
-                                    )
-                                } else if (url.isNotBlank()) {
-                                    pushNavigation3Key(BiliPaiNavKey.Web(url = url, title = title))
-                                }
+                                resolveDynamicCollectionTarget(mediaId, ownerMid, title, url)?.let { pushNavigation3Key(it) }
                             },
                             onCourseClick = { url, title ->
                                 val courseNav = com.android.purebilibili.feature.bangumi.policy.parseCourseNavigation(url)
@@ -4144,18 +4138,7 @@ fun AppNavigation(
                             if (musicId > 0L) pushNavigation3Key(BiliPaiNavKey.MusicDetail(musicId))
                         },
                         onCollectionClick = { mediaId, ownerMid, title, url ->
-                            if (mediaId > 0L && url.contains("medialist/detail/ml", ignoreCase = true)) {
-                                pushNavigation3Key(
-                                    BiliPaiNavKey.SeasonSeriesDetail(
-                                        type = "favorite",
-                                        id = mediaId,
-                                        mid = ownerMid,
-                                        title = title,
-                                    )
-                                )
-                            } else if (url.isNotBlank()) {
-                                pushNavigation3Key(BiliPaiNavKey.Web(url = url, title = title))
-                            }
+                            resolveDynamicCollectionTarget(mediaId, ownerMid, title, url)?.let { pushNavigation3Key(it) }
                         },
                         onCourseClick = { url, title ->
                             val courseNav = com.android.purebilibili.feature.bangumi.policy.parseCourseNavigation(url)
@@ -4362,18 +4345,7 @@ fun AppNavigation(
                             if (musicId > 0L) pushNavigation3Key(BiliPaiNavKey.MusicDetail(musicId))
                         },
                         onCollectionClick = { mediaId, ownerMid, title, url ->
-                            if (mediaId > 0L && url.contains("medialist/detail/ml", ignoreCase = true)) {
-                                pushNavigation3Key(
-                                    BiliPaiNavKey.SeasonSeriesDetail(
-                                        type = "favorite",
-                                        id = mediaId,
-                                        mid = ownerMid,
-                                        title = title,
-                                    )
-                                )
-                            } else if (url.isNotBlank()) {
-                                pushNavigation3Key(BiliPaiNavKey.Web(url = url, title = title))
-                            }
+                            resolveDynamicCollectionTarget(mediaId, ownerMid, title, url)?.let { pushNavigation3Key(it) }
                         },
                         onCourseClick = { url, title ->
                             val courseNav = com.android.purebilibili.feature.bangumi.policy.parseCourseNavigation(url)
@@ -5124,16 +5096,7 @@ fun AppNavigation(
                             )
                         },
                         onCollectionClick = { route ->
-                            pushNavigation3Key(
-                                BiliPaiNavKey.SeasonSeriesDetail(
-                                    type = route.type,
-                                    id = route.id,
-                                    mid = route.mid,
-                                    title = route.title,
-                                    ownerName = route.ownerName,
-                                    sharedElementTransition = route.sharedElementTransition
-                                )
-                            )
+                            pushNavigation3Key(route.toDetailKey())
                         },
                         onPlayAllAudioClick = { bvid, cid ->
                             pushNavigation3Key(
@@ -5358,16 +5321,7 @@ fun AppNavigation(
                                 pushNavigation3Target(BiliPaiNavKey.Space(mid))
                             },
                             onCollectionClick = { route ->
-                                pushNavigation3Key(
-                                    BiliPaiNavKey.SeasonSeriesDetail(
-                                        type = route.type,
-                                        id = route.id,
-                                        mid = route.mid,
-                                        title = route.title,
-                                        ownerName = route.ownerName,
-                                        sharedElementTransition = route.sharedElementTransition
-                                    )
-                                )
+                                pushNavigation3Key(route.toDetailKey())
                             }
                         )
                     }

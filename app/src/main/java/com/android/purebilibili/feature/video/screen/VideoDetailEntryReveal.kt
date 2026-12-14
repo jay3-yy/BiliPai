@@ -110,17 +110,24 @@ internal fun rememberVideoDetailLateContentReveal(
     contentVisible: Boolean = true,
 ): State<Float> {
     val reduceMotion = rememberSystemReduceMotion()
-    val reveal = remember { Animatable(if (!animateOnMount && contentVisible) 1f else 0f) }
-    LaunchedEffect(reveal, reduceMotion, contentVisible) {
+    val componentMotionEnabled = LocalComponentMotionEnabled.current
+    val reveal = remember {
+        Animatable(if ((!animateOnMount || !componentMotionEnabled) && contentVisible) 1f else 0f)
+    }
+    LaunchedEffect(reveal, reduceMotion, componentMotionEnabled, contentVisible) {
         if (contentVisible && reveal.value < 1f) {
-            reveal.animateTo(
-                1f,
-                tween(
-                    durationMillis = if (reduceMotion) VIDEO_DETAIL_REDUCED_REVEAL_DURATION_MS
-                    else VIDEO_DETAIL_ENTRY_REVEAL_DURATION_MS,
-                    easing = AppMotionEasing.Md3StandardDecelerate,
-                ),
-            )
+            if (!componentMotionEnabled) {
+                reveal.snapTo(1f)
+            } else {
+                reveal.animateTo(
+                    1f,
+                    tween(
+                        durationMillis = if (reduceMotion) VIDEO_DETAIL_REDUCED_REVEAL_DURATION_MS
+                        else VIDEO_DETAIL_ENTRY_REVEAL_DURATION_MS,
+                        easing = AppMotionEasing.Md3StandardDecelerate,
+                    ),
+                )
+            }
         }
     }
     return reveal.asState()

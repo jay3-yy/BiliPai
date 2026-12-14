@@ -65,6 +65,7 @@ import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.launch
 import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.AppDialogAction
 
 private fun AppearanceSceneRecipe.semanticIcon(): ImageVector = when (this) {
     AppearanceSceneRecipe.NATIVE_MD3 -> Icons.Outlined.Palette
@@ -462,17 +463,17 @@ private fun CustomizedSettingsSummaryDialog(
         },
         confirmButton = {
             if (onReset != null && items.isNotEmpty()) {
-                AppTextButton(onClick = {
+                AppDialogAction(onClick = {
                     onDismiss()
                     onReset()
                 }) { AppText(title) }
             } else {
-                AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w11_got_it)) }
+                AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w11_got_it)) }
             }
         },
         dismissButton = {
             if (onReset != null && items.isNotEmpty()) {
-                AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.common_cancel)) }
+                AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.common_cancel)) }
             }
         },
     )

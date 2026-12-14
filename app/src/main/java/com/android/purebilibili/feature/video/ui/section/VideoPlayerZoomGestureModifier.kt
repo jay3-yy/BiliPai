@@ -98,6 +98,16 @@ internal fun resolvePlayerPinchPan(
     )
 }
 
+internal fun shouldActivatePinchOverTwoFingerSpeed(
+    pinchDeltaPx: Float,
+    panDistancePx: Float,
+    touchSlopPx: Float,
+    speedCompeting: Boolean,
+): Boolean {
+    if (!speedCompeting) return pinchDeltaPx >= touchSlopPx
+    return pinchDeltaPx >= touchSlopPx * 1.25f && pinchDeltaPx > panDistancePx * 0.75f
+}
+
 /**
  * 横屏/详情内嵌播放器的多点触控与缩放手势：
  * - 双指缩放/平移 + 松手贴合吸附
@@ -186,7 +196,13 @@ internal fun Modifier.videoPlayerMultiTouchGestures(
                 val wasPinching = pinchActive
                 if (canTransform && lockedAxis == null && !pinchActive) {
                     totalZoom *= zoom
-                    pinchActive = abs(1f - totalZoom) * event.calculateCentroidSize(useCurrent = false) >= touchSlop
+                    val pinchDeltaPx = abs(1f - totalZoom) * event.calculateCentroidSize(useCurrent = false)
+                    pinchActive = shouldActivatePinchOverTwoFingerSpeed(
+                        pinchDeltaPx = pinchDeltaPx,
+                        panDistancePx = totalPan.getDistance(),
+                        touchSlopPx = touchSlop,
+                        speedCompeting = canAdjustSpeed && !startedZoomed,
+                    )
                 }
 
                 if (canAdjustSpeed && !startedZoomed && !pinchActive && lockedAxis == null) {

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import com.android.purebilibili.core.util.localizedString
 
+internal const val COMMENT_BLOCK_SETTING_ID = "content.local_comment_block_enabled"
 internal const val AI_REPLY_FILTER_SETTING_ID = "content.hide_ai_replies"
 internal const val SUB_REPLY_STYLE_SETTING_ID = "playback.sub_reply_threaded_enabled"
 
@@ -48,6 +49,7 @@ internal fun settingItemTitleOrNull(settingId: String, context: Context): String
     if (settingsItemById(settingId) != null) settingItemTitle(settingId, context) else null
 
 internal fun settingItemTitle(settingId: String, context: Context): String = when (settingId) {
+    COMMENT_BLOCK_SETTING_ID -> context.getString(R.string.comment_block_title)
     AI_REPLY_FILTER_SETTING_ID -> context.getString(R.string.ai_reply_filter_title)
     SUB_REPLY_STYLE_SETTING_ID -> context.getString(R.string.sub_reply_style_title)
     "navigation.phone_dock_placement" -> context.getString(R.string.navigation_dock_placement_title)
@@ -141,6 +143,14 @@ private fun buildPlaybackSettingDirectory(): List<PlaybackSettingItem> = listOf(
     PlaybackSettingItem("playback.double_tap_like", localizedString(R.string.pb_title_double_tap_like, "双击点赞"), SettingsRootCategory.COMMENTS_CONTENT, SettingsSearchFocusIds.PLAYBACK_COMMENTS, null),
     PlaybackSettingItem("playback.favorite_quick_save_default_folder", localizedString(R.string.pb_title_favorite_quick_save_default_folder, "点按收藏进默认收藏夹"), SettingsRootCategory.COMMENTS_CONTENT, SettingsSearchFocusIds.PLAYBACK_COMMENTS, { context -> com.android.purebilibili.core.store.FavoriteInteractionSettingsStore .getQuickSaveDefaultFolder(context).map { if (it) localizedString(R.string.vp_ov_enable, "开启") else localizedString(R.string.w15_off, "关闭") } }),
     PlaybackSettingItem("playback.auto_skip_op_ed", localizedString(R.string.pb_title_auto_skip_op_ed, "自动跳过片头片尾"), SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_INTERACTION, null),
+    PlaybackSettingItem(
+        settingId = COMMENT_BLOCK_SETTING_ID,
+        title = localizedString(R.string.comment_block_title, "评论屏蔽"),
+        page = SettingsRootCategory.COMMENTS_CONTENT,
+        sectionKey = SettingsSearchFocusIds.PLAYBACK_COMMENTS,
+        observeValue = null,
+        aliases = listOf("评论屏蔽", "屏蔽评论", "评论作者", "评论昵称", "评论关键词", "评论 UID", "屏蔽@", "纯@", "多@", "屏蔽所有@", "mentions", "屏蔽纯表情评论", "表情屏蔽", "emotes"),
+    ),
     PlaybackSettingItem(
         settingId = AI_REPLY_FILTER_SETTING_ID,
         title = localizedString(R.string.ai_reply_filter_title, "AI 挂机评论过滤"),

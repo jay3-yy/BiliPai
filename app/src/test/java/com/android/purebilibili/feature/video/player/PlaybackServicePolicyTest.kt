@@ -62,50 +62,18 @@ class PlaybackServicePolicyTest {
     }
 
     @Test
-    fun `unexpected foreground service destroy dismisses active local playback`() {
-        assertTrue(
-            shouldDismissPlaybackOnUnexpectedServiceDestroy(
-                wasForegroundStarted = true,
-                isMiniPlayerActive = true,
-                isRemoteAudioActive = false,
-                isPlayerActive = true,
-            )
-        )
-    }
+    fun `service loss restores only ongoing local playback with a pending request`() {
+        fun restore(requested: Boolean = true, active: Boolean = true, remote: Boolean = false,
+                    playing: Boolean = true, state: Int = androidx.media3.common.Player.STATE_READY) =
+            shouldRestorePlaybackService(requested, active, remote, playing, state)
 
-    @Test
-    fun `intentional stop or remote handoff does not dismiss on service destroy`() {
-        assertFalse(
-            shouldDismissPlaybackOnUnexpectedServiceDestroy(
-                wasForegroundStarted = false,
-                isMiniPlayerActive = true,
-                isRemoteAudioActive = false,
-                isPlayerActive = true,
-            )
-        )
-        assertFalse(
-            shouldDismissPlaybackOnUnexpectedServiceDestroy(
-                wasForegroundStarted = true,
-                isMiniPlayerActive = true,
-                isRemoteAudioActive = true,
-                isPlayerActive = true,
-            )
-        )
-        assertFalse(
-            shouldDismissPlaybackOnUnexpectedServiceDestroy(
-                wasForegroundStarted = true,
-                isMiniPlayerActive = false,
-                isRemoteAudioActive = false,
-                isPlayerActive = true,
-            )
-        )
-        assertFalse(
-            shouldDismissPlaybackOnUnexpectedServiceDestroy(
-                wasForegroundStarted = true,
-                isMiniPlayerActive = true,
-                isRemoteAudioActive = false,
-                isPlayerActive = false,
-            )
-        )
+        assertTrue(restore())
+        assertTrue(restore(state = androidx.media3.common.Player.STATE_BUFFERING))
+        assertFalse(restore(requested = false))
+        assertFalse(restore(active = false))
+        assertFalse(restore(remote = true))
+        assertFalse(restore(playing = false))
+        assertFalse(restore(state = androidx.media3.common.Player.STATE_ENDED))
+        assertFalse(restore(state = androidx.media3.common.Player.STATE_IDLE))
     }
 }

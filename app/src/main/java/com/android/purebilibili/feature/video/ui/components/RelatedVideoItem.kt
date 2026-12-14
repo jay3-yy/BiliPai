@@ -30,8 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.WatchLater
-import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
-import androidx.compose.material.icons.outlined.QueueMusic
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Person
 import com.android.purebilibili.core.ui.components.AppDropdownMenu
 import com.android.purebilibili.core.ui.components.AppDropdownMenuItem
@@ -571,7 +571,7 @@ internal fun RelatedVideoGridRow(
                         if (video.bvid.isNotBlank()) {
                             AppDropdownMenuItem(
                                 text = { AppText(stringResource(R.string.w10v_play_next_in_queue)) },
-                                leadingIcon = { AppIcon(Icons.AutoMirrored.Outlined.PlaylistPlay, null) },
+                                leadingIcon = { AppIcon(Icons.Outlined.SkipNext, null) },
                                 onClick = {
                                     menuVideo = null
                                     val added = com.android.purebilibili.feature.video.player.PlaylistManager.enqueuePlayNext(
@@ -593,7 +593,7 @@ internal fun RelatedVideoGridRow(
                             )
                             AppDropdownMenuItem(
                                 text = { AppText(stringResource(R.string.w10v_add_to_queue)) },
-                                leadingIcon = { AppIcon(Icons.Outlined.QueueMusic, null) },
+                                leadingIcon = { AppIcon(Icons.AutoMirrored.Outlined.PlaylistAdd, null) },
                                 onClick = {
                                     menuVideo = null
                                     val added = com.android.purebilibili.feature.video.player.PlaylistManager.enqueueToEnd(

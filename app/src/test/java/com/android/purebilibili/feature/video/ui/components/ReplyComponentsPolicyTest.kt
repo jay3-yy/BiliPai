@@ -466,6 +466,38 @@ class ReplyComponentsPolicyTest {
     }
 
     @Test
+    fun `long press exposes body and nickname comment block actions without author shortcut`() {
+        val actions = buildReplyActionSheetActions(
+            canCheckFraud = false,
+            canReport = false,
+            canShare = false,
+            canBlockUser = false,
+            canBlockCommentKeyword = true,
+            canBlockCommentNickname = true,
+        )
+        assertTrue(ReplyActionSheetAction.BLOCK_COMMENT_KEYWORD in actions)
+        assertTrue(ReplyActionSheetAction.BLOCK_COMMENT_NICKNAME in actions)
+        assertFalse(ReplyActionSheetAction.BLOCK_USER in actions)
+    }
+
+    @Test
+    fun `long press comment menu never includes the author uid shortcut`() {
+        val actions = buildReplyActionSheetActions(
+            canCheckFraud = false,
+            canReport = false,
+            canShare = false,
+            canBlockUser = true,
+            canBlockCommentKeyword = true,
+            canBlockCommentNickname = true,
+        )
+        val actionNames = actions.map { it.name }
+        assertFalse(actionNames.any { it.startsWith("BLOCK_COMMENT_AUTHOR") })
+        assertTrue(ReplyActionSheetAction.BLOCK_COMMENT_KEYWORD in actions)
+        assertTrue(ReplyActionSheetAction.BLOCK_COMMENT_NICKNAME in actions)
+        assertTrue(ReplyActionSheetAction.BLOCK_USER in actions)
+    }
+
+    @Test
     fun `reply action sheet can omit username copy when disabled`() {
         assertFalse(
             buildReplyActionSheetActions(

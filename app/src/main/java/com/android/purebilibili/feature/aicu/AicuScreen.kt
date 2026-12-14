@@ -60,6 +60,7 @@ import java.time.format.DateTimeFormatter
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.core.ui.AppDialogAction
 
 @Composable
 internal fun AicuRoute(
@@ -293,7 +294,7 @@ internal fun AicuScreen(
                     AppText(stringResource(R.string.w15_aicu_disclaimer), modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()))
                 }
             },
-            confirmButton = { AppTextButton(onClick = { showInformation = false }, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_close)) } },
+            confirmButton = { AppDialogAction(onClick = { showInformation = false }, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_close)) } },
         )
     }
     if (showTrending) {
@@ -334,7 +335,7 @@ internal fun AicuScreen(
                     }
                 }
             },
-            confirmButton = { AppTextButton(onClick = { showTrending = false }, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_close)) } },
+            confirmButton = { AppDialogAction(onClick = { showTrending = false }, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_close)) } },
         )
     }
 }
@@ -466,10 +467,10 @@ private fun AicuDisclaimerDialog(seconds: Int, saving: Boolean, error: String?, 
                 error?.let { AppText(it, color = AppContentColors.error()) }
             }
         },
-        confirmButton = { AppTextButton(onClick = onAccept, enabled = seconds == 0 && !saving, modifier = Modifier.heightIn(min = 48.dp)) {
+        confirmButton = { AppDialogAction(onClick = onAccept, enabled = seconds == 0 && !saving, modifier = Modifier.heightIn(min = 48.dp)) {
             AppText(when { saving -> stringResource(R.string.w15_saving); seconds > 0 -> stringResource(R.string.w15_aicu_agree_countdown_fmt, seconds); else -> stringResource(R.string.w15_aicu_agree_btn) })
         } },
-        dismissButton = { AppTextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_cancel)) } },
+        dismissButton = { AppDialogAction(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_cancel)) } },
     )
 }
 

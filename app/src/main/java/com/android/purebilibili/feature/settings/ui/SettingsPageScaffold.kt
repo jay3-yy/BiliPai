@@ -153,30 +153,15 @@ internal fun SettingsBottomBarScrollEffect(listState: LazyListState) {
 }
 
 /**
- * 二级及更深层设置页返回胶囊文字策略（如 `< 设置`）：
- * - 根设置页（无论是独立栈页 `Settings` 还是底栏宿主页 `MainHost` 内嵌的设置 Tab）、
- *   当前页标题与返回标签同名（避免 `[← 设置] 设置` 重复）、双栏分屏平板及窄屏（< 360dp）均保持精简单图标返回；
- * - 英文等长标签（> 6 字符）在紧凑手机（< 420dp）避免挤压居中标题，仅在宽屏展示文字。
+ * 设置页返回按钮统一保持精简圆形图标，不再在二级设置页追加父级文字胶囊。
  */
 internal fun resolveSettingsSubpageBackLabel(
-    owner: BiliPaiNavKey?,
-    hasPersistentPanes: Boolean,
-    screenWidthDp: Int,
-    settingsLabelText: String,
-    currentPageTitle: String = "",
-): NavBackButtonLabelSpec? {
-    val trimmed = settingsLabelText.trim()
-    if (trimmed.isEmpty()) return null
-    if (hasPersistentPanes ||
-        owner == null ||
-        owner == BiliPaiNavKey.MainHost ||
-        owner == BiliPaiNavKey.Settings
-    ) return null
-    if (currentPageTitle.trim() == trimmed) return null
-    if (screenWidthDp < 360) return null
-    if (trimmed.length > 6 && screenWidthDp < 420) return null
-    return NavBackButtonLabelSpec(text = trimmed, isNumericBadge = false)
-}
+    @Suppress("UNUSED_PARAMETER") owner: BiliPaiNavKey?,
+    @Suppress("UNUSED_PARAMETER") hasPersistentPanes: Boolean,
+    @Suppress("UNUSED_PARAMETER") screenWidthDp: Int,
+    @Suppress("UNUSED_PARAMETER") settingsLabelText: String,
+    @Suppress("UNUSED_PARAMETER") currentPageTitle: String = "",
+): NavBackButtonLabelSpec? = null
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

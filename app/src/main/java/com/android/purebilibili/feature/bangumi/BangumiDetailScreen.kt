@@ -94,6 +94,7 @@ import com.android.purebilibili.navigation3.NavigationControlMotionGroup
 import com.android.purebilibili.navigation3.rememberSystemWindowControlNeighborModifier
 import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
+import com.android.purebilibili.core.ui.AppDialogAction
 
 /**
  * 番剧详情页面
@@ -769,7 +770,7 @@ private fun TabletBangumiDetailContent(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         val epNumber = jumpInputText.toIntOrNull()
                         if (epNumber == null || epNumber < 1 || epNumber > detail.episodes.orEmpty().size) {
@@ -785,7 +786,7 @@ private fun TabletBangumiDetailContent(
                 ) { AppText(stringResource(R.string.sm_bgm_jump)) }
             },
             dismissButton = {
-                AppTextButton(onClick = { showJumpDialog = false }) { AppText(stringResource(R.string.common_cancel)) }
+                AppDialogAction(onClick = { showJumpDialog = false }) { AppText(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -1723,12 +1724,12 @@ private fun BangumiFollowStatusDialog(
             }
         },
         confirmButton = {
-            AppTextButton(onClick = { onSelect(BANGUMI_FOLLOW_STATUS_UNFOLLOW) }) {
+            AppDialogAction(onClick = { onSelect(BANGUMI_FOLLOW_STATUS_UNFOLLOW) }) {
                 AppText(stringResource(if (isCourse) R.string.sm_bgm_uncollect else R.string.sm_bgm_unfollow))
             }
         },
         dismissButton = {
-            AppTextButton(onClick = onDismiss) {
+            AppDialogAction(onClick = onDismiss) {
                 AppText(stringResource(R.string.common_close))
             }
         }

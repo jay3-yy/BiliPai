@@ -27,6 +27,14 @@ import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
 class CardTransitionMotionConfigTest {
 
     @Test
+    fun changingOnlyBlurKeepsTheDefaultPageTimingButCustomReturnsOptIn() {
+        val subtle = CardTransitionMotionConfig.Standard.copy(blurRhythm = CardTransitionBlurRhythm.SUBTLE)
+        assertFalse(CardMotionTiming(subtle, 360).hasCustomTiming)
+        assertTrue(CardMotionTiming(subtle.copy(returnDurationRatio = 0.95f), 360).hasCustomTiming)
+        assertTrue(CardMotionTiming(subtle.copy(durationMillis = 450), 450).hasCustomTiming)
+    }
+
+    @Test
     fun androidSharedAndPreviewUseTheSameDirectionAndDuration() {
         val config = CardTransitionMotionConfig.Standard.copy(
             preset = CardTransitionMotionPreset.CUSTOM,
@@ -68,7 +76,9 @@ class CardTransitionMotionConfigTest {
             assertEquals(0f, samples.first(), 0f)
             assertEquals(1f, samples.last(), 0f)
             assertTrue(samples.zipWithNext().all { (a, b) -> b >= a && b <= 1f })
-            assertTrue((sharedCardMotion(timing, true).commit as NavSettleSpec.Spring).dampingRatio >= 1f)
+            val commit = sharedCardMotion(timing, true).commit as NavSettleSpec.Spring
+            assertEquals(damping.coerceAtLeast(1f), commit.dampingRatio, 0.0001f)
+            assertTrue(commit.clampOvershoot)
         }
     }
 

@@ -59,6 +59,7 @@ import com.android.purebilibili.feature.video.danmaku.MAX_COMMUNITY_PACK_RULES
 import com.android.purebilibili.feature.video.danmaku.convertCommunityDanmakuPackToImportResult
 import com.android.purebilibili.feature.video.danmaku.extractCommunityDanmakuPackId
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppDialogAction
 
 @Composable
 internal fun CommunityDanmakuPackDialog(
@@ -555,12 +556,12 @@ private fun CommunityPackDetailDialog(
             }
         },
         confirmButton = {
-            AppButton(onClick = onImport) {
+            AppDialogAction(onClick = onImport) {
                 AppText(stringResource(R.string.vp_dm_community_import_action))
             }
         },
         dismissButton = {
-            AppTextButton(onClick = onDismiss) {
+            AppDialogAction(onClick = onDismiss) {
                 AppText(stringResource(R.string.common_cancel))
             }
         },

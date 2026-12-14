@@ -3316,6 +3316,7 @@ internal fun VideoDetailScreenStateHolder(
                         entryOwnsMiuixCardTransition = transitionState.entryOwnsMiuixCardTransition,
                         isCommittedCardReturn = isCommittedCardReturn,
                         residentCoverSource = residentCoverSource,
+                        isInitialEntryVideo = currentBvid == bvid,
                         uiStateHandle = uiStateHandle,
                         autoPlayOnOpen = autoPlayOnOpenEnabledState,
                         playerEntryMediaReady = playerEntryMediaReady,

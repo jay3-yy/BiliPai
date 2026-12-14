@@ -69,6 +69,7 @@ import com.android.purebilibili.core.ui.rememberAppFolderIcon
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.data.model.response.FavFolder
+import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 
@@ -198,13 +199,20 @@ private fun FavoriteFolderCard(
         label = "favoriteFolderSelectionCheck",
     )
 
+    val shape = AppShapes.container(ContainerLevel.Card)
+    val control = rememberSystemWindowNavigationControl(
+        target = if (transitionEnabled && !selectionMode) favoriteFolderDetailKey(folder) else null,
+        shape = shape,
+        onClick = onClick,
+    )
     androidx.compose.foundation.layout.Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 96.dp)
-            .clip(AppShapes.container(ContainerLevel.Card))
+            .then(control.modifier)
+            .clip(shape)
             .semantics { if (selectionMode) this.selected = selected }
-            .appCombinedClickable(onClick = appActionWithFeedback(onClick), onLongClick = onLongClick)
+            .appCombinedClickable(onClick = appActionWithFeedback(control.onClick), onLongClick = onLongClick)
             .padding(vertical = AppSpacingTokens.ExtraSmall),
         horizontalArrangement = Arrangement.Start,
     ) {

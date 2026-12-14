@@ -285,23 +285,18 @@ fun DeviceListDialog(
                 }
             }
         },
-        confirmButton = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        dismissButton = {
+            com.android.purebilibili.core.ui.AppDialogAction(
+                onClick = {
+                    com.android.purebilibili.core.util.LogCollector.exportAndShare(context)
+                }
             ) {
-                AppTextButton(
-                    onClick = {
-                        com.android.purebilibili.core.util.LogCollector.exportAndShare(context)
-                    }
-                ) {
-                    AppText(stringResource(R.string.w15_export_logs))
-                }
-
-                AppTextButton(onClick = onDismissRequest) {
-                    AppText(stringResource(R.string.w15_cancel))
-                }
+                AppText(stringResource(R.string.w15_export_logs))
+            }
+        },
+        confirmButton = {
+            com.android.purebilibili.core.ui.AppDialogAction(onClick = onDismissRequest) {
+                AppText(stringResource(R.string.w15_cancel))
             }
         }
     )

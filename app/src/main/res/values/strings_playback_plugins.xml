@@ -620,9 +620,6 @@
     <string name="plug_err_preview_failed">预览失败</string>
     <string name="plug_beta_banner_title">插件与扩展系统处于 Beta 测试阶段</string>
     <string name="plug_beta_banner_desc">当前 .bpx 扩展、装扮部件与第三方沙盒接口仍在持续演进。所有外部扩展均运行于无登录凭证的隔离沙盒，连续超时或异常达 3 次将自动熔断停用。</string>
-    <string name="plug_starter_pack_title">新手推荐组合</string>
-    <string name="plug_starter_pack_desc">一键开启空降助手、广告净化与弹幕增强，自动跳过片头恰饭片段并优化观感；随时可在下方单独开关。</string>
-    <string name="plug_starter_pack_btn">一键开启推荐插件（%1$d 项）</string>
     <string name="plug_section_common">常用插件</string>
     <string name="plug_section_bpx_workshop">扩展工坊 (.bpx Beta)</string>
     <string name="plug_bpx_syncing">正在同步订阅源目录…</string>

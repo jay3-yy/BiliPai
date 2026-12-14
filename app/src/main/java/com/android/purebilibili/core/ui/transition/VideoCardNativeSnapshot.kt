@@ -36,6 +36,9 @@ private const val NATIVE_CARD_RECORD_WAIT_MILLIS = 64L
 
 private class NativeVideoCardCaptureRequest {
     var started = false
+    var pendingOwner: VideoCardPixelOwner? = null
+    var pendingClick: (() -> Unit)? = null
+    var recordingJob: kotlinx.coroutines.Job? = null
     var recorded: CompletableDeferred<Unit>? = null
 }
 
@@ -359,7 +362,7 @@ internal fun rememberNativeVideoCardSnapshotController(
     val backgroundState = LocalVideoCardTransitionBackgroundState.current
     val freezeState = remember(key) { mutableStateOf(false) }
     val recordingState = remember(key) { mutableStateOf(false) }
-    val captureRequest = remember(key) { NativeVideoCardCaptureRequest() }
+    val captureRequest = remember(key, graphicsContext) { NativeVideoCardCaptureRequest() }
     val bvid = (key as? String).orEmpty()
     val sourceRoute = LocalVideoCardSharedElementSourceRoute.current
 
@@ -373,7 +376,10 @@ internal fun rememberNativeVideoCardSnapshotController(
     }
 
     DisposableEffect(key, graphicsContext) {
-        onDispose { releaseCardLayers() }
+        onDispose {
+            captureRequest.recordingJob?.cancel()
+            releaseCardLayers()
+        }
     }
 
     val activeLayer = layerState.value
@@ -395,12 +401,8 @@ internal fun rememberNativeVideoCardSnapshotController(
             }
         }
     }
-    fun startWholeCardReturnCapture(layer: GraphicsLayer) {
-        val expectedSourceKey = CardPositionManager.lastClickedVideoSourceKey
-        val owner = CardPositionManager.videoCardPixelOwnerFor(expectedSourceKey)
-        if (owner != null &&
-            CardPositionManager.lastClickedVideoSourceChromeSnapshot?.isNowPlayingBar != true
-        ) {
+    fun startWholeCardReturnCapture(layer: GraphicsLayer, owner: VideoCardPixelOwner) {
+        if (CardPositionManager.lastClickedVideoSourceChromeSnapshot?.isNowPlayingBar != true) {
             captureScope.launch {
                 captureVideoCardPixelsAfterEntry(
                     phaseProvider = backgroundState.phaseProvider,
@@ -419,6 +421,36 @@ internal fun rememberNativeVideoCardSnapshotController(
                 )
             }
         }
+    }
+
+    fun finishCapture() {
+        captureRequest.started = false
+        captureRequest.recorded = null
+        captureRequest.pendingOwner = null
+        captureRequest.pendingClick = null
+        captureRequest.recordingJob = null
+        val ownsCard = layerState.value?.let(CardPositionManager::isNativeVideoCardLayerCurrentOwner) == true
+        val ownsCover = coverOverlayLayerState.value?.let(CardPositionManager::isNativeCoverOverlayLayerCurrentOwner) == true
+        if (!ownsCard && !ownsCover) {
+            freezeState.value = false
+            recordingState.value = false
+            releaseCardLayers()
+        }
+    }
+
+    fun handOffCard(layer: GraphicsLayer, cover: GraphicsLayer) {
+        val click = captureRequest.pendingClick ?: return
+        val owner = captureRequest.pendingOwner ?: return
+        // 录制等待期间可能已点到另一张卡，不能用新点击的身份发布旧像素或打开旧页面。
+        if (!CardPositionManager.isActiveVideoCardPixelOwner(owner) ||
+            CardPositionManager.isVideoNavigationDebounceActive()
+        ) return
+        freezeState.value = true
+        captureNativeVideoCardImage(layer)
+        captureNativeCoverOverlayLayer(cover)
+        recordingState.value = false
+        startWholeCardReturnCapture(layer, owner)
+        click()
     }
 
     return NativeVideoCardSnapshotController(
@@ -487,68 +519,44 @@ internal fun rememberNativeVideoCardSnapshotController(
                 )
             }
         },
-        captureAndContinue = { onClick ->
-            if (!captureRequest.started) {
-                val prearmedLayer = layerState.value?.takeIf {
-                    !it.isReleased && isNativeVideoCardLayerDrawable(it.size.width, it.size.height)
+        captureAndContinue = capture@{ onClick ->
+            val owner = CardPositionManager.lastClickedVideoPixelOwner
+            if (owner == null) {
+                // 没有共享来源身份时仍允许普通导航。
+                onClick()
+                return@capture
+            }
+            // 同卡连续点击复用正在录制的内容，只保留最新一次待执行操作。
+            captureRequest.pendingOwner = owner
+            captureRequest.pendingClick = onClick
+            if (captureRequest.started) return@capture
+            captureRequest.started = true
+            val prearmedLayer = layerState.value?.takeIf {
+                !it.isReleased && isNativeVideoCardLayerDrawable(it.size.width, it.size.height)
+            }
+            val prearmedCover = coverOverlayLayerState.value?.takeUnless { it.isReleased }
+            if (prearmedLayer != null && prearmedCover != null) {
+                try {
+                    handOffCard(prearmedLayer, prearmedCover)
+                } finally {
+                    finishCapture()
                 }
-                val prearmedCoverLayer = coverOverlayLayerState.value?.takeUnless { it.isReleased }
-                if (prearmedLayer != null && prearmedCoverLayer != null) {
-                    // 按下预热已录好像素：当帧同步冻结并直接触发导航，消除 1~2 帧等待延迟。
-                    captureRequest.started = true
+            } else {
+                val recorded = CompletableDeferred<Unit>()
+                captureRequest.recorded = recorded
+                captureRequest.recordingJob = captureScope.launch {
                     try {
-                        freezeState.value = true
-                        captureNativeVideoCardImage(prearmedLayer)
-                        captureNativeCoverOverlayLayer(prearmedCoverLayer)
-                        recordingState.value = false
-                        startWholeCardReturnCapture(prearmedLayer)
-                        onClick()
-                    } finally {
-                        captureRequest.started = false
-                        captureRequest.recorded = null
-                        val ownsAfterClick =
-                            CardPositionManager.isNativeVideoCardLayerCurrentOwner(prearmedLayer) ||
-                                CardPositionManager.isNativeCoverOverlayLayerCurrentOwner(prearmedCoverLayer)
-                        if (!ownsAfterClick) {
-                            freezeState.value = false
-                            recordingState.value = false
-                            releaseCardLayers()
-                        }
-                    }
-                } else {
-                    captureRequest.started = true
-                    val cardRecorded = CompletableDeferred<Unit>()
-                    captureRequest.recorded = cardRecorded
-                    captureScope.launch {
                         val layer = layerState.value?.takeUnless { it.isReleased }
                             ?: graphicsContext.createGraphicsLayer().also { layerState.value = it }
-                        val coverOverlayLayer = coverOverlayLayerState.value?.takeUnless { it.isReleased }
+                        val cover = coverOverlayLayerState.value?.takeUnless { it.isReleased }
                             ?: graphicsContext.createGraphicsLayer().also { coverOverlayLayerState.value = it }
                         freezeState.value = false
                         recordingState.value = true
-                        withTimeoutOrNull(NATIVE_CARD_RECORD_WAIT_MILLIS) {
-                            cardRecorded.await()
-                        }
+                        withTimeoutOrNull(NATIVE_CARD_RECORD_WAIT_MILLIS) { recorded.await() }
                         yield()
-                        freezeState.value = true
-                        captureNativeVideoCardImage(layer)
-                        captureNativeCoverOverlayLayer(coverOverlayLayer)
-                        recordingState.value = false
-                        startWholeCardReturnCapture(layer)
-                        try {
-                            onClick()
-                        } finally {
-                            captureRequest.started = false
-                            captureRequest.recorded = null
-                            val ownsAfterClick =
-                                CardPositionManager.isNativeVideoCardLayerCurrentOwner(layer) ||
-                                    CardPositionManager.isNativeCoverOverlayLayerCurrentOwner(coverOverlayLayer)
-                            if (!ownsAfterClick) {
-                                freezeState.value = false
-                                recordingState.value = false
-                                releaseCardLayers()
-                            }
-                        }
+                        handOffCard(layer, cover)
+                    } finally {
+                        finishCapture()
                     }
                 }
             }

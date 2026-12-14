@@ -75,6 +75,7 @@ import com.android.purebilibili.core.ui.animation.EntranceGroup
 import com.android.purebilibili.core.ui.animation.entrance
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.android.purebilibili.core.ui.AppDialogAction
 
 /**
  *  底栏项目配置
@@ -1505,7 +1506,7 @@ private fun BottomBarTabItem(
                 )
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         onLabelChange(labelDraft)
                         showLabelEditor = false
@@ -1515,7 +1516,7 @@ private fun BottomBarTabItem(
                 }
             },
             dismissButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         onLabelChange("")
                         showLabelEditor = false

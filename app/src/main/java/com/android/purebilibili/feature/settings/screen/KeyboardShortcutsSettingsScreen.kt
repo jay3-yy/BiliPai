@@ -479,7 +479,7 @@ private fun ShortcutKeyCaptureDialog(
             }
         },
         confirmButton = {
-            AppTextButton(
+            com.android.purebilibili.core.ui.AppDialogAction(
                 enabled = capturedBinding != null && validationError == null,
                 onClick = { capturedBinding?.let(onSave) },
             ) {
@@ -487,13 +487,22 @@ private fun ShortcutKeyCaptureDialog(
             }
         },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 if (overrides.isCustomized(slot)) {
-                    AppTextButton(onClick = onResetSlot) {
+                    com.android.purebilibili.core.ui.AppDialogAction(
+                        onClick = onResetSlot,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         AppText(stringResource(R.string.common_reset_default))
                     }
                 }
-                AppTextButton(onClick = onDismiss) {
+                com.android.purebilibili.core.ui.AppDialogAction(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                ) {
                     AppText(stringResource(R.string.common_cancel))
                 }
             }

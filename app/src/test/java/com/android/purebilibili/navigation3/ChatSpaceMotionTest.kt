@@ -126,7 +126,7 @@ class ChatSpaceMotionTest {
     }
 
     @Test
-    fun chatBackPillRoundsDuringFlightAndReleasesBeforeHandoff() {
+    fun chatBackPillRoundsDuringFlightAndSettlesSmoothlyWithoutEndSquish() {
         val pill = Rect(21f, 86f, 126f, 145f)
         val circle = Rect(21f, 85f, 82f, 146f)
         fun shape(open: Float, returning: Boolean): Rect {
@@ -134,21 +134,23 @@ class ChatSpaceMotionTest {
                 iconsMatch = true, hasLabel = true)
             return resolveNavBackButtonCapsuleGeometry(pill, circle, open, frame).capsuleRect
         }
-        val expanding = shape(0.70f, returning = false)
-        assertTrue(expanding.height in 69f..74f)
-        assertTrue(expanding.width in 89f..98f)
-        val returning = shape(0.14f, returning = true)
-        assertTrue(returning.width in 116f..122f)
-        assertTrue(returning.height > pill.height)
-        val compressedPill = shape(0.065f, true)
-        assertTrue(compressedPill.width < pill.width * 0.95f)
-        val reboundPill = shape(0.02f, true)
-        assertTrue(reboundPill.width > pill.width && reboundPill.width < returning.width)
-        val compressedCircle = shape(0.935f, false)
-        assertTrue(compressedCircle.width < circle.width * 0.93f)
-        assertTrue(compressedCircle.height < circle.height * 0.93f)
-        val reboundCircle = shape(0.98f, false)
-        assertTrue(reboundCircle.width > circle.width && reboundCircle.height > circle.height)
+        // 展开中段（Chat -> Space）：水滴正向膨高且宽度平滑收敛，收圆末段单调平滑落稳不低于圆径。
+        val expanding = shape(0.45f, returning = false)
+        assertTrue(expanding.height in 69f..75f)
+        assertTrue(expanding.width in 74f..98f)
+        for (open in listOf(0.86f, 0.94f, 0.98f, 0.992f)) {
+            val rect = shape(open, returning = false)
+            assertTrue(rect.width + 0.001f >= rect.height, "open=$open width=${rect.width} < height=${rect.height}")
+            assertTrue(rect.width >= circle.width - 0.5f && rect.height >= circle.height - 0.5f)
+        }
+        // 返回中段（Space -> Chat）：高度先行膨起并先落稳，宽度相位滞后越过静止宽后丝滑回正。
+        val returningHeightPeak = shape(0.50f, returning = true)
+        val returningWidthPeak = shape(0.28f, returning = true)
+        assertTrue(returningWidthPeak.width > pill.width)
+        assertTrue(returningWidthPeak.height < returningHeightPeak.height)
+        val tailGlide = shape(0.05f, returning = true)
+        assertEquals(pill.height, tailGlide.height, 0.35f)
+        assertTrue(tailGlide.width > pill.width && tailGlide.width < returningWidthPeak.width)
         assertEquals(pill, shape(0f, true))
         assertEquals(circle, shape(1f, false))
         for (step in 1..99) {
@@ -400,5 +402,78 @@ class ChatSpaceMotionTest {
         val midHandoff = chatSpaceIdentityHandoffProgress(0.88f)
         assertTrue(midHandoff > 0.4f && midHandoff < 0.6f)
         assertEquals(1f, chatSpaceIdentityHandoffProgress(0.96f), absoluteTolerance = 0.001f)
+    }
+
+    @Test
+    fun scrimFractionUsesCoveredRelativeDepthRangeInsteadOfConstantFullDim() {
+        val sources = com.android.purebilibili.feature.settings.SettingsSharedContainerSources(allowPartial = true).apply {
+            hostSize = androidx.compose.ui.unit.IntSize(1080, 2400)
+        }
+        val origin = com.android.purebilibili.feature.settings.SettingsSharedContainerOrigin(
+            owner = BiliPaiNavKey.Chat(talkerId = 42L, sessionType = 1),
+            color = androidx.compose.ui.graphics.Color.Black,
+        ).apply {
+            capturedRectInHost = Rect(40f, 80f, 160f, 200f)
+            capturedHostSize = sources.hostSize
+        }
+        val peer = ChatSpaceSource(
+            mid = 42L,
+            account = com.android.purebilibili.core.store.TokenManager.accountIdentity.value,
+            name = "UP",
+            face = "",
+            glass = false,
+            backdrop = null,
+            contentSource = null,
+            combinedBackdrop = null,
+        )
+        val transition = ChatSpaceTransition(
+            peer = peer,
+            origin = origin,
+            sources = sources,
+        ) { false }
+
+        fun coveredScope(depth: Float) = object : top.yukonga.miuix.kmp.nav.transition.NavTransitionScope {
+            override val relativeDepth = depth
+            override val role = top.yukonga.miuix.kmp.nav.transition.NavRole.Covered
+            override val change = top.yukonga.miuix.kmp.nav.runtime.NavChange.Push
+            override val isRemoving = false
+            override val gesture = null
+            override val settle = null
+            override val layoutSize = sources.hostSize
+            override val layoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr
+            override val density = androidx.compose.ui.unit.Density(3f)
+        }
+
+        assertEquals(0f, transition.scrimFraction(coveredScope(0f)), absoluteTolerance = 0.0001f)
+        val mid = transition.scrimFraction(coveredScope(0.5f))
+        assertTrue(mid > 0f && mid < 0.18f)
+        assertEquals(0.18f, transition.scrimFraction(coveredScope(1f)), absoluteTolerance = 0.0001f)
+    }
+
+    @Test
+    fun identityVisibilityRejectsTargetsOccludedByTopBarAndUnscalesInnerSpringOffset() {
+        val hostSize = androidx.compose.ui.unit.IntSize(1080, 2400)
+        val occludedByTopBar = Rect(60f, 120f, 300f, 360f)
+        assertFalse(isChatSpaceIdentityTargetVisible(occludedByTopBar, hostSize, minVisibleTopPx = 180f))
+        assertTrue(isChatSpaceIdentityTargetVisible(Rect(60f, 200f, 300f, 440f), hostSize, minVisibleTopPx = 180f))
+
+        // 模拟 spring innerScale = 1.06f 绕宿主中心缩放后的坐标，反算应精确还原静止矩形。
+        val resting = Rect(60f, 520f, 300f, 760f)
+        val scale = 1.06f
+        val centerX = hostSize.width * 0.5f
+        val centerY = hostSize.height * 0.5f
+        val scaledLeft = centerX + (resting.left - centerX) * scale
+        val scaledTop = centerY + (resting.top - centerY) * scale
+        val recovered = unscalePointInHost(
+            point = androidx.compose.ui.geometry.Offset(scaledLeft, scaledTop),
+            sizeWidth = resting.width,
+            sizeHeight = resting.height,
+            hostSize = hostSize,
+            innerScale = scale,
+        )
+        assertEquals(resting.left, recovered.left, absoluteTolerance = 0.05f)
+        assertEquals(resting.top, recovered.top, absoluteTolerance = 0.05f)
+        assertEquals(resting.right, recovered.right, absoluteTolerance = 0.05f)
+        assertEquals(resting.bottom, recovered.bottom, absoluteTolerance = 0.05f)
     }
 }

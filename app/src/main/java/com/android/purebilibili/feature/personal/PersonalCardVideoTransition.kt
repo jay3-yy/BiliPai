@@ -18,13 +18,11 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
 import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.transition.LocalVideoCardSharedElementSourceRoute
-import com.android.purebilibili.core.ui.transition.LocalVideoSharedTransitionSpeedSettings
-import com.android.purebilibili.core.ui.transition.LocalVideoTransitionAdaptiveInfo
+import com.android.purebilibili.core.ui.transition.LocalVideoCardSourceTrackingEnabled
 import com.android.purebilibili.core.ui.transition.NativeVideoCardSnapshotController
 import com.android.purebilibili.core.ui.transition.VideoCardSourceChromeSnapshot
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.core.ui.transition.rememberNativeVideoCardSnapshotController
-import com.android.purebilibili.core.ui.transition.resolveVideoCardSharedTransitionMotionSpec
 import com.android.purebilibili.core.ui.transition.shouldUseVideoCardShellSharedBounds
 import com.android.purebilibili.core.ui.transition.withMeasuredCoverDecodeSize
 import com.android.purebilibili.core.util.CardPositionManager
@@ -117,30 +115,21 @@ internal fun rememberPersonalCardVideoTransition(
     val sourceRoute = LocalVideoCardSharedElementSourceRoute.current
     val sharedTransitionScope = LocalSharedTransitionScope.current
     val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-    val speedSettings = LocalVideoSharedTransitionSpeedSettings.current
-    val transitionAdaptiveInfo = LocalVideoTransitionAdaptiveInfo.current
     val sharedElementReady = transitionEnabled &&
         bvid.isNotBlank() &&
         sourceRoute != null &&
         sharedTransitionScope != null &&
         animatedVisibilityScope != null
-    val motionSpec = remember(sourceRoute, transitionEnabled, speedSettings, transitionAdaptiveInfo) {
-        resolveVideoCardSharedTransitionMotionSpec(
-            sourceRoute = sourceRoute,
-            transitionEnabled = transitionEnabled,
-            speedSettings = speedSettings,
-            adaptiveInfo = transitionAdaptiveInfo,
-        )
-    }
     val useSharedBounds = shouldUseVideoCardShellSharedBounds(
         sourceRoute = sourceRoute,
         transitionEnabled = sharedElementReady,
     )
     val boundsHolder = remember(bvid) { PersonalCardBoundsHolder() }
-    val nativeCardSnapshot = rememberNativeVideoCardSnapshotController(bvid)
+    val nativeCardSnapshot = rememberNativeVideoCardSnapshotController(bvid, enabled = transitionEnabled)
     val shellModifier = Modifier.videoCardSourceAnchor(
         bvid,
         clipShape,
+        enabled = transitionEnabled && LocalVideoCardSourceTrackingEnabled.current,
         landingStyle = NavigationReturnLandingStyle.VIDEO_CARD,
         sourceLayout = if (stacked) {
             VideoCardSourceLayout.STACKED

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.list
 
+import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.data.model.response.FavFolder
 import com.android.purebilibili.data.model.response.FavFolderSource
 import com.android.purebilibili.data.model.response.FavoriteData
@@ -19,6 +20,16 @@ data class FavoriteCollectionRoute(
     val title: String,
     val ownerName: String = "",
     val sharedElementTransition: Boolean = false
+)
+
+internal fun FavoriteCollectionRoute.toDetailKey() = BiliPaiNavKey.SeasonSeriesDetail(
+    type = type, id = id, mid = mid, title = title, ownerName = ownerName,
+    sharedElementTransition = sharedElementTransition,
+)
+
+internal fun favoriteFolderDetailKey(folder: FavFolder) = BiliPaiNavKey.SeasonSeriesDetail(
+    type = "favorite", id = resolveFavoriteFolderMediaId(folder), mid = folder.mid,
+    title = folder.title, ownerName = folder.upper?.name.orEmpty(),
 )
 
 internal fun resolveFavoriteCollectionSharedElementId(

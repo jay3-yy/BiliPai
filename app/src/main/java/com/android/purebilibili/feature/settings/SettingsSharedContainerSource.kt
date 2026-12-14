@@ -21,6 +21,7 @@ import com.android.purebilibili.core.ui.transition.NavigationReturnLanding
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.SettingsSharedContainerBounds
+import com.android.purebilibili.navigation3.SystemWindowControlNeighbors
 import kotlin.math.abs
 
 internal class SettingsSharedContainerOrigin(
@@ -37,6 +38,7 @@ internal class SettingsSharedContainerOrigin(
     val returnLanding = NavigationReturnLanding()
     var radiusUpdater: ((LayoutCoordinates) -> Unit)? = null
     var capturedRectInHost: Rect? = null
+    var pressedRectInHost: Rect? = null
     var capturedHostSize: IntSize = IntSize.Zero
     var depthZoomPivot: Offset = Offset(0.5f, 0.5f)
     var resolveSourceRectInHost: (() -> Rect?)? = null
@@ -58,6 +60,8 @@ internal class SettingsSharedContainerOrigin(
 
     fun discardPendingCapture() {
         if (sharedBounds != null) return
+        SystemWindowControlNeighbors.clearSharedOrigin(this)
+        pressedRectInHost = null
         captureGeneration = 0
         releaseCapturedLayer?.invoke()
         releaseCapturedLayer = null
@@ -139,6 +143,15 @@ internal fun resolveUnscaledSharedSourceRectInHost(
     val p0 = coordinates.localToRoot(Offset.Zero)
     val p1 = coordinates.localToRoot(Offset(width, height))
     return restingSharedSourceRect(p0, p1, width, height, hostOrigin, hostSize, pivotFraction)
+}
+
+/** 只接续以中心等比缩小的来源。父页景深放大和非等比变换不属于按压。 */
+internal fun pressedSharedSourceRect(rest: Rect, visual: Offset): Rect? {
+    if (visual.x <= 1f || visual.y <= 1f || visual.x >= rest.width || visual.y >= rest.height) return null
+    val scaledHeight = rest.height * (visual.x / rest.width)
+    if (abs(scaledHeight - visual.y) > 1f) return null
+    val half = Offset(visual.x, scaledHeight) * 0.5f
+    return Rect(rest.center - half, rest.center + half)
 }
 
 internal fun restingSharedSourceRect(
@@ -290,10 +303,17 @@ internal class SettingsSharedContainerSources(
     fun capture(target: BiliPaiNavKey, origin: SettingsSharedContainerOrigin) {
         origin.returnLanding.clear()
         val coordinates = origin.coordinates
+        origin.pressedRectInHost = null
         if (coordinates != null && coordinates.isAttached) {
             origin.radiusUpdater?.invoke(coordinates)
             val rect = resolveUnscaledSharedSourceRectInHost(coordinates, hostOrigin, hostSize)
             origin.capturedRectInHost = rect
+            if (rect != null && origin.sourceIdentity != null) {
+                val size = coordinates.size
+                val visual = coordinates.localToRoot(Offset(size.width.toFloat(), size.height.toFloat())) -
+                    coordinates.localToRoot(Offset.Zero)
+                origin.pressedRectInHost = pressedSharedSourceRect(rect, visual)
+            }
             origin.capturedHostSize = hostSize
             origin.depthZoomPivot = resolveSourceBiasedDepthPivot(rect, hostSize)
         } else {

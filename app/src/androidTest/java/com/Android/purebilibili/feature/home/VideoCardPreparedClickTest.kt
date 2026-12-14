@@ -10,10 +10,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.transition.recordNativeVideoCardLayer
+import com.android.purebilibili.core.util.CardPositionManager
 import com.android.purebilibili.feature.home.components.cards.VideoCardCaptureState
 import com.android.purebilibili.feature.home.components.cards.VideoCardPreparedClickEffect
 import com.android.purebilibili.feature.home.components.cards.VideoCardSourceInteraction
@@ -60,6 +62,27 @@ class VideoCardPreparedClickTest {
         rule.runOnIdle { allowed = true; overlay = true }
         rule.runOnIdle { assertEquals(0, clicks); interaction.requestClick() }
         rule.waitUntil { clicks == 1 }
+    }
+
+    @Test
+    fun laterRecordedSourceSupersedesAnEarlierGridTap() {
+        rule.setContent { Source(allowed = true, recordOverlay = true) }
+        try {
+            rule.runOnIdle {
+                interaction.requestClick()
+                CardPositionManager.recordVideoCardPosition(
+                    bvid = "BVlater", sourceRoute = "home", bounds = Rect(0f, 0f, 120f, 90f),
+                    screenWidth = 360f, screenHeight = 640f, clickNs = interaction.clickTimeNs() + 1L,
+                )
+            }
+            rule.waitUntil { !interaction.preparing }
+            rule.runOnIdle {
+                assertEquals(0, clicks)
+                assertEquals("home:BVlater", CardPositionManager.lastClickedVideoSourceKey)
+            }
+        } finally {
+            rule.runOnIdle { CardPositionManager.clear() }
+        }
     }
 
     @Test

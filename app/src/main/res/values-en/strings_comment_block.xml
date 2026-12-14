@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="comment_block_title">Comment blocking</string>
+    <string name="comment_block_summary">Hide comments and replies in this app by author or text</string>
+    <string name="comment_block_mention_mode_title">Block @ comments mode</string>
+    <string name="comment_block_mention_mode_summary">Hide @ comments progressively</string>
+    <string name="comment_block_mention_mode_off">Off</string>
+    <string name="comment_block_mention_mode_off_description">Do not block comments by mention count.</string>
+    <string name="comment_block_mention_mode_pure_only">Block pure @ comments</string>
+    <string name="comment_block_mention_mode_pure_only_description">Hide comments made only of mentions and separators.</string>
+    <string name="comment_block_mention_mode_two_or_more">Block two or more @</string>
+    <string name="comment_block_mention_mode_two_or_more_description">Additionally hide comments with two or more mentions, on top of pure-mention comments.</string>
+    <string name="comment_block_mention_mode_any">Block all @</string>
+    <string name="comment_block_mention_mode_any_description">Hide comments containing any mention.</string>
+    <string name="comment_block_pure_emotion_only_title">Block pure emote comments</string>
+    <string name="comment_block_pure_emotion_only_summary">Hide comments made only of emotes and whitespace</string>
+    <string name="comment_block_authors">Block by account UID</string>
+    <string name="comment_block_nicknames">Nickname contains</string>
+    <string name="comment_block_exact_nicknames">Exact nickname</string>
+    <string name="comment_block_keywords">Block by comment keyword</string>
+    <string name="comment_block_author_hint">Enter one UID per line. You can add a nickname after a space.</string>
+    <string name="comment_block_nickname_hint">Enter one term per line. Adding it here moves the same term out of exact matching.</string>
+    <string name="comment_block_exact_nickname_hint">Enter one full nickname per line. Adding it here moves the same term out of contains matching.</string>
+    <string name="comment_block_keyword_hint">Enter one keyword per line. Comments containing a keyword are hidden.</string>
+    <string name="comment_block_invalid_uid">Start each line with a valid numeric UID.</string>
+    <string name="comment_block_rule_count">%1$d</string>
+    <string name="comment_block_add_keyword">Add comment body keyword</string>
+    <string name="comment_block_add_nickname">Add comment nickname keyword</string>
+    <string name="comment_block_quick_keyword_hint">Edit the comment keyword to block</string>
+    <string name="comment_block_quick_nickname_hint">Edit the nickname keyword. Nicknames containing it are hidden.</string>
+    <string name="comment_block_hidden">This comment is hidden</string>
+    <string name="comment_block_already_added">This rule already exists</string>
+    <string name="comment_block_added">Comment block rule added</string>
+    <string name="comment_block_added_paused">Rule added. Comment blocking is turned off.</string>
+    <string name="comment_block_undone">Comment block rule removed</string>
+</resources>

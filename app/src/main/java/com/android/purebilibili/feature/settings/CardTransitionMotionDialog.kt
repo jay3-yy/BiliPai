@@ -1623,7 +1623,7 @@ private fun CardMotionExactDialog(
         },
         dismissButton = { AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.common_cancel)) } },
         confirmButton = {
-            AppTextButton(enabled = valid, onClick = {
+            AppDialogAction(enabled = valid, onClick = {
                 if (ms != null && points != null) {
                     val next = if (css == initial || draft.springEnabled) draft else draft.editedBezier(points, returning)
                     onApply(if (ms == draft.durationMillis && requested == null) next else next.copy(

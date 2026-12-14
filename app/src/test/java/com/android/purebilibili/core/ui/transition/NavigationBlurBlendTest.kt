@@ -9,6 +9,19 @@ import kotlin.test.assertTrue
 
 class NavigationBlurBlendTest {
     @Test
+    fun subtleBlurReversesWithTheSamePivotAndReachesTheConfiguredPeak() {
+        val pivot = androidx.compose.ui.geometry.Offset(0.15f, 0.8f)
+        fun at(progress: Float) = resolveQuantizedNavigationBlurBlendFrame(
+            progress, density = 3f, sdkInt = 35, radiusScale = 0.55f, pivotFraction = pivot,
+        )
+        val frames = (0..120).map { at(it / 120f) }
+        assertEquals(54f * 0.55f, frames.last().radiusPx, 0.001f)
+        assertTrue(frames.all { it.pivotFraction == pivot })
+        assertTrue(frames.zipWithNext().all { (a, b) -> a.radiusPx <= b.radiusPx && a.alpha <= b.alpha })
+        assertEquals(frames.reversed(), (120 downTo 0).map { at(it / 120f) })
+    }
+
+    @Test
     fun downsampledNavigationCoversTheSameViewportWhenReversingAcrossBlurLevels() {
         for (viewport in listOf(Size(1081f, 2401f), Size(2561f, 1601f), Size(3001f, 2001f), Size(613f, 1019f))) {
             for (radius in listOf(4f, 8f, 12f, 24f, 12f, 8f, 4f)) {

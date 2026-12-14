@@ -1750,4 +1750,27 @@
     <string name="about_developer_avatar_desc">%1$s 头像</string>
     <string name="settings_search_suggestion_compact_style_title">紧凑型搜索联想框</string>
     <string name="settings_search_suggestion_compact_style_summary">将顶部搜索联想框改为更紧凑、带圆角的样式</string>
+    <string name="nav_back_label_appearance">外观</string>
+    <string name="nav_back_label_playback">播放</string>
+    <string name="nav_back_label_plugins">插件</string>
+    <string name="nav_back_label_home">首页</string>
+    <string name="nav_back_label_likes">赞</string>
+    <string name="nav_back_label_chat">聊天</string>
+    <string name="nav_back_label_profile">我的</string>
+    <string name="nav_back_label_history">历史</string>
+    <string name="nav_back_label_recap">总结</string>
+    <string name="nav_back_label_favorite">收藏</string>
+    <string name="nav_back_label_watch_later">稍后</string>
+    <string name="nav_back_label_download">缓存</string>
+    <string name="nav_back_label_space">空间</string>
+    <string name="nav_back_label_fans">粉丝</string>
+    <string name="nav_back_label_following">关注</string>
+    <string name="nav_back_label_live">直播</string>
+    <string name="nav_back_label_partition">分区</string>
+    <string name="nav_back_label_search">搜索</string>
+    <string name="nav_back_label_bangumi">番剧</string>
+    <string name="nav_back_label_detail">详情</string>
+    <string name="nav_back_label_article">专栏</string>
+    <string name="nav_back_label_dynamic">动态</string>
+    <string name="nav_back_label_web">网页</string>
 </resources>

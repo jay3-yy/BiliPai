@@ -2671,6 +2671,7 @@ private fun resolveHomeFeedSnapshotModifier(
     )
     Modifier.videoCardTransitionBackgroundEffect(
         progressProvider = videoCardTransitionBackgroundState.progressProvider,
+        blurProgressProvider = videoCardTransitionBackgroundState.blurProgressProvider,
         maskProgressProvider = videoCardTransitionBackgroundState.maskProgressProvider,
         phaseProvider = videoCardTransitionBackgroundState.phaseProvider,
         exposureProvider = videoCardTransitionBackgroundState.exposureProvider,
@@ -3102,7 +3103,9 @@ private fun BoxScope.HomeChromeOverlayHost(
             .then(
                 if (activeHeaderDepthClock != null) {
                     Modifier.videoCardTransitionOverlayDepthEffect(
-                        progressProvider = { activeHeaderDepthClock.depthProgress() },
+                        progressProvider = videoCardTransitionBackgroundState.progressProvider,
+                        blurProgressProvider = { activeHeaderDepthClock.depthProgress() },
+                        realtimeBlurEnabledProvider = videoCardTransitionBackgroundState.realtimeBlurEnabledProvider,
                         phaseProvider = { activeHeaderDepthClock.phase },
                         motionTierProvider = videoCardTransitionBackgroundState.motionTierProvider,
                         sourceBoundsProvider = videoCardTransitionBackgroundState.sourceBoundsProvider,

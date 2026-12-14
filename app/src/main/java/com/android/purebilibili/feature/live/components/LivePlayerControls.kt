@@ -255,6 +255,7 @@ fun LivePlayerControls(
     // [新增] 点赞连击
     gesturePolicy: LivePlayerGesturePolicy = LivePlayerGesturePolicy.Shared,
     fullscreenGestureReverse: Boolean = false,
+    slideVolumeBrightnessEnabled: Boolean = true,
     captureDanmakuTap: (androidx.compose.ui.geometry.Offset) -> com.android.purebilibili.danmaku.engine.DanmakuClickCapture? = { null },
     onDanmakuInteractionEnabledChange: (Boolean) -> Unit = {},
     // 玻璃调用方显式开启，横竖屏共用材质；原生路径沿用既有尺寸和背景。
@@ -323,6 +324,7 @@ fun LivePlayerControls(
     val latestToggleFullscreen by rememberUpdatedState(onToggleFullscreen)
     val latestFullscreen by rememberUpdatedState(fullscreenRequested)
     val latestFullscreenGestureReverse by rememberUpdatedState(fullscreenGestureReverse)
+    val latestSlideVolumeBrightnessEnabled by rememberUpdatedState(slideVolumeBrightnessEnabled)
     val latestOnScale by rememberUpdatedState(onScale)
     // 锁定/解锁、双击播放与手势切全屏的状态切换反馈；按钮点击由 LivePlayerIconButton 统一触发。
     val stateHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
@@ -350,20 +352,43 @@ fun LivePlayerControls(
                     Modifier
                         .pointerInput(Unit) {
                             awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                do {
-                                    val event = awaitPointerEvent()
-                                    if (event.changes.count { it.pressed } >= 2) {
-                                        latestOnScale(event.calculateZoom())
+                                awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial,
+                                )
+                                var observedMultiTouch = false
+                                var multiTouchEnded = false
+                                while (true) {
+                                    val event = awaitPointerEvent(
+                                        androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                                    )
+                                    val pressedCount = event.changes.count { it.pressed }
+                                    if (pressedCount >= 2 || observedMultiTouch) {
                                         event.changes.forEach { it.consume() }
                                     }
-                                } while (event.changes.any { it.pressed })
+                                    if (pressedCount == 0) break
+                                    if (pressedCount < 2) {
+                                        multiTouchEnded = observedMultiTouch
+                                        continue
+                                    }
+                                    if (multiTouchEnded) continue
+                                    if (!observedMultiTouch) {
+                                        observedMultiTouch = true
+                                        isGestureVisible = false
+                                        gestureZone = LiveGestureZone.None
+                                        continue
+                                    }
+                                    val zoom = event.calculateZoom()
+                                    if (zoom != 1f) {
+                                        latestOnScale(zoom)
+                                    }
+                                }
                             }
                         }
                         .pointerInput(gesturePolicy.doubleTapPlayback) {
                             detectPlayerTapGestures(
                                 detectDoubleTap = gesturePolicy.doubleTapPlayback,
-                                doubleTapSlopPx = 100.dp.toPx(),
+                                doubleTapSlopPx = android.view.ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat(),
                                 captureSingleTap = { latestCaptureDanmakuTap(it + controlsWindowOffset) },
                                 onTap = { isControlsVisible = !isControlsVisible },
                                 onDoubleTap = { if (gesturePolicy.doubleTapPlayback) {
@@ -374,8 +399,10 @@ fun LivePlayerControls(
                         }
                         .pointerInput(gesturePolicy.centerDragFullscreen) {
                             // 使用 Float 累积变化量，解决"不跟手"问题
-                            var volumeAccumulator = 0f
+                            var volumeFraction = 0f
+                            var lastAppliedVolumeStep = -1
                             var brightnessAccumulator = 0f
+                            var lastAppliedBrightness = -1f
                             var centerDragAccumulator = 0f
                             var centerDragResolved = false
 
@@ -410,11 +437,13 @@ fun LivePlayerControls(
                                 },
                                 onDragStart = { offset ->
                                     val containerWidth = size.width.toFloat()
+                                    val allowLevelGestures = latestSlideVolumeBrightnessEnabled
                                     // 三分区：左 1/3 亮度、右 1/3 音量、中间 1/3 上下滑切换全屏
                                     gestureZone = when {
-                                        offset.x < containerWidth / 3f -> LiveGestureZone.Brightness
-                                        offset.x > 2f * containerWidth / 3f -> LiveGestureZone.Volume
-                                        gesturePolicy.centerDragFullscreen -> LiveGestureZone.FullscreenToggle
+                                        offset.x < containerWidth / 3f && allowLevelGestures -> LiveGestureZone.Brightness
+                                        offset.x > 2f * containerWidth / 3f && allowLevelGestures -> LiveGestureZone.Volume
+                                        offset.x in (containerWidth / 3f)..(2f * containerWidth / 3f) &&
+                                            gesturePolicy.centerDragFullscreen -> LiveGestureZone.FullscreenToggle
                                         else -> LiveGestureZone.None
                                     }
                                     centerDragAccumulator = 0f
@@ -424,17 +453,27 @@ fun LivePlayerControls(
                                             // 左侧：亮度
                                             val windowAttr = activity?.window?.attributes?.screenBrightness ?: -1f
                                             brightnessAccumulator = if (windowAttr >= 0) {
-                                                windowAttr
+                                                windowAttr.coerceIn(0f, 1f)
                                             } else {
                                                 com.android.purebilibili.core.util.SystemBrightnessController
                                                     .readSystemBrightnessFraction(context)
                                             }
+                                            lastAppliedBrightness = brightnessAccumulator
+                                            gestureKind = GestureLevelKind.Brightness
+                                            gesturePercent = brightnessAccumulator
                                         }
                                         LiveGestureZone.Volume -> {
                                             // 右侧：音量
                                             val currentVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
                                             maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                                            volumeAccumulator = currentVol.toFloat()
+                                            volumeFraction = if (maxVolume > 0) {
+                                                (currentVol.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f)
+                                            } else {
+                                                0f
+                                            }
+                                            lastAppliedVolumeStep = currentVol
+                                            gestureKind = GestureLevelKind.Volume
+                                            gesturePercent = volumeFraction
                                         }
                                         else -> {}
                                     }
@@ -450,46 +489,59 @@ fun LivePlayerControls(
                                     gestureZone = LiveGestureZone.None
                                 },
                                 onVerticalDrag = { _, dragAmount ->
-                                    // 灵敏度基于屏幕高度: 拖动全屏高度 = 100% 调整
-                                    val sensitivity = size.height.toFloat().coerceAtLeast(1f)
-                                    val delta = -dragAmount / sensitivity
+                                    val sensitivity = com.android.purebilibili.feature.video.ui.section
+                                        .resolveVerticalLevelGestureHeightPx(
+                                            containerHeightPx = size.height.toFloat(),
+                                            minBaselinePx = 220.dp.toPx(),
+                                        )
 
                                     when (gestureZone) {
                                         LiveGestureZone.Brightness -> {
-                                            // 调节亮度
-                                            // 亮度范围 0.0 ~ 1.0 (增加拖动系数使调节稍快一点，比如 1.5 倍)
-                                            val targetBrightness = (brightnessAccumulator + delta * 1.5f).coerceIn(0.01f, 1f)
-                                            brightnessAccumulator = targetBrightness // 更新累积值以保持连续性
-
-                                            val lp = activity?.window?.attributes
-                                            lp?.screenBrightness = targetBrightness
-                                            activity?.window?.attributes = lp
+                                            // 调节亮度（保持 0..1 连续丝滑并即时响应反向拖动）
+                                            val targetBrightness = com.android.purebilibili.feature.video.ui.section
+                                                .resolveIncrementalLevelGestureValue(
+                                                    currentFraction = brightnessAccumulator,
+                                                    dragDeltaY = dragAmount,
+                                                    gestureHeightPx = sensitivity,
+                                                    gestureSensitivity = 1.5f,
+                                                )
+                                            brightnessAccumulator = targetBrightness
+                                            if (com.android.purebilibili.feature.video.ui.section
+                                                    .shouldApplyGestureBrightnessUpdate(targetBrightness, lastAppliedBrightness)
+                                            ) {
+                                                val lp = activity?.window?.attributes
+                                                lp?.screenBrightness = targetBrightness
+                                                activity?.window?.attributes = lp
+                                                lastAppliedBrightness = targetBrightness
+                                            }
 
                                             gestureKind = GestureLevelKind.Brightness
                                             gesturePercent = targetBrightness
                                         }
                                         LiveGestureZone.Volume -> {
-                                            // 调节音量 (maxVolume 比如 15)
+                                            // 调节音量（连续滑动标尺，仅在离散步进变化时写入 AudioManager）
                                             if (maxVolume > 0) {
-                                                // 音量需要映射到 0~maxVolume
-                                                val targetVolFloat = (volumeAccumulator + delta * maxVolume * 1.2f).coerceIn(0f, maxVolume.toFloat())
-                                                volumeAccumulator = targetVolFloat
+                                                val targetFraction = com.android.purebilibili.feature.video.ui.section
+                                                    .resolveIncrementalLevelGestureValue(
+                                                        currentFraction = volumeFraction,
+                                                        dragDeltaY = dragAmount,
+                                                        gestureHeightPx = sensitivity,
+                                                        gestureSensitivity = 1.2f,
+                                                    )
+                                                volumeFraction = targetFraction
 
-                                                val newVolInt = targetVolFloat.toInt()
-                                                val currentVolInt = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-
-                                                if (newVolInt != currentVolInt) {
+                                                val newVolInt = com.android.purebilibili.feature.video.ui.section
+                                                    .resolveVolumeStreamStepFromContinuousFraction(
+                                                        volumeFraction = targetFraction,
+                                                        maxVolumeStep = maxVolume,
+                                                    )
+                                                if (newVolInt != lastAppliedVolumeStep) {
                                                     audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolInt, 0)
-                                                    // 注意：不要在这里重置 volumeAccumulator，否则会丢失小数部分导致卡顿
+                                                    lastAppliedVolumeStep = newVolInt
                                                 }
 
-                                                val volumePercent = if (maxVolume > 0) {
-                                                    newVolInt.toFloat() / maxVolume.toFloat()
-                                                } else {
-                                                    0f
-                                                }
                                                 gestureKind = GestureLevelKind.Volume
-                                                gesturePercent = volumePercent
+                                                gesturePercent = targetFraction
                                             }
                                         }
                                         LiveGestureZone.FullscreenToggle -> {
@@ -534,7 +586,6 @@ fun LivePlayerControls(
             glassTopInset = if (isFullscreen) 8.dp else 16.dp,
             glassApplyTopSystemInsets = applyTopSystemBarPadding,
             glassTopSystemInsets = WindowInsets.statusBars,
-            glassContentColorOverride = Color.White,
         )
 
         // 横竖屏共用按钮顺序；短窗口仅把放不下的文字工具收进同一菜单。

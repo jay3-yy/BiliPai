@@ -6,6 +6,8 @@ import com.android.purebilibili.data.model.response.Owner
 import com.android.purebilibili.data.model.response.Upper
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.repository.FavoriteRequestException
+import com.android.purebilibili.navigation3.BiliPaiNavKey
+import com.android.purebilibili.navigation3.resolveSystemWindowCardIdentity
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,6 +16,17 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
 class FavoriteFolderAggregationPolicyTest {
+
+    @Test
+    fun folderAndSeasonWithMatchingIdsHaveSeparateTransitionSources() {
+        val folder = FavFolder(id = 0L, fid = 123L, mid = 45L, title = "收藏")
+        val owned = favoriteFolderDetailKey(folder)
+        assertEquals(BiliPaiNavKey.SeasonSeriesDetail("favorite", 123L, 45L, "收藏"), owned)
+        val subscribed = folder.copy(id = 123L, type = 21, source = FavFolderSource.SUBSCRIBED)
+        val season = requireNotNull(resolveSubscribedFavoriteFolderRoute(subscribed)).toDetailKey()
+        assertEquals(owned.copy(type = "favorite_season", sharedElementTransition = true), season)
+        assertTrue(resolveSystemWindowCardIdentity(owned) != resolveSystemWindowCardIdentity(season))
+    }
 
     @Test
     fun `subscribed folder keys separate collection types and retain fid identity`() {

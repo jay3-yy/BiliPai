@@ -45,6 +45,61 @@ class MiniPlayerManagerLeakCleanupTest {
     }
 
     @Test
+    fun bufferingAndPipKeepConnectionsUntilPlaybackIsIdle() {
+        mockkStatic(ContextCompat::class)
+        every { ContextCompat.registerReceiver(any(), any(), any(), any()) } returns null
+        val manager = newMiniPlayerManager(mockContext())
+        val player = mockk<ExoPlayer>(relaxed = true)
+        externalPlayerState(manager).value = player
+        try {
+            every { player.isPlaying } returns false
+            every { player.playWhenReady } returns true
+            every { player.playbackState } returns Player.STATE_BUFFERING
+            assertTrue(manager.needsPlaybackConnections())
+            every { player.playWhenReady } returns false
+            assertFalse(manager.needsPlaybackConnections())
+            manager.updatePlaybackRoutePipRequest(true)
+            assertTrue(manager.needsPlaybackConnections())
+            manager.updateSystemPipActive(true)
+            assertTrue(manager.needsPlaybackConnections())
+            manager.clearPlaybackRoutePipState()
+            assertFalse(manager.needsPlaybackConnections())
+        } finally {
+            externalPlayerState(manager).value = null
+            manager.release()
+        }
+    }
+
+    @Test
+    fun pausedPipRetainsItsVideoSurfaceUnderMemoryPressure() {
+        mockkStatic(ContextCompat::class)
+        every { ContextCompat.registerReceiver(any(), any(), any(), any()) } returns null
+        mockkObject(BackgroundManager)
+        every { BackgroundManager.isInBackground } returns true
+        val manager = newMiniPlayerManager(mockContext())
+        val player = mockk<ExoPlayer>(relaxed = true)
+        every { player.playbackState } returns Player.STATE_READY
+        every { player.playWhenReady } returns false
+        externalPlayerState(manager).value = player
+        @Suppress("UNCHECKED_CAST")
+        val active = MiniPlayerManager::class.java.getDeclaredField("isActive\$delegate")
+            .apply { isAccessible = true }.get(manager) as MutableState<Boolean>
+        active.value = true
+        try {
+            manager.updatePlaybackRoutePipRequest(true)
+            manager.onEnterBackground()
+            manager.updateSystemPipActive(true)
+            manager.onMemoryPressureTrim(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE, true)
+            verify(exactly = 0) { player.clearVideoSurface() }
+            verify(exactly = 0) { player.stop() }
+        } finally {
+            manager.clearPlaybackRoutePipState()
+            externalPlayerState(manager).value = null
+            manager.release()
+        }
+    }
+
+    @Test
     fun clearingExternalPlayerReleasesItsSessionWrapper() {
         mockkStatic(ContextCompat::class)
         every { ContextCompat.registerReceiver(any(), any(), any(), any()) } returns null

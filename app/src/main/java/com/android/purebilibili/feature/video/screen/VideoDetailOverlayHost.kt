@@ -250,6 +250,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.AppDialogAction
 
 @Composable
 internal fun VideoDetailFollowGroupDialog(
@@ -331,7 +332,7 @@ internal fun VideoDetailFollowGroupDialog(
             }
         },
         confirmButton = {
-            AppButton(
+            AppDialogAction(
                 onClick = { viewModel.saveFollowGroupSelection() },
                 enabled = !isFollowGroupsLoading && !isSavingFollowGroups
             ) {
@@ -347,7 +348,7 @@ internal fun VideoDetailFollowGroupDialog(
             }
         },
         dismissButton = {
-            AppTextButton(
+            AppDialogAction(
                 onClick = { viewModel.dismissFollowGroupDialog() },
                 enabled = !isSavingFollowGroups
             ) {
@@ -480,7 +481,7 @@ internal fun VideoDetailQualitySwitchFailureDialog(
                     }
                 },
                 confirmButton = {
-                    AppTextButton(
+                    AppDialogAction(
                         onClick = {
                             com.android.purebilibili.core.util.LogCollector.exportAndShare(context)
                             dismissQualitySwitchFailureDialogAfterUserChoice()
@@ -490,7 +491,7 @@ internal fun VideoDetailQualitySwitchFailureDialog(
                     }
                 },
                 dismissButton = {
-                    AppTextButton(onClick = { dismissQualitySwitchFailureDialogAfterUserChoice() }) {
+                    AppDialogAction(onClick = { dismissQualitySwitchFailureDialogAfterUserChoice() }) {
                         AppText(stringResource(R.string.w10v_close))
                     }
                 }

@@ -620,9 +620,6 @@
     <string name="plug_err_preview_failed">預覽失敗</string>
     <string name="plug_beta_banner_title">外掛與擴展系統處於 Beta 測試階段</string>
     <string name="plug_beta_banner_desc">目前 .bpx 擴展、裝扮部件與第三方沙盒介面仍在持續演進。所有外部擴展均運行於無登入憑證的隔離沙盒，連續逾時或異常達 3 次將自動熔斷停用。</string>
-    <string name="plug_starter_pack_title">新手推薦組合</string>
-    <string name="plug_starter_pack_desc">一鍵開啟空降助手、廣告淨化與彈幕增強，自動跳過片頭業配片段並優化觀感；隨時可在下方單獨開關。</string>
-    <string name="plug_starter_pack_btn">一鍵開啟推薦外掛（%1$d 項）</string>
     <string name="plug_section_common">常用外掛</string>
     <string name="plug_section_bpx_workshop">擴展工坊 (.bpx Beta)</string>
     <string name="plug_bpx_syncing">正在同步訂閱源目錄…</string>

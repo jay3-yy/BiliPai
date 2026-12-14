@@ -6,6 +6,18 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DanmakuPlaybackSyncPolicyTest {
+    @Test
+    fun repeatedTrimPreservesReloadSourceUntilSessionEnds() {
+        for (source in DanmakuReloadSource.entries) {
+            val local = source == DanmakuReloadSource.LOCAL
+            val initial = pendingDanmakuReload(null, 42L, local, hadDataOrLoad = true)
+            assertEquals(source, initial)
+            assertEquals(source, pendingDanmakuReload(initial, 42L, local, hadDataOrLoad = false))
+            assertEquals(null, pendingDanmakuReload(initial, 0L, local, hadDataOrLoad = false))
+        }
+        assertEquals(null, pendingDanmakuReload(null, 42L, false, hadDataOrLoad = false))
+    }
+
 
     @Test
     fun `cancelled back preserves a synced timeline but rebuilds a replacement renderer`() {

@@ -104,6 +104,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppDialogAction
 
 /**
  * 拆出手柄/键盘事件分发、Anime4K 独立渲染面、弹幕复合层与尾部浮层宿主，
@@ -881,7 +882,7 @@ internal fun VideoPlayerDanmakuLayerHost(
                         AppText(stringResource(R.string.w10v_jump_linked_confirm_fmt, linkItem.linkTitle.ifBlank { linkItem.content }))
                     },
                     confirmButton = {
-                        AppTextButton(onClick = {
+                        AppDialogAction(onClick = {
                             val item = pendingCommandLinkItem
                             pendingCommandLinkItem = null
                             if (item != null) {
@@ -893,7 +894,7 @@ internal fun VideoPlayerDanmakuLayerHost(
                         }
                     },
                     dismissButton = {
-                        AppTextButton(onClick = { pendingCommandLinkItem = null }) {
+                        AppDialogAction(onClick = { pendingCommandLinkItem = null }) {
                             AppText(stringResource(R.string.w10v_cancel))
                         }
                     },

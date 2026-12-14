@@ -43,6 +43,7 @@ internal fun VideoCardTransitionHostDepthLayer(
     maskProgressProvider: (() -> Float)? = null,
     /** 用户「散焦节奏」对应的模糊半径缩放系数；默认 1.0 保持原强度。 */
     blurRadiusScaleProvider: () -> Float = { 1f },
+    blurProgressProvider: () -> Float = progressProvider,
     /** 全局壁纸开启时跳过不透明缩放间隙填充，空隙露出主题 backing 色与壁纸观感连贯。 */
     wallpaperBackdropVisible: Boolean = false,
     modifier: Modifier = Modifier,
@@ -90,7 +91,7 @@ internal fun VideoCardTransitionHostDepthLayer(
                     exposure = exposure,
                     liveProgress = maskProgressProvider?.invoke() ?: progress,
                 )
-                val frozenLayerAlpha = resolveVideoCardTransitionFrozenLayerAlpha(
+                val frozenLayerAlpha = snapshotState.frozenAlpha(
                     exposure = exposure,
                     depthProgress = progress,
                 )
@@ -120,14 +121,12 @@ internal fun VideoCardTransitionHostDepthLayer(
                     deviceCornerRadiusPx = deviceCornerRadiusPx,
                     scaleReduction = scaleReductionProvider(),
                     maskProgress = maskProgress,
+                    blurProgress = resolveHostOwnedDepthProgress(exposure, blurProgressProvider()),
                 )
                 // 两档静态模糊（清晰 ↔ 轻散焦 ↔ 满模糊）：固定半径只光栅化一次，
                 // 避免中段将 12dp 浓雾直接叠在清晰文字上产生重影光晕。
-                val blurRadiusScale = blurRadiusScaleProvider().let {
-                    if (it.isFinite()) it.coerceIn(0.35f, 1.25f) else 1f
-                }
                 val fixedBlurRadiusPx = if (frame.blurRadiusPx > 0.01f) {
-                    resolveVideoCardTransitionMaxBlurRadiusPx(motionTier, density) * blurRadiusScale
+                    resolveVideoCardSnapshotBlurRadiusPx(motionTier, density, blurRadiusScaleProvider())
                 } else {
                     0f
                 }

@@ -64,6 +64,7 @@ import com.android.purebilibili.feature.settings.ui.LocalSettingsTopContentPaddi
 import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppDialogAction
 
 /**
  * 播放设置下的唯一「网络与线路」二级设置页：
@@ -485,7 +486,7 @@ internal fun PlaybackNetworkSettingsPage(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         normalizeLiveCdnHost(liveHostDraft).onSuccess { host ->
                             scope.launch {
@@ -497,7 +498,7 @@ internal fun PlaybackNetworkSettingsPage(
                 ) { AppText(stringResource(R.string.w12_save)) }
             },
             dismissButton = {
-                AppTextButton(onClick = { editingLiveCdnHost = false }) {
+                AppDialogAction(onClick = { editingLiveCdnHost = false }) {
                     AppText(stringResource(R.string.w12_cancel))
                 }
             },
@@ -525,7 +526,7 @@ internal fun PlaybackNetworkSettingsPage(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         validateDohEndpoint(customDohDraft).onSuccess { endpoint ->
                             AppDohStore.save(
@@ -541,7 +542,7 @@ internal fun PlaybackNetworkSettingsPage(
                 ) { AppText(stringResource(R.string.w12_save)) }
             },
             dismissButton = {
-                AppTextButton(onClick = { editingCustomDoh = false }) {
+                AppDialogAction(onClick = { editingCustomDoh = false }) {
                     AppText(stringResource(R.string.w12_cancel))
                 }
             },

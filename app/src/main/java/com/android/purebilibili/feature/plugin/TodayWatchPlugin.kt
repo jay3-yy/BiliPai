@@ -87,6 +87,7 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.core.ui.AppDialogAction
 
 private const val TAG = "TodayWatchPlugin"
 
@@ -605,7 +606,7 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                 title = { AppText(stringResource(R.string.w15_tw_clear_dialog_title)) },
                 text = { AppText(stringResource(R.string.w15_tw_clear_dialog_desc)) },
                 confirmButton = {
-                    AppTextButton(
+                    AppDialogAction(
                         onClick = {
                             clearPersonalizationData()
                             feedbackSnapshot = TodayWatchFeedbackSnapshot()
@@ -618,7 +619,7 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                     }
                 },
                 dismissButton = {
-                    AppTextButton(onClick = { showResetDialog = false }) {
+                    AppDialogAction(onClick = { showResetDialog = false }) {
                         AppText(stringResource(R.string.w15_cancel))
                     }
                 }

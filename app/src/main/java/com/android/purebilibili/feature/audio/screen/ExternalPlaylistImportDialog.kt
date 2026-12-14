@@ -74,6 +74,7 @@ import java.util.UUID
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.AppDialogAction
 
 /**
  * Import an external playlist, match its tracks to Bilibili videos, and save the local playlist.
@@ -786,12 +787,12 @@ fun ExternalPlaylistImportDialog(
             title = { Text(stringResource(R.string.w13_aud_cancel_match_title)) },
             text = { Text(stringResource(R.string.w13_aud_cancel_match_msg)) },
             confirmButton = {
-                TextButton(onClick = { cancelMatchAndReset() }) {
+                AppDialogAction(onClick = { cancelMatchAndReset() }) {
                     Text(stringResource(R.string.w13_aud_cancel_match))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCancelMatchConfirm = false }) {
+                AppDialogAction(onClick = { showCancelMatchConfirm = false }) {
                     Text(stringResource(R.string.w13_aud_resume_match))
                 }
             },
@@ -937,7 +938,7 @@ private fun FavoriteFolderPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            AppDialogAction(
                 onClick = { if (favoriting) onStop() else onStart() },
                 enabled = favoriting || (matchedCount > 0 && selectedIds.isNotEmpty()),
             ) {
@@ -953,7 +954,7 @@ private fun FavoriteFolderPickerDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onBack, enabled = !favoriting) { Text(stringResource(R.string.w13_back)) }
+            AppDialogAction(onClick = onBack, enabled = !favoriting) { Text(stringResource(R.string.w13_back)) }
         },
     )
 }

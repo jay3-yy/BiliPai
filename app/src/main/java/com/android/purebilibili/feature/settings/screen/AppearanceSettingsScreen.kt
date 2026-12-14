@@ -113,6 +113,7 @@ import com.android.purebilibili.core.ui.animation.EntranceGroup
 import com.android.purebilibili.core.ui.animation.entrance
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.AppDialogAction
 
 /**
  *  外观设置二级页面
@@ -199,7 +200,7 @@ fun AppearanceSettingsScreen(
             title = { AppText(restartDialogTitle) },
             text = { AppText(restartDialogMessage) },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         pendingLanguageRestart = null
                         coroutineScope.launch {
@@ -215,7 +216,7 @@ fun AppearanceSettingsScreen(
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { pendingLanguageRestart = null }) {
+                AppDialogAction(onClick = { pendingLanguageRestart = null }) {
                     AppText(stringResource(R.string.common_cancel))
                 }
             }

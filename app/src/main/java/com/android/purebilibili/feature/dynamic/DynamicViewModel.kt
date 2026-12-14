@@ -1588,7 +1588,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     ) {
         val dynamicId = _selectedDynamic.value?.id_str ?: return
         val target = _selectedCommentTarget.value ?: return
-        if (replies.isEmpty()) return
+        if (replies.isEmpty() || com.android.purebilibili.core.lifecycle.BackgroundManager.isInBackground) return
         commentCache.put(
             dynamicId = dynamicId,
             sortModeApiMode = sortModeApiMode,
@@ -2199,25 +2199,25 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
             ).getOrThrow() },
             onPage = success@ { request, data ->
                 if (!currentRequest()) return@success
+                // 翻页结果留给当前页面，重进时复用首屏及其原始游标。
                 val pageToLoad = request.page
-                    val newReplies = data.replies.orEmpty()
-                    remoteMainReplies = (remoteMainReplies + newReplies).distinctBy { it.rpid }
-                        .filterNot { it.rpid in removedCommentIds || sentCommentReplies.isRootRemoved(it.rpid) }
-                    val mergedReplies = sentCommentReplies.merge(remoteMainReplies)
-                    val totalCount = maxOf(
-                        data.getAllCount(),
-                        _commentUiState.value.totalCount,
-                        mergedReplies.size
+                val newReplies = data.replies.orEmpty()
+                remoteMainReplies = (remoteMainReplies + newReplies).distinctBy { it.rpid }
+                    .filterNot { it.rpid in removedCommentIds || sentCommentReplies.isRootRemoved(it.rpid) }
+                val mergedReplies = sentCommentReplies.merge(remoteMainReplies)
+                val totalCount = maxOf(
+                    data.getAllCount(),
+                    _commentUiState.value.totalCount,
+                    mergedReplies.size
+                )
+                commentGrpcNextOffset = data.grpcNextOffset.takeIf { it.isNotBlank() }
+                commentContinuation = data.mainListContinuation
+                updateCommentUiState {
+                    it.copy(
+                        comments = mergedReplies.toImmutableList(), totalCount = totalCount,
+                        hasMore = !data.cursor.isEnd, nextPage = pageToLoad + 1,
                     )
-                    commentGrpcNextOffset = data.grpcNextOffset.takeIf { it.isNotBlank() }
-                    commentContinuation = data.mainListContinuation
-                    updateCommentUiState {
-                        it.copy(
-                            comments = mergedReplies.toImmutableList(), totalCount = totalCount,
-                            hasMore = !data.cursor.isEnd, nextPage = pageToLoad + 1,
-                        )
-                    }
-                    cacheCurrentComments(mergedReplies)
+                }
             },
             onState = { loading, end, failure ->
                 if (currentRequest()) updateCommentUiState { it.copy(

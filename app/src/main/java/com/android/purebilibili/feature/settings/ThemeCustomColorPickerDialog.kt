@@ -262,10 +262,9 @@ internal fun ThemeCustomColorPickerDialog(
             }
         },
         confirmButton = {
-            AppButton(
+            AppDialogAction(
                 onClick = { haptic(HapticType.LIGHT); onConfirm(normalizeMd3CustomColorHex(pendingHex)) },
                 enabled = validHex,
-                colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = foreground),
             ) {
                 AppText(localizedString(R.string.w16b_save_and_apply, "保存并应用"))
             }

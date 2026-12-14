@@ -36,15 +36,16 @@ class NavBackButtonMorphPolicyTest {
         assertTrue(midReturn.showOverlay)
         assertTrue(midReturn.hideSourceReal)
         assertTrue(midReturn.hideDestinationReal)
-        // 外壳实形接管（alpha=1），消除交接端点半透明双层闪烁。
+        // 外壳实形接管（alpha=1），中段正向水滴膨起 + 横向拉伸相位差 + 深度液态模糊。
         assertEquals(1f, midReturn.pillAlpha, 0.001f)
         assertTrue(midReturn.trailingStretchRatio > 0.30f)
-        assertTrue(midReturn.heightBreathRatio < 0f)
-        assertTrue(midReturn.iconScale in 0.88f..0.96f)
-        assertTrue(midReturn.edgeAlpha > 0.25f)
-        assertTrue(midReturn.topSheenAlpha > 0.14f)
-        assertEquals(6.5f, midReturn.iconBlurRadiusDp, 0.001f)
-        assertTrue(midReturn.sourceIconAlpha in 0.75f..0.90f)
+        assertTrue(midReturn.heightBreathRatio > 0.16f)
+        assertEquals(1f, midReturn.landingScale, 0.0001f)
+        assertTrue(midReturn.iconScale in 1.0f..1.06f)
+        assertTrue(midReturn.edgeAlpha > 0.26f)
+        assertTrue(midReturn.topSheenAlpha > 0.16f)
+        assertTrue(midReturn.iconBlurRadiusDp > 5.0f)
+        assertTrue(midReturn.sourceIconAlpha in 0.63f..0.82f)
         assertEquals(0f, midReturn.destinationIconAlpha, 0.001f)
 
         // 全程扫频校验原子互斥：叠层显示与真实按钮隐藏严格同帧切换，绝不出现重叠或空洞。
@@ -116,20 +117,20 @@ class NavBackButtonMorphPolicyTest {
             hasDestinationBack = true,
         )
         val ltr = resolveNavBackButtonCapsuleGeometry(start, end, open = 0.5f, frame = frame, rtl = false)
-        // LTR 起始边（左缘）基本稳住，右缘显著向外伸展（85% 延展量分配至尾端）。
+        // 对齐录屏相移水滴膨起：高度先膨起，宽明显大于高，左缘随高度轻幅外扩，图标稳居起始半圆内。
         val leftDelta = start.left - ltr.capsuleRect.left
         val rightDelta = ltr.capsuleRect.right - start.right
-        assertTrue(rightDelta > leftDelta * 4f, "Trailing right edge should dominate stretch in LTR")
-        assertTrue(ltr.capsuleRect.width > start.width * 1.3f)
-        assertTrue(ltr.capsuleRect.height < start.height)
-        // 图标稳居左半圆内，不随右尾拉偏。
-        assertEquals(ltr.capsuleRect.left + start.width * 0.5f, ltr.iconCenter.x, 0.01f)
+        assertTrue(leftDelta > 0f, "Droplet bloom expands leading edge symmetrically")
+        assertTrue(rightDelta > leftDelta * 1.5f, "Trailing edge carries liquid horizontal stretch")
+        assertTrue(ltr.capsuleRect.width > ltr.capsuleRect.height * 1.10f)
+        assertTrue(ltr.capsuleRect.height > start.height * 1.15f)
+        assertEquals(ltr.capsuleRect.left + ltr.capsuleRect.height * 0.5f, ltr.iconCenter.x, 0.01f)
 
-        // RTL 完整镜像：右缘稳住，左缘延展，图标居右半圆内。
+        // RTL 完整镜像：右缘轻幅外扩，左缘延展，图标居右半圆内。
         val rtl = resolveNavBackButtonCapsuleGeometry(start, end, open = 0.5f, frame = frame, rtl = true)
         assertEquals(rightDelta, start.left - rtl.capsuleRect.left, 0.01f)
         assertEquals(leftDelta, rtl.capsuleRect.right - start.right, 0.01f)
-        assertEquals(rtl.capsuleRect.right - start.width * 0.5f, rtl.iconCenter.x, 0.01f)
+        assertEquals(rtl.capsuleRect.right - rtl.capsuleRect.height * 0.5f, rtl.iconCenter.x, 0.01f)
     }
 
     @Test
@@ -212,6 +213,43 @@ class NavBackButtonMorphPolicyTest {
     }
 
     @Test
+    fun glassHighlightsSettleBeforeTheRealButtonTakesOverInBothDirections() {
+        for (returning in listOf(false, true)) {
+            for (progress in listOf(0.01f, 0.03f, 0.97f, 0.99f)) {
+                val frame = resolveNavBackButtonMorphFrame(
+                    open = progress, returning = returning, glass = true, lowBlurBudget = false,
+                    reducedMotion = false, hasSourceBack = true, hasDestinationBack = true,
+                )
+                assertTrue(frame.showOverlay)
+                assertEquals(1f, frame.pillAlpha)
+                assertEquals(0f, frame.topSheenAlpha)
+                assertEquals(0f, frame.edgeAlpha)
+            }
+        }
+    }
+
+    @Test
+    fun movingAnAnchorKeepsItsLiveGeometryAndMatchingIconReplacementTransfersOwnership() {
+        val registry = NavBackButtonMorphRegistry(hostView = null)
+        val owner = BiliPaiNavKey.Settings
+        val auto = Any()
+        val explicit = Any()
+        val original = Rect(10f, 20f, 50f, 60f)
+        val moved = Rect(30f, 40f, 70f, 80f)
+        registry.updateAnchor(owner, auto, original, explicit = false, isCloseIcon = false)
+        val active = registry.resolveAnchor(owner)!!
+        val version = registry.anchorVersion
+        registry.updateAnchor(owner, auto, moved, explicit = false, isCloseIcon = false)
+        assertEquals(moved, active.rectInHost)
+        assertEquals(version, registry.anchorVersion)
+        registry.updateAnchor(owner, explicit, original, explicit = true, isCloseIcon = false)
+        assertTrue(registry.anchorVersion > version)
+        assertTrue(registry.resolveAnchor(owner)?.token === explicit)
+        registry.clearAnchor(owner, explicit)
+        assertEquals(moved, registry.resolveAnchor(owner)?.rectInHost)
+    }
+
+    @Test
     fun registryPrioritizesExplicitAnchorAndRestoresAutoSlotOnRemoval() {
         val registry = NavBackButtonMorphRegistry(hostView = null)
         val owner = BiliPaiNavKey.Settings
@@ -236,29 +274,40 @@ class NavBackButtonMorphPolicyTest {
     }
 
     @Test
-    fun circleAndArrowRecoverTogetherBeforeTheRealButtonTakesOver() {
+    fun circleAndArrowSettleHeightFirstThenGlideTrailingTailToCircleLikeRecording() {
         val circle = Rect(10f, 20f, 50f, 60f)
         for (returning in listOf(true, false)) {
-            fun frame(remaining: Float) = resolveNavBackButtonMorphFrame(
-                open = if (returning) remaining else 1f - remaining,
-                returning = returning,
-                glass = true,
-                lowBlurBudget = false,
-                reducedMotion = false,
-                hasSourceBack = true,
-                hasDestinationBack = true,
-            )
-            val compressed = frame(0.065f)
-            val rebound = frame(0.02f)
-            val restored = frame(0.006f)
-            val open = if (returning) 0.065f else 0.935f
-            val rect = resolveNavBackButtonCapsuleGeometry(circle, circle, open, compressed).capsuleRect
-            assertTrue(rect.width < circle.width && rect.height < circle.height)
-            assertTrue(compressed.iconScale < 0.92f)
-            assertTrue(rebound.iconScale > 1f && rebound.iconScale > restored.iconScale)
-            assertTrue(restored.showOverlay)
-            assertEquals(1f, restored.iconScale, 0.001f)
-            assertFalse(frame(0f).showOverlay)
+            fun shape(remaining: Float): Rect {
+                val open = if (returning) remaining else 1f - remaining
+                val frame = resolveNavBackButtonMorphFrame(
+                    open = open,
+                    returning = returning,
+                    glass = true,
+                    lowBlurBudget = false,
+                    reducedMotion = false,
+                    hasSourceBack = true,
+                    hasDestinationBack = true,
+                )
+                return resolveNavBackButtonCapsuleGeometry(circle, circle, open, frame).capsuleRect
+            }
+            val heightPeak = shape(0.54f) // progress = 0.46 -> 高度先行达峰
+            val widthPeak = shape(0.35f) // progress = 0.65 -> 宽度相位滞后达峰且宽明显大于高
+            val tailGlide = shape(0.05f) // progress = 0.95 -> 高度已收稳回正圆，右尾仍在丝滑回正
+            val nearRest = shape(0.006f)
+
+            assertTrue(heightPeak.height > circle.height * 1.15f)
+            assertTrue(widthPeak.width > widthPeak.height * 1.15f)
+            assertTrue(widthPeak.height < heightPeak.height, "Height relaxes ahead of trailing width peak")
+            // 对齐录屏：末段高度已回归静止高度，横向右尾继续平滑收拢，全程不出现竖椭圆或小于原圆压扁。
+            assertEquals(circle.height, tailGlide.height, 0.25f)
+            assertTrue(tailGlide.width > circle.width * 1.03f && tailGlide.width < widthPeak.width)
+            assertTrue(nearRest.width >= circle.width && nearRest.width < tailGlide.width)
+            assertEquals(circle.height, nearRest.height, 0.05f)
+            for (step in 1..99) {
+                val rect = shape(step / 100f)
+                assertTrue(rect.width + 0.001f >= rect.height, "Never form vertical egg at step=$step")
+                assertTrue(rect.width >= circle.width - 0.01f && rect.height >= circle.height - 0.01f)
+            }
         }
     }
 
@@ -289,12 +338,11 @@ class NavBackButtonMorphPolicyTest {
             hasSourceLabel = true,
             hasDestinationLabel = false,
         )
-        // 源端未读数在 0.08..0.46 融解淡出，中段达到 7.5dp 液态雾化并伴随水滴凝聚微缩。
-        assertTrue(early.sourceLabelAlpha in 0.2f..0.85f)
-        assertTrue(early.sourceLabelScale in 0.80f..0.97f)
-        assertEquals(0f, mid.sourceLabelAlpha, 0.001f)
-        assertEquals(0.78f, mid.sourceLabelScale, 0.001f)
-        assertEquals(7.5f, mid.labelBlurRadiusDp, 0.001f)
+        // 源端未读数在 0.08..0.54 融解淡出，中段达到高液态雾化并伴随水滴凝聚微缩。
+        assertTrue(early.sourceLabelAlpha in 0.35f..0.90f)
+        assertTrue(early.sourceLabelScale in 0.88f..0.99f)
+        assertTrue(mid.sourceLabelAlpha < 0.08f)
+        assertTrue(mid.labelBlurRadiusDp > 5.0f)
         assertTrue(early.sourceLabelSlideFraction > 0.2f)
         // 带标签（20dp 图标）向无标签（24dp 图标）过渡时图标缩放平滑过渡，无端点突跳。
         val nearStart = resolveNavBackButtonMorphFrame(
@@ -332,7 +380,7 @@ class NavBackButtonMorphPolicyTest {
         )
         assertTrue(geomMid.capsuleRect.width < wideBadgePill.width)
         assertTrue(geomMid.capsuleRect.width > circleBack.width)
-        assertEquals(geomMid.capsuleRect.left + circleBack.height * 0.5f, geomMid.iconCenter.x, 0.01f)
+        assertEquals(geomMid.capsuleRect.left + geomMid.capsuleRect.height * 0.5f, geomMid.iconCenter.x, 0.01f)
         assertTrue(geomMid.labelAnchor.x > geomMid.iconCenter.x)
 
         // 双端不同文字（如 < 动态 <-> < 设置）分段交接不重影；相同文字单层保持不重复绘制。
@@ -401,22 +449,15 @@ class NavBackButtonMorphPolicyTest {
             resolveChatBackUnreadLabel(unreadTotal = 15000, showCloseButton = false, screenWidthDp = 411),
         )
 
-        // 设置页：根设置页（含底栏宿主 MainHost 内的设置 Tab）、与当前页同名、双栏平板、极窄分屏均隐藏；
-        // 英文长标签在紧凑屏避免挤压居中标题，中文"设置"在二级子页正常展示。
+        // 设置页及所有子页统一保持圆形返回按钮，不再叠加文字胶囊。
         assertEquals(null, resolveSettingsSubpageBackLabel(BiliPaiNavKey.Settings, false, 411, "设置"))
         assertEquals(null, resolveSettingsSubpageBackLabel(BiliPaiNavKey.MainHost, false, 411, "设置", "设置"))
         assertEquals(null, resolveSettingsSubpageBackLabel(BiliPaiNavKey.AppearanceSettings, false, 411, "设置", "设置"))
         assertEquals(null, resolveSettingsSubpageBackLabel(BiliPaiNavKey.AppearanceSettings, true, 900, "设置"))
         assertEquals(null, resolveSettingsSubpageBackLabel(BiliPaiNavKey.AppearanceSettings, false, 340, "设置"))
         assertEquals(null, resolveSettingsSubpageBackLabel(BiliPaiNavKey.AppearanceSettings, false, 390, "Settings"))
-        assertEquals(
-            NavBackButtonLabelSpec("设置", isNumericBadge = false),
-            resolveSettingsSubpageBackLabel(BiliPaiNavKey.AppearanceSettings, false, 360, "设置"),
-        )
-        assertEquals(
-            NavBackButtonLabelSpec("Settings", isNumericBadge = false),
-            resolveSettingsSubpageBackLabel(BiliPaiNavKey.AppearanceSettings, false, 430, "Settings"),
-        )
+        assertEquals(null, resolveSettingsSubpageBackLabel(BiliPaiNavKey.AppearanceSettings, false, 360, "设置"))
+        assertEquals(null, resolveSettingsSubpageBackLabel(BiliPaiNavKey.AppearanceSettings, false, 430, "Settings"))
     }
 
     @Test
@@ -443,10 +484,14 @@ class NavBackButtonMorphPolicyTest {
             motionTier = { MotionTier.Normal },
             reducedMotion = { false },
         )
+        val childDepth = mutableStateOf(-0.5f)
+        val child = object : NavTransitionScope by dummyScope {
+            override val relativeDepth: Float get() = childDepth.value
+        }
         val second = ActiveNavBackMorphSession(
             sourceOwner = BiliPaiNavKey.AppearanceSettings,
             destinationOwner = BiliPaiNavKey.IconSettings,
-            navScopeState = mutableStateOf(dummyScope),
+            navScopeState = mutableStateOf(child),
             isReturning = { true },
             liquidGlassEnabled = { true },
             lowBlurBudgetForced = { false },
@@ -456,6 +501,13 @@ class NavBackButtonMorphPolicyTest {
         registry.attachSession(first)
         registry.attachSession(second)
         assertTrue(registry.activeSession === second)
+        // 子页尚未销毁时，跨层和反向拖动都应按可见深度交还按钮。
+        childDepth.value = -1.02f
+        assertTrue(registry.activeSession === first)
+        childDepth.value = -0.82f
+        assertTrue(registry.activeSession === second)
+        childDepth.value = 0.2f
+        assertTrue(registry.activeSession === first)
         registry.detachSession(second)
         assertTrue(registry.activeSession === first)
         registry.detachSession(first)
@@ -507,9 +559,19 @@ class NavBackButtonMorphPolicyTest {
                 labelTextProvider = labels,
             ),
         )
-        // 三级设置页自动显示直接父页“外观”；消息二级页有未读时优先显示数字徽标，无未读显示“消息”。
+        // 常规二级/三级页面（消息、设置子页、回复我的、关注等）统一保持圆形返回按钮，不叠加“我的/设置/消息/空间”文字。
         assertEquals(
-            NavBackButtonLabelSpec("外观", isNumericBadge = false),
+            null,
+            resolveNavBackButtonParentLabel(
+                currentKey = BiliPaiNavKey.Inbox,
+                parentKey = BiliPaiNavKey.Profile,
+                settingsPersistentPanes = false,
+                screenWidthDp = 411,
+                labelTextProvider = labels,
+            ),
+        )
+        assertEquals(
+            null,
             resolveNavBackButtonParentLabel(
                 currentKey = BiliPaiNavKey.IconSettings,
                 parentKey = BiliPaiNavKey.AppearanceSettings,
@@ -519,7 +581,7 @@ class NavBackButtonMorphPolicyTest {
             ),
         )
         assertEquals(
-            NavBackButtonLabelSpec("12", isNumericBadge = true),
+            null,
             resolveNavBackButtonParentLabel(
                 currentKey = BiliPaiNavKey.ReplyMe,
                 parentKey = BiliPaiNavKey.Inbox,
@@ -530,9 +592,31 @@ class NavBackButtonMorphPolicyTest {
             ),
         )
         assertEquals(
-            NavBackButtonLabelSpec("消息", isNumericBadge = false),
+            null,
             resolveNavBackButtonParentLabel(
-                currentKey = BiliPaiNavKey.ReplyMe,
+                currentKey = BiliPaiNavKey.Following(42L),
+                parentKey = BiliPaiNavKey.Space(42L),
+                settingsPersistentPanes = false,
+                screenWidthDp = 411,
+                labelTextProvider = labels,
+            ),
+        )
+        // 仅消息中心进入私信且存在未读总数时展示紧凑数字未读徽标（对齐录屏 < 1219），无未读时仍保持圆形。
+        assertEquals(
+            NavBackButtonLabelSpec("12", isNumericBadge = true),
+            resolveNavBackButtonParentLabel(
+                currentKey = BiliPaiNavKey.Chat(42L, 1),
+                parentKey = BiliPaiNavKey.Inbox,
+                settingsPersistentPanes = false,
+                screenWidthDp = 411,
+                unreadTotal = 12,
+                labelTextProvider = labels,
+            ),
+        )
+        assertEquals(
+            null,
+            resolveNavBackButtonParentLabel(
+                currentKey = BiliPaiNavKey.Chat(42L, 1),
                 parentKey = BiliPaiNavKey.Inbox,
                 settingsPersistentPanes = false,
                 screenWidthDp = 411,
@@ -540,37 +624,57 @@ class NavBackButtonMorphPolicyTest {
                 labelTextProvider = labels,
             ),
         )
-        assertEquals(
-            NavBackButtonLabelSpec("空间", isNumericBadge = false),
-            resolveNavBackButtonParentLabel(
-                currentKey = BiliPaiNavKey.Following(42L),
-                parentKey = BiliPaiNavKey.Space(42L),
-                settingsPersistentPanes = false,
-                screenWidthDp = 411,
-                labelTextProvider = labels,
-            ),
-        )
-        // 超大字号或极窄分屏自动隐藏文字避免裁切。
+        // 超大字号或极窄分屏下连同未读数字一并收起为圆形图标。
         assertEquals(
             null,
             resolveNavBackButtonParentLabel(
-                currentKey = BiliPaiNavKey.Following(42L),
-                parentKey = BiliPaiNavKey.Space(42L),
+                currentKey = BiliPaiNavKey.Chat(42L, 1),
+                parentKey = BiliPaiNavKey.Inbox,
                 settingsPersistentPanes = false,
                 screenWidthDp = 411,
                 fontScale = 1.35f,
+                unreadTotal = 12,
                 labelTextProvider = labels,
             ),
         )
         assertEquals(
             null,
             resolveNavBackButtonParentLabel(
-                currentKey = BiliPaiNavKey.LiveAreaDetail(1, 2),
-                parentKey = BiliPaiNavKey.LiveArea,
+                currentKey = BiliPaiNavKey.Chat(42L, 1),
+                parentKey = BiliPaiNavKey.Inbox,
                 settingsPersistentPanes = false,
                 screenWidthDp = 320,
+                unreadTotal = 12,
                 labelTextProvider = labels,
             ),
         )
+    }
+
+    @Test
+    fun clearingExplicitAnchorIncrementsVersionEvenWhenAutoSlotAnchorRemains() {
+        val registry = NavBackButtonMorphRegistry(hostView = null)
+        val owner = BiliPaiNavKey.Settings
+        val autoToken = Any()
+        val explicitToken = Any()
+        registry.updateAnchor(
+            owner = owner,
+            token = autoToken,
+            rectInHost = Rect(16f, 20f, 56f, 60f),
+            explicit = false,
+            isCloseIcon = false,
+            label = null,
+        )
+        registry.updateAnchor(
+            owner = owner,
+            token = explicitToken,
+            rectInHost = Rect(16f, 20f, 100f, 60f),
+            explicit = true,
+            isCloseIcon = false,
+            label = NavBackButtonLabelSpec("设置"),
+        )
+        val versionBeforeClear = registry.anchorVersion
+        registry.clearAnchor(owner, explicitToken)
+        assertTrue(registry.anchorVersion > versionBeforeClear)
+        assertEquals(null, registry.resolveAnchor(owner)?.label)
     }
 }

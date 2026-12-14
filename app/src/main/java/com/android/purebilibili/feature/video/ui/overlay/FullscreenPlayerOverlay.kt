@@ -950,7 +950,11 @@ private fun FullscreenPlayerOverlayContent(
 
                 val screenWidth = size.width.toFloat()
                 val screenHeight = size.height.toFloat()
+                val minDragThreshold = 20.dp.toPx()
                 var dragGestureActive = false
+                var dragStartX = 0f
+                var startBrightness = currentBrightness
+                var startVolumeStep = 0
 
                 detectEdgeSafeDragGestures(
                     shouldIgnoreStart = { downOffset ->
@@ -972,38 +976,29 @@ private fun FullscreenPlayerOverlayContent(
                     },
                     onDragStart = { offset ->
                         dragGestureActive = true
-
-                        showControls = true
+                        dragStartX = offset.x
                         lastInteractionTime = System.currentTimeMillis()
                         dragDelta = 0f
                         dragVerticalDelta = 0f
                         swipeExitAccumulatedY = 0f
                         seekCancelPending = false
-
-                        // 根据起始位置决定手势类型
-                        gestureMode = when {
-                            offset.x < screenWidth * 0.3f -> {
-                                gestureValue = currentBrightness
-                                FullscreenGestureMode.Brightness
-                            }
-                            offset.x > screenWidth * 0.7f -> {
-                                gestureValue = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume
-                                FullscreenGestureMode.Volume
-                            }
-                            else -> {
-                                val startPosition = player?.currentPosition?.coerceAtLeast(0L) ?: currentPosition
-                                seekPreviewPosition = startPosition
-                                gestureSeekStartPosition = startPosition
-                                lastSeekHapticTargetMs = startPosition
-                                FullscreenGestureMode.None
-                            }
-                        }
+                        startBrightness = currentBrightness
+                        startVolumeStep = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        val startPosition = player?.currentPosition?.coerceAtLeast(0L) ?: currentPosition
+                        seekPreviewPosition = startPosition
+                        gestureSeekStartPosition = startPosition
+                        lastSeekHapticTargetMs = startPosition
+                        gestureMode = FullscreenGestureMode.None
                     },
                     onDragEnd = {
-                        if (
-                            gestureMode == FullscreenGestureMode.SwipeToExit &&
-                            swipeExitAccumulatedY > screenHeight * FULLSCREEN_SWIPE_EXIT_THRESHOLD_FRACTION
-                        ) {
+                        val exitThresholdPx = screenHeight * FULLSCREEN_SWIPE_EXIT_THRESHOLD_FRACTION
+                        val triggeredExit = gestureMode == FullscreenGestureMode.SwipeToExit &&
+                            if (playerInteractionSettings.fullscreenGestureReverse) {
+                                swipeExitAccumulatedY < -exitThresholdPx
+                            } else {
+                                swipeExitAccumulatedY > exitThresholdPx
+                            }
+                        if (triggeredExit) {
                             haptic.performHapticFeedback(
                                 androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
                             )
@@ -1030,52 +1025,79 @@ private fun FullscreenPlayerOverlayContent(
                     onDragCancel = {
                         dragGestureActive = false
                         gestureMode = FullscreenGestureMode.None
+                        seekCancelPending = false
                     },
                     onDrag = { change, dragAmount ->
                         if (!dragGestureActive) return@detectEdgeSafeDragGestures
                         change.consume()
+                        dragDelta += dragAmount.x
+                        dragVerticalDelta += dragAmount.y
                         if (gestureMode == FullscreenGestureMode.None) {
-                            dragDelta += dragAmount.x
-                            dragVerticalDelta += dragAmount.y
+                            if (kotlin.math.hypot(dragDelta, dragVerticalDelta) < minDragThreshold) {
+                                return@detectEdgeSafeDragGestures
+                            }
                             if (shouldEngageHorizontalPlayerSeek(dragDelta, dragVerticalDelta)) {
                                 gestureMode = FullscreenGestureMode.Seek
                                 seekSceneHaptic.performHapticFeedback(
                                     androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
                                 )
-                            } else if (
-                                abs(dragVerticalDelta) >= 1f &&
-                                abs(dragVerticalDelta) > abs(dragDelta) * 1.2f
-                            ) {
-                                // 中央区域竖直滑动：下滑退出全屏（上滑不响应，避免与系统手势冲突）
-                                gestureMode = FullscreenGestureMode.SwipeToExit
-                                swipeExitAccumulatedY = dragVerticalDelta
+                            } else {
+                                val allowLevelGestures = playerInteractionSettings.slideVolumeBrightnessEnabled
+                                gestureMode = when {
+                                    dragStartX < screenWidth * 0.3f && allowLevelGestures -> {
+                                        gestureValue = startBrightness.coerceIn(0f, 1f)
+                                        FullscreenGestureMode.Brightness
+                                    }
+                                    dragStartX > screenWidth * 0.7f && allowLevelGestures -> {
+                                        gestureValue = if (maxVolume > 0) startVolumeStep.toFloat() / maxVolume else 0f
+                                        FullscreenGestureMode.Volume
+                                    }
+                                    dragStartX in (screenWidth * 0.3f)..(screenWidth * 0.7f) &&
+                                        abs(dragVerticalDelta) >= 1f &&
+                                        abs(dragVerticalDelta) > abs(dragDelta) * 1.2f -> {
+                                        swipeExitAccumulatedY = dragVerticalDelta
+                                        FullscreenGestureMode.SwipeToExit
+                                    }
+                                    else -> {
+                                        dragGestureActive = false
+                                        FullscreenGestureMode.None
+                                    }
+                                }
                             }
-                        } else if (gestureMode == FullscreenGestureMode.Seek) {
-                            dragDelta += dragAmount.x
                         } else if (gestureMode == FullscreenGestureMode.SwipeToExit) {
                             swipeExitAccumulatedY += dragAmount.y
                         }
                         when (gestureMode) {
                             FullscreenGestureMode.Brightness -> {
-                                gestureValue = (gestureValue - dragAmount.y / screenHeight).coerceIn(0f, 1f)
-                                currentBrightness = gestureValue
-                                context.findHostActivity()?.window?.let { window ->
-                                    val params = window.attributes
-                                    params.screenBrightness = gestureValue
-                                    window.attributes = params
-                                }
-                                if (playerInteractionSettings.setSystemBrightnessEnabled) {
-                                    com.android.purebilibili.core.util.SystemBrightnessController
-                                        .writeSystemBrightnessFraction(context, gestureValue)
+                                val deltaPercent = -dragVerticalDelta / screenHeight.coerceAtLeast(1f) *
+                                    playerInteractionSettings.gestureSensitivity
+                                val newBrightness = (startBrightness + deltaPercent).coerceIn(0f, 1f)
+                                if (abs(newBrightness - gestureValue) > 0.02f) {
+                                    gestureValue = newBrightness
+                                    currentBrightness = newBrightness
+                                    context.findHostActivity()?.window?.let { window ->
+                                        val params = window.attributes
+                                        params.screenBrightness = newBrightness
+                                        window.attributes = params
+                                    }
+                                    if (playerInteractionSettings.setSystemBrightnessEnabled) {
+                                        com.android.purebilibili.core.util.SystemBrightnessController
+                                            .writeSystemBrightnessFraction(context, newBrightness)
+                                    }
                                 }
                             }
                             FullscreenGestureMode.Volume -> {
-                                gestureValue = (gestureValue - dragAmount.y / screenHeight).coerceIn(0f, 1f)
+                                val deltaPercent = -dragVerticalDelta / screenHeight.coerceAtLeast(1f) *
+                                    playerInteractionSettings.gestureSensitivity
+                                val startPercent = if (maxVolume > 0) startVolumeStep.toFloat() / maxVolume else 0f
+                                val newPercent = (startPercent + deltaPercent).coerceIn(0f, 1f)
+                                val targetStep = kotlin.math.round(newPercent * maxVolume).toInt().coerceIn(0, maxVolume)
                                 audioManager.setStreamVolume(
                                     AudioManager.STREAM_MUSIC,
-                                    (gestureValue * maxVolume).toInt(),
+                                    targetStep,
                                     0
                                 )
+                                gestureValue = if (maxVolume > 0) targetStep.toFloat() / maxVolume else 0f
                             }
                             FullscreenGestureMode.Seek -> {
                                 val seekDelta = resolveHorizontalSeekDeltaMs(

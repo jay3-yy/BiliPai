@@ -26,6 +26,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.feature.settings.DarkThemeSchedule
 import com.android.purebilibili.feature.settings.formatThemeScheduleTime
+import com.android.purebilibili.core.ui.AppDialogAction
 
 /** Plain preference UI; persistence is owned by SettingsViewModel. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -121,7 +122,7 @@ internal fun DarkThemeSchedulePreference(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     enabled = valid && (!useWheel || (!hourScrolling && !minuteScrolling)),
                     onClick = {
                         onChange(if (start) schedule.copy(startMinute = selectedMinute)
@@ -131,7 +132,7 @@ internal fun DarkThemeSchedulePreference(
                 ) { AppText(stringResource(R.string.common_confirm)) }
             },
             dismissButton = {
-                AppTextButton(onClick = { editingStart = null }) {
+                AppDialogAction(onClick = { editingStart = null }) {
                     AppText(stringResource(R.string.common_cancel))
                 }
             },

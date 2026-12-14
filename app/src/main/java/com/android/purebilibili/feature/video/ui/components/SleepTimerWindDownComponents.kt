@@ -56,6 +56,7 @@ import com.android.purebilibili.feature.audio.player.parseSleepTimerFadeDuration
 import kotlinx.coroutines.delay
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.AppDialogAction
 
 /**
  * 深夜时段在定时关闭面板顶部展示的轻量一键建议。
@@ -211,7 +212,7 @@ internal fun SleepTimerFadePreferenceRow(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     enabled = parsedSec != null,
                     onClick = {
                         parsedSec?.let(onFadeDurationSecChange)
@@ -220,7 +221,7 @@ internal fun SleepTimerFadePreferenceRow(
                 ) { AppText(stringResource(R.string.w10v_save)) }
             },
             dismissButton = {
-                AppTextButton(onClick = { showDurationDialog = false }) { AppText(stringResource(R.string.w10v_cancel)) }
+                AppDialogAction(onClick = { showDurationDialog = false }) { AppText(stringResource(R.string.w10v_cancel)) }
             },
         )
     }

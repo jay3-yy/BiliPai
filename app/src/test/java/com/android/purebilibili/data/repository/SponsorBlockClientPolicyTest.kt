@@ -481,10 +481,346 @@ class SponsorBlockClientPolicyTest {
         assertTrue(requests.last().cacheControl.noCache)
     }
 
+    @Test
+    fun parseServerCatalog_ordersPrimaryFirstDeduplicatesAndSkipsInvalidEntries() {
+        val raw = """
+            {
+              "schemaVersion": 4,
+              "updatedAt": "2026-12-12",
+              "servers": [
+                {
+                  "url": "https://mirror-a.example",
+                  "role": "mirror",
+                  "region": "CN",
+                  "mode": "upstream-first",
+                  "ipStack": "IPv4",
+                  "provider": { "name": "MirrorA" },
+                  "referenceLatency": { "approxLatencyMs": 42.6 }
+                },
+                {
+                  "url": "https://primary.example/",
+                  "role": "primary",
+                  "region": "SG",
+                  "mode": "read-write"
+                },
+                {
+                  "url": "https://mirror-a.example/api",
+                  "role": "mirror",
+                  "region": "DUPLICATE"
+                },
+                {
+                  "url": "ftp://invalid.example",
+                  "role": "mirror"
+                },
+                {
+                  "url": "https://bad.example?token=1",
+                  "role": "mirror"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val snapshot = requireNotNull(parseSponsorBlockServerCatalog(raw, Json { ignoreUnknownKeys = true }, "https://catalog.test"))
+
+        assertEquals("2026-12-12", snapshot.updatedAt)
+        assertEquals(listOf("https://primary.example/api", "https://mirror-a.example/api"), snapshot.nodes.map { it.baseUrl })
+        assertTrue(snapshot.nodes[0].isPrimary)
+        assertEquals("MirrorA", snapshot.nodes[1].providerName)
+        assertEquals(43, snapshot.nodes[1].referenceLatencyMs)
+    }
+
+    @Test
+    fun serverCatalogClient_fallsBackAcrossCatalogUrlsAndCachesUntilForceRefresh() = runTest {
+        var time = 1_000L
+        val requestedUrls = mutableListOf<String>()
+        val client = SponsorBlockServerCatalogClient(
+            json = Json { ignoreUnknownKeys = true },
+            nowMs = { time },
+            catalogUrls = listOf("https://catalog-primary.test/servers.json", "https://catalog-fallback.test/servers.json"),
+        ) { request ->
+            requestedUrls += request.url.toString()
+            if (request.url.host == "catalog-primary.test") {
+                response(request, 502)
+            } else {
+                response(request, 200, """{"updatedAt":"2026-12-12","servers":[{"url":"https://mirror.example","role":"mirror","region":"HK"}]}""")
+            }
+        }
+
+        val first = client.fetchCatalog().getOrThrow()
+        assertEquals(listOf("https://mirror.example/api"), first.nodes.map { it.baseUrl })
+        assertEquals(
+            listOf("https://catalog-primary.test/servers.json", "https://catalog-fallback.test/servers.json"),
+            requestedUrls,
+        )
+
+        // Cached within TTL
+        time += 60_000L
+        assertEquals(first, client.fetchCatalog().getOrThrow())
+        assertEquals(2, requestedUrls.size)
+
+        // Force refresh hits network again
+        client.fetchCatalog(forceRefresh = true).getOrThrow()
+        assertEquals(4, requestedUrls.size)
+    }
+
+    @Test
+    fun serverProbe_usesReadyEndpointAndFallsBackToUptimeOnlyOn404Or405() = runTest {
+        var clock = 100L
+        val probed = mutableListOf<Request>()
+        val client = SponsorBlockServerCatalogClient(
+            json = Json { ignoreUnknownKeys = true },
+            nowMs = { clock },
+        ) { request ->
+            probed += request
+            when (request.url.toString()) {
+                "https://modern.example/api/ready" -> {
+                    clock += 85L
+                    response(request, 200, "OK")
+                }
+                "https://legacy.example/api/ready" -> {
+                    clock += 10L
+                    response(request, 404)
+                }
+                "https://legacy.example/api/status/uptime" -> {
+                    clock += 140L
+                    response(request, 200, "12345")
+                }
+                "https://broken.example/api/ready" -> {
+                    clock += 50L
+                    response(request, 503)
+                }
+                else -> error("Unexpected probe ${request.url}")
+            }
+        }
+
+        val modern = client.probeServer("https://modern.example/api")
+        assertTrue(modern.reachable)
+        assertEquals(85L, modern.latencyMs)
+
+        val legacy = client.probeServer("https://legacy.example/api")
+        assertTrue(legacy.reachable)
+        assertEquals(140L, legacy.latencyMs)
+
+        val broken = client.probeServer("https://broken.example/api")
+        assertFalse(broken.reachable)
+        assertNull(broken.latencyMs)
+        assertEquals("HTTP 503", broken.message)
+
+        assertTrue(probed.all { it.cacheControl.noCache })
+        assertEquals(
+            listOf(
+                "https://modern.example/api/ready",
+                "https://legacy.example/api/ready",
+                "https://legacy.example/api/status/uptime",
+                "https://broken.example/api/ready",
+            ),
+            probed.map { it.url.toString() },
+        )
+    }
+
+    @Test
+    fun benchmarkServers_capsConcurrencyAndReportsIncrementalResults() = runTest {
+        var inFlight = 0
+        var maxObserved = 0
+        val gate = CompletableDeferred<Unit>()
+        val reported = Collections.synchronizedList(mutableListOf<String>())
+        val client = SponsorBlockServerCatalogClient(
+            json = Json { ignoreUnknownKeys = true },
+            nowMs = { 0L },
+        ) { request ->
+            val current = synchronized(this) {
+                inFlight += 1
+                maxObserved = maxOf(maxObserved, inFlight)
+                inFlight
+            }
+            if (current == 2) gate.complete(Unit)
+            gate.await()
+            synchronized(this) { inFlight -= 1 }
+            response(request, 200, "OK")
+        }
+
+        val urls = listOf(
+            "https://n1.example/api",
+            "https://n2.example/api",
+            "https://n3.example/api",
+            "https://n4.example/api",
+        )
+        val results = client.benchmarkServers(urls, maxConcurrency = 2) { url, _ ->
+            reported += url
+        }
+
+        assertEquals(2, maxObserved)
+        assertEquals(urls.toSet(), results.keys)
+        assertEquals(urls.toSet(), reported.toSet())
+    }
+
+    @Test
+    fun pickFastestAndSortNodes_prefersWritableFastestAndOrdersByReachability() {
+        val readOnlyFast = SponsorBlockServerNode("https://ro.example/api", role = SponsorBlockServerRole.MIRROR, mode = SponsorBlockServerMode.READ_ONLY)
+        val writableFast = SponsorBlockServerNode("https://rw-fast.example/api", role = SponsorBlockServerRole.MIRROR, mode = SponsorBlockServerMode.READ_WRITE)
+        val writableSlow = SponsorBlockServerNode("https://rw-slow.example/api", role = SponsorBlockServerRole.PRIMARY, mode = SponsorBlockServerMode.READ_WRITE)
+        val untested = SponsorBlockServerNode("https://untested.example/api", role = SponsorBlockServerRole.MIRROR)
+        val failed = SponsorBlockServerNode("https://failed.example/api", role = SponsorBlockServerRole.MIRROR)
+        val nodes = listOf(failed, untested, writableSlow, readOnlyFast, writableFast)
+        val statuses = mapOf(
+            readOnlyFast.baseUrl to SponsorBlockRepository.ServerStatus(true, "OK", latencyMs = 20L),
+            writableFast.baseUrl to SponsorBlockRepository.ServerStatus(true, "OK", latencyMs = 55L),
+            writableSlow.baseUrl to SponsorBlockRepository.ServerStatus(true, "OK", latencyMs = 180L),
+            failed.baseUrl to SponsorBlockRepository.ServerStatus(false, "HTTP 502"),
+        )
+
+        assertEquals(writableFast, pickFastestReachableSponsorServer(nodes, statuses))
+        assertEquals(
+            readOnlyFast,
+            pickFastestReachableSponsorServer(listOf(readOnlyFast, failed), statuses),
+        )
+        assertEquals(
+            listOf(readOnlyFast, writableFast, writableSlow, untested, failed),
+            sortSponsorServerNodesByLatency(nodes, statuses),
+        )
+    }
+
+    @Test
+    fun serverRouter_opensCircuitWithBackoffSkipsReadOnlyOnWritesAndRespectsPrivateCustomServer() {
+        var time = 0L
+        val router = SponsorBlockServerRouter(
+            nowMs = { time },
+            backoffScheduleMs = listOf(10_000L, 30_000L),
+        )
+        val mirror1 = "https://mirror1.example/api"
+        val mirror2 = "https://mirror2.example/api"
+
+        // Private custom server with no fallbacks never leaks traffic to official backup.
+        assertEquals(
+            listOf(CUSTOM),
+            router.resolveCandidatePool(CUSTOM, emptyList(), PRIMARY, BACKUP),
+        )
+        // Default primary without explicit fallbacks preserves built-in backup fallback.
+        assertEquals(
+            listOf(PRIMARY, BACKUP),
+            router.resolveCandidatePool(PRIMARY, emptyList(), PRIMARY, BACKUP),
+        )
+
+        val pool = listOf(PRIMARY, mirror1, mirror2)
+        router.recordFailure(PRIMARY)
+        assertEquals(SponsorBlockNodeHealthState.OPEN, router.statusSnapshot(pool)[PRIMARY]?.healthState)
+        assertEquals(listOf(mirror1, mirror2), router.selectReadCandidates(pool))
+
+        // After backoff expires, node enters RECOVERING and becomes eligible again.
+        time = 10_000L
+        assertEquals(SponsorBlockNodeHealthState.RECOVERING, router.statusSnapshot(pool)[PRIMARY]?.healthState)
+        router.recordSuccess(mirror1, pool)
+        assertEquals(listOf(mirror1, PRIMARY, mirror2), router.selectReadCandidates(pool))
+
+        // When all nodes are open, router still returns the earliest expiring node instead of deadlocking.
+        router.recordFailure(mirror1)
+        time += 1_000L
+        router.recordFailure(mirror2)
+        time += 1_000L
+        router.recordFailure(PRIMARY)
+        assertEquals(mirror1, router.selectReadCandidates(pool).first())
+
+        // Write resolution skips read-only mirrors.
+        router.reset()
+        val knownNodes = listOf(
+            SponsorBlockServerNode(PRIMARY, role = SponsorBlockServerRole.PRIMARY, mode = SponsorBlockServerMode.READ_WRITE),
+            SponsorBlockServerNode(mirror1, role = SponsorBlockServerRole.MIRROR, mode = SponsorBlockServerMode.READ_ONLY),
+            SponsorBlockServerNode(mirror2, role = SponsorBlockServerRole.MIRROR, mode = SponsorBlockServerMode.READ_WRITE),
+        )
+        assertEquals(
+            mirror2,
+            router.resolveWritableServer(mirror1, listOf(mirror2), knownNodes, PRIMARY, BACKUP),
+        )
+        assertEquals(
+            PRIMARY,
+            router.resolveWritableServer(mirror1, emptyList(), knownNodes, PRIMARY, BACKUP),
+        )
+    }
+
+    @Test
+    fun segmentLoader_failsOverAcrossMultipleConfiguredMirrorsAndPinsActiveHealthyNode() = runTest {
+        var time = 0L
+        val mirror1 = "https://mirror1.example/api"
+        val mirror2 = "https://mirror2.example/api"
+        val router = SponsorBlockServerRouter(nowMs = { time })
+        val requests = mutableListOf<String>()
+        val body = """[{"videoID":"BV1bY4y1v7Mb","segments":[
+            {"cid":"12","category":"sponsor","segment":[3,5],"UUID":"mirror2-seg"}
+        ]}]"""
+        val loader = SponsorBlockSegmentLoader(
+            primaryServer = PRIMARY,
+            backupServer = BACKUP,
+            json = Json { ignoreUnknownKeys = true },
+            nowMs = { time },
+            router = router,
+            fallbackServersProvider = { listOf(mirror1, mirror2) },
+        ) { request ->
+            requests += request.url.host
+            when (request.url.host) {
+                "primary.example" -> response(request, 503)
+                "mirror1.example" -> throw java.io.IOException("timeout")
+                "mirror2.example" -> response(request, 200, body)
+                else -> error("Unexpected host ${request.url.host}")
+            }
+        }
+
+        val first = loader.load("BV1bY4y1v7Mb", 12L, listOf(SponsorCategory.SPONSOR), PRIMARY).single()
+        assertEquals("mirror2-seg", first.UUID)
+        assertEquals(mirror2, first.remoteServerBaseUrl)
+        assertEquals(listOf("primary.example", "mirror1.example", "mirror2.example"), requests)
+
+        // Subsequent query for a different video routes straight to active healthy mirror2 without hitting open nodes.
+        loader.load("BV1xx411c7mD", 1L, listOf(SponsorCategory.SPONSOR), PRIMARY)
+        assertEquals(
+            listOf("primary.example", "mirror1.example", "mirror2.example", "mirror2.example"),
+            requests,
+        )
+    }
+
+    @Test
+    fun wrappedModel_parsesValidPayloadRejectsMalformedAndFollowsTaipeiWindow() {
+        val raw = """
+            {
+              "apiVersion": 1,
+              "year": 2025,
+              "userName": "Tester",
+              "submissions": 12,
+              "videos": 9,
+              "skips": 340,
+              "savedMs": 95000,
+              "categories": [{"category": "sponsor", "segments": 10}, {"category": "intro", "segments": 2}],
+              "months": [1,0,2,0,3,0,0,4,0,1,0,1],
+              "busiestDay": {"date": "2025-08-12", "submissions": 3},
+              "firstSubmission": "2025-01-05",
+              "topVideos": [{"videoID": "BV1xx411c7mD", "title": "示例视频", "skips": 200}],
+              "fastest": {"videoID": "BV1xx411c7mD", "title": null, "afterPublishMs": 45000}
+            }
+        """.trimIndent()
+
+        val parsed = requireNotNull(parseSponsorBlockWrapped(raw, Json { ignoreUnknownKeys = true }))
+        assertEquals(2025, parsed.year)
+        assertEquals("Tester", parsed.userName)
+        assertEquals(12L, parsed.submissions)
+        assertEquals(12, parsed.months.size)
+        assertEquals("2025-08-12", parsed.busiestDay?.date)
+        assertEquals("BV1xx411c7mD", parsed.topVideos.single().videoId)
+        assertEquals(45_000L, parsed.fastest?.afterPublishMs)
+
+        // Wrong months length or apiVersion rejected.
+        assertNull(parseSponsorBlockWrapped(raw.replace("\"apiVersion\": 1", "\"apiVersion\": 2"), Json))
+        assertNull(parseSponsorBlockWrapped(raw.replace("[1,0,2,0,3,0,0,4,0,1,0,1]", "[1,2,3]"), Json))
+
+        // Taipei window checks: 2026-12-31 UTC+8 -> 2026; 2027-02-06 UTC+8 (Lunar New Year) -> 2026; 2027-02-13 UTC+8 -> closed.
+        assertEquals(2026, sponsorBlockWrappedWindowYear(Instant.parse("2026-12-31T01:00:00Z").toEpochMilli()))
+        assertEquals(2026, sponsorBlockWrappedWindowYear(Instant.parse("2027-02-06T00:00:00Z").toEpochMilli()))
+        assertNull(sponsorBlockWrappedWindowYear(Instant.parse("2027-02-13T00:00:00Z").toEpochMilli()))
+        assertEquals(2026, defaultSponsorBlockWrappedYear(Instant.parse("2027-02-13T00:00:00Z").toEpochMilli()))
+    }
+
     private fun segmentLoader(
         nowMs: () -> Long = { 0L },
         execute: suspend (Request) -> Response,
-    ) = SponsorBlockSegmentLoader(PRIMARY, BACKUP, Json { ignoreUnknownKeys = true }, nowMs, execute)
+    ) = SponsorBlockSegmentLoader(PRIMARY, BACKUP, Json { ignoreUnknownKeys = true }, nowMs, execute = execute)
 
     private fun response(
         request: Request,

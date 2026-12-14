@@ -3,6 +3,10 @@ package com.android.purebilibili.feature.video.ui.overlay
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -51,3 +55,8 @@ internal fun Modifier.playerControlTopSafeArea(
     !isFullscreen -> windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
     else -> this
 }
+
+// 锁定后这是唯一的解锁入口。覆盖层贴着视频边缘，不能扣掉父布局已消费的安全区。
+@Composable
+internal fun Modifier.playerLockSafeArea(insets: WindowInsets): Modifier =
+    padding(insets.union(WindowInsets.systemGestures).only(WindowInsetsSides.Start).asPaddingValues())

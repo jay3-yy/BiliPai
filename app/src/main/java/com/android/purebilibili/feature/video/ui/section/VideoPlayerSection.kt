@@ -4830,7 +4830,9 @@ private class VideoPlayerDragGestureState {
     val lastSeekHapticTargetMs = mutableLongStateOf(0L)
     val startPosition = mutableLongStateOf(0L)
     val startVolumeStep = mutableIntStateOf(0)
+    val lastAppliedVolumeStep = mutableIntStateOf(-1)
     val startBrightness = mutableFloatStateOf(0f)
+    val lastAppliedBrightness = mutableFloatStateOf(-1f)
     val totalDragDistanceX = mutableFloatStateOf(0f)
     val totalDragDistanceY = mutableFloatStateOf(0f)
     val swipeToFullscreenHintFraction = mutableFloatStateOf(0f)
@@ -4888,7 +4890,9 @@ private fun Modifier.withPlayerDragGestures(
     var lastSeekHapticTargetMs by dragGestureState.lastSeekHapticTargetMs
     var startPosition by dragGestureState.startPosition
     var startVolumeStep by dragGestureState.startVolumeStep
+    var lastAppliedVolumeStep by dragGestureState.lastAppliedVolumeStep
     var startBrightness by dragGestureState.startBrightness
+    var lastAppliedBrightness by dragGestureState.lastAppliedBrightness
     var totalDragDistanceX by dragGestureState.totalDragDistanceX
     var totalDragDistanceY by dragGestureState.totalDragDistanceY
     var swipeToFullscreenHintFraction by dragGestureState.swipeToFullscreenHintFraction
@@ -5095,6 +5099,7 @@ private fun Modifier.withPlayerDragGestures(
                         }
                     }
                     isGestureVisible = false
+                    swipeToFullscreenHintFraction = 0f
                     gestureMode = VideoGestureMode.None
                     dragStartX = -1f
                 },
@@ -5102,6 +5107,7 @@ private fun Modifier.withPlayerDragGestures(
                     if (isLongPressing) {
                         finishLongPressSpeedGesture()
                         isGestureVisible = false
+                        swipeToFullscreenHintFraction = 0f
                         gestureMode = VideoGestureMode.None
                         dragStartX = -1f
                         sharedSeekSession = resetPlaybackSeekSessionForActivePlayback(
@@ -5111,6 +5117,7 @@ private fun Modifier.withPlayerDragGestures(
                         return@detectEdgeSafeDragGestures
                     }
                     isGestureVisible = false
+                    swipeToFullscreenHintFraction = 0f
                     if (gestureMode == VideoGestureMode.Seek) {
                         sharedSeekSession = cancelPlaybackSeekInteraction(sharedSeekSession)
                     }
@@ -5198,22 +5205,29 @@ private fun Modifier.withPlayerDragGestures(
                                 portraitSwipeToFullscreenEnabled = portraitSwipeToFullscreenEnabled,
                                 centerSwipeToFullscreenEnabled = centerSwipeToFullscreenEnabled ||
                                     (currentPortraitSwipeDownMinimizeEnabled && !isFullscreen && !isSwipeUp && !fullscreenGestureReverse),
-                                slideVolumeBrightnessEnabled = slideVolumeBrightnessEnabled
+                                slideVolumeBrightnessEnabled = slideVolumeBrightnessEnabled,
+                                reverseGesture = fullscreenGestureReverse,
                             )
 
                             // Seed level UI with the starting value as soon as the mode locks in,
-                            // so the overlay never opens blank or stuck on a previous gesture percent.
+                            // and return on the lock-in frame so the ruler glides from the exact
+                            // starting level without a retroactive post-slop jump.
                             when (gestureMode) {
                                 VideoGestureMode.Brightness -> {
-                                    gesturePercent = startBrightness.coerceIn(0f, 1f)
+                                    val initialBrightness = startBrightness.coerceIn(0f, 1f)
+                                    gesturePercent = initialBrightness
+                                    lastAppliedBrightness = initialBrightness
+                                    return@detectEdgeSafeDragGestures
                                 }
                                 VideoGestureMode.Volume -> {
                                     val maxVolumeStep = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                                     gesturePercent = if (maxVolumeStep > 0) {
-                                        startVolumeStep.toFloat() / maxVolumeStep.toFloat()
+                                        (startVolumeStep.toFloat() / maxVolumeStep.toFloat()).coerceIn(0f, 1f)
                                     } else {
                                         0f
                                     }
+                                    lastAppliedVolumeStep = startVolumeStep
+                                    return@detectEdgeSafeDragGestures
                                 }
                                 else -> Unit
                             }
@@ -5235,13 +5249,27 @@ private fun Modifier.withPlayerDragGestures(
 
                     when (gestureMode) {
                         VideoGestureMode.SwipeToFullscreen -> {
-                            // 累积 Y 轴距离已在上方处理；这里驱动跟随提示进度。
-                            swipeToFullscreenHintFraction = resolveSwipeToFullscreenHintFraction(
+                            // 累积 Y 轴距离已在上方处理；正值驱动全屏提示，负值驱动竖屏下滑最小化提示。
+                            val fullscreenFraction = resolveSwipeToFullscreenHintFraction(
                                 isFullscreen = isFullscreen,
                                 reverseGesture = fullscreenGestureReverse,
                                 totalDragDistanceY = totalDragDistanceY,
                                 thresholdPx = SwipeToFullscreenDragThresholdDp.toPx()
                             )
+                            val minimizeFraction = resolvePortraitSwipeDownMinimizeHintFraction(
+                                enabled = currentPortraitSwipeDownMinimizeEnabled,
+                                isFullscreen = isFullscreen,
+                                isPortraitFullscreen = isPortraitFullscreen,
+                                isInPipMode = isInPipMode,
+                                reverseGesture = fullscreenGestureReverse,
+                                totalDragDistanceY = totalDragDistanceY,
+                                thresholdPx = PORTRAIT_SWIPE_DOWN_MINIMIZE_THRESHOLD_DP.dp.toPx()
+                            )
+                            swipeToFullscreenHintFraction = if (fullscreenFraction > 0f) {
+                                fullscreenFraction
+                            } else {
+                                -minimizeFraction
+                            }
                         }
                         VideoGestureMode.Seek -> {
                             if (!sharedSeekSession.isSliderMoving) {
@@ -5290,14 +5318,19 @@ private fun Modifier.withPlayerDragGestures(
                             }
                         }
                         VideoGestureMode.Brightness -> {
-                            // 距离已在上方累积，使用负值因为上滑是负 Y
-                            val screenHeight = context.resources.displayMetrics.heightPixels
-                            //  应用灵敏度
-                            val deltaPercent = -totalDragDistanceY / screenHeight * gestureSensitivity
-                            val newBrightness = (startBrightness + deltaPercent).coerceIn(0f, 1f)
-
-                            //  优化：仅在变化超过阈值时更新（减少 WindowManager 调用）
-                            if (kotlin.math.abs(newBrightness - gesturePercent) > 0.02f) {
+                            // 使用播放器容器高度（保底 220dp）替代整屏高度，确保竖屏小窗、分屏与横屏手感一致。
+                            val gestureHeightPx = resolveVerticalLevelGestureHeightPx(
+                                containerHeightPx = size.height.toFloat(),
+                                minBaselinePx = 220.dp.toPx(),
+                            )
+                            val newBrightness = resolveIncrementalLevelGestureValue(
+                                currentFraction = gesturePercent,
+                                dragDeltaY = dragAmount.y,
+                                gestureHeightPx = gestureHeightPx,
+                                gestureSensitivity = gestureSensitivity,
+                            )
+                            gesturePercent = newBrightness
+                            if (shouldApplyGestureBrightnessUpdate(newBrightness, lastAppliedBrightness)) {
                                 getActivity()?.window?.attributes = getActivity()?.window?.attributes?.apply {
                                     screenBrightness = newBrightness
                                 }
@@ -5305,27 +5338,33 @@ private fun Modifier.withPlayerDragGestures(
                                     com.android.purebilibili.core.util.SystemBrightnessController
                                         .writeSystemBrightnessFraction(context, newBrightness)
                                 }
-                                gesturePercent = newBrightness
+                                lastAppliedBrightness = newBrightness
                             }
                         }
                         VideoGestureMode.Volume -> {
                             val maxVolumeStep = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                            val newVolumeStep = resolveSystemStreamVolumeFromGesture(
-                                startVolumeStep = startVolumeStep,
+                            val gestureHeightPx = resolveVerticalLevelGestureHeightPx(
+                                containerHeightPx = size.height.toFloat(),
+                                minBaselinePx = 220.dp.toPx(),
+                            )
+                            val newVolumeFraction = resolveIncrementalLevelGestureValue(
+                                currentFraction = gesturePercent,
+                                dragDeltaY = dragAmount.y,
+                                gestureHeightPx = gestureHeightPx,
+                                gestureSensitivity = gestureSensitivity,
+                            )
+                            gesturePercent = newVolumeFraction
+                            val newVolumeStep = resolveVolumeStreamStepFromContinuousFraction(
+                                volumeFraction = newVolumeFraction,
                                 maxVolumeStep = maxVolumeStep,
-                                totalDragDistanceY = totalDragDistanceY,
-                                screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat(),
-                                gestureSensitivity = gestureSensitivity
                             )
-                            audioManager.setStreamVolume(
-                                AudioManager.STREAM_MUSIC,
-                                newVolumeStep,
-                                0
-                            )
-                            gesturePercent = if (maxVolumeStep > 0) {
-                                newVolumeStep.toFloat() / maxVolumeStep.toFloat()
-                            } else {
-                                0f
+                            if (newVolumeStep != lastAppliedVolumeStep) {
+                                audioManager.setStreamVolume(
+                                    AudioManager.STREAM_MUSIC,
+                                    newVolumeStep,
+                                    0
+                                )
+                                lastAppliedVolumeStep = newVolumeStep
                             }
                         }
                         else -> {}
@@ -6366,16 +6405,19 @@ private fun BoxScope.VideoPlayerSwipeToFullscreenFeedback(
     swipeToFullscreenHintFraction: () -> Float,
     isFullscreen: Boolean,
 ) {
-    // 上滑/下滑进入全屏的拖动跟随反馈；手势结束(mode 复位)即隐藏。
-    val swipeFraction = if (gestureMode == VideoGestureMode.SwipeToFullscreen) {
+    // 上滑/下滑进入全屏及竖屏下滑最小化的拖动跟随反馈；手势结束(mode 复位)即隐藏。
+    val rawFraction = if (gestureMode == VideoGestureMode.SwipeToFullscreen) {
         swipeToFullscreenHintFraction()
     } else {
         0f
     }
+    val isMinimize = rawFraction < -0.01f
+    val swipeFraction = kotlin.math.abs(rawFraction)
     SwipeToFullscreenHint(
         visible = swipeFraction > 0.01f,
         progressProvider = { swipeFraction },
         isFullscreen = isFullscreen,
+        isMinimize = isMinimize,
     )
 }
 
@@ -6635,14 +6677,14 @@ private fun VideoPlayerCoverLayer(
                             .build()
                     }
                 } else null
-                val coverDecoded = remember(coverRequest) { mutableStateOf(false) }
+                val coverLoad = remember(bvid, coverRequest) { mutableStateOf(OpeningCoverLoad.Loading) }
                 val coverUnderlay = entryCover?.painter ?: openingCoverPainter
-                var openingCoverNeedsBlend by remember(coverRequest) { mutableStateOf(false) }
+                var openingCoverNeedsBlend by remember(bvid, coverRequest) { mutableStateOf(false) }
                 val openingCoverAlpha = if (coverRequest != null && coverUnderlay != null) {
                     val reduceMotion = rememberSystemReduceMotion() ||
                         !LocalComponentMotionEnabled.current
                     animateFloatAsState(
-                        targetValue = if (coverDecoded.value) 1f else 0f,
+                        targetValue = if (coverLoad.value == OpeningCoverLoad.Decoded) 1f else 0f,
                         animationSpec = if (openingCoverNeedsBlend && !reduceMotion) {
                             continuityTween(coverMotionSpec.enterFadeDurationMillis)
                         } else snap(),
@@ -6650,9 +6692,9 @@ private fun VideoPlayerCoverLayer(
                     )
                 } else null
                 // 淡入期间底图始终不透明。新图完全接管后移除底图，无需常驻透明图层。
-                val showUnderlay by remember(coverDecoded, openingCoverAlpha) {
+                val showUnderlay by remember(coverLoad, openingCoverAlpha) {
                     derivedStateOf {
-                        !coverDecoded.value || (openingCoverAlpha != null && openingCoverAlpha.value < 1f)
+                        coverLoad.value.keepPreview(openingCoverAlpha?.value ?: 1f)
                     }
                 }
                 if (coverUnderlay != null && showUnderlay) {
@@ -6676,7 +6718,7 @@ private fun VideoPlayerCoverLayer(
                         onSuccess = { success ->
                             openingCoverNeedsBlend = !useStationaryListCover ||
                                 success.result.dataSource != coil3.decode.DataSource.MEMORY_CACHE
-                            coverDecoded.value = true
+                            coverLoad.value = OpeningCoverLoad.Decoded
                             if (statusBarBackdrop != null) {
                                 val bitmap = (success.result.image as? BitmapImage)?.bitmap
                                 if (bitmap != null && success.result.request.data == currentCoverUrl) {
@@ -6684,17 +6726,31 @@ private fun VideoPlayerCoverLayer(
                                 }
                             }
                         },
+                        onError = {
+                            // 失败不能撤掉已有预览。没有预览时由实际绘制的手动播放按钮接手。
+                            openingCoverNeedsBlend = false
+                            coverLoad.value = OpeningCoverLoad.Failed
+                        },
                         modifier = Modifier.fillMaxSize().then(
                             if (openingCoverAlpha != null) Modifier.graphicsLayer { alpha = openingCoverAlpha.value }
                             else Modifier,
                         ).reportVideoDetailEntryCoverDraw(entryCover) {
-                            coverDecoded.value && (openingCoverAlpha?.value ?: 1f) >= 1f
+                            coverLoad.value == OpeningCoverLoad.Decoded && (openingCoverAlpha?.value ?: 1f) >= 1f
                         },
                     )
                 }
 
                 if (entryPresentationSpec.showManualStartPlayButton && manualStartAvailable) {
-                    ManualStartCoverPlayButton(onPlay = playFromManualStartCover)
+                    val useButtonFallback = coverLoad.value.usePlayButtonAsFallback(
+                        hasRequest = coverRequest != null,
+                        hasPreview = coverUnderlay != null,
+                    )
+                    val manualStartFallbackModifier = if (useButtonFallback) {
+                        Modifier.reportVideoDetailEntryCoverDraw(entryCover) { true }
+                    } else Modifier
+                    Box(modifier = manualStartFallbackModifier.matchParentSize()) {
+                        ManualStartCoverPlayButton(onPlay = playFromManualStartCover)
+                    }
                 }
             }
         }

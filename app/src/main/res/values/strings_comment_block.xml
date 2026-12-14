@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="comment_block_title">评论屏蔽</string>
+    <string name="comment_block_summary">按作者或正文，仅隐藏本应用中的评论和回复</string>
+    <string name="comment_block_mention_mode_title">屏蔽@评论模式</string>
+    <string name="comment_block_mention_mode_summary">按渐进强度隐藏@评论</string>
+    <string name="comment_block_mention_mode_off">关闭</string>
+    <string name="comment_block_mention_mode_off_description">不按@数量屏蔽评论</string>
+    <string name="comment_block_mention_mode_pure_only">屏蔽纯@评论</string>
+    <string name="comment_block_mention_mode_pure_only_description">隐藏只由@称呼和分隔符组成的评论</string>
+    <string name="comment_block_mention_mode_two_or_more">屏蔽两个以上@</string>
+    <string name="comment_block_mention_mode_two_or_more_description">在纯@规则基础上，额外隐藏包含两个或更多@称呼的评论</string>
+    <string name="comment_block_mention_mode_any">屏蔽所有@</string>
+    <string name="comment_block_mention_mode_any_description">隐藏正文里出现任何@称呼的评论</string>
+    <string name="comment_block_pure_emotion_only_title">屏蔽纯表情评论</string>
+    <string name="comment_block_pure_emotion_only_summary">隐藏只由表情和空白组成的评论</string>
+    <string name="comment_block_authors">按账号 UID 屏蔽</string>
+    <string name="comment_block_nicknames">昵称包含屏蔽</string>
+    <string name="comment_block_exact_nicknames">昵称精确屏蔽</string>
+    <string name="comment_block_keywords">按正文关键词屏蔽</string>
+    <string name="comment_block_author_hint">每行一个 UID，可在空格后备注昵称</string>
+    <string name="comment_block_nickname_hint">每行一个词，昵称包含该词就屏蔽。添加到这里会将同词从精确规则移出。</string>
+    <string name="comment_block_exact_nickname_hint">每行一个完整昵称，只匹配相同昵称。添加到这里会将同词从包含规则移出。</string>
+    <string name="comment_block_keyword_hint">每行一个关键词，正文包含时屏蔽</string>
+    <string name="comment_block_invalid_uid">每行请以有效的数字 UID 开头</string>
+    <string name="comment_block_rule_count">%1$d 条</string>
+    <string name="comment_block_add_keyword">添加评论正文屏蔽词</string>
+    <string name="comment_block_add_nickname">添加评论昵称屏蔽词</string>
+    <string name="comment_block_quick_keyword_hint">编辑要屏蔽的正文关键词</string>
+    <string name="comment_block_quick_nickname_hint">编辑要屏蔽的昵称关键词，昵称包含该词就屏蔽</string>
+    <string name="comment_block_hidden">此评论已屏蔽</string>
+    <string name="comment_block_already_added">这条屏蔽规则已存在</string>
+    <string name="comment_block_added">已添加评论屏蔽规则</string>
+    <string name="comment_block_added_paused">规则已添加，评论屏蔽当前已关闭</string>
+    <string name="comment_block_undone">已撤销评论屏蔽规则</string>
+</resources>

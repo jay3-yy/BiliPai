@@ -80,6 +80,7 @@ import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.AppDialogAction
 
 internal fun resolveAudioPlayModeLabel(mode: PlayMode, context: android.content.Context? = null): String = when (mode) {
     PlayMode.SEQUENTIAL -> context?.getString(com.android.purebilibili.R.string.w10v_play_mode_seq) ?: "顺序播放"
@@ -710,12 +711,12 @@ internal fun AudioModeSleepTimerDialog(
             }
         },
         confirmButton = {
-            AppTextButton(
+            AppDialogAction(
                 onClick = { parsedCustomMinutes?.let(onConfirmCustom) },
                 enabled = parsedCustomMinutes != null
             ) { AppText(stringResource(R.string.w10v_apply)) }
         },
-        dismissButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w10v_cancel)) } }
+        dismissButton = { AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w10v_cancel)) } }
     )
 }
 

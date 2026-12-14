@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.plugin
 import android.content.Context
 import com.android.purebilibili.core.plugin.BuiltinPluginIds
 import com.android.purebilibili.core.plugin.PluginStore
+import com.android.purebilibili.data.repository.SponsorBlockRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -22,7 +23,9 @@ internal fun sponsorBlockPlaybackConfigFlow(context: Context): Flow<SponsorBlock
             if (!enabled) null else {
                 val config = raw?.let { SponsorBlockConfigJson.decodeFromString<SponsorBlockConfig>(it) }
                     ?: SponsorBlockConfig.default()
-                config.normalized(generateUserId = false)
+                config.normalized(generateUserId = false).also {
+                    SponsorBlockRepository.syncFallbackServers(it.fallbackServerBaseUrls)
+                }
             }
         }.distinctUntilChanged()
 
@@ -44,6 +47,7 @@ internal suspend fun loadSponsorBlockConfig(
             SponsorBlockConfigJson.encodeToString(normalized),
         )
     }
+    SponsorBlockRepository.syncFallbackServers(normalized.fallbackServerBaseUrls)
     normalized
 }
 
@@ -55,11 +59,12 @@ internal data class SponsorBlockFeedBadgeConfig(
 
 internal fun sponsorBlockFeedBadgeConfigFlow(context: Context): Flow<SponsorBlockFeedBadgeConfig> =
     PluginStore.getConfigJsonFlow(context, BuiltinPluginIds.SPONSOR_BLOCK).map { raw ->
-        val config = raw?.let { SponsorBlockConfigJson.decodeFromString<SponsorBlockConfig>(it) }
-            ?: SponsorBlockConfig()
+        val config = (raw?.let { SponsorBlockConfigJson.decodeFromString<SponsorBlockConfig>(it) }
+            ?: SponsorBlockConfig()).normalized(generateUserId = false)
+        SponsorBlockRepository.syncFallbackServers(config.fallbackServerBaseUrls)
         SponsorBlockFeedBadgeConfig(
             enabled = config.feedBadgeEnabled,
             dataSourceMode = config.dataSourceMode,
-            serverBaseUrl = resolveSponsorBlockServerUrl(config.serverBaseUrl),
+            serverBaseUrl = config.serverBaseUrl,
         )
     }.distinctUntilChanged()

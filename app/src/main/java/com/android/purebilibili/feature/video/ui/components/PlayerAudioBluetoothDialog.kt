@@ -41,6 +41,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.AppDialogAction
 
 /**
  * 播放器与「听视频」独立音乐页共用的音量、硬件音效与蓝牙耳机体验弹窗。
@@ -308,9 +309,9 @@ internal fun PlayerAudioBluetoothDialog(
                 }
             }
         },
-        dismissButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w10v_cancel)) } },
+        dismissButton = { AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w10v_cancel)) } },
         confirmButton = {
-            AppTextButton(
+            AppDialogAction(
                 onClick = {
                     if (draftVolume != initialVolume && playerVolume >= initialVolume) {
                         onPlayerVolumeChange?.invoke(draftVolume)

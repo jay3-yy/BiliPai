@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsEnabled
@@ -18,11 +19,22 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppWindowActionMenu
 import com.android.purebilibili.data.model.response.FavFolder
+import com.android.purebilibili.core.ui.transition.LocalVideoCardSharedElementSourceRoute
+import com.android.purebilibili.core.ui.transition.LocalVideoCardSourceTrackingEnabled
+import com.android.purebilibili.core.ui.transition.VideoCardSourceInstances
+import com.android.purebilibili.core.util.CardPositionManager
+import com.android.purebilibili.feature.settings.LocalSettingsContainerOwner
+import com.android.purebilibili.feature.settings.SettingsSharedContainerSources
+import com.android.purebilibili.navigation3.BiliPaiNavKey
+import com.android.purebilibili.navigation3.LocalNavigationSharedContainerSources
+import com.android.purebilibili.navigation3.resolveSystemWindowCardIdentity
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -31,6 +43,62 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class FavoriteFolderManagementUiRegressionTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test fun folderClickCapturesTheTappedRowAndSelectionDoesNotReplaceIt() {
+        val folders = listOf(
+            FavFolder(id = 1L, mid = 101L, title = "默认收藏夹"),
+            FavFolder(id = 2L, mid = 101L, title = "自建收藏夹"),
+        )
+        val sources = SettingsSharedContainerSources(allowPartial = true)
+        val selecting = mutableStateOf(false)
+        val opened = mutableListOf<Long>()
+        var selectedId = 0L
+        rule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalVideoCardSourceTrackingEnabled provides true,
+                    LocalVideoCardSharedElementSourceRoute provides "favorite",
+                    LocalSettingsContainerOwner provides BiliPaiNavKey.Favorite,
+                    LocalNavigationSharedContainerSources provides sources,
+                ) {
+                    FavoriteFolderCardList(
+                        modifier = Modifier.onSizeChanged { sources.hostSize = it },
+                        folders = folders, subscribedFoldersCount = 0, searchQuery = "",
+                        padding = PaddingValues(0.dp), transitionEnabled = true,
+                        onFolderClick = { folder ->
+                            val target = BiliPaiNavKey.SeasonSeriesDetail("favorite", folder.id, folder.mid, folder.title)
+                            val identity = requireNotNull(resolveSystemWindowCardIdentity(target))
+                            val anchor = requireNotNull(VideoCardSourceInstances.takeAnchor(identity))
+                            assertTrue(anchor.prepareSharedFallback(target))
+                            assertEquals(BiliPaiNavKey.Favorite, sources.sources[target]?.owner)
+                            opened.add(folder.id)
+                        },
+                        onSubscribedClick = {},
+                        selectionMode = selecting.value,
+                        onStartSelection = { selecting.value = true },
+                        onToggleSelection = { selectedId = it.id },
+                    )
+                }
+            }
+        }
+        try {
+            rule.onNodeWithText("默认收藏夹").performClick()
+            rule.onNodeWithText("自建收藏夹").performClick()
+            rule.runOnIdle { CardPositionManager.clear() }
+            rule.onNodeWithText("自建收藏夹").performTouchInput { longClick() }
+            rule.onNodeWithText("默认收藏夹").performClick()
+            rule.runOnIdle {
+                assertEquals(listOf(1L, 2L), opened)
+                assertEquals(1L, selectedId)
+                assertEquals(null, CardPositionManager.lastClickedVideoSourceKey)
+            }
+        } finally {
+            rule.runOnIdle {
+                sources.sources.values.forEach { it.discardPendingCapture() }
+                CardPositionManager.clear()
+            }
+        }
+    }
 
     @Test fun overviewMenuOnlyOffersCreationAndExplicitBatchEntry() {
         rule.setContent {

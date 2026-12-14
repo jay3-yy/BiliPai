@@ -9,10 +9,10 @@ private const val AUTO_BACK_CAPSULE_LONG_LABEL_MIN_WIDTH_DP = 420
 private const val AUTO_BACK_CAPSULE_MAX_FONT_SCALE = 1.25f
 
 /**
- * 按真实返回栈父页为全应用二/三级页面解析返回胶囊负载（如 `< 设置` / `< 外观` / `< 消息` / `< 12` / `< 我的`）：
- * - 根页与从主底栏宿主直达的一级页面保持精简圆形 `<` 按钮；
- * - 空间页（顶部透明大图头栏且参与 Chat↔Space `< 1219`→`<` 形变）与全屏播放器页不叠加文字；
- * - 平板双栏设置、极窄分屏（< 360dp）与大字号（> 1.25x）自动收起文字避免挤压标题。
+ * 解析返回按钮胶囊负载：
+ * - 全应用常规页面（消息、设置子页、关注、历史、收藏、空间、播放页等）统一保持精简圆形 `<` 按钮；
+ * - 仅在从消息中心进入私信页且存在真实未读总数时，显示紧凑数字未读徽标（如 `< 12` / `< 1219`，对齐录屏），
+ *   极窄分屏（< 360dp）或大字号（> 1.25x）自动收起为圆形图标。
  */
 internal fun resolveNavBackButtonParentLabel(
     currentKey: BiliPaiNavKey,
@@ -21,30 +21,24 @@ internal fun resolveNavBackButtonParentLabel(
     screenWidthDp: Int,
     fontScale: Float = 1f,
     unreadTotal: Int? = null,
+    @Suppress("UNUSED_PARAMETER")
     labelTextProvider: (BiliPaiNavKey) -> String?,
 ): NavBackButtonLabelSpec? {
     if (parentKey == null || parentKey == BiliPaiNavKey.MainHost) return null
     if (screenWidthDp < AUTO_BACK_CAPSULE_MIN_WIDTH_DP) return null
     if (fontScale.isFinite() && fontScale > AUTO_BACK_CAPSULE_MAX_FONT_SCALE) return null
-    if (currentKey is BiliPaiNavKey.Space ||
-        currentKey is BiliPaiNavKey.VideoDetail ||
-        currentKey is BiliPaiNavKey.Live ||
-        currentKey is BiliPaiNavKey.BangumiPlayer ||
-        currentKey is BiliPaiNavKey.Story ||
-        currentKey is BiliPaiNavKey.AudioMode ||
-        currentKey is BiliPaiNavKey.OfflineVideoPlayer
-    ) return null
     if (settingsPersistentPanes && isSettingsBackCapsuleKey(parentKey)) return null
 
-    // 返回消息中心且存在未读总数时，直接以紧凑高对比数字徽标呈现（对齐录屏 `< 1219`）。
-    if (parentKey == BiliPaiNavKey.Inbox && unreadTotal != null && unreadTotal > 0) {
+    // 仅私信页返回消息中心且存在未读总数时呈现紧凑数字徽标，其他所有页面保持圆形返回按钮。
+    if (currentKey is BiliPaiNavKey.Chat &&
+        parentKey == BiliPaiNavKey.Inbox &&
+        unreadTotal != null &&
+        unreadTotal > 0
+    ) {
         val formatted = if (unreadTotal > 9999) "9999+" else unreadTotal.toString()
         return NavBackButtonLabelSpec(text = formatted, isNumericBadge = true)
     }
-    val rawLabel = labelTextProvider(parentKey)?.trim().orEmpty()
-    if (rawLabel.isEmpty()) return null
-    if (rawLabel.length > 5 && screenWidthDp < AUTO_BACK_CAPSULE_LONG_LABEL_MIN_WIDTH_DP) return null
-    return NavBackButtonLabelSpec(text = rawLabel, isNumericBadge = false)
+    return null
 }
 
 private fun isSettingsBackCapsuleKey(key: BiliPaiNavKey): Boolean = when (key) {
@@ -89,41 +83,43 @@ internal fun resolveLocalizedParentBackLabelText(
     is BiliPaiNavKey.SettingsCategory,
     BiliPaiNavKey.SettingsSearch,
     -> context.getString(R.string.settings_title)
-    BiliPaiNavKey.AppearanceSettings -> "外观"
-    BiliPaiNavKey.PlaybackSettings -> "播放"
-    is BiliPaiNavKey.PluginsSettings -> "插件"
-    BiliPaiNavKey.HomeSettings -> "首页"
+    BiliPaiNavKey.AppearanceSettings -> context.getString(R.string.nav_back_label_appearance)
+    BiliPaiNavKey.PlaybackSettings -> context.getString(R.string.nav_back_label_playback)
+    is BiliPaiNavKey.PluginsSettings -> context.getString(R.string.nav_back_label_plugins)
+    BiliPaiNavKey.HomeSettings -> context.getString(R.string.nav_back_label_home)
     BiliPaiNavKey.Inbox -> context.getString(R.string.w14_msg_title)
-    BiliPaiNavKey.LikeMe -> "赞"
-    is BiliPaiNavKey.Chat -> "聊天"
-    BiliPaiNavKey.Profile -> "我的"
-    BiliPaiNavKey.History -> "历史"
-    BiliPaiNavKey.PersonalRecap -> "总结"
+    BiliPaiNavKey.LikeMe -> context.getString(R.string.nav_back_label_likes)
+    is BiliPaiNavKey.Chat -> context.getString(R.string.nav_back_label_chat)
+    BiliPaiNavKey.Profile -> context.getString(R.string.nav_back_label_profile)
+    BiliPaiNavKey.History -> context.getString(R.string.nav_back_label_history)
+    BiliPaiNavKey.PersonalRecap -> context.getString(R.string.nav_back_label_recap)
     BiliPaiNavKey.Favorite,
     is BiliPaiNavKey.FavoritePgc,
     BiliPaiNavKey.FavoriteSubscribed,
     BiliPaiNavKey.Subscriptions,
-    -> "收藏"
-    BiliPaiNavKey.WatchLater -> "稍后"
-    BiliPaiNavKey.DownloadList -> "缓存"
-    is BiliPaiNavKey.Space -> "空间"
-    is BiliPaiNavKey.Following -> if (parentKey.fans) "粉丝" else "关注"
+    -> context.getString(R.string.nav_back_label_favorite)
+    BiliPaiNavKey.WatchLater -> context.getString(R.string.nav_back_label_watch_later)
+    BiliPaiNavKey.DownloadList -> context.getString(R.string.nav_back_label_download)
+    is BiliPaiNavKey.Space -> context.getString(R.string.nav_back_label_space)
+    is BiliPaiNavKey.Following -> context.getString(
+        if (parentKey.fans) R.string.nav_back_label_fans else R.string.nav_back_label_following,
+    )
     BiliPaiNavKey.LiveList,
     BiliPaiNavKey.LiveFollowing,
     BiliPaiNavKey.LiveMatch,
-    -> "直播"
+    -> context.getString(R.string.nav_back_label_live)
     BiliPaiNavKey.LiveArea,
     is BiliPaiNavKey.LiveAreaDetail,
     BiliPaiNavKey.Partition,
     is BiliPaiNavKey.Category,
-    -> "分区"
+    -> context.getString(R.string.nav_back_label_partition)
     is BiliPaiNavKey.Search,
     BiliPaiNavKey.SearchTrending,
-    -> "搜索"
-    is BiliPaiNavKey.Bangumi -> "番剧"
-    is BiliPaiNavKey.BangumiDetail -> "详情"
-    is BiliPaiNavKey.ArticleDetail -> "专栏"
-    is BiliPaiNavKey.DynamicDetail -> "动态"
-    is BiliPaiNavKey.Web -> "网页"
+    -> context.getString(R.string.nav_back_label_search)
+    is BiliPaiNavKey.Bangumi -> context.getString(R.string.nav_back_label_bangumi)
+    is BiliPaiNavKey.BangumiDetail -> context.getString(R.string.nav_back_label_detail)
+    is BiliPaiNavKey.ArticleDetail -> context.getString(R.string.nav_back_label_article)
+    is BiliPaiNavKey.DynamicDetail -> context.getString(R.string.nav_back_label_dynamic)
+    is BiliPaiNavKey.Web -> context.getString(R.string.nav_back_label_web)
     else -> null
 }

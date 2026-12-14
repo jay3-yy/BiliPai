@@ -204,6 +204,7 @@ import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.feature.video.ui.components.localizedDisplayName
 import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.AppDialogAction
 
 internal fun shouldShowEpisodeEntryFromVideoData(
     relatedVideosCount: Int,
@@ -2324,7 +2325,7 @@ private fun BoxScope.OverlaySideAndCenterIndicatorsHost(
                 exit = fadeOut(OverlayControlFadeSpec),
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .windowInsetsPadding(playerControlHorizontalInsets(isFullscreen, !viewportIsLandscape).only(WindowInsetsSides.Start))
+                    .playerLockSafeArea(playerControlHorizontalInsets(isFullscreen, !viewportIsLandscape))
                     .padding(start = 4.dp),
             ) {
                 FullscreenLockButton(
@@ -3161,7 +3162,7 @@ private fun OverlaySecondarySheetsHost(
             title = { AppText(stringResource(R.string.vp_ov_enable_sponsor_title)) },
             text = { AppText(stringResource(R.string.vp_ov_enable_sponsor_msg)) },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     enabled = !enablingSponsorPlugin,
                     onClick = {
                         onEnablingSponsorPluginChange(true)
@@ -3185,7 +3186,7 @@ private fun OverlaySecondarySheetsHost(
                 ) { AppText(stringResource(if (enablingSponsorPlugin) R.string.vp_ov_enabling else R.string.vp_ov_enable)) }
             },
             dismissButton = {
-                AppTextButton(enabled = !enablingSponsorPlugin, onClick = onDismissEnableSponsorPlugin) {
+                AppDialogAction(enabled = !enablingSponsorPlugin, onClick = onDismissEnableSponsorPlugin) {
                     AppText(stringResource(R.string.pb_pip_perm_later))
                 }
             },

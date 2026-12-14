@@ -29,6 +29,7 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.AppTextField
 import kotlinx.coroutines.launch
 import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.core.ui.AppDialogAction
 
 @Composable
 internal fun ContentDisplayPreferences() {
@@ -138,7 +139,7 @@ internal fun AiReplyFilterPreference() {
             )
         },
         confirmButton = {
-            AppTextButton(enabled = valid, onClick = {
+            AppDialogAction(enabled = valid, onClick = {
                 val original = originalUids.lineSequence().mapNotNull(String::toLongOrNull).toSet()
                 val desired = allowedMids.filterNotNull().toSet()
                 scope.launch {
@@ -148,7 +149,7 @@ internal fun AiReplyFilterPreference() {
             }) { AppText(stringResource(R.string.ai_reply_filter_save)) }
         },
         dismissButton = {
-            AppTextButton(onClick = { editing = false }) { AppText(stringResource(android.R.string.cancel)) }
+            AppDialogAction(onClick = { editing = false }) { AppText(stringResource(android.R.string.cancel)) }
         },
     )
 }

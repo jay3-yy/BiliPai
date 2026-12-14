@@ -123,6 +123,9 @@ object SponsorBlockRepository {
     internal val linkedVideos = _linkedVideos.asSharedFlow()
     private val client = buildSponsorBlockHttpClient(NetworkModule.okHttpClient)
     private val cooldown = SponsorBlockServerCooldown(android.os.SystemClock::elapsedRealtime)
+    private val router = SponsorBlockServerRouter(android.os.SystemClock::elapsedRealtime)
+    @Volatile
+    private var configuredFallbackServers: List<String> = emptyList()
 
     private suspend fun execute(request: Request): Response =
         cooldown.execute(request) { client.newCall(request).awaitSponsorResponse() }
@@ -154,10 +157,32 @@ object SponsorBlockRepository {
         backupServer = BACKUP_BASE_URL,
         json = json,
         nowMs = android.os.SystemClock::elapsedRealtime,
+        router = router,
+        fallbackServersProvider = { configuredFallbackServers },
+        execute = ::execute,
+    )
+
+    private val serverCatalog = SponsorBlockServerCatalogClient(
+        json = json,
+        nowMs = android.os.SystemClock::elapsedRealtime,
         execute = ::execute,
     )
 
     fun clearCache() = segments.clearCache()
+
+    internal fun syncFallbackServers(servers: List<String>) {
+        configuredFallbackServers = servers
+            .map { it.trimEnd('/') }
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+
+    internal fun serverRouterStatus(urls: List<String>): Map<String, SponsorBlockNodeRouterStatus> =
+        router.statusSnapshot(urls)
+
+    internal fun resetServerRouter(baseUrl: String? = null) {
+        router.reset(baseUrl)
+    }
 
     @Serializable
     data class SegmentSubmission(
@@ -178,7 +203,8 @@ object SponsorBlockRepository {
 
     data class ServerStatus(
         val reachable: Boolean,
-        val message: String
+        val message: String,
+        val latencyMs: Long? = null,
     )
 
     data class CommunityUserInfo(
@@ -239,21 +265,98 @@ object SponsorBlockRepository {
         segments.loadPlayback(bvid, cid, categories, baseUrl, includeOtherParts, refreshAfterMigration)
     }
 
+    internal fun cachedCommunityServerCatalog(): SponsorBlockServerCatalogSnapshot? =
+        serverCatalog.cachedSnapshot()
+
+    internal suspend fun fetchCommunityServerCatalog(
+        forceRefresh: Boolean = false,
+    ): Result<SponsorBlockServerCatalogSnapshot> = withContext(Dispatchers.IO) {
+        serverCatalog.fetchCatalog(forceRefresh = forceRefresh)
+    }
+
     suspend fun checkServerStatus(baseUrl: String): ServerStatus = withContext(Dispatchers.IO) {
-        try {
-            execute(
-                Request.Builder().url("${baseUrl.trimEnd('/')}/status/uptime").get().build()
-            ).use {
-                if (it.isSuccessful) ServerStatus(true, localizedString(R.string.w17_srv_healthy, "服务正常"))
-                else ServerStatus(false, "HTTP ${it.code}")
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: SponsorBlockRequestException) {
-            ServerStatus(false, "HTTP ${error.statusCode}")
-        } catch (error: IOException) {
-            ServerStatus(false, localizedString(R.string.w17_cannot_connect, "无法连接"))
+        serverCatalog.probeServer(baseUrl).also { status ->
+            router.recordProbeResult(baseUrl, status.reachable)
         }
+    }
+
+    internal suspend fun benchmarkServers(
+        baseUrls: List<String>,
+        onResult: suspend (String, ServerStatus) -> Unit = { _, _ -> },
+    ): Map<String, ServerStatus> = withContext(Dispatchers.IO) {
+        serverCatalog.benchmarkServers(baseUrls = baseUrls) { url, status ->
+            router.recordProbeResult(url, status.reachable)
+            onResult(url, status)
+        }
+    }
+
+    internal suspend fun getWrapped(
+        baseUrl: String,
+        userId: String,
+        year: Int,
+    ): Result<SponsorBlockWrapped> = withContext(Dispatchers.IO) {
+        val trimmedUserId = userId.trim()
+        if (trimmedUserId.length !in 30..256 || year < SPONSOR_BLOCK_WRAPPED_FIRST_YEAR) {
+            return@withContext Result.failure(SponsorBlockRequestException(400))
+        }
+        val pool = router.resolveCandidatePool(
+            primaryUrl = baseUrl,
+            fallbackUrls = configuredFallbackServers,
+            defaultPrimaryUrl = DEFAULT_BASE_URL,
+            defaultBackupUrl = BACKUP_BASE_URL,
+        )
+        val candidates = router.selectReadCandidates(pool)
+        var lastError: Throwable? = null
+        for (candidate in candidates) {
+            try {
+                val url = "$candidate/wrapped".toHttpUrl().newBuilder()
+                    .addQueryParameter("userID", trimmedUserId)
+                    .addQueryParameter("year", year.toString())
+                    .build()
+                val request = Request.Builder()
+                    .url(url)
+                    .cacheControl(okhttp3.CacheControl.FORCE_NETWORK)
+                    .get()
+                    .build()
+                execute(request).use { response ->
+                    val body = response.body.string()
+                    when {
+                        response.isSuccessful -> {
+                            val parsed = parseSponsorBlockWrapped(body, json)
+                                ?: throw SerializationException("Invalid wrapped payload")
+                            router.recordSuccess(candidate, pool)
+                            return@withContext Result.success(parsed)
+                        }
+                        response.code >= 500 -> {
+                            val err = SponsorBlockRequestException(response.code, body.take(160))
+                            router.recordFailure(candidate)
+                            lastError = err
+                        }
+                        else -> {
+                            return@withContext Result.failure(
+                                SponsorBlockRequestException(response.code, body.take(160))
+                            )
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: IOException) {
+                router.recordFailure(candidate)
+                lastError = error
+            } catch (error: SerializationException) {
+                router.recordFailure(candidate)
+                lastError = error
+            } catch (error: SponsorBlockRequestException) {
+                if (error.statusCode >= 500) {
+                    router.recordFailure(candidate)
+                    lastError = error
+                } else {
+                    return@withContext Result.failure(error)
+                }
+            }
+        }
+        Result.failure(lastError ?: IOException("Failed to fetch SponsorBlock wrapped"))
     }
 
     suspend fun getCommunityUserInfo(
@@ -289,40 +392,69 @@ object SponsorBlockRepository {
     }
 
     suspend fun uploadViewedSegment(baseUrl: String, segmentId: String): Result<Unit> = postJson(
-        url = "${baseUrl.trimEnd('/')}/viewedVideoSponsorTime",
+        url = "${resolveWritableServer(baseUrl)}/viewedVideoSponsorTime",
         body = "{\"UUID\":${json.encodeToString(segmentId)}}"
     ).map { }
 
     suspend fun getLinkedYouTubeVideo(baseUrl: String, bvid: String, cid: Long): Result<String?> =
         withContext(Dispatchers.IO) {
-            try {
-                val server = baseUrl.trimEnd('/')
-                val hashed = server == DEFAULT_BASE_URL || server == BACKUP_BASE_URL
-                val url = if (hashed) {
-                    "$server/portVideo/${sponsorBlockVideoHashPrefix(bvid)}".toHttpUrl()
-                } else {
-                    "$server/portVideo".toHttpUrl().newBuilder()
-                        .addQueryParameter("videoID", bvid)
-                        .addQueryParameter("cid", cid.toString())
-                        .build()
-                }
-                val request = Request.Builder().url(url).build()
-                execute(request).use { response ->
-                    val body = response.body.string()
-                    when (response.code) {
-                        200 -> Result.success(
-                            if (hashed) decodeSponsorBlockHashedLink(json, body, bvid, cid)
-                            else readSponsorBlockLinkField(json.parseToJsonElement(body).jsonObject, "ytbID")
-                        )
-                        404 -> Result.success(null)
-                        else -> Result.failure(SponsorBlockRequestException(response.code, body.take(160)))
+            val pool = router.resolveCandidatePool(
+                primaryUrl = baseUrl,
+                fallbackUrls = configuredFallbackServers,
+                defaultPrimaryUrl = DEFAULT_BASE_URL,
+                defaultBackupUrl = BACKUP_BASE_URL,
+            )
+            val candidates = router.selectReadCandidates(pool)
+            var lastError: Throwable? = null
+            for (server in candidates) {
+                try {
+                    val hashed = segments.supportsHashQueries(server)
+                    val url = if (hashed) {
+                        "$server/portVideo/${sponsorBlockVideoHashPrefix(bvid)}".toHttpUrl()
+                    } else {
+                        "$server/portVideo".toHttpUrl().newBuilder()
+                            .addQueryParameter("videoID", bvid)
+                            .addQueryParameter("cid", cid.toString())
+                            .build()
                     }
+                    val request = Request.Builder().url(url).build()
+                    execute(request).use { response ->
+                        val body = response.body.string()
+                        when {
+                            response.code == 200 -> {
+                                val linked = if (hashed) decodeSponsorBlockHashedLink(json, body, bvid, cid)
+                                else readSponsorBlockLinkField(json.parseToJsonElement(body).jsonObject, "ytbID")
+                                router.recordSuccess(server, pool)
+                                return@withContext Result.success(linked)
+                            }
+                            response.code == 404 -> {
+                                router.recordSuccess(server, pool)
+                                return@withContext Result.success(null)
+                            }
+                            response.code >= 500 -> {
+                                router.recordFailure(server)
+                                lastError = SponsorBlockRequestException(response.code, body.take(160))
+                            }
+                            else -> {
+                                return@withContext Result.failure(
+                                    SponsorBlockRequestException(response.code, body.take(160))
+                                )
+                            }
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: IOException) {
+                    router.recordFailure(server)
+                    lastError = error
+                } catch (error: SerializationException) {
+                    router.recordFailure(server)
+                    lastError = error
+                } catch (error: Exception) {
+                    return@withContext Result.failure(error)
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Result.failure(error)
             }
+            Result.failure(lastError ?: IOException("Failed to fetch linked video"))
         }
 
     suspend fun linkYouTubeVideo(
@@ -333,7 +465,7 @@ object SponsorBlockRepository {
         userId: String,
         durationSeconds: Long,
     ): Result<String> = postJson(
-        url = "${baseUrl.trimEnd('/')}/portVideo",
+        url = "${resolveWritableServer(baseUrl)}/portVideo",
         body = buildJsonObject {
             put("bvID", bvid)
             put("cid", cid.toString())
@@ -356,7 +488,7 @@ object SponsorBlockRepository {
         videoDurationSeconds: Float,
         segments: List<SegmentSubmission>
     ): Result<List<SponsorSegment>> = postJson(
-        url = "${baseUrl.trimEnd('/')}/skipSegments",
+        url = "${resolveWritableServer(baseUrl)}/skipSegments",
         body = json.encodeToString(SegmentSubmissionRequest(
             videoID = bvid,
             cid = cid.toString(),
@@ -379,7 +511,18 @@ object SponsorBlockRepository {
         category: String? = null,
     ): Result<Unit> {
         val body = buildSponsorBlockVoteBody(userId, segmentId, voteType, category)
-        return postJson("${baseUrl.trimEnd('/')}/voteOnSponsorTime", body).map { }
+        return postJson("${resolveWritableServer(baseUrl)}/voteOnSponsorTime", body).map { }
+    }
+
+    private fun resolveWritableServer(baseUrl: String): String {
+        val knownNodes = serverCatalog.cachedSnapshot()?.nodes ?: builtinSponsorBlockServerNodes()
+        return router.resolveWritableServer(
+            primaryUrl = baseUrl,
+            fallbackUrls = configuredFallbackServers,
+            knownNodes = knownNodes,
+            defaultPrimaryUrl = DEFAULT_BASE_URL,
+            defaultBackupUrl = BACKUP_BASE_URL,
+        )
     }
 
     private suspend fun postJson(url: String, body: String): Result<String> = withContext(Dispatchers.IO) {

@@ -9,6 +9,18 @@ import kotlin.test.assertTrue
 
 class VideoCommentLoadPolicyTest {
     @Test
+    fun delayedPageCannotRepopulateTrimmedCacheOrReplaceANewerPage() {
+        val cache = VideoCommentCache()
+        val old = cache.generation
+        cache.clear()
+        cache.put("a", snapshot(1L), old)
+        assertNull(cache.get("a"))
+        cache.put("a", snapshot(2L), cache.generation)
+        cache.put("a", snapshot(1L), old)
+        assertEquals(2L, cache.get("a")?.replies?.single()?.rpid)
+    }
+
+    @Test
     fun preparedPageKeepsPinnedOrderAndAppliesLateReactionsToRootAndPreview() {
         val pinned = ReplyItem(rpid = 10L, action = 1, replies = listOf(ReplyItem(rpid = 11L, action = 2)))
         val hot = ReplyItem(rpid = 20L, action = 1)

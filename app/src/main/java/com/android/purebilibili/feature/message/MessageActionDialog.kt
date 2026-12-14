@@ -18,6 +18,7 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.core.ui.AppDialogAction
 
 internal data class MessageAction(val title: String, val run: () -> Unit)
 
@@ -63,6 +64,6 @@ internal fun MessageReportDialog(
             error?.let { AppText(it) }
         }
     }, confirmButton = {
-        AppTextButton(onClick = { onSubmit(selected, description.trim().ifBlank { privateMessageReportReasons.getValue(selected) }) }, enabled = !busy && (selected != 0 || description.isNotBlank())) { AppText(stringResource(if (busy) R.string.w14_submitting else R.string.w14_submit)) }
-    }, dismissButton = { AppTextButton(onClick = onDismiss, enabled = !busy) { AppText(stringResource(R.string.w14_cancel)) } })
+        AppDialogAction(onClick = { onSubmit(selected, description.trim().ifBlank { privateMessageReportReasons.getValue(selected) }) }, enabled = !busy && (selected != 0 || description.isNotBlank())) { AppText(stringResource(if (busy) R.string.w14_submitting else R.string.w14_submit)) }
+    }, dismissButton = { AppDialogAction(onClick = onDismiss, enabled = !busy) { AppText(stringResource(R.string.w14_cancel)) } })
 }

@@ -1743,4 +1743,27 @@
     <string name="about_developer_avatar_desc">%1$s avatar</string>
     <string name="settings_search_suggestion_compact_style_title">Compact search suggestions</string>
     <string name="settings_search_suggestion_compact_style_summary">Show top search suggestions in a more compact, rounded style</string>
+    <string name="nav_back_label_appearance">Look</string>
+    <string name="nav_back_label_playback">Play</string>
+    <string name="nav_back_label_plugins">Plugins</string>
+    <string name="nav_back_label_home">Home</string>
+    <string name="nav_back_label_likes">Likes</string>
+    <string name="nav_back_label_chat">Chat</string>
+    <string name="nav_back_label_profile">Me</string>
+    <string name="nav_back_label_history">History</string>
+    <string name="nav_back_label_recap">Recap</string>
+    <string name="nav_back_label_favorite">Favs</string>
+    <string name="nav_back_label_watch_later">Later</string>
+    <string name="nav_back_label_download">Cache</string>
+    <string name="nav_back_label_space">Space</string>
+    <string name="nav_back_label_fans">Fans</string>
+    <string name="nav_back_label_following">Follow</string>
+    <string name="nav_back_label_live">Live</string>
+    <string name="nav_back_label_partition">Topics</string>
+    <string name="nav_back_label_search">Search</string>
+    <string name="nav_back_label_bangumi">Anime</string>
+    <string name="nav_back_label_detail">Detail</string>
+    <string name="nav_back_label_article">Post</string>
+    <string name="nav_back_label_dynamic">Feed</string>
+    <string name="nav_back_label_web">Web</string>
 </resources>

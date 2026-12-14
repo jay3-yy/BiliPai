@@ -187,6 +187,7 @@ import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.AppDialogAction
 
 // 辅助函数：格式化时长
 private fun formatDuration(seconds: Int): String {
@@ -659,7 +660,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
         }
         val identity = accountRequests.identity
         accountRequests.launch {
-            val result = com.android.purebilibili.data.repository.ActionRepository.toggleWatchLater(
+            val result = com.android.purebilibili.data.repository.ActionRepository.updateOfficialWatchLater(
                 aid = item.id,
                 add = true,
             )
@@ -1461,7 +1462,7 @@ fun WatchLaterScreen(
                 AppTopBar(
                     title = if (isBatchMode) stringResource(R.string.w13_wl_selected_fmt, selectedBvids.size) else stringResource(R.string.w13_wl_title),
                     navigationIcon = {
-                        AppIconButton(
+                        com.android.purebilibili.core.ui.transition.AppTopBarBackCapsule(
                             onClick = {
                                 if (isBatchMode) {
                                     isBatchMode = false
@@ -1469,13 +1470,12 @@ fun WatchLaterScreen(
                                 } else {
                                     onBack()
                                 }
-                            }
-                        ) {
-                            AppIcon(
-                                if (isBatchMode) Icons.Rounded.Close else rememberAppBackIcon(),
-                                contentDescription = stringResource(if (isBatchMode) R.string.w13_wl_exit_batch else R.string.w13_back),
-                            )
-                        }
+                            },
+                            contentDescription = stringResource(if (isBatchMode) R.string.w13_wl_exit_batch else R.string.w13_back),
+                            allowAutoLabel = !isBatchMode,
+                            icon = if (isBatchMode) Icons.Rounded.Close else rememberAppBackIcon(),
+                            isCloseIcon = isBatchMode,
+                        )
                     },
                     actions = {
                         if (state.items.isNotEmpty() && !isBatchMode) {
@@ -1973,7 +1973,7 @@ fun WatchLaterScreen(
             title = { AppText(stringResource(R.string.w13_wl_batch_delete)) },
             text = { AppText(stringResource(R.string.w13_wl_batch_delete_confirm_fmt, selectedBvids.size)) },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         val aidList = state.items
                             .filter { it.bvid in selectedBvids }
@@ -1988,7 +1988,7 @@ fun WatchLaterScreen(
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { showBatchDeleteConfirm = false }) {
+                AppDialogAction(onClick = { showBatchDeleteConfirm = false }) {
                     AppText(stringResource(R.string.w13_cancel))
                 }
             }
@@ -2017,7 +2017,7 @@ fun WatchLaterScreen(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     enabled = selectedTransferFolderId != null && !state.isTransferLoading,
                     onClick = {
                         val aids = state.items
@@ -2035,7 +2035,7 @@ fun WatchLaterScreen(
                 ) { AppText(stringResource(R.string.w13_confirm)) }
             },
             dismissButton = {
-                AppTextButton(onClick = { pendingTransferCopy = null }) { AppText(stringResource(R.string.w13_cancel)) }
+                AppDialogAction(onClick = { pendingTransferCopy = null }) { AppText(stringResource(R.string.w13_cancel)) }
             },
         )
     }
@@ -2060,7 +2060,7 @@ fun WatchLaterScreen(
             },
             text = { AppText(resolveWatchLaterManagementConfirmText(action, affectedCount)) },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         viewModel.runManagementAction(action)
                         pendingManagementAction = null
@@ -2070,7 +2070,7 @@ fun WatchLaterScreen(
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { pendingManagementAction = null }) {
+                AppDialogAction(onClick = { pendingManagementAction = null }) {
                     AppText(stringResource(R.string.w13_cancel))
                 }
             }
@@ -2248,7 +2248,12 @@ private fun WatchLaterVideoCard(
         coverModifier = sourceBounds.coverModifier,
         selected = isSelected,
         modifier = modifier
-            .videoCardSourceAnchor(item.bvid, cardShellShape)
+            .videoCardSourceAnchor(
+                item.bvid,
+                cardShellShape,
+                landingStyle = com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle.VIDEO_CARD,
+                sourceLayout = if (stacked) VideoCardSourceLayout.STACKED else VideoCardSourceLayout.SIDE_BY_SIDE,
+            )
             .then(sourceBounds.cardModifier),
         nativeSnapshotModifier = nativeCardSnapshot.modifier,
         coverOverlayModifier = nativeCardSnapshot.coverOverlayModifier,

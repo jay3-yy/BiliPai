@@ -85,6 +85,7 @@ import com.android.purebilibili.feature.live.resolveLiveSheetVisualSpec
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import kotlin.math.roundToInt
+import com.android.purebilibili.core.ui.AppDialogAction
 
 @Composable
 fun LiveReportDialog(
@@ -116,7 +117,7 @@ fun LiveReportDialog(
         },
         confirmButton = {},
         dismissButton = {
-            AppTextButton(onClick = onDismiss) {
+            AppDialogAction(onClick = onDismiss) {
                 AppText(stringResource(R.string.w12_cancel))
             }
         }
@@ -235,7 +236,7 @@ private fun LiveEmoticonGridCell(
         onDismissRequest = { showPreview = false },
         title = { AppText(item.description.ifBlank { item.emoji }) },
         text = { PageAwareAsyncImage(model = item.url, contentDescription = item.displayText, modifier = Modifier.fillMaxWidth().height(160.dp), contentScale = ContentScale.Fit) },
-        confirmButton = { AppTextButton(onClick = { showPreview = false }) { AppText(stringResource(R.string.w12_close)) } },
+        confirmButton = { AppDialogAction(onClick = { showPreview = false }) { AppText(stringResource(R.string.w12_close)) } },
     )
 }
 
@@ -342,7 +343,7 @@ internal fun LiveDmBlockSheet(
             )
         },
         confirmButton = {
-            AppTextButton(
+            AppDialogAction(
                 enabled = if (pager.currentPage == 0) value.trim().isNotBlank() else (value.toLongOrNull() ?: 0L) > 0L,
                 onClick = {
                     if (pager.currentPage == 0) onAddKeyword(value.trim()) else value.toLongOrNull()?.let(onAddUser)
@@ -350,21 +351,21 @@ internal fun LiveDmBlockSheet(
                 },
             ) { AppText(stringResource(R.string.w12_confirm)) }
         },
-        dismissButton = { AppTextButton(onClick = { showAdd = false }) { AppText(stringResource(R.string.w12_cancel)) } },
+        dismissButton = { AppDialogAction(onClick = { showAdd = false }) { AppText(stringResource(R.string.w12_cancel)) } },
     )
     if (pendingKeyword != null || pendingUser != null) AppAlertDialog(
         onDismissRequest = { pendingKeyword = null; pendingUser = null },
         title = { AppText(stringResource(R.string.w12_live_confirm_delete_rule)) },
         text = { AppText(pendingKeyword ?: pendingUser?.uname.orEmpty()) },
         confirmButton = {
-            AppTextButton(onClick = {
+            AppDialogAction(onClick = {
                 pendingKeyword?.let(onDeleteKeyword)
                 pendingUser?.let(onUnblockUser)
                 pendingKeyword = null
                 pendingUser = null
             }) { AppText(stringResource(R.string.w12_delete)) }
         },
-        dismissButton = { AppTextButton(onClick = { pendingKeyword = null; pendingUser = null }) { AppText(stringResource(R.string.w12_cancel)) } },
+        dismissButton = { AppDialogAction(onClick = { pendingKeyword = null; pendingUser = null }) { AppText(stringResource(R.string.w12_cancel)) } },
     )
 }
 

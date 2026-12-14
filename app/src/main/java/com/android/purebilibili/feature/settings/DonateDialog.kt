@@ -363,12 +363,12 @@ private fun DonateDialogContent(
             title = { AppText(stringResource(R.string.settings_donate_save_confirm_title)) },
             text = { AppText(stringResource(R.string.settings_donate_save_confirm_message)) },
             confirmButton = {
-                AppTextButton(onClick = { showSaveConfirmation = false; requestSave() }) {
+                AppDialogAction(onClick = { showSaveConfirmation = false; requestSave() }) {
                     AppText(stringResource(R.string.common_save))
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { showSaveConfirmation = false }) {
+                AppDialogAction(onClick = { showSaveConfirmation = false }) {
                     AppText(stringResource(R.string.common_cancel))
                 }
             },

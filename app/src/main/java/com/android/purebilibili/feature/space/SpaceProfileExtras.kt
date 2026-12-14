@@ -35,6 +35,7 @@ import com.android.purebilibili.core.util.BilibiliNavigationTargetParser
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.ui.AppDialogAction
 
 @androidx.compose.runtime.Immutable
 data class SpaceProfileNotice(
@@ -144,7 +145,7 @@ internal fun SpaceProfileDialogs(
                     }
                 }
             },
-            confirmButton = { AppTextButton(onClick = onDismissFollowedUsers) { AppText(stringResource(R.string.w14_close)) } },
+            confirmButton = { AppDialogAction(onClick = onDismissFollowedUsers) { AppText(stringResource(R.string.w14_close)) } },
         )
     }
     if (showReservations) {
@@ -181,7 +182,7 @@ internal fun SpaceProfileDialogs(
                     }
                 }
             },
-            confirmButton = { AppTextButton(onClick = onDismissReservations) { AppText(stringResource(R.string.w14_close)) } },
+            confirmButton = { AppDialogAction(onClick = onDismissReservations) { AppText(stringResource(R.string.w14_close)) } },
         )
     }
     state.medalWall?.let { wall ->
@@ -254,11 +255,11 @@ internal fun SpaceProfileDialogs(
                     }
                 }
             },
-            confirmButton = { AppTextButton(onClick = onDismissMedals) { AppText(stringResource(R.string.w14_close)) } },
+            confirmButton = { AppDialogAction(onClick = onDismissMedals) { AppText(stringResource(R.string.w14_close)) } },
         )
     }
     state.profileNotice?.let { notice ->
         AppAlertDialog(onDismissRequest = { onDismissNotice(notice.id) }, title = { AppText(notice.title) },
-            text = { AppText(notice.text) }, confirmButton = { AppTextButton(onClick = { onDismissNotice(notice.id) }) { AppText(stringResource(R.string.w14_close)) } })
+            text = { AppText(notice.text) }, confirmButton = { AppDialogAction(onClick = { onDismissNotice(notice.id) }) { AppText(stringResource(R.string.w14_close)) } })
     }
 }

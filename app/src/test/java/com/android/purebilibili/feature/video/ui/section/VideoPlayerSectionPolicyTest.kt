@@ -395,6 +395,62 @@ class VideoPlayerSectionPolicyTest {
     }
 
     @Test
+    fun incrementalLevelGestureValue_tracksContinuouslyAndReversesImmediatelyAtBounds() {
+        val pushedPastMax = resolveIncrementalLevelGestureValue(
+            currentFraction = 0.90f,
+            dragDeltaY = -500f,
+            gestureHeightPx = 1_000f,
+            gestureSensitivity = 1.0f,
+        )
+        assertEquals(1f, pushedPastMax, 0.0001f)
+
+        // Reversing downward from 100% responds immediately with zero dead air.
+        val reversedDown = resolveIncrementalLevelGestureValue(
+            currentFraction = pushedPastMax,
+            dragDeltaY = 20f,
+            gestureHeightPx = 1_000f,
+            gestureSensitivity = 1.0f,
+        )
+        assertEquals(0.98f, reversedDown, 0.0001f)
+
+        val pushedPastMin = resolveIncrementalLevelGestureValue(
+            currentFraction = 0.05f,
+            dragDeltaY = 400f,
+            gestureHeightPx = 1_000f,
+            gestureSensitivity = 1.0f,
+        )
+        assertEquals(0f, pushedPastMin, 0.0001f)
+
+        val reversedUp = resolveIncrementalLevelGestureValue(
+            currentFraction = pushedPastMin,
+            dragDeltaY = -15f,
+            gestureHeightPx = 1_000f,
+            gestureSensitivity = 1.0f,
+        )
+        assertEquals(0.015f, reversedUp, 0.0001f)
+    }
+
+    @Test
+    fun continuousVolumeFraction_alignsMuteIconZeroAndAudibleOnePercent() {
+        assertEquals(0, resolveVolumeStreamStepFromContinuousFraction(0f, maxVolumeStep = 15))
+        assertEquals(0, resolveVolumeStreamStepFromContinuousFraction(0.004f, maxVolumeStep = 15))
+        assertEquals(1, resolveVolumeStreamStepFromContinuousFraction(0.006f, maxVolumeStep = 15))
+        assertEquals(10, resolveVolumeStreamStepFromContinuousFraction(0.65f, maxVolumeStep = 15))
+        assertEquals(15, resolveVolumeStreamStepFromContinuousFraction(1f, maxVolumeStep = 15))
+        assertEquals(0, resolveVolumeStreamStepFromContinuousFraction(0.65f, maxVolumeStep = 0))
+    }
+
+    @Test
+    fun brightnessWriteGate_throttlesNoiseButAlwaysCommitsZeroAndFullEndpoints() {
+        assertFalse(shouldApplyGestureBrightnessUpdate(targetFraction = 0.504f, lastAppliedFraction = 0.50f))
+        assertTrue(shouldApplyGestureBrightnessUpdate(targetFraction = 0.511f, lastAppliedFraction = 0.50f))
+        assertTrue(shouldApplyGestureBrightnessUpdate(targetFraction = 0f, lastAppliedFraction = 0.004f))
+        assertFalse(shouldApplyGestureBrightnessUpdate(targetFraction = 0f, lastAppliedFraction = 0f))
+        assertTrue(shouldApplyGestureBrightnessUpdate(targetFraction = 1f, lastAppliedFraction = 0.996f))
+        assertFalse(shouldApplyGestureBrightnessUpdate(targetFraction = 1f, lastAppliedFraction = 1f))
+    }
+
+    @Test
     fun pinchExitFullscreen_onlyTriggersForInwardPinchWithoutConflictingGestures() {
         assertTrue(
             shouldTriggerPinchExitFullscreen(

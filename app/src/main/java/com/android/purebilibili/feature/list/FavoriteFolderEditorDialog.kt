@@ -73,6 +73,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.AppDialogAction
 
 private const val MAX_DECODE_DIMENSION_PX = 2560
 
@@ -190,7 +191,7 @@ internal fun FavoriteFolderEditorDialog(
             }
         },
         confirmButton = {
-            AppTextButton(
+            AppDialogAction(
                 enabled = !isSaving && title.isNotBlank(),
                 onClick = {
                     if (!isSaving && title.isNotBlank()) {
@@ -203,7 +204,7 @@ internal fun FavoriteFolderEditorDialog(
             }
         },
         dismissButton = {
-            AppTextButton(enabled = !isSaving, onClick = onDismiss) {
+            AppDialogAction(enabled = !isSaving, onClick = onDismiss) {
                 AppText(stringResource(R.string.w13_cancel))
             }
         },
@@ -369,11 +370,11 @@ private fun FavoriteCoverCropDialog(
             }
         },
         confirmButton = {
-            AppTextButton(
+            AppDialogAction(
                 enabled = !isCropping && decodedBitmap != null && viewportSize.width > 0 && viewportSize.height > 0,
                 onClick = {
-                    val bmp = decodedBitmap ?: return@AppTextButton
-                    if (isCropping) return@AppTextButton
+                    val bmp = decodedBitmap ?: return@AppDialogAction
+                    if (isCropping) return@AppDialogAction
                     isCropping = true
                     scope.launch {
                         try {
@@ -402,7 +403,7 @@ private fun FavoriteCoverCropDialog(
             }
         },
         dismissButton = {
-            AppTextButton(enabled = !isCropping, onClick = onDismiss) {
+            AppDialogAction(enabled = !isCropping, onClick = onDismiss) {
                 AppText(stringResource(R.string.common_cancel))
             }
         },

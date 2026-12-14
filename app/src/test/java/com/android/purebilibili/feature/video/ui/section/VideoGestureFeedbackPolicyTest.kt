@@ -15,6 +15,9 @@ import com.android.purebilibili.core.ui.AppTopTabPresentation
 import com.android.purebilibili.feature.video.ui.components.GesturePercentTransitionDirection
 import com.android.purebilibili.feature.video.ui.components.resolveGesturePercentTransitionDirection
 import com.android.purebilibili.feature.video.ui.components.shouldTriggerGesturePercentHaptic
+import com.android.purebilibili.feature.video.ui.gesture.glassDigitBlurFactor
+import com.android.purebilibili.feature.video.ui.gesture.glassIncomingDigitAlpha
+import com.android.purebilibili.feature.video.ui.gesture.resolveGlassDigitRollDecision
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -407,5 +410,359 @@ class VideoGestureFeedbackPolicyTest {
         assertEquals(0f, resolveGestureRenderProgress(-0.3f))
         assertEquals(0.6f, resolveGestureRenderProgress(0.6f))
         assertEquals(1f, resolveGestureRenderProgress(1.4f))
+    }
+
+    @Test
+    fun `resolveVerticalGestureMode honors reverseGesture for portrait swipe entry`() {
+        assertEquals(
+            VideoGestureMode.SwipeToFullscreen,
+            resolveVerticalGestureMode(
+                isFullscreen = false,
+                isSwipeUp = false,
+                startX = 500f,
+                leftZoneEnd = 300f,
+                rightZoneStart = 700f,
+                portraitSwipeToFullscreenEnabled = true,
+                centerSwipeToFullscreenEnabled = false,
+                reverseGesture = true,
+            )
+        )
+        assertEquals(
+            VideoGestureMode.None,
+            resolveVerticalGestureMode(
+                isFullscreen = false,
+                isSwipeUp = true,
+                startX = 500f,
+                leftZoneEnd = 300f,
+                rightZoneStart = 700f,
+                portraitSwipeToFullscreenEnabled = true,
+                centerSwipeToFullscreenEnabled = false,
+                reverseGesture = true,
+            )
+        )
+    }
+
+    @Test
+    fun `resolveVerticalLevelGestureHeightPx floors inline viewport without shrinking fullscreen`() {
+        assertEquals(660f, resolveVerticalLevelGestureHeightPx(containerHeightPx = 420f, minBaselinePx = 660f))
+        assertEquals(1080f, resolveVerticalLevelGestureHeightPx(containerHeightPx = 1080f, minBaselinePx = 660f))
+        assertEquals(1f, resolveVerticalLevelGestureHeightPx(containerHeightPx = 0f, minBaselinePx = 0f))
+    }
+
+    @Test
+    fun `resolvePortraitSwipeDownMinimizeHintFraction tracks downward drag only when eligible`() {
+        assertEquals(
+            0.5f,
+            resolvePortraitSwipeDownMinimizeHintFraction(
+                enabled = true,
+                isFullscreen = false,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+                reverseGesture = false,
+                totalDragDistanceY = 32f,
+                thresholdPx = 64f,
+            )
+        )
+        assertEquals(
+            0f,
+            resolvePortraitSwipeDownMinimizeHintFraction(
+                enabled = true,
+                isFullscreen = false,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+                reverseGesture = false,
+                totalDragDistanceY = -40f,
+                thresholdPx = 64f,
+            )
+        )
+        assertEquals(
+            0f,
+            resolvePortraitSwipeDownMinimizeHintFraction(
+                enabled = true,
+                isFullscreen = false,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+                reverseGesture = true,
+                totalDragDistanceY = 80f,
+                thresholdPx = 64f,
+            )
+        )
+        assertEquals(
+            0f,
+            resolvePortraitSwipeDownMinimizeHintFraction(
+                enabled = true,
+                isFullscreen = true,
+                isPortraitFullscreen = false,
+                isInPipMode = false,
+                reverseGesture = false,
+                totalDragDistanceY = 80f,
+                thresholdPx = 64f,
+            )
+        )
+    }
+
+    @Test
+    fun `shouldActivatePinchOverTwoFingerSpeed prevents slight finger spread from hijacking speed slide`() {
+        assertTrue(
+            shouldActivatePinchOverTwoFingerSpeed(
+                pinchDeltaPx = 25f,
+                panDistancePx = 50f,
+                touchSlopPx = 24f,
+                speedCompeting = false,
+            )
+        )
+        assertFalse(
+            shouldActivatePinchOverTwoFingerSpeed(
+                pinchDeltaPx = 26f,
+                panDistancePx = 60f,
+                touchSlopPx = 24f,
+                speedCompeting = true,
+            )
+        )
+        assertTrue(
+            shouldActivatePinchOverTwoFingerSpeed(
+                pinchDeltaPx = 40f,
+                panDistancePx = 20f,
+                touchSlopPx = 24f,
+                speedCompeting = true,
+            )
+        )
+    }
+
+    @Test
+    fun `resolveGlassScrollingTickSpec illuminates left ticks dims right ticks and hides out of span`() {
+        val leftActive = com.android.purebilibili.feature.video.ui.gesture.resolveGlassScrollingTickSpec(
+            index = 8,
+            tickCount = 21,
+            progress = 0.5f,
+        )
+        val rightInactive = com.android.purebilibili.feature.video.ui.gesture.resolveGlassScrollingTickSpec(
+            index = 12,
+            tickCount = 21,
+            progress = 0.5f,
+        )
+        val outOfSpan = com.android.purebilibili.feature.video.ui.gesture.resolveGlassScrollingTickSpec(
+            index = 20,
+            tickCount = 21,
+            progress = 0.5f,
+        )
+        assertTrue(leftActive.visible)
+        assertEquals(1f, leftActive.activeWeight)
+        assertTrue(leftActive.normalizedOffset < 0f)
+        assertTrue(rightInactive.visible)
+        assertEquals(0f, rightInactive.activeWeight)
+        assertTrue(rightInactive.normalizedOffset > 0f)
+        assertFalse(outOfSpan.visible)
+        assertEquals(0f, outOfSpan.alpha)
+    }
+
+    @Test
+    fun `resolveGlassScrollingTickSpec aligns 4 ticks per side and boundary emptiness at 0 11 18 51 72 91 and 100`() {
+        val tickCount = com.android.purebilibili.feature.video.ui.gesture.GLASS_TICK_RULER_COUNT
+        fun visibleSpecs(progress: Float) = (0 until tickCount).map {
+            com.android.purebilibili.feature.video.ui.gesture.resolveGlassScrollingTickSpec(
+                index = it,
+                tickCount = tickCount,
+                progress = progress,
+            )
+        }.filter { it.visible }
+
+        val atZero = visibleSpecs(0f)
+        assertTrue(atZero.none { it.normalizedOffset < -0.001f })
+        val rightAtZero = atZero.filter { it.normalizedOffset > 0.01f }
+        assertEquals(4, rightAtZero.size)
+        assertTrue(rightAtZero.first().alpha > rightAtZero.last().alpha)
+        assertTrue(rightAtZero.last().isMajor)
+        assertTrue(rightAtZero.last().heightFraction > rightAtZero.first().heightFraction)
+        val minorTicksAtZero = rightAtZero.filterNot { it.isMajor }
+        assertEquals(3, minorTicksAtZero.size)
+        assertTrue(minorTicksAtZero.first().heightFraction > minorTicksAtZero.last().heightFraction)
+
+        val atFull = visibleSpecs(1f)
+        assertTrue(atFull.none { it.normalizedOffset > 0.001f })
+        val leftAtFull = atFull.filter { it.normalizedOffset < -0.01f }
+        assertEquals(4, leftAtFull.size)
+        assertTrue(leftAtFull.all { it.activeWeight > 0.95f })
+
+        // 11 has 3 left ticks (0, 5, 10) and 4 right ticks (15, 20, 25, 30).
+        val at11 = visibleSpecs(0.11f)
+        assertEquals(3, at11.count { it.normalizedOffset < -0.01f })
+        assertEquals(4, at11.count { it.normalizedOffset > 0.01f })
+
+        // 18, 51, 72 fill both sides (~4-5 ticks per side depending on fractional 5-unit phase).
+        for (p in listOf(0.18f, 0.51f, 0.72f)) {
+            val specs = visibleSpecs(p).filter { it.alpha > 0.01f }
+            assertTrue(specs.count { it.normalizedOffset < -0.01f } in 4..5)
+            assertTrue(specs.count { it.normalizedOffset > 0.01f } in 4..5)
+        }
+
+        // 91 fills left side and leaves only 2 right ticks (95, 100).
+        val at91 = visibleSpecs(0.91f).filter { it.alpha > 0.01f }
+        assertTrue(at91.count { it.normalizedOffset < -0.01f } in 4..5)
+        assertEquals(2, at91.count { it.normalizedOffset > 0.01f })
+    }
+
+    @Test
+    fun `resolveGlassScrollingTickSpec keeps alpha continuous across center needle without flicker dip`() {
+        val tickCount = com.android.purebilibili.feature.video.ui.gesture.GLASS_TICK_RULER_COUNT
+        // Sweep progress smoothly across tick index 10 (0.50f) through the inner core (|offset| <= 0.30):
+        // alpha must remain 1.0 throughout with zero drop/cliff near center.
+        val sampleProgresses = listOf(0.46f, 0.48f, 0.495f, 0.50f, 0.505f, 0.52f, 0.54f)
+        for (p in sampleProgresses) {
+            val tick = com.android.purebilibili.feature.video.ui.gesture.resolveGlassScrollingTickSpec(
+                index = 10,
+                tickCount = tickCount,
+                progress = p,
+            )
+            assertTrue(tick.visible)
+            assertEquals(1f, tick.alpha, 0.0001f)
+        }
+        // Color weight switches right around the center needle (not prematurely on inactive side).
+        val justRight = com.android.purebilibili.feature.video.ui.gesture.resolveGlassScrollingTickSpec(
+            index = 10,
+            tickCount = tickCount,
+            progress = 0.48f,
+        )
+        val justLeft = com.android.purebilibili.feature.video.ui.gesture.resolveGlassScrollingTickSpec(
+            index = 10,
+            tickCount = tickCount,
+            progress = 0.52f,
+        )
+        assertEquals(0f, justRight.activeWeight, 0.0001f)
+        assertEquals(1f, justLeft.activeWeight, 0.0001f)
+    }
+
+    @Test
+    fun `resolveGlassScrollingTickSpec distinguishes major and minor ticks with center proximity lift`() {
+        val tickCount = com.android.purebilibili.feature.video.ui.gesture.GLASS_TICK_RULER_COUNT
+        val majorTick = com.android.purebilibili.feature.video.ui.gesture.resolveGlassScrollingTickSpec(
+            index = 8,
+            tickCount = tickCount,
+            progress = 0.40f,
+        )
+        val minorNearCenter = com.android.purebilibili.feature.video.ui.gesture.resolveGlassScrollingTickSpec(
+            index = 9,
+            tickCount = tickCount,
+            progress = 0.45f,
+        )
+        val minorAwayFromCenter = com.android.purebilibili.feature.video.ui.gesture.resolveGlassScrollingTickSpec(
+            index = 9,
+            tickCount = tickCount,
+            progress = 0.30f,
+        )
+
+        assertTrue(majorTick.isMajor)
+        assertFalse(minorNearCenter.isMajor)
+        assertTrue(majorTick.heightFraction > minorNearCenter.heightFraction)
+        assertTrue(minorNearCenter.centerProximity > minorAwayFromCenter.centerProximity)
+        assertTrue(minorNearCenter.heightFraction > minorAwayFromCenter.heightFraction)
+    }
+
+    @Test
+    fun `resolveGlassDigitRollDecision keeps blur roll active during fine and rapid drags and respects reduceMotion`() {
+        val slowUp = resolveGlassDigitRollDecision(
+            previousValue = 72,
+            currentValue = 73,
+            elapsedMs = 80L,
+            reduceMotion = false,
+        )
+        assertEquals(1, slowUp.direction)
+        assertTrue(slowUp.shouldAnimate)
+        assertEquals(0f, slowUp.initialProgress, 0.0001f)
+
+        val slowDown = resolveGlassDigitRollDecision(
+            previousValue = 73,
+            currentValue = 72,
+            elapsedMs = 80L,
+            reduceMotion = false,
+        )
+        assertEquals(-1, slowDown.direction)
+        assertTrue(slowDown.shouldAnimate)
+        assertEquals(0f, slowDown.initialProgress, 0.0001f)
+
+        val rapidDrag = resolveGlassDigitRollDecision(
+            previousValue = 40,
+            currentValue = 41,
+            elapsedMs = 16L,
+            reduceMotion = false,
+        )
+        assertEquals(1, rapidDrag.direction)
+        assertTrue(rapidDrag.shouldAnimate)
+        assertEquals(1f, glassIncomingDigitAlpha(rapidDrag.initialProgress))
+        assertTrue(rapidDrag.initialProgress < 1f)
+
+        val reverse = resolveGlassDigitRollDecision(100, 99, elapsedMs = 16L, reduceMotion = false)
+        assertEquals(-1, reverse.direction)
+        assertEquals(1f, glassIncomingDigitAlpha(reverse.initialProgress))
+        assertTrue(reverse.initialProgress < 1f)
+
+        val jump = resolveGlassDigitRollDecision(9, 12, elapsedMs = 80L, reduceMotion = false)
+        assertEquals(1f, glassIncomingDigitAlpha(jump.initialProgress))
+        assertEquals(0f, glassIncomingDigitAlpha(slowUp.initialProgress))
+        assertTrue(glassIncomingDigitAlpha(0.3f) in 0.1f..0.9f)
+        assertEquals(1f, glassIncomingDigitAlpha(1f))
+
+        val reduced = resolveGlassDigitRollDecision(
+            previousValue = 72,
+            currentValue = 73,
+            elapsedMs = 120L,
+            reduceMotion = true,
+        )
+        assertFalse(reduced.shouldAnimate)
+    }
+
+    @Test
+    fun `rapid digits remain blurred at full opacity and settle independently of travel`() {
+        val rapid = resolveGlassDigitRollDecision(49, 50, elapsedMs = 16L, reduceMotion = false)
+        val start = rapid.initialProgress
+        assertEquals(1f, glassIncomingDigitAlpha(start))
+        val peak = glassDigitBlurFactor(start, 0f)
+        assertTrue(peak >= 0.6f)
+        val halfway = glassDigitBlurFactor(start, 0.5f)
+        assertTrue(halfway > 0f && halfway < peak)
+        assertEquals(0f, glassDigitBlurFactor(start, 1f))
+        assertEquals(0f, glassDigitBlurFactor(0f, 1f))
+    }
+
+    @Test
+    fun `resolveGlassVolumeIconLevel maps 0 low medium and high icon tiers`() {
+        assertEquals(
+            com.android.purebilibili.feature.video.ui.gesture.GlassVolumeIconLevel.Muted,
+            com.android.purebilibili.feature.video.ui.gesture.resolveGlassVolumeIconLevel(0),
+        )
+        assertEquals(
+            com.android.purebilibili.feature.video.ui.gesture.GlassVolumeIconLevel.Low,
+            com.android.purebilibili.feature.video.ui.gesture.resolveGlassVolumeIconLevel(11),
+        )
+        assertEquals(
+            com.android.purebilibili.feature.video.ui.gesture.GlassVolumeIconLevel.Low,
+            com.android.purebilibili.feature.video.ui.gesture.resolveGlassVolumeIconLevel(18),
+        )
+        assertEquals(
+            com.android.purebilibili.feature.video.ui.gesture.GlassVolumeIconLevel.Medium,
+            com.android.purebilibili.feature.video.ui.gesture.resolveGlassVolumeIconLevel(51),
+        )
+        assertEquals(
+            com.android.purebilibili.feature.video.ui.gesture.GlassVolumeIconLevel.High,
+            com.android.purebilibili.feature.video.ui.gesture.resolveGlassVolumeIconLevel(65),
+        )
+    }
+
+    @Test
+    fun `resolveFineScrubFilmstripSinkDp reclaims track and hidden bottom controls space`() {
+        assertEquals(
+            androidx.compose.ui.unit.Dp(51f),
+            com.android.purebilibili.feature.video.ui.overlay.resolveFineScrubFilmstripSinkDp(
+                baseHeightDp = androidx.compose.ui.unit.Dp(14f),
+                hiddenBottomControlsHeightDp = androidx.compose.ui.unit.Dp(41f),
+            ),
+        )
+        assertEquals(
+            androidx.compose.ui.unit.Dp(0f),
+            com.android.purebilibili.feature.video.ui.overlay.resolveFineScrubFilmstripSinkDp(
+                baseHeightDp = androidx.compose.ui.unit.Dp(2f),
+                hiddenBottomControlsHeightDp = androidx.compose.ui.unit.Dp(0f),
+            ),
+        )
     }
 }

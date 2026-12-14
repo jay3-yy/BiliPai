@@ -620,9 +620,6 @@
     <string name="plug_err_preview_failed">Preview failed</string>
     <string name="plug_beta_banner_title">Plugins &amp; Extensions are in Beta</string>
     <string name="plug_beta_banner_desc">.bpx extensions, skin components, and sandbox APIs are evolving. All third-party extensions run in an isolated credential-free sandbox and trip automatically after 3 consecutive errors.</string>
-    <string name="plug_starter_pack_title">Starter Pack</string>
-    <string name="plug_starter_pack_desc">Enable SponsorBlock, Ad Filter, and Danmaku Enhance in one tap. Toggle individually anytime below.</string>
-    <string name="plug_starter_pack_btn">Enable Recommended (%1$d)</string>
     <string name="plug_section_common">Common Plugins</string>
     <string name="plug_section_bpx_workshop">Extension Workshop (.bpx Beta)</string>
     <string name="plug_bpx_syncing">Syncing registry directory…</string>

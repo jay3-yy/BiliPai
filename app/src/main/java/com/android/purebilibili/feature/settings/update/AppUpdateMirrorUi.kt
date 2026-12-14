@@ -53,6 +53,7 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.ui.AppDialogAction
 
 @Composable
 internal fun rememberAppUpdateMirrorPreference(): AppUpdateMirrorPreference {
@@ -91,12 +92,12 @@ internal fun AppUpdateCustomMirrorDialog(
             )
         },
         confirmButton = {
-            AppTextButton(
+            AppDialogAction(
                 enabled = normalizedPrefix != null,
                 onClick = { normalizedPrefix?.let(onConfirm) },
             ) { AppText(stringResource(R.string.w11_save)) }
         },
-        dismissButton = { AppTextButton(onClick = onDismiss) { AppText(localizedString(R.string.w11_cancel, "取消")) } },
+        dismissButton = { AppDialogAction(onClick = onDismiss) { AppText(localizedString(R.string.w11_cancel, "取消")) } },
     )
 }
 

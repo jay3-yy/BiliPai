@@ -35,6 +35,7 @@ import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.core.ui.AppDialogAction
 
 @Composable
 internal fun FavoriteResourceOrderDialog(
@@ -198,23 +199,23 @@ internal fun FavoriteResourceOrderContent(
             }
         },
         confirmButton = {
-            AppTextButton(onClick = onSave, enabled = state.dirty && !busy && draggedId == null) {
+            AppDialogAction(onClick = onSave, enabled = state.dirty && !busy && draggedId == null) {
                 AppText(stringResource(if (state.saving) R.string.w14_saving else R.string.w14_save))
             }
         },
-        dismissButton = { AppTextButton(onClick = requestDismiss, enabled = !state.saving) { AppText(stringResource(R.string.w14_cancel)) } },
+        dismissButton = { AppDialogAction(onClick = requestDismiss, enabled = !state.saving) { AppText(stringResource(R.string.w14_cancel)) } },
     )
     if (pendingDiscard != null) {
         AppAlertDialog(
             onDismissRequest = { pendingDiscard = null },
             title = { AppText(stringResource(R.string.w14_discard_order_title)) },
             text = { AppText(stringResource(R.string.w14_discard_order_desc)) },
-            confirmButton = { AppTextButton(onClick = {
+            confirmButton = { AppDialogAction(onClick = {
                 val reload = pendingDiscard == "reload"
                 pendingDiscard = null
                 if (reload) onReload() else onDismiss()
             }) { AppText(stringResource(R.string.w14_discard_changes)) } },
-            dismissButton = { AppTextButton(onClick = { pendingDiscard = null }) { AppText(stringResource(R.string.w14_continue_editing)) } },
+            dismissButton = { AppDialogAction(onClick = { pendingDiscard = null }) { AppText(stringResource(R.string.w14_continue_editing)) } },
         )
     }
 }

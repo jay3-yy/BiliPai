@@ -44,6 +44,8 @@ internal fun resolveQuantizedNavigationBlurBlendFrame(
     sdkInt: Int = Build.VERSION.SDK_INT,
     contentScale: Float = 1f,
     scrimAlpha: Float = 0f,
+    pivotFraction: Offset = Offset(0.5f, 0.5f),
+    radiusScale: Float = 1f,
 ): NavigationBlurBlendFrame {
     val clampedProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
     val safeDensity = if (density.isFinite()) density.coerceAtLeast(1f) else 1f
@@ -52,14 +54,19 @@ internal fun resolveQuantizedNavigationBlurBlendFrame(
     } else {
         QUANTIZED_NAVIGATION_BLUR_MAX_DP_DARK
     }
-    val maxBlurRadiusPx = (maxBlurRadiusDp * safeDensity).coerceAtMost(QUANTIZED_NAVIGATION_BLUR_MAX_PX)
+    val maxBlurRadiusPx = (maxBlurRadiusDp * safeDensity * radiusScale)
+        .coerceIn(4f, QUANTIZED_NAVIGATION_BLUR_MAX_PX)
     val blurQuantumPx = (QUANTIZED_NAVIGATION_BLUR_QUANTUM_DP * safeDensity).coerceIn(4f, maxBlurRadiusPx)
     val rawRadiusPx = maxBlurRadiusPx * clampedProgress
+    // 将最大半径均分为整数档，避免自定义强度在满糊端点跳到另一档。
+    val step = if (radiusScale == 1f) blurQuantumPx else {
+        maxBlurRadiusPx / (maxBlurRadiusPx / blurQuantumPx).roundToInt().coerceAtLeast(1)
+    }
     val radiusPx = if (rawRadiusPx <= 0.01f) 0f else {
-        (round(rawRadiusPx / blurQuantumPx) * blurQuantumPx).coerceIn(blurQuantumPx, maxBlurRadiusPx)
+        (round(rawRadiusPx / step) * step).coerceIn(step, maxBlurRadiusPx)
     }
     val blurAlpha = if (radiusPx == 0f) 0f else {
-        val ratio = (rawRadiusPx / blurQuantumPx).coerceIn(0f, 1f)
+        val ratio = (rawRadiusPx / step).coerceIn(0f, 1f)
         if (ratio < 1f) navigationBlurSmoothstep(ratio) else 1f
     }
     return resolveNavigationBlurBlendFrame(
@@ -70,6 +77,7 @@ internal fun resolveQuantizedNavigationBlurBlendFrame(
         maxBlurRadiusPx = radiusPx,
         contentScale = contentScale,
         scrimAlpha = scrimAlpha,
+        pivotFraction = pivotFraction,
     )
 }
 

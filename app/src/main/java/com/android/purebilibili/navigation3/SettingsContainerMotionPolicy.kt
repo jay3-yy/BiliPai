@@ -12,7 +12,7 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
 internal const val SETTINGS_CONTAINER_DURATION_MILLIS = 300
 
 internal fun containerReturnSpringSpec(stiffness: Float = 500f): SpringSpec<Float> =
-    spring(dampingRatio = 0.82f, stiffness = stiffness, visibilityThreshold = 0.0001f)
+    spring(dampingRatio = 0.88f, stiffness = stiffness, visibilityThreshold = 0.0001f)
 
 /** 按大屏弹簧 response 比例换算容器刚度（stiffness ∝ 1 / response²），手机 1.0 原值不变。 */
 internal fun resolveScaledContainerSpringStiffness(
@@ -58,6 +58,7 @@ internal fun resolveSettingsContainerFrame(
     scope: NavTransitionScope,
     hasOpened: Boolean,
     videoCardMotionEnabled: Boolean,
+    driverEased: Boolean = false,
 ): SettingsContainerFrame = resolveSettingsContainerFrame(
     source = source,
     destination = destination,
@@ -67,7 +68,7 @@ internal fun resolveSettingsContainerFrame(
             scope.settle?.phase == NavSettlePhase.Cancel || scope.settle?.phase == NavSettlePhase.Commit
         ),
     // 玻璃与原生共用；视频卡片保留原有单时钟行为，普通容器取消时不再二次缓动。
-    springDriven = videoCardMotionEnabled || hasOpened,
+    springDriven = videoCardMotionEnabled || driverEased || hasOpened,
 )
 
 /** 导航深度是唯一时钟；程序返回、跟手及取消返回都沿同一几何路径。 */
@@ -111,6 +112,12 @@ internal fun isSettingsContainerBoundary(
     if (!enabled || owner == null) return false
     val index = backStack.indexOf(target)
     return index > 0 && backStack[index - 1] == owner
+}
+
+/** 在同一导航深度上调整景深响应，松手和再次拖动不会切换时钟。 */
+internal fun containerEffectProgress(depth: Float, responseScale: Float): Float {
+    val t = depth.coerceIn(0f, 1f)
+    return t / (responseScale + (1f - responseScale) * t)
 }
 
 /** 父页深度从 0 到 1 时快速建立模糊，前景页及非有限输入不参与。 */

@@ -103,6 +103,7 @@
     <string name="w9v_gesture_volume">音量</string>
     <string name="w9v_gesture_release_exit_fs">放手退出全螢幕</string>
     <string name="w9v_gesture_release_enter_fs">放手進入全螢幕</string>
+    <string name="w9v_gesture_release_minimize">放手返回上一頁</string>
     <string name="w9v_locked">已鎖定</string>
     <string name="w9v_unlocked">未鎖定</string>
     <string name="w9v_view_full_chapters">檢視完整章節</string>

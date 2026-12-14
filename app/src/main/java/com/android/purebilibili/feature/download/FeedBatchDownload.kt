@@ -54,6 +54,7 @@ import kotlinx.coroutines.withContext
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.core.ui.AppDialogAction
 
 internal data class FeedDownloadVideo(val bvid: String, val title: String)
 
@@ -263,7 +264,7 @@ internal fun BatchDownloadReportDialog(
             null
         },
         confirmButton = {
-            AppTextButton(onClick = onConfirm ?: onDismiss) {
+            AppDialogAction(onClick = onConfirm ?: onDismiss) {
                 AppText(confirmLabel)
             }
         },

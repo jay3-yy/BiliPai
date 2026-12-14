@@ -157,7 +157,12 @@ internal class VideoCardSourceAnchor(source: VideoCardSourceInstance) {
         val source = reference.get()?.takeIf { VideoCardSourceInstances.isAttached(it) } ?: return false
         val shared = source.sharedSource ?: return false
         if (!shared.activate(target)) return false
-        val matchesClickedVideo = com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceKey == source.bvid
+        val matchesClickedVideo = matchesClickedVideoCardSource(
+            lastClickedSourceKey = com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceKey,
+            lastClickedInstanceId = com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceInstanceId,
+            bvid = source.bvid,
+            sourceIdentity = shared.origin.sourceIdentity,
+        )
         val resolvedLayout = if (matchesClickedVideo) {
             com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceLayout
         } else {
@@ -265,6 +270,28 @@ internal object VideoCardSourceInstances {
 
 internal data class VideoCardSharedIdentity(val bvid: String, val instanceId: Long)
 
+/**
+ * `CardPositionManager.lastClickedVideoSourceKey` 存为 `"$route:$bvid"`，而卡片锚点持有纯 `bvid`；
+ * 匹配时取冒号后的视频标识，并在同页多实例场景下同步核对 `instanceId`。
+ */
+internal fun matchesClickedVideoCardSource(
+    lastClickedSourceKey: String?,
+    lastClickedInstanceId: Long?,
+    bvid: String,
+    sourceIdentity: Any?,
+): Boolean {
+    val normalizedBvid = bvid.trim()
+    if (normalizedBvid.isEmpty()) return false
+    val key = lastClickedSourceKey?.trim().orEmpty()
+    if (key.isEmpty()) return false
+    val clickedBvid = if (':' in key) key.substringAfterLast(':') else key
+    if (clickedBvid != normalizedBvid) return false
+    if (sourceIdentity is VideoCardSharedIdentity && lastClickedInstanceId != null) {
+        return sourceIdentity.instanceId == lastClickedInstanceId
+    }
+    return true
+}
+
 /** 只登记卡片实例和实测位置；像素复用既有卡片录制层，不重复捕获。 */
 @Composable
 internal fun Modifier.videoCardSourceAnchor(
@@ -280,9 +307,12 @@ internal fun Modifier.videoCardSourceAnchor(
     // 卡片自身布局：系统接口落位按它取与引擎一致的压缩行程。
     sourceLayout: VideoCardSourceLayout? = null,
     sourceInstanceId: Long? = null,
+    sourceFeedback: Modifier = Modifier,
     onPositioned: ((LayoutCoordinates) -> Unit)? = null,
 ): Modifier {
-    if (!enabled || bvid.isBlank()) return if (onPositioned == null) this else onPlaced(onPositioned)
+    if (!enabled || bvid.isBlank()) {
+        return (if (onPositioned == null) this else onPlaced(onPositioned)).then(sourceFeedback)
+    }
     val view = LocalView.current
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
@@ -310,7 +340,8 @@ internal fun Modifier.videoCardSourceAnchor(
         style = landingStyle,
         sourceLayout = sourceLayout,
         isSourceVisible = { source.coordinates.isVisibleReturnLanding() },
-    ).then(
+    // 系统窗口锚点保留布局原尺寸，共享录制只取内容，按压比例由容器接续一次。
+    ).then(sourceFeedback).then(
         if (drawSharedContent) com.android.purebilibili.navigation3.navigationSharedContainerSourceModifier(
             source = fallback,
             shape = shape,

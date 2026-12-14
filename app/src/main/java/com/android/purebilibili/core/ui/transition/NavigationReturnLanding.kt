@@ -8,11 +8,13 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.scale
@@ -284,23 +286,36 @@ internal fun Modifier.navigationReturnLanding(
     val motionEnabled = rememberNavigationLandingAllowed() &&
         (impulse.triggerImmediately || rememberVisualWorkActive())
     val entry = LocalVideoDetailNavigationTransitionScope.current
-    val decision = resolveNavigationReturnLandingDecision(
-        motionEnabled = motionEnabled,
-        triggerImmediately = impulse.triggerImmediately,
-        entryIsRunning = entry?.isRunning == true,
-        entryIsTop = entry?.isTop != false,
-        entryIsRemoving = entry?.isRemoving == true,
-        entryRelativeDepth = entry?.relativeDepth ?: 0f,
-        sharedBoundsReleased = sharedBoundsReleased,
-    )
-    val ready = decision == NavigationReturnLandingDecision.PLAY
+    val ready by remember(
+        entry,
+        motionEnabled,
+        impulse.triggerImmediately,
+        sharedBoundsReleased,
+    ) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            resolveNavigationReturnLandingDecision(
+                motionEnabled = motionEnabled,
+                triggerImmediately = impulse.triggerImmediately,
+                entryIsRunning = entry?.isRunning == true,
+                entryIsTop = entry?.isTop != false,
+                entryIsRemoving = entry?.isRemoving == true,
+                entryRelativeDepth = entry?.relativeDepth ?: 0f,
+                sharedBoundsReleased = sharedBoundsReleased,
+            ) == NavigationReturnLandingDecision.PLAY
+        }
+    }
     val sourceVisible by rememberUpdatedState(isSourceVisible)
-    val pressure = remember(state, event) { Animatable(0f) }
+    val shouldPrime = shouldPrimeVideoCardLanding(style, sourceLayout, impulse.triggerImmediately)
+    val primedInitialPressure = if (shouldPrime) {
+        resolveVideoCardLandingImpulseScale(impulse.releaseVelocity)
+            .coerceIn(0.85f, VIDEO_CARD_LANDING_HANDOFF_MAX_SCALE)
+    } else 0f
+    val pressure = remember(state, event) { Animatable(primedInitialPressure) }
     LaunchedEffect(state, event, ready) {
         try {
             if (ready && sourceVisible()) {
-                if (shouldPrimeVideoCardLanding(style, sourceLayout, impulse.triggerImmediately)) {
-                    pressure.snapTo(1f)
+                if (shouldPrime) {
+                    pressure.snapTo(primedInitialPressure)
                     pressure.animateTo(
                         targetValue = 0f,
                         animationSpec = navigationReturnLandingSpringSpec(style),

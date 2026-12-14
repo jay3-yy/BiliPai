@@ -83,42 +83,27 @@ class SystemWindowControlNeighborMotionTest {
     }
 
     @Test
-    fun sharedNeighborPressurePeaksNearSlotAndClearsAtBothEndpoints() {
+    fun sharedNeighborPressurePeaksAtMidpointAndClearsSmoothlyAtBothEndpoints() {
         assertEquals(0f, navigationSharedNeighborPressure(0f), 0.0001f)
-        assertEquals(0f, navigationSharedNeighborPressure(0.85f), 0.0001f)
         assertEquals(0f, navigationSharedNeighborPressure(1f), 0.0001f)
         assertEquals(0f, navigationSharedNeighborPressure(Float.NaN), 0.0001f)
-
-        val nearSlot = navigationSharedNeighborPressure(0.2125f)
-        val halfOpen = navigationSharedNeighborPressure(0.5f)
-        assertEquals(1f, nearSlot, 0.01f)
-        assertTrue(nearSlot > halfOpen * 2f)
+        assertEquals(1f, navigationSharedNeighborPressure(0.5f), 0.0001f)
+        assertEquals(navigationSharedNeighborPressure(0.2f), navigationSharedNeighborPressure(0.8f), 0.0001f)
+        assertTrue(navigationSharedNeighborPressure(0.025f) < 0.01f)
     }
 
     @Test
-    fun neighborWaveDecaysWithDistanceAndProducesJellyRebound() {
-        val nearAttenuation = resolveNeighborWaveAttenuation(distancePx = 120f, density = 3f)
-        val farAttenuation = resolveNeighborWaveAttenuation(distancePx = 720f, density = 3f)
-        assertTrue(nearAttenuation > farAttenuation)
-        assertTrue(farAttenuation >= 0.42f)
-
-        assertEquals(0f, resolveControlNeighborLandingInitialVelocity(2f, 0f), 0f)
-        val initialVelocity = resolveControlNeighborLandingInitialVelocity(
-            releaseVelocity = 1.5f,
-            existingPressure = 0.4f,
-        )
+    fun neighborReleaseSpringSettlesWithoutRebound() {
         val animation = TargetBasedAnimation(
-            animationSpec = controlNeighborJellyLandingSpring(),
+            animationSpec = controlNeighborPressureSpring(loading = false),
             typeConverter = Float.VectorConverter,
-            initialValue = 0.4f,
+            initialValue = 1f,
             targetValue = 0f,
-            initialVelocity = initialVelocity,
+            initialVelocity = 0f,
         )
         val durationMs = (animation.durationNanos / 1_000_000L).toInt()
         val samples = (0..durationMs).map { animation.getValueFromNanos(it * 1_000_000L) }
-        assertEquals(0.4f, samples.max(), 0.001f)
-        assertTrue(samples[1] < samples.first())
-        assertTrue(samples.min() < -0.10f)
+        assertTrue(samples.min() >= -0.001f)
         assertEquals(0f, samples.last(), 0.01f)
     }
 }

@@ -89,11 +89,12 @@ internal fun chatSpaceShell(avatar: Rect, host: IntSize, rtl: Boolean, open: Flo
 internal fun isChatSpaceIdentityTargetVisible(
     measuredTarget: Rect?,
     hostSize: IntSize,
+    minVisibleTopPx: Float = 0f,
 ): Boolean = measuredTarget != null &&
     measuredTarget.width > 0f &&
     measuredTarget.height > 0f &&
     measuredTarget.left >= 0f && measuredTarget.right <= hostSize.width.toFloat() &&
-    measuredTarget.top >= 0f &&
+    measuredTarget.top >= minVisibleTopPx &&
     measuredTarget.bottom <= hostSize.height.toFloat()
 
 /**
@@ -107,8 +108,9 @@ internal fun resolveChatSpaceIdentityTarget(
     hostSize: IntSize,
     fallbackTarget: Rect,
     returning: Boolean,
+    minVisibleTopPx: Float = 0f,
 ): Rect? {
-    if (isChatSpaceIdentityTargetVisible(measuredTarget, hostSize)) return measuredTarget
+    if (isChatSpaceIdentityTargetVisible(measuredTarget, hostSize, minVisibleTopPx)) return measuredTarget
     return if (returning) null else fallbackTarget
 }
 
@@ -293,7 +295,7 @@ internal fun chatSpaceScrimFraction(open: Float): Float {
     return 0.18f * chatSpacePhase(0f, 0.85f, open)
 }
 
-/** 私信顶栏沿当前导航进度变形，拖回、取消和落位共用同一只按钮。 */
+/** 私信顶栏沿当前导航进度变形，拖回、取消和落位共用同一只按钮，与录屏液态水滴曲线完全一致。 */
 internal fun chatSpaceBackMorph(
     open: Float,
     returning: Boolean,
@@ -301,45 +303,14 @@ internal fun chatSpaceBackMorph(
     lowBlurBudget: Boolean,
     iconsMatch: Boolean,
     hasLabel: Boolean,
-): NavBackButtonMorphFrame {
-    val p = open.coerceIn(0f, 1f)
-    val base = resolveNavBackButtonMorphFrame(
-        open = p,
-        returning = returning,
-        glass = glass,
-        lowBlurBudget = lowBlurBudget,
-        reducedMotion = false,
-        hasSourceBack = true,
-        hasDestinationBack = true,
-        iconsMatch = iconsMatch,
-        hasSourceLabel = hasLabel,
-    )
-    if (!glass || !base.showOverlay) return base
-
-    // 导航曲线前快后慢。让外壳在行程中段鼓起，返回末段越过静止宽度再连续收稳。
-    val position = base.geometryOpen ?: p
-    val close = 1f - position
-    val travel = if (returning) close * close else position * position
-    val swell = 4f * travel * (1f - travel)
-    val widthProgress = if (returning) 1f - chatSpacePhase(0f, 0.98f, close)
-        else travel * position
-    val overshoot = if (returning) {
-        chatSpacePhase(0.42f, 0.86f, close) * (1f - chatSpacePhase(0.86f, 1f, close))
-    } else 0f
-    val blur = if (lowBlurBudget) 0f else swell * swell
-    val towardSpace = if (returning) 1f - travel else travel
-    val label = if (hasLabel) 1f - chatSpacePhase(0.06f, 0.82f, towardSpace) else 0f
-    val iconMix = if (iconsMatch) 0f else chatSpacePhase(0.32f, 0.68f, towardSpace)
-    return base.copy(
-        capsuleWidthProgress = widthProgress,
-        heightBreathRatio = 0.20f * swell,
-        trailingStretchRatio = if (returning) 0.26f * overshoot else 0.05f * swell,
-        sourceIconAlpha = (1f - iconMix) * (1f - 0.20f * blur),
-        destinationIconAlpha = iconMix,
-        iconBlurRadiusDp = 6.5f * blur,
-        sourceLabelAlpha = label,
-        sourceLabelSlideFraction = 0.36f * (1f - label),
-        sourceLabelScale = (0.92f + 0.08f * label) * base.landingScale,
-        labelBlurRadiusDp = 7.5f * blur,
-    )
-}
+): NavBackButtonMorphFrame = resolveNavBackButtonMorphFrame(
+    open = open.coerceIn(0f, 1f),
+    returning = returning,
+    glass = glass,
+    lowBlurBudget = lowBlurBudget,
+    reducedMotion = false,
+    hasSourceBack = true,
+    hasDestinationBack = true,
+    iconsMatch = iconsMatch,
+    hasSourceLabel = hasLabel,
+)

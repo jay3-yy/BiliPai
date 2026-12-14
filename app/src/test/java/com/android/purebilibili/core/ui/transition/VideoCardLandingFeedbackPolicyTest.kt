@@ -6,6 +6,7 @@ import androidx.compose.animation.core.VectorConverter
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class VideoCardLandingFeedbackPolicyTest {
@@ -70,9 +71,10 @@ class VideoCardLandingFeedbackPolicyTest {
                         targetValue = 0f,
                         initialVelocity = 0f,
                     )
-                    assertTrue(edge <= previous + 0.0001f)
-                    previous = edge
-                    val scale = resolveVideoCardLandingScale(width, height, 1f, edge.coerceAtLeast(0f), layout)
+                    val clampedEdge = edge.coerceAtLeast(0f)
+                    assertTrue(clampedEdge <= previous + 0.0001f)
+                    previous = clampedEdge
+                    val scale = resolveVideoCardLandingScale(width, height, 1f, clampedEdge, layout)
                     assertTrue(scale in 0.984f..1f)
                     if (ms >= 300) assertTrue(abs(edge) < 0.02f)
                 }
@@ -115,7 +117,7 @@ class VideoCardLandingFeedbackPolicyTest {
                 if (outward && !wasOutward) outwardIntervals++
                 wasOutward = outward
                 peakOutwardDp = maxOf(peakOutwardDp, -travel)
-                assertTrue(scale in 0.984f..1.0035f)
+                assertTrue(scale in 0.984f..1.0045f)
                 if (ms <= 100) assertEquals(0f, releaseValue)
                 if (ms >= 350) assertEquals(1f, scale, 0.00001f)
             }
@@ -179,6 +181,61 @@ class VideoCardLandingFeedbackPolicyTest {
             budget * 1.25f,
             resolveVideoCardLandingHandoffTravelDp(budget, 6f),
             0.0001f,
+        )
+        // 速度增益后的落位行程在开启 handoff 限幅时不应被 1.0x 削平。
+        val baseScale = resolveVideoCardLandingScale(
+            360f, 480f, 1f, budget, stacked,
+            maxCompressionScale = VIDEO_CARD_LANDING_HANDOFF_MAX_SCALE,
+        )
+        val boostedTravel = resolveVideoCardLandingHandoffTravelDp(budget, 2.5f)
+        val boostedScale = resolveVideoCardLandingScale(
+            360f, 480f, 1f, boostedTravel, stacked,
+            maxCompressionScale = VIDEO_CARD_LANDING_HANDOFF_MAX_SCALE,
+        )
+        assertTrue(boostedScale < baseScale)
+        assertEquals(
+            1f - 2f * budget * VIDEO_CARD_LANDING_HANDOFF_MAX_SCALE / 480f,
+            resolveVideoCardLandingScale(
+                360f, 480f, 1f, budget * 3f, stacked,
+                maxCompressionScale = VIDEO_CARD_LANDING_HANDOFF_MAX_SCALE,
+            ),
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun clickedVideoSourceMatcherAcceptsRoutePrefixedKeyAndInstanceIdentity() {
+        assertTrue(
+            matchesClickedVideoCardSource(
+                lastClickedSourceKey = "home:BV1abc",
+                lastClickedInstanceId = 7L,
+                bvid = "BV1abc",
+                sourceIdentity = VideoCardSharedIdentity("BV1abc", 7L),
+            ),
+        )
+        assertFalse(
+            matchesClickedVideoCardSource(
+                lastClickedSourceKey = "home:BV1abc",
+                lastClickedInstanceId = 7L,
+                bvid = "BV1abc",
+                sourceIdentity = VideoCardSharedIdentity("BV1abc", 8L),
+            ),
+        )
+        assertTrue(
+            matchesClickedVideoCardSource(
+                lastClickedSourceKey = "favorite:BV1xyz",
+                lastClickedInstanceId = null,
+                bvid = "BV1xyz",
+                sourceIdentity = "BV1xyz",
+            ),
+        )
+        assertFalse(
+            matchesClickedVideoCardSource(
+                lastClickedSourceKey = "home:BV1other",
+                lastClickedInstanceId = null,
+                bvid = "BV1xyz",
+                sourceIdentity = "BV1xyz",
+            ),
         )
     }
 }

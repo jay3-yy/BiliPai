@@ -7,6 +7,19 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
+/** 动态卡片与点击分发共用链接判定，普通网页不能认领收藏夹的返回位置。 */
+internal fun resolveDynamicCollectionTarget(
+    mediaId: Long,
+    ownerMid: Long,
+    title: String,
+    url: String,
+): BiliPaiNavKey? = when {
+    mediaId > 0L && url.contains("medialist/detail/ml", ignoreCase = true) ->
+        BiliPaiNavKey.SeasonSeriesDetail("favorite", mediaId, ownerMid, title)
+    url.isNotBlank() -> BiliPaiNavKey.Web(url = url, title = title)
+    else -> null
+}
+
 internal fun resolveNavigation3SaveableStateKey(key: BiliPaiNavKey): String {
     // 带 openId 的媒体详情按进入会话隔离，避免同视频再进复用已退出页面的播放器状态。
     return when (key) {

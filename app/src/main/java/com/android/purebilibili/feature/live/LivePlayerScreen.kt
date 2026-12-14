@@ -217,6 +217,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.android.purebilibili.feature.video.playback.session.PlaybackWindowLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.util.localizedString
+import com.android.purebilibili.core.ui.AppDialogAction
 
 private const val TAG = "LivePlayerScreen"
 
@@ -403,6 +404,9 @@ private fun LiveRoomScreen(
     val fullscreenGestureReverse by remember(context) {
         SettingsManager.getFullscreenGestureReverse(context)
     }.collectAsStateWithLifecycle(initialValue = false)
+    val slideVolumeBrightnessEnabled by remember(context) {
+        SettingsManager.getSlideVolumeBrightnessEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = true)
     var didAutoEnterFullscreen by rememberSaveable(roomId, siteId) { mutableStateOf(false) }
     var shutdownAtMillis by rememberSaveable(roomId, siteId) { mutableStateOf<Long?>(null) }
     var shutdownMinutes by rememberSaveable(roomId, siteId) { mutableStateOf<Int?>(null) }
@@ -1469,6 +1473,7 @@ private fun LiveRoomScreen(
                     gesturePolicy = playerGesturePolicy,
                     fullscreenRequested = fullscreenRequested,
                     fullscreenGestureReverse = fullscreenGestureReverse,
+                    slideVolumeBrightnessEnabled = slideVolumeBrightnessEnabled,
                     captureDanmakuTap = { captureLiveDanmakuTap?.invoke(it) },
                     onDanmakuInteractionEnabledChange = { liveDanmakuInteractionEnabled = it },
                     showTopBar = shouldShowLivePlayerControlsTopBar(
@@ -2963,7 +2968,7 @@ private fun LivePlayerInfoDialog(
             }
         },
         confirmButton = {
-            AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.common_close)) }
+            AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.common_close)) }
         }
     )
 }
@@ -3063,12 +3068,12 @@ private fun LiveShutdownTimerDialog(
         },
         confirmButton = {
             if (editingCustomTime) {
-                AppTextButton(enabled = customMinutes > 0, onClick = { onSetMinutes(customMinutes) }) {
+                AppDialogAction(enabled = customMinutes > 0, onClick = { onSetMinutes(customMinutes) }) {
                     AppText(stringResource(R.string.sm_live_apply))
                 }
             }
         },
-        dismissButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.common_close)) } },
+        dismissButton = { AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.common_close)) } },
     )
 }
 
@@ -3236,8 +3241,8 @@ private fun LivePlaybackDialogs(
         if (showError) AppAlertDialog(
             onDismissRequest = { showError = false },
             title = { AppText(error) },
-            confirmButton = { AppTextButton(onClick = { showError = false; exitLiveRoom() }) { AppText(stringResource(R.string.sm_live_exit_room)) } },
-            dismissButton = { AppTextButton(onClick = { showError = false }) { AppText(stringResource(R.string.common_close)) } },
+            confirmButton = { AppDialogAction(onClick = { showError = false; exitLiveRoom() }) { AppText(stringResource(R.string.sm_live_exit_room)) } },
+            dismissButton = { AppDialogAction(onClick = { showError = false }) { AppText(stringResource(R.string.common_close)) } },
         )
     }
 
@@ -3259,7 +3264,7 @@ private fun LivePlaybackDialogs(
                     exoPlayer.volume = it
                 }, valueRange = 0f..1f)
             },
-            confirmButton = { AppTextButton(onClick = { showVolumeDialog = false }) { AppText(stringResource(R.string.common_done)) } },
+            confirmButton = { AppDialogAction(onClick = { showVolumeDialog = false }) { AppText(stringResource(R.string.common_done)) } },
         )
     }
 }

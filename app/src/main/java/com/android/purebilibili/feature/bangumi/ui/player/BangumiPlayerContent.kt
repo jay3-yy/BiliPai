@@ -106,6 +106,7 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.AppDialogAction
 
 /** 同一份番剧内容在普通页面、大屏分栏和全屏评论抽屉中的展示范围。 */
 enum class BangumiPlayerContentMode {
@@ -1160,7 +1161,7 @@ fun BangumiPlayerContent(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         showFollowStatusDialog = false
                         onFollowStatusSelect(BANGUMI_FOLLOW_STATUS_UNFOLLOW)
@@ -1170,7 +1171,7 @@ fun BangumiPlayerContent(
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { showFollowStatusDialog = false }) {
+                AppDialogAction(onClick = { showFollowStatusDialog = false }) {
                     AppText(stringResource(R.string.w12_close))
                 }
             }
@@ -1425,12 +1426,12 @@ fun EpisodeJumpDialog(
             }
         },
         confirmButton = {
-            AppTextButton(onClick = submitJump) {
+            AppDialogAction(onClick = submitJump) {
                 AppText(stringResource(R.string.w12_jump_to))
             }
         },
         dismissButton = {
-            AppTextButton(onClick = onDismiss) {
+            AppDialogAction(onClick = onDismiss) {
                 AppText(stringResource(R.string.w12_cancel))
             }
         }

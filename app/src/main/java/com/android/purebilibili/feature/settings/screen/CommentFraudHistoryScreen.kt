@@ -57,6 +57,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.AppDialogActionTone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -348,7 +349,7 @@ fun CommentFraudHistoryScreen(
                         scope.launch { CommentFraudRepository.clearAllRecords() }
                         showClearDialog = false
                     },
-                ) { AppText(stringResource(R.string.w8s_cf_clear_confirm), color = AppContentColors.error()) }
+                 tone = AppDialogActionTone.DESTRUCTIVE) { AppText(stringResource(R.string.w8s_cf_clear_confirm)) }
             },
             dismissButton = {
                 AppDialogAction(onClick = { showClearDialog = false }) { AppText(stringResource(R.string.w8s_action_cancel)) }
@@ -367,7 +368,7 @@ fun CommentFraudHistoryScreen(
                         scope.launch { CommentFraudRepository.deleteLocalRecord(record.rpid) }
                         recordToDeleteLocally = null
                     },
-                ) { AppText(stringResource(R.string.w8s_cf_remove_record), color = AppContentColors.error()) }
+                 tone = AppDialogActionTone.DESTRUCTIVE) { AppText(stringResource(R.string.w8s_cf_remove_record)) }
             },
             dismissButton = {
                 AppDialogAction(onClick = { recordToDeleteLocally = null }) { AppText(stringResource(R.string.w8s_action_cancel)) }
@@ -397,7 +398,7 @@ fun CommentFraudHistoryScreen(
                         }
                         recordToDeleteOnBili = null
                     },
-                ) { AppText(stringResource(R.string.w8s_cf_delete_permanently), color = AppContentColors.error()) }
+                 tone = AppDialogActionTone.DESTRUCTIVE) { AppText(stringResource(R.string.w8s_cf_delete_permanently)) }
             },
             dismissButton = {
                 AppDialogAction(onClick = { recordToDeleteOnBili = null }) { AppText(stringResource(R.string.w8s_action_cancel)) }

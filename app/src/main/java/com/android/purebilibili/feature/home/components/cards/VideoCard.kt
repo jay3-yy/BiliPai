@@ -63,7 +63,7 @@ import androidx.compose.ui.graphics.luminance
 import com.android.purebilibili.core.store.HomeWallpaperEffectMode
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -193,6 +193,8 @@ import com.android.purebilibili.core.player.PlaybackProgressManager
 import kotlin.math.roundToInt
 import com.android.purebilibili.core.ui.AppStatusPillAction
 import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.AppDialogAction
+import com.android.purebilibili.core.ui.AppDialogActionTone
 
 private val VideoCardCoverScrimBrush = Brush.verticalGradient(
     colors = listOf(
@@ -1062,10 +1064,10 @@ internal fun ElegantVideoCard(
                 sourceInstanceId = sharedSourceInstanceId,
                 landingStyle = NavigationReturnLandingStyle.VIDEO_CARD,
                 sourceLayout = VideoCardSourceLayout.STACKED,
+                sourceFeedback = cardVisibility.observerModifier
+                    .adaptiveCardHoverEffect(shape = adaptiveHoverShape)
+                    .appLongPressAnticipation(enabled = isLongPressEnabled && onLongClick != null),
             )
-            .then(cardVisibility.observerModifier)
-            .adaptiveCardHoverEffect(shape = adaptiveHoverShape)
-            .appLongPressAnticipation(enabled = isLongPressEnabled && onLongClick != null)
             // 进场动画：挂载门控已含滚动/返回/切分类；与过渡并存时仅淡入不改几何
             .animateEnter(
                 index = index,
@@ -2505,12 +2507,12 @@ private fun VideoCardUnfavoriteDialog(
         title = { AppText(stringResource(R.string.w8h_unfavorite)) },
         text = { AppText(stringResource(R.string.w8h_unfavorite_confirm_body)) },
         confirmButton = {
-            AppTextButton(onClick = onConfirm) {
-                AppText(stringResource(R.string.w8h_remove), color = AppContentColors.error())
+            AppDialogAction(onClick = onConfirm, tone = AppDialogActionTone.DESTRUCTIVE) {
+                AppText(stringResource(R.string.w8h_remove))
             }
         },
         dismissButton = {
-            AppTextButton(onClick = onDismiss) {
+            AppDialogAction(onClick = onDismiss) {
                 AppText(stringResource(R.string.w8h_cancel))
             }
         },
@@ -2536,7 +2538,7 @@ private fun VideoCardActionDialogs(
             title = { AppText(stringResource(R.string.w8h_block_up_title)) },
             text = { AppText(stringResource(R.string.w8h_block_up_confirm, video.owner.name)) },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         onDismissBlock()
                         val appContext = context.applicationContext
@@ -2570,7 +2572,7 @@ private fun VideoCardActionDialogs(
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = onDismissBlock) {
+                AppDialogAction(onClick = onDismissBlock) {
                     AppText(stringResource(R.string.w8h_cancel))
                 }
             }
@@ -2611,7 +2613,7 @@ private fun VideoCardActionDialogs(
                 }
             },
             confirmButton = {
-                AppTextButton(onClick = { summary.visible = false }) {
+                AppDialogAction(onClick = { summary.visible = false }) {
                     AppText(stringResource(R.string.w8h_close))
                 }
             }
@@ -3392,7 +3394,7 @@ private fun BoxScope.VideoCardOverflowMenu(
                         AppDropdownMenuItem(
                             leadingIcon = {
                                 AppIcon(
-                                    androidx.compose.material.icons.Icons.AutoMirrored.Outlined.PlaylistPlay,
+                                    Icons.Outlined.SkipNext,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
                                     tint = AppContentColors.primaryText(),
@@ -3421,7 +3423,7 @@ private fun BoxScope.VideoCardOverflowMenu(
                         AppDropdownMenuItem(
                             leadingIcon = {
                                 AppIcon(
-                                    Icons.Outlined.QueueMusic,
+                                    Icons.AutoMirrored.Outlined.PlaylistAdd,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
                                     tint = AppContentColors.primaryText(),

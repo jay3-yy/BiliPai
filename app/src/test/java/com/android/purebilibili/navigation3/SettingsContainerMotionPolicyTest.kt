@@ -23,6 +23,7 @@ import com.android.purebilibili.feature.settings.resolveNormalizedCoverFractionI
 import com.android.purebilibili.feature.settings.resolveSourceBiasedDepthPivot
 import com.android.purebilibili.feature.settings.resolveValidatedSharedSourceRectInHost
 import com.android.purebilibili.feature.settings.restingSharedSourceRect
+import com.android.purebilibili.feature.settings.pressedSharedSourceRect
 import top.yukonga.miuix.kmp.nav.runtime.NavChange
 import top.yukonga.miuix.kmp.nav.transition.NavGesture
 import top.yukonga.miuix.kmp.nav.transition.NavRole
@@ -217,6 +218,7 @@ class SettingsContainerMotionPolicyTest {
         val afterCapture = bounds.resolveAlphas(opening, 0.2f, sourceOverlayAvailable = true)
         assertEquals(1f, beforeCapture.contentAlpha)
         assertEquals(beforeCapture, afterCapture)
+        assertFalse(afterCapture.useSourceSnapshot)
 
         bounds.resolveAlphas(expanded, 1f, sourceOverlayAvailable = true)
         val duringReturn = bounds.resolveAlphas(returning, 0.33f, sourceOverlayAvailable = true)
@@ -235,6 +237,48 @@ class SettingsContainerMotionPolicyTest {
             transition = null,
             deterministicGeometry = true,
         ).also { it.resolveAlphas(expanded, 1f, sourceOverlayAvailable = true) }
+    }
+
+    @Test
+    fun layeredCoverDoesNotReappearAfterMissingItsEarlierHandoff() {
+        val origin = SettingsSharedContainerOrigin(BiliPaiNavKey.MainHost, Color.Black)
+        origin.coverFractionInSource = Rect(0f, 0f, 1f, 0.7f)
+        val bounds = openedBounds(origin)
+        val size = IntSize(400, 900)
+        val preview = containerScope(size, -0.5f, null)
+        assertFalse(bounds.resolveAlphas(preview, 0.5f, false).useSourceSnapshot)
+        assertFalse(bounds.resolveAlphas(preview, 0.45f, true).useSourceSnapshot)
+        assertFalse(bounds.resolveAlphas(containerScope(size, -0.5f, NavSettlePhase.Cancel), 0.5f, true).useSourceSnapshot)
+        bounds.resolveAlphas(containerScope(size, 0f, null, gestureActive = false), 1f, true)
+        assertTrue(bounds.resolveAlphas(preview, 0.5f, true).useSourceSnapshot)
+    }
+
+    @Test
+    fun shortCancelAndRegrabKeepTheLastVisibleOffset() {
+        val state = SharedContainerDragState()
+        fun sample(progress: Float, open: Float, phase: NavSettlePhase?, y: Float = 600f) =
+            state.sample(NavGesture(progress, NavSwipeEdge.Left, y, 400f), phase, open, 400f, 900f, 1f, false)
+
+        val held = sample(0.02f, 0.98f, null)
+        assertTrue(held.translationY > 0f)
+        assertEquals(held, sample(0.02f, 0.98f, NavSettlePhase.Cancel))
+        val restoring = sample(0.02f, 0.99f, NavSettlePhase.Cancel)
+        assertTrue(restoring.translationY in 0f..held.translationY)
+        assertEquals(restoring, sample(0f, 0.99f, null, 400f))
+        val secondRelease = sample(0.04f, 0.95f, null)
+        assertEquals(secondRelease, sample(0.04f, 0.95f, NavSettlePhase.Commit))
+        assertEquals(SharedContainerGestureDragOffset(), sample(0.04f, 0f, NavSettlePhase.Commit))
+    }
+
+    @Test
+    fun committingDuringEntryUsesActualDepthRatherThanFingerTravel() {
+        val state = SharedContainerDragState()
+        val gesture = NavGesture(0.1f, NavSwipeEdge.Left, 550f, 450f)
+        fun sample(phase: NavSettlePhase?, open: Float) = state.sample(
+            gesture, phase, open, 400f, 900f, 1f, false,
+        )
+        assertEquals(sample(null, 0.35f), sample(NavSettlePhase.Commit, 0.35f))
+        assertEquals(SharedContainerGestureDragOffset(), sample(NavSettlePhase.Commit, 0f))
     }
 
     @Test
@@ -600,6 +644,16 @@ class SettingsContainerMotionPolicyTest {
     fun coveredParentEntryDoesNotMorphWhileChildEntryTransitions() {
         assertFalse(
             isDeterministicSharedContainerMorphing(
+                relativeDepth = 0.25f, isRunning = true, isRemoving = true, gestureActive = true,
+            ),
+        )
+        assertTrue(
+            isDeterministicSharedContainerMorphing(
+                relativeDepth = -0.25f, isRunning = true, isRemoving = true, gestureActive = true,
+            ),
+        )
+        assertFalse(
+            isDeterministicSharedContainerMorphing(
                 relativeDepth = 0.4f,
                 isRunning = true,
                 isRemoving = false,
@@ -797,23 +851,70 @@ class SettingsContainerMotionPolicyTest {
                 alreadyDispatched = false,
             ),
         )
-        // 提交返回在 open <= 0.025 同帧交还真实卡片；跟手拖动中（未提交）仍由飞行壳承接。
-        val committedHandoff = resolveDeterministicSharedContainerAlpha(
+        // 临界阻尼单调落位：飞行壳与真实卡片在 t = 0.001f 唯一交接，不存在 0.001..0 死区反复切换闪烁。
+        val nearZeroReturn = resolveDeterministicSharedContainerAlpha(
             open = 0.02f,
             returning = true,
             hasSourceOverlay = true,
             committedReturn = true,
         )
-        assertEquals(0f, committedHandoff.containerAlpha, 0.001f)
-        assertFalse(committedHandoff.sourceCardHidden)
-        val heldNearZero = resolveDeterministicSharedContainerAlpha(
-            open = 0.02f,
+        assertEquals(1f, nearZeroReturn.containerAlpha, 0.001f)
+        assertTrue(nearZeroReturn.sourceCardHidden)
+        val almostLanded = resolveDeterministicSharedContainerAlpha(
+            open = 0.002f,
             returning = true,
             hasSourceOverlay = true,
-            committedReturn = false,
+            committedReturn = true,
         )
-        assertEquals(1f, heldNearZero.containerAlpha, 0.001f)
-        assertTrue(heldNearZero.sourceCardHidden)
+        assertEquals(1f, almostLanded.containerAlpha, 0.001f)
+        assertTrue(almostLanded.sourceCardHidden)
+        val handoffBoundary = resolveDeterministicSharedContainerAlpha(
+            open = 0.0008f,
+            returning = true,
+            hasSourceOverlay = true,
+            committedReturn = true,
+        )
+        assertEquals(0f, handoffBoundary.containerAlpha, 0.001f)
+        assertFalse(handoffBoundary.sourceCardHidden)
+        val settledAtRest = resolveDeterministicSharedContainerAlpha(
+            open = 0f,
+            returning = true,
+            hasSourceOverlay = true,
+            committedReturn = true,
+        )
+        assertEquals(0f, settledAtRest.containerAlpha, 0.001f)
+        assertFalse(settledAtRest.sourceCardHidden)
+
+        // 确定性共享容器不保留越界弹簧过冲，避免 NavDisplay 重建父页转场修饰符与卸载帧空洞。
+        val sharedTransition = SettingsSharedContainerTransition(
+            origin = SettingsSharedContainerOrigin(BiliPaiNavKey.Home, Color.Black),
+            pageColor = { Color.Black },
+            realtimeBlurEnabled = false,
+            blurMotionTier = { MotionTier.Normal },
+            navigationControlFallback = true,
+        )
+        assertFalse(sharedTransition.retainsSpringOvershoot)
+
+        // 常见上下卡与左右卡的信息区直接用正向矩形裁切，不依赖 ClipOp.Difference。
+        val stackedInfo = resolveSimpleVideoCardInfoRect(
+            coverFraction = Rect(0f, 0f, 1f, 0.62f),
+            layerWidth = 500f,
+            layerHeight = 400f,
+        )
+        assertEquals(Rect(0f, 248f, 500f, 400f), stackedInfo)
+        val sideBySideInfo = resolveSimpleVideoCardInfoRect(
+            coverFraction = Rect(0f, 0f, 0.42f, 1f),
+            layerWidth = 1000f,
+            layerHeight = 300f,
+        )
+        assertEquals(Rect(420f, 0f, 1000f, 300f), sideBySideInfo)
+        assertNull(
+            resolveSimpleVideoCardInfoRect(
+                coverFraction = Rect(0.1f, 0.1f, 0.9f, 0.7f),
+                layerWidth = 500f,
+                layerHeight = 400f,
+            ),
+        )
         // 预测返回取消或仍在手指拖动中不触发。
         assertFalse(
             shouldDispatchSharedContainerLandingImpulse(
@@ -1122,6 +1223,46 @@ class SettingsContainerMotionPolicyTest {
     }
 
     @Test
+    fun pressedCardOpensFromItsVisibleSizeButAlwaysReturnsToRest() {
+        val rest = Rect(20f, 100f, 420f, 300f)
+        val pressed = Rect(30f, 105f, 410f, 295f)
+        assertEquals(pressed, pressedSharedSourceRect(rest, Offset(380f, 190f)))
+        assertNull(pressedSharedSourceRect(rest, Offset(420f, 210f)))
+        assertNull(pressedSharedSourceRect(rest, Offset(380f, 170f)))
+        val origin = SettingsSharedContainerOrigin(BiliPaiNavKey.MainHost, Color.Black).apply {
+            available = true
+            capturedRectInHost = rest
+            pressedRectInHost = pressed
+            resolveSourceRectInHost = { rest }
+        }
+        val bounds = openedBounds(origin).apply { hasOpened = false }
+        assertEquals(pressed, bounds.sourceRect(0f))
+        val mid = bounds.sourceRect(0.1f)!!
+        assertTrue(mid.width > pressed.width && mid.width < rest.width)
+        assertEquals(mid, bounds.sourceRect(0.1f))
+        val moved = rest.translate(Offset(0f, 32f))
+        origin.resolveSourceRectInHost = { moved }
+        assertEquals(moved.center, bounds.sourceRect(0.05f)!!.center)
+        assertEquals(moved, bounds.sourceRect(0f))
+        assertEquals(moved, bounds.sourceRect(1f))
+        assertEquals(moved, bounds.sourceRect(0f))
+        origin.available = false
+        assertNull(bounds.sourceRect(0f))
+    }
+
+    @Test
+    fun splitCoverNeverSweepsAcrossReadableMetadataOrDropsInsetPixels() {
+        for (returning in listOf(false, true)) {
+            for (step in 0..200) {
+                val frame = resolveVideoCardLayeredOverlayFrame(step / 200f, returning, true, true)
+                assertTrue(frame.infoAlpha == 0f || frame.coverHeroExpandProgress == 0f)
+            }
+        }
+        assertNull(resolveSimpleVideoCardInfoRect(Rect(0.01f, 0f, 1f, 0.6f), 1000f, 400f))
+        assertNull(resolveSimpleVideoCardInfoRect(Rect(0f, 0f, 0.4f, 0.99f), 1000f, 400f))
+    }
+
+    @Test
     fun videoCardLayeredOverlayFadesInfoEarlyOnOpenAndDelaysInfoReturnUntilNearSlot() {
         // 展开阶段：信息区在 0.22 前彻底退隐，封面保持 1.0 锁定至 0.28 再平滑交接给详情播放器。
         val earlyOpen = resolveVideoCardLayeredOverlayFrame(
@@ -1144,7 +1285,7 @@ class SettingsContainerMotionPolicyTest {
         assertEquals(0.5f, midOpen.coverAlpha, 0.001f)
         assertTrue(midOpen.coverHeroExpandProgress > 0.8f)
 
-        // 返回阶段：高位收缩期间信息区保持 0，避免提前盖住详情正文；末段 0.28..0.08 柔和归位。
+        // 横排卡片等封面收回左边后再显示文字。
         val highReturn = resolveVideoCardLayeredOverlayFrame(
             open = 0.35f,
             returning = true,
@@ -1156,7 +1297,7 @@ class SettingsContainerMotionPolicyTest {
         assertTrue(highReturn.coverHeroExpandProgress > 0.6f)
 
         val nearSlotReturn = resolveVideoCardLayeredOverlayFrame(
-            open = 0.18f,
+            open = 0.11f,
             returning = true,
             hasCoverSplit = true,
             isSideBySide = true,

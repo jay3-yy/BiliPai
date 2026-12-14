@@ -78,7 +78,10 @@ object CardPositionManager {
     fun isVideoNavigationDebounceActive(
         nowMillis: Long = System.currentTimeMillis(),
         debounceWindowMillis: Long = 300L,
-    ): Boolean = nowMillis - lastNavigationGrantedMillis <= debounceWindowMillis
+    ): Boolean {
+        val elapsed = nowMillis - lastNavigationGrantedMillis
+        return elapsed in 0L..debounceWindowMillis
+    }
 
     
     /**

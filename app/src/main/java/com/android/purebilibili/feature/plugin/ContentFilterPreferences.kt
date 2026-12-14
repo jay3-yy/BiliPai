@@ -15,6 +15,7 @@ import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.feature.settings.SettingsIconRole
 import com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppDialogAction
 
 @Composable
 internal fun SharedContentFilterPreferences() {
@@ -61,7 +62,7 @@ internal fun SharedContentFilterPreferences() {
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.DYNAMIC_PREVIEW_TEXT))
             }
         },
-        confirmButton = { AppTextButton(onClick = {
+        confirmButton = { AppDialogAction(onClick = {
             scope.launch {
                 ContentFilterRules.save(context, text, buildSet {
                     if (video) add(ContentFilterScope.VIDEO)
@@ -72,7 +73,7 @@ internal fun SharedContentFilterPreferences() {
                 editing = false
             }
         }, enabled = video || comment || danmaku || dynamic || text.isBlank()) { AppText(stringResource(R.string.w15_save)) } },
-        dismissButton = { AppTextButton(onClick = { editing = false }) { AppText(stringResource(R.string.w15_cancel)) } },
+        dismissButton = { AppDialogAction(onClick = { editing = false }) { AppText(stringResource(R.string.w15_cancel)) } },
     )
 }
 
@@ -122,14 +123,14 @@ internal fun SharedBlockedUsersPreference() {
             AppTextField(value = text, onValueChange = { text = it }, singleLine = false, minLines = 3, maxLines = 8,
                 isError = !valid, supportingText = { if (!valid) AppText(stringResource(R.string.w15_cf_invalid_uid)) })
         } },
-        confirmButton = { AppTextButton(enabled = valid, onClick = {
+        confirmButton = { AppDialogAction(enabled = valid, onClick = {
             scope.launch {
                 val wanted = lines.map(String::toLong).toSet()
                 repository.replaceLocalBlockedUserIds(wanted)
                 editing = false
             }
         }) { AppText(stringResource(R.string.w15_save)) } },
-        dismissButton = { AppTextButton(onClick = { editing = false }) { AppText(stringResource(R.string.w15_cancel)) } },
+        dismissButton = { AppDialogAction(onClick = { editing = false }) { AppText(stringResource(R.string.w15_cancel)) } },
     )
 }
 
@@ -172,7 +173,7 @@ private fun LegacyContentKeywordEditors(rules: ContentFilterSnapshot?) {
                     supportingText = { regexError?.let { AppText(it) } })
             }
         },
-        confirmButton = { AppTextButton(enabled = regexError == null, onClick = {
+        confirmButton = { AppDialogAction(enabled = regexError == null, onClick = {
             scope.launch {
                 if (editor == "video") ContentFilterRules.saveVideoPattern(context, text)
                 else if (editor == "danmaku") ContentFilterRules.saveDanmakuKeywords(context, text)
@@ -180,6 +181,6 @@ private fun LegacyContentKeywordEditors(rules: ContentFilterSnapshot?) {
                 editor = null
             }
         }) { AppText(stringResource(R.string.w15_save)) } },
-        dismissButton = { AppTextButton(onClick = { editor = null }) { AppText(stringResource(R.string.w15_cancel)) } },
+        dismissButton = { AppDialogAction(onClick = { editor = null }) { AppText(stringResource(R.string.w15_cancel)) } },
     )
 }

@@ -114,6 +114,8 @@ import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.AppDialogAction
+import com.android.purebilibili.core.ui.AppDialogActionTone
 
 internal fun downloadUiSkinRemotePackage(url: String): ByteArray {
     val request = Request.Builder()
@@ -185,12 +187,6 @@ private val pluginCenterCommonOrder = listOf(
     BuiltinPluginIds.DANMAKU_ENHANCE,
     BuiltinPluginIds.FEED_FILTER,
     BuiltinPluginIds.TODAY_WATCH,
-)
-
-private val pluginCenterStarterRecommendedIds = listOf(
-    BuiltinPluginIds.SPONSOR_BLOCK,
-    BuiltinPluginIds.AD_FILTER,
-    BuiltinPluginIds.DANMAKU_ENHANCE,
 )
 
 @Composable
@@ -625,10 +621,6 @@ fun PluginsContent(
         }
     }
 
-    val missingRecommendedPlugins = remember(plugins) {
-        plugins.filter { it.plugin.id in pluginCenterStarterRecommendedIds && !it.enabled }
-    }
-
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
@@ -637,47 +629,6 @@ fun PluginsContent(
             extraBottom = contentBottomPadding,
         )
     ) {
-            if (missingRecommendedPlugins.isNotEmpty()) {
-                item(key = "starter-recommended-bundle") {
-                    AppSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-                            .clip(AppShapes.container(ContainerLevel.Card)),
-                        color = com.android.purebilibili.core.ui.AppSurfaceTokens.cardContainer(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            AppText(
-                                text = stringResource(R.string.plug_starter_pack_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = AppContentColors.primaryText(),
-                            )
-                            AppText(
-                                text = stringResource(R.string.plug_starter_pack_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AppContentColors.secondaryText(),
-                            )
-                            com.android.purebilibili.core.ui.components.AppButton(
-                                onClick = {
-                                    scope.launch {
-                                        missingRecommendedPlugins.forEach { info ->
-                                            PluginManager.setEnabled(info.plugin.id, true)
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                AppText(stringResource(R.string.plug_starter_pack_btn, missingRecommendedPlugins.size))
-                            }
-                        }
-                    }
-                }
-            }
-
             builtInSection(context.getString(R.string.plug_section_common), commonPlugins)
 
             if (SHOW_BPX_WORKSHOP) {
@@ -1373,7 +1324,7 @@ fun PluginsContent(
             title = { AppText(stringResource(R.string.plug_layout_result_title)) },
             text = { AppText(message) },
             confirmButton = {
-                AppTextButton(onClick = { layoutImportMessage = null }) {
+                AppDialogAction(onClick = { layoutImportMessage = null }) {
                     AppText(stringResource(R.string.plug_btn_ok))
                 }
             }
@@ -1434,7 +1385,7 @@ fun PluginsContent(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = { requestJsPreview(jsImportUrl) },
                     enabled = !isJsPreviewLoading
                 ) {
@@ -1442,7 +1393,7 @@ fun PluginsContent(
                 }
             },
             dismissButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         showJsImportDialog = false
                         jsImportUrl = ""
@@ -1512,7 +1463,7 @@ fun PluginsContent(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     enabled = !isJsInstalling,
                     onClick = {
                         isJsInstalling = true
@@ -1540,7 +1491,7 @@ fun PluginsContent(
                 }
             },
             dismissButton = {
-                AppTextButton(
+                AppDialogAction(
                     enabled = !isJsInstalling,
                     onClick = { jsPreview = null }
                 ) {
@@ -1608,7 +1559,7 @@ fun PluginsContent(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         requestPreview(importUrl)
                     },
@@ -1618,7 +1569,7 @@ fun PluginsContent(
                 }
             },
             dismissButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         showImportDialog = false
                         importUrl = ""
@@ -1716,7 +1667,7 @@ fun PluginsContent(
                     }
                 },
                 confirmButton = {
-                    AppTextButton(
+                    AppDialogAction(
                         enabled = !isImporting,
                         onClick = {
                             isImporting = true
@@ -1744,7 +1695,7 @@ fun PluginsContent(
                     }
                 },
                 dismissButton = {
-                    AppTextButton(
+                    AppDialogAction(
                         enabled = !isImporting,
                         onClick = { showPreviewDialog = false }
                     ) {
@@ -1848,9 +1799,9 @@ fun PluginsContent(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
-                        val bytes = uiSkinPackageBytes ?: return@AppTextButton
+                        val bytes = uiSkinPackageBytes ?: return@AppDialogAction
                         val result = runCatching {
                             val packageToInstall = when (uiSkinImportMode) {
                                 UiSkinImportMode.FULL_SKIN -> bytes
@@ -1891,7 +1842,7 @@ fun PluginsContent(
                 }
             },
             dismissButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         uiSkinPreview = null
                         uiSkinPackageBytes = null
@@ -2063,7 +2014,7 @@ fun PluginsContent(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         UiSkinSettingsStore.setSelection(
                             context = context,
@@ -2087,7 +2038,7 @@ fun PluginsContent(
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { uiSkinInstalledPreview = null }) {
+                AppDialogAction(onClick = { uiSkinInstalledPreview = null }) {
                     AppText(stringResource(R.string.common_close))
                 }
             }
@@ -2101,7 +2052,7 @@ fun PluginsContent(
             title = { AppText(stringResource(R.string.plug_skin_delete_title)) },
             text = { AppText(stringResource(R.string.plug_skin_delete_confirm, skin.displayName)) },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         val wasActive = uiSkinState.enabled &&
                             uiSkinState.activeSkin?.installId == skin.installId
@@ -2125,12 +2076,12 @@ fun PluginsContent(
                             uiSkinImportError = error.message ?: context.getString(R.string.plug_skin_delete_failed)
                         }
                     }
-                ) {
-                    AppText(stringResource(R.string.common_delete), color = AppContentColors.error())
+                , tone = AppDialogActionTone.DESTRUCTIVE) {
+                    AppText(stringResource(R.string.common_delete))
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { uiSkinPendingDelete = null }) {
+                AppDialogAction(onClick = { uiSkinPendingDelete = null }) {
                     AppText(stringResource(R.string.common_cancel))
                 }
             }
@@ -2284,7 +2235,7 @@ fun PluginsContent(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     enabled = !bpxInstalling,
                     onClick = {
                         bpxInstalling = true
@@ -2311,7 +2262,7 @@ fun PluginsContent(
                 }
             },
             dismissButton = {
-                AppTextButton(
+                AppDialogAction(
                     enabled = !bpxInstalling,
                     onClick = { bpxPreview = null }
                 ) {
@@ -2388,11 +2339,11 @@ fun PluginsContent(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         if (customRegistryUrlInput.isBlank()) {
                             showBpxRegistrySourceDialog = false
-                            return@AppTextButton
+                            return@AppDialogAction
                         }
                         com.android.purebilibili.core.plugin.bpx.BpxRegistryManager
                             .addSubscribedUrl(context, customRegistryUrlInput)
@@ -2415,7 +2366,7 @@ fun PluginsContent(
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { showBpxRegistrySourceDialog = false }) {
+                AppDialogAction(onClick = { showBpxRegistrySourceDialog = false }) {
                     AppText(stringResource(R.string.common_close))
                 }
             },
@@ -2465,7 +2416,7 @@ fun PluginsContent(
                 }
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         val targetId = target.manifest.id
                         val nextValues = drafts.toMap()
@@ -2481,7 +2432,7 @@ fun PluginsContent(
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { bpxSettingsTarget = null }) {
+                AppDialogAction(onClick = { bpxSettingsTarget = null }) {
                     AppText(stringResource(R.string.common_cancel))
                 }
             },
@@ -3065,7 +3016,7 @@ private fun JsPluginTestDialog(
             }
         },
         confirmButton = {
-            AppTextButton(
+            AppDialogAction(
                 onClick = { runTest() },
                 enabled = !isRunning && selectedModule != null
             ) {
@@ -3073,7 +3024,7 @@ private fun JsPluginTestDialog(
             }
         },
         dismissButton = {
-            AppTextButton(onClick = onDismiss, enabled = !isRunning) {
+            AppDialogAction(onClick = onDismiss, enabled = !isRunning) {
                 AppText(stringResource(R.string.common_close))
             }
         }
@@ -3449,15 +3400,15 @@ internal fun JsonPluginItem(
             title = { AppText(stringResource(R.string.plug_delete_plugin_title)) },
             text = { AppText(stringResource(R.string.plug_delete_plugin_confirm, plugin.name)) },
             confirmButton = {
-                AppTextButton(onClick = {
+                AppDialogAction(onClick = {
                     onDelete()
                     showDeleteDialog = false
-                }) {
-                    AppText(stringResource(R.string.common_delete), color = AppContentColors.error())
+                }, tone = AppDialogActionTone.DESTRUCTIVE) {
+                    AppText(stringResource(R.string.common_delete))
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { showDeleteDialog = false }) {
+                AppDialogAction(onClick = { showDeleteDialog = false }) {
                     AppText(stringResource(R.string.common_cancel))
                 }
             }
@@ -3615,7 +3566,7 @@ private fun TestResultDialog(
             }
         },
         confirmButton = {
-            AppTextButton(onClick = onDismiss) {
+            AppDialogAction(onClick = onDismiss) {
                 AppText(stringResource(R.string.common_confirm))
             }
         }

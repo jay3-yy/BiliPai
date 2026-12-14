@@ -1778,13 +1778,9 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
             }
             try {
                 if (!isCurrent()) return@launch
-                val response = withContext(Dispatchers.IO) { NetworkModule.api.getWatchLaterList() }
-                if (!isCurrent()) return@launch
-                check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w12_pgm_watchlater_read_failed, "无法读取稍后再看状态") } }
-                val data = response.data ?: error(localizedString(R.string.w12_pgm_watchlater_read_failed, "无法读取稍后再看状态"))
-                check(data.list != null || data.count == 0) { localizedString(R.string.w12_pgm_watchlater_list_failed, "无法读取稍后再看列表") }
-                val existing = data.list.orEmpty().any { it.aid == episode.aid }
-                val added = ActionRepository.toggleWatchLater(episode.aid, !existing).getOrThrow()
+                val added = ActionRepository.toggleWatchLater(
+                    episode.aid, state.inWatchLater?.not(), ::isCurrent
+                ).getOrThrow()
                 if (!isCurrent()) return@launch
                 _uiState.update { current ->
                     (current as? BangumiPlayerState.Success)?.takeIf {

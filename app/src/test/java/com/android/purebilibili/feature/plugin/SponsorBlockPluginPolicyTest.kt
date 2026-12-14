@@ -213,6 +213,123 @@ class SponsorBlockPluginPolicyTest {
     }
 
     @Test
+    fun serverDialogHelpers_mergeOfficialNodesFilterMirrorsAndFormatSubtitles() {
+        val catalogNodes = listOf(
+            com.android.purebilibili.data.repository.SponsorBlockServerNode(
+                baseUrl = com.android.purebilibili.data.repository.SponsorBlockRepository.DEFAULT_BASE_URL,
+                role = com.android.purebilibili.data.repository.SponsorBlockServerRole.PRIMARY,
+                region = "SG-Updated",
+                mode = com.android.purebilibili.data.repository.SponsorBlockServerMode.READ_WRITE,
+            ),
+            com.android.purebilibili.data.repository.SponsorBlockServerNode(
+                baseUrl = "https://bsb.konfan.cn/api",
+                role = com.android.purebilibili.data.repository.SponsorBlockServerRole.MIRROR,
+                region = "CN",
+                mode = com.android.purebilibili.data.repository.SponsorBlockServerMode.READ_ONLY,
+                ipStack = "IPv6",
+                providerName = "KonFan",
+            ),
+        )
+        val snapshot = com.android.purebilibili.data.repository.SponsorBlockServerCatalogSnapshot(
+            nodes = catalogNodes,
+            updatedAt = "2026-12-12",
+        )
+
+        val official = mergeSponsorBlockOfficialNodes(catalogNodes)
+        val mirrors = filterSponsorBlockCommunityMirrors(catalogNodes)
+
+        assertEquals(2, official.size)
+        assertEquals("SG-Updated", official.first().region)
+        assertEquals(listOf("https://bsb.konfan.cn/api"), mirrors.map { it.baseUrl })
+        assertEquals(
+            "主服务器（默认）",
+            formatSponsorBlockServerSubtitle(
+                com.android.purebilibili.data.repository.SponsorBlockRepository.DEFAULT_BASE_URL,
+                snapshot,
+                "主服务器（默认）",
+                "备用服务器",
+            ),
+        )
+        assertEquals(
+            "bsb.konfan.cn · CN",
+            formatSponsorBlockServerSubtitle(
+                "https://bsb.konfan.cn/api",
+                snapshot,
+                "主服务器（默认）",
+                "备用服务器",
+            ),
+        )
+        assertEquals(
+            "custom.example",
+            formatSponsorBlockServerSubtitle(
+                "https://custom.example/api",
+                snapshot,
+                "主服务器（默认）",
+                "备用服务器",
+            ),
+        )
+        assertEquals(
+            "CN · 镜像 · 只读 · IPv6 · KonFan",
+            formatSponsorBlockServerNodeMeta(mirrors.first(), "镜像", "只读"),
+        )
+    }
+
+    @Test
+    fun fallbackServerSelectionConfigNormalizationAndWrappedFormatting_workAsExpected() {
+        val primary = com.android.purebilibili.data.repository.SponsorBlockServerNode(
+            baseUrl = "https://fast.example/api",
+            role = com.android.purebilibili.data.repository.SponsorBlockServerRole.MIRROR,
+            mode = com.android.purebilibili.data.repository.SponsorBlockServerMode.READ_WRITE,
+        )
+        val rwMirror = com.android.purebilibili.data.repository.SponsorBlockServerNode(
+            baseUrl = "https://rw.example/api",
+            role = com.android.purebilibili.data.repository.SponsorBlockServerRole.MIRROR,
+            mode = com.android.purebilibili.data.repository.SponsorBlockServerMode.READ_WRITE,
+        )
+        val roMirror = com.android.purebilibili.data.repository.SponsorBlockServerNode(
+            baseUrl = "https://ro.example/api",
+            role = com.android.purebilibili.data.repository.SponsorBlockServerRole.MIRROR,
+            mode = com.android.purebilibili.data.repository.SponsorBlockServerMode.READ_ONLY,
+        )
+        val statuses = mapOf(
+            primary.baseUrl to com.android.purebilibili.data.repository.SponsorBlockRepository.ServerStatus(true, "OK", 20L),
+            roMirror.baseUrl to com.android.purebilibili.data.repository.SponsorBlockRepository.ServerStatus(true, "OK", 30L),
+            rwMirror.baseUrl to com.android.purebilibili.data.repository.SponsorBlockRepository.ServerStatus(true, "OK", 60L),
+        )
+
+        assertEquals(
+            listOf(rwMirror.baseUrl, roMirror.baseUrl),
+            selectFastestFallbackSponsorServers(primary.baseUrl, listOf(primary, roMirror, rwMirror), statuses, maxCount = 3),
+        )
+
+        val normalized = SponsorBlockConfig(
+            serverBaseUrl = "https://fast.example",
+            fallbackServerBaseUrls = listOf(
+                "https://fast.example/api/",
+                "https://rw.example",
+                "https://rw.example/api",
+                "ftp://bad.example",
+            ),
+        ).normalized(generateUserId = false)
+        assertEquals("https://fast.example/api", normalized.serverBaseUrl)
+        assertEquals(listOf("https://rw.example/api"), normalized.fallbackServerBaseUrls)
+
+        assertEquals("45s", formatSponsorBlockWrappedDuration(45_000L))
+        assertEquals("2m 5s", formatSponsorBlockWrappedDuration(125_000L))
+        assertEquals("1h 30m", formatSponsorBlockWrappedDuration(5_400_000L))
+        assertEquals("2d 3h", formatSponsorBlockWrappedDuration((2 * 86_400L + 3 * 3_600L) * 1000L))
+        assertEquals("https://www.bilibili.com/video/BV1xx411c7mD/", sponsorBlockWrappedVideoUrl("BV1xx411c7mD"))
+        assertNull(sponsorBlockWrappedVideoUrl("https://evil.example"))
+
+        assertEquals(0f, computePeriodSkipRatio(0, 10))
+        assertEquals(0.08f, computePeriodSkipRatio(1, 100))
+        assertEquals(1f, computePeriodSkipRatio(10, 10))
+        assertEquals("", formatSponsorBlockMaskedUserId("   "))
+        assertEquals("short123", formatSponsorBlockMaskedUserId("short123"))
+        assertEquals("de26420d…", formatSponsorBlockMaskedUserId("de26420d1234567890abcdef12345678"))
+    }
+
+    @Test
     fun sponsorBlockAboutItem_usesCompactValueAndProjectSubtitle() {
         val model = resolveSponsorBlockAboutItemModel()
 

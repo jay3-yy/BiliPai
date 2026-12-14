@@ -113,6 +113,44 @@ class VideoCardSourceAnchorUiTest {
     }
 
     @Test
+    fun pendingRecordingCannotPublishForANewerCardAndRepeatTapUsesLatestCallback() {
+        lateinit var first: NativeVideoCardSnapshotController
+        lateinit var second: NativeVideoCardSnapshotController
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            CompositionLocalProvider(LocalSharedTransitionEnabled provides true) {
+                first = rememberNativeVideoCardSnapshotController("BVfirst")
+                second = rememberNativeVideoCardSnapshotController("BVsecond")
+                Column {
+                    Box(Modifier.size(120.dp, 90.dp).then(first.modifier))
+                    Box(Modifier.size(120.dp, 90.dp).then(second.modifier))
+                }
+            }
+        }
+        fun record(bvid: String) {
+            CardPositionManager.recordVideoCardPosition(
+                bvid = bvid, sourceRoute = "home", bounds = Rect(0f, 0f, 120f, 90f),
+                screenWidth = 360f, screenHeight = 640f,
+            )
+        }
+        try {
+            compose.runOnIdle {
+                CardPositionManager.clearNavigationDebounceGrant()
+                record("BVfirst")
+                first.captureThen { opened.add("first") }
+                record("BVsecond")
+                second.captureThen { opened.add("second") }
+                record("BVsecond")
+                second.captureThen { opened.add("latest") }
+            }
+            compose.waitUntil(timeoutMillis = 2_000) { opened.isNotEmpty() }
+            compose.runOnIdle { assertEquals(listOf("latest"), opened) }
+        } finally {
+            compose.runOnIdle { CardPositionManager.clear() }
+        }
+    }
+
+    @Test
     fun disabledTransitionDoesNotRegisterCardSource() {
         var bounds: Rect? = null
         compose.setContent {

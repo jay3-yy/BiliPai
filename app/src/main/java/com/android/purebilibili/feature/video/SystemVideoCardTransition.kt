@@ -131,9 +131,7 @@ internal object SystemVideoCardTransition {
                 ) return@Runnable
                 motionPhase = phase
                 neighborMotion?.invoke(phase)
-                if (phase == SystemWindowMotionPhase.RETURNED) {
-                    sourceAnchor.requestReturnLanding(triggerImmediately = true)
-                }
+                // 系统窗口转场自身已完成连续落位，不在结束回调后追加二次补回弹。
                 if (phase.returning) onReturn?.invoke(phase)
             }
             if (Looper.myLooper() == Looper.getMainLooper()) deliver.run()

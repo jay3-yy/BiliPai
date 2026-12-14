@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import com.android.purebilibili.core.ui.components.AppText
@@ -82,7 +83,8 @@ fun AnimatedGesturePercentText(
     fontWeight: FontWeight,
     modifier: Modifier = Modifier,
     label: String = "gesture-percent-scroll",
-    enableHaptic: Boolean = true
+    enableHaptic: Boolean = true,
+    showPercentSign: Boolean = true,
 ) {
     val normalizedPercent = percent.coerceIn(0, 100)
     val motionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
@@ -141,10 +143,13 @@ fun AnimatedGesturePercentText(
         label = label
     ) { targetPercent ->
         AppText(
-            text = "$targetPercent%",
+            text = if (showPercentSign) "$targetPercent%" else "$targetPercent",
             color = color,
             fontSize = fontSize,
             fontWeight = fontWeight,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            tapToCopyEnabled = false,
             modifier = modifier
         )
     }

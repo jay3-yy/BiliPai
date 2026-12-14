@@ -2,9 +2,12 @@ package com.android.purebilibili.feature.video.ui.overlay
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import com.android.purebilibili.data.model.response.VideoshotData
 import com.android.purebilibili.data.model.response.ViewPoint
 import com.android.purebilibili.feature.video.progress.PbpRidgeSample
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToLong
 
 @Immutable
@@ -443,6 +446,142 @@ internal fun resolveFilmstripFramePositionsMs(
     return (-half..half).take(frameCount).map { index ->
         (centerPositionMs + index * stepMs).coerceIn(0L, durationMs)
     }
+}
+
+@Immutable
+internal data class FilmstripTileLayout(
+    val tileIndex: Int,
+    val samplePositionMs: Long,
+    val leftPx: Float,
+    val widthPx: Float,
+)
+
+@Immutable
+internal data class FilmstripDimensions(
+    val stripHeightDp: Int,
+    val tileWidthDp: Int,
+)
+
+/**
+ * 解析精准时间轴每格缩略图代表的时间跨度（毫秒）。
+ * 有雪碧图时优先贴合真实帧采样间隔，确保连续滚动时相邻帧自然衔接、避免大片重复帧。
+ */
+internal fun resolveFilmstripStepMs(
+    durationMs: Long,
+    videoshotData: VideoshotData? = null,
+): Long {
+    if (durationMs <= 0L) return 2_000L
+    if (videoshotData != null && videoshotData.isValid) {
+        val timelineMs = videoshotData.resolveTimelineMs(durationMs)
+        if (timelineMs != null && timelineMs.size >= 2) {
+            val totalSpan = (timelineMs.last() - timelineMs.first()).coerceAtLeast(0L)
+            if (totalSpan > 0L) {
+                val avgStep = totalSpan / (timelineMs.size - 1).toLong()
+                if (avgStep > 0L) {
+                    return avgStep.coerceIn(1_000L, 15_000L)
+                }
+            }
+        }
+        val totalFrames = videoshotData.image.size * videoshotData.img_x_len * videoshotData.img_y_len
+        if (totalFrames > 0) {
+            return (durationMs / totalFrames.toLong()).coerceIn(1_000L, 15_000L)
+        }
+    }
+    return (durationMs / 40L).coerceIn(2_000L, 15_000L)
+}
+
+/**
+ * 按容器宽度与雪碧图比例计算胶片带高度和单帧宽度。
+ * 视觉密度对标横屏约 9~11 帧、竖屏约 5~6 帧的连续缩略图带。
+ */
+internal fun resolveFilmstripDimensions(
+    containerWidthDp: Float,
+    videoshotData: VideoshotData? = null,
+): FilmstripDimensions {
+    val safeWidth = containerWidthDp.takeIf { it.isFinite() && it > 0f } ?: 360f
+    val stripHeightDp = when {
+        safeWidth >= 900f -> 60
+        safeWidth >= 600f -> 54
+        safeWidth >= 340f -> 46
+        else -> 40
+    }
+    val sourceAspect = if (videoshotData != null && videoshotData.isValid) {
+        videoshotData.img_x_size.toFloat() / videoshotData.img_y_size.toFloat()
+    } else {
+        16f / 9f
+    }
+    val tileAspect = sourceAspect.coerceIn(1.25f, 1.48f)
+    val tileWidthDp = (stripHeightDp * tileAspect).toInt().coerceIn(50, 90)
+    return FilmstripDimensions(
+        stripHeightDp = stripHeightDp,
+        tileWidthDp = tileWidthDp,
+    )
+}
+
+/**
+ * 计算以 [centerPositionMs] 为中心针位置的连续滚动胶片带可见帧布局。
+ * 随时间连续平移，首尾自然停靠在 0 与 [durationMs] 边界。
+ */
+internal fun resolveVisibleFilmstripTiles(
+    centerPositionMs: Long,
+    durationMs: Long,
+    stripWidthPx: Float,
+    tileWidthPx: Float,
+    stepMs: Long,
+): List<FilmstripTileLayout> {
+    if (durationMs <= 0L || stripWidthPx <= 0f || tileWidthPx <= 0f || stepMs <= 0L) {
+        return emptyList()
+    }
+    val clampedCenterMs = centerPositionMs.coerceIn(0L, durationMs)
+    val exactTile = clampedCenterMs.toDouble() / stepMs.toDouble()
+    val centerX = stripWidthPx / 2f
+    val totalTileCount = ceil(durationMs.toDouble() / stepMs.toDouble()).toInt().coerceAtLeast(1)
+    val maxTileIndex = totalTileCount - 1
+    val halfVisibleTiles = (centerX / tileWidthPx).toDouble()
+    val firstIndex = floor(exactTile - halfVisibleTiles - 1.0).toInt().coerceAtLeast(0)
+    val lastIndex = ceil(exactTile + halfVisibleTiles + 1.0).toInt().coerceAtMost(maxTileIndex)
+    if (firstIndex > lastIndex) return emptyList()
+
+    val result = ArrayList<FilmstripTileLayout>(lastIndex - firstIndex + 1)
+    for (index in firstIndex..lastIndex) {
+        val tileStartMs = index.toLong() * stepMs
+        val tileEndMs = minOf(durationMs, (index.toLong() + 1L) * stepMs)
+        val tileDurationFraction = ((tileEndMs - tileStartMs).toFloat() / stepMs.toFloat()).coerceIn(0.05f, 1f)
+        val actualWidthPx = tileWidthPx * tileDurationFraction
+        val leftPx = centerX + ((index.toDouble() - exactTile) * tileWidthPx).toFloat()
+        if (leftPx + actualWidthPx <= 0f || leftPx >= stripWidthPx) continue
+        val samplePositionMs = ((tileStartMs + tileEndMs) / 2L).coerceIn(0L, durationMs)
+        result += FilmstripTileLayout(
+            tileIndex = index,
+            samplePositionMs = samplePositionMs,
+            leftPx = leftPx,
+            widthPx = actualWidthPx,
+        )
+    }
+    return result
+}
+
+/**
+ * 解析目标时间点所属章节标题，供精准时间轴上方轻量展示。
+ */
+internal fun resolveActiveChapterLabelAtPosition(
+    viewPoints: List<ViewPoint>,
+    positionMs: Long,
+): String? {
+    if (viewPoints.isEmpty()) return null
+    val safePos = positionMs.coerceAtLeast(0L)
+    var fallback: ViewPoint? = null
+    for (vp in viewPoints) {
+        val fromMs = vp.from.toLong() * 1000L
+        val toMs = vp.to.toLong() * 1000L
+        if (toMs > fromMs && safePos in fromMs..toMs) {
+            return vp.content.trim().ifEmpty { null }
+        }
+        if (fromMs <= safePos) {
+            fallback = vp
+        }
+    }
+    return fallback?.content?.trim()?.ifEmpty { null }
 }
 
 /**

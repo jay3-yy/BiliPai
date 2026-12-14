@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,9 +23,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
@@ -39,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.purebilibili.feature.video.screen.videoDetailWholeCardReturnLayer
 import com.android.purebilibili.feature.video.screen.rememberVideoDetailWholeCardReturn
+import com.android.purebilibili.feature.video.screen.releaseBackgroundReturnCards
 import com.android.purebilibili.feature.video.screen.VideoDetailReturnCoverImage
 import com.android.purebilibili.feature.video.screen.resolveVideoDetailReturnMediaFrame
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
@@ -67,7 +64,7 @@ class VideoDetailWholeCardReturnUiRegressionTest {
         val snapshot = solidBitmap(android.graphics.Color.GREEN)
         rule.setContent {
             Box(Modifier.size(120.dp).background(Color.Black)
-                .videoDetailWholeCardReturnLayer(snapshot) { alpha.floatValue }
+                .videoDetailWholeCardReturnLayer({ snapshot }) { alpha.floatValue }
                 .drawWithContent {
                     draws.incrementAndGet()
                     drawRect(color.value)
@@ -98,7 +95,7 @@ class VideoDetailWholeCardReturnUiRegressionTest {
     }
 
     @Test
-    fun directSnapshotAlphaMatchesGroupBlendWithTransparentEdgesAndOverlappingContent() {
+    fun transparentEdgesRevealTheBackingAndOpaquePixelsKeepTheirCombinedBrightness() {
         val alpha = mutableFloatStateOf(0f)
         val bitmap = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888).apply {
             eraseColor(android.graphics.Color.TRANSPARENT)
@@ -107,52 +104,25 @@ class VideoDetailWholeCardReturnUiRegressionTest {
             }
         }.asImageBitmap()
         rule.setContent {
-            Row {
-                for (reference in listOf(false, true)) {
-                    val blend = if (!reference) {
-                        Modifier.videoDetailWholeCardReturnLayer(bitmap) { alpha.floatValue }
-                    } else Modifier.drawWithContent {
-                        val opacity = alpha.floatValue
-                        if (opacity <= 0f) {
-                            drawContent()
-                        } else {
-                            val paint = Paint()
-                            drawIntoCanvas { canvas ->
-                                if (opacity < 1f) {
-                                    paint.alpha = 1f - opacity
-                                    canvas.saveLayer(Rect(Offset.Zero, size), paint)
-                                    try { this@drawWithContent.drawContent() } finally { canvas.restore() }
-                                }
-                                paint.alpha = opacity
-                                canvas.saveLayer(Rect(Offset.Zero, size), paint)
-                                try {
-                                    scale(size.width / bitmap.width, pivot = Offset.Zero) { drawImage(bitmap) }
-                                } finally { canvas.restore() }
-                            }
-                        }
-                    }
-                    Box(Modifier.size(80.dp).background(Color.Black).then(blend)
-                        .drawWithContent {
-                            drawRect(Color.Red)
-                            drawRect(Color.Blue, topLeft = Offset(size.width / 4f, 0f))
-                        }.testTag(if (reference) "group-reference" else "direct-bitmap"))
-                }
-            }
+            Box(Modifier.size(80.dp).background(Color.Black)
+                .videoDetailWholeCardReturnLayer({ bitmap }) { alpha.floatValue }
+                .drawWithContent {
+                    drawRect(Color.Red)
+                    drawRect(Color.Blue, topLeft = Offset(size.width / 4f, 0f))
+                }.testTag("direct-bitmap"))
         }
         for (opacity in listOf(0f, 0.25f, 0.5f, 1f, 0.5f, 0f)) {
             rule.runOnIdle { alpha.floatValue = opacity }
             val actual = rule.onNodeWithTag("direct-bitmap").captureToImage().toPixelMap()
-            val expected = rule.onNodeWithTag("group-reference").captureToImage().toPixelMap()
             for (fraction in listOf(0.1f, 0.35f, 0.75f)) {
                 val a = actual[(actual.width * fraction).toInt(), actual.height / 2]
-                val e = expected[(expected.width * fraction).toInt(), expected.height / 2]
-                assertEquals("red at opacity=$opacity x=$fraction", e.red, a.red, 0.02f)
-                assertEquals("green at opacity=$opacity x=$fraction", e.green, a.green, 0.02f)
-                assertEquals("blue at opacity=$opacity x=$fraction", e.blue, a.blue, 0.02f)
+                val expectedLive = 1f - opacity
+                assertEquals(if (fraction < 0.25f) expectedLive else 0f, a.red, 0.02f)
+                assertEquals(if (fraction < 0.5f) opacity * 0.5f else 0f, a.green, 0.02f)
+                assertEquals(if (fraction >= 0.25f) expectedLive else 0f, a.blue, 0.02f)
             }
         }
     }
-
 
     @Test
     fun quickPredictiveReturnKeepsResidentCoverUntilSnapshotAndRestoresItOnCancel() {
@@ -212,8 +182,7 @@ class VideoDetailWholeCardReturnUiRegressionTest {
                 val pixels = rule.onNodeWithTag("quick-return").captureToImage().toPixelMap()
                 val cover = pixels[pixels.width / 2, (pixels.height * 50 / 240)]
                 val info = pixels[pixels.width / 2, (pixels.height * 150 / 240)]
-                // Both groups use source-over blending above a black player backing.
-                val liveWeight = (1f - snapshotWeight) * (1f - snapshotWeight)
+                val liveWeight = 1f - snapshotWeight
                 assertTrue("Cover disappeared at depth=${depth.floatValue}",
                     kotlin.math.abs(cover.blue - liveWeight) < 0.04f &&
                         kotlin.math.abs(cover.green - snapshotWeight) < 0.04f && cover.red < 0.04f)
@@ -365,6 +334,11 @@ class VideoDetailWholeCardReturnUiRegressionTest {
                 redraw.intValue++
             }
             assertColor("parent-return", Color.Red)
+            rule.runOnIdle {
+                CardPositionManager.clear()
+                releaseBackgroundReturnCards()
+            }
+            assertColor("parent-return", Color.Blue)
         } finally {
             rule.runOnIdle { CardPositionManager.clear() }
         }
@@ -455,7 +429,7 @@ class VideoDetailWholeCardReturnUiRegressionTest {
                     Box(Modifier.fillMaxWidth().height(30.dp).background(infoColor.value))
                 }
                 Box(Modifier.size(240.dp, 280.dp).background(Color.Magenta)
-                    .videoDetailWholeCardReturnLayer(bitmap = frozen.value) { alpha.floatValue }.testTag("native-return")) {
+                    .videoDetailWholeCardReturnLayer({ frozen.value }) { alpha.floatValue }.testTag("native-return")) {
                     Box(Modifier.fillMaxSize().background(Color.Red))
                 }
             }

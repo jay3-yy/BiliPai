@@ -33,6 +33,8 @@ internal class SponsorBlockSegmentLoader(
     private val backupServer: String,
     private val json: Json,
     private val nowMs: () -> Long,
+    private val router: SponsorBlockServerRouter = SponsorBlockServerRouter(nowMs),
+    private val fallbackServersProvider: () -> List<String> = { emptyList() },
     private val execute: suspend (Request) -> Response,
 ) {
     private data class Query(val server: String, val url: String, val directVideoId: String? = null)
@@ -87,16 +89,17 @@ internal class SponsorBlockSegmentLoader(
 
         // The hash response covers every matching video, part and category.
         val prefix = sponsorBlockVideoHashPrefix(bvid)
-        val query = Query(server, "$server/skipSegments/$prefix")
-        val result = loadQuery(query, refresh = refreshAfterMigration) {
-            try {
-                fetch(query, revalidate = refreshAfterMigration)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (refreshAfterMigration || server != primaryServer || !isRetryable(error)) throw error
-                loadQuery(Query(backupServer, "$backupServer/skipSegments/$prefix"))
-            }
+        val result = if (refreshAfterMigration) {
+            val query = Query(server, "$server/skipSegments/$prefix")
+            loadQuery(query, refresh = true) { fetch(query, revalidate = true) }
+        } else {
+            val pool = router.resolveCandidatePool(
+                primaryUrl = server,
+                fallbackUrls = fallbackServersProvider(),
+                defaultPrimaryUrl = primaryServer,
+                defaultBackupUrl = backupServer,
+            )
+            loadHashedWithFailover(prefix, pool)
         }
         val entries = result.byVideo[bvid].orEmpty()
         val selectedCategories = categories.toSet()
@@ -112,7 +115,7 @@ internal class SponsorBlockSegmentLoader(
         )
     }
 
-    private suspend fun supportsHashQueries(server: String): Boolean {
+    internal suspend fun supportsHashQueries(server: String): Boolean {
         if (server == primaryServer || server == backupServer) return true
         return hashSupport.getOrLoad(server) {
             // The current hash endpoint returns a JSON array even when the bucket is empty.
@@ -128,6 +131,26 @@ internal class SponsorBlockSegmentLoader(
                 }
             }
         }
+    }
+
+    private suspend fun loadHashedWithFailover(prefix: String, pool: List<String>): Segments {
+        val candidates = router.selectReadCandidates(pool)
+        var lastError: Exception? = null
+        for (candidate in candidates) {
+            val query = Query(candidate, "$candidate/skipSegments/$prefix")
+            try {
+                val loaded = loadQuery(query)
+                router.recordSuccess(candidate, pool)
+                return loaded
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (!isRetryable(error)) throw error
+                router.recordFailure(candidate)
+                lastError = error
+            }
+        }
+        throw lastError ?: IOException("No available SponsorBlock server")
     }
 
     private suspend fun loadQuery(

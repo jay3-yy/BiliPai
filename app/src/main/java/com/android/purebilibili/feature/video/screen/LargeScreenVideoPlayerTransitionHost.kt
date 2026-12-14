@@ -142,6 +142,7 @@ internal fun rememberVideoDetailTabletPlayerContent(
     entryOwnsMiuixCardTransition: Boolean,
     isCommittedCardReturn: Boolean,
     residentCoverSource: VideoDetailResidentCoverSource?,
+    isInitialEntryVideo: Boolean = true,
     uiStateHandle: State<VideoPlaybackUiState>,
     autoPlayOnOpen: State<Boolean>,
     playerEntryMediaReady: () -> Boolean,
@@ -155,7 +156,7 @@ internal fun rememberVideoDetailTabletPlayerContent(
         continuousPlayerContent, continuousPlayerUnitState,
         largeScreenGeometry, largeScreenTransition, videoCardDepthBackgroundState,
         returnMediaGeometry, largeScreenInWindowFullscreenMotion, fullscreenMotion,
-        entryOwnsMiuixCardTransition, isCommittedCardReturn, residentCoverSource,
+        entryOwnsMiuixCardTransition, isCommittedCardReturn, residentCoverSource, isInitialEntryVideo,
         uiState is VideoPlaybackUiState.Loading, playbackFailed, autoPlayOnOpen, playerEntryMediaReady,
         entryFirstFrameReveal, tabletStatusBarBackdrop,
     ) {
@@ -174,12 +175,14 @@ internal fun rememberVideoDetailTabletPlayerContent(
                 isCommittedReturn = isCommittedCardReturn,
                 coverSource = residentCoverSource,
                 entryCoverAlphaProvider = {
-                    resolveVideoDetailEntryCoverAlpha(
-                        autoPlay = autoPlayOnOpen.value,
-                        playerMediaReady = playerEntryMediaReady(),
-                        playbackFailed = playbackFailed,
-                        firstFrameReveal = entryFirstFrameReveal.value,
-                    )
+                    if (isInitialEntryVideo) {
+                        resolveVideoDetailEntryCoverAlpha(
+                            autoPlay = autoPlayOnOpen.value,
+                            playerMediaReady = playerEntryMediaReady(),
+                            playbackFailed = playbackFailed,
+                            firstFrameReveal = entryFirstFrameReveal.value,
+                        )
+                    } else 0f
                 },
                 detailContentLoading = uiState is VideoPlaybackUiState.Loading,
                 modifier = playerModifier.largeScreenFullscreenExitLayer(

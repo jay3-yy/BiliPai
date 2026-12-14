@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import com.android.purebilibili.core.ui.adaptive.MotionTier
+import com.android.purebilibili.core.ui.transition.CardMotionTiming
 import com.android.purebilibili.core.ui.transition.BlurRenderEffectCache
 import com.android.purebilibili.core.ui.transition.videoCardTransitionSnapshotBlur
 import com.android.purebilibili.core.ui.transition.navigationBlurBlend
@@ -19,7 +20,7 @@ import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackground
 import com.android.purebilibili.core.ui.transition.VideoTransitionAdaptiveInfo
 import com.android.purebilibili.core.ui.transition.VIDEO_CARD_TRANSITION_LIGHT_SCRIM_TINT
 import com.android.purebilibili.core.ui.transition.resolveVideoCardTransitionBackgroundScrimAlpha
-import com.android.purebilibili.core.ui.transition.resolveVideoCardTransitionMaxBlurRadiusPx
+import com.android.purebilibili.core.ui.transition.resolveVideoCardSnapshotBlurRadiusPx
 import com.android.purebilibili.navigation3.predictiveback.MiuixVideoCardCoveredShapeCache
 import com.android.purebilibili.navigation3.predictiveback.resolveMiuixVideoCardCoveredScale
 import com.android.purebilibili.navigation3.predictiveback.resolveMiuixVideoCardCoveredCornerPx
@@ -52,6 +53,7 @@ internal class SettingsContainerTransition(
     private val cardBackgroundEffectsEnabled: Boolean = false,
     private val isLightBackground: () -> Boolean = { pageColor().luminance() > 0.5f },
     private val videoCardMotionEnabled: Boolean = false,
+    private val customTiming: CardMotionTiming? = null,
     private val useSharedSnapshotBlur: Boolean = false,
     private val springResponseScale: Float = 1f,
     private val windowCornerRadiiProvider: () -> WindowCornerRadii = { WindowCornerRadii() },
@@ -70,6 +72,8 @@ internal class SettingsContainerTransition(
 
     private fun cardBackgroundFrame(scope: NavTransitionScope) = cardFrameCache.resolve(
         progress = scope.relativeDepth.coerceIn(0f, 1f),
+        blurProgress = containerEffectProgress(scope.relativeDepth, motionConfig.blurRhythm.effectsResponseScale),
+        maskProgress = containerEffectProgress(scope.relativeDepth, motionConfig.blurRhythm.maskResponseScale),
         phase = when {
             scope.relativeDepth >= 1f -> VideoCardTransitionBackgroundPhase.HELD
             scope.change == NavChange.Pop || scope.change is NavChange.MultiPop || scope.gesture != null ->
@@ -85,21 +89,24 @@ internal class SettingsContainerTransition(
     )
     override val handlesOwnClipping = true
     override val preparesEnterFrame = !videoCardMotionEnabled
-    override val retainsSpringOvershoot = !videoCardMotionEnabled
+    override val retainsSpringOvershoot = !videoCardMotionEnabled && customTiming == null
     private val scaledCommitStiffness = resolveScaledContainerSpringStiffness(500f, springResponseScale)
     private val scaledCancelStiffness = resolveScaledContainerSpringStiffness(700f, springResponseScale)
-    private val enterMotion = NavMotion(
+    private val enterMotion = customTiming?.let { sharedCardMotion(it, false) } ?: NavMotion(
         programmatic = NavSettleSpec.Tween(durationMillis, LinearEasing),
-        commit = NavSettleSpec.Spring(dampingRatio = 0.82f, stiffness = scaledCommitStiffness, clampOvershoot = false),
+        commit = NavSettleSpec.Spring(dampingRatio = 0.88f, stiffness = scaledCommitStiffness, clampOvershoot = false),
         cancel = NavSettleSpec.Spring(dampingRatio = 1f, stiffness = scaledCancelStiffness),
     )
-    private val returnMotion = NavMotion(
-        programmatic = containerReturnSpringSpec(
-            resolveScaledContainerSpringStiffness(
+    private val returnMotion = customTiming?.let { sharedCardMotion(it, true) } ?: NavMotion(
+        // 点按返回临界阻尼单段平滑落位；预测返回甩手由单弹簧自然承接初速度并做极轻微过冲收敛。
+        programmatic = NavSettleSpec.Spring(
+            dampingRatio = 1f,
+            stiffness = resolveScaledContainerSpringStiffness(
                 500f * (300f / durationMillis.coerceAtLeast(1)).let { it * it },
                 springResponseScale,
             ),
-        ).let { NavSettleSpec.Spring(it.dampingRatio, it.stiffness, clampOvershoot = false, visibilityThreshold = 0.0001f) },
+            visibilityThreshold = 0.0001f,
+        ),
         commit = containerReturnSpringSpec(scaledCommitStiffness).let {
             NavSettleSpec.Spring(it.dampingRatio, it.stiffness, clampOvershoot = false, visibilityThreshold = 0.0001f)
         },
@@ -179,7 +186,7 @@ internal class SettingsContainerTransition(
                             background.scrimAlpha
                         } else {
                             resolveVideoCardTransitionBackgroundScrimAlpha(
-                                depthProgress = scope.relativeDepth.coerceIn(0f, 1f),
+                                depthProgress = containerEffectProgress(scope.relativeDepth, motionConfig.blurRhythm.maskResponseScale),
                                 phase = when {
                                     scope.relativeDepth >= 1f -> VideoCardTransitionBackgroundPhase.HELD
                                     scope.change == NavChange.Pop || scope.change is NavChange.MultiPop || scope.gesture != null ->
@@ -222,6 +229,7 @@ internal class SettingsContainerTransition(
                     scope = scope,
                     hasOpened = source.hasOpened,
                     videoCardMotionEnabled = videoCardMotionEnabled,
+                    driverEased = customTiming != null,
                 )
                 // 头像入口按自身尺寸提前交接，不能沿用设置行的整页内容放大。
                 // 两种材质共用此入口；直播封面卡片与设置容器保留原有时机和缩放。
@@ -300,7 +308,7 @@ internal class SettingsContainerTransition(
                 },
                 refreshSourceProvider = { source.hasOpened && scope.relativeDepth < 1f },
                 maxBlurRadiusPxProvider = { d ->
-                    resolveVideoCardTransitionMaxBlurRadiusPx(blurMotionTierProvider(), d)
+                    resolveVideoCardSnapshotBlurRadiusPx(blurMotionTierProvider(), d, motionConfig.blurRhythm.blurRadiusScale)
                 },
             ) else Modifier)
             // 三种材质共用绘制隔离：转场只重放内容指令；子内容失效时仍正常更新。

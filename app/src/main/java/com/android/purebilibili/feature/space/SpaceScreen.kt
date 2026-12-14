@@ -6,6 +6,7 @@ import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
 import com.android.purebilibili.navigation.tabIndicatorPosition
 import com.android.purebilibili.navigation.isTabSelectionInProgress
 import com.android.purebilibili.navigation3.BiliPaiNavKey
+import com.android.purebilibili.navigation3.resolveDynamicCollectionTarget
 import com.android.purebilibili.navigation3.LocalNavigationControlMotionGroup
 import com.android.purebilibili.navigation3.NavigationControlMotionGroup
 import com.android.purebilibili.navigation3.rememberNavigationControlMotionGroup
@@ -317,6 +318,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import com.android.purebilibili.core.ui.AppStatusPillAction
 import com.android.purebilibili.core.ui.AppStatusPillBus
+import com.android.purebilibili.core.ui.AppDialogAction
 
 // UP 空间多张头图自动轮播间隔
 private const val SPACE_BANNER_AUTO_ROTATE_INTERVAL_MS = 4_000L
@@ -1247,7 +1249,7 @@ fun SpaceScreen(
                 )
             },
             confirmButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = {
                         coroutineScope.launch {
                             if (isBlocked) {
@@ -1283,7 +1285,7 @@ fun SpaceScreen(
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { showBlockConfirmDialog = false }) {
+                AppDialogAction(onClick = { showBlockConfirmDialog = false }) {
                     AppText(stringResource(R.string.common_cancel))
                 }
             }
@@ -1352,7 +1354,7 @@ fun SpaceScreen(
                 }
             },
             confirmButton = {
-                AppButton(
+                AppDialogAction(
                     onClick = { viewModel.saveFollowGroupSelection() },
                     enabled = !isFollowGroupsLoading && !isSavingFollowGroups
                 ) {
@@ -1368,7 +1370,7 @@ fun SpaceScreen(
                 }
             },
             dismissButton = {
-                AppTextButton(
+                AppDialogAction(
                     onClick = { viewModel.dismissFollowGroupDialog() },
                     enabled = !isSavingFollowGroups
                 ) {
@@ -2516,16 +2518,10 @@ private fun SpaceContent(
                     ) { folder ->
                         SpaceFavoriteFolderRow(
                             folder = folder,
+                            ownerMid = state.userInfo.mid,
+                            ownerName = state.userInfo.name,
                             modifier = boundedListModifier,
-                            onClick = {
-                                onViewAllClick(
-                                    "favorite",
-                                    folder.id,
-                                    state.userInfo.mid,
-                                    folder.title,
-                                    state.userInfo.name
-                                )
-                            }
+                            onViewAllClick = onViewAllClick,
                         )
                     }
                 }
@@ -2879,10 +2875,11 @@ private fun SpaceContent(
                                     },
                                     onMusicClick = onAudioClick,
                                     onCollectionClick = { mediaId, ownerMid, title, url ->
-                                        if (mediaId > 0L && url.contains("medialist/detail/ml", ignoreCase = true)) {
-                                            onViewAllClick("favorite", mediaId, ownerMid, title, "")
-                                        } else if (url.isNotBlank()) {
-                                            onWebClick(url, title)
+                                        when (val target = resolveDynamicCollectionTarget(mediaId, ownerMid, title, url)) {
+                                            is BiliPaiNavKey.SeasonSeriesDetail ->
+                                                onViewAllClick(target.type, target.id, target.mid, target.title, target.ownerName)
+                                            is BiliPaiNavKey.Web -> onWebClick(target.url, target.title)
+                                            else -> Unit
                                         }
                                     },
                                     onCourseClick = { url, title ->
@@ -3204,15 +3201,10 @@ private fun SpaceContent(
                                 cover = season?.meta?.cover.orEmpty(),
                                 total = season?.meta?.total ?: archives.size,
                                 modifier = boundedListModifier,
-                                onClick = {
-                                    onViewAllClick(
-                                        "season",
-                                        selectedContributionTab.seasonId,
-                                        state.userInfo.mid,
-                                        selectedContributionTab.title,
-                                        state.userInfo.name
-                                    )
-                                }
+                                target = BiliPaiNavKey.SeasonSeriesDetail(
+                                    "season", selectedContributionTab.seasonId, state.userInfo.mid, selectedContributionTab.title, state.userInfo.name,
+                                ),
+                                onViewAllClick = onViewAllClick,
                             )
                         }
                         if (archives.isEmpty()) {
@@ -3275,15 +3267,10 @@ private fun SpaceContent(
                                 cover = series?.meta?.cover.orEmpty(),
                                 total = series?.meta?.total ?: archives.size,
                                 modifier = boundedListModifier,
-                                onClick = {
-                                    onViewAllClick(
-                                        "series",
-                                        selectedContributionTab.seriesId,
-                                        state.userInfo.mid,
-                                        selectedContributionTab.title,
-                                        state.userInfo.name
-                                    )
-                                }
+                                target = BiliPaiNavKey.SeasonSeriesDetail(
+                                    "series", selectedContributionTab.seriesId, state.userInfo.mid, selectedContributionTab.title, state.userInfo.name,
+                                ),
+                                onViewAllClick = onViewAllClick,
                             )
                         }
                         if (archives.isEmpty()) {
@@ -3350,11 +3337,19 @@ private fun SpaceContent(
                         }
                         items(state.seasons, key = { "contribution_season_${it.meta.season_id}" }, contentType = { "space_collection_summary" }, span = { StaggeredGridItemSpan.FullLine }) { season ->
                             SpaceCollectionSummaryCard(season.meta.name, season.meta.description, season.meta.cover, season.meta.total,
-                                onClick = { onViewAllClick("season", season.meta.season_id, state.userInfo.mid, season.meta.name, state.userInfo.name) })
+                                target = BiliPaiNavKey.SeasonSeriesDetail(
+                                    "season", season.meta.season_id, state.userInfo.mid, season.meta.name, state.userInfo.name,
+                                ),
+                                onViewAllClick = onViewAllClick,
+                            )
                         }
                         items(state.series, key = { "contribution_series_${it.meta.series_id}" }, contentType = { "space_collection_summary" }, span = { StaggeredGridItemSpan.FullLine }) { series ->
                             SpaceCollectionSummaryCard(series.meta.name, series.meta.description, series.meta.cover, series.meta.total,
-                                onClick = { onViewAllClick("series", series.meta.series_id, state.userInfo.mid, series.meta.name, state.userInfo.name) })
+                                target = BiliPaiNavKey.SeasonSeriesDetail(
+                                    "series", series.meta.series_id, state.userInfo.mid, series.meta.name, state.userInfo.name,
+                                ),
+                                onViewAllClick = onViewAllClick,
+                            )
                         }
                     }
                     SpaceSubTab.COMIC -> {
@@ -3400,16 +3395,10 @@ private fun SpaceContent(
                     ) { folder ->
                         SpaceFavoriteFolderRow(
                             folder = folder,
+                            ownerMid = state.userInfo.mid,
+                            ownerName = state.userInfo.name,
                             modifier = boundedListModifier,
-                            onClick = {
-                                onViewAllClick(
-                                    "favorite",
-                                    folder.id,
-                                    state.userInfo.mid,
-                                    folder.title,
-                                    state.userInfo.name
-                                )
-                            }
+                            onViewAllClick = onViewAllClick,
                         )
                     }
                 }
@@ -3430,16 +3419,10 @@ private fun SpaceContent(
                     ) { folder ->
                         SpaceFavoriteFolderRow(
                             folder = folder,
+                            ownerMid = state.userInfo.mid,
+                            ownerName = state.userInfo.name,
                             modifier = boundedListModifier,
-                            onClick = {
-                                onViewAllClick(
-                                    "favorite",
-                                    folder.id,
-                                    state.userInfo.mid,
-                                    folder.title,
-                                    state.userInfo.name
-                                )
-                            }
+                            onViewAllClick = onViewAllClick,
                         )
                     }
                 }
@@ -3517,15 +3500,10 @@ private fun SpaceContent(
                                 .orEmpty()
                                 .take(3)
                                 .map { PreviewMedia(it.pic, it.title) },
-                            onClick = {
-                                onViewAllClick(
-                                    "season",
-                                    season.meta.season_id,
-                                    state.userInfo.mid,
-                                    season.meta.name,
-                                    state.userInfo.name
-                                )
-                            }
+                            target = BiliPaiNavKey.SeasonSeriesDetail(
+                                "season", season.meta.season_id, state.userInfo.mid, season.meta.name, state.userInfo.name,
+                            ),
+                            onViewAllClick = onViewAllClick,
                         )
                     }
                 }
@@ -3553,15 +3531,10 @@ private fun SpaceContent(
                                 .orEmpty()
                                 .take(3)
                                 .map { PreviewMedia(it.pic, it.title) },
-                            onClick = {
-                                onViewAllClick(
-                                    "series",
-                                    series.meta.series_id,
-                                    state.userInfo.mid,
-                                    series.meta.name,
-                                    state.userInfo.name
-                                )
-                            }
+                            target = BiliPaiNavKey.SeasonSeriesDetail(
+                                "series", series.meta.series_id, state.userInfo.mid, series.meta.name, state.userInfo.name,
+                            ),
+                            onViewAllClick = onViewAllClick,
                         )
                     }
                 }
@@ -3582,16 +3555,10 @@ private fun SpaceContent(
                     ) { folder ->
                         SpaceFavoriteFolderRow(
                             folder = folder,
+                            ownerMid = state.userInfo.mid,
+                            ownerName = state.userInfo.name,
                             modifier = boundedListModifier,
-                            onClick = {
-                                onViewAllClick(
-                                    "favorite",
-                                    folder.id,
-                                    state.userInfo.mid,
-                                    folder.title,
-                                    state.userInfo.name
-                                )
-                            }
+                            onViewAllClick = onViewAllClick,
                         )
                     }
                 }
@@ -3612,16 +3579,10 @@ private fun SpaceContent(
                     ) { folder ->
                         SpaceFavoriteFolderRow(
                             folder = folder,
+                            ownerMid = state.userInfo.mid,
+                            ownerName = state.userInfo.name,
                             modifier = boundedListModifier,
-                            onClick = {
-                                onViewAllClick(
-                                    "favorite",
-                                    folder.id,
-                                    state.userInfo.mid,
-                                    folder.title,
-                                    state.userInfo.name
-                                )
-                            }
+                            onViewAllClick = onViewAllClick,
                         )
                     }
                 }
@@ -4174,7 +4135,7 @@ private fun SpaceHeader(
                 Box(
                     modifier = Modifier
                         .size(avatarSize)
-                        .spaceIdentityAnchor(userInfo.mid, avatar = true)
+                        .spaceIdentityAnchor(userInfo.mid, avatar = true) { collapseFractionProvider() < 0.35f }
                         .imagePreviewSourceBounds(avatarRect)
                         .alpha(if (avatarHidden) 0f else 1f)
                         .appActionClickable(
@@ -4255,6 +4216,7 @@ private fun SpaceHeader(
                         userInfo = userInfo,
                         officialBadge = officialBadge,
                         onFollowedUsersClick = onFollowedUsersClick,
+                        collapseFractionProvider = collapseFractionProvider,
                         modifier = Modifier
                             .weight(1f)
                             .graphicsLayer { alpha = 1f - collapseFractionProvider() }
@@ -4328,6 +4290,7 @@ private fun SpaceHeader(
                 userInfo = userInfo,
                 officialBadge = officialBadge,
                 onFollowedUsersClick = onFollowedUsersClick,
+                collapseFractionProvider = collapseFractionProvider,
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer { alpha = 1f - collapseFractionProvider() }
@@ -4369,6 +4332,7 @@ private fun SpaceHeaderIdentityInfo(
     userInfo: SpaceUserInfo,
     officialBadge: OfficialVerifyBadgeSpec?,
     onFollowedUsersClick: () -> Unit,
+    collapseFractionProvider: () -> Float = { 0f },
     modifier: Modifier = Modifier,
 ) {
     // 信息区：名字 + 等级 + VIP 标识。
@@ -4384,7 +4348,7 @@ private fun SpaceHeaderIdentityInfo(
                     text = userInfo.name,
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .spaceIdentityAnchor(userInfo.mid, avatar = false)
+                        .spaceIdentityAnchor(userInfo.mid, avatar = false) { collapseFractionProvider() < 0.35f }
                         .copyOnLongPress(userInfo.name, stringResource(R.string.pm_spc_up_name)),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = resolveUpNameColor(
@@ -5076,7 +5040,12 @@ private fun SpaceHomeVideoCard(
 
     Column(
         modifier = modifier
-            .videoCardSourceAnchor(sharedTransitionKey.orEmpty(), coverShape, landingStyle = NavigationReturnLandingStyle.VIDEO_CARD)
+            .videoCardSourceAnchor(
+                sharedTransitionKey.orEmpty(),
+                coverShape,
+                landingStyle = NavigationReturnLandingStyle.VIDEO_CARD,
+                sourceLayout = VideoCardSourceLayout.STACKED,
+            )
             .border(width = 3.dp, color = locateHighlightColor, shape = coverShape)
             .then(nativeCardSnapshot.modifier)
             .clip(coverShape)
@@ -5311,7 +5280,12 @@ private fun SpaceAggregateMediaCard(
     Column(
         modifier = modifier
             .padding(horizontal = 8.dp)
-            .videoCardSourceAnchor(sharedTransitionKey.orEmpty(), coverShape, landingStyle = NavigationReturnLandingStyle.VIDEO_CARD)
+            .videoCardSourceAnchor(
+                sharedTransitionKey.orEmpty(),
+                coverShape,
+                landingStyle = NavigationReturnLandingStyle.VIDEO_CARD,
+                sourceLayout = VideoCardSourceLayout.STACKED,
+            )
             .then(nativeCardSnapshot.modifier)
             .clip(coverShape)
             .onGloballyPositioned { coordinates ->
@@ -5695,7 +5669,12 @@ private fun SpaceArchiveListItemRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .videoCardSourceAnchor(sharedTransitionKey.orEmpty(), cardShellShape, landingStyle = NavigationReturnLandingStyle.VIDEO_CARD)
+            .videoCardSourceAnchor(
+                sharedTransitionKey.orEmpty(),
+                cardShellShape,
+                landingStyle = NavigationReturnLandingStyle.VIDEO_CARD,
+                sourceLayout = VideoCardSourceLayout.SIDE_BY_SIDE,
+            )
             .then(nativeCardSnapshot.modifier)
             .clip(cardShellShape)
             .background(AppSurfaceTokens.cardContainer())
@@ -5937,16 +5916,24 @@ private fun dispatchSpaceArticleClick(
 @Composable
 private fun SpaceFavoriteFolderRow(
     folder: FavFolder,
-    onClick: () -> Unit,
+    ownerMid: Long,
+    ownerName: String,
+    onViewAllClick: (String, Long, Long, String, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val shape = AppShapes.container(ContainerLevel.Card)
+    val target = BiliPaiNavKey.SeasonSeriesDetail("favorite", folder.id, ownerMid, folder.title, ownerName)
+    val control = rememberSystemWindowNavigationControl(target, shape) {
+        onViewAllClick(target.type, target.id, target.mid, target.title, target.ownerName)
+    }
     AppSurface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = AppShapes.container(ContainerLevel.Card),
+            .padding(horizontal = 16.dp)
+            .then(control.modifier),
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.26f),
-        onClick = onClick
+        onClick = control.onClick
     ) {
         Row(
             modifier = Modifier
@@ -6204,20 +6191,22 @@ private fun SpaceCollectionSummaryCard(
     subtitle: String,
     cover: String,
     total: Int?,
-    onClick: () -> Unit,
+    target: BiliPaiNavKey.SeasonSeriesDetail,
+    onViewAllClick: (String, Long, Long, String, String) -> Unit,
     modifier: Modifier = Modifier,
-    articleCollectionTarget: BiliPaiNavKey.ArticleCollection? = null,
 ) {
     val shape = AppShapes.container(ContainerLevel.Card)
-    val collection = articleCollectionTarget?.let { rememberSystemWindowNavigationControl(it, shape, onClick) }
+    val control = rememberSystemWindowNavigationControl(target, shape) {
+        onViewAllClick(target.type, target.id, target.mid, target.title, target.ownerName)
+    }
     AppSurface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .then(collection?.modifier ?: Modifier),
+            .then(control.modifier),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
-        onClick = collection?.onClick ?: onClick,
+        onClick = control.onClick,
     ) {
         Row(
             modifier = Modifier
@@ -6286,15 +6275,21 @@ private fun SpaceCollectionWithPreviewCard(
     cover: String,
     total: Int,
     previews: List<PreviewMedia>,
-    onClick: () -> Unit
+    target: BiliPaiNavKey.SeasonSeriesDetail,
+    onViewAllClick: (String, Long, Long, String, String) -> Unit,
 ) {
+    val shape = AppShapes.container(ContainerLevel.Card)
+    val control = rememberSystemWindowNavigationControl(target, shape) {
+        onViewAllClick(target.type, target.id, target.mid, target.title, target.ownerName)
+    }
     AppSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = AppShapes.container(ContainerLevel.Card),
+            .padding(horizontal = 16.dp)
+            .then(control.modifier),
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
-        onClick = onClick
+        onClick = control.onClick
     ) {
         Column(
             modifier = Modifier

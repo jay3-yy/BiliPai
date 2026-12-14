@@ -200,6 +200,20 @@ class DynamicCommentLoadPolicyTest {
     }
 
     @Test
+    fun oversizedCommentListsNeverReuseAPartialPageWithALaterCursor() {
+        val cache = DynamicCommentCache()
+        val first = commentSnapshot(1L)
+        val deepPage = List(100) { ReplyItem(rpid = it + 1L) }
+        cache.put("a", 3, first)
+        cache.put("a", 3, first.copy(remoteReplies = deepPage, nextPage = 6))
+        assertNull(cache.get("a", 3))
+        cache.put("b", 3, first.copy(replies = deepPage, nextPage = 6))
+        assertNull(cache.get("b", 3))
+        cache.put("a", 3, first)
+        assertEquals(first, cache.get("a", 3))
+    }
+
+    @Test
     fun `dynamic comment cache separates sort modes and ignores empty payloads`() {
         val cache = DynamicCommentCache()
         cache.put("a", 3, commentSnapshot(rpid = 1L))

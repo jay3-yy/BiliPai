@@ -2,7 +2,10 @@ package com.android.purebilibili.feature.video.ui.overlay
 
 import com.android.purebilibili.core.ui.components.appGlassMenuSource
 import android.content.res.Configuration
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.ViewList
@@ -359,6 +362,17 @@ fun BottomControlBar(
     } else {
         // Reference player chrome uses fixed 13sp labels; menus still respect system font scaling.
         CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
+            var fineScrubbingActive by remember { mutableStateOf(false) }
+            LaunchedEffect(isSeekScrubbing) {
+                if (!isSeekScrubbing) fineScrubbingActive = false
+            }
+            val reducedMotion = com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion()
+            val bottomControlsAlpha by animateFloatAsState(
+                targetValue = if (fineScrubbingActive) 0f else 1f,
+                animationSpec = tween(durationMillis = if (reducedMotion) 0 else 130),
+                label = "bottom_controls_fine_scrub_alpha",
+            )
+            val progressGapDp = if (compactInline) 2 else PILI_PLAYER_PROGRESS_GAP_DP
             Column(
                 modifier = modifier.fillMaxWidth()
                     .semantics { testTagsAsResourceId = true }
@@ -376,7 +390,7 @@ fun BottomControlBar(
                 val chapterTop = (seekAreaHeightDp - progressSlotHeight).coerceAtLeast(0)
                 Box(
                     Modifier.windowInsetsPadding(seekInsets)
-                        .padding(bottom = (if (compactInline) 2 else PILI_PLAYER_PROGRESS_GAP_DP).dp)
+                        .padding(bottom = progressGapDp.dp)
                         .height(progressSlotHeight.dp),
                 ) {
                     PlayerControlProgressBar(
@@ -385,6 +399,8 @@ fun BottomControlBar(
                         isSeekScrubbing = isSeekScrubbing,
                         layoutPolicy = progressLayout,
                         seekAreaHeight = seekAreaHeightDp.dp,
+                        fineScrubBottomOffsetDp = (PILI_PLAYER_BOTTOM_ROW_HEIGHT_DP + progressGapDp).dp,
+                        onFineScrubbingChanged = { fineScrubbingActive = it },
                         onSeek = onSeek,
                         onSeekStart = onSeekStart,
                         onSeekDragStart = onSeekDragStart,
@@ -427,7 +443,10 @@ fun BottomControlBar(
                     // 竖屏按时间与工具分组收口，两种材质均不将空隙摊到每个按钮之间。
                     distributeActions = !isFullscreen && !compactInline,
                     onBottomActionOverflow = onBottomActionOverflow,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(PILI_PLAYER_BOTTOM_ROW_HEIGHT_DP.dp)
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 10.dp)
+                        .height(PILI_PLAYER_BOTTOM_ROW_HEIGHT_DP.dp)
+                        .graphicsLayer { alpha = bottomControlsAlpha }
                         .testTag("player_control_row"),
                     left = {
                         if (showPlayPauseButton) {

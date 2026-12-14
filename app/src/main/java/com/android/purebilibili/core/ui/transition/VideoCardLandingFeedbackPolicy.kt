@@ -2,6 +2,7 @@ package com.android.purebilibili.core.ui.transition
 
 internal const val VIDEO_CARD_LANDING_DAMPING = 0.80f
 internal const val VIDEO_CARD_LANDING_STIFFNESS = 400f
+internal const val VIDEO_CARD_LANDING_HANDOFF_MAX_SCALE = 1.25f
 internal class VideoCardLandingMotion(
     val dampingRatio: Float,
     val stiffness: Float,
@@ -63,7 +64,8 @@ internal fun resolveVideoCardLandingHandoffTravelDp(
     releaseVelocity: Float,
 ): Float {
     if (!edgeCompressionDp.isFinite() || edgeCompressionDp <= 0f) return 0f
-    return edgeCompressionDp * resolveVideoCardLandingImpulseScale(releaseVelocity).coerceIn(0.85f, 1.25f)
+    return edgeCompressionDp * resolveVideoCardLandingImpulseScale(releaseVelocity)
+        .coerceIn(0.85f, VIDEO_CARD_LANDING_HANDOFF_MAX_SCALE)
 }
 
 /**
@@ -105,13 +107,18 @@ internal fun resolveVideoCardLandingScale(
     density: Float,
     edgeCompressionDp: Float,
     sourceLayout: VideoCardSourceLayout,
+    maxCompressionScale: Float = 1f,
 ): Float {
     if (!widthPx.isFinite() || !heightPx.isFinite() || widthPx <= 0f || heightPx <= 0f ||
         !density.isFinite() || density <= 0f ||
         !edgeCompressionDp.isFinite()
     ) return 1f
     val longestEdgePx = maxOf(widthPx, heightPx)
-    val limit = resolveVideoCardLandingEdgeCompressionDp(widthPx, heightPx, density, sourceLayout)
+    val scaleMultiplier = if (maxCompressionScale.isFinite()) {
+        maxCompressionScale.coerceIn(1f, VIDEO_CARD_LANDING_HANDOFF_MAX_SCALE)
+    } else 1f
+    val limit = resolveVideoCardLandingEdgeCompressionDp(widthPx, heightPx, density, sourceLayout) *
+        scaleMultiplier
     val releaseLimit = resolveVideoCardLandingReleaseDp(widthPx, heightPx, density, sourceLayout)
     // Signed travel: positive compresses, negative briefly releases beyond the original size.
     // Bound outward motion separately so a small card never receives a large text-scale pulse.

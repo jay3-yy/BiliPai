@@ -9,27 +9,33 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.unit.dp
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.exoplayer.ExoPlayer
 import com.android.purebilibili.core.player.SeekTickHapticPolicy
 import com.android.purebilibili.core.store.PlayerInteractionSettings
 import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.feature.video.danmaku.DanmakuManager
+import com.android.purebilibili.feature.video.ui.gesture.detectEdgeSafeHorizontalDragGestures
 import com.android.purebilibili.feature.video.ui.gesture.detectPlayerTapGestures
 import com.android.purebilibili.feature.video.ui.overlay.FullscreenDoubleTapAction
 import com.android.purebilibili.feature.video.ui.overlay.resolveFullscreenDoubleTapAction
+import com.android.purebilibili.feature.video.ui.section.FULLSCREEN_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP
+import com.android.purebilibili.feature.video.ui.section.FULLSCREEN_PLAYER_EDGE_GESTURE_EXCLUSION_DP
 import com.android.purebilibili.feature.video.ui.section.isPlayerViewportZoomed
 import com.android.purebilibili.feature.video.ui.section.resolveHorizontalSeekDeltaMs
 import com.android.purebilibili.feature.video.ui.section.resolveLongPressPlaybackParameters
 import com.android.purebilibili.feature.video.ui.section.resolvePlayerPinchPan
 import com.android.purebilibili.feature.video.ui.section.resolveRelativeSeekTargetPosition
+import com.android.purebilibili.feature.video.ui.section.shouldCommitGestureSeek
+import com.android.purebilibili.feature.video.ui.section.shouldIgnoreVideoPlayerDragStart
+import com.android.purebilibili.feature.video.ui.section.shouldIgnoreVideoPlayerHorizontalEdgeDragStart
 import com.android.purebilibili.feature.video.usecase.seekPlayerFromUserAction
 import com.android.purebilibili.feature.video.usecase.togglePlayerPlaybackFromUserAction
 import kotlin.math.abs
@@ -235,7 +241,27 @@ internal fun Modifier.portraitPageGestures(
         if (!isCurrentPage || !playerGesturesEnabled) return@pointerInput
         var totalDragDistanceX = 0f
         try {
-            detectHorizontalDragGestures(
+            detectEdgeSafeHorizontalDragGestures(
+                shouldIgnoreStart = { downOffset ->
+                    val horizontalEdgePx = FULLSCREEN_PLAYER_EDGE_GESTURE_EXCLUSION_DP.dp.toPx()
+                    val topEdgePx = FULLSCREEN_PLAYER_EDGE_GESTURE_EXCLUSION_DP.dp.toPx()
+                    val bottomEdgePx = if (overlayVisibleState.value && !cleanScreenState.value) {
+                        140.dp.toPx()
+                    } else {
+                        FULLSCREEN_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP.dp.toPx()
+                    }
+                    shouldIgnoreVideoPlayerHorizontalEdgeDragStart(
+                        offsetX = downOffset.x,
+                        containerWidthPx = size.width.toFloat(),
+                        isFullscreen = true,
+                        edgeGestureExclusionPx = horizontalEdgePx,
+                    ) || shouldIgnoreVideoPlayerDragStart(
+                        offsetY = downOffset.y,
+                        containerHeightPx = size.height.toFloat(),
+                        topGestureExclusionPx = topEdgePx,
+                        bottomGestureExclusionPx = bottomEdgePx,
+                    )
+                },
                 onDragStart = {
                     callbacks.setSeekGestureActive(false)
                     totalDragDistanceX = 0f
@@ -259,8 +285,10 @@ internal fun Modifier.portraitPageGestures(
                     try {
                         if (isCurrentPage && callbacks.isSeekGestureActive()) {
                             val targetPos = callbacks.getSeekTargetPosition()
-                            seekPlayerFromUserAction(exoPlayer, targetPos)
-                            danmakuManager.seekTo(targetPos)
+                            if (shouldCommitGestureSeek(callbacks.getSeekStartPosition(), targetPos)) {
+                                seekPlayerFromUserAction(exoPlayer, targetPos)
+                                danmakuManager.seekTo(targetPos)
+                            }
                         }
                     } finally {
                         callbacks.setSeekGestureActive(false)

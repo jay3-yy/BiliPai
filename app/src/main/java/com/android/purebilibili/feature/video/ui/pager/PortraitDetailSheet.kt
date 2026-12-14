@@ -261,11 +261,15 @@ fun PortraitDetailSheet(
                                                     }
                                                     showBlockConfirmDialog = false
                                                 }
-                                            }
+                                            },
+                                            tone = if (!isBlocked) {
+                                                com.android.purebilibili.core.ui.AppDialogActionTone.DESTRUCTIVE
+                                            } else {
+                                                com.android.purebilibili.core.ui.AppDialogActionTone.DEFAULT
+                                            },
                                         ) {
                                             AppText(
                                                 text = stringResource(if (isBlocked) R.string.w10v_unblock_up else R.string.w10v_block),
-                                                color = if (!isBlocked) AppContentColors.error() else AppContentColors.neutralAction()
                                             )
                                         }
                                     },

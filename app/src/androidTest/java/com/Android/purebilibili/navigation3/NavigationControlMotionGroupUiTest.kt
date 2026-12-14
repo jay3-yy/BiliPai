@@ -31,7 +31,7 @@ class NavigationControlMotionGroupUiTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun systemCompletionNotifiesSourceAndDistantGroupMemberOnceWithoutMovingAnotherGroup() {
+    fun systemCompletionDoesNotTriggerGroupLandingReboundOnAdjacentOrUnrelatedPeers() {
         lateinit var source: SystemWindowCardSource
         lateinit var peer: SystemWindowCardSource
         lateinit var unrelated: SystemWindowCardSource
@@ -74,14 +74,10 @@ class NavigationControlMotionGroupUiTest {
         rule.mainClock.advanceTimeBy(48)
         rule.waitForIdle()
         rule.runOnIdle {
-            val sourceEvent = source.neighbor.groupLanding.event
-            val peerEvent = peer.neighbor.groupLanding.event
-            assertNotNull(sourceEvent)
-            assertNotNull(peerEvent)
+            // 相邻控件落位不再追加回弹冲量；返回完成后应平滑归位且不产生二次波纹。
+            assertNull(source.neighbor.groupLanding.event)
+            assertNull(peer.neighbor.groupLanding.event)
             assertNull(unrelated.neighbor.groupLanding.event)
-            callback(SystemWindowMotionPhase.RETURNED)
-            assertSame(sourceEvent, source.neighbor.groupLanding.event)
-            assertSame(peerEvent, peer.neighbor.groupLanding.event)
             CardPositionManager.clear()
         }
     }

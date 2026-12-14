@@ -1758,27 +1758,12 @@ internal fun HomeHeader(
             navigate(endTarget, HomeHeaderControl.END_ACTION, endSource)
         })
     }
-    val returnPressure = remember { Animatable(0f) }
-    val motionEnabled = LocalComponentMotionEnabled.current && !LocalSystemReduceMotion.current
-    val windowActive = rememberVisualWorkActive()
-    val systemReturnPhase = headerReturn?.systemPhase
     val entryNavigationRunning =
         com.android.purebilibili.core.ui.LocalVideoDetailNavigationTransitionScope.current?.isRunning == true
-    LaunchedEffect(headerReturn, systemReturnPhase, entryNavigationRunning, headerActive, windowActive, motionEnabled) {
-        if (!motionEnabled || !headerActive || !windowActive) {
-            returnPressure.snapTo(0f)
-            return@LaunchedEffect
-        }
-        if (headerReturn == null || !headerReturn.canLand(entryNavigationRunning)) {
-            // 返回途中只恢复顶栏姿态；取消手势不补发落位冲量。
-            returnPressure.animateTo(0f, AppMotionTokens.folmeSpringSpec(damping = 1f, response = 0.25f))
-            return@LaunchedEffect
-        }
-        // 先等首页实际恢复一帧；在首次非零形变前取消，不得吞掉尚未显示的反馈。
-        androidx.compose.runtime.withFrameNanos { }
-        returnPressure.snapTo(0f)
-        returnPressure.animateTo(0f, navigationReturnLandingPressureSpec()) {
-            if (value != 0f) headerReturn.consumeWhenLanded(navigationRunning = false)
+    LaunchedEffect(headerReturn, entryNavigationRunning) {
+        if (headerReturn != null && headerReturn.canLand(entryNavigationRunning)) {
+            // 容器本身已完成单段连续落位，直接消费返回事件，不再在落位后追加二次按压回弹。
+            headerReturn.consumeWhenLanded(navigationRunning = false)
         }
     }
     fun linkedControlMotion(control: HomeHeaderControl): Modifier = when (control) {
@@ -1786,41 +1771,7 @@ internal fun HomeHeader(
         HomeHeaderControl.END_ACTION -> endSource.neighborMotionModifier()
         HomeHeaderControl.SEARCH -> Modifier
     }
-    fun landingMotion(control: HomeHeaderControl): Modifier {
-        val source = headerReturn?.source ?: return Modifier
-        val searchCompressionLimitPx = with(density) { 8.dp.toPx() }
-        val neighborTravelPx = with(density) { 4.dp.toPx() }
-        // 外层只变换完整的可见内容，转场落点和原生点击槽位继续使用原始几何。
-        return Modifier.drawWithContent {
-            val pressure = returnPressure.value
-            if (pressure == 0f || size.width == 0f) {
-                drawContent()
-                return@drawWithContent
-            }
-            val isSearch = control == HomeHeaderControl.SEARCH
-            val compression = when {
-                isSearch -> minOf(0.04f, searchCompressionLimitPx / size.width)
-                control == source -> 0.14f
-                else -> 0.10f
-            }
-            val direction = when {
-                isSearch || control == source -> 0f
-                (control.ordinal > source.ordinal) != (layoutDirection == LayoutDirection.Rtl) -> 1f
-                else -> -1f
-            }
-            val translation = direction * neighborTravelPx * pressure
-            withTransform({
-                translate(left = translation)
-                scale(
-                    scaleX = 1f - pressure * compression,
-                    scaleY = 1f - pressure * if (isSearch) 0.04f else compression,
-                    pivot = center,
-                )
-            }) {
-                this@drawWithContent.drawContent()
-            }
-        }
-    }
+    fun landingMotion(@Suppress("UNUSED_PARAMETER") control: HomeHeaderControl): Modifier = Modifier
     val avatarMotion = landingMotion(HomeHeaderControl.AVATAR).then(linkedControlMotion(HomeHeaderControl.AVATAR))
     val endActionLandingMotion = landingMotion(HomeHeaderControl.END_ACTION)
     val endActionLinkedMotion = linkedControlMotion(HomeHeaderControl.END_ACTION)
