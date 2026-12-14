@@ -572,6 +572,7 @@ private fun MessageUnreadBadge(
     ) {
         AppText(
             text = text,
+            tapToCopyEnabled = false,
             color = AppContentColors.onAccent(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold
