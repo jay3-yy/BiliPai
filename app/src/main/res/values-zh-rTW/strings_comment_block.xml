@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="comment_block_title">留言封鎖</string>
+    <string name="comment_block_summary">依作者或正文，只隱藏本應用程式中的留言和回覆</string>
+    <string name="comment_block_authors">依帳號 UID 封鎖</string>
+    <string name="comment_block_nicknames">暱稱包含封鎖</string>
+    <string name="comment_block_exact_nicknames">暱稱精確封鎖</string>
+    <string name="comment_block_keywords">依正文關鍵字封鎖</string>
+    <string name="comment_block_author_hint">每行一個 UID，可在空格後備註暱稱</string>
+    <string name="comment_block_nickname_hint">每行一個詞，暱稱包含該詞就封鎖。加入這裡會將同詞從精確規則移出。</string>
+    <string name="comment_block_exact_nickname_hint">每行一個完整暱稱，只比對相同暱稱。加入這裡會將同詞從包含規則移出。</string>
+    <string name="comment_block_keyword_hint">每行一個關鍵字，正文包含時封鎖</string>
+    <string name="comment_block_invalid_uid">每行請以有效的數字 UID 開頭</string>
+    <string name="comment_block_rule_count">%1$d 條</string>
+    <string name="comment_block_add_keyword">新增留言正文封鎖詞</string>
+    <string name="comment_block_add_nickname">新增留言暱稱封鎖詞</string>
+    <string name="comment_block_quick_keyword_hint">編輯要封鎖的正文關鍵字</string>
+    <string name="comment_block_quick_nickname_hint">編輯要封鎖的暱稱關鍵字，暱稱包含該詞就封鎖</string>
+    <string name="comment_block_hidden">此留言已封鎖</string>
+    <string name="comment_block_already_added">這條封鎖規則已存在</string>
+    <string name="comment_block_added">已新增留言封鎖規則</string>
+    <string name="comment_block_added_paused">規則已新增，留言封鎖目前已關閉</string>
+    <string name="comment_block_undone">已復原留言封鎖規則</string>
+</resources>

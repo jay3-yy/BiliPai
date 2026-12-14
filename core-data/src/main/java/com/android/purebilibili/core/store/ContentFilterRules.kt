@@ -40,6 +40,7 @@ data class ContentFilterSnapshot(
     val filterRepeatedReplies: Boolean = false,
     val aiReplyAllowedMids: Set<Long> = emptySet(),
     val aiReplyConfirmedMids: Set<Long> = emptySet(),
+    val commentBlockRules: CommentBlockRules = CommentBlockRules(),
 ) {
     private val titleRegex by lazy { compileContentTitlePattern(videoTitlePattern) }
     private val sharedKeywordMatcher by lazy { ContentKeywordMatcher.compile(keywords) }
@@ -86,11 +87,26 @@ data class ContentFilterSnapshot(
     }
 }
 
-/** 进程只订阅一份规则；页面按新增数据批次读取快照，绘制阶段不访问存储。 */
+internal fun mergeCommentFilterSnapshots(
+    shared: Flow<ContentFilterSnapshot?>,
+    local: Flow<CommentBlockRules?>,
+): Flow<ContentFilterSnapshot> = combine(shared, local) { sharedRules, localRules ->
+    if (localRules == null) sharedRules
+    else (sharedRules ?: ContentFilterSnapshot(hideAiReplies = false)).copy(commentBlockRules = localRules)
+}.filterNotNull().distinctUntilChanged()
+
+/** 设置由进程作用域读取，绘制阶段使用已发布的规则快照。 */
 object ContentFilterRules {
     private val words = stringPreferencesKey("content.shared_keywords")
     private val scopeKey = stringSetPreferencesKey("content.shared_keyword_scopes")
     private val legacyWords = stringPreferencesKey(ContentDisplaySettings.COMMENT_BLOCKED_KEYWORDS)
+    private val commentBlockEnabled = booleanPreferencesKey("content.local_comment_block_enabled")
+    private val commentBlockKeys = mapOf(
+        CommentBlockRuleType.AUTHOR to stringSetPreferencesKey("content.local_comment_block_authors"),
+        CommentBlockRuleType.NICKNAME to stringSetPreferencesKey("content.local_comment_block_nicknames"),
+        CommentBlockRuleType.EXACT_NICKNAME to stringSetPreferencesKey("content.local_comment_block_exact_nicknames"),
+        CommentBlockRuleType.KEYWORD to stringSetPreferencesKey("content.local_comment_block_keywords"),
+    )
     private val repeatedReplies = booleanPreferencesKey("content.filter_repeated_replies")
     private val hideAiReplies = booleanPreferencesKey("content.hide_ai_replies")
     private val aiReplyAllowedMids = stringSetPreferencesKey("content.ai_reply_allowed_mids")
@@ -103,6 +119,8 @@ object ContentFilterRules {
 
     private val mutableCurrent = MutableStateFlow<ContentFilterSnapshot?>(null)
     val current = mutableCurrent.asStateFlow()
+    private val localCommentRules = MutableStateFlow<CommentBlockRules?>(null)
+    val commentSnapshots = mergeCommentFilterSnapshots(current, localCommentRules)
     private val enabled = MutableStateFlow(false)
     private val adEnabled = MutableStateFlow(false)
     private val danmakuEnabled = MutableStateFlow(false)
@@ -121,6 +139,7 @@ object ContentFilterRules {
             scopes = prefs[scopeKey]?.map { ContentFilterScope.valueOf(it) }?.toSet()
                 ?: setOf(ContentFilterScope.COMMENT),
             blockGoodsReplies = prefs[goods] ?: false,
+            commentBlockRules = prefs.readCommentBlockRules(),
             hideAiReplies = prefs[hideAiReplies] ?: DEFAULT_HIDE_AI_REPLIES,
             filterRepeatedReplies = prefs[repeatedReplies] ?: false,
             aiReplyAllowedMids = prefs[aiReplyAllowedMids].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
@@ -130,6 +149,22 @@ object ContentFilterRules {
             legacyDanmakuKeywords = parseCommentKeywords(prefs[danmakuWords].orEmpty()),
         )
     }.distinctUntilChanged()
+
+    private fun Preferences.readCommentBlockRules() = CommentBlockRules(
+        enabled = this[commentBlockEnabled] ?: true,
+        authors = this[commentBlockKeys.getValue(CommentBlockRuleType.AUTHOR)].orEmpty(),
+        nicknames = this[commentBlockKeys.getValue(CommentBlockRuleType.NICKNAME)].orEmpty(),
+        exactNicknames = this[commentBlockKeys.getValue(CommentBlockRuleType.EXACT_NICKNAME)].orEmpty(),
+        keywords = this[commentBlockKeys.getValue(CommentBlockRuleType.KEYWORD)].orEmpty(),
+    )
+
+    suspend fun collectLocalCommentRules(context: Context) {
+        store(context).data.map { it.readCommentBlockRules() }.distinctUntilChanged()
+            .collect { localCommentRules.value = it }
+    }
+
+    suspend fun commentSnapshot(context: Context): ContentFilterSnapshot =
+        if (processCollectorPrepared) commentSnapshots.first() else snapshot(context)
 
     /** 由 Application 的进程作用域持有，取消与异常均交还调用方。 */
     suspend fun collect(context: Context, blockedMids: Flow<Set<Long>>) {
@@ -169,6 +204,42 @@ object ContentFilterRules {
 
     suspend fun saveAdKeywords(context: Context, text: String) {
         store(context).edit { it[adWords] = parseCommentKeywords(text).joinToString("\n") }
+    }
+
+
+    suspend fun setCommentBlockEnabled(context: Context, enabled: Boolean) {
+        store(context).edit { it[commentBlockEnabled] = enabled }
+    }
+
+    suspend fun updateCommentBlockRules(
+        context: Context,
+        type: CommentBlockRuleType,
+        added: Set<String> = emptySet(),
+        removed: Set<String> = emptySet(),
+    ): Boolean {
+        val key = commentBlockKeys.getValue(type)
+        val otherNicknameType = when (type) {
+            CommentBlockRuleType.NICKNAME -> CommentBlockRuleType.EXACT_NICKNAME
+            CommentBlockRuleType.EXACT_NICKNAME -> CommentBlockRuleType.NICKNAME
+            else -> null
+        }
+        var changed = false
+        store(context).edit { prefs ->
+            val previous = prefs[key].orEmpty()
+            val next = editCommentBlockEntries(type, previous, added, removed)
+            changed = previous != next
+            if (changed) prefs[key] = next
+            if (otherNicknameType != null && added.isNotEmpty()) {
+                val otherKey = commentBlockKeys.getValue(otherNicknameType)
+                val other = prefs[otherKey].orEmpty()
+                val remaining = removeCommentNicknameConflicts(other, added)
+                if (remaining != other) {
+                    prefs[otherKey] = remaining
+                    changed = true
+                }
+            }
+        }
+        return changed
     }
 
     suspend fun saveRepeatedReplyFilter(context: Context, enabled: Boolean) {
