@@ -81,7 +81,8 @@ class HomeSettingsMappingPolicyTest {
         assertTrue(result.pinchToChangeGridColumnsEnabled)
         assertEquals(HomeFeedCardWidthPreset.AUTO, result.homeFeedCardWidthPreset)
         assertFalse(result.cardAnimationEnabled)
-        assertFalse(result.cardTransitionEnabled)
+        assertTrue(result.cardTransitionEnabled)
+        assertEquals(CardTransitionMethod.ANDROID_SHARED, result.cardTransitionMethod)
         assertEquals(CardRemovalDissolveMode.STANDARD, result.cardRemovalDissolveMode)
         assertFalse(result.smartVisualGuardEnabled)
         assertFalse(result.compactVideoStatsOnCover)
@@ -156,6 +157,7 @@ class HomeSettingsMappingPolicyTest {
             intPreferencesKey("home_feed_card_style") to HomeFeedCardStyle.OFFICIAL.value,
             booleanPreferencesKey("card_animation_enabled") to true,
             booleanPreferencesKey("card_transition_enabled") to false,
+            stringPreferencesKey("card_transition_method") to "auto",
             booleanPreferencesKey("card_removal_dissolve_quick") to true,
             booleanPreferencesKey("smart_visual_guard_enabled") to false,
             booleanPreferencesKey("compact_video_stats_on_cover") to false,
@@ -211,6 +213,7 @@ class HomeSettingsMappingPolicyTest {
         assertEquals(HomeFeedCardWidthPreset.WIDE, result.homeFeedCardWidthPreset)
         assertTrue(result.cardAnimationEnabled)
         assertFalse(result.cardTransitionEnabled)
+        assertEquals(CardTransitionMethod.AUTO, result.cardTransitionMethod)
         assertEquals(CardRemovalDissolveMode.QUICK, result.cardRemovalDissolveMode)
         assertFalse(result.smartVisualGuardEnabled)
         assertFalse(result.compactVideoStatsOnCover)

@@ -28,10 +28,10 @@ class OnboardingSettingsGuidePolicyTest {
     }
 
     @Test
-    fun allProfilesKeepExpensiveTransitionsOptIn() {
+    fun allProfilesEnableCardTransitionsAndKeepGlassOptIn() {
         OnboardingSettingsProfile.entries.forEach { profile ->
             val preset = resolveOnboardingSettingsGuidePreset(profile)
-            assertFalse(preset.cardTransitionEnabled, profile.name)
+            assertTrue(preset.cardTransitionEnabled, profile.name)
             assertFalse(preset.androidNativeLiquidGlassEnabled, profile.name)
             assertFalse(preset.bottomBarLiquidGlassEnabled, profile.name)
         }

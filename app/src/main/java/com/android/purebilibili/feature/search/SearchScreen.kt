@@ -152,6 +152,7 @@ import com.android.purebilibili.feature.home.resolveReturnAnimationSuppressionDu
 import com.android.purebilibili.core.store.HomeDurationStyle
 import com.android.purebilibili.core.store.HomeFeedCardStyle
 import com.android.purebilibili.core.store.HomeSettings
+import com.android.purebilibili.core.store.DEFAULT_CARD_TRANSITION_ENABLED
 import com.android.purebilibili.core.store.SettingsManager  //  读取动画设置
 import com.android.purebilibili.data.repository.SearchOrder
 import com.android.purebilibili.data.repository.SearchDuration
@@ -829,7 +830,7 @@ fun SearchScreen(
             tonalElevationDp = contentCardSurfaceSpec.tonalElevationDp.toInt(),
         )
     }
-    val cardTransitionEnabled by remember(context) { SettingsManager.getCardTransitionEnabled(context) }.collectAsStateWithLifecycle(initialValue = false)
+    val cardTransitionEnabled by remember(context) { SettingsManager.getCardTransitionEnabled(context) }.collectAsStateWithLifecycle(initialValue = DEFAULT_CARD_TRANSITION_ENABLED)
     val showOnlineCount by remember(context) { SettingsManager.getShowCardOnlineCount(context) }.collectAsStateWithLifecycle(initialValue = false)
     val homeFeedCardStyle by remember(context) { SettingsManager.getHomeFeedCardStyle(context) }
         .collectAsStateWithLifecycle(initialValue = HomeFeedCardStyle.DEFAULT)

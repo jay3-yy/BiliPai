@@ -296,7 +296,7 @@
     <string name="w16a_sdesc_now_imm">Hides the title bar after 5s of inactivity and restores it on tap; always visible when off</string>
     <string name="w16a_sdesc_now_audio">Tapping the mini bar opens Audio Mode; when off, it opens the full video page (default)</string>
     <string name="w16a_sdesc_auto_hq">Automatically selects the highest quality supported by your account and device; uses Wi-Fi/mobile defaults below when off</string>
-    <string name="w16a_sdesc_card_trans">Prefers system shared-element transition when available, falling back to Android continuous expansion</string>
+    <string name="w16a_sdesc_card_trans">Use Android shared elements by default to expand from a card or button and return to it</string>
     <string name="w16a_sdesc_skip_oped">Automatically skips OP/ED segments in anime when timestamps exist, or plays them in full</string>
     <string name="w16a_sdesc_bg_play">Continues playback when leaving the app or locking the screen; stops playback when disabled</string>
     <string name="w16a_sdesc_center_fs">Swipe up or down in the center of the player to toggle fullscreen; disabled when off</string>

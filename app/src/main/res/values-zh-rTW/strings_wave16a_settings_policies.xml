@@ -296,7 +296,7 @@
     <string name="w16a_sdesc_now_imm">播放中 5 秒無操作時隱藏，點擊底部條恢復；關閉後標題條始終顯示</string>
     <string name="w16a_sdesc_now_audio">點擊底部影片入口時跳轉至聽影片；關閉後跳轉至影片詳情頁（預設）</string>
     <string name="w16a_sdesc_auto_hq">自動選擇帳號與裝置支援的最高畫質；關閉後依下方的 Wi-Fi 與行動網路預設畫質播放</string>
-    <string name="w16a_sdesc_card_trans">優先使用系統轉場動畫，不可用時自動透過 Android 共用元素連續展開與返回</string>
+    <string name="w16a_sdesc_card_trans">預設使用 Android 共用元素，從來源卡片或按鈕連續展開與返回</string>
     <string name="w16a_sdesc_skip_oped">番劇提供跳過區間時，播放中自動跳過片頭與片尾；否則完整播放</string>
     <string name="w16a_sdesc_bg_play">離開應用程式或鎖定螢幕後繼續播放；關閉後離開或鎖螢幕時停止播放</string>
     <string name="w16a_sdesc_center_fs">於畫面中央上下滑動進入或退出全螢幕；關閉後中央縱向滑動不再觸發全螢幕切換</string>

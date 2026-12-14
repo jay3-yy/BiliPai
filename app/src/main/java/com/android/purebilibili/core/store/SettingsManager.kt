@@ -730,7 +730,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             refreshLocatorPositionY = preferences[KEY_REFRESH_LOCATOR_POSITION_Y] ?: 1f,
             homeRefreshUndoVisible = preferences[KEY_HOME_REFRESH_UNDO_VISIBLE] ?: true,
             cardAnimationEnabled = preferences[KEY_CARD_ANIMATION_ENABLED] ?: false,
-            cardTransitionEnabled = preferences[KEY_CARD_TRANSITION_ENABLED] ?: false,
+            cardTransitionEnabled = preferences[KEY_CARD_TRANSITION_ENABLED] ?: DEFAULT_CARD_TRANSITION_ENABLED,
             cardTransitionMethod = CardTransitionMethod.fromStorageValue(preferences[KEY_CARD_TRANSITION_METHOD]),
             cardTransitionMotionConfig = readCardTransitionMotionConfig(preferences),
             cardRemovalDissolveMode = readCardRemovalDissolveMode(preferences),
@@ -2585,9 +2585,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.edit { preferences -> preferences[KEY_CARD_ANIMATION_ENABLED] = value }
     }
 
-    // 卡片展开过渡默认关闭，已保存的用户选择保持优先。
+    // 卡片展开过渡默认开启，已保存的用户选择保持优先。
     fun getCardTransitionEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_CARD_TRANSITION_ENABLED] ?: false }.distinctUntilChanged()
+        .map { preferences -> preferences[KEY_CARD_TRANSITION_ENABLED] ?: DEFAULT_CARD_TRANSITION_ENABLED }.distinctUntilChanged()
 
     suspend fun setCardTransitionEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_CARD_TRANSITION_ENABLED] = value }

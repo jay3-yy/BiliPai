@@ -860,7 +860,8 @@ enum class CardRemovalDissolveMode {
     OFF,
 }
 
-// 设置流加载前使用相同的轻量视觉默认值，避免首帧短暂启用模糊或卡片展开。
+internal const val DEFAULT_CARD_TRANSITION_ENABLED = true
+
 enum class CardTransitionMethod(val storageValue: String) {
     AUTO("auto"),
     OFFICIAL("official"),
@@ -871,8 +872,10 @@ enum class CardTransitionMethod(val storageValue: String) {
     STANDARD("standard");
 
     companion object {
+        val Default = ANDROID_SHARED
+
         fun fromStorageValue(value: String?): CardTransitionMethod =
-            entries.firstOrNull { it.storageValue == value } ?: AUTO
+            entries.firstOrNull { it.storageValue == value } ?: Default
     }
 }
 
@@ -1254,8 +1257,8 @@ data class HomeSettings(
     val refreshLocatorPositionY: Float = 1f,
     val homeRefreshUndoVisible: Boolean = true, // 刷新后的撤销按钮默认开启，防止手滑丢失想看的视频
     val cardAnimationEnabled: Boolean = false,    //  卡片进场动画（默认关闭）
-    val cardTransitionEnabled: Boolean = false,   // 卡片展开过渡按需开启
-    val cardTransitionMethod: CardTransitionMethod = CardTransitionMethod.AUTO,
+    val cardTransitionEnabled: Boolean = DEFAULT_CARD_TRANSITION_ENABLED,
+    val cardTransitionMethod: CardTransitionMethod = CardTransitionMethod.Default,
     val cardTransitionMotionConfig: CardTransitionMotionConfig = CardTransitionMotionConfig.Standard,
     val cardRemovalDissolveMode: CardRemovalDissolveMode = CardRemovalDissolveMode.STANDARD,
     // [Retired] 旧的首页 feed「智能流畅优先」，固定关闭。

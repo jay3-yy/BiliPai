@@ -11,7 +11,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String>
     "animation.app_navigation_settings.miuix_transition_blur_enabled" to localizedString(R.string.w16a_sdesc_miuix_blur, "滑动返回时，模糊后方页面；返回时不模糊后方页面"),
     "animation.bottom_bar_blur_enabled" to localizedString(R.string.animation_bottom_blur_summary, "模糊底栏背后的内容，不含折射和光效"),
     "animation.card_animation_enabled" to localizedString(R.string.animation_card_entrance_summary, "打开首页时卡片依次淡入"),
-    "animation.card_transition_enabled" to localizedString(R.string.w16a_sdesc_card_trans, "优先使用系统金标，不可用时自动通过安卓共享元素连续展开与返回"),
+    "animation.card_transition_enabled" to localizedString(R.string.w16a_sdesc_card_trans, "默认使用安卓共享元素，从来源卡片或按钮连续展开和返回"),
     CARD_TRANSITION_METHOD_SETTING_ID to localizedString(R.string.w16a_sdesc_trans_method, "手动选择测试接口，查看当前可用接口和最近播放入口使用的接口"),
     CARD_TRANSITION_MOTION_SETTING_ID to localizedString(R.string.animation_card_transition_motion_desc, "调节一镜到底展开与返回的预设、缓动或物理弹簧、时长及返回节奏"),
     CARD_REMOVAL_DISSOLVE_SETTING_ID to localizedString(R.string.w16a_sdesc_dissolve, "首页不感兴趣和稍后再看单条移除支持标准、快速和关闭三档消散效果"),

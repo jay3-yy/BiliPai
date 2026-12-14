@@ -1389,13 +1389,13 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_ob_preset_rec">推薦預設</string>
     <string name="w15_ob_preset_rec_sub">MD3 跟隨系統、原生底欄、五個純文字頂部標籤，預設輕量動效</string>
     <string name="w15_ob_preset_smooth">流暢優先</string>
-    <string name="w15_ob_preset_smooth_sub">原生材質與底欄，關閉卡片展開與載入佔位動效</string>
+    <string name="w15_ob_preset_smooth_sub">原生材質與底欄，開啟一鏡到底，關閉載入佔位動效</string>
     <string name="w15_ob_preset_saver">省流量</string>
     <string name="w15_ob_preset_saver_sub">行動網路自動省流量，首頁封面更克制</string>
     <string name="w15_ob_s_md3">預設使用 MD3 / Material 3</string>
     <string name="w15_ob_s_native">使用原生材質與底欄，液態玻璃依需開啟</string>
     <string name="w15_ob_s_tabs">首頁頂部標籤純文字顯示 5 個</string>
-    <string name="w15_ob_s_nomotion">關閉卡片展開、直播即時畫面過渡與載入佔位動效</string>
+    <string name="w15_ob_s_nomotion">開啟一鏡到底，關閉直播即時畫面過渡與載入佔位動效</string>
     <string name="w15_ob_s_lowres">省流量時首頁封面使用低清晰度</string>
     <string name="w15_ua_title1">開源免費</string>
     <string name="w15_ua_body1">本應用程式為開源免費專案，僅供學習與交流，不提供商業服務，亦與嗶哩嗶哩官方無關。</string>
