@@ -589,6 +589,9 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
             .toSet()
         _pinnedUserIds.value = pinned
         _hiddenUserIds.value = hidden
+        // 已读标记按账号持久化，重启后据此压掉服务端仍未同步清除的红点。
+        seenUplistPosts.clear()
+        seenUplistPosts.putAll(decodeDynamicUplistSeenPosts(userPrefs.getStringSet(KEY_UPLIST_SEEN_POSTS, null)))
 
         // 加载显示模式
         val modeName = userPrefs.getString(KEY_DISPLAY_MODE, DynamicDisplayMode.SIDEBAR.name)
@@ -1474,14 +1477,25 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         val seen = seenUplistPosts[mid]
         if (latest != null && (seen == null || latest.isNewerThan(seen))) {
             seenUplistPosts[mid] = latest
+            persistUplistSeenPosts()
         }
+        val wasVisible = mid in sortAnchorUpdateMids
         sortAnchorUpdateMids = sortAnchorUpdateMids - mid
         _uiState.update { state ->
             if (mid !in state.uplistUpdateMids) state
             else state.copy(uplistUpdateMids = (state.uplistUpdateMids - mid).toImmutableSet())
         }
+        // 红点消失后该 UP 不再属于“有更新”分组，必须立刻重排侧栏，
+        // 否则它会停留在原位置，表现为“没红点的排在有红点前面”。
+        if (wasVisible) rebuildFollowedUsers()
     }
     
+    private fun persistUplistSeenPosts() {
+        userPrefs.edit()
+            .putStringSet(KEY_UPLIST_SEEN_POSTS, encodeDynamicUplistSeenPosts(seenUplistPosts))
+            .apply()
+    }
+
     fun loadMore(selectedTab: Int = _selectedTab.value) {
         val requestType = resolveDynamicFeedRequestType(selectedTab)
         val page = _uiState.value.timelinePage(requestType)
@@ -3860,6 +3874,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         private const val KEY_NOT_INTERESTED_DYNAMIC_IDS = "not_interested_dynamic_ids_v1"
         private const val KEY_PINNED_USERS = "dynamic_pinned_users"
         private const val KEY_HIDDEN_USERS = "dynamic_hidden_users"
+        private const val KEY_UPLIST_SEEN_POSTS = "dynamic_uplist_seen_posts"
         private const val KEY_DISPLAY_MODE = "dynamic_display_mode"
         private const val KEY_SELECTED_TAB = "dynamic_selected_tab"
         private const val DYNAMIC_TOP_TAB_COUNT = 4

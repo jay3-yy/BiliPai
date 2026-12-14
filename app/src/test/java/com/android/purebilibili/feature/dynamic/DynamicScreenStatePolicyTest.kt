@@ -1174,7 +1174,131 @@ class DynamicScreenStatePolicyTest {
         assertEquals(emptySet(), resolveDisplayedDynamicUplistUpdateMids(updates, redDotVisible = false))
         assertEquals(updates, resolveDisplayedDynamicUplistUpdateMids(updates, redDotVisible = true))
     }
+
+    @Test
+    fun `seen posts round trip through the persisted string set`() {
+        val seen = mapOf(
+            11L to DynamicPostMark("100", 100L),
+            22L to DynamicPostMark("201", 200L),
+        )
+        val encoded = encodeDynamicUplistSeenPosts(seen)
+        assertEquals(setOf("11:100:100", "22:201:200"), encoded)
+        assertEquals(seen, decodeDynamicUplistSeenPosts(encoded))
+        assertTrue(decodeDynamicUplistSeenPosts(null).isEmpty())
+        assertTrue(decodeDynamicUplistSeenPosts(emptySet()).isEmpty())
+    }
+
+    @Test
+    fun `seen post decoding drops malformed entries and keeps the newest per author`() {
+        val decoded = decodeDynamicUplistSeenPosts(setOf(
+            "11:100:100",
+            "11:101:100",   // same second, larger id wins
+            "22:200:abc",   // bad timestamp
+            "xx:200:200",   // bad mid
+            "33:300",       // missing field
+            "44::200",      // empty id
+            "55:500:500:extra",
+            "-1:600:600",
+        ))
+        assertEquals(mapOf(11L to DynamicPostMark("101", 100L)), decoded)
+    }
+
+    @Test
+    fun `seen post encoding skips unusable marks and clamps negative timestamps`() {
+        val encoded = encodeDynamicUplistSeenPosts(mapOf(
+            0L to DynamicPostMark("1", 1L),
+            11L to DynamicPostMark("", 1L),
+            22L to DynamicPostMark("a:b", 1L),
+            33L to DynamicPostMark("300", -5L),
+        ))
+        assertEquals(setOf("33:300:0"), encoded)
+    }
+
+    @Test
+    fun `persisted seen post suppresses a stale server update flag after restart`() {
+        // 模拟重启：dismissed 为空，仅靠持久化的 seenPosts 压住服务端仍返回的 has_update=true。
+        val (visible, retained) = reconcileDynamicUplistUpdateMids(
+            serverUpdates = mapOf(11L to true, 22L to true),
+            dismissedMids = emptySet(),
+            seenPosts = mapOf(
+                11L to DynamicPostMark("100", 100L),  // 已读到 100，当前最新也是 100 → 不亮
+                22L to DynamicPostMark("200", 200L),  // 已读到 200，当前最新是 201 → 重新亮
+            ),
+            latestPosts = mapOf(
+                11L to DynamicPostMark("100", 100L),
+                22L to DynamicPostMark("201", 201L),
+            ),
+        )
+        assertEquals(setOf(22L), visible)
+        assertTrue(retained.isEmpty())
+    }
+
+    @Test
+    fun `missing latest post cannot revive a persisted seen mark on cold start`() {
+        // 冷启动时时间线/作者页尚未恢复：latestPosts 为空，服务端 has_update=true 不应重新亮已读红点。
+        val (visible, retained) = reconcileDynamicUplistUpdateMids(
+            serverUpdates = mapOf(11L to true, 22L to true),
+            dismissedMids = emptySet(),
+            seenPosts = mapOf(11L to DynamicPostMark("100", 100L)),
+            latestPosts = emptyMap(),
+        )
+        // 11 已读且无本地 latest → 压住；22 未读（不在 seenPosts）→ 保留红点。
+        assertEquals(setOf(22L), visible)
+        assertTrue(retained.isEmpty())
+    }
+
+    @Test
+    fun `clearing a dot removes the author from the updates first sort group`() {
+        val users = listOf(
+            buildSidebarUser(11L, name = "a", lastActiveTs = 10L),
+            buildSidebarUser(22L, name = "b", lastActiveTs = 20L),
+            buildSidebarUser(33L, name = "c", lastActiveTs = 30L),
+        )
+        val before = sortDynamicFollowedUsers(
+            users = users,
+            pinnedUserIds = emptySet(),
+            hiddenUserIds = emptySet(),
+            showHidden = true,
+            sortUpdateMids = setOf(11L),
+            sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST,
+        ).map { it.uid }
+        assertEquals(listOf(11L, 33L, 22L), before)
+
+        val after = sortDynamicFollowedUsers(
+            users = users,
+            pinnedUserIds = emptySet(),
+            hiddenUserIds = emptySet(),
+            showHidden = true,
+            sortUpdateMids = emptySet(),
+            sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST,
+        ).map { it.uid }
+        assertEquals(listOf(33L, 22L, 11L), after)
+    }
+
+    @Test
+    fun `seen post cap keeps the newest authors only`() {
+        val seen = (1L..(DYNAMIC_UPLIST_SEEN_POSTS_MAX + 10)).associateWith { mid ->
+            DynamicPostMark(mid.toString(), mid * 10L)
+        }
+        val decoded = decodeDynamicUplistSeenPosts(encodeDynamicUplistSeenPosts(seen))
+        assertEquals(DYNAMIC_UPLIST_SEEN_POSTS_MAX, decoded.size)
+        assertFalse(1L in decoded)
+        assertTrue(DYNAMIC_UPLIST_SEEN_POSTS_MAX + 10L in decoded)
+    }
 }
+
+private fun buildSidebarUser(
+    uid: Long,
+    name: String,
+    lastActiveTs: Long,
+    isLive: Boolean = false,
+) = SidebarUser(
+    uid = uid,
+    name = name,
+    face = "",
+    isLive = isLive,
+    lastActiveTs = lastActiveTs,
+)
 
 private fun buildDynamicItem(
     id: String,

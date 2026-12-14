@@ -882,6 +882,41 @@ internal fun DynamicUiState.latestDynamicPosts(mids: Set<Long>): Map<Long, Dynam
     return latest
 }
 
+internal const val DYNAMIC_UPLIST_SEEN_POSTS_MAX = 2000
+
+/** 已读标记持久化格式：`<mid>:<动态id>:<pub_ts>`；动态 id 自身只含数字，不含分隔符。 */
+internal fun encodeDynamicUplistSeenPosts(seenPosts: Map<Long, DynamicPostMark>): Set<String> =
+    seenPosts.entries
+        .sortedBy { it.key }
+        .mapNotNull { (mid, mark) ->
+            val id = mark.id.trim()
+            if (mid <= 0L || id.isEmpty() || id.contains(':')) return@mapNotNull null
+            "$mid:$id:${mark.pubTs.coerceAtLeast(0L)}"
+        }
+        .toSet()
+
+internal fun decodeDynamicUplistSeenPosts(raw: Set<String>?): Map<Long, DynamicPostMark> {
+    if (raw.isNullOrEmpty()) return emptyMap()
+    val decoded = LinkedHashMap<Long, DynamicPostMark>()
+    for (entry in raw) {
+        val parts = entry.split(':')
+        if (parts.size != 3) continue
+        val mid = parts[0].toLongOrNull() ?: continue
+        val id = parts[1].trim()
+        val pubTs = parts[2].toLongOrNull() ?: continue
+        if (mid <= 0L || id.isEmpty()) continue
+        val candidate = DynamicPostMark(id, pubTs.coerceAtLeast(0L))
+        val previous = decoded[mid]
+        if (previous == null || candidate.isNewerThan(previous)) decoded[mid] = candidate
+    }
+    if (decoded.size <= DYNAMIC_UPLIST_SEEN_POSTS_MAX) return decoded
+    // 超限时丢弃最旧的已读记录，保留 pubTs 最新的作者，避免 SharedPreferences 无限增长。
+    return decoded.entries
+        .sortedWith(compareByDescending<Map.Entry<Long, DynamicPostMark>> { it.value.pubTs }.thenBy { it.key })
+        .take(DYNAMIC_UPLIST_SEEN_POSTS_MAX)
+        .associate { it.key to it.value }
+}
+
 internal fun reconcileDynamicUplistUpdateMids(
     serverUpdates: Map<Long, Boolean>,
     dismissedMids: Set<Long>,
@@ -894,11 +929,13 @@ internal fun reconcileDynamicUplistUpdateMids(
     val visible = serverUpdates.filterValues { it }.keys.toMutableSet()
     visible.removeAll(retained)
     for ((mid, seen) in seenPosts) {
-        val latest = latestPosts[mid] ?: continue
-        if (latest.isNewerThan(seen)) {
+        val latest = latestPosts[mid]
+        if (latest != null && latest.isNewerThan(seen)) {
             visible.add(mid)
             retained.remove(mid)
         } else {
+            // 本地已读就是权威已读：重启或冷启动时 latestPosts 可能来自旧缓存/尚未恢复，
+            // 服务端 has_update=true 不足以覆盖已读；只有本地观察到严格更新的帖子才重新亮。
             visible.remove(mid)
         }
     }
