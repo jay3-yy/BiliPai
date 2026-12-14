@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release669_hl_transition_t">一鏡到底預設開啟</string>
+    <string name="release669_hl_transition_d">點開影片時，卡片預設透過 Android 共用元素展開，返回時回到原位。已儲存的開關和介面選擇會保留。</string>
+    <string name="release669_hl_levels_t">音量與亮度新增玻璃刻度尺</string>
+    <string name="release669_hl_levels_d">玻璃提示跟隨深淺色。滑動時數字捲動，太陽隨亮度旋轉，經過長刻度和到達兩端時觸感更明顯。</string>
+    <string name="release669_hl_filmstrip_t">精細拖曳時預覽連續畫面</string>
+    <string name="release669_hl_filmstrip_d">沿縮圖找到想看的瞬間。沒有預覽圖時，仍可對照時間刻度精確定位。</string>
+    <string name="release669_hl_comments_t">長按留言即可封鎖</string>
+    <string name="release669_hl_comments_d">依暱稱或內文新增本機封鎖詞，誤操作可復原。設定中也能依 UID、表情和 @ 規則過濾留言。</string>
+    <string name="release669_hl_later_t">自選稍後再看的儲存位置</string>
+    <string name="release669_hl_later_d">在收藏夾管理中選擇一個收藏夾，之後新增的影片會存到那裡。僅目前帳號生效，原清單保持不變。</string>
+    <string name="release669_hl_sponsor_t">空降助手新增測速與年度回顧</string>
+    <string name="release669_hl_sponsor_d">一次測試多個社群伺服器，選擇最快的節點。支援年度回顧的伺服器還能查看投稿與節省時間統計。</string>
+</resources>

@@ -1496,7 +1496,8 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
 ) + communityReleaseHighlights(658) + communityReleaseHighlights(659) + communityReleaseHighlights(660) +
     release0129Highlights(661) + release0129Highlights(662) +
     release0130Highlights(663) + release0130Highlights(664) +
-    release0131Highlights(665) + release0132Highlights(666) + release0133Highlights(667)
+    release0131Highlights(665) + release0132Highlights(666) + release0133Highlights(667) +
+    release0134Highlights(669)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1542,6 +1543,54 @@ private fun release0132Highlights(versionCode: Int): List<UpdateHighlight> = lis
         title = localizedString(R.string.release666_hl_comment_network_t, "评论层级、网络与动效细节优化"),
         description = localizedString(R.string.release666_hl_comment_network_d, "增强评论楼中楼预览层级背景区分，优化代理、DoH、CDN 预取竞速、封面预加载与卡片动效。"),
         icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+)
+
+private fun release0134Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "transition_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release669_hl_transition_t, "一镜到底默认开启"),
+        description = localizedString(R.string.release669_hl_transition_d, "点开视频时，卡片默认通过安卓共享元素展开，返回时落回原位。已保存的开关和接口选择会保留。"),
+        icon = UpdateHighlightIcon.TRANSITION_CURVE,
+    ),
+    UpdateHighlight(
+        id = "levels_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release669_hl_levels_t, "音量和亮度有了玻璃刻度尺"),
+        description = localizedString(R.string.release669_hl_levels_d, "玻璃提示跟随深浅色。滑动时数字滚动，太阳随亮度旋转，经过长刻度和到达两端时触感更明显。"),
+        icon = UpdateHighlightIcon.TUNE,
+    ),
+    UpdateHighlight(
+        id = "filmstrip_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release669_hl_filmstrip_t, "精细拖动时预览连续画面"),
+        description = localizedString(R.string.release669_hl_filmstrip_d, "沿缩略图找到想看的瞬间。没有预览图时，仍可对照时间刻度精确定位。"),
+        icon = UpdateHighlightIcon.CHAPTER_SEGMENTS,
+    ),
+    UpdateHighlight(
+        id = "comments_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release669_hl_comments_t, "长按评论即可屏蔽"),
+        description = localizedString(R.string.release669_hl_comments_d, "按昵称或正文添加本机屏蔽词，误操作可撤销。设置中还可按 UID、表情和 @ 规则过滤评论。"),
+        icon = UpdateHighlightIcon.CONTENT_CUT,
+    ),
+    UpdateHighlight(
+        id = "later_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release669_hl_later_t, "自选稍后再看的保存位置"),
+        description = localizedString(R.string.release669_hl_later_d, "在收藏夹管理中选择一个收藏夹，之后添加的视频会存到那里。仅当前账号生效，原列表保持不变。"),
+        icon = UpdateHighlightIcon.WATCH_LATER,
+    ),
+    UpdateHighlight(
+        id = "sponsor_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release669_hl_sponsor_t, "空降助手新增测速与年度回顾"),
+        description = localizedString(R.string.release669_hl_sponsor_d, "一次测试多个社区服务器，选择最快的节点。支持年度回顾的服务器还可查看投稿和节省时间统计。"),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_plugins_action, "插件中心"),
+        icon = UpdateHighlightIcon.NETWORK_SHIELD,
     ),
 )
 

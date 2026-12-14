@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release669_hl_transition_t">一镜到底默认开启</string>
+    <string name="release669_hl_transition_d">点开视频时，卡片默认通过安卓共享元素展开，返回时落回原位。已保存的开关和接口选择会保留。</string>
+    <string name="release669_hl_levels_t">音量和亮度有了玻璃刻度尺</string>
+    <string name="release669_hl_levels_d">玻璃提示跟随深浅色。滑动时数字滚动，太阳随亮度旋转，经过长刻度和到达两端时触感更明显。</string>
+    <string name="release669_hl_filmstrip_t">精细拖动时预览连续画面</string>
+    <string name="release669_hl_filmstrip_d">沿缩略图找到想看的瞬间。没有预览图时，仍可对照时间刻度精确定位。</string>
+    <string name="release669_hl_comments_t">长按评论即可屏蔽</string>
+    <string name="release669_hl_comments_d">按昵称或正文添加本机屏蔽词，误操作可撤销。设置中还可按 UID、表情和 @ 规则过滤评论。</string>
+    <string name="release669_hl_later_t">自选稍后再看的保存位置</string>
+    <string name="release669_hl_later_d">在收藏夹管理中选择一个收藏夹，之后添加的视频会存到那里。仅当前账号生效，原列表保持不变。</string>
+    <string name="release669_hl_sponsor_t">空降助手新增测速与年度回顾</string>
+    <string name="release669_hl_sponsor_d">一次测试多个社区服务器，选择最快的节点。支持年度回顾的服务器还可查看投稿和节省时间统计。</string>
+</resources>

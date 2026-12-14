@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release669_hl_transition_t">Shared transitions by default</string>
+    <string name="release669_hl_transition_d">Video cards expand and return using Android shared elements. Your saved transition settings still apply.</string>
+    <string name="release669_hl_levels_t">Glass volume and brightness controls</string>
+    <string name="release669_hl_levels_d">The glass overlay follows your theme. Digits roll, the sun rotates with brightness, and longer marks and limits give stronger haptic feedback.</string>
+    <string name="release669_hl_filmstrip_t">Find a scene with filmstrip previews</string>
+    <string name="release669_hl_filmstrip_d">Fine scrubbing shows a strip of thumbnails or a time ruler when previews are unavailable.</string>
+    <string name="release669_hl_comments_t">Filter comments with a long press</string>
+    <string name="release669_hl_comments_d">Block a nickname or phrase on this device and undo it if needed. Settings also include filters for user IDs, emoji and mentions.</string>
+    <string name="release669_hl_later_t">Choose where Watch Later saves videos</string>
+    <string name="release669_hl_later_d">Choose a folder in Favorites for new saves on this account. Existing videos stay in their original list.</string>
+    <string name="release669_hl_sponsor_t">SponsorBlock speed tests and yearly recap</string>
+    <string name="release669_hl_sponsor_d">Test community servers together and choose the fastest. Supported servers also show annual submissions and time saved.</string>
+</resources>
