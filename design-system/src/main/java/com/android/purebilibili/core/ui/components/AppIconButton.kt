@@ -1,8 +1,10 @@
 package com.android.purebilibili.core.ui.components
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -119,7 +121,14 @@ private fun AppIconButtonImpl(
         registry == null || registry.hostView == null || registry.hostView === LocalView.current
     }
     if (autoBackLabel != null) {
-        val contentColor = LocalContentColor.current
+        val baseContentColor = LocalContentColor.current
+        val contentColor = if (enabled) {
+            colors?.contentColor?.takeIf { it != Color.Unspecified } ?: baseContentColor
+        } else {
+            colors?.disabledContentColor?.takeIf { it != Color.Unspecified }
+                ?: baseContentColor.copy(alpha = 0.38f)
+        }
+        val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
         val anchorModifier = modifier.navBackButtonTransitionAnchor(
             autoSlot = false,
             isCloseIcon = false,
@@ -127,10 +136,15 @@ private fun AppIconButtonImpl(
         )
         val capsuleBody: @Composable (Modifier) -> Unit = { shellModifier ->
             val glassSurfaceProvided = LocalAppIconButtonGlassSurfaceProvided.current
-            val fallbackBackground = if (glassSurfaceProvided || !LocalAppThemeConfig.current.liquidGlassEnabled) {
-                Color.Transparent
+            val explicitContainer = if (enabled) {
+                colors?.containerColor?.takeIf { it != Color.Unspecified }
             } else {
-                AppSurfaceTokens.surfaceContainer().copy(alpha = 0.72f)
+                colors?.disabledContainerColor?.takeIf { it != Color.Unspecified }
+            }
+            val fallbackBackground = when {
+                explicitContainer != null -> explicitContainer
+                glassSurfaceProvided || !LocalAppThemeConfig.current.liquidGlassEnabled -> Color.Transparent
+                else -> AppSurfaceTokens.surfaceContainer().copy(alpha = 0.72f)
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -144,16 +158,24 @@ private fun AppIconButtonImpl(
                             Modifier.background(fallbackBackground, CircleShape)
                         } else Modifier
                     )
-                    .clickable(enabled = enabled, role = Role.Button, onClick = feedbackClick)
+                    .clickable(
+                        interactionSource = resolvedInteractionSource,
+                        indication = LocalIndication.current,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = feedbackClick,
+                    )
                     .padding(start = 10.dp, end = if (autoBackLabel.isNumericBadge) 10.dp else 13.dp),
             ) {
-                Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                    content()
+                CompositionLocalProvider(LocalContentColor provides contentColor) {
+                    Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                        content()
+                    }
+                    AppBackCapsuleLabelChip(
+                        label = autoBackLabel,
+                        contentColor = contentColor,
+                    )
                 }
-                AppBackCapsuleLabelChip(
-                    label = autoBackLabel,
-                    contentColor = contentColor,
-                )
             }
         }
         CompositionLocalProvider(

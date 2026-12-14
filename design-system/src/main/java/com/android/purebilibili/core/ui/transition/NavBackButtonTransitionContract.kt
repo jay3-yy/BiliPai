@@ -20,6 +20,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -113,7 +115,7 @@ val LocalNavBackButtonAnchorRegistry = staticCompositionLocalOf<NavBackButtonAnc
 val LocalNavBackButtonAnchorOwner = staticCompositionLocalOf<Any?> { null }
 val LocalNavBackButtonEntryRootRef = staticCompositionLocalOf<NavBackButtonEntryRootRef?> { null }
 /** 由导航宿主按真实返回栈父页注入的自动返回胶囊文字（如 `< 设置` / `< 消息` / `< 我的`）。 */
-val LocalNavBackButtonAutoLabel = staticCompositionLocalOf<NavBackButtonLabelSpec?> { null }
+val LocalNavBackButtonAutoLabel = compositionLocalOf<NavBackButtonLabelSpec?> { null }
 
 /**
  * 将顶栏返回按钮或带标题/未读计数文字的返回胶囊注册到跨页形变注册表。
@@ -135,13 +137,31 @@ fun Modifier.navBackButtonTransitionAnchor(
     val normalizedLabel = remember(label) {
         label?.takeIf { it.text.isNotBlank() }?.let { it.copy(text = it.text.trim()) }
     }
+    val lastValidRect = remember(registry, owner, token) { arrayOfNulls<Rect>(1) }
+    SideEffect {
+        val cachedRect = lastValidRect[0]
+        if (cachedRect != null) {
+            registry.updateAnchor(
+                owner = owner,
+                token = token,
+                rectInHost = cachedRect,
+                explicit = !autoSlot || normalizedLabel != null,
+                isCloseIcon = isCloseIcon,
+                label = normalizedLabel,
+            )
+        }
+    }
     DisposableEffect(registry, owner, token) {
-        onDispose { registry.clearAnchor(owner, token) }
+        onDispose {
+            lastValidRect[0] = null
+            registry.clearAnchor(owner, token)
+        }
     }
 
     return this
         .onGloballyPositioned { coords ->
             if (!coords.isAttached) {
+                lastValidRect[0] = null
                 registry.clearAnchor(owner, token)
                 return@onGloballyPositioned
             }
@@ -150,6 +170,7 @@ fun Modifier.navBackButtonTransitionAnchor(
             val rejectCompositeSlot = autoSlot && normalizedLabel == null &&
                 width > height * AUTO_BACK_SLOT_MAX_ASPECT_RATIO
             if (width <= 1f || height <= 1f || rejectCompositeSlot) {
+                lastValidRect[0] = null
                 registry.clearAnchor(owner, token)
                 return@onGloballyPositioned
             }
@@ -161,13 +182,16 @@ fun Modifier.navBackButtonTransitionAnchor(
                 coords.positionInRoot()
             }
             if (!topLeft.x.isFinite() || !topLeft.y.isFinite()) {
+                lastValidRect[0] = null
                 registry.clearAnchor(owner, token)
                 return@onGloballyPositioned
             }
+            val rect = Rect(topLeft.x, topLeft.y, topLeft.x + width, topLeft.y + height)
+            lastValidRect[0] = rect
             registry.updateAnchor(
                 owner = owner,
                 token = token,
-                rectInHost = Rect(topLeft.x, topLeft.y, topLeft.x + width, topLeft.y + height),
+                rectInHost = rect,
                 explicit = !autoSlot || normalizedLabel != null,
                 isCloseIcon = isCloseIcon,
                 label = normalizedLabel,

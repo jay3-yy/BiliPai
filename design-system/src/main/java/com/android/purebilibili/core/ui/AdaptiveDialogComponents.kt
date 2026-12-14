@@ -26,9 +26,11 @@ import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -428,20 +430,46 @@ private fun MiuixAlertDialogBody(
                 }
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.End
-        ) {
-            if (dismissButton != null) {
-                Box(modifier = Modifier.padding(horizontal = 4.dp)) {
-                    ProvideAppActionContentColor(dismissContentColor, dismissButton)
+        if (confirmButton != null || dismissButton != null) {
+            if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalNativeMiuixDialogActionRow provides true) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        dismissButton?.let { action ->
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                ProvideAppActionContentColor(dismissContentColor, action)
+                            }
+                        }
+                        confirmButton?.let { action ->
+                            androidx.compose.runtime.CompositionLocalProvider(LocalNativeMiuixConfirmAction provides true) {
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                    ProvideAppActionContentColor(confirmContentColor, action)
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-            if (confirmButton != null) {
-                Box(modifier = Modifier.padding(horizontal = 4.dp)) {
-                    ProvideAppActionContentColor(confirmContentColor, confirmButton)
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    if (dismissButton != null) {
+                        Box(modifier = Modifier.padding(horizontal = 4.dp)) {
+                            ProvideAppActionContentColor(dismissContentColor, dismissButton)
+                        }
+                    }
+                    if (confirmButton != null) {
+                        Box(modifier = Modifier.padding(horizontal = 4.dp)) {
+                            ProvideAppActionContentColor(confirmContentColor, confirmButton)
+                        }
+                    }
                 }
             }
         }
@@ -524,10 +552,27 @@ private fun NativeMiuixDialogTextSlot(
  * But actually providing TextStyle above might be enough for simple Text() children.
  * If user passes TextButton, we might need to conform it.
  */
+enum class AppDialogActionVisualRole {
+    NEUTRAL,
+    PRIMARY,
+    DESTRUCTIVE,
+}
+
+internal fun resolveAppDialogActionVisualRole(
+    isConfirm: Boolean,
+    tone: AppDialogActionTone,
+): AppDialogActionVisualRole = when {
+    tone == AppDialogActionTone.DESTRUCTIVE -> AppDialogActionVisualRole.DESTRUCTIVE
+    isConfirm -> AppDialogActionVisualRole.PRIMARY
+    else -> AppDialogActionVisualRole.NEUTRAL
+}
+
 @Composable
 internal fun AdaptiveDialogAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tone: AppDialogActionTone = AppDialogActionTone.DEFAULT,
     content: @Composable () -> Unit
 ) {
     if (com.android.purebilibili.core.ui.renderer.glass.LocalGlassDialogActionRow.current) {
@@ -535,18 +580,38 @@ internal fun AdaptiveDialogAction(
             onClick = onClick,
             isConfirm = com.android.purebilibili.core.ui.renderer.glass.LocalGlassDialogConfirmAction.current,
             modifier = modifier,
+            enabled = enabled,
+            tone = tone,
             content = content,
         )
         return
     }
     if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
-        val colors = if (LocalNativeMiuixConfirmAction.current) {
-            top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary()
-        } else {
-            top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors()
+        val visualRole = resolveAppDialogActionVisualRole(
+            isConfirm = LocalNativeMiuixConfirmAction.current,
+            tone = tone,
+        )
+        val colors = when (visualRole) {
+            AppDialogActionVisualRole.DESTRUCTIVE -> {
+                val errorColor = MaterialTheme.colorScheme.error
+                val onErrorColor = resolveButtonContentColor(
+                    containerColor = errorColor,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                    colorScheme = MaterialTheme.colorScheme,
+                )
+                top.yukonga.miuix.kmp.basic.ButtonColors(
+                    color = errorColor,
+                    disabledColor = errorColor.copy(alpha = 0.38f),
+                    contentColor = onErrorColor,
+                    disabledContentColor = onErrorColor.copy(alpha = 0.55f),
+                )
+            }
+            AppDialogActionVisualRole.PRIMARY -> top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColorsPrimary()
+            AppDialogActionVisualRole.NEUTRAL -> top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors()
         }
         top.yukonga.miuix.kmp.basic.Button(
             onClick = onClick,
+            enabled = enabled,
             modifier = if (LocalNativeMiuixDialogActionRow.current) modifier.fillMaxWidth() else modifier,
             colors = colors,
         ) {
@@ -555,6 +620,13 @@ internal fun AdaptiveDialogAction(
         return
     }
     val layoutPolicy = resolveDialogActionLayoutPolicy()
+    val visualRole = resolveAppDialogActionVisualRole(isConfirm = false, tone = tone)
+    val baseContentColor = if (visualRole == AppDialogActionVisualRole.DESTRUCTIVE) {
+        MaterialTheme.colorScheme.error
+    } else {
+        androidx.compose.material3.LocalContentColor.current
+    }
+    val resolvedContentColor = if (enabled) baseContentColor else baseContentColor.copy(alpha = 0.38f)
     Box(
         modifier = modifier
             .then(
@@ -564,9 +636,11 @@ internal fun AdaptiveDialogAction(
                     Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
                 }
             )
-            .clickable(onClick = onClick),
+            .clip(MaterialTheme.shapes.small)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        content()
+        ProvideAppActionContentColor(resolvedContentColor, content)
     }
 }
