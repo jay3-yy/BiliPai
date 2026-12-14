@@ -76,7 +76,7 @@ internal data class UpdateHighlight(
  * Each release adds entries tagged with its `introducedVersionCode` (matching `app/build.gradle.kts`).
  * `latestReleaseHighlights(versionCode)` always resolves only the highest `introducedVersionCode <= versionCode`,
  * so every new version automatically replaces the previous release's preview cards.
- * 历史版本的赞赏入口仅在点击「支持作者」时打开赞赏弹窗。
+ * 赞赏入口放在首位，仅在点击「支持作者」时打开赞赏弹窗。
  */
 internal val updateHighlightCatalog: List<UpdateHighlight>
     get() = listOf(
@@ -1547,6 +1547,7 @@ private fun release0132Highlights(versionCode: Int): List<UpdateHighlight> = lis
 )
 
 private fun release0136Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
     UpdateHighlight(
         id = "wallpaper_$versionCode",
         introducedVersionCode = versionCode,
