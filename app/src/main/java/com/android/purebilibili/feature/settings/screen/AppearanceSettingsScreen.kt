@@ -481,6 +481,7 @@ fun AppearanceSettingsContent(
     val homeWallpaperEffectScopeOptions = remember {
         listOf(
             AppSegmentOption(HomeWallpaperEffectScope.HOME_ONLY, context.getString(R.string.appearance_wallpaper_scope_home)),
+            AppSegmentOption(HomeWallpaperEffectScope.BROWSING, context.getString(R.string.appearance_wallpaper_scope_browsing)),
             AppSegmentOption(HomeWallpaperEffectScope.GLOBAL, context.getString(R.string.appearance_wallpaper_scope_global))
         )
     }
@@ -2418,6 +2419,11 @@ fun AppearanceSettingsContent(
                                         title = settingItemTitle("appearance.home_wallpaper_effect_scope"),
                                         subtitle = when (homeWallpaperEffectScope) {
                                             HomeWallpaperEffectScope.HOME_ONLY -> context.getString(R.string.appearance_wallpaper_scope_home_summary)
+                                            HomeWallpaperEffectScope.BROWSING -> if (homeWallpaperIsStatic) {
+                                                context.getString(R.string.appearance_wallpaper_scope_browsing_summary)
+                                            } else {
+                                                context.getString(R.string.appearance_wallpaper_motion_summary)
+                                            }
                                             HomeWallpaperEffectScope.GLOBAL -> if (
                                                 homeWallpaperIsStatic
                                             ) {

@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.android.purebilibili.core.store.HomeWallpaperEffectMode
@@ -2373,6 +2374,14 @@ private fun ColumnScope.VideoCardInfoSection(
     ) {
         Column(
             modifier = Modifier
+                // 将文字前景隔离到独立 RenderNode，滚动触发外层壁纸模糊/着色重绘时不重录标题与元数据。
+                .then(
+                    if (visualEnv.hasWallpaperInfoBlur || visualEnv.useWallpaperInfoBacking) {
+                        Modifier.graphicsLayer()
+                    } else {
+                        Modifier
+                    }
+                )
                 .then(if (bottomAlignedMetadata) Modifier.fillMaxHeight() else Modifier)
                 .padding(
                     start = infoHorizontalPadding,
@@ -3090,8 +3099,11 @@ private fun videoCardWallpaperInfoBackground(
         // Include the wallpaper in the recorded native pixels before freezing on click.
         // A translucent plate alone would blend with the detail page during handoff.
         .then(
-            if (cachedWallpaperBlur != null || useRealtimeWallpaperBackdrop) {
+            if (useRealtimeWallpaperBackdrop) {
                 Modifier.background(baseContainerColor)
+            } else if (cachedWallpaperBlur != null) {
+                // cachedWallpaperBlur 自身绘制不透明模糊位图，省去底下 100% 被遮挡的背景过绘。
+                Modifier
             } else if (useWallpaperInfoBacking) {
                 Modifier.sharedGlobalWallpaperBackground(
                     fallbackColor = resolvedInfoBackingColor(0.5f),

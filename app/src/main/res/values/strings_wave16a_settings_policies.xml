@@ -398,7 +398,7 @@
     <string name="w16a_sdesc_up_badge">首页和相关推荐显示 UP 标识；首页和相关推荐隐藏 UP 标识</string>
     <string name="w16a_sdesc_lg_dyn_len">玻璃文字标签的选中指示器随内容长度变化；关闭后覆盖完整槽位，不影响原生 MD3 与 Miuix</string>
     <string name="w16a_sdesc_wp_effect">首页不使用开屏壁纸作为背景；轻微模糊壁纸，卡片背景半透明；加深模糊，保留颜色并减少背景干扰；显示原图，文字背景略微遮挡</string>
-    <string name="w16a_sdesc_wp_scope">仅首页使用该壁纸背景效果；首页、动态、个人页、设置及消息等页面使用同一壁纸</string>
+    <string name="w16a_sdesc_wp_scope">可选仅首页、浏览页面（含搜索和列表）或全局页面（含正文详情）。设置页始终使用主题背景</string>
     <string name="w16a_sdesc_hdr_collapse">选择首页滚动时保留或收起的搜索框和分类标签</string>
     <string name="w16a_sdesc_liq_ctrl_clr">开启后开关和滑块使用主题色；关闭保留默认绿色开关、蓝色滑块</string>
     <string name="w16a_sdesc_thumb_mode">选择开关滑块跟随主题、固定深色或固定浅色</string>

@@ -929,14 +929,23 @@ fun AppNavigation(
         // A new tab visit is distinct even if the history pager page was uncomposed
         // while away. Playback navigation leaves the selected tab and this identity intact.
         val historyBrowsingSessionKey = remember(currentBottomNavItem) { Any() }
-        val exposeGlobalHomeWallpaperChrome = shouldExposeGlobalHomeWallpaperChrome(
-            effectScope = effectiveHomeSettings.homeWallpaperEffectScope,
-            hasWallpaperUri = globalHomeWallpaperUri.isNotBlank(),
-            currentRoute = currentRoute,
-            mainHostTabRoute = currentBottomNavItem.route,
-        )
-        val globalWallpaperEnabled = effectiveHomeSettings.homeWallpaperEffectScope ==
-            com.android.purebilibili.core.store.HomeWallpaperEffectScope.GLOBAL &&
+        val exposeGlobalHomeWallpaperChrome = if (
+            currentNavigation3Key != null && currentNavigation3Key != BiliPaiNavKey.MainHost
+        ) {
+            shouldExposeGlobalHomeWallpaperChrome(
+                effectScope = effectiveHomeSettings.homeWallpaperEffectScope,
+                hasWallpaperUri = globalHomeWallpaperUri.isNotBlank(),
+                key = currentNavigation3Key,
+            )
+        } else {
+            shouldExposeGlobalHomeWallpaperChrome(
+                effectScope = effectiveHomeSettings.homeWallpaperEffectScope,
+                hasWallpaperUri = globalHomeWallpaperUri.isNotBlank(),
+                currentRoute = currentRoute,
+                mainHostTabRoute = currentBottomNavItem.route,
+            )
+        }
+        val globalWallpaperEnabled = effectiveHomeSettings.homeWallpaperEffectScope.usesRootWallpaper &&
             effectiveHomeSettings.homeWallpaperEffectMode !=
             com.android.purebilibili.core.store.HomeWallpaperEffectMode.OFF &&
             globalHomeWallpaperUri.isNotBlank()
@@ -953,9 +962,11 @@ fun AppNavigation(
                 // LayerBackdrop retains its recorded source between page switches. Recreate
                 // that source when the app viewport changes (rotation / fold / window resize)
                 // so destinations never replay a layer recorded at the previous orientation.
+                // 静态壁纸固定视口边界，开启离屏光栅化可将模糊与 4 层遮罩合成为单张纹理供后续帧复用。
                 com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
                     recordingEnabled = com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
                         navigationWindowVisible,
+                    rasterizeContent = true,
                 )
             }
         } else null
@@ -3211,6 +3222,10 @@ fun AppNavigation(
                             targetOffsetX = { if (isRightSidebar) it else -it }
                         ) + fadeOut(animationSpec = emphasizedExitTween(navMotionSpec.fastFadeDurationMillis))
                     ) {
+                        CompositionLocalProvider(
+                            LocalGlobalWallpaperBackdropVisible provides
+                                (globalWallpaperEnabled && exposeGlobalHomeWallpaperChrome),
+                        ) {
                         FrostedSideBar(
                             currentItem = currentBottomNavItem,
                             onItemClick = handleNavItemClick,
@@ -3251,6 +3266,7 @@ fun AppNavigation(
                                 null
                             },
                         )
+                        }
                     }
                 }
             }
@@ -3310,6 +3326,7 @@ fun AppNavigation(
                         playbackEnabled = !wallpaperIsStatic && exposeGlobalHomeWallpaperChrome &&
                             hostWindowFocused && hostWindowResumed && !isInPipMode && !systemReduceMotion &&
                             !officialVideoChildActive && !customAboutCoversWallpaper && !opaqueVideoChildCoversWallpaper,
+                        isStaticWallpaper = wallpaperIsStatic,
                         modifier = Modifier
                             .onSizeChanged { wallpaperViewport.value = it }
                             .then(globalWallpaperSource?.modifier ?: Modifier),
@@ -3369,11 +3386,18 @@ fun AppNavigation(
                     // 开启时跳过卡片景深的不透明缩放间隙填充，避免缩放边缘露出与壁纸
                     // 不一致的白/黑实色（卡片形变只作用于来源路由，不会有不透明视频子页）。
                     val wallpaperBackdropVisible = globalWallpaperEnabled &&
-                        shouldRenderGlobalHomeWallpaperBackdrop(
-                            effectScope = HomeWallpaperEffectScope.GLOBAL,
-                            currentRoute = entryRoute,
-                            mainHostTabRoute = activeMainHostRoute,
-                        )
+                        if (key == BiliPaiNavKey.MainHost) {
+                            shouldRenderGlobalHomeWallpaperBackdrop(
+                                effectScope = effectiveHomeSettings.homeWallpaperEffectScope,
+                                currentRoute = entryRoute,
+                                mainHostTabRoute = activeMainHostRoute,
+                            )
+                        } else {
+                            shouldRenderGlobalHomeWallpaperBackdrop(
+                                effectScope = effectiveHomeSettings.homeWallpaperEffectScope,
+                                key = key,
+                            )
+                        }
                     val backgroundSource = resolveVideoCardTransitionBackgroundSource(
                         sourceRoute = backgroundState.sourceRouteProvider(),
                     )
@@ -5657,7 +5681,7 @@ fun AppNavigation(
                                                 LocalGlobalWallpaperBackdropVisible provides (
                                                     globalWallpaperEnabled && shouldRenderGlobalHomeWallpaperBackdrop(
                                                         effectScope = effectiveHomeSettings.homeWallpaperEffectScope,
-                                                        currentRoute = pageKey.toLegacyRoute(),
+                                                        key = pageKey,
                                                     )
                                                 ),
                                                 com.android.purebilibili.core.ui.LocalVisualWorkAllowed provides (
@@ -5878,6 +5902,7 @@ fun AppNavigation(
                     systemWindowEntry = systemWindowEntry,
                     onOpenCardContainer = { navigateToSystemCardWindowOrPush(it) },
                     activeMainHostRoute = activeBottomTabRoute,
+                    wallpaperEffectScope = effectiveHomeSettings.homeWallpaperEffectScope,
                     cardTransitionEnabled = cardTransitionEnabled && !systemReduceMotion,
                     sharedContainerFallbackEnabled = sharedContainerFallbackEnabled && !playbackOwnsNavigationMotion,
                     providedNavigationSharedSources = navigationSharedSources,
@@ -6120,6 +6145,8 @@ fun AppNavigation(
             val nowPlayingContainerOwner = activeSharedNowPlayingOrigin?.owner
                 ?: if (bottomBarCanMount) BiliPaiNavKey.MainHost else (currentNavigation3Key ?: BiliPaiNavKey.MainHost)
             CompositionLocalProvider(
+                LocalGlobalWallpaperBackdropVisible provides
+                    (globalWallpaperEnabled && exposeGlobalHomeWallpaperChrome),
                 LocalNavigationSharedContainerSources provides navigationSharedSources,
                 LocalSettingsContainerOwner provides nowPlayingContainerOwner,
                 com.android.purebilibili.feature.home.components.LocalSideDockSearchAnchor provides

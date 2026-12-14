@@ -401,6 +401,10 @@
     <string name="w16b_storage_usage">儲存空間使用狀況</string>
     <string name="w16b_cache_measuring">正在統計快取佔用…</string>
     <string name="w16b_cache_disk_mem_fmt">可回收磁碟 %1$s · 記憶體約 %2$s</string>
+    <string name="w16b_cache_disk_only_fmt">可回收磁碟 %1$s</string>
+    <string name="w16b_cache_mem_only_fmt">記憶體約 %1$s</string>
+    <string name="w16b_cache_expand_desc">展開說明</string>
+    <string name="w16b_cache_collapse_desc">收起說明</string>
     <string name="w16b_dev_storage_measuring">裝置儲存空間統計中</string>
     <string name="w16b_dev_and_cache_fmt">%1$s；應用程式快取 %2$s</string>
     <string name="w16b_rebuildable">可重建</string>

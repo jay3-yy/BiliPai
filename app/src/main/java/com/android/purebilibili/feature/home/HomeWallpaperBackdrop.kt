@@ -22,8 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.wallpaper.WallpaperReadabilityProfile
-import com.android.purebilibili.core.ui.wallpaper.resolveWallpaperBodyTintAlpha
-import com.android.purebilibili.core.ui.wallpaper.resolveWallpaperProtectionAlpha
+import com.android.purebilibili.core.ui.wallpaper.resolveWallpaperBackdropOverlaySpec
 import com.android.purebilibili.feature.home.components.cards.LocalWallpaperPalette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -33,6 +32,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +68,7 @@ internal fun DepthSyncedGlobalHomeWallpaperBackdrop(
     isLightBackground: Boolean = false,
     realtimeBlurEnabled: Boolean = true,
     playbackEnabled: Boolean = true,
+    isStaticWallpaper: Boolean? = null,
     modifier: Modifier = Modifier,
 ) {
     val phase = depthPhaseProvider()
@@ -114,6 +115,7 @@ internal fun DepthSyncedGlobalHomeWallpaperBackdrop(
             isDataSaverActive = isDataSaverActive,
             playbackEnabled = playbackGate?.active == true,
             reuseGlobalSource = false,
+            isStaticWallpaper = isStaticWallpaper,
             playbackPriority = -10,
         )
     }
@@ -128,6 +130,7 @@ internal fun HomeWallpaperBackdrop(
     playbackEnabled: Boolean = true,
     modifier: Modifier = Modifier,
     reuseGlobalSource: Boolean = true,
+    isStaticWallpaper: Boolean? = null,
     transformProvider: (() -> WallpaperTransform)? = null,
     playbackPriority: Int = 0,
     onMediaLoadState: (WallpaperMediaLoadState) -> Unit = {},
@@ -162,12 +165,17 @@ internal fun HomeWallpaperBackdrop(
         val mediaTransform = transformProvider ?: { savedTransform }
         val readability = readabilityOverride ?: LocalWallpaperPalette.current?.readability
             ?.takeIf { usesHomeSelection && transformProvider == null }
-        val bodyAlpha = if (readability != null) resolveWallpaperBodyTintAlpha(appearance.baseBackgroundAlpha)
-            else appearance.baseBackgroundAlpha
-        val scrimAlpha = if (readability != null) appearance.scrimAlpha * 0.35f else appearance.scrimAlpha
-        val bottomAlpha = readability?.bottom?.let {
-            resolveWallpaperProtectionAlpha(it, baseColor, MaterialTheme.colorScheme.onSurface, appearance.blurRadiusDp > 0f)
-        } ?: appearance.bottomScrimAlpha
+        val isDarkTheme = baseColor.luminance() < 0.5f
+        val overlaySpec = resolveWallpaperBackdropOverlaySpec(
+            readability = readability,
+            isDarkTheme = isDarkTheme,
+            baseBackgroundAlpha = appearance.baseBackgroundAlpha,
+            scrimAlpha = appearance.scrimAlpha,
+            bottomScrimAlpha = appearance.bottomScrimAlpha,
+            baseColor = baseColor,
+            foregroundColor = MaterialTheme.colorScheme.onSurface,
+            blurred = appearance.blurRadiusDp > 0f,
+        )
         val context = LocalContext.current
         val configuration = LocalConfiguration.current
         val density = LocalDensity.current
@@ -197,12 +205,24 @@ internal fun HomeWallpaperBackdrop(
                 .crossfade(180)
                 .build()
         }
-        val lowBlurBudgetForced = com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
+        val resolvedStaticWallpaper = isStaticWallpaper
+            ?: com.android.purebilibili.core.ui.wallpaper.rememberIsStaticWallpaper(wallpaperUri)
+        // 静态壁纸在列表滚动时不会逐帧变更，不应订阅运行时模糊降级或退化为原图。
+        val lowBlurBudgetForced = if (appearance.blurRadiusDp > 0f && !resolvedStaticWallpaper) {
+            com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
+        } else {
+            false
+        }
+        val effectiveBlurRadiusDp = resolveEffectiveHomeWallpaperBlurRadiusDp(
+            requestedBlurRadiusDp = appearance.blurRadiusDp,
+            isStaticWallpaper = resolvedStaticWallpaper,
+            lowBlurBudgetForced = lowBlurBudgetForced,
+        )
         val imageModifier = Modifier
             .fillMaxSize()
             .then(
-                if (appearance.blurRadiusDp > 0f && !lowBlurBudgetForced) {
-                    Modifier.blur(appearance.blurRadiusDp.dp)
+                if (effectiveBlurRadiusDp > 0f) {
+                    Modifier.blur(effectiveBlurRadiusDp.dp)
                 } else {
                     Modifier
                 }
@@ -221,13 +241,29 @@ internal fun HomeWallpaperBackdrop(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(baseColor.copy(alpha = bodyAlpha))
+                .background(baseColor.copy(alpha = overlaySpec.bodyAlpha))
         )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MediaContrastPalette.Scrim.copy(alpha = scrimAlpha))
+                .background(MediaContrastPalette.Scrim.copy(alpha = overlaySpec.scrimAlpha))
         )
+        if (overlaySpec.topScrimAlpha > 0.001f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height((140f * localProtectionScale.coerceIn(0.05f, 1f)).dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                baseColor.copy(alpha = overlaySpec.topScrimAlpha),
+                                Color.Transparent,
+                            )
+                        )
+                    )
+            )
+        }
         Box(
             modifier = Modifier
                 .then(
@@ -241,7 +277,7 @@ internal fun HomeWallpaperBackdrop(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            baseColor.copy(alpha = bottomAlpha)
+                            baseColor.copy(alpha = overlaySpec.bottomScrimAlpha)
                         )
                     )
                 )

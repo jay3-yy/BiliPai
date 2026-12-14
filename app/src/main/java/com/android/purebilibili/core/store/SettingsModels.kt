@@ -1457,16 +1457,22 @@ enum class HomeWallpaperEffectMode(val value: Int, private val defaultLabel: Str
 
 enum class HomeWallpaperEffectScope(val value: Int, private val defaultLabel: String) {
     HOME_ONLY(0, "仅首页"),
+    BROWSING(2, "浏览页面"),
     GLOBAL(1, "全局页面");
+
+    val usesRootWallpaper: Boolean
+        get() = this != HOME_ONLY
+
     val label: String
         get() = when (this) {
             HOME_ONLY -> R.string.appearance_wallpaper_scope_home
+            BROWSING -> R.string.appearance_wallpaper_scope_browsing
             GLOBAL -> R.string.appearance_wallpaper_scope_global
             else -> null
         }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
-        val DEFAULT = GLOBAL
+        val DEFAULT = BROWSING
 
         fun fromValue(value: Int): HomeWallpaperEffectScope =
             entries.find { it.value == value } ?: DEFAULT

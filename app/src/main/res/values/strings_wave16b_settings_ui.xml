@@ -401,6 +401,10 @@
     <string name="w16b_storage_usage">存储使用情况</string>
     <string name="w16b_cache_measuring">正在统计缓存占用…</string>
     <string name="w16b_cache_disk_mem_fmt">可回收磁盘 %1$s · 内存约 %2$s</string>
+    <string name="w16b_cache_disk_only_fmt">可回收磁盘 %1$s</string>
+    <string name="w16b_cache_mem_only_fmt">内存约 %1$s</string>
+    <string name="w16b_cache_expand_desc">展开说明</string>
+    <string name="w16b_cache_collapse_desc">收起说明</string>
     <string name="w16b_dev_storage_measuring">设备存储统计中</string>
     <string name="w16b_dev_and_cache_fmt">%1$s；应用缓存 %2$s</string>
     <string name="w16b_rebuildable">可重建</string>

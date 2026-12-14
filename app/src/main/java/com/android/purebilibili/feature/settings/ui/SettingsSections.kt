@@ -91,6 +91,7 @@ import com.android.purebilibili.core.ui.common.rememberClipboardCopyHandler
 import com.android.purebilibili.core.ui.components.AppPreferenceDivider as SettingsDivider
 import com.android.purebilibili.core.ui.components.AppSliderDialogPreference as SettingSliderItem
 import com.android.purebilibili.core.ui.components.AppPreferenceGroupPresentation
+import com.android.purebilibili.core.ui.components.LocalAppPreferenceGroupPresentation
 import com.android.purebilibili.core.util.localizedString
 
 
@@ -110,11 +111,7 @@ internal fun SettingsCardGroup(
     content: @Composable ColumnScope.() -> Unit
 ) {
     SettingsGroup(
-        presentation = if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
-            AppPreferenceGroupPresentation.CARD
-        } else {
-            AppPreferenceGroupPresentation.FLAT
-        },
+        presentation = LocalAppPreferenceGroupPresentation.current,
     ) {
         content()
     }
@@ -356,7 +353,7 @@ private fun SettingsCategoryContainerOrigin(
         onClick = onClick,
         first = first,
         last = false,
-        flatGroup = LocalAppUiStyle.current != AppUiStyle.MIUIX,
+        flatGroup = LocalAppPreferenceGroupPresentation.current == AppPreferenceGroupPresentation.FLAT,
         content = content,
     )
 }

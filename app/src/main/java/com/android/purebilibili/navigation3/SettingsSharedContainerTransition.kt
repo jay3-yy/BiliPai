@@ -254,6 +254,54 @@ private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
     return u * u * (3f - 2f * u)
 }
 
+private val DETACHED_FLOATING_CORNER_FLOOR_DP = 18.dp
+
+/**
+ * 组内中间条目或平铺行静止时圆角为 0（贴合邻项），离组浮起后迅速圆化到悬浮卡片圆角，
+ * 避免展开/返回中段出现生硬的 90° 直角矩形浮在模糊背景上。
+ */
+internal fun resolveDetachedContainerCornerRadiusPx(
+    sourcePx: Float,
+    destinationPx: Float,
+    open: Float,
+    floatingFloorPx: Float,
+): Float {
+    val t = if (open.isFinite()) open.coerceIn(0f, 1f) else 0f
+    val safeSource = sourcePx.coerceAtLeast(0f)
+    val safeDest = destinationPx.coerceAtLeast(0f)
+    if (safeSource > 0.5f) {
+        return safeSource + (safeDest - safeSource) * t
+    }
+    val targetFloor = minOf(floatingFloorPx.coerceAtLeast(0f), safeDest)
+    val liftRound = targetFloor * smoothstep(0f, 0.14f, t)
+    val linear = safeDest * t
+    return maxOf(liftRound, linear)
+}
+
+/**
+ * 壁纸目标页（`pageColor.alpha == 0`）由容器内回放的壁纸承接背景：
+ * 来源条目底色在起飞/落位初段平滑退隐，避免半展开态拉出一大块空白乳白矩形盖在壁纸上。
+ */
+internal fun resolveSettingsContainerBackingColor(
+    originColor: Color,
+    pageColor: Color,
+    open: Float,
+    returning: Boolean,
+): Color {
+    val t = if (open.isFinite()) open.coerceIn(0f, 1f) else 0f
+    if (pageColor.alpha <= 0.001f) {
+        val fadeEnd = if (returning) 0.28f else 0.22f
+        val fadeProgress = smoothstep(0f, fadeEnd, t)
+        return originColor.copy(alpha = originColor.alpha * (1f - fadeProgress))
+    }
+    val colorProgress = if (returning) {
+        t
+    } else {
+        resolveSettingsContainerContentAlpha(t, returning = false)
+    }
+    return lerp(originColor, pageColor, colorProgress)
+}
+
 internal data class SharedContainerGestureDragOffset(
     val translationX: Float = 0f,
     val translationY: Float = 0f,
@@ -1250,11 +1298,12 @@ internal fun settingsSharedContainerDestination(
                     val corners = bounds.destinationCorners
                     val startTopPx = origin.topRadius.toPx()
                     val startBottomPx = origin.bottomRadius.toPx()
+                    val floatingFloorPx = DETACHED_FLOATING_CORNER_FLOOR_DP.toPx()
                     shape = shapeCache.resolve(
-                        tlPx = startTopPx + (corners.topLeft - startTopPx) * openFraction,
-                        trPx = startTopPx + (corners.topRight - startTopPx) * openFraction,
-                        brPx = startBottomPx + (corners.bottomRight - startBottomPx) * openFraction,
-                        blPx = startBottomPx + (corners.bottomLeft - startBottomPx) * openFraction,
+                        tlPx = resolveDetachedContainerCornerRadiusPx(startTopPx, corners.topLeft, openFraction, floatingFloorPx),
+                        trPx = resolveDetachedContainerCornerRadiusPx(startTopPx, corners.topRight, openFraction, floatingFloorPx),
+                        brPx = resolveDetachedContainerCornerRadiusPx(startBottomPx, corners.bottomRight, openFraction, floatingFloorPx),
+                        blPx = resolveDetachedContainerCornerRadiusPx(startBottomPx, corners.bottomLeft, openFraction, floatingFloorPx),
                         outerScaleX = geometry.outerScaleX,
                         outerScaleY = geometry.outerScaleY,
                     )
@@ -1293,17 +1342,20 @@ internal fun settingsSharedContainerDestination(
                     openFraction, liquidGlassEnabled(), lowBlurBudgetForced(), motionTier(),
                 )
                 if (openFraction < SHARED_CONTAINER_FULLY_OPEN && hasValidSource && !skipGroundedOverlay) {
-                    val colorProgress = if (useReturnCurve) {
-                        openFraction
-                    } else {
-                        resolveSettingsContainerContentAlpha(openFraction, returning = false)
-                    }
                     val backingAlpha = if (hasActiveSourceOverlay) {
                         smoothstep(SHARED_CONTAINER_LANDING_TRIGGER_OPEN, 0.18f, openFraction)
                     } else 1f
                     if (backingAlpha > 0.001f) {
-                        val backingColor = lerp(origin.color, color, colorProgress)
-                        drawRect(backingColor.copy(alpha = backingColor.alpha * backingAlpha * backingOpacity))
+                        val backingColor = resolveSettingsContainerBackingColor(
+                            originColor = origin.color,
+                            pageColor = color,
+                            open = openFraction,
+                            returning = useReturnCurve,
+                        )
+                        val effectiveAlpha = backingColor.alpha * backingAlpha * backingOpacity
+                        if (effectiveAlpha > 0.001f) {
+                            drawRect(backingColor.copy(alpha = effectiveAlpha))
+                        }
                     }
                 }
                 drawContent()
@@ -1388,13 +1440,14 @@ internal fun settingsSharedContainerDestination(
                         val corners = bounds.destinationCorners
                         val startTopPx = origin.topRadius.toPx()
                         val startBottomPx = origin.bottomRadius.toPx()
+                        val floatingFloorPx = DETACHED_FLOATING_CORNER_FLOOR_DP.toPx()
                         val screenWidth = (size.width * geometry.outerScaleX).coerceAtLeast(1f)
                         val screenHeight = (size.height * geometry.outerScaleY).coerceAtLeast(1f)
                         val maxCorner = minOf(screenWidth, screenHeight) * 0.5f
-                        val tl = (startTopPx + (corners.topLeft - startTopPx) * openFraction).coerceIn(0f, maxCorner)
-                        val tr = (startTopPx + (corners.topRight - startTopPx) * openFraction).coerceIn(0f, maxCorner)
-                        val br = (startBottomPx + (corners.bottomRight - startBottomPx) * openFraction).coerceIn(0f, maxCorner)
-                        val bl = (startBottomPx + (corners.bottomLeft - startBottomPx) * openFraction).coerceIn(0f, maxCorner)
+                        val tl = resolveDetachedContainerCornerRadiusPx(startTopPx, corners.topLeft, openFraction, floatingFloorPx).coerceIn(0f, maxCorner)
+                        val tr = resolveDetachedContainerCornerRadiusPx(startTopPx, corners.topRight, openFraction, floatingFloorPx).coerceIn(0f, maxCorner)
+                        val br = resolveDetachedContainerCornerRadiusPx(startBottomPx, corners.bottomRight, openFraction, floatingFloorPx).coerceIn(0f, maxCorner)
+                        val bl = resolveDetachedContainerCornerRadiusPx(startBottomPx, corners.bottomLeft, openFraction, floatingFloorPx).coerceIn(0f, maxCorner)
                         val screenOutline = Outline.Rounded(
                             RoundRect(
                                 rect = Rect(0f, 0f, screenWidth, screenHeight),
@@ -1671,17 +1724,19 @@ internal fun settingsSharedContainerBounds(
                 if (open > 0f && isMorphing && isTransitionActive &&
                     sharedContent.isMatchFound && origin.available
                 ) {
-                    val colorProgress = if (transition.currentState) {
-                        open
-                    } else {
-                        resolveSettingsContainerContentAlpha(open, returning = false)
-                    }
-                    // 展开初段仍显示来源内容，底色也沿用条目；子页开始淡入时再过渡到页面色。
-                    val backing = lerp(origin.color, pageColor, colorProgress)
+                    val backing = resolveSettingsContainerBackingColor(
+                        originColor = origin.color,
+                        pageColor = pageColor,
+                        open = open,
+                        returning = transition.currentState,
+                    )
                     val opacity = sharedContainerBackingOpacity(
                         open, liquidGlassEnabled(), lowBlurBudgetForced(), motionTier(),
                     )
-                    drawRect(backing.copy(alpha = backing.alpha * opacity))
+                    val effectiveAlpha = backing.alpha * opacity
+                    if (effectiveAlpha > 0.001f) {
+                        drawRect(backing.copy(alpha = effectiveAlpha))
+                    }
                 }
             })
             .then(sourceSizing)
@@ -1715,7 +1770,13 @@ internal fun settingsSharedContainerShape(
             override fun toPx(shapeSize: Size, density: Density): Float {
                 val start = with(density) { source().toPx() }
                 val end = destination(destinationCorners())
-                return start + (end - start) * open.value
+                val floatingFloor = with(density) { DETACHED_FLOATING_CORNER_FLOOR_DP.toPx() }
+                return resolveDetachedContainerCornerRadiusPx(
+                    sourcePx = start,
+                    destinationPx = end,
+                    open = open.value,
+                    floatingFloorPx = floatingFloor,
+                )
             }
         }
     return AbsoluteRoundedCornerShape(

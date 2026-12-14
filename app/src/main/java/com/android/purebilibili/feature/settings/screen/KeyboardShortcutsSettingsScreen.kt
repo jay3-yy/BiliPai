@@ -305,7 +305,7 @@ private fun ShortcutGroupCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(AppShapes.container(ContainerLevel.Field))
-            .background(AppSurfaceTokens.cardContainer())
+            .background(com.android.purebilibili.core.ui.components.adaptivePreferenceGroupContainerColor())
     ) {
         rows.forEachIndexed { index, row ->
             ShortcutRow(

@@ -401,6 +401,10 @@
     <string name="w16b_storage_usage">Storage Usage</string>
     <string name="w16b_cache_measuring">Measuring cache usage…</string>
     <string name="w16b_cache_disk_mem_fmt">Reclaimable %1$s · RAM ~%2$s</string>
+    <string name="w16b_cache_disk_only_fmt">Reclaimable disk %1$s</string>
+    <string name="w16b_cache_mem_only_fmt">Memory ~%1$s</string>
+    <string name="w16b_cache_expand_desc">Show details</string>
+    <string name="w16b_cache_collapse_desc">Hide details</string>
     <string name="w16b_dev_storage_measuring">Calculating device storage…</string>
     <string name="w16b_dev_and_cache_fmt">%1$s; App Cache %2$s</string>
     <string name="w16b_rebuildable">Rebuildable</string>

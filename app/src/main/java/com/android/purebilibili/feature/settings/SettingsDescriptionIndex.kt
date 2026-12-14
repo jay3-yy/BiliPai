@@ -51,7 +51,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String>
     "appearance.home_up_avatars_visible" to localizedString(R.string.w16a_sdesc_up_avatar, "首页视频卡片显示 UP 主头像；隐藏头像，为 UP 主名称留出更多空间"),
     "appearance.home_up_badges_visible" to localizedString(R.string.w16a_sdesc_up_badge, "首页和相关推荐显示 UP 标识；首页和相关推荐隐藏 UP 标识"),
     "appearance.home_wallpaper_effect_mode" to localizedString(R.string.w16a_sdesc_wp_effect, "首页不使用开屏壁纸作为背景；轻微模糊壁纸，卡片背景半透明；加深模糊，保留颜色并减少背景干扰；显示原图，文字背景略微遮挡"),
-    "appearance.home_wallpaper_effect_scope" to localizedString(R.string.w16a_sdesc_wp_scope, "仅首页使用该壁纸背景效果；首页、动态、个人页、设置及消息等页面使用同一壁纸"),
+    "appearance.home_wallpaper_effect_scope" to localizedString(R.string.w16a_sdesc_wp_scope, "可选仅首页、浏览页面（含搜索和列表）或全局页面（含正文详情）。设置页始终使用主题背景"),
     "appearance.is_header_collapse_enabled" to localizedString(R.string.w16a_sdesc_hdr_collapse, "选择首页滚动时保留或收起的搜索框和分类标签"),
     "notification.foreground_toast_enabled" to localizedString(R.string.notify_foreground_toast_summary, "应用在前台收到新消息时弹出底部提示"),
     "appearance.is_splash_enabled" to localizedString(R.string.appearance_splash_enabled_summary, "应用启动时显示官方或相册壁纸"),

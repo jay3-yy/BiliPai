@@ -57,7 +57,7 @@ internal fun SettingsSearchQuickTopicsSection(
             topics.forEach { topic ->
                 AppSurface(
                     shape = chipShape,
-                    color = AppSurfaceTokens.cardContainer(),
+                    color = adaptivePreferenceGroupContainerColor(),
                     modifier = Modifier
                         .clip(chipShape)
                         .clickable { onTopicClick(topic) },
@@ -82,8 +82,11 @@ internal fun SettingsSearchHistorySection(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             AppText(stringResource(R.string.settings_search_history_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             if (history.isNotEmpty()) {
                 AppTextButton(onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -96,14 +99,21 @@ internal fun SettingsSearchHistorySection(
                 stringResource(R.string.settings_search_history_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = AppContentColors.secondaryText(),
-                modifier = Modifier.padding(vertical = 16.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
             )
         } else AppPreferenceGroup {
             history.forEachIndexed { index, query ->
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable { onQueryClick(query) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Box(
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                            .clickable { onQueryClick(query) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         AppText(query, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -1500,6 +1500,7 @@ internal fun HomeScreen(
                             appearance = homeWallpaperBackdropAppearance,
                             baseColor = AppSurfaceTokens.chromeBackground(),
                             isDataSaverActive = isDataSaverActive,
+                            isStaticWallpaper = homeWallpaperIsStatic,
                             modifier = (if (usesLocalWallpaperCardBacking) {
                                 Modifier
                                     .onSizeChanged { homeWallpaperViewport = it }
@@ -3908,15 +3909,20 @@ private fun rememberHomeWallpaperBackdropState(
             localCardWallpaperPalette = WallpaperPaletteStore.loadWallpaperPalette(context, localCardWallpaperRequest)
         }
     }
+    val effectiveCardWallpaperPalette = localCardWallpaperPalette ?: wallpaperPalette
+    val hasCachedLocalCardBlur = homeWallpaperViewport != IntSize.Zero &&
+        effectiveCardWallpaperPalette?.blurredViewport?.viewport == homeWallpaperViewport
     val capturesPopularTabWallpaper =
         homeWallpaperBackdropAppearance.visible && homeWallpaperIsStatic && globalWallpaperBackdrop == null &&
             currentCategory == HomeCategory.POPULAR &&
             com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled &&
             com.android.purebilibili.core.ui.blur.shouldAllowHomeChromeLiquidGlass(Build.VERSION.SDK_INT)
-    val shouldCaptureHomeWallpaperBackdrop =
-        capturesPopularTabWallpaper || (usesLocalWallpaperCardBacking && Build.VERSION.SDK_INT >= 31 && !isDataSaverActive)
+    // 卡片已命中缓存模糊底图时不再重复录制整屏本地壁纸源；热门页玻璃仅按需保留。
+    val shouldCaptureHomeWallpaperBackdrop = capturesPopularTabWallpaper ||
+        (usesLocalWallpaperCardBacking && !hasCachedLocalCardBlur &&
+            Build.VERSION.SDK_INT >= 31 && !isDataSaverActive)
     val homeWallpaperBackdropSource = if (shouldCaptureHomeWallpaperBackdrop) {
-        key(homeWallpaperUri) { rememberChromeBackdropSource() }
+        key(homeWallpaperUri) { rememberChromeBackdropSource(rasterizeContent = true) }
     } else null
     val readyHomeWallpaperBackdrop =
         (homeWallpaperBackdropSource ?: globalWallpaperBackdrop)?.takeIf { it.isReady }?.backdrop

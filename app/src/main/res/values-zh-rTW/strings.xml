@@ -1086,6 +1086,7 @@
     <string name="appearance_wallpaper_effect_strong">強模糊</string>
     <string name="appearance_wallpaper_effect_original">原圖</string>
     <string name="appearance_wallpaper_scope_home">僅首頁</string>
+    <string name="appearance_wallpaper_scope_browsing">瀏覽頁面</string>
     <string name="appearance_wallpaper_scope_global">全域頁面</string>
     <string name="appearance_header_always">始終顯示</string>
     <string name="appearance_header_reverse_scroll">上滑時顯示</string>
@@ -1123,8 +1124,9 @@
     <string name="appearance_wallpaper_effect_strong_summary">加深模糊，保留顏色並減少背景干擾</string>
     <string name="appearance_wallpaper_effect_original_summary">顯示原圖，文字背景略微遮擋</string>
     <string name="appearance_wallpaper_scope_home_summary">僅首頁使用該桌布背景效果</string>
-    <string name="appearance_wallpaper_scope_global_summary">在首頁、動態詳情、專欄、分區、UP 主空間、設定和消息等頁面延續同一桌布</string>
-    <string name="appearance_wallpaper_motion_summary">支援桌布的頁面共用動態桌布，切換頁面時延續播放</string>
+    <string name="appearance_wallpaper_scope_browsing_summary">在首頁、動態、訂閱、分區、搜尋、清單和訊息等瀏覽頁延續桌布，避開設定、長文與自帶頭圖頁</string>
+    <string name="appearance_wallpaper_scope_global_summary">在瀏覽頁、動態和專欄詳情等頁面顯示桌布，設定、播放器和自帶頭圖的頁面除外</string>
+    <string name="appearance_wallpaper_motion_summary">動態桌布在支援的頁面間連續播放，設定頁不顯示桌布</string>
     <string name="appearance_wallpaper_card_blur_on">模糊卡片文字背後的桌布，全域桌布下同步到追番等列表</string>
     <string name="appearance_wallpaper_card_blur_off">關閉獨立的卡片桌布模糊</string>
     <string name="appearance_card_background_off">關閉聯動</string>

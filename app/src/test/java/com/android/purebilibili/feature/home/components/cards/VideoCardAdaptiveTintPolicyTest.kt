@@ -663,4 +663,67 @@ class VideoCardAdaptiveTintPolicyTest {
         }
     }
 
+    @Test
+    fun darkFrostedCardMaintainsConsistentFloorOverBrightDaylightBackdrop() {
+        val brightSnowBounds = WallpaperBackdropColorBounds(
+            lower = Color(0xFF28486B),
+            upper = Color(0xFFD6E2EC),
+        )
+        val darkCard = resolveWallpaperCardTint(
+            wallpaperColor = Color(0xFF8AB4D6),
+            defaultContainerColor = Color(0xFF1C1B1F),
+            frostedGlassEnabled = true,
+            titleColor = Color.White,
+            subtitleColor = Color(0xFFCAC4D0),
+            backdropColorBounds = brightSnowBounds,
+        )
+        assertTrue(darkCard.alpha >= 0.36f)
+        val overSnow = darkCard.compositeOver(brightSnowBounds.upper)
+        assertTrue(calculateContrastRatio(Color.White, overSnow) >= ACCESSIBLE_TEXT_MIN_CONTRAST)
+        assertTrue(calculateContrastRatio(Color(0xFFCAC4D0), overSnow) >= ACCESSIBLE_TEXT_MIN_CONTRAST)
+    }
+
+    @Test
+    fun wallpaperCardToneCacheReusesComputedPaletteAcrossCardsAndSeparatesDifferentThemes() {
+        val palette = WallpaperPalette(
+            topColor = Color(0xFF3E7CB1),
+            bottomColor = Color(0xFF2B4D2E),
+            dominantColor = Color(0xFF5D8AA8),
+            stops = listOf(Color(0xFF3E7CB1), Color(0xFF8AB4D6), Color(0xFF2B4D2E)),
+        )
+        val bounds = WallpaperBackdropColorBounds(
+            lower = Color(0xFF1F3524),
+            upper = Color(0xFFC8D9E6),
+        )
+        val first = resolveWallpaperCardSurfacePalette(
+            palette = palette,
+            defaultContainerColor = Color(0xFF1C1B1F),
+            titleColor = Color.White,
+            subtitleColor = Color(0xFFCAC4D0),
+            frostedGlassEnabled = true,
+            isDataSaverActive = false,
+            backdropColorBounds = bounds,
+        )
+        val second = resolveWallpaperCardSurfacePalette(
+            palette = palette,
+            defaultContainerColor = Color(0xFF1C1B1F),
+            titleColor = Color.White,
+            subtitleColor = Color(0xFFCAC4D0),
+            frostedGlassEnabled = true,
+            isDataSaverActive = false,
+            backdropColorBounds = bounds,
+        )
+        val light = resolveWallpaperCardSurfacePalette(
+            palette = palette,
+            defaultContainerColor = Color(0xFFF7F2FA),
+            titleColor = Color(0xFF151820),
+            subtitleColor = Color(0xFF49454F),
+            frostedGlassEnabled = true,
+            isDataSaverActive = false,
+            backdropColorBounds = bounds,
+        )
+        assertTrue(first === second)
+        assertTrue(first != light)
+    }
+
 }

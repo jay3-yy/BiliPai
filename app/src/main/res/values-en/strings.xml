@@ -1121,6 +1121,7 @@
     <string name="appearance_wallpaper_effect_strong">Strong blur</string>
     <string name="appearance_wallpaper_effect_original">Original</string>
     <string name="appearance_wallpaper_scope_home">Home only</string>
+    <string name="appearance_wallpaper_scope_browsing">Browsing</string>
     <string name="appearance_wallpaper_scope_global">All pages</string>
     <string name="appearance_header_always">Always visible</string>
     <string name="appearance_header_reverse_scroll">Show on reverse scroll</string>
@@ -1159,8 +1160,9 @@
     <string name="appearance_wallpaper_effect_strong_summary">Blur more to retain color while reducing background distraction</string>
     <string name="appearance_wallpaper_effect_original_summary">Show the original image with a subtle text backdrop</string>
     <string name="appearance_wallpaper_scope_home_summary">Use this wallpaper effect on Home only</string>
-    <string name="appearance_wallpaper_scope_global_summary">Keep the same wallpaper across Home, posts, articles, categories, creator profiles, settings, and messages</string>
-    <string name="appearance_wallpaper_motion_summary">Keep animated wallpaper playing across supported pages</string>
+    <string name="appearance_wallpaper_scope_browsing_summary">Keep the wallpaper across Home, Dynamics, Subscriptions, categories, search, lists, and messages while keeping settings, reading, and profile headers clean</string>
+    <string name="appearance_wallpaper_scope_global_summary">Show wallpaper on browsing pages and content details. Settings, players and pages with their own banners keep their backgrounds.</string>
+    <string name="appearance_wallpaper_motion_summary">Animated wallpaper continues across supported pages. Settings keeps its own background.</string>
     <string name="appearance_wallpaper_card_blur_on">Blur wallpaper behind card text; also applies to season lists when using global wallpaper</string>
     <string name="appearance_wallpaper_card_blur_off">Turn off the separate wallpaper blur for cards</string>
     <string name="appearance_card_background_off">Off</string>

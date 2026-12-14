@@ -5,13 +5,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.core.ui.LocalGlobalWallpaperBackdropVisible
 import com.android.purebilibili.core.ui.components.AppPreferenceGroupPresentation
 import com.android.purebilibili.core.ui.components.LocalAppPreferenceGroupPresentation
 import com.android.purebilibili.core.ui.components.adaptivePreferenceGroupContainerColor
-import com.android.purebilibili.core.ui.components.rememberAdaptiveListVisualCapabilities
+import com.android.purebilibili.core.ui.components.adaptivePreferenceGroupCornerRadius
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
 import com.android.purebilibili.core.ui.transition.isVisibleReturnLanding
 import com.android.purebilibili.core.ui.transition.navigationReturnLanding
@@ -36,18 +38,18 @@ internal fun SettingsNavigationContainerOrigin(
     }
     val isFlatGroup = flatGroup ||
         LocalAppPreferenceGroupPresentation.current == AppPreferenceGroupPresentation.FLAT
-    val color = if (isFlatGroup) {
-        AppSurfaceTokens.groupedListContainer()
-    } else {
-        adaptivePreferenceGroupContainerColor()
+    val wallpaperVisible = LocalGlobalWallpaperBackdropVisible.current
+    val color = when {
+        !isFlatGroup -> adaptivePreferenceGroupContainerColor()
+        wallpaperVisible -> Color.Transparent
+        else -> AppSurfaceTokens.groupedListContainer()
     }
     val origin = remember(target, sources, owner) {
         sources.sources[target]?.takeIf { it.owner == owner && it.coordinates?.isAttached != true }
             ?: SettingsSharedContainerOrigin(owner, color)
     }
     val ownedCoordinates = remember(origin) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-    val radius = if (isFlatGroup) 0.dp else
-        rememberAdaptiveListVisualCapabilities().componentSpec.groupCornerRadiusDp.dp
+    val radius = if (isFlatGroup) 0.dp else adaptivePreferenceGroupCornerRadius()
     SideEffect {
         origin.color = color
         origin.topRadius = if (first) radius else 0.dp

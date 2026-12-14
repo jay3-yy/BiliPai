@@ -246,10 +246,10 @@ internal fun SettingsPageScaffold(
         AppUiStyle.MIUIX -> AppSurfaceTokens.chromeBackground()
         AppUiStyle.MATERIAL3 -> AppSurfaceTokens.groupedListContainer()
     }
-    val miuixWallpaperPage = LocalAppUiStyle.current == AppUiStyle.MIUIX &&
-        LocalGlobalWallpaperBackdropVisible.current && pageBackgroundModifier == null
+    val wallpaperPage = LocalGlobalWallpaperBackdropVisible.current && pageBackgroundModifier == null
+    val miuixWallpaperPage = LocalAppUiStyle.current == AppUiStyle.MIUIX && wallpaperPage
     val showsRootMovingWallpaper = LocalGlobalWallpaperBackdropVisible.current && LocalRootOwnsMovingWallpaper.current
-    val usesTransparentChrome = pageBackgroundModifier != null || miuixWallpaperPage
+    val usesTransparentChrome = pageBackgroundModifier != null || wallpaperPage
     val headerMaterial = if (hazeState != null) {
         Modifier
             .unifiedBlur(hazeState = hazeState, surfaceType = BlurSurfaceType.HEADER)
@@ -264,7 +264,7 @@ internal fun SettingsPageScaffold(
         // Settings-only Miuix icons; shared defaults and MD3 remain unchanged in both glass states.
         com.android.purebilibili.core.ui.components.LocalAppPreferenceIconColors provides
             com.android.purebilibili.feature.settings.settingsIconColors(),
-        LocalAppPreferenceGroupPresentation provides if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
+        LocalAppPreferenceGroupPresentation provides if (LocalAppUiStyle.current == AppUiStyle.MIUIX || wallpaperPage) {
             AppPreferenceGroupPresentation.CARD
         } else {
             AppPreferenceGroupPresentation.FLAT
@@ -281,7 +281,7 @@ internal fun SettingsPageScaffold(
                     enabled = progressiveBlurEnabled,
                     headerBlurActive = hazeReady,
                     surfaceColor = if (pageBackgroundModifier == null) pageContainerColor else Color.Transparent,
-                    fadeEnabled = (fadeActive && pageBackgroundModifier == null) || miuixWallpaperPage,
+                    fadeEnabled = (fadeActive && pageBackgroundModifier == null) || wallpaperPage,
                     opaqueBackgroundFallback = !usesTransparentChrome,
                 ) {
                     AppTopBar(

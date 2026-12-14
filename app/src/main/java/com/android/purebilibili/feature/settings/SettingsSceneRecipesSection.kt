@@ -489,7 +489,7 @@ private fun SceneRecipeCard(
     AppSurface(
         onClick = onClick,
         shape = AppShapes.container(ContainerLevel.Card),
-        color = AppSurfaceTokens.cardContainer(),
+        color = com.android.purebilibili.core.ui.components.adaptivePreferenceGroupContainerColor(),
         modifier = Modifier
             .width(172.dp)
             .heightIn(min = 82.dp),
@@ -551,7 +551,7 @@ internal fun SettingsHiddenGemsSpotlightCard(
 
     AppSurface(
         shape = AppShapes.container(ContainerLevel.Card),
-        color = AppSurfaceTokens.cardContainer(),
+        color = com.android.purebilibili.core.ui.components.adaptivePreferenceGroupContainerColor(),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),

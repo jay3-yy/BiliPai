@@ -48,3 +48,92 @@ fun resolveWallpaperProtectionAlpha(
 
 fun resolveWallpaperBodyTintAlpha(originalAlpha: Float): Float =
     ((originalAlpha.takeIf(Float::isFinite) ?: 0.28f) * 0.55f).coerceIn(0f, 0.28f)
+
+@Immutable
+data class WallpaperBackdropOverlaySpec(
+    val bodyAlpha: Float,
+    val scrimAlpha: Float,
+    val topScrimAlpha: Float,
+    val bottomScrimAlpha: Float,
+)
+
+/**
+ * Resolve full-canvas tint/scrim and local top/bottom protective gradients.
+ *
+ * Dark theme scales dimming with the sampled wallpaper luminance so dark wallpapers stay
+ * vibrant while bright daytime wallpapers are brought into a comfortable dark-mode range,
+ * paired with a soft top gradient matching the bottom dock protection.
+ */
+fun resolveWallpaperBackdropOverlaySpec(
+    readability: WallpaperReadabilityProfile?,
+    isDarkTheme: Boolean,
+    baseBackgroundAlpha: Float,
+    scrimAlpha: Float,
+    bottomScrimAlpha: Float,
+    baseColor: Color,
+    foregroundColor: Color,
+    blurred: Boolean,
+): WallpaperBackdropOverlaySpec {
+    val safeBase = (baseBackgroundAlpha.takeIf(Float::isFinite) ?: 0.28f).coerceIn(0f, 1f)
+    val safeScrim = (scrimAlpha.takeIf(Float::isFinite) ?: 0.16f).coerceIn(0f, 1f)
+    val safeBottom = (bottomScrimAlpha.takeIf(Float::isFinite) ?: 0.24f).coerceIn(0f, 1f)
+
+    if (!isDarkTheme) {
+        val resolvedBody = if (readability != null) resolveWallpaperBodyTintAlpha(safeBase) else safeBase
+        val resolvedScrim = if (readability != null) safeScrim * 0.35f else safeScrim
+        val resolvedBottom = readability?.bottom?.let {
+            resolveWallpaperProtectionAlpha(it, baseColor, foregroundColor, blurred)
+        } ?: safeBottom
+        return WallpaperBackdropOverlaySpec(
+            bodyAlpha = resolvedBody,
+            scrimAlpha = resolvedScrim,
+            topScrimAlpha = 0f,
+            bottomScrimAlpha = resolvedBottom,
+        )
+    }
+
+    val bands = readability?.bands.orEmpty()
+    if (bands.isEmpty()) {
+        return WallpaperBackdropOverlaySpec(
+            bodyAlpha = safeBase,
+            scrimAlpha = safeScrim,
+            topScrimAlpha = (safeBottom * 0.65f).coerceIn(0f, 0.30f),
+            bottomScrimAlpha = safeBottom,
+        )
+    }
+
+    val meanLuminance = bands
+        .map { it.mean.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0.5f }
+        .average()
+        .toFloat()
+    val peakLuminance = bands
+        .maxOf { it.high.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0.5f }
+    val brightnessIndex = (meanLuminance * 0.65f + peakLuminance * 0.35f).coerceIn(0f, 1f)
+    val brightFactor = ((brightnessIndex - 0.18f) / 0.62f).coerceIn(0f, 1f)
+
+    val darkBodyLow = resolveWallpaperBodyTintAlpha(safeBase)
+    val darkBodyHigh = max(safeBase, 0.36f).coerceAtMost(0.56f)
+    val resolvedBody = darkBodyLow + (darkBodyHigh - darkBodyLow) * brightFactor
+
+    val darkScrimLow = safeScrim * 0.45f
+    val darkScrimHigh = max(safeScrim, 0.34f).coerceAtMost(0.42f)
+    val resolvedScrim = darkScrimLow + (darkScrimHigh - darkScrimLow) * brightFactor
+
+    val topBand = readability?.top
+    val resolvedTop = if (topBand != null) {
+        val topProtection = resolveWallpaperProtectionAlpha(topBand, baseColor, foregroundColor, blurred)
+        (topProtection * 0.78f).coerceIn(0.14f, 0.54f)
+    } else {
+        (safeBottom * 0.65f).coerceIn(0f, 0.30f)
+    }
+    val resolvedBottom = readability?.bottom?.let {
+        resolveWallpaperProtectionAlpha(it, baseColor, foregroundColor, blurred)
+    } ?: safeBottom
+
+    return WallpaperBackdropOverlaySpec(
+        bodyAlpha = resolvedBody.coerceIn(0f, 1f),
+        scrimAlpha = resolvedScrim.coerceIn(0f, 1f),
+        topScrimAlpha = resolvedTop.coerceIn(0f, 1f),
+        bottomScrimAlpha = resolvedBottom.coerceIn(0f, 1f),
+    )
+}

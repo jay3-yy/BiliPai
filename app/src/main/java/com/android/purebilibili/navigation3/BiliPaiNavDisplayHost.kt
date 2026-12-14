@@ -141,6 +141,7 @@ internal class BiliPaiProgrammaticBackDispatcher {
 internal fun BiliPaiNavDisplayHost(
     backStack: NavBackStack<BiliPaiNavKey>,
     activeMainHostRoute: String? = null,
+    wallpaperEffectScope: HomeWallpaperEffectScope = HomeWallpaperEffectScope.DEFAULT,
     cardTransitionEnabled: Boolean = true,
     videoCardTransitionEnabled: Boolean = cardTransitionEnabled,
     sharedContainerFallbackEnabled: Boolean = false,
@@ -1280,6 +1281,7 @@ internal fun BiliPaiNavDisplayHost(
         // 两者不应因过滤目录或切换底栏而重建所有入口的注册内容。
         val latestLiveContainerTransitions = rememberUpdatedState(liveContainerTransitions)
         val latestMainHostRoute = rememberUpdatedState(activeMainHostRoute)
+        val latestWallpaperEffectScope = rememberUpdatedState(wallpaperEffectScope)
         // 内容 lambda 以前只作为 NavDisplay 的尾部字面量存在：宿主任何一次无关重组
         //（曝光边界、设置流、窗口焦点……）都会生成新实例，令 entryProvider 与全部
         // NavEntry 连带重建、所有在场 entry 的宿主跟着重组。这里按真实输入 remember，
@@ -1301,6 +1303,7 @@ internal fun BiliPaiNavDisplayHost(
             globalWallpaperVisible,
             hasSharedWallpaperBacking,
             latestMainHostRoute,
+            latestWallpaperEffectScope,
             videoCardClock,
             transitionBackgroundState,
             miuixCardTransitionState,
@@ -1340,11 +1343,18 @@ internal fun BiliPaiNavDisplayHost(
                 // 静态壁纸回放本身就是不透明底图，可遮住栈底播放器。
                 val entryWallpaperVisible = globalWallpaperVisible &&
                     (!opaqueVideoChild || hasSharedWallpaperBacking) &&
-                    shouldRenderGlobalHomeWallpaperBackdrop(
-                        effectScope = HomeWallpaperEffectScope.GLOBAL,
-                        currentRoute = key.toLegacyRoute(),
-                        mainHostTabRoute = latestMainHostRoute.value,
-                    )
+                    if (key == BiliPaiNavKey.MainHost) {
+                        shouldRenderGlobalHomeWallpaperBackdrop(
+                            effectScope = latestWallpaperEffectScope.value,
+                            currentRoute = key.routeBase,
+                            mainHostTabRoute = latestMainHostRoute.value,
+                        )
+                    } else {
+                        shouldRenderGlobalHomeWallpaperBackdrop(
+                            effectScope = latestWallpaperEffectScope.value,
+                            key = key,
+                        )
+                    }
                 // 每个直播 entry 固定表面类型，返回动画或目录清理时不重新绑定播放器。
                 val liveContainerEntry = remember(key) { latestLiveContainerTransitions.value.containsKey(key) }
                 // 冻结该页入栈时的真实父页键，确保离场返回动画期间返回胶囊文字不闪烁消失。

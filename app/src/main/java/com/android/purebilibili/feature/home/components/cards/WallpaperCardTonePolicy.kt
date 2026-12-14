@@ -8,6 +8,65 @@ import com.android.purebilibili.core.theme.ACCESSIBLE_TEXT_MIN_CONTRAST
 import com.android.purebilibili.core.theme.calculateContrastRatio
 import com.materialkolor.hct.Hct
 
+private const val WALLPAPER_TONE_CACHE_MAX_ENTRIES = 16
+
+private data class NeutralFrostedCardTintCacheKey(
+    val defaultContainerColor: Color,
+    val titleColor: Color,
+    val subtitleColor: Color,
+    val backdropColorBounds: WallpaperBackdropColorBounds?,
+)
+
+private data class WallpaperCardSurfacePaletteCacheKey(
+    val topColor: Color,
+    val bottomColor: Color,
+    val dominantColor: Color,
+    val stops: List<Color>,
+    val defaultContainerColor: Color,
+    val titleColor: Color,
+    val subtitleColor: Color,
+    val frostedGlassEnabled: Boolean,
+    val isDataSaverActive: Boolean,
+    val backdropColorBounds: WallpaperBackdropColorBounds?,
+)
+
+private object WallpaperCardToneCache {
+    private val neutralTintCache = object : LinkedHashMap<NeutralFrostedCardTintCacheKey, Color>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<NeutralFrostedCardTintCacheKey, Color>?): Boolean =
+            size > WALLPAPER_TONE_CACHE_MAX_ENTRIES
+    }
+
+    private val surfacePaletteCache = object : LinkedHashMap<WallpaperCardSurfacePaletteCacheKey, WallpaperPalette>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<WallpaperCardSurfacePaletteCacheKey, WallpaperPalette>?): Boolean =
+            size > WALLPAPER_TONE_CACHE_MAX_ENTRIES
+    }
+
+    fun getOrComputeNeutral(key: NeutralFrostedCardTintCacheKey, compute: () -> Color): Color {
+        synchronized(neutralTintCache) {
+            neutralTintCache[key]?.let { return it }
+        }
+        val computed = compute()
+        synchronized(neutralTintCache) {
+            neutralTintCache[key] = computed
+        }
+        return computed
+    }
+
+    fun getOrComputeSurfacePalette(
+        key: WallpaperCardSurfacePaletteCacheKey,
+        compute: () -> WallpaperPalette,
+    ): WallpaperPalette {
+        synchronized(surfacePaletteCache) {
+            surfacePaletteCache[key]?.let { return it }
+        }
+        val computed = compute()
+        synchronized(surfacePaletteCache) {
+            surfacePaletteCache[key] = computed
+        }
+        return computed
+    }
+}
+
 /** 保留壁纸色相，限制色度，并为当前主题的标题、元数据留出可读明度。 */
 internal fun resolveWallpaperCardTint(
     wallpaperColor: Color,
@@ -67,9 +126,9 @@ internal fun resolveWallpaperCardTint(
         return readable(plate.compositeOver(lower)) && readable(plate.compositeOver(upper))
     }
     val minimumAlpha = when {
-        backdropColorBounds != null -> 0.24f
+        backdropColorBounds != null -> if (dark) 0.36f else 0.24f
         isDataSaverActive -> 0.76f
-        else -> 0.36f
+        else -> if (dark) 0.44f else 0.36f
     }
     if (readableAt(minimumAlpha)) return toned.copy(alpha = minimumAlpha)
     var failingAlpha = minimumAlpha
@@ -87,15 +146,24 @@ internal fun resolveNeutralFrostedCardTint(
     titleColor: Color,
     subtitleColor: Color,
     backdropColorBounds: WallpaperBackdropColorBounds? = null,
-): Color = resolveWallpaperCardTint(
-    wallpaperColor = defaultContainerColor,
-    defaultContainerColor = defaultContainerColor,
-    frostedGlassEnabled = true,
-    titleColor = titleColor,
-    subtitleColor = subtitleColor,
-    maxChroma = 4.0,
-    backdropColorBounds = backdropColorBounds,
-)
+): Color = WallpaperCardToneCache.getOrComputeNeutral(
+    NeutralFrostedCardTintCacheKey(
+        defaultContainerColor = defaultContainerColor,
+        titleColor = titleColor,
+        subtitleColor = subtitleColor,
+        backdropColorBounds = backdropColorBounds,
+    ),
+) {
+    resolveWallpaperCardTint(
+        wallpaperColor = defaultContainerColor,
+        defaultContainerColor = defaultContainerColor,
+        frostedGlassEnabled = true,
+        titleColor = titleColor,
+        subtitleColor = subtitleColor,
+        maxChroma = 4.0,
+        backdropColorBounds = backdropColorBounds,
+    )
+}
 
 /** 保留封面色相，限制信息区色度，并为主题文字保留对比度。 */
 internal fun resolveCoverCardTint(
@@ -113,7 +181,7 @@ internal fun resolveCoverCardTint(
     maxChroma = if (defaultContainerColor.luminance() < 0.5f) 10.0 else 18.0,
 )
 
-/** 在壁纸或主题变化时预先调色；滚动绘制只在这些色点之间插值。 */
+/** 在壁纸或主题变化时预先调色；滚动绘制只在这些色点之间插值，新卡组合直接复用缓存。 */
 internal fun resolveWallpaperCardSurfacePalette(
     palette: WallpaperPalette,
     defaultContainerColor: Color,
@@ -122,7 +190,20 @@ internal fun resolveWallpaperCardSurfacePalette(
     frostedGlassEnabled: Boolean,
     isDataSaverActive: Boolean,
     backdropColorBounds: WallpaperBackdropColorBounds? = null,
-): WallpaperPalette {
+): WallpaperPalette = WallpaperCardToneCache.getOrComputeSurfacePalette(
+    WallpaperCardSurfacePaletteCacheKey(
+        topColor = palette.topColor,
+        bottomColor = palette.bottomColor,
+        dominantColor = palette.dominantColor,
+        stops = palette.stops,
+        defaultContainerColor = defaultContainerColor,
+        titleColor = titleColor,
+        subtitleColor = subtitleColor,
+        frostedGlassEnabled = frostedGlassEnabled,
+        isDataSaverActive = isDataSaverActive,
+        backdropColorBounds = backdropColorBounds,
+    ),
+) {
     val colors = mutableMapOf<Color, Color>()
     fun surface(color: Color): Color = colors.getOrPut(color) {
         resolveWallpaperCardTint(
@@ -135,7 +216,7 @@ internal fun resolveWallpaperCardSurfacePalette(
             backdropColorBounds = backdropColorBounds,
         )
     }
-    return WallpaperPalette(
+    WallpaperPalette(
         topColor = surface(palette.topColor),
         bottomColor = surface(palette.bottomColor),
         dominantColor = surface(palette.dominantColor),

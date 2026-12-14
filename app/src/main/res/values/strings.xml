@@ -1123,6 +1123,7 @@
     <string name="appearance_wallpaper_effect_strong">强模糊</string>
     <string name="appearance_wallpaper_effect_original">原图</string>
     <string name="appearance_wallpaper_scope_home">仅首页</string>
+    <string name="appearance_wallpaper_scope_browsing">浏览页面</string>
     <string name="appearance_wallpaper_scope_global">全局页面</string>
     <string name="appearance_header_always">始终显示</string>
     <string name="appearance_header_reverse_scroll">上滑时显示</string>
@@ -1160,8 +1161,9 @@
     <string name="appearance_wallpaper_effect_strong_summary">加深模糊，保留颜色并减少背景干扰</string>
     <string name="appearance_wallpaper_effect_original_summary">显示原图，文字背景略微遮挡</string>
     <string name="appearance_wallpaper_scope_home_summary">仅首页使用该壁纸背景效果</string>
-    <string name="appearance_wallpaper_scope_global_summary">在首页、动态详情、专栏、分区、UP 主空间、设置和消息等页面延续同一壁纸</string>
-    <string name="appearance_wallpaper_motion_summary">支持壁纸的页面共用动态壁纸，切换页面时延续播放</string>
+    <string name="appearance_wallpaper_scope_browsing_summary">在首页、动态、订阅、分区、搜索、列表和消息等浏览页延续壁纸，避开设置、长文和自带头图页</string>
+    <string name="appearance_wallpaper_scope_global_summary">在浏览页、动态和专栏详情等页面显示壁纸，设置、播放器和自带头图的页面除外</string>
+    <string name="appearance_wallpaper_motion_summary">动态壁纸在支持的页面间连续播放，设置页不显示壁纸</string>
     <string name="appearance_wallpaper_card_blur_on">模糊卡片文字背后的壁纸，全局壁纸下同步到追番等列表</string>
     <string name="appearance_wallpaper_card_blur_off">关闭独立的卡片壁纸模糊</string>
     <string name="appearance_card_background_off">关闭联动</string>

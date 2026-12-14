@@ -398,7 +398,7 @@
     <string name="w16a_sdesc_up_badge">Shows or hides the UP creator badge in Home and Related recommendations</string>
     <string name="w16a_sdesc_lg_dyn_len">Adapts glass tab indicator width to label length; fills full slot when off (MD3/Miuix unaffected)</string>
     <string name="w16a_sdesc_wp_effect">Chooses whether Home uses no wallpaper, light/deep blur, or crisp background behind feeds</string>
-    <string name="w16a_sdesc_wp_scope">Applies wallpaper effect only on Home, or across Home, Dynamics, Profile, Settings, and Messages</string>
+    <string name="w16a_sdesc_wp_scope">Choose Home only, Browsing (including search and lists), or All pages (including content details). Settings always uses the theme background.</string>
     <string name="w16a_sdesc_hdr_collapse">Chooses which Home search bar and category tabs stay pinned or collapse while scrolling</string>
     <string name="w16a_sdesc_liq_ctrl_clr">Tints liquid switches and sliders with the theme accent color instead of default green/blue</string>
     <string name="w16a_sdesc_thumb_mode">Sets switch thumb appearance: follow theme, fixed dark, or fixed light</string>

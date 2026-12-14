@@ -89,7 +89,7 @@ class HomeSettingsMappingPolicyTest {
         assertEquals(HomeFeedCardStyle.DEFAULT, result.homeFeedCardStyle)
         assertEquals(HomeDurationStyle.OUTSIDE_COVER, result.homeDurationStyle)
         assertEquals(HomeWallpaperEffectMode.OFF, result.homeWallpaperEffectMode)
-        assertEquals(HomeWallpaperEffectScope.GLOBAL, result.homeWallpaperEffectScope)
+        assertEquals(HomeWallpaperEffectScope.BROWSING, result.homeWallpaperEffectScope)
         assertFalse(result.lowQualityHomeCoverInDataSaver)
         assertFalse(result.showHomeUpBadges)
         assertFalse(result.showHomeUpAvatars)

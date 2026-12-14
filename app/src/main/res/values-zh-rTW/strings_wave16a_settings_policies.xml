@@ -398,7 +398,7 @@
     <string name="w16a_sdesc_up_badge">首頁與相關推薦顯示或隱藏 UP 標誌</string>
     <string name="w16a_sdesc_lg_dyn_len">玻璃文字標籤的選取指示器隨內容長度變化；關閉後覆蓋完整槽位</string>
     <string name="w16a_sdesc_wp_effect">選擇首頁背景桌布效果：不使用、輕微模糊、加深模糊或顯示原圖</string>
-    <string name="w16a_sdesc_wp_scope">僅首頁使用此桌布效果，或於首頁、動態、個人頁、設定及訊息等頁面共用</string>
+    <string name="w16a_sdesc_wp_scope">可選僅首頁、瀏覽頁面（含搜尋與清單）或全域頁面（含正文詳情）。設定頁一律使用主題背景</string>
     <string name="w16a_sdesc_hdr_collapse">選擇首頁捲動時保留或收合的搜尋欄與分類標籤</string>
     <string name="w16a_sdesc_liq_ctrl_clr">開啟後開關與滑塊使用主題色；關閉維持預設綠色開關與藍色滑塊</string>
     <string name="w16a_sdesc_thumb_mode">選擇開關滑塊跟隨主題、固定深色或固定淺色</string>

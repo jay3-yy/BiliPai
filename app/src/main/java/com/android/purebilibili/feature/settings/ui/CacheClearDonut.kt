@@ -20,7 +20,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,7 +59,12 @@ import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -511,11 +519,14 @@ internal fun CacheClearUsageDonut(
             }
         }
 
+        val innerMaxWidth = (donutSize - 16.dp - ringThickness * 2 - 4.dp).coerceAtLeast(52.dp)
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.graphicsLayer {
-                alpha = (1f - loadingAnim.value) * (1f - finished.value)
-            }
+            modifier = Modifier
+                .widthIn(max = innerMaxWidth)
+                .graphicsLayer {
+                    alpha = (1f - loadingAnim.value) * (1f - finished.value)
+                }
         ) {
             AnimatedContent(
                 targetState = loading to centerSize,
@@ -534,30 +545,73 @@ internal fun CacheClearUsageDonut(
                 label = "cacheDonutCenterValue"
             ) { (isLoading, sizeText) ->
                 val parts = sizeText.split(' ', limit = 2)
+                val valuePart = parts[0]
+                val unitPart = parts.getOrElse(1) { "" }
+                val primaryColor = AppContentColors.primaryText()
+                val secondaryColor = AppContentColors.secondaryText()
+                val valueFontSize = when {
+                    compactText && valuePart.length >= 6 -> 12.5.sp
+                    compactText && valuePart.length >= 5 -> 14.5.sp
+                    compactText -> 16.sp
+                    valuePart.length >= 6 -> 17.sp
+                    valuePart.length >= 5 -> 19.sp
+                    else -> 22.sp
+                }
+                val unitFontSize = when {
+                    compactText && valuePart.length >= 6 -> 9.sp
+                    compactText && valuePart.length >= 5 -> 10.sp
+                    compactText -> 10.5.sp
+                    valuePart.length >= 6 -> 11.sp
+                    else -> 12.sp
+                }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    AppText(
-                        text = if (isLoading) "—" else parts[0],
-                        fontSize = when {
-                            compactText && parts[0].length > 4 -> 16.sp
-                            compactText -> 20.sp
-                            parts[0].length > 4 -> 22.sp
-                            else -> 26.sp
-                        },
-                        fontWeight = FontWeight.Bold,
-                        color = AppContentColors.primaryText(),
-                        maxLines = 1
-                    )
-                    val unitAndCaption = if (isLoading) {
-                        stringResource(R.string.w16b_measuring)
+                    if (isLoading) {
+                        AppText(
+                            text = "—",
+                            fontSize = if (compactText) 18.sp else 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = primaryColor,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     } else {
-                        val unit = parts.getOrElse(1) { "" }
-                        if (unit.isNotEmpty()) "$unit · $centerCaption" else centerCaption
+                        val sizeLine = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    fontSize = valueFontSize,
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryColor
+                                )
+                            ) {
+                                append(valuePart)
+                            }
+                            if (unitPart.isNotEmpty()) {
+                                withStyle(
+                                    SpanStyle(
+                                        fontSize = unitFontSize,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = secondaryColor
+                                    )
+                                ) {
+                                    append(" $unitPart")
+                                }
+                            }
+                        }
+                        AppText(
+                            text = sizeLine,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
+                        )
                     }
+                    Spacer(Modifier.height(2.dp))
                     AppText(
-                        text = unitAndCaption,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AppContentColors.secondaryText(),
-                        maxLines = 1
+                        text = if (isLoading) stringResource(R.string.w16b_measuring) else centerCaption,
+                        fontSize = if (compactText) 10.5.sp else 11.5.sp,
+                        color = secondaryColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
                     )
                 }
             }

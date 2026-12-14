@@ -1372,4 +1372,34 @@ class SettingsContainerMotionPolicyTest {
         assertFalse(isSideBySideHeroCoverExpandEligible(2400f, 1080f))
         assertFalse(isSideBySideHeroCoverExpandEligible(1200f, 1200f))
     }
+
+    @Test
+    fun wallpaperMorphFadesOriginBackingEarlyAndRoundsDetachedFlatCorners() {
+        val originCard = Color.White.copy(alpha = 0.72f)
+        // 壁纸目标页（Transparent）：起飞初段保留来源色，进入半屏展开前已平滑退清，避免出现大块空白乳白矩形。
+        val atStart = resolveSettingsContainerBackingColor(originCard, Color.Transparent, open = 0f, returning = false)
+        val midEnter = resolveSettingsContainerBackingColor(originCard, Color.Transparent, open = 0.25f, returning = false)
+        val midReturn = resolveSettingsContainerBackingColor(originCard, Color.Transparent, open = 0.35f, returning = true)
+        assertEquals(0.72f, atStart.alpha, 0.001f)
+        assertEquals(0f, midEnter.alpha, 0.001f)
+        assertEquals(0f, midReturn.alpha, 0.001f)
+
+        // 普通纯色页保持原有起点色 → 目标页色插值。
+        val solidMid = resolveSettingsContainerBackingColor(
+            originColor = Color.White,
+            pageColor = Color(0xFF141416),
+            open = 0.5f,
+            returning = true,
+        )
+        assertEquals(1f, solidMid.alpha, 0.001f)
+
+        // 组内中间条目（0px 起步）：静止时仍为 0px 贴合邻项，离组浮起后迅速圆化到悬浮卡片圆角，贴边分屏 0px 终点仍为 0px。
+        assertEquals(0f, resolveDetachedContainerCornerRadiusPx(0f, 96f, open = 0f, floatingFloorPx = 54f), 0.01f)
+        val lifted = resolveDetachedContainerCornerRadiusPx(0f, 96f, open = 0.14f, floatingFloorPx = 54f)
+        assertEquals(54f, lifted, 0.01f)
+        assertEquals(96f, resolveDetachedContainerCornerRadiusPx(0f, 96f, open = 1f, floatingFloorPx = 54f), 0.01f)
+        assertEquals(0f, resolveDetachedContainerCornerRadiusPx(0f, 0f, open = 0.5f, floatingFloorPx = 54f), 0.01f)
+        // 已有起点圆角的卡片保持线性插值。
+        assertEquals(58f, resolveDetachedContainerCornerRadiusPx(20f, 96f, open = 0.5f, floatingFloorPx = 54f), 0.01f)
+    }
 }

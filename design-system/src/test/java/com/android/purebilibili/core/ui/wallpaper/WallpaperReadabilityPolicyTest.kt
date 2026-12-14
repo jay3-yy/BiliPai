@@ -49,4 +49,68 @@ class WallpaperReadabilityPolicyTest {
         assertTrue(resolveWallpaperBodyTintAlpha(1f) <= 0.28f)
         assertEquals(0f, resolveWallpaperBodyTintAlpha(0f))
     }
+
+    @Test
+    fun darkThemeAdaptsDimmingForBrightWallpapersWhilePreservingDarkOnes() {
+        val darkProfile = WallpaperReadabilityProfile(
+            List(5) { WallpaperLuminanceBand(low = 0.03f, mean = 0.08f, high = 0.16f) }
+        )
+        val brightProfile = WallpaperReadabilityProfile(
+            listOf(
+                WallpaperLuminanceBand(low = 0.25f, mean = 0.48f, high = 0.85f),
+                WallpaperLuminanceBand(low = 0.35f, mean = 0.62f, high = 0.94f),
+                WallpaperLuminanceBand(low = 0.20f, mean = 0.52f, high = 0.88f),
+                WallpaperLuminanceBand(low = 0.10f, mean = 0.28f, high = 0.50f),
+                WallpaperLuminanceBand(low = 0.06f, mean = 0.18f, high = 0.34f),
+            )
+        )
+        val darkSpec = resolveWallpaperBackdropOverlaySpec(
+            readability = darkProfile,
+            isDarkTheme = true,
+            baseBackgroundAlpha = 0.34f,
+            scrimAlpha = 0.24f,
+            bottomScrimAlpha = 0.34f,
+            baseColor = Color(0xFF141416),
+            foregroundColor = Color.White,
+            blurred = true,
+        )
+        val brightSpec = resolveWallpaperBackdropOverlaySpec(
+            readability = brightProfile,
+            isDarkTheme = true,
+            baseBackgroundAlpha = 0.34f,
+            scrimAlpha = 0.24f,
+            bottomScrimAlpha = 0.34f,
+            baseColor = Color(0xFF141416),
+            foregroundColor = Color.White,
+            blurred = true,
+        )
+        // Bright daytime wallpaper in dark mode gets noticeably stronger attenuation and top protection.
+        assertTrue(brightSpec.bodyAlpha > darkSpec.bodyAlpha + 0.08f)
+        assertTrue(brightSpec.scrimAlpha > darkSpec.scrimAlpha + 0.10f)
+        assertTrue(brightSpec.topScrimAlpha > darkSpec.topScrimAlpha + 0.10f)
+        // Dark wallpaper stays vibrant without heavy crushing.
+        assertTrue(darkSpec.bodyAlpha <= 0.20f)
+        assertTrue(darkSpec.scrimAlpha <= 0.12f)
+        assertTrue(darkSpec.topScrimAlpha in 0.14f..0.22f)
+    }
+
+    @Test
+    fun lightThemeOverlaySpecKeepsExistingBehaviorWithoutExtraTopScrim() {
+        val brightProfile = WallpaperReadabilityProfile(
+            List(5) { WallpaperLuminanceBand(low = 0.4f, mean = 0.65f, high = 0.92f) }
+        )
+        val spec = resolveWallpaperBackdropOverlaySpec(
+            readability = brightProfile,
+            isDarkTheme = false,
+            baseBackgroundAlpha = 0.22f,
+            scrimAlpha = 0.06f,
+            bottomScrimAlpha = 0.18f,
+            baseColor = Color.White,
+            foregroundColor = Color.Black,
+            blurred = true,
+        )
+        assertEquals(resolveWallpaperBodyTintAlpha(0.22f), spec.bodyAlpha)
+        assertEquals(0.06f * 0.35f, spec.scrimAlpha)
+        assertEquals(0f, spec.topScrimAlpha)
+    }
 }

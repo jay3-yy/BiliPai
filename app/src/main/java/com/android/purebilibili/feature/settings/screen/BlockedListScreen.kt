@@ -377,7 +377,7 @@ private fun BlockedListActions(
         modifier = modifier
             .fillMaxWidth()
             .clip(AppShapes.container(ContainerLevel.Card))
-            .background(AppSurfaceTokens.cardContainer())
+            .background(com.android.purebilibili.core.ui.components.adaptivePreferenceGroupContainerColor())
             .padding(12.dp)
     ) {
         AppButton(
@@ -489,7 +489,7 @@ private fun BlockedUpItem(
         modifier = Modifier
             .fillMaxWidth()
             .clip(AppShapes.container(ContainerLevel.Card))
-            .background(AppSurfaceTokens.cardContainer())
+            .background(com.android.purebilibili.core.ui.components.adaptivePreferenceGroupContainerColor())
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
