@@ -606,6 +606,24 @@ internal fun SearchResultPageContent(
                         )
                     }
                 }
+                if (pageResultState.activityResults.isNotEmpty()) {
+                    itemsIndexed(
+                        items = pageResultState.activityResults,
+                        key = { index, activity -> "all_activity_${activity.id}_${index}" },
+                        contentType = { _, _ -> "search_activity" },
+                        span = { _, _ -> StaggeredGridItemSpan.FullLine },
+                    ) { _, activity ->
+                        SearchActivityResultCard(
+                            item = activity,
+                            appearance = genericResultCardAppearance,
+                            onClick = {
+                                if (activity.url.isNotBlank()) {
+                                    onWebClick(activity.url, activity.title)
+                                }
+                            },
+                        )
+                    }
+                }
                 if (pageResultState.upResults.isNotEmpty()) {
                     itemsIndexed(
                         items = pageResultState.upResults,

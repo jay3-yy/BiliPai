@@ -1745,81 +1745,81 @@ interface SearchApi {
     ): com.android.purebilibili.data.model.response.SearchRecommendResponse
 
     //  综合搜索 (不支持排序)
-    @Headers(
-        "Origin: https://search.bilibili.com",
-        "Referer: https://search.bilibili.com/"
-    )
+    @Headers("Origin: https://search.bilibili.com")
     @GET("x/web-interface/wbi/search/all/v2")
-    suspend fun searchAll(@QueryMap params: Map<String, String>): com.android.purebilibili.data.model.response.SearchAllResponse
+    suspend fun searchAll(
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Header("Referer") referer: String = "https://search.bilibili.com/",
+    ): com.android.purebilibili.data.model.response.SearchAllResponse
     
     //  [修复] 分类搜索 - 支持排序和时长筛选
-    @Headers(
-        "Origin: https://search.bilibili.com",
-        "Referer: https://search.bilibili.com/"
-    )
+    @Headers("Origin: https://search.bilibili.com")
     @GET("x/web-interface/wbi/search/type")
-    suspend fun search(@QueryMap params: Map<String, String>): SearchTypeResponse
+    suspend fun search(
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Header("Referer") referer: String = "https://search.bilibili.com/",
+    ): SearchTypeResponse
     
     //  [新增] UP主搜索 - 专用解析
-    @Headers(
-        "Origin: https://search.bilibili.com",
-        "Referer: https://search.bilibili.com/"
-    )
+    @Headers("Origin: https://search.bilibili.com")
     @GET("x/web-interface/wbi/search/type")
-    suspend fun searchUp(@QueryMap params: Map<String, String>): com.android.purebilibili.data.model.response.SearchUpResponse
+    suspend fun searchUp(
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Header("Referer") referer: String = "https://search.bilibili.com/",
+    ): com.android.purebilibili.data.model.response.SearchUpResponse
     
     //  [新增] 番剧搜索 - search_type=media_bangumi
-    @Headers(
-        "Origin: https://search.bilibili.com",
-        "Referer: https://search.bilibili.com/"
-    )
+    @Headers("Origin: https://search.bilibili.com")
     @GET("x/web-interface/wbi/search/type")
-    suspend fun searchBangumi(@QueryMap params: Map<String, String>): com.android.purebilibili.data.model.response.BangumiSearchResponse
+    suspend fun searchBangumi(
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Header("Referer") referer: String = "https://search.bilibili.com/",
+    ): com.android.purebilibili.data.model.response.BangumiSearchResponse
 
     //  [新增] 影视搜索 - search_type=media_ft
-    @Headers(
-        "Origin: https://search.bilibili.com",
-        "Referer: https://search.bilibili.com/"
-    )
+    @Headers("Origin: https://search.bilibili.com")
     @GET("x/web-interface/wbi/search/type")
-    suspend fun searchMediaFt(@QueryMap params: Map<String, String>): com.android.purebilibili.data.model.response.BangumiSearchResponse
+    suspend fun searchMediaFt(
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Header("Referer") referer: String = "https://search.bilibili.com/",
+    ): com.android.purebilibili.data.model.response.BangumiSearchResponse
     
     //  [新增] 直播搜索 - search_type=live_room
-    @Headers(
-        "Origin: https://search.bilibili.com",
-        "Referer: https://search.bilibili.com/"
-    )
+    @Headers("Origin: https://search.bilibili.com")
     @GET("x/web-interface/wbi/search/type")
-    suspend fun searchLive(@QueryMap params: Map<String, String>): com.android.purebilibili.data.model.response.LiveRoomSearchResponse
+    suspend fun searchLive(
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Header("Referer") referer: String = "https://search.bilibili.com/",
+    ): com.android.purebilibili.data.model.response.LiveRoomSearchResponse
 
-    @Headers(
-        "Origin: https://search.bilibili.com",
-        "Referer: https://search.bilibili.com/"
-    )
+    @Headers("Origin: https://search.bilibili.com")
     @GET("x/web-interface/wbi/search/type")
-    suspend fun searchLiveUser(@QueryMap params: Map<String, String>): com.android.purebilibili.data.model.response.SearchLiveUserResponse
+    suspend fun searchLiveUser(
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Header("Referer") referer: String = "https://search.bilibili.com/",
+    ): com.android.purebilibili.data.model.response.SearchLiveUserResponse
 
     //  [新增] 专栏搜索 - search_type=article
-    @Headers(
-        "Origin: https://search.bilibili.com",
-        "Referer: https://search.bilibili.com/"
-    )
+    @Headers("Origin: https://search.bilibili.com")
     @GET("x/web-interface/wbi/search/type")
-    suspend fun searchArticle(@QueryMap params: Map<String, String>): com.android.purebilibili.data.model.response.SearchArticleResponse
+    suspend fun searchArticle(
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Header("Referer") referer: String = "https://search.bilibili.com/",
+    ): com.android.purebilibili.data.model.response.SearchArticleResponse
 
-    @Headers(
-        "Origin: https://search.bilibili.com",
-        "Referer: https://search.bilibili.com/"
-    )
+    @Headers("Origin: https://search.bilibili.com")
     @GET("x/web-interface/wbi/search/type")
-    suspend fun searchTopic(@QueryMap params: Map<String, String>): com.android.purebilibili.data.model.response.SearchTopicResponse
+    suspend fun searchTopic(
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Header("Referer") referer: String = "https://search.bilibili.com/",
+    ): com.android.purebilibili.data.model.response.SearchTopicResponse
 
-    @Headers(
-        "Origin: https://search.bilibili.com",
-        "Referer: https://search.bilibili.com/"
-    )
+    @Headers("Origin: https://search.bilibili.com")
     @GET("x/web-interface/wbi/search/type")
-    suspend fun searchPhoto(@QueryMap params: Map<String, String>): com.android.purebilibili.data.model.response.SearchPhotoResponse
+    suspend fun searchPhoto(
+        @QueryMap params: Map<String, String>,
+        @retrofit2.http.Header("Referer") referer: String = "https://search.bilibili.com/",
+    ): com.android.purebilibili.data.model.response.SearchPhotoResponse
     
     //  搜索建议/联想
     @GET("https://s.search.bilibili.com/main/suggest")

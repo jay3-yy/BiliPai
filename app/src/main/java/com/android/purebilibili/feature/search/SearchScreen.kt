@@ -75,11 +75,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -96,7 +99,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.animation.core.animate
 import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.Job
@@ -127,6 +132,7 @@ import kotlin.math.roundToInt
 import com.android.purebilibili.core.ui.LocalGlobalWallpaperBackdropVisible
 import com.android.purebilibili.core.ui.videoCardTitleMaxLines
 import com.android.purebilibili.feature.home.components.cards.HorizontalVideoCardFrame
+import com.android.purebilibili.feature.home.components.cards.wallpaperCardBlurSample
 import com.android.purebilibili.core.ui.videoCardTitleOverflow
 import com.android.purebilibili.core.ui.OfficialVerifyAvatarBadge
 import com.android.purebilibili.core.ui.UserAvatarCornerMarkBadge
@@ -2851,6 +2857,96 @@ private fun FilterMenuChip(
 }
 
 @Composable
+private fun rememberSearchResultWallpaperBackgroundModifier(
+    shape: Shape,
+    baseColor: Color,
+    enabled: Boolean,
+): Pair<Modifier, Boolean> {
+    if (!enabled) return Modifier to false
+    val wallpaperPalette = com.android.purebilibili.feature.home.components.cards.LocalWallpaperPalette.current
+    val fixedCardBlur = com.android.purebilibili.feature.home.components.cards.LocalHomeCardFixedBlurEnabled.current
+    val dynamicTintEnabled =
+        com.android.purebilibili.feature.home.components.cards.LocalHomeCardDynamicTintEnabled.current && !fixedCardBlur
+    val frostedGlassEnabled =
+        com.android.purebilibili.feature.home.components.cards.LocalHomeCardFrostedGlassEnabled.current
+    val useFrosted = frostedGlassEnabled || fixedCardBlur
+    if (!dynamicTintEnabled && !useFrosted) return Modifier to false
+
+    val cachedWallpaperBlur = wallpaperPalette?.blurredViewport
+    val titleColor = AppContentColors.primaryText()
+    val subtitleColor = AppContentColors.secondaryText()
+    val screenHeightPx = with(LocalDensity.current) {
+        LocalConfiguration.current.screenHeightDp.dp.toPx()
+    }
+    val surfacePalette = if (dynamicTintEnabled && wallpaperPalette != null) {
+        remember(wallpaperPalette, baseColor, titleColor, subtitleColor, useFrosted, cachedWallpaperBlur?.colorBounds) {
+            com.android.purebilibili.feature.home.components.cards.resolveWallpaperCardSurfacePalette(
+                palette = wallpaperPalette,
+                defaultContainerColor = baseColor,
+                titleColor = titleColor,
+                subtitleColor = subtitleColor,
+                frostedGlassEnabled = useFrosted,
+                isDataSaverActive = false,
+                backdropColorBounds = cachedWallpaperBlur?.colorBounds,
+            )
+        }
+    } else null
+    val neutralFrostedPlate = if (surfacePalette == null && useFrosted) {
+        remember(baseColor, titleColor, subtitleColor, cachedWallpaperBlur?.colorBounds) {
+            com.android.purebilibili.feature.home.components.cards.resolveNeutralFrostedCardTint(
+                defaultContainerColor = baseColor,
+                titleColor = titleColor,
+                subtitleColor = subtitleColor,
+                backdropColorBounds = cachedWallpaperBlur?.colorBounds,
+            )
+        }
+    } else null
+
+    val realtimeSurface = if (cachedWallpaperBlur == null && useFrosted) {
+        com.android.purebilibili.core.ui.components.wallpaperMediaCardSurface(
+            containerColor = baseColor,
+            shape = shape,
+            enabled = true,
+        )
+    } else null
+    val hasBlurBacking = cachedWallpaperBlur != null ||
+        (realtimeSurface != null && realtimeSurface.modifier !== Modifier)
+
+    // 模糊不可用且关闭动态取色时保持原生中性实色，不透出未模糊的壁纸。
+    if (!hasBlurBacking && surfacePalette == null) return Modifier to false
+
+    val cardCoordinates = remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    val backdropModifier = when {
+        cachedWallpaperBlur != null -> Modifier
+            .clip(shape)
+            .wallpaperCardBlurSample(cachedWallpaperBlur, wallpaperCoordinates = null)
+        realtimeSurface != null && realtimeSurface.modifier !== Modifier -> realtimeSurface.modifier
+        else -> Modifier.clip(shape)
+    }
+    val tintModifier = Modifier
+        .onGloballyPositioned { cardCoordinates.value = it }
+        .drawBehind {
+            val plateColor = when {
+                surfacePalette != null -> {
+                    val coords = cardCoordinates.value
+                    val yFraction = if (coords != null && coords.isAttached && screenHeightPx > 0f) {
+                        (coords.positionInRoot().y / screenHeightPx).coerceIn(0f, 1f)
+                    } else 0.5f
+                    com.android.purebilibili.feature.home.components.cards.interpolateWallpaperColor(
+                        surfacePalette,
+                        yFraction,
+                    )
+                }
+                neutralFrostedPlate != null -> neutralFrostedPlate
+                realtimeSurface != null -> realtimeSurface.containerColor
+                else -> baseColor
+            }
+            drawRect(plateColor)
+        }
+    return (backdropModifier.then(tintModifier)) to hasBlurBacking
+}
+
+@Composable
 private fun SearchResultCardSurface(
     appearance: SearchResultCardAppearance,
     onClick: (() -> Unit)?,
@@ -2860,12 +2956,27 @@ private fun SearchResultCardSurface(
 ) {
     val surfaceSpec = rememberContentCardSurfaceSpec()
     val shape = AppShapes.borderedContainer(surfaceSpec.cornerLevel)
-    val color = if (surfaceSpec.usesTonalContainerTreatment) {
+    val baseColor = if (surfaceSpec.usesTonalContainerTreatment) {
         AppSurfaceTokens.surfaceContainer()
     } else {
         MaterialTheme.colorScheme.surface.copy(alpha = appearance.containerAlpha)
     }
+    val wallpaperVisible = LocalGlobalWallpaperBackdropVisible.current
+    val (wallpaperModifier, hasWallpaperBlur) = rememberSearchResultWallpaperBackgroundModifier(
+        shape = shape,
+        baseColor = baseColor,
+        enabled = wallpaperVisible,
+    )
+    val usesWallpaperSurface = wallpaperModifier !== Modifier
+    val color = if (usesWallpaperSurface) Color.Transparent else baseColor
+    val isDarkSurface = AppSurfaceTokens.chromeBackground().luminance() < 0.5f
     val border = when {
+        usesWallpaperSurface && hasWallpaperBlur -> {
+            androidx.compose.foundation.BorderStroke(
+                0.6.dp,
+                Color.White.copy(alpha = if (isDarkSurface) 0.14f else 0.30f)
+            )
+        }
         surfaceSpec.usesTonalContainerTreatment -> {
             androidx.compose.foundation.BorderStroke(
                 surfaceSpec.borderWidthDp.dp,
@@ -2880,45 +2991,42 @@ private fun SearchResultCardSurface(
         }
         else -> null
     }
+    val resolvedTonalElevation = when {
+        usesWallpaperSurface -> 0.dp
+        surfaceSpec.usesTonalContainerTreatment -> surfaceSpec.tonalElevationDp.dp
+        else -> appearance.tonalElevationDp.dp
+    }
+    val resolvedShadowElevation = when {
+        usesWallpaperSurface -> 0.dp
+        surfaceSpec.usesTonalContainerTreatment -> surfaceSpec.shadowElevationDp.dp
+        else -> appearance.shadowElevationDp.dp
+    }
     if (onClick != null) {
         val control = navigationTarget?.let { rememberSystemWindowNavigationControl(it, shape, onClick) }
         AppSurface(
             modifier = modifier
                 .fillMaxWidth()
+                .then(wallpaperModifier)
                 .adaptiveCardHoverEffect(shape = shape)
                 .then(control?.modifier ?: Modifier),
             onClick = control?.onClick ?: onClick,
             color = color,
             shape = shape,
-            tonalElevation = if (surfaceSpec.usesTonalContainerTreatment) {
-                surfaceSpec.tonalElevationDp.dp
-            } else {
-                appearance.tonalElevationDp.dp
-            },
-            shadowElevation = if (surfaceSpec.usesTonalContainerTreatment) {
-                surfaceSpec.shadowElevationDp.dp
-            } else {
-                appearance.shadowElevationDp.dp
-            },
+            tonalElevation = resolvedTonalElevation,
+            shadowElevation = resolvedShadowElevation,
             border = border
         ) {
             content()
         }
     } else {
         AppSurface(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .then(wallpaperModifier),
             color = color,
             shape = shape,
-            tonalElevation = if (surfaceSpec.usesTonalContainerTreatment) {
-                surfaceSpec.tonalElevationDp.dp
-            } else {
-                appearance.tonalElevationDp.dp
-            },
-            shadowElevation = if (surfaceSpec.usesTonalContainerTreatment) {
-                surfaceSpec.shadowElevationDp.dp
-            } else {
-                appearance.shadowElevationDp.dp
-            },
+            tonalElevation = resolvedTonalElevation,
+            shadowElevation = resolvedShadowElevation,
             border = border
         ) {
             content()
@@ -3436,6 +3544,83 @@ internal fun BangumiSearchResultCard(
                         color = AppContentColors.secondaryText(),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 综合搜索结果中的直播活动卡片（对齐 PiliPlus 的 activity 块）。
+ */
+@Composable
+internal fun SearchActivityResultCard(
+    item: com.android.purebilibili.data.model.response.SearchActivityItem,
+    appearance: SearchResultCardAppearance,
+    onClick: () -> Unit,
+) {
+    SearchResultCardSurface(
+        appearance = appearance,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (item.cover.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .width(128.dp)
+                        .height(80.dp)
+                        .clip(AppShapes.container(ContainerLevel.Card)),
+                ) {
+                    PageAwareAsyncImage(
+                        model = item.cover,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (item.status == 1) {
+                        AppSurface(
+                            color = AppContentColors.accent(),
+                            shape = AppShapes.container(ContainerLevel.Tag),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp),
+                        ) {
+                            SearchResultText(
+                                text = stringResource(R.string.search_live_now),
+                                role = SearchResultTextRole.BADGE,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                SearchResultText(
+                    text = item.title,
+                    role = SearchResultTextRole.TITLE,
+                    fontWeight = FontWeight.Medium,
+                    color = AppContentColors.primaryText(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (item.desc.isNotBlank()) {
+                    SearchResultText(
+                        text = item.desc,
+                        role = SearchResultTextRole.METADATA,
+                        color = AppContentColors.secondaryText(),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
