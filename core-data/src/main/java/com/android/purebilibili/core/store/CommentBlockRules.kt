@@ -129,7 +129,7 @@ private fun isPureMentionComment(body: String): Boolean {
     var hasMention = false
     while (cursor < body.length) {
         val current = body[cursor]
-        if (current.isWhitespace() || current in "[],，。．、") {
+        if (current.isWhitespace() || current == '[' || current == ']' || current == ',' || current == '，' || current == '。' || current == '．' || current == '、') {
             cursor++
             continue
         }
