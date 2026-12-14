@@ -119,6 +119,7 @@ private fun mentionModeLabelRes(mode: CommentBlockMentionMode): Int = when (mode
     CommentBlockMentionMode.OFF -> R.string.comment_block_mention_mode_off
     CommentBlockMentionMode.PURE_ONLY -> R.string.comment_block_mention_mode_pure_only
     CommentBlockMentionMode.TWO_OR_MORE -> R.string.comment_block_mention_mode_two_or_more
+    CommentBlockMentionMode.ANY -> R.string.comment_block_mention_mode_any
 }
 
 @StringRes
@@ -126,6 +127,7 @@ private fun mentionModeDescriptionRes(mode: CommentBlockMentionMode): Int = when
     CommentBlockMentionMode.OFF -> R.string.comment_block_mention_mode_off_description
     CommentBlockMentionMode.PURE_ONLY -> R.string.comment_block_mention_mode_pure_only_description
     CommentBlockMentionMode.TWO_OR_MORE -> R.string.comment_block_mention_mode_two_or_more_description
+    CommentBlockMentionMode.ANY -> R.string.comment_block_mention_mode_any_description
 }
 
 @Composable

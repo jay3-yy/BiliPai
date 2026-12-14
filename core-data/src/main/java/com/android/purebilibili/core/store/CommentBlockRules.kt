@@ -5,7 +5,8 @@ import java.text.Normalizer
 enum class CommentBlockMentionMode(val value: Int) {
     OFF(0),
     PURE_ONLY(1),
-    TWO_OR_MORE(2);
+    TWO_OR_MORE(2),
+    ANY(3);
 
     companion object {
         fun fromValue(value: Int): CommentBlockMentionMode =
@@ -66,7 +67,7 @@ data class CommentBlockRules(
                 return true
             }
         }
-        if (blocksCommentsByMentions(body)) return true
+        if (blocksCommentsByMentions(commentBodyWithoutReplyPrefix(body))) return true
         return keywords.any { it.isNotBlank() && body.contains(it, ignoreCase = true) }
     }
 
@@ -75,6 +76,7 @@ data class CommentBlockRules(
             CommentBlockMentionMode.OFF -> false
             CommentBlockMentionMode.PURE_ONLY -> isPureMentionComment(body)
             CommentBlockMentionMode.TWO_OR_MORE -> isPureMentionComment(body) || countCommentMentions(body) >= 2
+            CommentBlockMentionMode.ANY -> countCommentMentions(body) >= 1
         }
     }
 }
@@ -121,6 +123,10 @@ internal fun editCommentBlockEntries(
 }
 
 private val COMMENT_MENTION_REGEX = Regex("""@[^@\s]+|＠[^＠\s]+""")
+private val COMMENT_REPLY_PREFIX_REGEX = Regex("""^回复\s*@[^@\s]+\s*[:：]""")
+
+private fun commentBodyWithoutReplyPrefix(body: String): String =
+    COMMENT_REPLY_PREFIX_REGEX.find(body)?.let { body.substring(it.range.last + 1) } ?: body
 
 private fun countCommentMentions(body: String): Int = COMMENT_MENTION_REGEX.findAll(body).count()
 

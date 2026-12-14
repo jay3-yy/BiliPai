@@ -86,6 +86,16 @@ class LocalCommentBlockTest {
         assertFalse(twoOrMore.blocks(1, "Tester", "@Tester 你好"))
         assertFalse(twoOrMore.blocks(1, "Tester", "普通评论"))
 
+        val twoMentionsAfterReplyPrefix = CommentBlockRules(mentionMode = CommentBlockMentionMode.TWO_OR_MORE)
+        assertTrue(twoMentionsAfterReplyPrefix.blocks(1, "Tester", "回复 @A：@B @C"))
+        assertFalse(twoMentionsAfterReplyPrefix.blocks(1, "Tester", "回复 @A：@B 你说得对"))
+        assertFalse(CommentBlockRules(mentionMode = CommentBlockMentionMode.PURE_ONLY).blocks(1, "Tester", "回复 @A：@B 你说得对"))
+
+        val anyMention = CommentBlockRules(mentionMode = CommentBlockMentionMode.ANY)
+        assertTrue(anyMention.blocks(1, "Tester", "@Tester 你好"))
+        assertTrue(anyMention.blocks(1, "Tester", "回复 @A：@B 你说得对"))
+        assertFalse(anyMention.blocks(1, "Tester", "普通评论"))
+
         val paused = CommentBlockRules(mentionMode = CommentBlockMentionMode.TWO_OR_MORE, enabled = false)
         assertFalse(paused.blocks(1, "Tester", "@Tester @Bob"))
     }
