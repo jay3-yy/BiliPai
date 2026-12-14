@@ -1419,7 +1419,7 @@ private fun LiveRoomScreen(
                             player = exoPlayer,
                             isPlaying = isPlaying && liveDanmakuActive,
                             videoSurfaceView = playerViewRef?.videoSurfaceView,
-                            sparseDanmaku = view?.sparseDanmaku,
+                            danmakuRenderLoad = view?.danmakuRenderLoad,
                         )
                     },
                     modifier = Modifier.fillMaxSize()
@@ -1478,6 +1478,7 @@ private fun LiveRoomScreen(
                 LivePlayerControls(
                     glassEnabled = livePageGlassSupported,
                     onBackdropRequiredChange = { liveBackdropRequired = it },
+                    gestureGlassVisible = livePlayerBackdrop.gestureGlassVisible,
                     isPlaying = exoPlayer.playWhenReady,
                     isFullscreen = isFullscreen,
                     gesturePolicy = playerGesturePolicy,

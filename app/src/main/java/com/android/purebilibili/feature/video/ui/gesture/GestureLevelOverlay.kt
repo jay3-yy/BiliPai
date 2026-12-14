@@ -9,6 +9,7 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -74,6 +75,9 @@ import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.runtime.key
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -146,8 +150,9 @@ fun BoxScope.GestureLevelOverlayHost(
     glassTopInset: androidx.compose.ui.unit.Dp = 16.dp,
     glassApplyTopSystemInsets: Boolean = true,
     glassTopSystemInsets: WindowInsets? = null,
+    gestureGlassVisible: MutableState<Boolean>? = null,
 ) {
-    val resolvedKind = resolveGestureLevelKind(mode)
+    val resolvedKind = if (visible) resolveGestureLevelKind(mode) else null
     var lastKind by remember { mutableStateOf<GestureLevelKind?>(null) }
     var lastPercent by remember { mutableFloatStateOf(percent.coerceIn(0f, 1f)) }
     if (resolvedKind != null) {
@@ -161,7 +166,8 @@ fun BoxScope.GestureLevelOverlayHost(
     val playerChromeProfile = rememberAppPlayerChromeProfile()
     val style = rememberGestureLevelOverlayStyle(playerChromeProfile.tabPresentation)
     val motionSpec = remember { resolveVideoGestureMotionSpec() }
-    val reduceMotion = rememberSystemReduceMotion()
+    val reduceMotion = rememberSystemReduceMotion() ||
+        (glass && !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current)
     val brightnessColor = colorResource(R.color.player_brightness_accent)
     val colorScheme = MaterialTheme.colorScheme
     val miuixColorScheme = MiuixTheme.colorScheme
@@ -200,10 +206,11 @@ fun BoxScope.GestureLevelOverlayHost(
             glassRenderedVisible = false
         }
     }
-    val hostVisible = if (glass) glassRenderedVisible else activeVisible
+    val visibility = remember(glass) { MutableTransitionState(!glass && activeVisible) }
+    visibility.targetState = if (glass) activeVisible || glassRenderedVisible else activeVisible
 
     AnimatedVisibility(
-        visible = hostVisible,
+        visibleState = visibility,
         modifier = modifier
             .align(if (glass) Alignment.TopCenter else spec.alignment)
             .then(
@@ -224,8 +231,8 @@ fun BoxScope.GestureLevelOverlayHost(
                 fadeIn(animationSpec = tween(120))
             } else {
                 fadeIn(animationSpec = tween(160, easing = AppMotionEasing.EmphasizedEnter)) +
-                    scaleIn(
-                        initialScale = 0.94f,
+                    slideInVertically(
+                        initialOffsetY = { -it / 2 },
                         animationSpec = tween(180, easing = AppMotionEasing.EmphasizedEnter)
                     )
             }
@@ -245,8 +252,8 @@ fun BoxScope.GestureLevelOverlayHost(
                 fadeOut(animationSpec = tween(140))
             } else {
                 fadeOut(animationSpec = tween(220, easing = AppMotionEasing.EmphasizedExit)) +
-                    scaleOut(
-                        targetScale = 0.96f,
+                    slideOutVertically(
+                        targetOffsetY = { -it / 2 },
                         animationSpec = tween(220, easing = AppMotionEasing.EmphasizedExit)
                     )
             }
@@ -263,6 +270,10 @@ fun BoxScope.GestureLevelOverlayHost(
             )
     ) {
         if (glass) {
+            DisposableEffect(gestureGlassVisible) {
+                gestureGlassVisible?.value = true
+                onDispose { gestureGlassVisible?.value = false }
+            }
             GlassGestureLevelCapsule(
                 kind = kind,
                 percent = effectivePercent,
@@ -405,33 +416,76 @@ private fun GlassGestureLevelCapsule(
     val liveProgressState = remember { mutableFloatStateOf(clampedPercent) }
     liveProgressState.floatValue = clampedPercent
 
-    val glassShape = RoundedCornerShape(50)
-    Column(
-        modifier = Modifier
+    Box(
+        Modifier
             .width(if (compact) 124.dp else 140.dp)
-            .then(
-                if (glassBackdrop == null) {
-                    Modifier
-                        .background(fallbackColor.copy(alpha = 0.60f), glassShape)
-                        .border(0.75.dp, contentColor.copy(alpha = 0.16f), glassShape)
-                } else {
-                    Modifier.playerControlGlassSurface(
-                        backdrop = glassBackdrop,
-                        shape = glassShape,
-                        darkTheme = darkTheme,
-                    )
-                }
-            )
-            // Feedback taps must not toggle the player controls underneath.
             .pointerInput(Unit) { detectTapGestures(onTap = {}) }
-            .padding(
-                horizontal = if (compact) 14.dp else 18.dp,
-                vertical = if (compact) 6.dp else 7.dp,
-            )
             .semantics(mergeDescendants = true) {
                 contentDescription = glassGestureLabel
                 stateDescription = "$percentInt%"
-            },
+            }
+    ) {
+        GlassGestureBackground(glassBackdrop, darkTheme, fallbackColor, contentColor, reduceMotion)
+        GlassGestureContent(
+            kind = kind,
+            percentInt = percentInt,
+            compact = compact,
+            reduceMotion = reduceMotion,
+            contentColor = contentColor,
+            centerIndicatorColor = if (darkTheme) centerIndicatorColor else Color(0xFF925300),
+            liveProgressState = liveProgressState,
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.GlassGestureBackground(
+    backdrop: Backdrop?,
+    darkTheme: Boolean,
+    fallbackColor: Color,
+    contentColor: Color,
+    reduceMotion: Boolean,
+) {
+    val shape = RoundedCornerShape(50)
+    // 采样就绪前显示可读底色，仅交接材质，数字和图标不跟着闪烁。
+    val reveal = animateFloatAsState(
+        targetValue = if (backdrop != null) 1f else 0f,
+        animationSpec = tween(if (reduceMotion || backdrop == null) 0 else 120),
+        label = "gesture-glass-reveal",
+    )
+    if (backdrop != null) {
+        Box(
+            Modifier.matchParentSize()
+                .graphicsLayer { alpha = reveal.value }
+                .playerControlGlassSurface(backdrop = backdrop, shape = shape, darkTheme = darkTheme)
+        )
+    }
+    val showFallback by remember(backdrop, reveal) { derivedStateOf { backdrop == null || reveal.value < 1f } }
+    if (showFallback) {
+        Box(
+            Modifier.matchParentSize()
+                .graphicsLayer { alpha = if (backdrop == null) 1f else 1f - reveal.value }
+                .background(fallbackColor.copy(alpha = 0.60f), shape)
+                .border(0.75.dp, contentColor.copy(alpha = 0.16f), shape)
+        )
+    }
+}
+
+@Composable
+private fun GlassGestureContent(
+    kind: GestureLevelKind,
+    percentInt: Int,
+    compact: Boolean,
+    reduceMotion: Boolean,
+    contentColor: Color,
+    centerIndicatorColor: Color,
+    liveProgressState: androidx.compose.runtime.FloatState,
+) {
+    Column(
+        modifier = Modifier.padding(
+            horizontal = if (compact) 14.dp else 18.dp,
+            vertical = if (compact) 6.dp else 7.dp,
+        ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
     ) {
@@ -448,7 +502,7 @@ private fun GlassGestureLevelCapsule(
                 )
             } else {
                 GlassBrightnessSunIcon(
-                    progress = clampedPercent,
+                    progress = liveProgressState.floatValue,
                     reduceMotion = reduceMotion,
                     tint = contentColor,
                     modifier = Modifier.size(if (compact) 14.dp else 15.dp),
@@ -466,7 +520,7 @@ private fun GlassGestureLevelCapsule(
         GlassGestureLevelTickRuler(
             majorColor = contentColor.copy(alpha = 0.58f),
             minorColor = contentColor.copy(alpha = 0.36f),
-            centerIndicatorColor = if (darkTheme) centerIndicatorColor else Color(0xFF925300),
+            centerIndicatorColor = centerIndicatorColor,
             progress = { liveProgressState.floatValue },
             tickCount = GLASS_TICK_RULER_COUNT,
             modifier = Modifier

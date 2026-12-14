@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.video.danmaku
 import android.os.Build
 import com.android.purebilibili.core.ui.adaptive.DeviceThermalTier
 import com.android.purebilibili.danmaku.engine.DanmakuRefreshPreference
+import com.android.purebilibili.danmaku.engine.DanmakuRenderLoad
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -216,7 +217,7 @@ class DanmakuSurfacePolicyTest {
             pinnedDisplayRefreshRateHz = peak,
             preference = preference,
             sustainedJank = jank,
-            sparseDanmaku = true,
+            renderLoad = DanmakuRenderLoad.SPARSE,
             supports90Hz = true,
         )
 
@@ -229,5 +230,26 @@ class DanmakuSurfacePolicyTest {
         assertEquals(120f, target(30f, preference = DanmakuRefreshPreference.SMOOTH, jank = true))
         assertEquals(30f, target(30f, preference = DanmakuRefreshPreference.SMOOTH, thermal = DeviceThermalTier.CRITICAL))
         assertEquals(48f, target(60f, thermal = DeviceThermalTier.ELEVATED, peak = 48f))
+    }
+
+    @Test
+    fun `idle auto releases the vote even without a 90 Hz mode and explicit choices remain intact`() {
+        fun rate(load: DanmakuRenderLoad, preference: DanmakuRefreshPreference) =
+            resolveDanmakuTargetFrameRateHz(
+                videoFrameRateHz = 30f,
+                playbackSpeed = 1f,
+                isPlaying = true,
+                thermalTier = DeviceThermalTier.NORMAL,
+                pinnedDisplayRefreshRateHz = 120f,
+                preference = preference,
+                renderLoad = load,
+                supports90Hz = false,
+            )
+
+        assertEquals(0f, rate(DanmakuRenderLoad.IDLE, DanmakuRefreshPreference.AUTO))
+        assertEquals(120f, rate(DanmakuRenderLoad.ACTIVE, DanmakuRefreshPreference.AUTO))
+        assertEquals(120f, rate(DanmakuRenderLoad.SPARSE, DanmakuRefreshPreference.AUTO))
+        assertEquals(60f, rate(DanmakuRenderLoad.IDLE, DanmakuRefreshPreference.POWER_SAVING))
+        assertEquals(120f, rate(DanmakuRenderLoad.IDLE, DanmakuRefreshPreference.SMOOTH))
     }
 }

@@ -2170,7 +2170,27 @@ class VideoPlayerSectionPolicyTest {
     }
 
     @Test
-    fun `outside companion split only eligible landscape fullscreen requires placement`() {
+    fun `single portrait fullscreen waits for the new viewport and releases it on exit`() {
+        fun source(fullscreen: Boolean, companion: Boolean? = null) = resolvePlayerViewportSource(
+            isFullscreen = fullscreen,
+            companionFillsWindow = companion,
+            usePlacedLandscapeViewport = false,
+            usePlacedPortraitViewport = true,
+        )
+        assertEquals(PlayerViewportSource.Native, source(false))
+        assertEquals(PlayerViewportSource.AwaitingPane, source(true, false))
+        val viewport = PlayerViewportPlacement(source(true))
+        assertEquals(PlayerViewportSource.Placed, viewport.source)
+        viewport.onPlaced(IntSize(922, 0))
+        assertEquals(IntSize.Zero, viewport.size)
+        viewport.onPlaced(IntSize(922, 2048))
+        assertEquals(IntSize(922, 2048), viewport.size)
+        viewport.onPlaced(IntSize(922, 1840))
+        assertEquals(IntSize(922, 1840), viewport.size)
+    }
+
+    @Test
+    fun `landscape placement remains limited to eligible fullscreen hosts`() {
         assertEquals(PlayerViewportSource.Native, resolvePlayerViewportSource(false, null, true))
         assertEquals(PlayerViewportSource.Native, resolvePlayerViewportSource(true, null, false))
         assertEquals(PlayerViewportSource.Placed, resolvePlayerViewportSource(true, null, true))

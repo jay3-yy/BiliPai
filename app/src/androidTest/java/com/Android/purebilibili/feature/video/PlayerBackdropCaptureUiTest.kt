@@ -23,6 +23,7 @@ import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropCaptu
 import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropCaptureEffect
 import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropOutlet
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -31,6 +32,50 @@ import org.junit.Test
 
 class PlayerBackdropCaptureUiTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test
+    fun gestureExitKeepsCaptureUntilDisposalAndReopeningRequiresAFreshSurfaceFrame() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        val capture = PlayerPageBackdropCapture()
+        val controls = mutableStateOf(true)
+        val tier = mutableStateOf(GlassQualityTier.T3_FULL)
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalGlassQualityTier provides tier,
+                LocalChromeBackdropRecordingAllowed provides true,
+                LocalFoldableChromeBackdropPaused provides false,
+            ) {
+                PlayerPageBackdropCaptureEffect(
+                    capture = capture,
+                    glassSupported = true,
+                    visualWorkActive = true,
+                    miniMode = false,
+                    overlaysSuppressed = false,
+                    requestCapture = { controls.value },
+                    hasTextureView = { false },
+                )
+            }
+        }
+        val first = rule.runOnIdle { requireNotNull(capture.surfaceFrame) }
+        rule.runOnIdle {
+            capture.gestureGlassVisible.value = true
+            controls.value = false
+        }
+        rule.runOnIdle {
+            assertTrue(first === capture.surfaceFrame)
+            capture.gestureGlassVisible.value = false
+        }
+        rule.runOnIdle {
+            assertNull(capture.activePage)
+            capture.gestureGlassVisible.value = true
+        }
+        rule.runOnIdle {
+            assertNotSame(first, requireNotNull(capture.surfaceFrame))
+            assertNull(capture.readyBackdrop)
+            tier.value = GlassQualityTier.T0_SAFE
+        }
+        rule.runOnIdle { assertNull(capture.activePage) }
+    }
 
     @Test
     fun recordingPausesWithoutHidingThePlayerOrTheStageActions() {

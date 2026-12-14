@@ -113,6 +113,34 @@ class PlayerViewportResizeUiRegressionTest {
     }
 
     @Test
+    fun verticalVideoExpandsFromInlineHeightAndReturnsInTheSamePortraitWindow() {
+        rule.runOnUiThread {
+            for (layout in listOf(R.layout.view_detail_player_surface, R.layout.view_detail_player_texture)) {
+                val view = LayoutInflater.from(rule.activity).inflate(layout, null, false) as PlayerView
+                val frame = view.findViewById<AspectRatioFrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
+                frame.setAspectRatio(9f / 16f)
+                val surface = requireNotNull(view.videoSurfaceView)
+                fun resize(height: Int) {
+                    applyPlayerViewResizeMode(
+                        view, AspectRatioFrameLayout.RESIZE_MODE_FIT, forceRelayout = true,
+                        expectedWidth = 922, expectedHeight = height,
+                    )
+                }
+                resize(1331)
+                assertEquals(749f, surface.width.toFloat(), 1f)
+                resize(2048)
+                assertEquals(922, surface.width)
+                assertEquals(1639f, surface.height.toFloat(), 1f)
+                assertEquals(0, frame.left + surface.left)
+                assertEquals((2048 - surface.height) / 2f, (frame.top + surface.top).toFloat(), 1f)
+                resize(1331)
+                assertEquals(1331, surface.height)
+                assertEquals((922 - surface.width) / 2f, (frame.left + surface.left).toFloat(), 1f)
+            }
+        }
+    }
+
+    @Test
     fun splitPlayerExpandsAndReturnsWithoutRotatingOrReplacingPlayback() {
         checkSplitPlayerFullscreenResize(useTexture = true, resizeWindowAfterEntering = false)
     }

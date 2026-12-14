@@ -54,17 +54,21 @@ internal class PlayerViewportPlacement(val source: PlayerViewportSource) {
 @Composable
 internal fun rememberPlayerViewportPlacement(
     isFullscreen: Boolean,
+    isVerticalVideo: Boolean,
     enabled: Boolean,
 ): PlayerViewportPlacement {
     val companionFillsWindow = LocalCompanionVideoFillsWindow.current
     val source = if (enabled) {
+        val orientation = LocalConfiguration.current.orientation
+        val display = LocalAppWindowAdaptiveInfo.current.displayContext
         resolvePlayerViewportSource(
             isFullscreen = isFullscreen,
             companionFillsWindow = companionFillsWindow,
             usePlacedLandscapeViewport = shouldUsePlacedLandscapeFullscreenViewport(
-                LocalAppWindowAdaptiveInfo.current.displayContext,
-                LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+                display, orientation == Configuration.ORIENTATION_LANDSCAPE,
             ),
+            usePlacedPortraitViewport = isVerticalVideo &&
+                orientation == Configuration.ORIENTATION_PORTRAIT && !display.isInMultiWindowMode,
         )
     } else PlayerViewportSource.Native
     // 新布局单独接收放置结果，旧宿主的回调不能唤醒新宿主的输出恢复。

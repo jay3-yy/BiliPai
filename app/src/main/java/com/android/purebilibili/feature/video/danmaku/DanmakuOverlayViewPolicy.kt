@@ -36,6 +36,7 @@ import com.android.purebilibili.core.ui.adaptive.DeviceThermalTier
 import com.android.purebilibili.core.ui.performance.LocalRuntimeVisualGuard
 import com.android.purebilibili.core.util.prefersTextureVideoSurface
 import com.android.purebilibili.danmaku.engine.DanmakuRefreshPreference
+import com.android.purebilibili.danmaku.engine.DanmakuRenderLoad
 import com.android.purebilibili.danmaku.engine.DanmakuRenderView
 import com.android.purebilibili.danmaku.engine.PlaybackDisplayModeOverride
 import com.android.purebilibili.danmaku.engine.findHostActivity
@@ -85,7 +86,7 @@ internal fun shouldUseIndependentDanmakuSurface(
 
 /**
  * 为弹幕渲染层解析 LTPO / SurfaceFlinger 帧率提示（Hz）：
- * - 暂停或隐藏时返回 `0f`，释放帧率锁定以便 LTPO 面板回落到 1~10Hz；
+ * - 暂停、隐藏或自动模式下弹幕空闲时返回 `0f`，撤销弹幕请求，显示模式交还系统；
  * - 热临界降到 `30f`；升温档位在 <=30fps 视频下对齐 `30f`、否则 `60f`；
  * - 正常播放按 [preference] 选择：自动按密度与持续掉帧调整，流畅优先最高档。
  */
@@ -97,9 +98,10 @@ internal fun resolveDanmakuTargetFrameRateHz(
     pinnedDisplayRefreshRateHz: Float,
     preference: DanmakuRefreshPreference = DanmakuRefreshPreference.AUTO,
     sustainedJank: Boolean = false,
-    sparseDanmaku: Boolean = false,
+    renderLoad: DanmakuRenderLoad = DanmakuRenderLoad.ACTIVE,
     supports90Hz: Boolean = false,
 ): Float {
+    if (renderLoad == DanmakuRenderLoad.IDLE && preference == DanmakuRefreshPreference.AUTO) return 0f
     if (!isPlaying || !pinnedDisplayRefreshRateHz.isFinite() || pinnedDisplayRefreshRateHz <= 1f) return 0f
     val safeSpeed = if (playbackSpeed.isFinite() && playbackSpeed > 0f) playbackSpeed else 1f
     val effectiveVideoFps = if (videoFrameRateHz.isFinite() && videoFrameRateHz > 1f) {
@@ -115,7 +117,7 @@ internal fun resolveDanmakuTargetFrameRateHz(
             preference = preference,
             sustainedJank = sustainedJank,
             // 90Hz 只用于能均匀展示的片源（含 29.97fps），保留 24/60fps 在 120Hz 上的整数节奏。
-            sparseDanmaku = sparseDanmaku && effectiveVideoFps in 1f..90f &&
+            sparseDanmaku = renderLoad == DanmakuRenderLoad.SPARSE && effectiveVideoFps in 1f..90f &&
                 kotlin.math.abs(90f / effectiveVideoFps - kotlin.math.round(90f / effectiveVideoFps)) < 0.02f,
             supports90Hz = supports90Hz,
         )
@@ -213,7 +215,7 @@ internal fun rememberPlayerDanmakuTargetFrameRateHz(
     player: Player?,
     isPlaying: Boolean,
     videoSurfaceView: View? = null,
-    sparseDanmaku: StateFlow<Boolean>? = null,
+    danmakuRenderLoad: StateFlow<DanmakuRenderLoad>?,
 ): Float {
     val hostView = LocalView.current
     val thermalTier by DeviceThermalBudgetState.tierFlow.collectAsStateWithLifecycle()
@@ -228,9 +230,9 @@ internal fun rememberPlayerDanmakuTargetFrameRateHz(
         auto && effectiveUserLock == 0 && pinnedDisplayRefreshRateHz > 91.5f &&
             hostView.playbackDisplayModeIdFor(90f, effectiveUserLock) != 0
     }
-    val sparse = if (supports90Hz && sparseDanmaku != null) {
-        key(sparseDanmaku) { sparseDanmaku.collectAsStateWithLifecycle().value }
-    } else false
+    val load = if (auto && danmakuRenderLoad != null) {
+        key(danmakuRenderLoad) { danmakuRenderLoad.collectAsStateWithLifecycle().value }
+    } else if (auto) DanmakuRenderLoad.IDLE else DanmakuRenderLoad.ACTIVE
     var videoFrameRateHz by remember(player) {
         mutableFloatStateOf(player?.let(::readPlayerVideoFrameRateHz) ?: 0f)
     }
@@ -285,7 +287,7 @@ internal fun rememberPlayerDanmakuTargetFrameRateHz(
         pinnedDisplayRefreshRateHz = pinnedDisplayRefreshRateHz,
         preference = refreshPreference ?: DanmakuRefreshPreference.AUTO,
         sustainedJank = auto && LocalRuntimeVisualGuard.current.value.downgraded,
-        sparseDanmaku = sparse,
+        renderLoad = load,
         supports90Hz = supports90Hz,
     )
     val videoSurface = videoSurfaceView as? SurfaceView

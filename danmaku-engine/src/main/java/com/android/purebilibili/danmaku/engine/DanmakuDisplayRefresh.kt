@@ -86,6 +86,9 @@ fun stabilizeVideoFrameRateHz(previousHz: Float, nextHz: Float): Float {
 /** 普通播放的刷新率下限。再低就会让滚动弹幕发糊。 */
 const val DANMAKU_REFRESH_FLOOR_HZ = 60f
 
+/** IDLE releases the display request without stopping the renderer or its next wake-up. */
+enum class DanmakuRenderLoad { IDLE, ACTIVE, SPARSE }
+
 /** 播放时刷新率。自动依据负载和弹幕密度调整，流畅优先最高档，省电限制在 60fps。 */
 enum class DanmakuRefreshPreference {
     AUTO,

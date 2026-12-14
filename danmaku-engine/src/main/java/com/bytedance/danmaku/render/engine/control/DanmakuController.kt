@@ -381,7 +381,6 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
                 mRenderEngine.addItems(playTime, newItems)
                 val t2 = if (stageBreakdown) System.nanoTime() else t1
                 val typesettingCount = mRenderEngine.typesetting(playTime, true)
-                densityTracker.update(typesettingCount, renderTimeMs)
                 val t3 = if (stageBreakdown) System.nanoTime() else t2
                 mRenderEngine.draw(canvas, contentAlpha)
                 val t4 = if (profileEnabled) System.nanoTime() else t3
@@ -399,6 +398,11 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
                         }
                     }
                 }
+                densityTracker.update(
+                    typesettingCount,
+                    renderTimeMs,
+                    if (scheduleImmediateNextFrame) 0L else scheduleDelayedNextFrameMs,
+                )
                 if (profileEnabled) {
                     mProfiler.profilerDrawTimeCost(canvas, t0, t1, t2, t3, t4)
                 }

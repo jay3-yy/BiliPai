@@ -261,6 +261,7 @@ fun LivePlayerControls(
     // 玻璃调用方显式开启，横竖屏共用材质；原生路径沿用既有尺寸和背景。
     glassEnabled: Boolean = false,
     onBackdropRequiredChange: (Boolean) -> Unit = {},
+    gestureGlassVisible: MutableState<Boolean>? = null,
     // 手势按请求意图判定方向，旋转尚未完成时重复上滑不会反向取消全屏。
     fullscreenRequested: Boolean = isFullscreen,
 ) {
@@ -582,6 +583,7 @@ fun LivePlayerControls(
             glassBackdrop = com.android.purebilibili.feature.video.ui.overlay.LocalPlayerPageBackdrop.current
                 .takeIf { glass },
             glassEnabled = glass,
+            gestureGlassVisible = gestureGlassVisible,
             // 44dp 提示与顶部 34dp 玻璃按钮共用中心线（顶部间距 13dp）。
             glassTopInset = if (isFullscreen) 8.dp else 16.dp,
             glassApplyTopSystemInsets = applyTopSystemBarPadding,

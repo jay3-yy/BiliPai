@@ -4011,7 +4011,7 @@ private fun VideoPageItem(
             !portraitDanmakuVisible || !isPortraitPlaybackAllowed
         val portraitDanmakuTargetFrameRateHz = com.android.purebilibili.feature.video.danmaku
             .rememberPlayerDanmakuTargetFrameRateHz(
-                sparseDanmaku = danmakuManager.sparseDanmaku,
+                danmakuRenderLoad = danmakuManager.danmakuRenderLoad,
                 player = exoPlayer,
                 isPlaying = isPlaying && !portraitDanmakuPaused,
                 videoSurfaceView = playerViewRef?.videoSurfaceView,
@@ -5560,6 +5560,7 @@ private fun rememberPortraitPageBackdrop(
         com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
             recordingEnabled = capturing,
             drawContentToScreen = !sampleSurface,
+            drawScreenContentDirectly = true,
         )
     }.takeIf { capturing }
 }

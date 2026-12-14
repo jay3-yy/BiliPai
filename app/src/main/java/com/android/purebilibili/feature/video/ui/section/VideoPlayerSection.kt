@@ -2764,6 +2764,7 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
     val videoOutputRouter = anime4kRuntime.videoOutputRouter
     val viewportPlacement = rememberPlayerViewportPlacement(
         isFullscreen = isFullscreen,
+        isVerticalVideo = state.isVerticalVideo,
         enabled = !isPortraitFullscreen && !isInPipMode,
     )
     VideoPlayerOutputRebindEffects(
@@ -6386,6 +6387,7 @@ private fun BoxScope.VideoPlayerGestureLevelFeedback(
         mode = gestureMode,
         percent = gesturePercent(),
         glassBackdrop = pageBackdropCapture.readyBackdrop,
+        gestureGlassVisible = pageBackdropCapture.gestureGlassVisible,
         glassEnabled = pageGlassSupported,
     )
 }

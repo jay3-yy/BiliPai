@@ -26,7 +26,7 @@ class DanmakuRenderView @JvmOverloads constructor(
 
     private val rendererView: View = rendererHost.asView()
 
-    val sparseDanmaku = rendererHost.controller.densityTracker.isSparse
+    val danmakuRenderLoad = rendererHost.controller.densityTracker.renderLoad
 
     val engine: DanmakuEngine = ByteDanceDanmakuEngine(rendererHost)
 

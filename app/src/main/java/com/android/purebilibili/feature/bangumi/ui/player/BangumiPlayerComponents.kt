@@ -871,6 +871,7 @@ internal fun BangumiPlayerView(
                 percent = if (gestureMode == BangumiGestureMode.Brightness) currentBrightness else gestureValue,
                 compact = !isFullscreen || bangumiTabletopFullscreen,
                 glassBackdrop = readyPageBackdrop,
+                gestureGlassVisible = pageBackdropCapture.gestureGlassVisible,
                 glassEnabled = pageGlassSupported,
             )
         }
@@ -1277,7 +1278,7 @@ private fun BangumiDanmakuLayer(
         isInPipMode = false,
     )
     val targetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(
-        sparseDanmaku = manager.sparseDanmaku,
+        danmakuRenderLoad = manager.danmakuRenderLoad,
         player = player,
         isPlaying = isPlaying && !renderingPaused,
         videoSurfaceView = videoSurfaceView,

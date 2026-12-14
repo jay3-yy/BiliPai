@@ -39,6 +39,7 @@ import com.android.purebilibili.danmaku.engine.DanmakuEngine
 import com.android.purebilibili.danmaku.engine.DanmakuItem
 import com.android.purebilibili.danmaku.engine.DanmakuMaskFrame
 import com.android.purebilibili.danmaku.engine.DanmakuRenderConfig
+import com.android.purebilibili.danmaku.engine.DanmakuRenderLoad
 import com.android.purebilibili.danmaku.engine.DanmakuRenderView
 import com.android.purebilibili.danmaku.engine.DanmakuWindow
 import com.android.purebilibili.data.repository.DanmakuRepository
@@ -122,7 +123,7 @@ class DanmakuManager private constructor(
     
     // 视图和控制器
     private var danmakuView: DanmakuRenderView? = null
-    internal var sparseDanmaku by mutableStateOf<StateFlow<Boolean>?>(null)
+    internal var danmakuRenderLoad by mutableStateOf<StateFlow<DanmakuRenderLoad>?>(null)
         private set
     private val renderTargets = LinkedHashSet<DanmakuRenderView>()
     private val viewCoordinates = java.util.WeakHashMap<DanmakuRenderView, androidx.compose.ui.layout.LayoutCoordinates>()
@@ -1497,7 +1498,7 @@ class DanmakuManager private constructor(
             previousController?.setPlaybackPositionProvider(null)
         }
         danmakuView = view
-        sparseDanmaku = view.sparseDanmaku
+        danmakuRenderLoad = view.danmakuRenderLoad
         controller = view.engine
         controller?.setPlaybackPositionProvider(if (player != null) playbackPositionProvider else null)
         controller?.upOwnerUserHash = pendingUpOwnerUserHash
@@ -1656,7 +1657,7 @@ class DanmakuManager private constructor(
         controller = null
         view.releaseRenderer()
         danmakuView = null
-        sparseDanmaku = null
+        danmakuRenderLoad = null
         renderTargets.lastOrNull()?.let { attachView(it) }
     }
     
@@ -3278,7 +3279,7 @@ class DanmakuManager private constructor(
         renderTargets.clear()
         renderPauseState.clear()
         danmakuView = null
-        sparseDanmaku = null
+        danmakuRenderLoad = null
         
         //  [修复] 重置尺寸记录
         lastAppliedWidth = 0

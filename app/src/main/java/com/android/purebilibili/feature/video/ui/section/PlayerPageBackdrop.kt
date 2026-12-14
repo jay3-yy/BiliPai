@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.video.ui.section
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,10 +56,13 @@ internal class PlayerPageBackdrop(
 @Composable
 internal fun rememberPlayerPageBackdrop(
     recordingEnabled: Boolean = LocalChromeBackdropRecordingAllowed.current,
-    drawVideoDirectly: Boolean = false,
+    drawVideoDirectly: Boolean = true,
     surfaceOutput: Boolean,
 ): PlayerPageBackdrop {
-    val surfaceFrame = if (surfaceOutput) remember { mutableStateOf<AmbientRenderFrame?>(null) } else null
+    // 重新开始采样时使用空的帧槽，上一轮迟到的采样不能使新一轮提前就绪。
+    val surfaceFrame = if (surfaceOutput && recordingEnabled) {
+        remember { mutableStateOf<AmbientRenderFrame?>(null) }
+    } else null
     val video = androidx.compose.runtime.key(surfaceOutput) {
         rememberChromeBackdropSource(
             recordingEnabled = recordingEnabled,
@@ -67,12 +71,16 @@ internal fun rememberPlayerPageBackdrop(
         )
     }
     val cover = rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
-    val danmaku = if (surfaceOutput) null else rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
+    // 弹幕宿主内含 AndroidView(DanmakuRenderView)，必须直接绘制到屏幕，避免启停录制时切换离屏层导致弹幕抖动。
+    val danmaku = if (surfaceOutput) null else rememberChromeBackdropSource(
+        recordingEnabled = recordingEnabled,
+        drawScreenContentDirectly = true,
+    )
     val subtitles = rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
     val videoAndCover = rememberCombinedBackdrop(video.backdrop, cover.backdrop)
     val withDanmaku = if (danmaku == null) videoAndCover else rememberCombinedBackdrop(videoAndCover, danmaku.backdrop)
     val page = rememberCombinedBackdrop(withDanmaku, subtitles.backdrop)
-    return remember(video, cover, danmaku, subtitles, page) {
+    return remember(video, surfaceFrame, cover, danmaku, subtitles, page) {
         PlayerPageBackdrop(video, surfaceFrame, cover, danmaku, subtitles, page)
     }
 }
@@ -80,6 +88,7 @@ internal fun rememberPlayerPageBackdrop(
 @Stable
 internal class PlayerPageBackdropCapture {
     var activePage by mutableStateOf<PlayerPageBackdrop?>(null)
+    val gestureGlassVisible = mutableStateOf(false)
 
     // 隐藏底图的录制节点只能挂在采样 Canvas 上，绝不能包住真实的 SurfaceView。
     val videoModifier = Modifier.composed { activePage?.takeIf { it.surfaceFrame == null }?.video?.modifier ?: Modifier }
@@ -102,7 +111,7 @@ internal fun PlayerPageBackdropCaptureEffect(
     overlaysSuppressed: Boolean,
     requestCapture: () -> Boolean,
     hasTextureView: () -> Boolean,
-    drawVideoDirectly: Boolean = false,
+    drawVideoDirectly: Boolean = true,
 ) {
     val outlet = LocalStagePageBackdropOutlet.current
     // 舞台按钮显隐独立于材质，降级或无采样能力时仍能操作。
@@ -120,7 +129,8 @@ internal fun PlayerPageBackdropCaptureEffect(
     val capturing = shouldCapturePlayerPageBackdrop(
         glassSupported = glassSupported,
         controlsRequestCapture = requested,
-        controlsExitVisible = exitVisible,
+        // 手势胶囊还会停留并退场，独立于控制条，不能延长舞台按钮的可见时间。
+        controlsExitVisible = exitVisible || capture.gestureGlassVisible.value,
         visualWorkActive = visualWorkActive,
         miniMode = miniMode,
         overlaysSuppressed = overlaysSuppressed,
@@ -220,19 +230,33 @@ internal fun BoxScope.PlayerSurfaceGlassLayer(
 ) {
     val ready by remember(frame) { derivedStateOf { frame.value?.videoBoundsInWindow != null } }
     if (!ready) return
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    Canvas(
-        Modifier.matchParentSize()
-            .onGloballyPositioned { origin = it.positionInWindow() }
-            .then(source.modifier),
+    var origin by remember { mutableStateOf<Offset?>(null) }
+    // 先取得窗口原点再挂载采样 Canvas，避免首帧以 Offset.Zero 偏移录制导致玻璃折射跳变/穿帮。
+    Box(
+        Modifier
+            .matchParentSize()
+            .onGloballyPositioned { origin = it.positionInWindow() },
     ) {
-        val sample = frame.value ?: return@Canvas
-        val bounds = sample.videoBoundsInWindow ?: return@Canvas
-        drawRect(androidx.compose.ui.graphics.Color.Black)
-        drawImage(
-            image = sample.raw,
-            dstOffset = IntOffset((bounds.left - origin.x).roundToInt(), (bounds.top - origin.y).roundToInt()),
-            dstSize = IntSize(bounds.width.roundToInt().coerceAtLeast(1), bounds.height.roundToInt().coerceAtLeast(1)),
-        )
+        val measuredOrigin = origin ?: return@Box
+        Canvas(
+            Modifier
+                .matchParentSize()
+                .then(source.modifier),
+        ) {
+            val sample = frame.value ?: return@Canvas
+            val bounds = sample.videoBoundsInWindow ?: return@Canvas
+            drawRect(androidx.compose.ui.graphics.Color.Black)
+            drawImage(
+                image = sample.raw,
+                dstOffset = IntOffset(
+                    (bounds.left - measuredOrigin.x).roundToInt(),
+                    (bounds.top - measuredOrigin.y).roundToInt(),
+                ),
+                dstSize = IntSize(
+                    bounds.width.roundToInt().coerceAtLeast(1),
+                    bounds.height.roundToInt().coerceAtLeast(1),
+                ),
+            )
+        }
     }
 }
