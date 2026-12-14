@@ -3,13 +3,13 @@
     <string name="comment_block_title">Comment blocking</string>
     <string name="comment_block_summary">Hide comments and replies in this app by author or text</string>
     <string name="comment_block_mention_mode_title">Block @ comments mode</string>
-    <string name="comment_block_mention_mode_summary">Hide comments by pure or multiple mentions</string>
+    <string name="comment_block_mention_mode_summary">Hide @ comments progressively</string>
     <string name="comment_block_mention_mode_off">Off</string>
     <string name="comment_block_mention_mode_off_description">Do not block comments by mention count.</string>
     <string name="comment_block_mention_mode_pure_only">Block pure @ comments</string>
     <string name="comment_block_mention_mode_pure_only_description">Hide comments made only of mentions and separators.</string>
     <string name="comment_block_mention_mode_two_or_more">Block two or more @</string>
-    <string name="comment_block_mention_mode_two_or_more_description">Hide comments containing two or more mentions.</string>
+    <string name="comment_block_mention_mode_two_or_more_description">Additionally hide comments with two or more mentions, on top of pure-mention comments.</string>
     <string name="comment_block_authors">Block by account UID</string>
     <string name="comment_block_nicknames">Nickname contains</string>
     <string name="comment_block_exact_nicknames">Exact nickname</string>

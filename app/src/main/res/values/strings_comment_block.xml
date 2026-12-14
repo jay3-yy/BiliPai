@@ -3,13 +3,13 @@
     <string name="comment_block_title">评论屏蔽</string>
     <string name="comment_block_summary">按作者或正文，仅隐藏本应用中的评论和回复</string>
     <string name="comment_block_mention_mode_title">屏蔽@评论模式</string>
-    <string name="comment_block_mention_mode_summary">按纯@或多@评论隐藏内容</string>
+    <string name="comment_block_mention_mode_summary">按渐进强度隐藏@评论</string>
     <string name="comment_block_mention_mode_off">关闭</string>
     <string name="comment_block_mention_mode_off_description">不按@数量屏蔽评论</string>
     <string name="comment_block_mention_mode_pure_only">屏蔽纯@评论</string>
     <string name="comment_block_mention_mode_pure_only_description">隐藏只由@称呼和分隔符组成的评论</string>
     <string name="comment_block_mention_mode_two_or_more">屏蔽两个以上@</string>
-    <string name="comment_block_mention_mode_two_or_more_description">隐藏包含两个或更多@称呼的评论</string>
+    <string name="comment_block_mention_mode_two_or_more_description">在纯@规则基础上，额外隐藏包含两个或更多@称呼的评论</string>
     <string name="comment_block_authors">按账号 UID 屏蔽</string>
     <string name="comment_block_nicknames">昵称包含屏蔽</string>
     <string name="comment_block_exact_nicknames">昵称精确屏蔽</string>

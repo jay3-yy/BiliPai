@@ -82,6 +82,7 @@ class LocalCommentBlockTest {
         val twoOrMore = CommentBlockRules(mentionMode = CommentBlockMentionMode.TWO_OR_MORE)
         assertTrue(twoOrMore.blocks(1, "Tester", "@Tester @Bob"))
         assertTrue(twoOrMore.blocks(1, "Tester", "[@Tester @Bob] 有事吗"))
+        assertTrue(twoOrMore.blocks(1, "Tester", "@Tester"))
         assertFalse(twoOrMore.blocks(1, "Tester", "@Tester 你好"))
         assertFalse(twoOrMore.blocks(1, "Tester", "普通评论"))
 

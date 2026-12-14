@@ -74,7 +74,7 @@ data class CommentBlockRules(
         return when (mentionMode) {
             CommentBlockMentionMode.OFF -> false
             CommentBlockMentionMode.PURE_ONLY -> isPureMentionComment(body)
-            CommentBlockMentionMode.TWO_OR_MORE -> countCommentMentions(body) >= 2
+            CommentBlockMentionMode.TWO_OR_MORE -> isPureMentionComment(body) || countCommentMentions(body) >= 2
         }
     }
 }
@@ -125,10 +125,17 @@ private val COMMENT_MENTION_REGEX = Regex("""@[^@\s]+|＠[^＠\s]+""")
 private fun countCommentMentions(body: String): Int = COMMENT_MENTION_REGEX.findAll(body).count()
 
 private fun isPureMentionComment(body: String): Boolean {
-    val normalized = body.filterNot { it.isWhitespace() || it in "[],，。．、" }.trim()
-    if (normalized.isEmpty()) return false
-    return COMMENT_MENTION_REGEX.findAll(normalized)
-        .map { it.value }
-        .joinToString("")
-        .let { it.length == normalized.length && it.isNotBlank() }
+    var cursor = 0
+    var hasMention = false
+    while (cursor < body.length) {
+        val current = body[cursor]
+        if (current.isWhitespace() || current in "[],，。．、") {
+            cursor++
+            continue
+        }
+        val match = COMMENT_MENTION_REGEX.matchAt(body, cursor) ?: return false
+        cursor += match.value.length
+        hasMention = true
+    }
+    return hasMention
 }
