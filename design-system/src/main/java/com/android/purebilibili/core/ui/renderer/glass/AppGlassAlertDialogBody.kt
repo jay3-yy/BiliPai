@@ -27,6 +27,7 @@ import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppDialogActionTone
+import com.android.purebilibili.core.ui.ProvideAppButtonSlotPalette
 import com.android.purebilibili.core.ui.ProvideAppTextStyle
 import com.android.purebilibili.core.ui.components.ProvideAppActionContentColor
 import com.android.purebilibili.core.ui.isAppInDarkTheme
@@ -157,20 +158,17 @@ internal fun AppGlassDialogPillAction(
     } else {
         baseContainerColor.copy(alpha = baseContainerColor.alpha * 0.45f)
     }
-    val baseContentColor = when {
-        isDestructive -> com.android.purebilibili.core.ui.resolveButtonContentColor(
-            containerColor = baseContainerColor,
-            contentColor = MaterialTheme.colorScheme.onError,
-            colorScheme = MaterialTheme.colorScheme,
+    val contentColor = if (isConfirm || isDestructive) {
+        resolveGlassDialogActionContentColor(
+            containerColor = containerColor,
+            preferred = if (isDestructive) MaterialTheme.colorScheme.onError else Color.White,
+            enabled = enabled,
+            scheme = MaterialTheme.colorScheme,
         )
-        isConfirm -> com.android.purebilibili.core.ui.resolveButtonContentColor(
-            containerColor = baseContainerColor,
-            contentColor = Color.White,
-            colorScheme = MaterialTheme.colorScheme,
-        )
-        else -> AppContentColors.primaryText()
+    } else {
+        val neutral = AppContentColors.primaryText()
+        if (enabled) neutral else neutral.copy(alpha = 0.45f)
     }
-    val contentColor = if (enabled) baseContentColor else baseContentColor.copy(alpha = 0.45f)
     val borderColor = when {
         !enabled -> Color.White.copy(alpha = if (dark) 0.08f else 0.24f)
         isDestructive || isConfirm -> Color.White.copy(alpha = if (dark) 0.28f else 0.42f)
@@ -194,7 +192,24 @@ internal fun AppGlassDialogPillAction(
                 color = contentColor,
             )
         ) {
-            ProvideAppActionContentColor(contentColor, content)
+            ProvideAppActionContentColor(contentColor) {
+                if (isConfirm || isDestructive) {
+                    ProvideAppButtonSlotPalette(containerColor, enabled, content)
+                } else {
+                    content()
+                }
+            }
         }
     }
+}
+
+/** 禁用时底色也会变淡，先在实际底色上选字色，再降低强调程度。 */
+internal fun resolveGlassDialogActionContentColor(
+    containerColor: Color,
+    preferred: Color,
+    enabled: Boolean,
+    scheme: androidx.compose.material3.ColorScheme,
+): Color {
+    val foreground = com.android.purebilibili.core.ui.resolveButtonContentColor(containerColor, preferred, scheme)
+    return if (enabled) foreground else foreground.copy(alpha = 0.62f)
 }

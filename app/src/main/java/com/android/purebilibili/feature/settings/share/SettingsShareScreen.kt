@@ -327,17 +327,13 @@ fun SettingsShareScreen(
             },
             confirmButton = {
                 AppDialogAction(
+                    enabled = profileName.isNotBlank(),
                     onClick = {
-                        if (profileName.isNotBlank()) {
-                            viewModel.saveCurrentProfile(profileName)
-                            showSaveProfileDialog = false
-                        }
+                        viewModel.saveCurrentProfile(profileName)
+                        showSaveProfileDialog = false
                     },
                 ) {
-                    AppText(
-                        stringResource(R.string.w11_save),
-                        color = if (profileName.isNotBlank()) AppContentColors.accent() else AppContentColors.secondaryText().copy(alpha = 0.45f),
-                    )
+                    AppText(stringResource(R.string.w11_save))
                 }
             },
             dismissButton = {

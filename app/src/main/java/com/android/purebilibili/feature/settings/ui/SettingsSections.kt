@@ -2205,20 +2205,10 @@ private fun NetworkProxyEditDialog(
         },
         confirmButton = {
             AppDialogAction(
-                onClick = {
-                    if (canSave) {
-                        onConfirm(draft)
-                    }
-                },
+                enabled = canSave,
+                onClick = { onConfirm(draft) },
             ) {
-                AppText(
-                    text = stringResource(R.string.common_save),
-                    color = if (canSave) {
-                        AppContentColors.accent()
-                    } else {
-                        AppContentColors.primaryText().copy(alpha = 0.38f)
-                    },
-                )
+                AppText(stringResource(R.string.common_save))
             }
         },
         dismissButton = {

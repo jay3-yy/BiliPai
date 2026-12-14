@@ -615,7 +615,13 @@ internal fun AdaptiveDialogAction(
             modifier = if (LocalNativeMiuixDialogActionRow.current) modifier.fillMaxWidth() else modifier,
             colors = colors,
         ) {
-            ProvideAppActionContentColor(top.yukonga.miuix.kmp.theme.LocalContentColor.current, content)
+            ProvideAppActionContentColor(top.yukonga.miuix.kmp.theme.LocalContentColor.current) {
+                ProvideAppButtonSlotPalette(
+                    containerColor = if (enabled) colors.color else colors.disabledColor,
+                    enabled = enabled,
+                    content = content,
+                )
+            }
         }
         return
     }
