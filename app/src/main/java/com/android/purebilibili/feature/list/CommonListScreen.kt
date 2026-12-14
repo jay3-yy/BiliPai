@@ -1141,6 +1141,8 @@ fun CommonListScreen(
             .nestedScroll(bottomBarScrollHideConnection)
             .nestedScroll(commonListHeaderScrollConnection)
             .nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBarBlurHandledExternally = true,
+        topBarIconBackdropSource = commonListChromeSource,
         containerColor = if (globalWallpaperVisible) {
             Color.Transparent
         } else {
@@ -1641,11 +1643,13 @@ fun CommonListScreen(
                 backdrop = commonListChromeBackdrop,
                 enabled = useProgressiveHeaderBlur,
                 headerBlurActive = headerBlurActive,
+                liquidGlassActive = liquidGlassEnabled,
                 surfaceColor = headerBackgroundColor,
                 iconSurfaceColor = if (useProgressiveHeaderBlur ||
                     (isProgressiveTopFadeEnabled && !isHeaderBlurEnabled) || historyUsesFloatingLiquidDocks
                 ) Color.Transparent else headerBackgroundColor,
                 fadeEnabled = isProgressiveTopFadeEnabled && !isHeaderBlurEnabled,
+                opaqueBackgroundFallback = !globalWallpaperVisible,
                 extendBelowBounds = false,
                 modifier = Modifier
                     .zIndex(1f)
@@ -1667,6 +1671,9 @@ fun CommonListScreen(
                     commonListChromeBackdrop,
                     com.android.purebilibili.core.ui.components.LocalAppTopBarSurfaceColor.current,
                 )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.android.purebilibili.core.ui.components.LocalAppTopBarIconBackdrop provides visibleHeaderBackdrop,
+                ) {
                 Layout(
                     modifier = if (supportsCollapsibleCommonListHeader) {
                         Modifier
@@ -2249,6 +2256,7 @@ fun CommonListScreen(
                         headerOffsetPxState = commonListHeaderOffsetPxState,
                     ),
                 )
+                }
             }
 
             CommonListBottomOverlays(

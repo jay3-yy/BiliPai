@@ -58,7 +58,7 @@
       "video_ai_summary_entry_enabled": false,
       "video_note_enabled": false,
       "video_info_default_expanded": false,
-      "video_detail_chrome_scroll_hide_enabled": false,
+      "video_detail_chrome_scroll_hide_enabled": true,
       "click_to_play": true,
       "space_played_video_locate_prompt_enabled": false,
       "stop_playback_on_exit": true,
@@ -84,9 +84,9 @@
     },
     "gesture": {
       "exp_double_tap_like": false,
-      "swipe_hide_player": false,
-      "portrait_player_collapse_mode": 0,
-      "pause_on_player_collapse": true,
+      "swipe_hide_player": true,
+      "portrait_player_collapse_mode": 3,
+      "pause_on_player_collapse": false,
       "portrait_swipe_to_fullscreen": false
     },
     "danmaku": {

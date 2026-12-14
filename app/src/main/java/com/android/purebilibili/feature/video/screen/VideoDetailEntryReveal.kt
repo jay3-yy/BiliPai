@@ -29,13 +29,18 @@ internal fun rememberVideoDetailInlineExpandedHeight(
     targetHeight: Dp,
     defaultPreviewHeight: Dp?,
     animationEnabled: Boolean = true,
+    windowWidth: Dp = Dp.Unspecified,
+    windowHeight: Dp = Dp.Unspecified,
 ): State<Dp> {
     val reducedMotion = rememberSystemReduceMotion()
     val animate = animationEnabled && LocalComponentMotionEnabled.current && !reducedMotion
     val immediateHeight = rememberUpdatedState(targetHeight)
-    val height = remember(bvid) {
+    val firstPlacement = remember(bvid) { booleanArrayOf(true) }
+    androidx.compose.runtime.SideEffect { firstPlacement[0] = false }
+    val height = remember(bvid, windowWidth, windowHeight) {
+        val usePreview = animate && firstPlacement[0]
         Animatable(
-            initialValue = if (animate) defaultPreviewHeight ?: targetHeight else targetHeight,
+            initialValue = if (usePreview) defaultPreviewHeight ?: targetHeight else targetHeight,
             typeConverter = Dp.VectorConverter,
         )
     }

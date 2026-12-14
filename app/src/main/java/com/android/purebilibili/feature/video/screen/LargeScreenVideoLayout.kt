@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -86,6 +87,7 @@ import com.android.purebilibili.R
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun LargeScreenVideoLayout(
+    scroll: TabletDetailScroll,
     windowWidthDp: Float,
     windowHeightDp: Float,
     playerState: VideoPlayerState,
@@ -354,7 +356,7 @@ internal fun LargeScreenVideoLayout(
                 }
             }
         }
-        val side: @Composable (Boolean) -> Unit = { includeIntro ->
+        val side: @Composable (Boolean, StackedPlayer?) -> Unit = { includeIntro, stacked ->
             Box(Modifier.fillMaxSize().videoDetailTransitionChrome(transitionChromeAlphaProvider)) {
                 VideoDetailSkeletonHandoff(
                     identity = bvid,
@@ -374,6 +376,8 @@ internal fun LargeScreenVideoLayout(
                 ) {
                     if (success != null) {
                         TabletSecondaryContent(
+                            sharedComments = scroll.comments,
+                            playerScroll = stacked?.connection,
                             success = success,
                             commentStateHandle = commentStateHandle,
                             subReplyStateHandle = subReplyStateHandle,
@@ -500,7 +504,7 @@ internal fun LargeScreenVideoLayout(
                             .fillMaxHeight()
                             .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                     ) {
-                        side(false)
+                        side(false, null)
                     }
                 }
             }
@@ -542,7 +546,7 @@ internal fun LargeScreenVideoLayout(
                             .fillMaxHeight()
                             .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                     ) {
-                        side(false)
+                        side(false, null)
                     }
                 }
             }
@@ -647,18 +651,22 @@ internal fun LargeScreenVideoLayout(
                             )
                             .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                     ) {
-                        side(true)
+                        side(true, null)
                     }
                 }
             }
             LargeScreenVideoLayoutMode.AlmostSquare -> {
+                val stacked = rememberStackedPlayer(
+                    scroll, metrics, windowWidthDp, windowHeightDp, playerState.player,
+                    usesTallPlayerCollapseRule(
+                        isVerticalVideo,
+                        resolvePhoneInlineVideoAspectRatio(success?.info, scroll.bvid, scroll.cid),
+                    ),
+                )
                 Column(modifier = Modifier.fillMaxSize()) {
-                    player(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(metrics.playerHeightDp.dp)
-                            .zIndex(1f)
-                            .then(playerBackdropModifier),
+                    StackedPlayerViewport(
+                        stacked, scroll, playerState.player, effectiveBackAction, onHomeClick,
+                        playerBackdropModifier, player,
                     )
                     AppHorizontalDivider(
                         modifier = Modifier
@@ -690,7 +698,7 @@ internal fun LargeScreenVideoLayout(
                                     liquidGlassEnabled = foldableLiquidGlass,
                                 ),
                         ) {
-                            intro(Modifier.fillMaxSize())
+                            intro(Modifier.fillMaxSize().nestedScroll(stacked.connection))
                         }
                         AppVerticalDivider(
                             modifier = Modifier.fillMaxHeight()
@@ -713,7 +721,7 @@ internal fun LargeScreenVideoLayout(
                                 )
                                 .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                         ) {
-                            side(false)
+                            side(false, stacked)
                         }
                     }
                 }
@@ -768,7 +776,7 @@ internal fun LargeScreenVideoLayout(
                             )
                             .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                     ) {
-                        side(!metrics.introBelowPlayer)
+                        side(!metrics.introBelowPlayer, null)
                     }
                 }
             }
@@ -788,7 +796,7 @@ internal fun LargeScreenVideoLayout(
                             .weight(1f)
                             .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                     ) {
-                        side(true)
+                        side(true, null)
                     }
                 }
             }

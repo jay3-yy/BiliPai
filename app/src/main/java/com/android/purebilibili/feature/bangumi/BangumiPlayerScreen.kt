@@ -143,8 +143,7 @@ import com.android.purebilibili.feature.bangumi.ui.player.BangumiCollapsedPlayer
 import com.android.purebilibili.feature.video.policy.reduceVideoDetailPostScroll
 import com.android.purebilibili.feature.video.policy.reduceVideoDetailPreScroll
 import com.android.purebilibili.feature.video.screen.rememberInlinePortraitPlayerCollapseState
-import com.android.purebilibili.feature.video.screen.shouldAutoPauseOnPlayerCollapse
-import com.android.purebilibili.feature.video.screen.shouldAutoResumeOnPlayerExpand
+import com.android.purebilibili.feature.video.screen.PlayerCollapsePlaybackEffect
 import kotlin.math.abs
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.android.purebilibili.core.ui.components.AppButton
@@ -236,6 +235,7 @@ fun BangumiPlayerScreen(
     var manualStartPending by remember(exoPlayer, seasonId, epId) {
         mutableStateOf(false)
     }
+    var collapsePlaybackState by remember(exoPlayer) { mutableIntStateOf(exoPlayer.playbackState) }
     var observedPlayWhenReady by remember(exoPlayer) {
         mutableStateOf(exoPlayer.playWhenReady)
     }
@@ -507,6 +507,7 @@ fun BangumiPlayerScreen(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                collapsePlaybackState = playbackState
                 observedPlayWhenReady = exoPlayer.playWhenReady
                 observedHasMediaItem = exoPlayer.mediaItemCount > 0
             }
@@ -517,6 +518,7 @@ fun BangumiPlayerScreen(
             }
         }
         exoPlayer.addListener(listener)
+        collapsePlaybackState = exoPlayer.playbackState
         observedPlayWhenReady = exoPlayer.playWhenReady
         observedHasMediaItem = exoPlayer.mediaItemCount > 0
         if (exoPlayer.playWhenReady && observedHasMediaItem) hasManualStartPlaybackIntent = true
@@ -1414,13 +1416,13 @@ fun BangumiPlayerScreen(
         }
 
         // 播放器折叠状态（对齐 PiliPlus 下滑收起播放器）
-        val inlinePlayerCollapseState = rememberInlinePortraitPlayerCollapseState("bangumi:$seasonId")
+        val inlinePlayerCollapseState = rememberInlinePortraitPlayerCollapseState("bangumi:$seasonId:$currentEpisodeIdForDebug")
         val portraitPlayerCollapseMode by com.android.purebilibili.core.store.SettingsManager
             .getPortraitPlayerCollapseMode(context)
-            .collectAsStateWithLifecycle(initialValue = PortraitPlayerCollapseMode.BOTH)
+            .collectAsStateWithLifecycle(initialValue = null)
         val pauseOnPlayerCollapseEnabled by com.android.purebilibili.core.store.SettingsManager
             .getPauseOnPlayerCollapseEnabled(context)
-            .collectAsStateWithLifecycle(initialValue = true)
+            .collectAsStateWithLifecycle(initialValue = false)
 
         val useLargeScreenLayout = !isFullscreen && shouldUseLargeScreenVideoLayout(
             windowWidthDp = maxWidth.value,
@@ -1428,8 +1430,14 @@ fun BangumiPlayerScreen(
             horizontalAdaptationEnabled = effectiveHorizontalAdaptation,
             isFoldableCoverWindow = displayContext.isFoldableCoverWindow,
         )
+        // 番剧单栏始终使用 16:9 视口，片源比例不会增高播放器。
         val inlineCollapseEnabled = !isFullscreen && !useLargeScreenLayout && !appWindowAdaptiveInfo.shouldAvoidHinge &&
-            portraitPlayerCollapseMode != PortraitPlayerCollapseMode.OFF
+            (portraitPlayerCollapseMode ?: PortraitPlayerCollapseMode.OFF).allowsCollapse(
+                isVerticalVideo = false,
+                isPlaybackPaused = com.android.purebilibili.feature.video.screen.resolveIsPlaybackPausedForCollapse(
+                    observedPlayWhenReady, collapsePlaybackState,
+                ),
+            )
 
         val density = LocalDensity.current
         val playerHeight = resolvePhoneInlineVideoViewportHeightDp(
@@ -1442,18 +1450,18 @@ fun BangumiPlayerScreen(
             with(density) { (playerHeight - collapsedPlayerHeight).toPx().coerceAtLeast(0f) }
         }
 
-        // Keep one viewport state across episodes so the old height can ease to expanded.
-        // This is shared player behavior, independent of glass/native component styling.
-        LaunchedEffect(inlinePlayerCollapseState, currentEpisodeIdForDebug) {
-            inlinePlayerCollapseState.restore()
-        }
-        LaunchedEffect(inlinePlayerCollapseState, inlineCollapseEnabled, collapseRangePx) {
-            inlinePlayerCollapseState.reconcileLayout(inlineCollapseEnabled, collapseRangePx)
+        val collapseWidth = configuration.screenWidthDp * density.density
+        val collapseHeight = configuration.screenHeightDp * density.density
+        val singleColumn = !isFullscreen && !useLargeScreenLayout && !appWindowAdaptiveInfo.shouldAvoidHinge
+        SideEffect {
+            if (singleColumn && portraitPlayerCollapseMode != null) {
+                inlinePlayerCollapseState.reconcileLayout(inlineCollapseEnabled, collapseRangePx, collapseWidth, collapseHeight)
+            }
         }
 
-        val lastRenderedCollapseProgress = remember { FloatArray(1) }
-        val collapseSettleAnimatable = remember { androidx.compose.animation.core.Animatable(0f) }
-        var isAnimatingCollapseSettle by remember { mutableStateOf(false) }
+        val lastRenderedCollapseProgress = remember(inlinePlayerCollapseState) { FloatArray(1) }
+        val collapseSettleAnimatable = remember(inlinePlayerCollapseState) { androidx.compose.animation.core.Animatable(0f) }
+        var isAnimatingCollapseSettle by remember(inlinePlayerCollapseState) { mutableStateOf(false) }
         val rawCollapseProgressProvider: () -> Float = {
             if (!inlineCollapseEnabled || collapseRangePx <= 0f) {
                 0f
@@ -1462,7 +1470,7 @@ fun BangumiPlayerScreen(
             }
         }
         LaunchedEffect(
-            inlineCollapseEnabled,
+            inlinePlayerCollapseState, inlineCollapseEnabled,
             inlinePlayerCollapseState.restoreRequested,
             inlinePlayerCollapseState.layoutReconciled,
             collapseRangePx,
@@ -1500,9 +1508,11 @@ fun BangumiPlayerScreen(
             progress
         }
 
-        // 折叠自动暂停 / 展开自动恢复（使用 derivedStateOf，仅跨越阈值时触发重组）
-        var autoPausedByPlayerCollapse by remember(currentEpisodeIdForDebug) { mutableStateOf(false) }
-        var timerVersionAtCollapse by remember(currentEpisodeIdForDebug) { mutableLongStateOf(0L) }
+        PlayerCollapsePlaybackEffect(
+            state = inlinePlayerCollapseState,
+            player = exoPlayer,
+            enabled = pauseOnPlayerCollapseEnabled && inlineCollapseEnabled,
+        )
         val isPlayerCollapsed by remember(inlinePlayerCollapseState, inlineCollapseEnabled, collapseRangePx) {
             derivedStateOf {
                 inlineCollapseEnabled &&
@@ -1515,37 +1525,9 @@ fun BangumiPlayerScreen(
                 isAnimatingCollapseSettle || rawCollapseProgressProvider() > 0f
             }
         }
-        LaunchedEffect(isPlayerCollapsed, pauseOnPlayerCollapseEnabled, isFullscreen, currentEpisodeIdForDebug) {
-            val player = exoPlayer ?: return@LaunchedEffect
-            // An earlier episode/setting effect can request restoration in this same frame.
-            // The departing visual height must not pause the newly selected episode.
-            val collapsedForAutoPause = isPlayerCollapsed && !inlinePlayerCollapseState.restoreRequested
-            if (shouldAutoPauseOnPlayerCollapse(
-                autoPauseEnabled = pauseOnPlayerCollapseEnabled,
-                isPlayerCollapsed = collapsedForAutoPause,
-                isPlaying = player.isPlaying,
-                isPortraitFullscreen = isFullscreen,
-            )) {
-                timerVersionAtCollapse = PlayerBackgroundPlaybackSessions.timerPauseVersion(player)
-                player.pause()
-                autoPausedByPlayerCollapse = true
-            } else if (shouldAutoResumeOnPlayerExpand(
-                autoPauseEnabled = pauseOnPlayerCollapseEnabled,
-                isPlayerCollapsed = collapsedForAutoPause,
-                wasAutoPausedByCollapse = autoPausedByPlayerCollapse &&
-                    timerVersionAtCollapse == PlayerBackgroundPlaybackSessions.timerPauseVersion(player),
-                isPortraitFullscreen = isFullscreen,
-            )) {
-                autoPausedByPlayerCollapse = false
-                player.play()
-            } else if (!collapsedForAutoPause) {
-                autoPausedByPlayerCollapse = false
-            }
-        }
-
         // Re-grabbing an animated restore continues from the visible height, not its zero target.
         val latestCollapseProgressProvider by rememberUpdatedState(collapseProgressProvider)
-        val nestedScrollConnection = remember(
+        val collapseScroll = remember(
             inlinePlayerCollapseState, inlineCollapseEnabled, isFullscreen, collapseRangePx,
         ) {
             object : NestedScrollConnection {
@@ -1576,6 +1558,10 @@ fun BangumiPlayerScreen(
                 }
             }
         }
+
+        val nestedScrollConnection = com.android.purebilibili.feature.video.screen.rememberPlayerCollapseFlingConnection(
+            collapseScroll, inlinePlayerCollapseState, collapseRangePx, inlineCollapseEnabled,
+        )
 
         val useLargeScreenSupportingContent = useLargeScreenLayout && !appWindowAdaptiveInfo.shouldAvoidHinge
         val supportingContent: @Composable (BangumiPlayerContentMode) -> Unit = { contentMode ->

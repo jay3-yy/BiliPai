@@ -217,6 +217,55 @@ class VideoGestureFeedbackPolicyTest {
     }
 
     @Test
+    fun `shouldEnterPortraitFullscreenBySwipe only routes inline portrait vertical videos to portrait fullscreen`() {
+        assertEquals(
+            true,
+            shouldEnterPortraitFullscreenBySwipe(
+                isFullscreen = false,
+                isPortraitFullscreen = false,
+                isVerticalVideo = true,
+                isPortraitOrientation = true,
+            )
+        )
+        assertEquals(
+            false,
+            shouldEnterPortraitFullscreenBySwipe(
+                isFullscreen = false,
+                isPortraitFullscreen = false,
+                isVerticalVideo = false,
+                isPortraitOrientation = true,
+            )
+        )
+        assertEquals(
+            false,
+            shouldEnterPortraitFullscreenBySwipe(
+                isFullscreen = true,
+                isPortraitFullscreen = false,
+                isVerticalVideo = true,
+                isPortraitOrientation = true,
+            )
+        )
+        assertEquals(
+            false,
+            shouldEnterPortraitFullscreenBySwipe(
+                isFullscreen = false,
+                isPortraitFullscreen = true,
+                isVerticalVideo = true,
+                isPortraitOrientation = true,
+            )
+        )
+        assertEquals(
+            false,
+            shouldEnterPortraitFullscreenBySwipe(
+                isFullscreen = false,
+                isPortraitFullscreen = false,
+                isVerticalVideo = true,
+                isPortraitOrientation = false,
+            )
+        )
+    }
+
+    @Test
     fun `resolveVerticalGestureMode uses portrait swipe setting for upward entry`() {
         assertEquals(
             VideoGestureMode.SwipeToFullscreen,

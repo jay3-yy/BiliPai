@@ -1,6 +1,8 @@
 // 文件路径: feature/video/VideoPlayerSection.kt
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.feature.video.screen.LocalInlinePlayerCovered
+
 import kotlinx.coroutines.flow.SharedFlow
 import com.android.purebilibili.feature.video.viewmodel.PlaybackEndResult
 import kotlinx.coroutines.flow.collect
@@ -898,7 +900,7 @@ private fun VideoPlayerSectionContent(
     val playerState = state.playerState
     var playerInViewport by remember { mutableStateOf(false) }
     val playerVisualWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive() &&
-        playerInViewport
+        playerInViewport && !LocalInlinePlayerCovered.current
     val uiState = state.uiState
     val isFullscreen = state.isFullscreen
     val isInPipMode = state.isInPipMode
@@ -1248,6 +1250,7 @@ private fun VideoPlayerSectionContent(
     val keepVideoPlaybackAwakeState = playbackObservationState.keepVideoPlaybackAwakeState
     var keepVideoPlaybackAwake by keepVideoPlaybackAwakeState
     val latestOnToggleFullscreenState = playbackObservationState.latestOnToggleFullscreenState
+    val latestOnPortraitFullscreenState = rememberUpdatedState(actions.onPortraitFullscreen)
 
     // 📱 [优化] 复用 VideoPlayerState 中的视频尺寸状态，避免重复监听
     val videoSizeState by playerState.videoSize.collectAsStateWithLifecycle()
@@ -1933,6 +1936,7 @@ private fun VideoPlayerSectionContent(
                 lockLongPressSpeed = ::lockLongPressSpeed,
                 commitExplicitSeek = { pos, exact -> commitExplicitSeek(pos, seekExactly = exact) },
                 latestOnToggleFullscreenState = latestOnToggleFullscreenState,
+                latestOnPortraitFullscreenState = latestOnPortraitFullscreenState,
                 latestOnBackState = latestOnBackState,
             )
     ) {
@@ -2545,6 +2549,7 @@ private fun Modifier.withVideoPlayerSectionGestures(
     lockLongPressSpeed: () -> Unit,
     commitExplicitSeek: (Long, Boolean) -> Unit,
     latestOnToggleFullscreenState: State<() -> Unit>,
+    latestOnPortraitFullscreenState: State<() -> Unit>,
     latestOnBackState: State<() -> Unit>,
 ): Modifier = this
     .videoPlayerMultiTouchGestures(
@@ -2609,6 +2614,7 @@ private fun Modifier.withVideoPlayerSectionGestures(
         isFullscreen = isFullscreen,
         isVerticalVideo = isVerticalVideo,
         isPortraitFullscreen = isPortraitFullscreen,
+        isPortraitOrientation = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT,
         playerInteractionSettingsState = playerInteractionSettingsState,
         uiLayoutPolicy = uiLayoutPolicy,
         bottomGestureExclusionHeightDp = bottomGestureExclusionHeightDp,
@@ -2627,6 +2633,7 @@ private fun Modifier.withVideoPlayerSectionGestures(
         finishLongPressSpeedGesture = finishLongPressSpeedGesture,
         lockLongPressSpeed = lockLongPressSpeed,
         latestOnToggleFullscreenState = latestOnToggleFullscreenState,
+        latestOnPortraitFullscreenState = latestOnPortraitFullscreenState,
         latestOnBackState = latestOnBackState,
     )
     .withPlayerLongPressSpeedGesture(
@@ -2767,6 +2774,11 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
         isVerticalVideo = state.isVerticalVideo,
         enabled = !isPortraitFullscreen && !isInPipMode,
     )
+    if (state.isVerticalVideo && shouldBindDirectPlayerView && !anime4kRuntime.shouldUsePipeline &&
+        !isInPipMode && !isPortraitFullscreen && !state.isAudioOnly
+    ) {
+        PausedVideoSurfaceSizeEffect(playerState.player, playerViewState.value, currentPlaybackIdentity)
+    }
     VideoPlayerOutputRebindEffects(
         bvid = bvid,
         uiState = uiState,
@@ -4493,8 +4505,9 @@ private fun VideoPlayerDanmakuOverlay(
     val bvid = state.bvid
     val playerState = state.playerState
     // 不能复用 playerVisualWorkActive：它含窗口焦点，小窗/分屏失焦会让弹幕整层消失。
-    val danmakuRenderWorkActive = rememberDanmakuRenderWorkActive(state.isInPipMode) && playerInViewport
-    val shouldShowDanmakuLayer = state.danmakuHostActive && !state.suppressTransientOverlaysForTransition &&
+    val covered = LocalInlinePlayerCovered.current
+    val danmakuRenderWorkActive = rememberDanmakuRenderWorkActive(state.isInPipMode) && playerInViewport && !covered
+    val shouldShowDanmakuLayer = !covered && state.danmakuHostActive && !state.suppressTransientOverlaysForTransition &&
         !forceCoverDuringReturnAnimation && shouldShowDanmakuLayers(
             isInPipMode = state.isInPipMode,
             danmakuEnabled = danmakuEnabled,
@@ -4853,6 +4866,7 @@ private fun Modifier.withPlayerDragGestures(
     isFullscreen: Boolean,
     isVerticalVideo: Boolean,
     isPortraitFullscreen: Boolean,
+    isPortraitOrientation: Boolean,
     playerInteractionSettingsState: State<PlayerInteractionSettings>,
     uiLayoutPolicy: VideoPlayerUiLayoutPolicy,
     bottomGestureExclusionHeightDp: Int,
@@ -4871,6 +4885,7 @@ private fun Modifier.withPlayerDragGestures(
     finishLongPressSpeedGesture: () -> Unit,
     lockLongPressSpeed: () -> Unit,
     latestOnToggleFullscreenState: State<() -> Unit>,
+    latestOnPortraitFullscreenState: State<() -> Unit>,
     latestOnBackState: State<() -> Unit>,
 ): Modifier {
     val isScreenLocked by isScreenLockedState
@@ -4896,6 +4911,7 @@ private fun Modifier.withPlayerDragGestures(
     val currentPortraitSwipeDownMinimizeEnabled by currentPortraitSwipeDownMinimizeEnabledState
     val latestOnBack by latestOnBackState
     val latestOnToggleFullscreen by latestOnToggleFullscreenState
+    val latestOnPortraitFullscreen by latestOnPortraitFullscreenState
     val showControls by showControlsState
     val playerInteractionSettings by playerInteractionSettingsState
     val portraitSwipeToFullscreenEnabled = playerInteractionSettings.portraitSwipeToFullscreenEnabled
@@ -4912,7 +4928,9 @@ private fun Modifier.withPlayerDragGestures(
         isInPipMode,
         isScreenLocked,
         isFullscreen,
+        isPortraitFullscreen,
         isVerticalVideo,
+        isPortraitOrientation,
         portraitSwipeToFullscreenEnabled,
         centerSwipeToFullscreenEnabled,
         slideVolumeBrightnessEnabled,
@@ -5065,7 +5083,18 @@ private fun Modifier.withPlayerDragGestures(
                                 thresholdPx = swipeThreshold
                             )
                         ) {
-                            latestOnToggleFullscreen()
+                            if (
+                                shouldEnterPortraitFullscreenBySwipe(
+                                    isFullscreen = isFullscreen,
+                                    isPortraitFullscreen = isPortraitFullscreen,
+                                    isVerticalVideo = isVerticalVideo,
+                                    isPortraitOrientation = isPortraitOrientation,
+                                )
+                            ) {
+                                latestOnPortraitFullscreen()
+                            } else {
+                                latestOnToggleFullscreen()
+                            }
                             // 震动反馈 (可选)
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                             com.android.purebilibili.core.util.Logger.d("VideoPlayerSection") {

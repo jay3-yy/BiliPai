@@ -291,8 +291,7 @@ internal fun resolveSearchTopBarHeaderColor(
     useHeaderBlur: Boolean
 ): Color {
     return if (globalWallpaperVisible) {
-        val protectiveColor = resolveGlobalWallpaperProtectiveColor(surfaceColor)
-        protectiveColor.copy(alpha = maxOf(protectiveColor.alpha, backgroundAlpha))
+        resolveGlobalWallpaperProtectiveColor(surfaceColor)
     } else if (useHeaderBlur) {
         Color.Transparent
     } else {
@@ -1400,6 +1399,8 @@ fun SearchScreen(
     AppScaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = Color.Transparent,
+        topBarBlurHandledExternally = true,
+        contentBackdropEnabled = false,
         snackbarHost = {
             if (bulletinController == null) {
                 com.android.purebilibili.core.ui.components.AppSnackbarHost(
@@ -1415,7 +1416,7 @@ fun SearchScreen(
                 .fillMaxSize()
                 .globalWallpaperAwareBackground()
                 .then(
-                    if (searchUsesSolidChrome) {
+                    if (searchUsesSolidChrome && !globalWallpaperVisible) {
                         Modifier.background(AppSurfaceTokens.groupedListContainer())
                     } else {
                         Modifier
@@ -1467,10 +1468,12 @@ fun SearchScreen(
                             backdrop = searchChromeBackdrop,
                             enabled = immersiveSearchChrome,
                             headerBlurActive = shouldUseSearchTopBarBlur && !immersiveSearchChrome,
+                            liquidGlassActive = effectiveLiquidGlassEnabled,
                             surfaceColor = searchChromeSurface,
                             iconSurfaceColor = if (immersiveSearchChrome || searchFadeActive) Color.Transparent
                             else searchChromeSurface.copy(alpha = if (shouldUseSearchTopBarBlur) AppSurfaceTokens.FrostedScrimAlpha else searchChromeSurface.alpha),
                             fadeEnabled = searchFadeActive,
+                            opaqueBackgroundFallback = !globalWallpaperVisible,
                             extendBelowBounds = false,
                             modifier = Modifier.then(
                                 if (immersiveSearchChrome || searchFadeActive) {
@@ -1867,13 +1870,26 @@ fun SearchScreen(
             // Landing keeps an overlay search bar; results pin it in the scaffold chrome
             // so the type dock stays below it instead of sliding underneath.
             if (!state.showResults) {
+            val landingChromeSurface = com.android.purebilibili.core.ui.globalWallpaperAwareChromeColor(
+                AppSurfaceTokens.groupedListContainer()
+            )
             BiliPaiImmersiveTopBar(
                 backdrop = searchChromeBackdrop,
                 enabled = immersiveSearchChrome,
                 headerBlurActive = shouldUseSearchTopBarBlur && !immersiveSearchChrome,
+                liquidGlassActive = effectiveLiquidGlassEnabled,
+                surfaceColor = landingChromeSurface,
+                iconSurfaceColor = if (immersiveSearchChrome || searchFadeActive) Color.Transparent
+                else landingChromeSurface.copy(alpha = if (shouldUseSearchTopBarBlur) AppSurfaceTokens.FrostedScrimAlpha else landingChromeSurface.alpha),
+                fadeEnabled = searchFadeActive,
+                opaqueBackgroundFallback = !globalWallpaperVisible,
                 extendBelowBounds = false,
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
+            val landingTopControlBackdrop = com.android.purebilibili.core.ui.blur.rememberSurfaceOverlayBackdrop(
+                searchChromeBackdrop,
+                com.android.purebilibili.core.ui.components.LocalAppTopBarSurfaceColor.current,
+            )
             searchTopBarContent(
                 searchInputState,
                 SearchTopBarPlacement(
@@ -1896,7 +1912,7 @@ fun SearchScreen(
                     exitMotionSpec = exitMotionSpec,
                     exitMotionKey = exitMotionKey,
                     liquidGlassEnabled = effectiveLiquidGlassEnabled,
-                    miuixBackdrop = searchChromeBackdrop,
+                    miuixBackdrop = landingTopControlBackdrop,
                     includeStatusBarPadding = true,
                     verticalPaddingDp = topBarVerticalPaddingDp,
                     modifier = Modifier
@@ -1913,7 +1929,7 @@ fun SearchScreen(
                             }
                         )
                         .background(
-                            if (immersiveSearchChrome || shouldUseSearchTopBarBlur) {
+                            if (immersiveSearchChrome || searchFadeActive || shouldUseSearchTopBarBlur) {
                                 Color.Transparent
                             } else {
                                 searchTopBarHeaderColor

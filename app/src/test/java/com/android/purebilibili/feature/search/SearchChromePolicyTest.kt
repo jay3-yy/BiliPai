@@ -50,10 +50,19 @@ class SearchChromePolicyTest {
     @Test
     fun `global wallpaper makes search top bar protected but translucent`() {
         assertEquals(
-            Color.White.copy(alpha = 0.96f),
+            com.android.purebilibili.core.ui.resolveGlobalWallpaperProtectiveColor(Color.White),
             resolveSearchTopBarHeaderColor(
                 surfaceColor = Color.White,
                 backgroundAlpha = 0.96f,
+                globalWallpaperVisible = true,
+                useHeaderBlur = false
+            )
+        )
+        assertEquals(
+            com.android.purebilibili.core.ui.resolveGlobalWallpaperProtectiveColor(Color.Black),
+            resolveSearchTopBarHeaderColor(
+                surfaceColor = Color.Black,
+                backgroundAlpha = 1f,
                 globalWallpaperVisible = true,
                 useHeaderBlur = false
             )

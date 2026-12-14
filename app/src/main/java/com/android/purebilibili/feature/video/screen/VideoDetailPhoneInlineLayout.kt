@@ -46,6 +46,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -90,7 +91,6 @@ import com.android.purebilibili.feature.video.ui.overlay.InlineVideoStatusBarSta
 import com.android.purebilibili.feature.video.ui.overlay.rememberInlineVideoStatusBarState
 import com.android.purebilibili.feature.video.ui.overlay.rememberVideoDetailOpeningCoverImage
 import com.android.purebilibili.feature.video.ui.section.resolveForcedReturnCoverSharedElementSourceRoute
-import com.android.purebilibili.feature.video.usecase.playPlayerFromUserAction
 import com.android.purebilibili.feature.video.viewmodel.CommentUiState
 import com.android.purebilibili.feature.video.viewmodel.VideoEngagementUiState
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
@@ -98,7 +98,6 @@ import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackViewModel
 import com.android.purebilibili.navigation3.LocalNavigationSharedContainerDestination
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -109,6 +108,7 @@ import kotlin.math.roundToInt
  */
 @Stable
 internal class VideoDetailPhoneInlineLayoutParams(
+    val collapseState: InlinePortraitPlayerCollapseState,
     val context: Context,
     val configuration: Configuration,
     val viewModel: VideoPlaybackViewModel,
@@ -134,7 +134,6 @@ internal class VideoDetailPhoneInlineLayoutParams(
     val isVerticalVideo: Boolean,
     val useOfficialInlinePortraitDetailExperience: Boolean,
     val suppressPhoneDetailBodyForDirectPortrait: Boolean,
-    val commentBackToTopRestoreFlow: SharedFlow<Unit>,
     val isFullscreenMode: Boolean,
     val isLandscape: Boolean,
     val isPortraitFullscreen: Boolean,
@@ -272,15 +271,19 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
         resolveVideoContentTabSwitchAnimationSpec(playerChromeProfile.tabPresentation, liquidGlassTabMotion)
     }
 
+    val collapseBlocked = androidx.compose.runtime.rememberUpdatedState(
+        params.isPortraitFullscreen || params.isFullscreenMode || params.isPipMode,
+    )
     val phonePlayerCollapse = rememberVideoDetailPhonePlayerCollapse(
+        inlinePlayerCollapseState = params.collapseState,
         currentBvid = params.currentBvid,
         context = params.context,
         player = params.playerState.player,
         isPlaybackPaused = params.isPlaybackPaused,
         selectedVideoContentTabIndex = params.selectedVideoContentTabIndex,
-        isPortraitFullscreenState = params.presentationState.portraitFullscreenState,
+        isPortraitFullscreenState = collapseBlocked,
         subReplyVisible = params.subReplyVisible,
-        isVerticalVideo = params.isVerticalVideo,
+        usesTallRule = usesTallPlayerCollapseRule(params.isVerticalVideo, inlineVideoAspectRatio),
         effectiveLayoutWidthDp = params.effectiveLayoutWidthDp,
         effectiveLayoutHeightDp = params.effectiveLayoutHeightDp,
         isFoldableCoverWindow = params.displayContext.isFoldableCoverWindow,
@@ -288,7 +291,6 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
         suppressPhoneDetailBodyForDirectPortrait = params.suppressPhoneDetailBodyForDirectPortrait,
         screenHeightDp = screenHeightDp,
         videoHeight = videoHeight,
-        restoreCollapseEvents = params.commentBackToTopRestoreFlow,
     )
     val topOverscrollZoomAllowed =
         params.selectedVideoContentTabIndex == 0 &&
@@ -305,8 +307,10 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
     )
     val nestedScrollConnection = rememberVideoDetailPhoneNestedScrollConnection(
         collapse = phonePlayerCollapse,
-        isPortraitFullscreenState = params.presentationState.portraitFullscreenState,
+        isPortraitFullscreenState = collapseBlocked,
         commentListState = params.commentListState,
+        scrollTab = params.selectedVideoContentTabIndex,
+        switchingTabs = params.videoContentPagerState.isScrollInProgress,
         topOverscrollZoomAllowed = topOverscrollZoomAllowed,
         topOverscrollZoomState = topOverscrollZoomState,
     )
@@ -387,9 +391,11 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
             hidePausedPlayerForComments = phonePlayerCollapse.hidePausedPlayerForComments,
             isPortraitFullscreen = params.isPortraitFullscreen,
             expandForSharedReturn = expandPlayerForSharedReturn,
-            durationMillis = resolveInlinePortraitPlayerCommentCollapseDurationMillis(
-                videoContentTabSwitchAnimationSpec
-            ),
+            durationMillis = if (LocalSystemReduceMotion.current || !LocalComponentMotionEnabled.current) {
+                0
+            } else {
+                resolveInlinePortraitPlayerCommentCollapseDurationMillis(videoContentTabSwitchAnimationSpec)
+            },
         )
         val layoutCollapseProgress = collapseMotion.progress
         val canPullToRefreshComments by remember(layoutCollapseProgress) {
@@ -512,6 +518,11 @@ private fun VideoDetailPhonePlayerAmbientHost(
     topOverscrollZoomState: VideoDetailTopOverscrollZoomState,
     miuixLandingState: MiuixVideoCardTransitionState,
 ) {
+    val toolbarStage by rememberCollapsedToolbarStage(
+        layoutCollapseProgress, phonePlayerCollapse.collapsedViewportHeight.value,
+        params.isPortraitFullscreen || params.isFullscreenMode || params.isPipMode || expandPlayerForSharedReturn,
+    )
+    val covered = toolbarStage == CollapsedToolbarStage.Covered
     // 返回只覆盖布局折叠进度；不清空手势位移，取消返回后仍保留原收起位置。
     val expandedViewportWidth = if (params.useOfficialInlinePortraitDetailExperience) {
         phonePlayerCollapse.expandedPortraitInlineSpec.widthDp.dp
@@ -547,7 +558,9 @@ private fun VideoDetailPhonePlayerAmbientHost(
     val displayedExpandedHeight = rememberVideoDetailInlineExpandedHeight(
         bvid = params.currentBvid,
         targetHeight = phonePlayerCollapse.expandedViewportHeight,
-        defaultPreviewHeight = defaultPreviewHeight,
+        defaultPreviewHeight = defaultPreviewHeight.takeUnless { params.collapseState.lastMode != null },
+        windowWidth = screenWidthDp,
+        windowHeight = screenHeightDp,
         animationEnabled = !params.suppressPhoneDetailBodyForDirectPortrait,
     )
     val inlinePlayerHeight = rememberPhoneInlinePlayerHeight(
@@ -776,6 +789,7 @@ private fun VideoDetailPhonePlayerAmbientHost(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)
                 .videoDetailPhoneReturnPlayerLayout(phoneReturnGeometry)
                 .zIndex(0f)
                 .videoDetailTopOverscrollZoom(topOverscrollZoomState)
@@ -785,6 +799,7 @@ private fun VideoDetailPhonePlayerAmbientHost(
         ) {
             CompositionLocalProvider(
                 LocalTabletTheaterModeController provides phoneTheaterController,
+                LocalInlinePlayerCovered provides covered,
             ) {
                 params.continuousPlayerContent(
                     ContinuousPlayerHostLayout(
@@ -833,34 +848,15 @@ private fun VideoDetailPhonePlayerAmbientHost(
             phoneReturnGeometry = phoneReturnGeometry,
             modifier = Modifier.fillMaxSize(),
         )
-        // 按最终折叠高度判定适用范围，不能等当前高度到终点才挂载渐显层。
-        val showCollapsedToolbar by remember(
-            params.isPlaybackPaused,
-            layoutCollapseProgress,
-            phonePlayerCollapse.collapsedViewportHeight,
-            params.isPortraitFullscreen,
-            params.isFullscreenMode,
-        ) {
-            derivedStateOf {
-                shouldShowCollapsedPlayerPlayToolbar(
-                    isPlaybackPaused = params.isPlaybackPaused,
-                    collapseProgress = layoutCollapseProgress.value,
-                    collapsedViewportHeightDp = phonePlayerCollapse.collapsedViewportHeight.value,
-                    isFullscreen = params.isPortraitFullscreen || params.isFullscreenMode,
-                )
-            }
-        }
-        if (showCollapsedToolbar) {
+        if (toolbarStage != CollapsedToolbarStage.Hidden) {
             CollapsedPlayerNavigationBar(
                 collapseProgress = layoutCollapseProgress,
+                player = params.playerState.player,
+                collapse = phonePlayerCollapse.inlinePlayerCollapseState,
                 topInset = collapsedSystemBarInset,
                 onBack = params.handlePlayerBack,
                 onHomeClick = {
                     params.handleTopBarAction(resolveVideoDetailTopBarAction(isHomeButton = true))
-                },
-                onPlayClick = {
-                    phonePlayerCollapse.inlinePlayerCollapseState.restore()
-                    playPlayerFromUserAction(params.playerState.player)
                 },
                 onMoreClick = params.onRequestCollapsedPlayerMore,
                 moreMenuSource = params.collapsedPlayerMoreSource,

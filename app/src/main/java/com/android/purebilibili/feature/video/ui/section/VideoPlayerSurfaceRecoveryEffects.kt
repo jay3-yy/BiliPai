@@ -4,6 +4,8 @@ package com.android.purebilibili.feature.video.ui.section
 
 import android.content.res.Configuration
 import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +29,7 @@ import com.android.purebilibili.feature.video.screen.LocalCompanionVideoFillsWin
 import com.android.purebilibili.feature.video.screen.LocalLargeScreenInWindowFullscreenMotion
 import com.android.purebilibili.feature.video.state.VideoPlayerState
 import com.android.purebilibili.feature.video.ui.components.cancelPlayerViewViewportRefresh
+import com.android.purebilibili.feature.video.ui.components.hasPausedSurfaceSize
 import com.android.purebilibili.feature.video.ui.components.schedulePlayerViewViewportRefresh
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
 import kotlinx.coroutines.delay
@@ -73,6 +76,53 @@ internal fun rememberPlayerViewportPlacement(
     } else PlayerViewportSource.Native
     // 新布局单独接收放置结果，旧宿主的回调不能唤醒新宿主的输出恢复。
     return remember(isFullscreen, companionFillsWindow, source) { PlayerViewportPlacement(source) }
+}
+
+/**
+ * 暂停后解码器没有下一帧可提交。固定已显示的缓冲区尺寸，让 SurfaceView 仅通过
+ * 父层变换适配新视口。全屏切换不改变这个绑定，恢复播放或切换媒体时解除。
+ */
+@Composable
+internal fun PausedVideoSurfaceSizeEffect(player: Player, view: PlayerView?, identity: String) {
+    val surface = view?.videoSurfaceView as? SurfaceView ?: return
+    DisposableEffect(player, surface, identity) {
+        val holder = surface.holder
+        val tag = com.android.purebilibili.R.id.video_player_paused_surface_size
+        fun releaseSize() {
+            if (!surface.hasPausedSurfaceSize()) return
+            surface.setTag(tag, null)
+            holder.setSizeFromLayout()
+        }
+        fun updateSize() {
+            if (player.playWhenReady || player.playbackState != Player.STATE_READY) {
+                releaseSize()
+                return
+            }
+            if (surface.hasPausedSurfaceSize() || !holder.surface.isValid) return
+            val frame = holder.surfaceFrame
+            if (frame.width() <= 0 || frame.height() <= 0) return
+            surface.setTag(tag, true)
+            holder.setFixedSize(frame.width(), frame.height())
+        }
+        val listener = object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = updateSize()
+            override fun onPlaybackStateChanged(playbackState: Int) = updateSize()
+            override fun onRenderedFirstFrame() = updateSize()
+        }
+        val callback = object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) = Unit
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = updateSize()
+            override fun surfaceDestroyed(holder: SurfaceHolder) = releaseSize()
+        }
+        player.addListener(listener)
+        holder.addCallback(callback)
+        updateSize()
+        onDispose {
+            holder.removeCallback(callback)
+            player.removeListener(listener)
+            releaseSize()
+        }
+    }
 }
 
 @Composable
@@ -200,6 +250,14 @@ internal fun VideoPlayerOutputRebindEffects(
         val activeView = playerViewState.value?.takeIf { it === playerView } ?: return@LaunchedEffect
         val expectedViewport = viewportPlacement.size
         wasFullscreenForSurfaceRebind = isFullscreen
+        val pausedSurface = activeView.videoSurfaceView as? SurfaceView
+        if (pausedSurface != null && pausedSurface.hasPausedSurfaceSize() &&
+            pausedSurface.holder.surface.isValid && activeView.player === playerState.player
+        ) {
+            // 同一暂停输出无需先清空再挂载，视口同步仍由 VideoPlayerViewportSyncEffect 处理。
+            playerState.player.setVideoSurfaceView(pausedSurface)
+            return@LaunchedEffect
+        }
         if (shouldUseAnime4kPipeline) {
             videoOutputRouter.rebindDirectSurfaceIfNeeded(expectedViewport)
         } else {

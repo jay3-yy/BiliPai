@@ -8,7 +8,6 @@ import com.android.purebilibili.core.store.AppOrientationPolicy
 import com.android.purebilibili.core.store.FullscreenAspectRatio
 import com.android.purebilibili.core.store.FullscreenMode
 import com.android.purebilibili.core.store.player.DEFAULT_AUDIO_QUALITY_FOLLOW_LAST
-import com.android.purebilibili.core.store.PortraitPlayerCollapseMode
 import com.android.purebilibili.core.util.AppDisplayContext
 import com.android.purebilibili.core.util.AppDisplayNaturalOrientation
 import com.android.purebilibili.core.util.AppFoldPosture
@@ -280,25 +279,6 @@ class PlaybackSettingsSelectionPolicyTest {
                 FullscreenAspectRatio.STRETCH
             ),
             ratios
-        )
-    }
-
-    @Test
-    fun `resolvePortraitPlayerCollapseModeSegmentOptions should expose orientation strategy modes`() {
-        val modes = resolvePortraitPlayerCollapseModeSegmentOptions().map { it.value }
-        assertEquals(
-            listOf(
-                PortraitPlayerCollapseMode.OFF,
-                PortraitPlayerCollapseMode.INTRO_ONLY,
-                PortraitPlayerCollapseMode.COMMENT_ONLY,
-                PortraitPlayerCollapseMode.BOTH,
-                PortraitPlayerCollapseMode.PAUSED_ONLY
-            ),
-            modes
-        )
-        assertEquals(
-            listOf("关闭", "竖屏", "横屏", "全部", "暂停时"),
-            resolvePortraitPlayerCollapseModeSegmentOptions().map { it.label }
         )
     }
 

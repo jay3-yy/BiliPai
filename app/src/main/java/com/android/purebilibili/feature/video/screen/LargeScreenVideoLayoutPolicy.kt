@@ -364,3 +364,7 @@ internal fun resolveRelatedTabFirstInSecondary(
     defaultTab: TabletSecondaryDefaultTab,
 ): Boolean = resolveIncludeRelatedTabInSecondary(mode) &&
     defaultTab == TabletSecondaryDefaultTab.RELATED
+
+// 近方形内屏的播放器已受高度限制；紧凑态将下方空间让给并排的简介和评论。
+internal fun resolveStackedCompactHeightDp(expandedHeightDp: Float, windowHeightDp: Float): Float =
+    minOf(expandedHeightDp, (windowHeightDp * FOLDABLE_COVER_COLLAPSED_PLAYER_HEIGHT_FRACTION).coerceAtLeast(56f))

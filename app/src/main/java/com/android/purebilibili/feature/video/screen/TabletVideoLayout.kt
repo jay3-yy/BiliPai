@@ -278,6 +278,7 @@ internal fun TabletSecondaryLiquidTabRow(
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun TabletVideoLayout(
+    sharedComments: androidx.compose.foundation.lazy.LazyListState,
     playerState: VideoPlayerState,
     uiState: VideoPlaybackUiState,
     detailContentState: VideoPlaybackUiState.Success? = null,
@@ -806,6 +807,7 @@ internal fun TabletVideoLayout(
                         val success = contentState
                         Box(modifier = Modifier.fillMaxSize()) {
                             TabletSecondaryContent(
+                                sharedComments = sharedComments,
                                 success = success,
                                 commentStateHandle = commentStateHandle,
                                 subReplyStateHandle = subReplyStateHandle,
@@ -885,6 +887,7 @@ internal fun TabletVideoLayout(
                     ) {
                         if (contentState != null) {
                             TabletSecondaryContent(
+                                sharedComments = sharedComments,
                                 success = contentState,
                                 commentStateHandle = commentStateHandle,
                                 subReplyStateHandle = subReplyStateHandle,
@@ -1080,6 +1083,8 @@ internal fun TabletVideoInfoPane(
  */
 @Composable
 internal fun TabletSecondaryContent(
+    playerScroll: androidx.compose.ui.input.nestedscroll.NestedScrollConnection? = null,
+    sharedComments: androidx.compose.foundation.lazy.LazyListState,
     success: VideoPlaybackUiState.Success,
     commentStateHandle: androidx.compose.runtime.State<CommentUiState>,
     subReplyStateHandle: androidx.compose.runtime.State<SubReplyUiState>,
@@ -1335,7 +1340,7 @@ internal fun TabletSecondaryContent(
         ) { page ->
             when (tabs[page]) {
                 TabletSecondaryTab.COMMENTS -> {
-                    val listState = rememberLazyListState()
+                    val listState = sharedComments
                     val repliesError = commentState.repliesError
                     // 首包尚未完成或正在刷新时保留骨架；真实空页不依赖控制文案或数量判断。
                     val pendingFirstLoad = commentState.replies.isEmpty() &&
@@ -1436,7 +1441,7 @@ internal fun TabletSecondaryContent(
                         val commentChromeBackdrop = commentChromeBackdropSource?.backdrop
                         val hideSortHeader by remember(context) {
                             SettingsManager.getVideoDetailChromeScrollHideEnabled(context)
-                        }.collectAsStateWithLifecycle(initialValue = false)
+                        }.collectAsStateWithLifecycle(initialValue = true)
                         val sortHeaderHeightPx = remember { mutableFloatStateOf(0f) }
                         val sortHeaderCollapsePx = remember(listState) { mutableFloatStateOf(0f) }
                         val sortHeaderScroll = rememberVideoCommentHeaderScrollConnection(
@@ -1487,6 +1492,8 @@ internal fun TabletSecondaryContent(
                                 state = listState,
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    // 列表回顶后先展开播放器，再把剩余下拉交给刷新容器。
+                                    .then(if (playerScroll != null) Modifier.nestedScroll(playerScroll) else Modifier)
                                     .nestedScroll(sortHeaderScroll)
                                     .then(commentChromeBackdropSource?.modifier ?: Modifier),
                                 contentPadding = PaddingValues(
@@ -1518,7 +1525,7 @@ internal fun TabletSecondaryContent(
                             }
                             items(
                                 items = commentState.replies,
-                                key = { "reply_${it.rpid}" },
+                                key = { it.rpid },
                                 contentType = { resolveReplyItemContentType(it) }
                             ) { reply ->
                                 val menuBindings = resolveReplyMenuBindings(
@@ -1537,7 +1544,6 @@ internal fun TabletSecondaryContent(
                                 ) {
                                     ReplyItemView(
                                         avatarListState = listState.takeIf { avatarPushEnabled },
-                                        avatarItemKey = "reply_${reply.rpid}",
                                         item = reply,
                                         emoteMap = success.emoteMap,
                                         upMid = success.info.owner.mid,

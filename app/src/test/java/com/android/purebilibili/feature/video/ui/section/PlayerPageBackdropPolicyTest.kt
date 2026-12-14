@@ -1,7 +1,10 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import androidx.compose.ui.geometry.Rect
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlayerPageBackdropPolicyTest {
@@ -97,5 +100,25 @@ class PlayerPageBackdropPolicyTest {
 
         assertTrue(usesTexture(hdr = false))
         assertFalse(usesTexture(hdr = true))
+    }
+
+    @Test
+    fun surfaceGlassBoundsPreferLiveViewportOverStaleCapturedBounds() {
+        val collapsedCapture = Rect(left = 270f, top = 110f, right = 810f, bottom = 414f)
+        val expandedLive = Rect(left = 0f, top = 110f, right = 1080f, bottom = 717f)
+
+        assertEquals(
+            expandedLive,
+            resolvePlayerSurfaceGlassBounds(liveBounds = expandedLive, capturedBounds = collapsedCapture),
+        )
+        assertEquals(
+            collapsedCapture,
+            resolvePlayerSurfaceGlassBounds(liveBounds = null, capturedBounds = collapsedCapture),
+        )
+        assertEquals(
+            collapsedCapture,
+            resolvePlayerSurfaceGlassBounds(liveBounds = Rect.Zero, capturedBounds = collapsedCapture),
+        )
+        assertNull(resolvePlayerSurfaceGlassBounds(liveBounds = Rect.Zero, capturedBounds = Rect.Zero))
     }
 }

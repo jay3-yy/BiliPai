@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.home
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -8,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +37,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -72,6 +71,8 @@ import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.AppStatusPillBus
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
+import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.isAppInDarkTheme
 import com.android.purebilibili.feature.settings.AppThemeMode
 import com.android.purebilibili.core.ui.blur.BlurSurfaceType
@@ -100,8 +101,6 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import java.time.LocalDateTime
 import com.android.purebilibili.core.ui.AppDialogAction
 
-private const val SLEEP_REMINDER_AUTO_DISMISS_DELAY_MS = 8_000L
-
 /** 首页深夜睡眠提醒浮条与设置弹窗宿主，状态变化局限在独立组合范围。 */
 @Composable
 internal fun HomeSleepReminderHost(
@@ -120,7 +119,7 @@ internal fun HomeSleepReminderHost(
     val scope = rememberCoroutineScope()
     val config by remember(context) {
         SettingsManager.getSleepReminderConfig(context)
-    }.collectAsStateWithLifecycle(initialValue = SleepReminderConfig())
+    }.collectAsStateWithLifecycle(initialValue = SleepReminderConfig(enabled = false))
     var clockMinuteTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(visibleInChrome, config.enabled, config.bedtimeMinutesOfDay) {
         if (!visibleInChrome || !config.enabled) return@LaunchedEffect
@@ -130,17 +129,13 @@ internal fun HomeSleepReminderHost(
         }
     }
     var showSettingsDialog by remember { mutableStateOf(false) }
-    var autoDismissedInSession by rememberSaveable { mutableStateOf(false) }
+    var hiddenNight by rememberSaveable { mutableStateOf("") }
     val isDarkTheme = isAppInDarkTheme()
-    val shouldShowBanner = remember(visibleInChrome, autoDismissedInSession, config, clockMinuteTick) {
-        visibleInChrome && !autoDismissedInSession &&
-            shouldShowHomeSleepReminderBanner(config, LocalDateTime.now())
-    }
-    LaunchedEffect(shouldShowBanner, showSettingsDialog, config.bedtimeMinutesOfDay, config.dismissedNightKey) {
-        if (!shouldShowBanner || showSettingsDialog) return@LaunchedEffect
-        delay(SLEEP_REMINDER_AUTO_DISMISS_DELAY_MS)
-        autoDismissedInSession = true
-    }
+    val now = remember(visibleInChrome, config, clockMinuteTick) { LocalDateTime.now() }
+    val nightKey = resolveSleepReminderNightKey(now)
+    val shouldShowBanner = visibleInChrome && hiddenNight != nightKey &&
+        shouldShowHomeSleepReminderBanner(config, now)
+    val animate = LocalComponentMotionEnabled.current && !LocalSystemReduceMotion.current
     val bannerVisibility = remember { MutableTransitionState(false) }
     bannerVisibility.targetState = shouldShowBanner
     val bannerActive = bannerVisibility.currentState || bannerVisibility.targetState
@@ -169,7 +164,7 @@ internal fun HomeSleepReminderHost(
     }
 
     val dismissForTonight: () -> Unit = {
-        val nightKey = resolveSleepReminderNightKey(LocalDateTime.now())
+        hiddenNight = nightKey
         scope.launch {
             SettingsManager.dismissSleepReminderForNight(context, nightKey)
         }
@@ -186,12 +181,12 @@ internal fun HomeSleepReminderHost(
 
     AnimatedVisibility(
         visibleState = bannerVisibility,
-        enter = fadeIn(animationSpec = tween(overlayMotionSpec.refreshTipEnterFadeDurationMillis)) +
+        enter = if (!animate) EnterTransition.None else fadeIn(animationSpec = tween(overlayMotionSpec.refreshTipEnterFadeDurationMillis)) +
             slideInVertically(
                 animationSpec = tween(overlayMotionSpec.refreshTipSlideDurationMillis),
                 initialOffsetY = { -it },
             ),
-        exit = fadeOut(animationSpec = tween(overlayMotionSpec.refreshTipExitFadeDurationMillis)) +
+        exit = if (!animate) ExitTransition.None else fadeOut(animationSpec = tween(overlayMotionSpec.refreshTipExitFadeDurationMillis)) +
             slideOutVertically(
                 animationSpec = tween(overlayMotionSpec.refreshTipSlideDurationMillis),
                 targetOffsetY = { -it },
@@ -228,6 +223,8 @@ internal fun HomeSleepReminderHost(
                 onHeightChanged = { bannerHeightPxState.intValue = it },
                 onClick = { showSettingsDialog = true },
                 onDismiss = dismissForTonight,
+                countdownActive = shouldShowBanner && !showSettingsDialog,
+                onTimeout = { hiddenNight = nightKey },
                 onSwitchToDarkMode = if (!isDarkTheme) switchToDarkMode else null,
             )
         }
@@ -272,10 +269,19 @@ private fun HomeSleepReminderBanner(
     onHeightChanged: (Int) -> Unit,
     onClick: () -> Unit,
     onDismiss: () -> Unit,
+    countdownActive: Boolean,
+    onTimeout: () -> Unit,
     onSwitchToDarkMode: (() -> Unit)? = null,
 ) {
     val haptics = rememberAppHapticFeedback(AppHapticScene.CONTROLS)
-    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    val motion = remember { SleepReminderMotion() }
+    val countdown = rememberSleepReminderCountdown(countdownActive, motion, onTimeout)
+    val dismiss: () -> Unit = {
+        if (countdownActive) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onDismiss()
+        }
+    }
     val phosphorChevron = rememberAppPhosphorIconOrNull("KeyboardArrowRight")
     val useMiuixChevron = phosphorChevron == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
     val shape = AppShapes.container(ContainerLevel.Pill)
@@ -323,7 +329,7 @@ private fun HomeSleepReminderBanner(
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                     modifier = Modifier
                         .clip(CircleShape)
-                        .appActionClickable {
+                        .appActionClickable(enabled = countdownActive) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSwitchToDarkMode()
                         },
@@ -346,11 +352,11 @@ private fun HomeSleepReminderBanner(
                 )
             }
             AppIconButton(
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onDismiss()
-                },
-                modifier = Modifier.size(24.dp),
+                onClick = dismiss,
+                enabled = countdownActive,
+                modifier = Modifier
+                    .size(28.dp)
+                    .sleepReminderCountdownRing(countdown, AppContentColors.primaryText()),
             ) {
                 AppIcon(
                     imageVector = rememberAppClearIcon(),
@@ -367,23 +373,7 @@ private fun HomeSleepReminderBanner(
             .wrapContentWidth()
             .widthIn(min = 210.dp, max = 356.dp)
             .onSizeChanged { onHeightChanged(it.height) }
-            .graphicsLayer { translationX = dragOffsetX }
-            .pointerInput(onDismiss) {
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        if (kotlin.math.abs(dragOffsetX) > 120f) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismiss()
-                        } else {
-                            dragOffsetX = 0f
-                        }
-                    },
-                    onDragCancel = { dragOffsetX = 0f },
-                ) { change, dragAmount ->
-                    change.consume()
-                    dragOffsetX += dragAmount
-                }
-            },
+            .sleepReminderSwipeUp(motion, dismiss)
     ) {
         if (backdrop != null) {
             CompositionLocalProvider(LocalAppGlassContainer provides null) {
@@ -398,7 +388,7 @@ private fun HomeSleepReminderBanner(
                             lensIntensity = resolveFloatingDockGeometryScale(56f),
                             liquidGlassTuning = liquidGlassTuning,
                         )
-                        .appActionClickable {
+                        .appActionClickable(enabled = countdownActive) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onClick()
                         },
@@ -427,7 +417,7 @@ private fun HomeSleepReminderBanner(
                 modifier = Modifier
                     .wrapContentWidth()
                     .then(hazeModifier)
-                    .appActionClickable {
+                    .appActionClickable(enabled = countdownActive) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onClick()
                     },
@@ -615,6 +605,8 @@ internal fun HomeSleepReminderBannerPreviewDialog(
                     onHeightChanged = {},
                     onClick = onDismissRequest,
                     onDismiss = onDismissRequest,
+                    countdownActive = true,
+                    onTimeout = onDismissRequest,
                     onSwitchToDarkMode = switchToDarkMode,
                 )
                 AppText(

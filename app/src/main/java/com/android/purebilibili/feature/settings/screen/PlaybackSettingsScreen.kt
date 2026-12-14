@@ -68,6 +68,7 @@ import com.android.purebilibili.core.store.ChapterDisplayMode
 import com.android.purebilibili.core.store.BottomProgressBehavior
 import com.android.purebilibili.core.store.FullscreenAspectRatio
 import com.android.purebilibili.core.store.PlaybackCompletionBehavior
+import com.android.purebilibili.core.store.PlayerCollapseRule
 import com.android.purebilibili.core.store.PortraitPlayerCollapseMode
 import com.android.purebilibili.core.theme.LocalSettingsLiquidGlassEnabled
 import com.android.purebilibili.core.ui.AppSpacingTokens
@@ -3163,10 +3164,11 @@ SettingsItemAnchor("playback.seek_backward_seconds") {
 
     fullscreenPreferenceGroup(PlaybackFullscreenGroup.PORTRAIT) {
         val playerConfiguration = rememberSettingsPlayerConfiguration()
-        val portraitPlayerCollapseMode by remember(context) { com.android.purebilibili.core.store.SettingsManager.getPortraitPlayerCollapseMode(context) }
-        .collectAsStateWithLifecycle(initialValue = PortraitPlayerCollapseMode.PAUSED_ONLY)
+        val portraitPlayerCollapseMode by remember(context) {
+            SettingsManager.getPortraitPlayerCollapseMode(context)
+        }.collectAsStateWithLifecycle(initialValue = PortraitPlayerCollapseMode.BOTH)
         val videoDetailChromeScrollHideEnabled by remember(context) { SettingsManager.getVideoDetailChromeScrollHideEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = false)
+        .collectAsStateWithLifecycle(initialValue = true)
         val portraitSwipeToFullscreenEnabled = playerConfiguration.portraitSwipeToFullscreenEnabled
         val directPortraitStoryEntry = playerConfiguration.directPortraitStoryEntry
         val portraitOnlyVerticalRecommendations by remember(context) { com.android.purebilibili.core.store.SettingsManager.getPortraitOnlyVerticalRecommendations(context) }
@@ -3174,22 +3176,11 @@ SettingsItemAnchor("playback.seek_backward_seconds") {
         val launchToPortraitFeedOnStartup = playerConfiguration.launchToPortraitFeedOnStartup
 
         AppPreferenceDivider()
-SettingsItemAnchor("playback.portrait_player_collapse_mode") {
-        SettingsSingleChoicePreference(
-            icon = rememberSettingsSemanticIcon(SettingsIconRole.PORTRAIT_COLLAPSE_MODE),
-            title = settingItemTitle("playback.portrait_player_collapse_mode", context),
-            subtitle = localizedCollapseDescription(portraitPlayerCollapseMode),
-            options = localizeCollapseOptions(resolvePortraitPlayerCollapseModeSegmentOptions()),
-            selectedValue = portraitPlayerCollapseMode,
-            onSelectionChange = { mode ->
-                scope.launch {
-                    com.android.purebilibili.core.store.SettingsManager
-                        .setPortraitPlayerCollapseMode(context, mode)
-                }
+        SettingsItemAnchor("playback.portrait_player_collapse_mode") {
+            PlayerCollapsePreferences(portraitPlayerCollapseMode) { vertical, rule ->
+                scope.launch { SettingsManager.setPlayerCollapseRule(context, vertical, rule) }
             }
-        )
-        PortraitPlayerCollapseLivePreview(mode = portraitPlayerCollapseMode)
-}
+        }
 
         AppPreferenceDivider()
         SettingsItemAnchor("playback.video_detail_chrome_scroll_hide_enabled") {
@@ -3212,13 +3203,16 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         }
 
         val pauseOnPlayerCollapseEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getPauseOnPlayerCollapseEnabled(context) }
-            .collectAsStateWithLifecycle(initialValue = true)
+            .collectAsStateWithLifecycle(initialValue = false)
         AppPreferenceDivider()
         SettingsItemAnchor("playback.pause_on_player_collapse_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYER_COLLAPSE_PAUSE),
                 title = playbackSettingTitle("playback.pause_on_player_collapse_enabled", context),
-                subtitle = if (pauseOnPlayerCollapseEnabled) {
+                enabled = portraitPlayerCollapseMode.allowsAutoPause,
+                subtitle = if (!portraitPlayerCollapseMode.allowsAutoPause) {
+                    stringResource(R.string.pb_collapse_pause_disabled)
+                } else if (pauseOnPlayerCollapseEnabled) {
                     stringResource(R.string.pb_pause_collapse_on)
                 } else {
                     stringResource(R.string.pb_pause_collapse_off)
@@ -4740,8 +4734,30 @@ private fun MusicLyricsStyleLivePreview(style: SettingsManager.MusicLyricsUiStyl
 }
 
 @Composable
-private fun PortraitPlayerCollapseLivePreview(mode: com.android.purebilibili.core.store.PortraitPlayerCollapseMode) {
-    val animatesCollapse = mode != com.android.purebilibili.core.store.PortraitPlayerCollapseMode.OFF
+private fun PlayerCollapsePreferences(
+    mode: PortraitPlayerCollapseMode,
+    onChange: (Boolean, PlayerCollapseRule) -> Unit,
+) {
+    PortraitPlayerCollapseLivePreview(mode)
+    val options = PlayerCollapseRule.entries.map { AppSegmentOption(it, stringResource(it.labelRes)) }
+    SettingsSingleChoicePreference(
+        title = stringResource(R.string.pb_collapse_portrait),
+        options = options,
+        selectedValue = mode.portrait,
+        onSelectionChange = { onChange(true, it) },
+    )
+    AppPreferenceDivider(startIndent = 16.dp)
+    SettingsSingleChoicePreference(
+        title = stringResource(R.string.pb_collapse_landscape),
+        options = options,
+        selectedValue = mode.landscape,
+        onSelectionChange = { onChange(false, it) },
+    )
+}
+
+@Composable
+private fun PortraitPlayerCollapseLivePreview(mode: PortraitPlayerCollapseMode) {
+    val animatesCollapse = mode != PortraitPlayerCollapseMode.OFF
     val gate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate()
     val animateActive = gate.active && animatesCollapse
     val collapseState = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -4769,7 +4785,7 @@ private fun PortraitPlayerCollapseLivePreview(mode: com.android.purebilibili.cor
         modifier = Modifier
             .fillMaxWidth()
             .then(gate.modifier)
-            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
             .clip(AppShapes.container(ContainerLevel.Field))
             .background(containerColor)
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -4833,23 +4849,20 @@ private fun PortraitPlayerCollapseLivePreview(mode: com.android.purebilibili.cor
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             AppText(
-                text = stringResource(R.string.pb_collapse_preview_title, localizedCollapseLabel(mode)),
+                text = stringResource(R.string.pb_title_portrait_player_collapse_mode),
                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 color = AppContentColors.primaryText(),
             )
             AppText(
-                text = when (mode) {
-                    com.android.purebilibili.core.store.PortraitPlayerCollapseMode.OFF ->
-                        stringResource(R.string.pb_collapse_preview_off)
-                    com.android.purebilibili.core.store.PortraitPlayerCollapseMode.INTRO_ONLY ->
-                        stringResource(R.string.pb_collapse_preview_intro)
-                    com.android.purebilibili.core.store.PortraitPlayerCollapseMode.COMMENT_ONLY ->
-                        stringResource(R.string.pb_collapse_preview_comment)
-                    com.android.purebilibili.core.store.PortraitPlayerCollapseMode.BOTH ->
-                        stringResource(R.string.pb_collapse_preview_both)
-                    com.android.purebilibili.core.store.PortraitPlayerCollapseMode.PAUSED_ONLY ->
-                        stringResource(R.string.pb_collapse_preview_paused)
-                },
+                text = stringResource(
+                    when {
+                        !animatesCollapse -> R.string.pb_collapse_preview_off
+                        !mode.allowsAutoPause -> R.string.pb_collapse_paused_hint
+                        mode == PortraitPlayerCollapseMode.BOTH -> R.string.pb_collapse_both_hint
+                        mode.portrait == PlayerCollapseRule.ALWAYS -> R.string.pb_collapse_hint
+                        else -> R.string.pb_collapse_wide_hint
+                    }
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
             )
@@ -4953,29 +4966,6 @@ private fun localizeVideoTagSizeOptions(
     }
     opt.copy(label = label)
 }
-
-@Composable
-private fun localizedCollapseLabel(mode: PortraitPlayerCollapseMode): String = when (mode) {
-    PortraitPlayerCollapseMode.OFF -> stringResource(R.string.pb_opt_collapse_off)
-    PortraitPlayerCollapseMode.INTRO_ONLY -> stringResource(R.string.pb_opt_collapse_portrait)
-    PortraitPlayerCollapseMode.COMMENT_ONLY -> stringResource(R.string.pb_opt_collapse_landscape)
-    PortraitPlayerCollapseMode.BOTH -> stringResource(R.string.pb_opt_collapse_both)
-    PortraitPlayerCollapseMode.PAUSED_ONLY -> stringResource(R.string.pb_opt_collapse_paused)
-}
-
-@Composable
-private fun localizedCollapseDescription(mode: PortraitPlayerCollapseMode): String = when (mode) {
-    PortraitPlayerCollapseMode.OFF -> stringResource(R.string.pb_enum_collapse_desc_off)
-    PortraitPlayerCollapseMode.INTRO_ONLY -> stringResource(R.string.pb_enum_collapse_desc_intro)
-    PortraitPlayerCollapseMode.COMMENT_ONLY -> stringResource(R.string.pb_enum_collapse_desc_comment)
-    PortraitPlayerCollapseMode.BOTH -> stringResource(R.string.pb_enum_collapse_desc_both)
-    PortraitPlayerCollapseMode.PAUSED_ONLY -> stringResource(R.string.pb_enum_collapse_desc_paused)
-}
-
-@Composable
-private fun localizeCollapseOptions(
-    options: List<AppSegmentOption<PortraitPlayerCollapseMode>>,
-): List<AppSegmentOption<PortraitPlayerCollapseMode>> = options.map { it.copy(label = localizedCollapseLabel(it.value)) }
 
 @Composable
 private fun localizeTabletPanelWidthOptions(

@@ -80,7 +80,7 @@
     <string name="w8h_sleep_reminder_settings_on_fmt">已开启 · 每日 %1$s 起提醒</string>
     <string name="w8h_sleep_reminder_settings_dismissed_suffix">（今晚已暂关闭）</string>
     <string name="w8h_sleep_reminder_preview_action">预览首页浮条</string>
-    <string name="w8h_sleep_reminder_preview_hint">白天也可预览深夜提醒浮条效果，点击或横滑即可关闭</string>
+    <string name="w8h_sleep_reminder_preview_hint">上滑或点击即可关闭预览，倒计时结束后自动隐藏</string>
     <string name="w8h_sleep_reminder_light_mode_sub">当前为浅色模式 · 建议切换深色护眼</string>
     <string name="w8h_sleep_reminder_switch_dark">切换深色</string>
     <string name="w8h_sleep_reminder_switched_dark_toast">已切换至深色模式</string>

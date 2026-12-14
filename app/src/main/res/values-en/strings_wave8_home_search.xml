@@ -80,7 +80,7 @@
     <string name="w8h_sleep_reminder_settings_on_fmt">On · Daily from %1$s</string>
     <string name="w8h_sleep_reminder_settings_dismissed_suffix"> (dismissed tonight)</string>
     <string name="w8h_sleep_reminder_preview_action">Preview Home banner</string>
-    <string name="w8h_sleep_reminder_preview_hint">Preview the late-night Home banner anytime. Tap or swipe to dismiss.</string>
+    <string name="w8h_sleep_reminder_preview_hint">Swipe up or tap to close the preview. It also closes when the countdown ends.</string>
     <string name="w8h_sleep_reminder_light_mode_sub">Light mode is active · Switch to dark for comfort</string>
     <string name="w8h_sleep_reminder_switch_dark">Dark mode</string>
     <string name="w8h_sleep_reminder_switched_dark_toast">Switched to dark mode</string>

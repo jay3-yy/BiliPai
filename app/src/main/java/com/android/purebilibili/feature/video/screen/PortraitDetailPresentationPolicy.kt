@@ -72,21 +72,19 @@ internal fun shouldHidePausedInlinePlayerForComments(
     isPlaybackPaused: Boolean,
     isCommentThreadVisible: Boolean = false,
     isVerticalVideo: Boolean = true,
-): Boolean = collapseMode != PortraitPlayerCollapseMode.OFF &&
-    collapseMode.enablesVideoOrientation(isVerticalVideo) &&
-    isPlaybackPaused && (selectedTabIndex in 0..1 || isCommentThreadVisible)
+): Boolean = isPlaybackPaused && collapseMode.allowsCollapse(isVerticalVideo, isPlaybackPaused) &&
+    (selectedTabIndex in 0..1 || isCommentThreadVisible)
 
 /** Restore the whole player before giving a downward comment drag to refresh. */
 internal fun shouldEnableCommentPullToRefresh(playerCollapseProgress: Float): Boolean =
     playerCollapseProgress <= 0f
 
-/** 暂停画面收向工具栏终点时提前挂载，显隐跟随折叠进度；紧凑预览仍保留播放器控件。 */
+/** 收向播放栏时随手势渐显。16:9 紧凑预览仍使用播放器控件。 */
 internal fun shouldShowCollapsedPlayerPlayToolbar(
-    isPlaybackPaused: Boolean,
     collapseProgress: Float,
     collapsedViewportHeightDp: Float,
     isFullscreen: Boolean,
-): Boolean = !isFullscreen && isPlaybackPaused && collapseProgress > 0f &&
+): Boolean = !isFullscreen && collapseProgress > 0f &&
     collapsedViewportHeightDp in 0f..56.5f
 
 /** 渐显中的工具栏不抢暂停画面的点击与无障碍焦点。 */
@@ -100,24 +98,7 @@ internal fun shouldEnableInlinePortraitScrollTransform(
     isPlaybackPaused: Boolean = false,
     isCommentThreadVisible: Boolean = false,
 ): Boolean {
-    if (
-        shouldHidePausedInlinePlayerForComments(
-            collapseMode = collapseMode,
-            selectedTabIndex = selectedTabIndex,
-            isPlaybackPaused = isPlaybackPaused,
-            isCommentThreadVisible = isCommentThreadVisible,
-            isVerticalVideo = isVerticalVideo,
-        )
-    ) {
-        return true
-    }
-    if (!collapseMode.enablesVideoOrientation(isVerticalVideo)) return false
-    if (collapseMode == PortraitPlayerCollapseMode.PAUSED_ONLY && !isPlaybackPaused) return false
-    return when (selectedTabIndex) {
-        0 -> collapseMode.enablesIntro
-        1 -> collapseMode.enablesComment
-        else -> true
-    }
+    return collapseMode.allowsCollapse(isVerticalVideo, isPlaybackPaused)
 }
 
 /**
@@ -197,9 +178,7 @@ internal fun shouldUseCompactInlinePortraitPlayerForIntroScroll(
     introScrollThresholdPx: Int = 56
 ): Boolean {
     if (!useOfficialInlinePortraitDetailExperience || isPortraitFullscreen) return false
-    if (!collapseMode.enablesVideoOrientation(isVerticalVideo)) return false
-    if (collapseMode == PortraitPlayerCollapseMode.PAUSED_ONLY && !isPlaybackPaused) return false
-    if (!collapseMode.enablesIntro) return false
+    if (!collapseMode.allowsCollapse(isVerticalVideo, isPlaybackPaused)) return false
     if (selectedTabIndex != 0) return false
     return isVideoDetailIntroScrollPastCollapseThreshold(
         firstVisibleItemIndex = firstVisibleItemIndex,
@@ -233,6 +212,23 @@ internal fun resolveInlinePortraitPlayerCommentCollapseDurationMillis(
     tabSwitchAnimationSpec: VideoContentTabSwitchAnimationSpec
 ): Int {
     return tabSwitchAnimationSpec.durationMs
+}
+
+// 只按单栏播放器占用的高度分组，不改变视频方向、全屏旋转或分栏策略。
+internal fun usesTallPlayerCollapseRule(
+    isVerticalVideo: Boolean,
+    inlineAspectRatio: Float,
+): Boolean = isVerticalVideo || inlineAspectRatio < PHONE_DETAIL_VIDEO_ASPECT_RATIO
+
+internal fun resolvePlayingCollapseHeightDp(
+    usesTallRule: Boolean,
+    expandedHeightDp: Float,
+    compactHeightDp: Float,
+): Float = if (usesTallRule) {
+    minOf(expandedHeightDp, compactHeightDp)
+} else {
+    // 宽屏用户显式选择「始终允许」时保留原来的收起行为。
+    56f
 }
 
 /** 暂停浏览详情时收起画面，可保留固定高度的恢复播放工具栏。 */

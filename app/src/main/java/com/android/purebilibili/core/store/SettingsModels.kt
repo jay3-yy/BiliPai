@@ -377,46 +377,51 @@ enum class PlaybackCompletionBehavior(val value: Int, private val defaultLabel: 
     }
 }
 
-enum class PortraitPlayerCollapseMode(val value: Int, private val defaultLabel: String, private val defaultDescription: String) {
-    OFF(0, "关闭", "浏览简介或评论时保持播放器大小"),
-    INTRO_ONLY(1, "竖屏", "竖屏视频评论区或简介上滑时缩小播放器"),
-    COMMENT_ONLY(2, "横屏", "仅横屏视频详情页滚动时缩小播放器"),
-    BOTH(3, "全部", "横屏和竖屏视频均可随浏览缩小"),
-    PAUSED_ONLY(4, "暂停时", "视频暂停后，上滑评论隐藏视频，上滑简介缩小播放器");
+enum class PlayerCollapseRule(val labelRes: Int, private val fallback: String) {
+    OFF(R.string.pb_opt_collapse_off, "关闭"),
+    PAUSED(R.string.pb_collapse_only_paused, "仅暂停时"),
+    ALWAYS(R.string.pb_collapse_always, "始终允许");
+
+    val label: String get() = localizedString(labelRes, fallback)
+}
+
+// 0..4 沿用已有偏好和分享配置的编码，两个方向始终作为一个值读写。
+enum class PortraitPlayerCollapseMode(
+    val value: Int,
+    val portrait: PlayerCollapseRule,
+    val landscape: PlayerCollapseRule,
+) {
+    OFF(0, PlayerCollapseRule.OFF, PlayerCollapseRule.OFF),
+    INTRO_ONLY(1, PlayerCollapseRule.ALWAYS, PlayerCollapseRule.OFF),
+    COMMENT_ONLY(2, PlayerCollapseRule.OFF, PlayerCollapseRule.ALWAYS),
+    BOTH(3, PlayerCollapseRule.ALWAYS, PlayerCollapseRule.ALWAYS),
+    PAUSED_ONLY(4, PlayerCollapseRule.PAUSED, PlayerCollapseRule.PAUSED),
+    PORTRAIT_PAUSED(5, PlayerCollapseRule.PAUSED, PlayerCollapseRule.OFF),
+    LANDSCAPE_PAUSED(6, PlayerCollapseRule.OFF, PlayerCollapseRule.PAUSED),
+    PORTRAIT_ALWAYS_LANDSCAPE_PAUSED(7, PlayerCollapseRule.ALWAYS, PlayerCollapseRule.PAUSED),
+    PORTRAIT_PAUSED_LANDSCAPE_ALWAYS(8, PlayerCollapseRule.PAUSED, PlayerCollapseRule.ALWAYS);
+
     val label: String
-        get() = when (this) {
-            OFF -> R.string.w15_off
-            INTRO_ONLY -> R.string.w10v_portrait
-            COMMENT_ONLY -> R.string.w10v_landscape
-            BOTH -> R.string.w12_all
-            PAUSED_ONLY -> R.string.pb_opt_collapse_paused
-            else -> null
-        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
-    val description: String
-        get() = when (this) {
-            OFF -> R.string.pb_collapse_preview_off
-            INTRO_ONLY -> R.string.pb_enum_collapse_desc_intro
-            COMMENT_ONLY -> R.string.pb_enum_collapse_desc_comment
-            BOTH -> R.string.pb_enum_collapse_desc_both
-            PAUSED_ONLY -> R.string.pb_enum_collapse_desc_paused
-            else -> null
-        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
+        get() = localizedString(
+            R.string.pb_collapse_summary, "较高画面 ${portrait.label} · 宽屏 ${landscape.label}",
+            portrait.label, landscape.label,
+        )
 
-    val enablesPortraitVideo: Boolean
-        get() = this == INTRO_ONLY || this == BOTH || this == PAUSED_ONLY
+    val allowsAutoPause: Boolean
+        get() = portrait == PlayerCollapseRule.ALWAYS || landscape == PlayerCollapseRule.ALWAYS
 
-    val enablesLandscapeVideo: Boolean
-        get() = this == COMMENT_ONLY || this == BOTH || this == PAUSED_ONLY
+    fun allowsCollapse(isVerticalVideo: Boolean, isPlaybackPaused: Boolean): Boolean =
+        when (if (isVerticalVideo) portrait else landscape) {
+            PlayerCollapseRule.OFF -> false
+            PlayerCollapseRule.PAUSED -> isPlaybackPaused
+            PlayerCollapseRule.ALWAYS -> true
+        }
 
-    fun enablesVideoOrientation(isVerticalVideo: Boolean): Boolean {
-        return if (isVerticalVideo) enablesPortraitVideo else enablesLandscapeVideo
+    fun withRule(isVerticalVideo: Boolean, rule: PlayerCollapseRule): PortraitPlayerCollapseMode {
+        val vertical = if (isVerticalVideo) rule else portrait
+        val horizontal = if (isVerticalVideo) landscape else rule
+        return entries.single { it.portrait == vertical && it.landscape == horizontal }
     }
-
-    val enablesIntro: Boolean
-        get() = this != OFF
-
-    val enablesComment: Boolean
-        get() = this != OFF
 
     companion object {
         fun fromValue(value: Int): PortraitPlayerCollapseMode {

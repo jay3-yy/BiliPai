@@ -9,6 +9,17 @@ import kotlin.test.assertTrue
 class VideoDetailScrollCoordinatorTest {
 
     @Test
+    fun slowReleaseUsesNearestEndpointAndFastReleaseFollowsDirection() {
+        assertEquals(0f, playerCollapseSettleTarget(-49f, 100f, 0f, 400f))
+        assertEquals(-100f, playerCollapseSettleTarget(-51f, 100f, 0f, 400f))
+        assertEquals(-100f, playerCollapseSettleTarget(-12f, 100f, -600f, 400f))
+        assertEquals(0f, playerCollapseSettleTarget(-88f, 100f, 600f, 400f))
+        assertNull(playerCollapseSettleTarget(0f, 100f, -600f, 400f))
+        assertNull(playerCollapseSettleTarget(-100f, 100f, 600f, 400f))
+        assertNull(playerCollapseSettleTarget(-2f, 0f, 600f, 400f))
+    }
+
+    @Test
     fun collapseJankSignalOnlyTracksRealOffsetMovement() {
         assertTrue(
             shouldTrackVideoDetailCollapseMotion(

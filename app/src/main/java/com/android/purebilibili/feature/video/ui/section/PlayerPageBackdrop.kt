@@ -223,28 +223,46 @@ internal fun BoxScope.PlayerSurfaceGlassLayer(capture: PlayerPageBackdropCapture
     PlayerSurfaceGlassLayer(page.video, page.surfaceFrame ?: return)
 }
 
+internal fun resolvePlayerSurfaceGlassBounds(
+    liveBounds: androidx.compose.ui.geometry.Rect?,
+    capturedBounds: androidx.compose.ui.geometry.Rect?,
+): androidx.compose.ui.geometry.Rect? = liveBounds?.takeIf {
+    it.width > 0f && it.height > 0f
+} ?: capturedBounds?.takeIf {
+    it.width > 0f && it.height > 0f
+}
+
 @Composable
 internal fun BoxScope.PlayerSurfaceGlassLayer(
     source: ChromeBackdropSource,
     frame: MutableState<AmbientRenderFrame?>,
 ) {
+    val presentation = com.android.purebilibili.feature.video.ambient.LocalAmbientPresentation.current
     val ready by remember(frame) { derivedStateOf { frame.value?.videoBoundsInWindow != null } }
     if (!ready) return
     var origin by remember { mutableStateOf<Offset?>(null) }
+    val originReady by remember { derivedStateOf { origin != null } }
     // 先取得窗口原点再挂载采样 Canvas，避免首帧以 Offset.Zero 偏移录制导致玻璃折射跳变/穿帮。
     Box(
         Modifier
             .matchParentSize()
             .onGloballyPositioned { origin = it.positionInWindow() },
     ) {
-        val measuredOrigin = origin ?: return@Box
+        if (!originReady) return@Box
         Canvas(
             Modifier
                 .matchParentSize()
                 .then(source.modifier),
         ) {
+            // 暂停态 SurfaceView 固定缓冲尺寸时不触发 surfaceChanged；订阅实时几何修订号，
+            // 在折叠/放大返回等布局变化后立即按当前视频矩形重绘玻璃底图。
+            presentation?.videoBoundsRevision
             val sample = frame.value ?: return@Canvas
-            val bounds = sample.videoBoundsInWindow ?: return@Canvas
+            val bounds = resolvePlayerSurfaceGlassBounds(
+                liveBounds = presentation?.videoBoundsInWindow?.invoke(),
+                capturedBounds = sample.videoBoundsInWindow,
+            ) ?: return@Canvas
+            val measuredOrigin = origin ?: return@Canvas
             drawRect(androidx.compose.ui.graphics.Color.Black)
             drawImage(
                 image = sample.raw,

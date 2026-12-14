@@ -9,6 +9,49 @@ import kotlin.test.assertTrue
 
 class VideoDetailInlineCollapseStateTest {
     @Test
+    fun transientZeroTravelDoesNotLoseProgressOrIssuePlaybackCommands() {
+        val state = InlinePortraitPlayerCollapseState(initialOffsetPx = -100f)
+        val commands = mutableListOf<Boolean>()
+        state.onSettled = { commands.add(it) }
+        state.reconcileLayout(true, 200f, 360f, 800f)
+        state.reconcileLayout(true, 0f, 800f, 360f)
+        state.reconcileLayout(true, 320f, 800f, 900f)
+        assertEquals(-160f, state.offsetPx)
+        state.reconcileLayout(true, 120f, 800f, 900f)
+        assertEquals(-120f, state.offsetPx)
+        assertTrue(commands.isEmpty())
+        state.restoreFromUser()
+        assertEquals(listOf(false), commands)
+    }
+
+    @Test
+    fun changingPartDiscardsOldPauseAndPositionButResolvingTheSamePartDoesNot() {
+        val state = InlinePortraitPlayerCollapseState(initialOffsetPx = -100f)
+        state.bindMedia(123)
+        state.autoPaused = true
+        state.bindMedia(0)
+        state.bindMedia(123)
+        assertEquals(-100f, state.offsetPx)
+        assertTrue(state.autoPaused)
+        state.bindMedia(456)
+        assertEquals(0f, state.offsetPx)
+        assertFalse(state.autoPaused)
+    }
+
+    @Test
+    fun changingWindowsKeepsTheFractionButPausingDoesNotPullThePlayerUp() {
+        val state = InlinePortraitPlayerCollapseState(initialOffsetPx = -80f)
+        state.reconcileLayout(true, 200f, 360f, 800f)
+        state.reconcileLayout(true, 300f, 800f, 900f)
+        assertEquals(-120f, state.offsetPx, 0.001f)
+        state.reconcileLayout(true, 460f, 800f, 900f)
+        assertEquals(-120f, state.offsetPx, 0.001f)
+        state.updateOffset(-460f)
+        state.reconcileLayout(true, 180f, 360f, 800f)
+        assertEquals(-180f, state.offsetPx)
+    }
+
+    @Test
     fun switchingBetweenIntroAndCommentsKeepsPartialCollapseAndNextDragContinues() {
         val state = InlinePortraitPlayerCollapseState(initialOffsetPx = -120f)
         // Both tabs share one player. Their different list positions must not reset it.

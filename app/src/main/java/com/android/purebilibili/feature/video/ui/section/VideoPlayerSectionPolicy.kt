@@ -983,6 +983,14 @@ internal fun shouldTriggerFullscreenBySwipe(
     }
 }
 
+/** 竖屏视频在竖屏内嵌态通过上滑手势进入竖屏全屏；横屏视频或横屏态仍走常规全屏切换。 */
+internal fun shouldEnterPortraitFullscreenBySwipe(
+    isFullscreen: Boolean,
+    isPortraitFullscreen: Boolean,
+    isVerticalVideo: Boolean,
+    isPortraitOrientation: Boolean,
+): Boolean = !isFullscreen && !isPortraitFullscreen && isVerticalVideo && isPortraitOrientation
+
 /**
  * 拖动跟随提示进度 0..1，方向判定与 [shouldTriggerFullscreenBySwipe] 一致：
  * 非全屏看上滑（reverseGesture 时看下滑），全屏相反；反向拖动钳为 0，不显示提示。

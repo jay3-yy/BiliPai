@@ -5,7 +5,6 @@ import com.android.purebilibili.core.store.FullscreenAspectRatio
 import com.android.purebilibili.core.store.FullscreenMode
 import com.android.purebilibili.core.store.player.DEFAULT_AUDIO_QUALITY_FOLLOW_LAST
 import com.android.purebilibili.core.store.HomeFeedCardWidthPreset
-import com.android.purebilibili.core.store.PortraitPlayerCollapseMode
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.TabletCommentPanelWidthPreset
 import com.android.purebilibili.core.store.TabletSecondaryDefaultTab
@@ -144,16 +143,6 @@ internal fun resolveFullscreenAspectRatioSegmentOptions(): List<AppSegmentOption
         AppSegmentOption(FullscreenAspectRatio.RATIO_16_9, "16:9"),
         AppSegmentOption(FullscreenAspectRatio.RATIO_4_3, "4:3"),
         AppSegmentOption(FullscreenAspectRatio.STRETCH, localizedString(R.string.w10v_aspect_stretch, "拉伸"))
-    )
-}
-
-internal fun resolvePortraitPlayerCollapseModeSegmentOptions(): List<AppSegmentOption<PortraitPlayerCollapseMode>> {
-    return listOf(
-        AppSegmentOption(PortraitPlayerCollapseMode.OFF, localizedString(R.string.w15_off, "关闭")),
-        AppSegmentOption(PortraitPlayerCollapseMode.INTRO_ONLY, localizedString(R.string.w10v_portrait, "竖屏")),
-        AppSegmentOption(PortraitPlayerCollapseMode.COMMENT_ONLY, localizedString(R.string.w10v_landscape, "横屏")),
-        AppSegmentOption(PortraitPlayerCollapseMode.BOTH, localizedString(R.string.w12_all, "全部")),
-        AppSegmentOption(PortraitPlayerCollapseMode.PAUSED_ONLY, localizedString(R.string.pb_opt_collapse_paused, "暂停时"))
     )
 }
 

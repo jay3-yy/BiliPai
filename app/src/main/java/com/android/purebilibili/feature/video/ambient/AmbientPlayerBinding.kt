@@ -179,12 +179,8 @@ internal fun BindPlayerAmbient(
             settings.powerSaving || environment.saving, refresh, diagnosticLogging)
     }
     val surfaceLocation = remember(surface) { IntArray(2) }
-    SideEffect {
-        presentation.claimBinding(bindingOwner)
-        presentation.layoutEnabled = glowAllowed && !excluded
-        presentation.visible = glowAllowed && active
-        presentation.visibilityGate = { !transitioning && navigationSettled() }
-        presentation.videoBoundsInWindow = {
+    val readSurfaceBoundsInWindow = remember(surface, surfaceLocation) {
+        {
             surface?.takeIf { it.isAttachedToWindow && it.width > 0 && it.height > 0 }?.let {
                 it.getLocationInWindow(surfaceLocation)
                 androidx.compose.ui.geometry.Rect(
@@ -193,6 +189,38 @@ internal fun BindPlayerAmbient(
                 )
             }
         }
+    }
+    DisposableEffect(playerView, surface, presentation, readSurfaceBoundsInWindow) {
+        val layoutListener = android.view.View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom) {
+                presentation.videoBoundsRevision++
+                val target = latestGlassTarget.value
+                val current = target?.value
+                if (current != null) {
+                    val updated = readSurfaceBoundsInWindow()
+                    if (updated != null && updated != current.videoBoundsInWindow) {
+                        target.value = current.copy(videoBoundsInWindow = updated)
+                    }
+                }
+            }
+        }
+        surface?.addOnLayoutChangeListener(layoutListener)
+        if (playerView != null && playerView !== surface) {
+            playerView.addOnLayoutChangeListener(layoutListener)
+        }
+        onDispose {
+            surface?.removeOnLayoutChangeListener(layoutListener)
+            if (playerView != null && playerView !== surface) {
+                playerView.removeOnLayoutChangeListener(layoutListener)
+            }
+        }
+    }
+    SideEffect {
+        presentation.claimBinding(bindingOwner)
+        presentation.layoutEnabled = glowAllowed && !excluded
+        presentation.visible = glowAllowed && active
+        presentation.visibilityGate = { !transitioning && navigationSettled() }
+        presentation.videoBoundsInWindow = readSurfaceBoundsInWindow
         presentation.opacity = settings.opacity
         presentation.aspectRatio = width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)
     }
@@ -209,7 +237,14 @@ internal fun BindPlayerAmbient(
                 onFrame = { sample ->
                     // 氛围光、状态栏和玻璃只共用一次 PixelCopy。失败时保留本集状态栏底图。
                     if (sample != null && latestStatusBarSampling.value) statusBarFrame?.value = sample
-                    latestGlassTarget.value?.value = presentation.current
+                    latestGlassTarget.value?.value = presentation.current?.let { frame ->
+                        val liveBounds = readSurfaceBoundsInWindow()
+                        if (liveBounds != null && liveBounds != frame.videoBoundsInWindow) {
+                            frame.copy(videoBoundsInWindow = liveBounds)
+                        } else {
+                            frame
+                        }
+                    }
                 },
             ) { latestPolicy.value() }
         }

@@ -6699,7 +6699,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getVideoDetailChromeScrollHideEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
-            preferences[KEY_VIDEO_DETAIL_CHROME_SCROLL_HIDE_ENABLED] ?: false
+            preferences[KEY_VIDEO_DETAIL_CHROME_SCROLL_HIDE_ENABLED] ?: true
         }.distinctUntilChanged()
 
     suspend fun setVideoDetailChromeScrollHideEnabled(context: Context, enabled: Boolean) {
@@ -7272,7 +7272,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     ): PortraitPlayerCollapseMode {
         return rawMode?.let(PortraitPlayerCollapseMode::fromValue)
             ?: legacySwipeHide?.let(PortraitPlayerCollapseMode::fromLegacySwipeHide)
-            ?: PortraitPlayerCollapseMode.PAUSED_ONLY
+            ?: PortraitPlayerCollapseMode.BOTH
     }
 
     internal fun resolveSwipeHidePlayerEnabledPreference(
@@ -7291,20 +7291,25 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             )
         }.distinctUntilChanged()
 
-    suspend fun setPortraitPlayerCollapseMode(
+    suspend fun setPlayerCollapseRule(
         context: Context,
-        mode: PortraitPlayerCollapseMode
+        isVerticalVideo: Boolean,
+        rule: PlayerCollapseRule,
     ) {
         context.settingsDataStore.edit { preferences ->
+            val mode = resolvePortraitPlayerCollapseModePreference(
+                preferences[KEY_PORTRAIT_PLAYER_COLLAPSE_MODE],
+                preferences[KEY_SWIPE_HIDE_PLAYER],
+            ).withRule(isVerticalVideo, rule)
             preferences[KEY_PORTRAIT_PLAYER_COLLAPSE_MODE] = mode.value
             preferences[KEY_SWIPE_HIDE_PLAYER] = mode != PortraitPlayerCollapseMode.OFF
         }
     }
 
-    // --- 播放器缩小后自动暂停（默认开启） ---
+    // --- 播放器缩小后自动暂停（默认关闭） ---
     fun getPauseOnPlayerCollapseEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
-            preferences[KEY_PAUSE_ON_PLAYER_COLLAPSE] ?: true
+            preferences[KEY_PAUSE_ON_PLAYER_COLLAPSE] ?: false
         }.distinctUntilChanged()
 
     suspend fun setPauseOnPlayerCollapseEnabled(context: Context, value: Boolean) {
