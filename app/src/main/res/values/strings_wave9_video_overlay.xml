@@ -691,6 +691,9 @@
     <string name="w9v_scrub_rel_fine">相对拖动 · 上滑精准</string>
     <string name="w9v_scrub_rel_only">相对位移拖动</string>
     <string name="w9v_scrub_fine_only">上滑进入精准时间轴</string>
+    <string name="w9v_scrub_enable_question">想要逐秒微调进度吗？</string>
+    <string name="w9v_scrub_enable_action">开启精准时间轴</string>
+    <string name="w9v_scrub_enabled">已开启，下次拖动进度条时上滑即可进入</string>
     <string name="w9v_scrub_high_energy">高能时刻</string>
     <string name="w9v_scrub_release_cancel">松手取消跳转</string>
     <string name="w9v_scrub_jump_high_energy">跳到高能处</string>

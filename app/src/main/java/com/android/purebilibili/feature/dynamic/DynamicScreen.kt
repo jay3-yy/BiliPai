@@ -108,7 +108,6 @@ import com.android.purebilibili.core.ui.LocalBottomBarVisible
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
 import com.android.purebilibili.core.ui.LoadingAnimation
-import com.android.purebilibili.core.ui.globalWallpaperAwareBackground
 import com.android.purebilibili.core.ui.rememberBackToTopButtonEnabled
 import com.android.purebilibili.core.ui.rememberAppDynamicIcon
 import com.android.purebilibili.core.store.SettingsManager
@@ -618,9 +617,24 @@ fun DynamicScreen(
         }
     }
 
-    LaunchedEffect(viewModel, isCurrentPage) {
-        viewModel.setPageActive(isCurrentPage)
-        if (!isCurrentPage) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var isHostStarted by remember(lifecycleOwner) {
+        mutableStateOf(
+            lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        )
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { source, _ ->
+            isHostStarted = source.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val isPageEffectivelyActive = isCurrentPage && isHostStarted
+
+    LaunchedEffect(viewModel, isPageEffectivelyActive) {
+        viewModel.setPageActive(isPageEffectivelyActive)
+        if (!isPageEffectivelyActive) {
             pendingAuthorSearchOpen = false
             authorSearchAwaitingContent = false
             authorSearchOpenAttempt = 0
@@ -914,6 +928,15 @@ fun DynamicScreen(
             scrollDynamicFeedToTop(request)
         }
     }
+    val latestDisplayedLogicalTab by rememberUpdatedState(displayedLogicalTab)
+    LaunchedEffect(viewModel, isPageEffectivelyActive) {
+        if (!isPageEffectivelyActive) return@LaunchedEffect
+        viewModel.returnAutoRefreshEvents.collectLatest { targetTab ->
+            if (targetTab == latestDisplayedLogicalTab) {
+                scrollDynamicFeedToTop(DynamicScrollRequest.SCROLL_TO_TOP_AND_REFRESH)
+            }
+        }
+    }
 
     // 瀑布流 lane 会切换首个可见 item，index 不适合判断方向；改用 nested-scroll 增量。
     val globalFeedScrollInProgress = LocalHomeFeedScrollInProgress.current
@@ -1013,7 +1036,7 @@ fun DynamicScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .globalWallpaperAwareBackground()
+                    .dynamicPageBackground()
             ) {
                  // 移除光晕 Canvas，保持纯净背景
             }
@@ -1132,7 +1155,7 @@ fun DynamicScreen(
                                             Modifier
                                         }
                                     )
-                                    .globalWallpaperAwareBackground(AppSurfaceTokens.background())
+                                    .dynamicFeedBackground()
                             ) {
                             HorizontalPager(
                                 state = pagerState,
@@ -1370,7 +1393,7 @@ fun DynamicScreen(
                                         Modifier
                                     }
                                 )
-                                .globalWallpaperAwareBackground(AppSurfaceTokens.background())
+                                .dynamicFeedBackground()
                         ) {
                         HorizontalPager(
                             state = pagerState,
@@ -1946,6 +1969,7 @@ internal fun DynamicList(
             visibleKeyCache.keys(listState.layoutInfo.visibleItemsInfo) { it.key }
         }
     }
+    val wallpaperCardColor = rememberDynamicWallpaperColor()
     val dynamicCard: @Composable (com.android.purebilibili.data.model.response.DynamicItem) -> Unit = { item ->
         val itemKey = "dynamic_${dynamicFeedItemKey(item)}"
         val inViewport by remember(visibleKeys, itemKey) {
@@ -1994,6 +2018,7 @@ internal fun DynamicList(
             presentation = DynamicCardPresentation(
                 isLiked = likedDynamics.contains(item.id_str),
                 likeOverride = likeOverrides[item.id_str],
+                wallpaperColor = wallpaperCardColor,
             ),
         )
         }

@@ -40,6 +40,66 @@ internal fun resolvePlaybackServiceFallbackIconRes(iconKey: String): Int {
     return resolveNotificationSmallIconRes(iconKey)
 }
 
+internal const val MEDIA3_SELF_INTENT_UID_KEY = "androidx.media3.session.intent.uid"
+internal const val PLAYBACK_SERVICE_RESTORE_WINDOW_MS = 3_000L
+internal const val MAX_PLAYBACK_SERVICE_RESTORES_PER_WINDOW = 2
+
+internal enum class PlaybackServiceSelfIntentAction {
+    DELEGATE_TO_SUPER,
+    IGNORE_ALREADY_FOREGROUND,
+    PROMOTE_ACTIVE_PLAYBACK,
+    STOP_STALE_SELF_INTENT,
+}
+
+internal fun resolvePlaybackServiceSelfIntentAction(
+    action: String?,
+    hasMedia3SelfIntentUid: Boolean,
+    isForegroundStarted: Boolean,
+    playbackServiceRequested: Boolean,
+): PlaybackServiceSelfIntentAction {
+    if (action != null || !hasMedia3SelfIntentUid) {
+        return PlaybackServiceSelfIntentAction.DELEGATE_TO_SUPER
+    }
+    if (isForegroundStarted) {
+        return PlaybackServiceSelfIntentAction.IGNORE_ALREADY_FOREGROUND
+    }
+    return if (playbackServiceRequested) {
+        PlaybackServiceSelfIntentAction.PROMOTE_ACTIVE_PLAYBACK
+    } else {
+        PlaybackServiceSelfIntentAction.STOP_STALE_SELF_INTENT
+    }
+}
+
+internal data class PlaybackServiceRestoreDecision(
+    val allowRestore: Boolean,
+    val nextWindowStartMs: Long,
+    val nextAttemptsInWindow: Int,
+)
+
+internal fun resolvePlaybackServiceRestoreAttempt(
+    nowMs: Long,
+    windowStartMs: Long,
+    attemptsInWindow: Int,
+    windowDurationMs: Long = PLAYBACK_SERVICE_RESTORE_WINDOW_MS,
+    maxAttempts: Int = MAX_PLAYBACK_SERVICE_RESTORES_PER_WINDOW,
+): PlaybackServiceRestoreDecision {
+    val withinWindow = windowStartMs > 0L && nowMs >= windowStartMs && (nowMs - windowStartMs) < windowDurationMs
+    val currentAttempts = if (withinWindow) attemptsInWindow else 0
+    val nextWindowStart = if (withinWindow) windowStartMs else nowMs
+    if (currentAttempts >= maxAttempts) {
+        return PlaybackServiceRestoreDecision(
+            allowRestore = false,
+            nextWindowStartMs = nextWindowStart,
+            nextAttemptsInWindow = currentAttempts,
+        )
+    }
+    return PlaybackServiceRestoreDecision(
+        allowRestore = true,
+        nextWindowStartMs = nextWindowStart,
+        nextAttemptsInWindow = currentAttempts + 1,
+    )
+}
+
 internal fun shouldRestorePlaybackService(
     requested: Boolean,
     active: Boolean,
@@ -63,12 +123,15 @@ class PlaybackService : MediaSessionService() {
     }
 
     private var isForegroundStarted = false
+    private var isStoppingForStaleSelfIntent = false
     private var latestHandledStartId = 0
 
     private var notificationOwner: MiniPlayerManager? = null
     private val refreshNotification: () -> Unit = {
-        bindCurrentSession()
-        triggerNotificationUpdate()
+        if (!isStoppingForStaleSelfIntent) {
+            bindCurrentSession()
+            triggerNotificationUpdate()
+        }
     }
 
     override fun onCreate() {
@@ -91,6 +154,12 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun detachAllSessions() {
+        // MiniPlayerManager 的 MediaSession 寿命长于单次服务实例；停止/销毁前必须解绑，
+        // 避免已销毁实例遗留的 MediaNotificationManager 控制器继续监听播放态并发送过期自启动 Intent。
+        sessions.forEach(::removeSession)
+    }
+
     private fun bindCurrentSession() {
         // 播放器管理器释放后可重新创建，存活的服务不能继续绑定旧实例。
         bindNotificationOwner(MiniPlayerManager.getInstanceOrNull())
@@ -100,8 +169,47 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
+        if (isStoppingForStaleSelfIntent) return null
         bindCurrentSession()
         return notificationOwner?.mediaSession
+    }
+
+    private fun promoteForeground(
+        action: String,
+        intent: Intent?,
+        attachSessionAndNotify: Boolean = true,
+    ) {
+        try {
+            val owner = MiniPlayerManager.getInstance(applicationContext)
+            bindNotificationOwner(owner)
+            // 启动时复用最近的媒体通知；尚未生成时使用带 MediaStyle 的准备通知。
+            val primaryNotification = owner.currentNotification
+            val notification = if (shouldStartForegroundWithFallback(primaryNotification)) {
+                Logger.w(TAG, "Primary notification missing, starting foreground with fallback notification")
+                buildFallbackNotification()
+            } else {
+                primaryNotification as Notification
+            }
+            startAsForeground(notification)
+            isForegroundStarted = true
+            if (attachSessionAndNotify) {
+                bindCurrentSession()
+                triggerNotificationUpdate()
+            }
+            // A notification action must promote the service before resuming audio.
+            if (action == ACTION_MEDIA_CONTROL) {
+                resolveMediaControlType(
+                    intent?.getIntExtra(MiniPlayerManager.EXTRA_CONTROL_TYPE, 0) ?: 0
+                )?.let { control ->
+                    owner.performMediaControl(control)
+                }
+            }
+        } catch (e: Exception) {
+            isForegroundStarted = false
+            Logger.e(TAG, "Failed to start foreground service", e)
+            detachAllSessions()
+            stopSelf()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -112,33 +220,15 @@ class PlaybackService : MediaSessionService() {
         when (action) {
             ACTION_START_FOREGROUND, ACTION_MEDIA_CONTROL -> {
                 if (shouldRefreshPlaybackServiceForeground(action, isForegroundStarted)) {
-                    try {
-                        // 启动时复用最近的媒体通知；尚未生成时使用带 MediaStyle 的准备通知。
-                        val primaryNotification = MiniPlayerManager.getInstance(applicationContext).currentNotification
-                        val notification = if (shouldStartForegroundWithFallback(primaryNotification)) {
-                            Logger.w(TAG, "Primary notification missing, starting foreground with fallback notification")
-                            buildFallbackNotification()
-                        } else {
-                            primaryNotification as Notification
-                        }
-                        startAsForeground(notification)
-                        isForegroundStarted = true
-                        bindCurrentSession()
-                        triggerNotificationUpdate()
-                        // A notification action must promote the service before resuming audio.
-                        if (action == ACTION_MEDIA_CONTROL) {
-                            resolveMediaControlType(
-                                intent?.getIntExtra(MiniPlayerManager.EXTRA_CONTROL_TYPE, 0) ?: 0
-                            )?.let { control ->
-                                MiniPlayerManager.getInstance(applicationContext).performMediaControl(control)
-                            }
-                        }
-                    } catch (e: Exception) {
-                        isForegroundStarted = false
-                        Logger.e(TAG, "Failed to start foreground service", e)
-                        stopSelf()
-                    }
+                    // 若当前实例已被 Media3 标记停机，仅满足前台时限并在 onDestroy 移交新实例，
+                    // 不再绑定会话触发新的自启动 Intent。
+                    promoteForeground(
+                        action = action,
+                        intent = intent,
+                        attachSessionAndNotify = !isStoppingForStaleSelfIntent,
+                    )
                 }
+                return START_NOT_STICKY
             }
             ACTION_STOP_FOREGROUND -> {
                 // 暂停或播完时排队的停止命令可能晚于恢复播放或切集。
@@ -147,21 +237,51 @@ class PlaybackService : MediaSessionService() {
                 }
                 Logger.d(TAG, "Stopping foreground service")
                 isForegroundStarted = false
+                detachAllSessions()
+                bindNotificationOwner(null)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 notificationManager.cancel(NOTIFICATION_ID)
                 if (shouldStopPlaybackServiceForStartId(startId, latestHandledStartId)) {
                     stopSelfResult(startId)
                 }
+                return START_NOT_STICKY
             }
         }
 
-        return super.onStartCommand(intent, flags, startId)
+        return when (
+            resolvePlaybackServiceSelfIntentAction(
+                action = action,
+                hasMedia3SelfIntentUid = intent?.hasExtra(MEDIA3_SELF_INTENT_UID_KEY) == true,
+                isForegroundStarted = isForegroundStarted,
+                playbackServiceRequested = MiniPlayerManager.getInstanceOrNull()?.playbackServiceRequested == true,
+            )
+        ) {
+            PlaybackServiceSelfIntentAction.IGNORE_ALREADY_FOREGROUND -> START_NOT_STICKY
+            PlaybackServiceSelfIntentAction.PROMOTE_ACTIVE_PLAYBACK -> {
+                promoteForeground(
+                    action = ACTION_START_FOREGROUND,
+                    intent = intent,
+                    attachSessionAndNotify = !isStoppingForStaleSelfIntent,
+                )
+                START_NOT_STICKY
+            }
+            PlaybackServiceSelfIntentAction.STOP_STALE_SELF_INTENT -> {
+                isStoppingForStaleSelfIntent = true
+                detachAllSessions()
+                super.onStartCommand(intent, flags, startId)
+            }
+            PlaybackServiceSelfIntentAction.DELEGATE_TO_SUPER -> {
+                super.onStartCommand(intent, flags, startId)
+            }
+        }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         // 切后台继续播放；只有从最近任务移除时才关闭当前播放会话。
         isForegroundStarted = false
+        detachAllSessions()
+        bindNotificationOwner(null)
         MiniPlayerManager.getInstanceOrNull()?.dismissForTaskRemoval()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -172,9 +292,11 @@ class PlaybackService : MediaSessionService() {
         val owner = notificationOwner?.takeIf {
             isForegroundStarted && it.onNotificationRefreshRequested === refreshNotification
         }
+        detachAllSessions()
         bindNotificationOwner(null)
         super.onDestroy()
         isForegroundStarted = false
+        isStoppingForStaleSelfIntent = false
         latestHandledStartId = 0
         owner?.onPlaybackServiceDestroyed()
         Logger.d(TAG, "onDestroy")

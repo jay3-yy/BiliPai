@@ -560,11 +560,38 @@ internal val additionalSettingsDirectory: List<PlaybackSettingItem>
         aliases = listOf("振动", "震动", "触感", scene.description), target = SettingsSearchTarget.ANIMATION)
 } + listOf(
     PlaybackSettingItem(ContentDisplaySetting.PREVIEW_ROTATE_BUTTON, ContentDisplaySetting.title(ContentDisplaySetting.PREVIEW_ROTATE_BUTTON), SettingsRootCategory.APPEARANCE_THEME, "content_image_display", { context -> com.android.purebilibili.core.store.ContentDisplayPreferences.previewRotateButtonVisible(context).map { if (it) "显示" else "隐藏" } }, aliases = listOf("图片旋转", "360度旋转", "旋转开关", "隐藏旋转按钮", "预览旋转"), target = SettingsSearchTarget.APPEARANCE),
+    PlaybackSettingItem(
+        settingId = ContentDisplaySetting.PROFILE_SPACE_PULL_EXPAND_FULL_IMAGE,
+        title = ContentDisplaySetting.title(ContentDisplaySetting.PROFILE_SPACE_PULL_EXPAND_FULL_IMAGE),
+        page = SettingsRootCategory.APPEARANCE_THEME,
+        sectionKey = "content_image_display",
+        observeValue = { context ->
+            com.android.purebilibili.core.store.ContentDisplayPreferences
+                .profileSpacePullExpandFullImage(context)
+                .map { if (it) "开启" else "关闭" }
+        },
+        aliases = listOf("个人主页下拉全图", "UP主主页下拉全图", "下拉展开全图", "头图下拉预览", "头像下拉全图"),
+        target = SettingsSearchTarget.APPEARANCE,
+    ),
     PlaybackSettingItem("animation.status_pill_enabled", "顶置状态胶囊", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SettingsManager.getStatusPillEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.ANIMATION, aliases = listOf("状态胶囊", "灵动胶囊", "轻提示", "Toast", "顶部提示")),
     PlaybackSettingItem("animation.modal_sheet_depth_enabled", "弹窗底层景深退让", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SettingsManager.getModalSheetDepthEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.ANIMATION, aliases = listOf("景深退让", "底部弹窗缩放", "背景缩放", "弹窗景深")),
     PlaybackSettingItem("animation.interactive_ime_scroll_enabled", "跟手推拉软键盘", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SettingsManager.getInteractiveImeScrollEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.ANIMATION, aliases = listOf("推拉键盘", "跟手键盘", "软键盘手势", "IME", "输入法跟手")),
     PlaybackSettingItem("animation.seek_preview_pendulum_enabled", "进度条预览惯性倾斜", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SettingsManager.getSeekPreviewPendulumEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.ANIMATION, aliases = listOf("进度条倾斜", "预览气泡摆动", "惯性倾斜", "拖动预览")),
     PlaybackSettingItem("home.dynamic_up_list_sort_mode", "动态UP主排序方式", SettingsRootCategory.HOME_RECOMMENDATION, "home_options", { context -> com.android.purebilibili.core.store.home.DynamicSettingsStore.observeUpListSortMode(context).map { it.label } }, aliases = listOf("红点优先", "有更新优先", "头像栏排序", "UP主排序", "最近活跃", "按名称排序"), target = SettingsSearchTarget.HOME_FEED, openCategory = true),
+    PlaybackSettingItem(
+        settingId = "home.dynamic_return_auto_refresh_minutes",
+        title = "回到动态自动刷新",
+        page = SettingsRootCategory.HOME_RECOMMENDATION,
+        sectionKey = "home_options",
+        observeValue = { context ->
+            com.android.purebilibili.core.store.home.DynamicSettingsStore
+                .observeReturnAutoRefreshMinutes(context)
+                .map(com.android.purebilibili.core.store.home.DynamicSettingsStore::formatReturnAutoRefreshMinutesLabel)
+        },
+        aliases = listOf("动态自动刷新", "离开动态刷新", "动态更新回顶", "返回动态刷新", "前往最新动态"),
+        target = SettingsSearchTarget.HOME_FEED,
+        openCategory = true,
+    ),
     PlaybackSettingItem(
         settingId = "privacy.search_autocomplete_enabled",
         title = "搜索框下拉联想",

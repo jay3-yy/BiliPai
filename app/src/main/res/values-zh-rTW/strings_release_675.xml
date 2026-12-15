@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release675_hl_dynamic_refresh_t">動態頁支援離開後自動重新整理</string>
+    <string name="release675_hl_dynamic_refresh_d">離開動態頁超過設定時長且有新動態時，返回自動回頂並重新整理；無更新或篩選單一 UP 主時保留瀏覽位置。</string>
+    <string name="release675_hl_fine_scrub_t">進度條新增精準時間軸引導</string>
+    <string name="release675_hl_fine_scrub_d">拖曳進度條時可一鍵開啟精準時間軸，方便後續上滑進入逐秒微調。</string>
+    <string name="release675_hl_feedback_glass_t">播放器提示統一玻璃膠囊</string>
+    <string name="release675_hl_feedback_glass_d">音量、亮度、二指倍速與進度預覽提示統一採用液態玻璃膠囊樣式，閱讀對比更清晰。</string>
+    <string name="release675_hl_space_pull_t">主頁下拉展開全圖可獨立開關</string>
+    <string name="release675_hl_space_pull_d">可在外觀設定中控制個人主頁與 UP 主空間是否支援下拉展開完整頭圖或頭像。</string>
+    <string name="release675_hl_dynamic_card_t">動態卡片桌布與顯示最佳化</string>
+    <string name="release675_hl_dynamic_card_d">改善動態卡片與側欄在桌布背景下的對比度，最佳化轉發內容與角標顯示。</string>
+    <string name="release675_hl_today_watch_t">今晚看什麼畫像依帳號隔離</string>
+    <string name="release675_hl_today_watch_d">本機推薦畫像依目前觀看帳號獨立儲存，關閉外掛即停止學習，清空前會明確提示影響範圍。</string>
+    <string name="release675_hl_phosphor_prev_t">補齊全域 Phosphor 上一集圖示</string>
+    <string name="release675_hl_phosphor_prev_d">修正全域 Phosphor 圖示模式下播放器「上一集」與「下一集」圖示風格、大小不一致的問題。</string>
+</resources>

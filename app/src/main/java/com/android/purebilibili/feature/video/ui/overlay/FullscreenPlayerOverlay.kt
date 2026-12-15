@@ -1,6 +1,7 @@
 // 文件路径: feature/video/FullscreenPlayerOverlay.kt
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.feature.video.ui.components.PlayerFeedbackNumber
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
@@ -1958,8 +1959,9 @@ private fun GestureIndicator(
                     .widthIn(min = 128.dp, max = 190.dp)
                     .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
-                AppText(
-                    "${FormatUtils.formatDuration(((seekTime ?: 0) / 1000).toInt())} / ${FormatUtils.formatDuration((duration / 1000).toInt())}",
+                PlayerFeedbackNumber(
+                    value = (seekTime ?: 0L) / 1000L,
+                    text = "${FormatUtils.formatDuration(((seekTime ?: 0) / 1000).toInt())} / ${FormatUtils.formatDuration((duration / 1000).toInt())}",
                     color = Color.White,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold

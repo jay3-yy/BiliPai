@@ -3931,13 +3931,13 @@ private fun VideoDetailDisposeCleanupEffect(
                         as android.app.NotificationManager
                     notificationManager.cancel(1001)
                     notificationManager.cancel(PlaybackService.NOTIFICATION_ID)
-                    try {
-                        deferredContext.startService(
-                            android.content.Intent(deferredContext, PlaybackService::class.java).apply {
-                                action = PlaybackService.ACTION_STOP_FOREGROUND
-                            }
-                        )
-                    } catch (_: Exception) {}
+                    if (miniPlayerManager?.playbackServiceRequested != true) {
+                        try {
+                            deferredContext.stopService(
+                                android.content.Intent(deferredContext, PlaybackService::class.java)
+                            )
+                        } catch (_: Exception) {}
+                    }
                 }
                 if (deferredShouldRestoreOrientation) {
                     deferredActivity?.applyPlayerRequestedOrientation(

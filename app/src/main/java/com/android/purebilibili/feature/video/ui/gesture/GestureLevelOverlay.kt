@@ -75,6 +75,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.runtime.key
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
@@ -86,7 +87,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -122,13 +125,15 @@ import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.feature.video.ui.components.AnimatedGesturePercentText
 import com.android.purebilibili.feature.video.ui.section.VideoGestureMode
+import com.android.purebilibili.feature.video.ui.section.playerBackdropRecordingAllowed
 import com.android.purebilibili.feature.video.ui.section.resolveVideoGestureMotionSpec
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.blur.Backdrop
-import com.android.purebilibili.feature.video.ui.overlay.playerControlGlassSurface
+import com.android.purebilibili.core.ui.popup.gestureGlassPopupSurface
+import com.android.purebilibili.core.ui.liquidglass.policy.LocalGlassQualityTier
 import androidx.compose.ui.res.stringResource
 
 /**
@@ -152,16 +157,66 @@ fun BoxScope.GestureLevelOverlayHost(
     glassTopSystemInsets: WindowInsets? = null,
     gestureGlassVisible: MutableState<Boolean>? = null,
 ) {
+    val latestPercent = rememberUpdatedState(percent)
+    GestureLevelOverlayHost(
+        visible = visible,
+        mode = mode,
+        percentProvider = { latestPercent.value },
+        modifier = modifier,
+        glassBackdrop = glassBackdrop,
+        compact = compact,
+        glassEnabled = glassEnabled,
+        glassTopInset = glassTopInset,
+        glassApplyTopSystemInsets = glassApplyTopSystemInsets,
+        glassTopSystemInsets = glassTopSystemInsets,
+        gestureGlassVisible = gestureGlassVisible,
+    )
+}
+
+@Composable
+fun BoxScope.GestureLevelOverlayHost(
+    visible: Boolean,
+    mode: VideoGestureMode,
+    percentProvider: () -> Float,
+    modifier: Modifier = Modifier,
+    glassBackdrop: Backdrop? = null,
+    compact: Boolean = false,
+    glassEnabled: Boolean = glassBackdrop != null,
+    glassTopInset: androidx.compose.ui.unit.Dp = 16.dp,
+    glassApplyTopSystemInsets: Boolean = true,
+    glassTopSystemInsets: WindowInsets? = null,
+    gestureGlassVisible: MutableState<Boolean>? = null,
+) {
     val resolvedKind = if (visible) resolveGestureLevelKind(mode) else null
     var lastKind by remember { mutableStateOf<GestureLevelKind?>(null) }
-    var lastPercent by remember { mutableFloatStateOf(percent.coerceIn(0f, 1f)) }
     if (resolvedKind != null) {
         lastKind = resolvedKind
-        lastPercent = percent.coerceIn(0f, 1f)
     }
     val activeVisible = visible && resolvedKind != null
+    val activeVisibleState = rememberUpdatedState(activeVisible)
+    val latestPercentProvider by rememberUpdatedState(percentProvider)
+    val frozenPercent = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(activeVisible) {
+        if (activeVisible) {
+            snapshotFlow { latestPercentProvider().coerceIn(0f, 1f) }.collect { value ->
+                frozenPercent.floatValue = value
+            }
+        }
+    }
     val kind = resolvedKind ?: lastKind ?: return
-    val effectivePercent = if (resolvedKind != null) percent.coerceIn(0f, 1f) else lastPercent
+    val effectivePercentState = remember {
+        derivedStateOf {
+            if (activeVisibleState.value) {
+                latestPercentProvider().coerceIn(0f, 1f)
+            } else {
+                frozenPercent.floatValue
+            }
+        }
+    }
+    val percentInt by remember {
+        derivedStateOf { (effectivePercentState.value * 100f).roundToInt().coerceIn(0, 100) }
+    }
+    val quantizedPercent = percentInt / 100f
     val glass = glassEnabled && com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
     val playerChromeProfile = rememberAppPlayerChromeProfile()
     val style = rememberGestureLevelOverlayStyle(playerChromeProfile.tabPresentation)
@@ -171,21 +226,20 @@ fun BoxScope.GestureLevelOverlayHost(
     val brightnessColor = colorResource(R.color.player_brightness_accent)
     val colorScheme = MaterialTheme.colorScheme
     val miuixColorScheme = MiuixTheme.colorScheme
-    val spec = remember(style, kind, effectivePercent, colorScheme, miuixColorScheme, brightnessColor) {
+    val spec = remember(style, kind, quantizedPercent, colorScheme, miuixColorScheme, brightnessColor) {
         resolveGestureLevelOverlaySpec(
             style = style,
             kind = kind,
-            percent = effectivePercent,
+            percent = quantizedPercent,
             brightnessColor = brightnessColor,
             colorScheme = colorScheme,
             miuixContainerColor = miuixColorScheme.surfaceContainerHigh,
             miuixContentColor = miuixColorScheme.onSurface
         )
     }
-    val icon = resolveGestureLevelIcon(style = style, kind = kind, percent = effectivePercent)
-    val percentInt = (effectivePercent * 100f).roundToInt().coerceIn(0, 100)
+    val icon = resolveGestureLevelIcon(style = style, kind = kind, percent = quantizedPercent)
     if (glass) {
-        if (activeVisible) GlassGestureLevelHaptics(kind, effectivePercent)
+        if (activeVisible) GlassGestureLevelHaptics(kind, progressProvider = { effectivePercentState.value })
     } else {
         GestureLevelStepHaptics(
             style = style,
@@ -270,31 +324,31 @@ fun BoxScope.GestureLevelOverlayHost(
             )
     ) {
         if (glass) {
-            DisposableEffect(gestureGlassVisible) {
-                gestureGlassVisible?.value = true
+            val sample = playerBackdropRecordingAllowed()
+            DisposableEffect(gestureGlassVisible, sample) {
+                gestureGlassVisible?.value = sample
                 onDispose { gestureGlassVisible?.value = false }
             }
             GlassGestureLevelCapsule(
                 kind = kind,
-                percent = effectivePercent,
+                liveProgressState = effectivePercentState,
                 percentInt = percentInt,
                 compact = compact,
                 reduceMotion = reduceMotion,
-                glassBackdrop = glassBackdrop,
-                centerIndicatorColor = brightnessColor,
+                glassBackdrop = if (sample) glassBackdrop else null,
             )
         } else when (style) {
             GestureLevelOverlayStyle.Md3 -> Md3GestureLevelIndicator(
                 spec = spec,
                 icon = icon,
-                progress = { effectivePercent },
+                progress = { effectivePercentState.value },
                 percent = percentInt,
                 modifier = Modifier.fillMaxSize(),
                 compact = compact,
             )
             GestureLevelOverlayStyle.Ios -> {
                 val iosProgress by animateFloatAsState(
-                    targetValue = effectivePercent,
+                    targetValue = quantizedPercent,
                     animationSpec = tween(motionSpec.levelProgressDurationMillis),
                     label = "gesture-level-progress"
                 )
@@ -309,7 +363,7 @@ fun BoxScope.GestureLevelOverlayHost(
             GestureLevelOverlayStyle.Miuix -> MiuixGestureLevelSlider(
                 spec = spec,
                 icon = icon,
-                progress = effectivePercent,
+                progress = quantizedPercent,
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
                     .padding(horizontal = 16.dp)
@@ -324,13 +378,14 @@ private const val GLASS_GESTURE_LINGER_MS = 280L
 internal const val GLASS_TICK_RULER_HALF_SPAN = 0.23f
 private const val GLASS_DIGIT_ROLL_DURATION_MS = 95
 private const val GLASS_DIGIT_HANDOFF = 0.72f
+private const val GLASS_DIGIT_TILT_DEGREES = 36f
 
 internal fun glassIncomingDigitAlpha(progress: Float): Float =
     (progress / GLASS_DIGIT_HANDOFF).coerceIn(0f, 1f)
 
-private const val GLASS_DIGIT_BLUR_SETTLE_MS = 150
+private const val GLASS_DIGIT_BLUR_SETTLE_MS = 105
 private const val GLASS_DIGIT_BLUR_X_MAX_DP = 0.8f
-private const val GLASS_DIGIT_BLUR_Y_MAX_DP = 2.4f
+private const val GLASS_DIGIT_BLUR_Y_MAX_DP = 1.8f
 
 // 快拖时新字已完全显现，仍保留纵向拖影。清晰度只随本位最后一次换字后的时间恢复。
 internal fun glassDigitBlurFactor(startProgress: Float, settleProgress: Float): Float {
@@ -350,19 +405,13 @@ internal data class GlassDigitRollDecision(
  * - Rapid updates start at full incoming opacity with residual travel and blur.
  */
 internal fun resolveGlassDigitRollDecision(
-    previousValue: Int,
-    currentValue: Int,
+    previousValue: Long,
+    currentValue: Long,
     elapsedMs: Long,
     reduceMotion: Boolean,
+    unitsPerStep: Long = 1L,
 ): GlassDigitRollDecision {
-    val prev = previousValue.coerceIn(0, 100)
-    val curr = currentValue.coerceIn(0, 100)
-    val delta = curr - prev
-    val direction = when {
-        delta > 0 -> 1
-        delta < 0 -> -1
-        else -> 0
-    }
+    val direction = currentValue.compareTo(previousValue)
     if (reduceMotion || direction == 0) {
         return GlassDigitRollDecision(
             direction = direction,
@@ -370,7 +419,7 @@ internal fun resolveGlassDigitRollDecision(
             initialProgress = 1f,
         )
     }
-    val rapidDrag = elapsedMs < 40L || abs(delta) > 1
+    val rapidDrag = elapsedMs < 40L || abs(currentValue - previousValue) > unitsPerStep
     return GlassDigitRollDecision(
         direction = direction,
         shouldAnimate = true,
@@ -398,23 +447,17 @@ internal fun resolveGlassVolumeIconLevel(percentInt: Int): GlassVolumeIconLevel 
 @Composable
 private fun GlassGestureLevelCapsule(
     kind: GestureLevelKind,
-    percent: Float,
+    liveProgressState: State<Float>,
     percentInt: Int,
     compact: Boolean,
     reduceMotion: Boolean,
     glassBackdrop: Backdrop?,
-    centerIndicatorColor: Color,
 ) {
     // 直播间有独立的深色配色，提示仍跟随宿主应用的有效主题。
     val darkTheme = LocalContentImageDarkTheme.current
     val contentColor = if (darkTheme) Color.White else Color.Black
     val fallbackColor = if (darkTheme) Color.Black else Color.White
     val glassGestureLabel = localizedGestureLevelLabel(kind)
-    val clampedPercent = percent.coerceIn(0f, 1f)
-    // Direct 1:1 draw-phase progress state: stays locked to finger drag with zero frame lag
-    // and never cancels/restarts a coroutine per touch event.
-    val liveProgressState = remember { mutableFloatStateOf(clampedPercent) }
-    liveProgressState.floatValue = clampedPercent
 
     Box(
         Modifier
@@ -432,7 +475,6 @@ private fun GlassGestureLevelCapsule(
             compact = compact,
             reduceMotion = reduceMotion,
             contentColor = contentColor,
-            centerIndicatorColor = if (darkTheme) centerIndicatorColor else Color(0xFF925300),
             liveProgressState = liveProgressState,
         )
     }
@@ -446,7 +488,7 @@ private fun BoxScope.GlassGestureBackground(
     contentColor: Color,
     reduceMotion: Boolean,
 ) {
-    val shape = RoundedCornerShape(50)
+    val shape = remember { RoundedCornerShape(50) }
     // 采样就绪前显示可读底色，仅交接材质，数字和图标不跟着闪烁。
     val reveal = animateFloatAsState(
         targetValue = if (backdrop != null) 1f else 0f,
@@ -457,7 +499,7 @@ private fun BoxScope.GlassGestureBackground(
         Box(
             Modifier.matchParentSize()
                 .graphicsLayer { alpha = reveal.value }
-                .playerControlGlassSurface(backdrop = backdrop, shape = shape, darkTheme = darkTheme)
+                .gestureGlassPopupSurface(backdrop = backdrop, shape = shape, darkTheme = darkTheme)
         )
     }
     val showFallback by remember(backdrop, reveal) { derivedStateOf { backdrop == null || reveal.value < 1f } }
@@ -478,8 +520,7 @@ private fun GlassGestureContent(
     compact: Boolean,
     reduceMotion: Boolean,
     contentColor: Color,
-    centerIndicatorColor: Color,
-    liveProgressState: androidx.compose.runtime.FloatState,
+    liveProgressState: State<Float>,
 ) {
     Column(
         modifier = Modifier.padding(
@@ -502,7 +543,7 @@ private fun GlassGestureContent(
                 )
             } else {
                 GlassBrightnessSunIcon(
-                    progress = liveProgressState.floatValue,
+                    progress = percentInt / 100f,
                     reduceMotion = reduceMotion,
                     tint = contentColor,
                     modifier = Modifier.size(if (compact) 14.dp else 15.dp),
@@ -517,11 +558,15 @@ private fun GlassGestureContent(
                 )
             }
         }
+        val darkGlass = LocalContentImageDarkTheme.current
         GlassGestureLevelTickRuler(
-            majorColor = contentColor.copy(alpha = 0.58f),
-            minorColor = contentColor.copy(alpha = 0.36f),
-            centerIndicatorColor = centerIndicatorColor,
-            progress = { liveProgressState.floatValue },
+            contentColor = contentColor,
+            needleColor = when (kind) {
+                GestureLevelKind.Brightness -> colorResource(R.color.player_brightness_accent)
+                GestureLevelKind.Volume -> if (darkGlass) Color(0xFF55B9FF) else Color(0xFF0872DE)
+            },
+            outlineNeedle = kind == GestureLevelKind.Brightness && !darkGlass,
+            progress = { liveProgressState.value },
             tickCount = GLASS_TICK_RULER_COUNT,
             modifier = Modifier
                 .fillMaxWidth()
@@ -546,26 +591,7 @@ private fun GlassRollingLevelNumber(
 ) {
     val normalized = value.coerceIn(0, 100)
     val motionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current && !reduceMotion
-    var lastValue by remember { mutableIntStateOf(normalized) }
-    var lastChangeUptimeMs by remember { mutableLongStateOf(0L) }
-    var lastDecision by remember {
-        mutableStateOf(
-            GlassDigitRollDecision(direction = 0, shouldAnimate = false, initialProgress = 1f)
-        )
-    }
-
-    if (normalized != lastValue) {
-        val now = SystemClock.uptimeMillis()
-        val elapsed = if (lastChangeUptimeMs == 0L) Long.MAX_VALUE else (now - lastChangeUptimeMs).coerceAtLeast(0L)
-        lastDecision = resolveGlassDigitRollDecision(
-            previousValue = lastValue,
-            currentValue = normalized,
-            elapsedMs = elapsed,
-            reduceMotion = !motionEnabled,
-        )
-        lastValue = normalized
-        lastChangeUptimeMs = now
-    }
+    val lastDecision = rememberFeedbackDigitRoll(normalized.toLong(), motionEnabled)
 
     val textStyle = remember(fontSize) {
         TextStyle(
@@ -618,7 +644,38 @@ private fun GlassRollingLevelNumber(
 }
 
 @Composable
-private fun GlassRollingDigit(
+internal fun rememberFeedbackDigitRoll(
+    normalized: Long,
+    motionEnabled: Boolean,
+    unitsPerStep: Long = 1L,
+): GlassDigitRollDecision {
+    var lastValue by remember { mutableLongStateOf(normalized) }
+    var lastChangeUptimeMs by remember { mutableLongStateOf(0L) }
+    var lastDecision by remember {
+        mutableStateOf(
+            GlassDigitRollDecision(direction = 0, shouldAnimate = false, initialProgress = 1f)
+        )
+    }
+
+    if (normalized != lastValue) {
+        val now = SystemClock.uptimeMillis()
+        val elapsed = if (lastChangeUptimeMs == 0L) Long.MAX_VALUE else (now - lastChangeUptimeMs).coerceAtLeast(0L)
+        lastDecision = resolveGlassDigitRollDecision(
+            previousValue = lastValue,
+            currentValue = normalized,
+            unitsPerStep = unitsPerStep,
+            elapsedMs = elapsed,
+            reduceMotion = !motionEnabled,
+        )
+        lastValue = normalized
+        lastChangeUptimeMs = now
+    }
+
+    return lastDecision
+}
+
+@Composable
+internal fun GlassRollingDigit(
     digit: Char?,
     modifier: Modifier,
     decision: GlassDigitRollDecision,
@@ -633,7 +690,8 @@ private fun GlassRollingDigit(
     var rollGeneration by remember { mutableIntStateOf(0) }
     var activeGeneration by remember { mutableIntStateOf(0) }
     val rollProgress = remember { Animatable(1f) }
-    val supportsLayerBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+    val supportsLayerBlur = decision.shouldAnimate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        LocalGlassQualityTier.current.value.allowsRefraction &&
         !com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced.current.value
     val outgoingBlurCache = remember { GlassDigitBlurCache() }
     val incomingBlurCache = remember { GlassDigitBlurCache() }
@@ -722,7 +780,8 @@ private fun GlassRollingDigit(
                         renderEffect = null
                     } else {
                         val dir = if (rollDirection >= 0) 1f else -1f
-                        translationY = -p * size.height * 0.72f * dir
+                        translationY = -p * size.height * 0.62f * dir
+                        rotationX = GLASS_DIGIT_TILT_DEGREES * p * dir
                         val scale = 1f - 0.14f * p
                         scaleX = scale
                         scaleY = scale
@@ -748,12 +807,14 @@ private fun GlassRollingDigit(
                 if (!isRolling) {
                     alpha = 1f
                     translationY = 0f
+                    rotationX = 0f
                     scaleX = 1f
                     scaleY = 1f
                 } else {
                     val p = if (activeGeneration == rollGeneration) rollProgress.value else startProgress
                     val dir = if (rollDirection >= 0) 1f else -1f
-                    translationY = (1f - p) * size.height * 0.68f * dir
+                    translationY = (1f - p) * size.height * 0.58f * dir
+                    rotationX = -GLASS_DIGIT_TILT_DEGREES * (1f - p) * dir
                     val scale = 0.88f + 0.12f * p
                     scaleX = scale
                     scaleY = scale
@@ -946,12 +1007,18 @@ internal data class GlassScrollingTickSpec(
     val activeWeight: Float,
     val alpha: Float,
     val heightFraction: Float,
-)
+) {
+    fun displayAlpha(baseAlpha: Float): Float {
+        val lift = 0.20f * centerProximity
+        val passed = 0.14f * activeWeight
+        return (baseAlpha + lift + passed).coerceIn(0f, 1f) * alpha
+    }
+}
 
 /**
  * Bottom-aligned vernier tick ruler model:
  * ticks span 0..100 (21 ticks at 5-unit intervals, every 4th tick is a tall major tick) and
- * scroll horizontally beneath a fixed warm-yellow center indicator needle with ~4 visible ticks
+ * scroll horizontally beneath a fixed center indicator needle with ~4 visible ticks
  * per side. Both sides fade symmetrically toward the edges, while minor ticks subtly lift and
  * brighten as they pass near the center needle.
  */
@@ -983,7 +1050,8 @@ internal fun resolveGlassScrollingTickSpec(
     // Tight transition band aligned behind the center needle so active side transitions cleanly.
     val transitionBand = 0.012f
     val activeWeight = ((-deltaProgress + transitionBand) / (transitionBand * 2f)).coerceIn(0f, 1f)
-    val centerProximity = (1f - (absOffset / 0.28f).coerceIn(0f, 1f))
+    val proximity = 1f - (absOffset / 0.32f).coerceIn(0f, 1f)
+    val centerProximity = proximity * proximity * (3f - 2f * proximity)
 
     // Smooth cylindrical roll-off from inner core (<= 0.30) to edge (1.0), completely continuous across center.
     val edgeFadeStart = 0.30f
@@ -996,7 +1064,7 @@ internal fun resolveGlassScrollingTickSpec(
     val heightFraction = if (isMajor) {
         (0.90f - 0.12f * absOffset).coerceIn(0.78f, 0.90f)
     } else {
-        (0.36f - 0.06f * absOffset + 0.12f * centerProximity).coerceIn(0.30f, 0.48f)
+        (0.36f - 0.06f * absOffset + 0.26f * centerProximity).coerceIn(0.30f, 0.62f)
     }
 
     return GlassScrollingTickSpec(
@@ -1016,9 +1084,9 @@ internal fun resolveGlassScrollingTickSpec(
  */
 @Composable
 private fun GlassGestureLevelTickRuler(
-    majorColor: Color,
-    minorColor: Color,
-    centerIndicatorColor: Color,
+    contentColor: Color,
+    needleColor: Color,
+    outlineNeedle: Boolean,
     progress: () -> Float,
     tickCount: Int,
     modifier: Modifier = Modifier,
@@ -1029,7 +1097,6 @@ private fun GlassGestureLevelTickRuler(
         val minorStrokePx = 1.5.dp.toPx()
         val majorStrokePx = 1.75.dp.toPx()
         val centerStrokePx = 2.4.dp.toPx()
-        val centerGlowStrokePx = 4.5.dp.toPx()
         val centerX = size.width / 2f
         val halfUsableWidth = (centerX - majorStrokePx).coerceAtLeast(1f)
 
@@ -1044,15 +1111,12 @@ private fun GlassGestureLevelTickRuler(
             )
             if (!tick.visible || tick.alpha <= 0.01f) continue
             val x = centerX + tick.normalizedOffset * halfUsableWidth
-            val strokePx = if (tick.isMajor) majorStrokePx else minorStrokePx
+            val strokePx = (if (tick.isMajor) majorStrokePx else minorStrokePx) *
+                (1f + 0.16f * tick.centerProximity)
             val bottomY = size.height - strokePx / 2f
             val tickHeight = (size.height * tick.heightFraction - strokePx).coerceAtLeast(1.5.dp.toPx())
-            val baseColor = if (tick.isMajor) {
-                majorColor.copy(alpha = (majorColor.alpha + 0.14f * tick.centerProximity).coerceIn(0f, 1f))
-            } else {
-                minorColor.copy(alpha = (minorColor.alpha + 0.16f * tick.centerProximity).coerceIn(0f, 1f))
-            }
-            val finalColor = baseColor.copy(alpha = (baseColor.alpha * tick.alpha).coerceIn(0f, 1f))
+            val baseAlpha = if (tick.isMajor) 0.52f else 0.34f
+            val finalColor = contentColor.copy(alpha = tick.displayAlpha(baseAlpha))
             drawLine(
                 color = finalColor,
                 start = Offset(x, (bottomY - tickHeight).coerceAtLeast(strokePx / 2f)),
@@ -1062,20 +1126,24 @@ private fun GlassGestureLevelTickRuler(
             )
         }
 
-        // Fixed tall warm yellow/gold center indicator needle drawn on top, sharing the bottom baseline.
-        val needleTopY = centerStrokePx / 2f
-        val needleBottomY = (size.height - centerStrokePx / 2f).coerceAtLeast(needleTopY)
+        // 浅色玻璃上用细边界保持亮黄色可见，描边和指针共用同一条中线。
+        val outlineWidth = if (outlineNeedle) 0.55.dp.toPx() else 0f
+        val inset = centerStrokePx / 2f + outlineWidth
+        val top = Offset(centerX, inset)
+        val bottom = Offset(centerX, (size.height - inset).coerceAtLeast(inset))
+        if (outlineNeedle) {
+            drawLine(
+                color = Color.Black.copy(alpha = 0.50f),
+                start = top,
+                end = bottom,
+                strokeWidth = centerStrokePx + 2f * outlineWidth,
+                cap = StrokeCap.Round,
+            )
+        }
         drawLine(
-            color = centerIndicatorColor.copy(alpha = 0.24f),
-            start = Offset(centerX, needleTopY),
-            end = Offset(centerX, needleBottomY),
-            strokeWidth = centerGlowStrokePx,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = centerIndicatorColor,
-            start = Offset(centerX, needleTopY),
-            end = Offset(centerX, needleBottomY),
+            color = needleColor,
+            start = top,
+            end = bottom,
             strokeWidth = centerStrokePx,
             cap = StrokeCap.Round,
         )
@@ -1376,15 +1444,21 @@ private fun GestureLevelIconSlot(
 }
 
 @Composable
-private fun GlassGestureLevelHaptics(kind: GestureLevelKind, progress: Float) {
+private fun GlassGestureLevelHaptics(
+    kind: GestureLevelKind,
+    progressProvider: () -> Float,
+) {
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
     val policy = remember(kind) { GlassGestureLevelHapticPolicy() }
-    SideEffect {
-        when (policy.update(progress, SystemClock.uptimeMillis())) {
-            GlassLevelFeedback.Tick -> haptic(HapticType.GESTURE_STEP)
-            GlassLevelFeedback.Major -> haptic(HapticType.LIGHT)
-            GlassLevelFeedback.Boundary -> haptic(HapticType.MEDIUM)
-            null -> Unit
+    val latestProgressProvider by rememberUpdatedState(progressProvider)
+    LaunchedEffect(kind, policy) {
+        snapshotFlow { latestProgressProvider() }.collect { progress ->
+            when (policy.update(progress, SystemClock.uptimeMillis())) {
+                GlassLevelFeedback.Tick -> haptic(HapticType.GESTURE_STEP)
+                GlassLevelFeedback.Major -> haptic(HapticType.LIGHT)
+                GlassLevelFeedback.Boundary -> haptic(HapticType.MEDIUM)
+                null -> Unit
+            }
         }
     }
 }

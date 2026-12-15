@@ -61,6 +61,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import com.android.purebilibili.core.store.LongPressSpeedSlideMode
+import com.android.purebilibili.feature.video.ui.components.GlassSpeedNumber
+import com.android.purebilibili.feature.video.ui.components.PlayerFeedbackNumber
+import com.android.purebilibili.feature.video.ui.components.playerFeedbackGlassEnabled
+import com.android.purebilibili.feature.video.ui.components.playerFeedbackSurface
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
@@ -227,10 +231,11 @@ internal fun PlayerSeekFeedback(
         Box(
             modifier = Modifier
                 .size(uiLayoutPolicy.seekFeedbackSizeDp.dp)
-                .background(Color.Black.copy(0.75f), AppShapes.container(ContainerLevel.Floating)),
+                .playerFeedbackSurface(AppShapes.container(ContainerLevel.Floating), Color.Black.copy(0.75f)),
             contentAlignment = Alignment.Center
         ) {
-            AppText(
+            PlayerFeedbackNumber(
+                value = seekFeedbackText?.removeSuffix("s")?.toLongOrNull() ?: 0L,
                 text = seekFeedbackText ?: "",
                 color = com.android.purebilibili.core.ui.MediaContrastPalette.Foreground,
                 style = MaterialTheme.typography.headlineMedium.copy(
@@ -258,8 +263,9 @@ internal fun PlayerRestorePictureButton(
         enter = fadeIn() + scaleIn(),
         exit = fadeOut() + scaleOut()
     ) {
-        val label by remember(showScaleBadge) {
-            derivedStateOf { formatPinchZoomRestoreLabel(currentScale(), showScaleBadge) }
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val label by remember(showScaleBadge, context) {
+            derivedStateOf { formatPinchZoomRestoreLabel(currentScale(), showScaleBadge, context) }
         }
         AppButton(
             onClick = onRestore,
@@ -537,14 +543,19 @@ private fun LongPressSpeedDirectionGlyph(
 }
 
 @Composable
-private fun LongPressSlideSpeedRuler(
+internal fun LongPressSlideSpeedRuler(
     speed: Float,
     mode: LongPressSpeedSlideMode,
     accentColor: Color,
     scale: Float,
     reduceMotion: Boolean,
+    maxSpeed: Float = LONG_PRESS_CONTINUOUS_SPEED_MAX,
 ) {
-    val targetFraction = normalizeLongPressSpeedFraction(speed)
+    val effectiveMaxSpeed = maxOf(LONG_PRESS_CONTINUOUS_SPEED_MAX, maxSpeed, speed)
+    val targetFraction = normalizeLongPressSpeedFraction(
+        speed = speed,
+        maxSpeed = effectiveMaxSpeed,
+    )
     val animatedFraction = animateFloatAsState(
         targetValue = targetFraction,
         animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 540f),
@@ -576,20 +587,30 @@ private fun LongPressSlideSpeedRuler(
                 size = Size(size.width, trackH),
                 cornerRadius = corner,
             )
-            // 锚点刻度（1.0x / 2.0x / 3.0x / 4.0x / 5.0x）
+            // 锚点刻度（1.0x / 2.0x / 3.0x / 4.0x / 5.0x 及超出时最高速）
             val tickCount = if (isContinuous) 9 else LONG_PRESS_SLIDE_SPEED_PRESETS.size
             for (i in 0 until tickCount) {
-                val tickFrac = if (isContinuous) {
-                    (0.5f + i * 0.5f - LONG_PRESS_CONTINUOUS_SPEED_MIN) /
-                        (LONG_PRESS_CONTINUOUS_SPEED_MAX - LONG_PRESS_CONTINUOUS_SPEED_MIN)
+                val tickSpeed = if (isContinuous) {
+                    0.5f + i * 0.5f
                 } else {
-                    normalizeLongPressSpeedFraction(LONG_PRESS_SLIDE_SPEED_PRESETS[i])
+                    LONG_PRESS_SLIDE_SPEED_PRESETS[i]
                 }
+                val tickFrac = normalizeLongPressSpeedFraction(
+                    speed = tickSpeed,
+                    maxSpeed = effectiveMaxSpeed,
+                )
                 val tx = tickFrac.coerceIn(0f, 1f) * size.width
                 drawCircle(
                     color = Color.White.copy(alpha = if (tickFrac <= frac) 0.75f else 0.32f),
                     radius = (1.4.dp * scale).toPx(),
                     center = Offset(tx, cy),
+                )
+            }
+            if (effectiveMaxSpeed > LONG_PRESS_CONTINUOUS_SPEED_MAX + 0.01f) {
+                drawCircle(
+                    color = Color.White.copy(alpha = if (frac >= 0.99f) 0.75f else 0.32f),
+                    radius = (1.4.dp * scale).toPx(),
+                    center = Offset(size.width, cy),
                 )
             }
             val fillW = (size.width * frac).coerceAtLeast(trackH)
@@ -626,7 +647,12 @@ private fun LongPressSlideSpeedRuler(
                 color = Color.White.copy(alpha = 0.68f),
                 maxLines = 1,
             )
-            AppText(text = "5.0x", style = tinyStyle, color = Color.White.copy(alpha = 0.56f), maxLines = 1)
+            AppText(
+                text = formatLongPressSpeedLabel(effectiveMaxSpeed),
+                style = tinyStyle,
+                color = Color.White.copy(alpha = 0.56f),
+                maxLines = 1,
+            )
         }
     }
 }
@@ -646,7 +672,8 @@ internal fun PlayerLongPressSpeedHint(
     slideMode: LongPressSpeedSlideMode = LongPressSpeedSlideMode.OFF,
     isSlidingSpeed: Boolean = false,
 ) {
-    val reduceMotion = rememberSystemReduceMotion()
+    val glass = playerFeedbackGlassEnabled()
+    val reduceMotion = rememberSystemReduceMotion() || (glass && !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current)
     val enterProgress = remember { Animatable(if (visible) 1f else 0f) }
     val containerBlurCache = remember { BlurRenderEffectCache() }
     DisposableEffect(containerBlurCache) {
@@ -702,7 +729,7 @@ internal fun PlayerLongPressSpeedHint(
             scaleX = scale
             scaleY = scale
             translationY = -14.dp.toPx() * (1f - p)
-            renderEffect = if (reduceMotion) {
+            renderEffect = if (reduceMotion || glass) {
                 null
             } else {
                 val maxBlurDp = if (visible) 8.dp else 6.dp
@@ -710,12 +737,13 @@ internal fun PlayerLongPressSpeedHint(
             }
         },
     ) {
+        val tint = Color.Black.copy(alpha = (longPressSpeedHintAlpha * 1.12f).coerceIn(0.32f, 0.90f))
         AppSurface(
             shape = shape,
-            color = Color.Black.copy(alpha = (longPressSpeedHintAlpha * 1.12f).coerceIn(0.32f, 0.90f)),
+            color = if (glass) Color.Transparent else tint,
             contentColor = Color.White,
             tonalElevation = 0.dp,
-            modifier = Modifier.border(
+            modifier = if (glass) Modifier.playerFeedbackSurface(shape, tint, respectAlpha = true) else Modifier.border(
                 width = 1.dp,
                 color = Color.White.copy(alpha = 0.14f),
                 shape = shape,
@@ -749,15 +777,20 @@ internal fun PlayerLongPressSpeedHint(
                         ),
                         color = Color.White.copy(alpha = 0.88f),
                     )
-                    AnimatedBlurredSpeedText(
-                        speed = effectiveLongPressSpeed,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = MaterialTheme.typography.bodyMedium.fontSize * longPressSpeedHintScale,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = Color.White,
-                        reduceMotion = reduceMotion,
+                    val speedStyle = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = MaterialTheme.typography.bodyMedium.fontSize * longPressSpeedHintScale,
+                        fontWeight = FontWeight.SemiBold,
                     )
+                    if (glass) {
+                        GlassSpeedNumber(effectiveLongPressSpeed, speedStyle)
+                    } else {
+                        AnimatedBlurredSpeedText(
+                            speed = effectiveLongPressSpeed,
+                            style = speedStyle,
+                            color = Color.White,
+                            reduceMotion = reduceMotion,
+                        )
+                    }
                     if (closeVisible) {
                         AppIconButton(
                             onClick = onDismiss,
@@ -793,6 +826,38 @@ internal fun PlayerLongPressSpeedHint(
     }
 }
 
+internal enum class ManualSpeedFeedbackDecision {
+    InitializeOnly,
+    SyncLockedAndHide,
+    SuppressWhileLongPressing,
+    IgnoreStaleLongPressSpeed,
+    ShowFeedback,
+    NoChange,
+}
+
+internal fun resolveManualSpeedFeedbackDecision(
+    hasObservedInitial: Boolean,
+    isLongPressing: Boolean,
+    longPressSpeedLocked: Boolean,
+    observedSpeed: Float,
+    lastObservedManualSpeed: Float,
+    suppressedTransientSpeed: Float?,
+): ManualSpeedFeedbackDecision {
+    if (!hasObservedInitial) return ManualSpeedFeedbackDecision.InitializeOnly
+    if (longPressSpeedLocked) return ManualSpeedFeedbackDecision.SyncLockedAndHide
+    if (isLongPressing) return ManualSpeedFeedbackDecision.SuppressWhileLongPressing
+    if (suppressedTransientSpeed != null &&
+        kotlin.math.abs(observedSpeed - suppressedTransientSpeed) <= 0.01f
+    ) {
+        return ManualSpeedFeedbackDecision.IgnoreStaleLongPressSpeed
+    }
+    return if (kotlin.math.abs(observedSpeed - lastObservedManualSpeed) > 0.01f) {
+        ManualSpeedFeedbackDecision.ShowFeedback
+    } else {
+        ManualSpeedFeedbackDecision.NoChange
+    }
+}
+
 /** 聚合长按无极调速与手动切换倍速的会话状态，避免主播放器函数膨胀超过 JVM 方法字节码上限。 */
 internal class LongPressSlideSpeedSessionState(
     initialSpeed: Float,
@@ -807,16 +872,25 @@ internal class LongPressSlideSpeedSessionState(
     var manualFeedbackGeneration by mutableLongStateOf(0L)
     var lastObservedManualSpeed by mutableFloatStateOf(initialObservedSpeed)
     var hasObservedInitialManualSpeed by mutableStateOf(false)
+    var suppressedTransientSpeed: Float? = null
 
     fun onLongPressStart(appliedSpeed: Float, nowMs: Long) {
         isSlidingSpeed = false
         lastAppliedSpeed = appliedSpeed
         lastAppliedAtMs = nowMs
         manualFeedbackVisible = false
+        suppressedTransientSpeed = null
     }
 
-    fun onLongPressEnd() {
+    fun onLongPressEnd(restoredSpeed: Float? = null) {
         isSlidingSpeed = false
+        if (restoredSpeed != null) {
+            suppressedTransientSpeed = lastAppliedSpeed.takeIf {
+                kotlin.math.abs(it - restoredSpeed) > 0.01f
+            }
+            lastObservedManualSpeed = restoredSpeed
+            manualFeedbackVisible = false
+        }
     }
 
     fun flushPendingSpeedIfNeeded(currentSpeed: Float, applySpeed: (Float) -> Unit) {
@@ -843,17 +917,25 @@ internal class LongPressSlideSpeedSessionState(
         if (mode == LongPressSpeedSlideMode.OFF) return
         val isContinuous = mode == LongPressSpeedSlideMode.CONTINUOUS
         val slideSpeed = if (isContinuous) {
+            val effectiveMaxSpeed = maxOf(LONG_PRESS_CONTINUOUS_SPEED_MAX, baseSpeed)
             resolveLongPressContinuousSlideSpeed(
                 initialSpeed = baseSpeed,
                 accumulatedDragXPx = accumulatedDragXPx,
                 deadzonePx = deadzonePx,
                 stepPx = continuousStepPx,
+                maxSpeed = effectiveMaxSpeed,
             )
         } else {
+            val effectivePresets = if (baseSpeed > LONG_PRESS_SLIDE_SPEED_PRESETS.last() + 0.01f) {
+                LONG_PRESS_SLIDE_SPEED_PRESETS + baseSpeed
+            } else {
+                LONG_PRESS_SLIDE_SPEED_PRESETS
+            }
             resolveLongPressSlideSpeed(
                 initialSpeed = baseSpeed,
                 accumulatedDragXPx = accumulatedDragXPx,
                 stepPx = presetStepPx,
+                presets = effectivePresets,
             )
         }
         if (kotlin.math.abs(accumulatedDragXPx) > deadzonePx) {
@@ -921,21 +1003,40 @@ internal fun BindLongPressSlideSpeedEffects(
         }
     }
     LaunchedEffect(observedPlaybackSpeed, isLongPressing, longPressSpeedLocked) {
-        if (!session.hasObservedInitialManualSpeed) {
-            session.hasObservedInitialManualSpeed = true
-            session.lastObservedManualSpeed = observedPlaybackSpeed
-            return@LaunchedEffect
-        }
-        if (isLongPressing || longPressSpeedLocked) {
-            session.lastObservedManualSpeed = observedPlaybackSpeed
-            session.manualFeedbackVisible = false
-            return@LaunchedEffect
-        }
-        if (kotlin.math.abs(observedPlaybackSpeed - session.lastObservedManualSpeed) > 0.01f) {
-            session.lastObservedManualSpeed = observedPlaybackSpeed
-            session.manualFeedbackSpeed = observedPlaybackSpeed
-            session.manualFeedbackVisible = true
-            session.manualFeedbackGeneration += 1L
+        when (
+            resolveManualSpeedFeedbackDecision(
+                hasObservedInitial = session.hasObservedInitialManualSpeed,
+                isLongPressing = isLongPressing,
+                longPressSpeedLocked = longPressSpeedLocked,
+                observedSpeed = observedPlaybackSpeed,
+                lastObservedManualSpeed = session.lastObservedManualSpeed,
+                suppressedTransientSpeed = session.suppressedTransientSpeed,
+            )
+        ) {
+            ManualSpeedFeedbackDecision.InitializeOnly -> {
+                session.hasObservedInitialManualSpeed = true
+                session.lastObservedManualSpeed = observedPlaybackSpeed
+                session.suppressedTransientSpeed = null
+            }
+            ManualSpeedFeedbackDecision.SyncLockedAndHide -> {
+                session.lastObservedManualSpeed = observedPlaybackSpeed
+                session.manualFeedbackVisible = false
+                session.suppressedTransientSpeed = null
+            }
+            ManualSpeedFeedbackDecision.SuppressWhileLongPressing -> {
+                session.manualFeedbackVisible = false
+            }
+            ManualSpeedFeedbackDecision.IgnoreStaleLongPressSpeed -> Unit
+            ManualSpeedFeedbackDecision.ShowFeedback -> {
+                session.suppressedTransientSpeed = null
+                session.lastObservedManualSpeed = observedPlaybackSpeed
+                session.manualFeedbackSpeed = observedPlaybackSpeed
+                session.manualFeedbackVisible = true
+                session.manualFeedbackGeneration += 1L
+            }
+            ManualSpeedFeedbackDecision.NoChange -> {
+                session.suppressedTransientSpeed = null
+            }
         }
     }
 }

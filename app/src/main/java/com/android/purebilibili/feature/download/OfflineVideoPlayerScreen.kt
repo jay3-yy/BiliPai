@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.download
 
+import com.android.purebilibili.feature.video.ui.components.PlayerFeedbackNumber
+import com.android.purebilibili.feature.video.ui.components.playerFeedbackSurface
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.data.model.response.SponsorProgressMarker
@@ -907,9 +909,14 @@ fun OfflineVideoPlayerScreen(
 
     fun finishLongPressSpeedGesture() {
         if (!isLongPressing) return
-        if (!longPressSpeedLocked) player.playbackParameters = originalPlaybackParameters
+        val restoredSpeed = if (!longPressSpeedLocked) {
+            player.playbackParameters = originalPlaybackParameters
+            originalPlaybackParameters.speed
+        } else {
+            null
+        }
         isLongPressing = false
-        longPressSlideSession.onLongPressEnd()
+        longPressSlideSession.onLongPressEnd(restoredSpeed = restoredSpeed)
     }
 
     fun rememberExplicitPlaybackSpeed(speed: Float) {
@@ -1335,19 +1342,19 @@ fun OfflineVideoPlayerScreen(
                             startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
                             startPosition = player.currentPosition
                             seekTargetTime = startPosition
-
-                            val attributes = getActivity()?.window?.attributes
-                            val currentWindowBrightness = attributes?.screenBrightness ?: -1f
-
-                            if (currentWindowBrightness < 0) {
-                                startBrightness = com.android.purebilibili.core.util.SystemBrightnessController
-                                    .readSystemBrightnessFraction(context)
-                            } else {
-                                startBrightness = currentWindowBrightness
-                            }
                         },
                         onDragEnd = {
                             when (gestureMode) {
+                                VideoGestureMode.Brightness -> {
+                                    if (playerInteractionSettings.setSystemBrightnessEnabled) {
+                                        val finalBrightness = gesturePercent.coerceIn(0f, 1f)
+                                        val appContext = context.applicationContext
+                                        playbackPersistenceScope.launch {
+                                            com.android.purebilibili.core.util.SystemBrightnessController
+                                                .writeSystemBrightnessFraction(appContext, finalBrightness)
+                                        }
+                                    }
+                                }
                                 VideoGestureMode.Seek -> {
                                     if (com.android.purebilibili.feature.video.ui.section.shouldCommitGestureSeek(
                                             currentPositionMs = startPosition,
@@ -1412,6 +1419,13 @@ fun OfflineVideoPlayerScreen(
                                         when (gestureMode) {
                                             VideoGestureMode.None -> isGestureVisible = false
                                             VideoGestureMode.Brightness -> {
+                                                val currentWindowBrightness = getActivity()?.window?.attributes?.screenBrightness ?: -1f
+                                                startBrightness = if (currentWindowBrightness >= 0f) {
+                                                    currentWindowBrightness
+                                                } else {
+                                                    com.android.purebilibili.core.util.SystemBrightnessController
+                                                        .readSystemBrightnessFraction(context)
+                                                }
                                                 val initialBrightness = startBrightness.coerceIn(0f, 1f)
                                                 gesturePercent = initialBrightness
                                                 lastAppliedBrightness = initialBrightness
@@ -1468,10 +1482,6 @@ fun OfflineVideoPlayerScreen(
                                         ) {
                                             getActivity()?.window?.attributes = getActivity()?.window?.attributes?.apply {
                                                 screenBrightness = newBrightness
-                                            }
-                                            if (playerInteractionSettings.setSystemBrightnessEnabled) {
-                                                com.android.purebilibili.core.util.SystemBrightnessController
-                                                    .writeSystemBrightnessFraction(context, newBrightness)
                                             }
                                             lastAppliedBrightness = newBrightness
                                         }
@@ -1622,6 +1632,7 @@ fun OfflineVideoPlayerScreen(
                     if (playbackFailure != null) return@pointerInput
                     detectPlayerTapGestures(
                         doubleTapSlopPx = android.view.ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat(),
+                        detectDoubleTap = !isScreenLocked,
                         onTap = { showControls = !showControls },
                         onDoubleTap = { offset ->
                             if (isScreenLocked) return@detectPlayerTapGestures
@@ -1897,10 +1908,16 @@ fun OfflineVideoPlayerScreen(
                     modifier = Modifier.align(Alignment.Center),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = if (LocalAppThemeConfig.current.playerGlassEnabled) Modifier
+                            .playerFeedbackSurface(AppShapes.container(ContainerLevel.Card), Color.Transparent)
+                            .padding(horizontal = 16.dp, vertical = 10.dp) else Modifier,
+                    ) {
                         val durationSeconds = (player.duration / 1000).coerceAtLeast(1)
                         val targetSeconds = (seekTargetTime / 1000).toInt()
-                        AppText(
+                        PlayerFeedbackNumber(
+                            value = targetSeconds.toLong(),
                             text = "${FormatUtils.formatDuration(targetSeconds)} / ${FormatUtils.formatDuration(durationSeconds.toInt())}",
                             color = Color.White,
                             style = MaterialTheme.typography.titleMedium,
@@ -1909,7 +1926,8 @@ fun OfflineVideoPlayerScreen(
                         val deltaSeconds = (seekTargetTime - startPosition) / 1000
                         val sign = if (deltaSeconds > 0) "+" else ""
                         if (deltaSeconds != 0L) {
-                            AppText(
+                            PlayerFeedbackNumber(
+                                value = deltaSeconds,
                                 text = "($sign${deltaSeconds}s)",
                                 color = com.android.purebilibili.core.ui.MediaContrastPalette.Foreground,
                                 style = MaterialTheme.typography.bodySmall
@@ -1923,7 +1941,7 @@ fun OfflineVideoPlayerScreen(
                 visible = isGestureVisible &&
                     (gestureMode == VideoGestureMode.Brightness || gestureMode == VideoGestureMode.Volume),
                 mode = gestureMode,
-                percent = gesturePercent,
+                percentProvider = { gesturePercent },
                 compact = !isFullscreen,
                 glassBackdrop = com.android.purebilibili.feature.video.ui.overlay.LocalPlayerPageBackdrop.current
                     .takeIf { offlinePlayerGlassEnabled },

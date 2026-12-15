@@ -160,10 +160,13 @@ internal class ProgressScrubSession {
     private var originPositionMs: Long = 0L
     private var latestDragPositionMs: Long = 0L
     private var dragStartY: Float = 0f
+    private var lastTouchX: Float = 0f
     private var fineActive: Boolean = false
+    private var disabledFineAttempt = false
     private var fineAnchorPosMs: Long = 0L
     private var fineAnchorTouchX: Float = 0f
     private var relativeDragActive: Boolean = false
+    private var reanchoredAfterFineExit: Boolean = false
     private var relativeAnchorPosMs: Long = 0L
     private var relativeAnchorTouchX: Float = 0f
     private var hasLeftOrigin: Boolean = false
@@ -191,10 +194,13 @@ internal class ProgressScrubSession {
         dragStartPositionMs = targetPositionMs
         latestDragPositionMs = targetPositionMs
         dragStartY = touchY
+        lastTouchX = touchX
         fineActive = false
+        disabledFineAttempt = false
         fineAnchorPosMs = targetPositionMs
         fineAnchorTouchX = touchX
         relativeDragActive = relativeDragEnabled
+        reanchoredAfterFineExit = false
         relativeAnchorPosMs = targetPositionMs
         relativeAnchorTouchX = touchX
         hasLeftOrigin = hasLeftOriginThreshold(targetPositionMs, safeOriginMs, durationMs)
@@ -214,8 +220,17 @@ internal class ProgressScrubSession {
         enterFinePx: Float,
         exitFinePx: Float,
         snapPoints: List<ProgressScrubSnapPoint>,
+        context: android.content.Context? = null,
     ): ProgressScrubUpdateResult {
         val upwardDragPx = dragStartY - touchY
+        // 关闭时只观察上滑意图，不切换精度、不改变拖动锚点。下滑退回后不再询问。
+        disabledFineAttempt = resolveFineScrubbingActive(
+            currentlyActive = disabledFineAttempt,
+            enabled = !config.fineScrubbingEnabled && allowFineScrubbing,
+            upwardDragPx = upwardDragPx,
+            enterThresholdPx = enterFinePx,
+            exitThresholdPx = exitFinePx,
+        )
         val nextFineActive = resolveFineScrubbingActive(
             currentlyActive = fineActive,
             enabled = config.fineScrubbingEnabled && allowFineScrubbing,
@@ -228,10 +243,12 @@ internal class ProgressScrubSession {
             fineActive = nextFineActive
             if (nextFineActive) {
                 fineAnchorPosMs = latestDragPositionMs
-                fineAnchorTouchX = touchX
+                fineAnchorTouchX = lastTouchX
             } else {
+                // 绝对拖动模式退出精准时间轴后本手势内改为相对锚点续滑，避免位置突然跳变到手指绝对 X 坐标。
+                reanchoredAfterFineExit = true
                 relativeAnchorPosMs = latestDragPositionMs
-                relativeAnchorTouchX = touchX
+                relativeAnchorTouchX = lastTouchX
             }
         }
         val rawTargetPositionMs = if (fineActive) {
@@ -242,7 +259,7 @@ internal class ProgressScrubSession {
                 containerWidthPx = containerWidthPx,
                 durationMs = durationMs,
             )
-        } else if (relativeDragActive) {
+        } else if (relativeDragActive || reanchoredAfterFineExit) {
             val step = resolveRelativeScrubStep(
                 anchorPositionMs = relativeAnchorPosMs,
                 anchorTouchX = relativeAnchorTouchX,
@@ -271,6 +288,7 @@ internal class ProgressScrubSession {
             fineScrubbingActive = fineActive,
             snapAndOriginCancelEnabled = config.snapAndOriginCancelEnabled,
             snapPoints = snapPoints,
+            context = context,
         )
         val targetPositionMs = resolution.positionMs
         cancelledAtOrigin = resolution.cancelledAtOrigin
@@ -279,6 +297,7 @@ internal class ProgressScrubSession {
         lastSnapKind = resolution.snapKind
         lastSnapPositionMs = resolution.positionMs
         latestDragPositionMs = targetPositionMs
+        lastTouchX = touchX
         return ProgressScrubUpdateResult(
             targetPositionMs = targetPositionMs,
             fineScrubbingActive = fineActive,
@@ -288,6 +307,8 @@ internal class ProgressScrubSession {
             cancelledAtOrigin = cancelledAtOrigin,
         )
     }
+
+    fun shouldOfferFineScrubbingOnRelease(): Boolean = disabledFineAttempt && !cancelledAtOrigin
 
     /** Returns null when cancelled at origin; otherwise the target seek position in ms. */
     fun resolveCommitPositionMs(): Long? {
@@ -306,13 +327,14 @@ internal fun resolveProgressSeekPreviewStatusLabel(
     fineScrubbingAllowed: Boolean,
     relativeDragEnabled: Boolean,
     context: android.content.Context? = null,
+    showFineScrubbingGuide: Boolean = true,
 ): String? {
     if (isPointerHovering) {
         return context?.getString(com.android.purebilibili.R.string.w9v_scrub_pointer_hover)
             ?: "手写笔/指针悬停预览 · 点击跳转"
     }
     if (!activeSnapLabel.isNullOrBlank()) return activeSnapLabel
-    if (isFineScrubbingActive) return null
+    if (isFineScrubbingActive || (fineScrubbingAllowed && !showFineScrubbingGuide)) return null
     return when {
         relativeDragEnabled && fineScrubbingAllowed ->
             context?.getString(com.android.purebilibili.R.string.w9v_scrub_rel_fine) ?: "相对拖动 · 上滑精准"

@@ -306,6 +306,7 @@ suspend fun PointerInputScope.detectPlayerTapGestures(
     doubleTapSlopPx: Float,
     captureSingleTap: (Offset) -> com.android.purebilibili.danmaku.engine.DanmakuClickCapture? = { null },
     onLongPress: ((Offset) -> Unit)? = null,
+    onLongPressDrag: ((position: Offset, delta: Offset) -> Unit)? = null,
     onPressEnd: () -> Unit = {},
     detectDoubleTap: Boolean = true,
 ) {
@@ -336,8 +337,19 @@ suspend fun PointerInputScope.detectPlayerTapGestures(
                         if (onLongPress != null) {
                             onLongPress(down.position)
                             // The speed gesture owns this press until every finger is released.
+                            var trackedPointerId = down.id
                             do {
                                 val event = awaitPointerEvent()
+                                if (onLongPressDrag != null) {
+                                    val activeChange = event.changes.firstOrNull { it.id == trackedPointerId && it.pressed }
+                                        ?: event.changes.firstOrNull { it.pressed }?.also { trackedPointerId = it.id }
+                                    if (activeChange != null) {
+                                        val delta = activeChange.positionChange()
+                                        if (delta != Offset.Zero) {
+                                            onLongPressDrag(activeChange.position, delta)
+                                        }
+                                    }
+                                }
                                 event.changes.forEach { it.consume() }
                             } while (event.changes.any { it.pressed })
                         } else {
@@ -436,17 +448,26 @@ internal suspend fun PointerInputScope.detectEdgeSafeDragGestures(
             }
         } while (drag != null && !drag.isConsumed)
         if (drag != null) {
+            var completed = false
             onDragStart(down.position)
-            onDrag(drag, overSlop)
-            if (
-                drag(drag.id) {
-                    onDrag(it, it.positionChange())
-                    it.consume()
+            try {
+                onDrag(drag, overSlop)
+                if (
+                    drag(drag.id) {
+                        onDrag(it, it.positionChange())
+                        it.consume()
+                    }
+                ) {
+                    completed = true
+                    onDragEnd()
+                } else {
+                    completed = true
+                    onDragCancel()
                 }
-            ) {
-                onDragEnd()
-            } else {
-                onDragCancel()
+            } finally {
+                if (!completed) {
+                    onDragCancel()
+                }
             }
         }
     }
@@ -477,17 +498,26 @@ internal suspend fun PointerInputScope.detectEdgeSafeHorizontalDragGestures(
             }
         } while (drag != null && !drag.isConsumed)
         if (drag != null) {
+            var completed = false
             onDragStart(down.position)
-            onHorizontalDrag(drag, overSlop)
-            if (
-                horizontalDrag(drag.id) {
-                    onHorizontalDrag(it, it.positionChange().x)
-                    it.consume()
+            try {
+                onHorizontalDrag(drag, overSlop)
+                if (
+                    horizontalDrag(drag.id) {
+                        onHorizontalDrag(it, it.positionChange().x)
+                        it.consume()
+                    }
+                ) {
+                    completed = true
+                    onDragEnd()
+                } else {
+                    completed = true
+                    onDragCancel()
                 }
-            ) {
-                onDragEnd()
-            } else {
-                onDragCancel()
+            } finally {
+                if (!completed) {
+                    onDragCancel()
+                }
             }
         }
     }
@@ -517,17 +547,26 @@ internal suspend fun PointerInputScope.detectEdgeSafeVerticalDragGestures(
             }
         } while (drag != null && !drag.isConsumed)
         if (drag != null) {
+            var completed = false
             onDragStart(down.position)
-            onVerticalDrag(drag, overSlop)
-            if (
-                verticalDrag(drag.id) {
-                    onVerticalDrag(it, it.positionChange().y)
-                    it.consume()
+            try {
+                onVerticalDrag(drag, overSlop)
+                if (
+                    verticalDrag(drag.id) {
+                        onVerticalDrag(it, it.positionChange().y)
+                        it.consume()
+                    }
+                ) {
+                    completed = true
+                    onDragEnd()
+                } else {
+                    completed = true
+                    onDragCancel()
                 }
-            ) {
-                onDragEnd()
-            } else {
-                onDragCancel()
+            } finally {
+                if (!completed) {
+                    onDragCancel()
+                }
             }
         }
     }

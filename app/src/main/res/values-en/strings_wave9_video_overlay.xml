@@ -691,6 +691,9 @@
     <string name="w9v_scrub_rel_fine">Relative drag · Swipe up for fine seek</string>
     <string name="w9v_scrub_rel_only">Relative drag</string>
     <string name="w9v_scrub_fine_only">Swipe up for precision timeline</string>
+    <string name="w9v_scrub_enable_question">Want finer control?</string>
+    <string name="w9v_scrub_enable_action">Enable precision timeline</string>
+    <string name="w9v_scrub_enabled">Enabled. Swipe up on your next seek to use it.</string>
     <string name="w9v_scrub_high_energy">Highlight</string>
     <string name="w9v_scrub_release_cancel">Release to cancel seek</string>
     <string name="w9v_scrub_jump_high_energy">Jump to highlight</string>

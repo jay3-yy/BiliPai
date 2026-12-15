@@ -79,9 +79,14 @@ fun BoxScope.TwoFingerSpeedFeedbackOverlay(
             .padding(top = 18.dp)
     ) {
         // 没有背景采样的播放器也需要在亮画面上保持文字对比度。
-        val blurModifier = if (hazeState != null) Modifier.unifiedBlur(hazeState) else Modifier
+        val glass = playerFeedbackGlassEnabled()
+        val blurModifier = when {
+            glass -> Modifier.playerFeedbackSurface(shape, Color.Black.copy(alpha = 0.72f))
+            hazeState != null -> Modifier.unifiedBlur(hazeState)
+            else -> Modifier
+        }
         AppSurface(
-            color = if (hazeState != null) {
+            color = if (glass) Color.Transparent else if (hazeState != null) {
                 MaterialTheme.colorScheme.surface.copy(alpha = 0.06f)
             } else {
                 Color.Black.copy(alpha = 0.72f)
@@ -102,7 +107,7 @@ fun BoxScope.TwoFingerSpeedFeedbackOverlay(
         ) {
             Box(
                 modifier = Modifier
-                    .background(Brush.horizontalGradient(gradientColors))
+                    .then(if (glass) Modifier else Modifier.background(Brush.horizontalGradient(gradientColors)))
                     .padding(horizontal = 18.dp, vertical = 12.dp)
             ) {
                 Column(
@@ -127,7 +132,9 @@ fun BoxScope.TwoFingerSpeedFeedbackOverlay(
                             fontWeight = FontWeight.Medium
                         )
                     }
-                    AppText(
+                    if (glass) {
+                        GlassSpeedNumber(speed, MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                    } else AppText(
                         text = PlaybackSpeed.formatSpeedFull(speed),
                         color = Color.White.copy(alpha = 0.98f),
                         style = MaterialTheme.typography.titleLarge,

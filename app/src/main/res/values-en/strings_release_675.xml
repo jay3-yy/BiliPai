@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release675_hl_dynamic_refresh_t">Auto-refresh dynamic feed on return</string>
+    <string name="release675_hl_dynamic_refresh_d">Automatically scroll to top and refresh when returning after the configured away time with new posts; preserves position when unchanged or filtering one creator.</string>
+    <string name="release675_hl_fine_scrub_t">Fine-scrubbing timeline prompt</string>
+    <string name="release675_hl_fine_scrub_d">Enable the fine-scrubbing timeline with one tap while dragging the progress bar for second-level seeking.</string>
+    <string name="release675_hl_feedback_glass_t">Unified glass pills for player feedback</string>
+    <string name="release675_hl_feedback_glass_d">Volume, brightness, two-finger speed, and seek preview indicators now share a unified liquid glass pill style with clearer contrast.</string>
+    <string name="release675_hl_space_pull_t">Toggle pull-to-expand cover in space</string>
+    <string name="release675_hl_space_pull_d">Control whether pulling down on profile and creator spaces expands the full header or avatar in Appearance settings.</string>
+    <string name="release675_hl_dynamic_card_t">Dynamic card wallpaper &amp; layout polish</string>
+    <string name="release675_hl_dynamic_card_d">Improved dynamic card and sidebar contrast over wallpapers along with refined reposts and archive badges.</string>
+    <string name="release675_hl_today_watch_t">Per-account Today Watch profile</string>
+    <string name="release675_hl_today_watch_d">Local recommendation profiles are stored per viewing account, pause learning when disabled, and clearly explain scope before clearing.</string>
+    <string name="release675_hl_phosphor_prev_t">Added global Phosphor previous-episode icon</string>
+    <string name="release675_hl_phosphor_prev_d">Fixed mismatched icon style and size between Previous and Next episode buttons in global Phosphor icon mode.</string>
+</resources>

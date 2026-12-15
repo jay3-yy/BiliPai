@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
@@ -51,6 +52,9 @@ import com.android.purebilibili.plugin.sdk.RecommendationResult
 import com.android.purebilibili.plugin.sdk.RecommendationStrategy
 import com.android.purebilibili.plugin.sdk.RecommendedVideo
 import com.android.purebilibili.data.model.response.VideoItem
+import com.android.purebilibili.core.store.AccountSessionIdentity
+import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.data.repository.watchHistoryAccountScope
 import com.android.purebilibili.core.store.TodayWatchFeedbackSnapshot
 import com.android.purebilibili.core.store.TodayWatchFeedbackStore
 import com.android.purebilibili.core.store.TodayWatchProfileStore
@@ -70,6 +74,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.ViewList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -149,10 +155,12 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
 
     override suspend fun onEnable() {
         loadConfigSuspend()
+        TodayWatchProfileStore.setCollectionEnabled(true)
         Logger.d(TAG, "今日推荐单插件已启用")
     }
 
     override suspend fun onDisable() {
+        TodayWatchProfileStore.setCollectionEnabled(false)
         Logger.d(TAG, "今日推荐单插件已禁用")
     }
 
@@ -233,19 +241,21 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
         )
     }
 
-    fun clearPersonalizationData() {
-        ioScope.launch {
-            try {
-                val context = PluginManager.getContext()
-                TodayWatchProfileStore.clear(context)
+    private suspend fun clearPersonalizationData(account: AccountSessionIdentity, historyMid: Long): Boolean {
+        val context = PluginManager.getContext()
+        return try {
+            val cleared = withContext(Dispatchers.IO) {
+                if (!TodayWatchProfileStore.clear(context, account, historyMid)) return@withContext false
+                if (account != TokenManager.accountIdentity.value) return@withContext false
                 TodayWatchFeedbackStore.clear(context)
-                updateConfig { current ->
-                    current.copy(refreshTriggerToken = System.currentTimeMillis())
-                }
-                Logger.d(TAG, "已清空今日推荐画像与反馈缓存")
-            } catch (e: Exception) {
-                Logger.e(TAG, "清空画像失败", e)
             }
+            if (cleared) updateConfig { it.copy(refreshTriggerToken = System.currentTimeMillis()) }
+            cleared
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.e(TAG, "清空画像失败", e)
+            false
         }
     }
 
@@ -289,6 +299,8 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                 normalizeConfig(Json.decodeFromString(json))
             }
             _configState.value = config
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.e(TAG, "加载配置失败", e)
             config = TodayWatchPluginConfig()
@@ -326,36 +338,28 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
         val context = LocalContext.current
         val configSnapshot by configState.collectAsStateWithLifecycle()
         var uiConfig by remember { mutableStateOf(configSnapshot) }
-        var feedbackSnapshot by remember {
-            mutableStateOf(com.android.purebilibili.core.store.TodayWatchFeedbackSnapshot())
-        }
-        var showResetDialog by remember { mutableStateOf(false) }
-        var resetMessage by remember { mutableStateOf<String?>(null) }
-        var creatorSignals by remember {
+        val plugins by PluginManager.pluginsFlow.collectAsStateWithLifecycle()
+        val enabled = plugins.any { it.plugin.id == id && it.enabled }
+        val account by TokenManager.accountIdentity.collectAsStateWithLifecycle()
+        val scope = rememberCoroutineScope()
+        var feedbackSnapshot by remember(enabled, account) { mutableStateOf(TodayWatchFeedbackSnapshot()) }
+        var resetHistoryMid by remember(account) { mutableStateOf<Long?>(null) }
+        var clearing by remember(account) { mutableStateOf(false) }
+        var resetMessage by remember(account) { mutableStateOf<String?>(null) }
+        var creatorSignals by remember(enabled, account) {
             mutableStateOf<List<com.android.purebilibili.core.store.CreatorSignalSnapshot>>(emptyList())
         }
-        val insightState = remember(uiConfig.currentMode, feedbackSnapshot, creatorSignals) {
-            buildTodayWatchTasteInsightState(
-                mode = uiConfig.currentMode,
-                feedbackSnapshot = feedbackSnapshot,
-                creatorSignals = creatorSignals
-            )
-        }
 
-        LaunchedEffect(Unit) {
-            loadConfigSuspend()
-            val (loadedFeedback, loadedSignals) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        LaunchedEffect(Unit) { loadConfigSuspend() }
+        LaunchedEffect(configSnapshot) { uiConfig = configSnapshot }
+        LaunchedEffect(enabled, account, configSnapshot.refreshTriggerToken, clearing) {
+            if (!enabled || clearing) return@LaunchedEffect
+            val (loadedFeedback, loadedSignals) = withContext(Dispatchers.IO) {
                 TodayWatchFeedbackStore.getSnapshot(context) to
                     TodayWatchProfileStore.getCreatorSignals(context, limit = 5)
             }
             feedbackSnapshot = loadedFeedback
             creatorSignals = loadedSignals
-        }
-        LaunchedEffect(configSnapshot) {
-            uiConfig = configSnapshot
-            creatorSignals = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                TodayWatchProfileStore.getCreatorSignals(context, limit = 5)
-            }
         }
 
         fun commit(next: TodayWatchPluginConfig) {
@@ -549,22 +553,33 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
             }
 
             AppHorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            TodayWatchTasteInsightSection(
-                state = insightState,
-                feedbackSnapshot = feedbackSnapshot,
-                onUndoCreator = { mid ->
-                    feedbackSnapshot = feedbackSnapshot.withoutDislikedCreator(mid)
-                    undoDislikedCreator(mid)
-                },
-                onUndoVideo = { bvid ->
-                    feedbackSnapshot = feedbackSnapshot.withoutDislikedVideo(bvid)
-                    undoDislikedVideo(bvid)
-                },
-                onUndoKeyword = { keyword ->
-                    feedbackSnapshot = feedbackSnapshot.withoutDislikedKeyword(keyword)
-                    undoDislikedKeyword(keyword)
-                },
-            )
+            if (enabled) {
+                val insightState = remember(uiConfig.currentMode, feedbackSnapshot, creatorSignals) {
+                    buildTodayWatchTasteInsightState(uiConfig.currentMode, feedbackSnapshot, creatorSignals)
+                }
+                TodayWatchTasteInsightSection(
+                    state = insightState,
+                    feedbackSnapshot = feedbackSnapshot,
+                    onUndoCreator = { mid ->
+                        feedbackSnapshot = feedbackSnapshot.withoutDislikedCreator(mid)
+                        undoDislikedCreator(mid)
+                    },
+                    onUndoVideo = { bvid ->
+                        feedbackSnapshot = feedbackSnapshot.withoutDislikedVideo(bvid)
+                        undoDislikedVideo(bvid)
+                    },
+                    onUndoKeyword = { keyword ->
+                        feedbackSnapshot = feedbackSnapshot.withoutDislikedKeyword(keyword)
+                        undoDislikedKeyword(keyword)
+                    },
+                )
+            } else {
+                AppText(
+                    text = stringResource(R.string.w15_tw_learning_disabled),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.secondaryText(),
+                )
+            }
 
             AppHorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             AppText(
@@ -578,7 +593,14 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                 color = AppContentColors.secondaryText()
             )
             AppTextButton(
-                onClick = { showResetDialog = true }
+                enabled = !clearing,
+                onClick = {
+                    scope.launch {
+                        resetHistoryMid = withContext(Dispatchers.IO) {
+                            watchHistoryAccountScope().purposeMid ?: account.mid ?: 0L
+                        }
+                    }
+                }
             ) {
                 AppText(stringResource(R.string.w15_tw_clear_profile_btn))
             }
@@ -600,26 +622,39 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
             }
         }
 
-        if (showResetDialog) {
+        val historyMid = resetHistoryMid
+        if (historyMid != null) {
             AppAlertDialog(
-                onDismissRequest = { showResetDialog = false },
+                onDismissRequest = { resetHistoryMid = null },
                 title = { AppText(stringResource(R.string.w15_tw_clear_dialog_title)) },
                 text = { AppText(stringResource(R.string.w15_tw_clear_dialog_desc)) },
                 confirmButton = {
                     AppDialogAction(
                         onClick = {
-                            clearPersonalizationData()
-                            feedbackSnapshot = TodayWatchFeedbackSnapshot()
-                            creatorSignals = emptyList()
-                            resetMessage = context.getString(R.string.w15_tw_cleared_msg)
-                            showResetDialog = false
+                            resetHistoryMid = null
+                            clearing = true
+                            resetMessage = null
+                            scope.launch {
+                                try {
+                                    val cleared = clearPersonalizationData(account, historyMid)
+                                    if (cleared) {
+                                        feedbackSnapshot = TodayWatchFeedbackSnapshot()
+                                        creatorSignals = emptyList()
+                                    }
+                                    resetMessage = context.getString(
+                                        if (cleared) R.string.w15_tw_cleared_msg else R.string.settings_cache_clear_failed
+                                    )
+                                } finally {
+                                    clearing = false
+                                }
+                            }
                         }
                     ) {
                         AppText(stringResource(R.string.w15_confirm))
                     }
                 },
                 dismissButton = {
-                    AppDialogAction(onClick = { showResetDialog = false }) {
+                    AppDialogAction(onClick = { resetHistoryMid = null }) {
                         AppText(stringResource(R.string.w15_cancel))
                     }
                 }

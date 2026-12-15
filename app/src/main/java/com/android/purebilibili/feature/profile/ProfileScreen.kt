@@ -1807,13 +1807,18 @@ private fun ProfileSpaceContent(
         },
         wallpaperBoundaryPx = profileStatsTopProvider.takeIf { globalWallpaperVisible },
     )
+    val pullExpandContext = LocalContext.current
+    val pullExpandFullImageEnabled by remember(pullExpandContext) {
+        com.android.purebilibili.core.store.ContentDisplayPreferences
+            .profileSpacePullExpandFullImage(pullExpandContext)
+    }.collectAsStateWithLifecycle(initialValue = true)
     val photoConnection = rememberProfileAvatarExpansionConnection(
         state = photoState,
         listState = mobileListState,
         enabled = photoExpansionEnabled,
         rangeProvider = photoRangeProvider,
         photoUrl = user.face,
-        onExpandToFullPreview = openAvatarPreview,
+        onExpandToFullPreview = openAvatarPreview.takeIf { pullExpandFullImageEnabled },
     )
     val photoScope = rememberCoroutineScope()
     val photoMotion = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&

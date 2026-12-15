@@ -7,7 +7,7 @@ import kotlin.math.abs
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 
-private const val TOP_RIGHT_LONG_PRESS_MILLIS = 600L
+internal const val TOP_RIGHT_LONG_PRESS_MILLIS = 600L
 private val APP_SCREENSHOT_FILE_TIME_FORMAT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 private val ILLEGAL_FILE_CHAR_REGEX = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]")

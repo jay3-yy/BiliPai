@@ -15,7 +15,6 @@ import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.collectAsState
 
-import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
 import android.app.PictureInPictureParams
 import android.app.SearchManager
@@ -27,26 +26,18 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.Outline
-import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Rational
-import android.view.Gravity
 import android.view.Menu
-import android.view.View
-import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
-import android.widget.ImageView
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.OptIn
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.content.res.AppCompatResources
 import com.android.purebilibili.core.performance.bindPerformanceCapture
 import com.android.purebilibili.core.performance.PerformanceCapture
 import com.android.purebilibili.core.util.applyPlayerRequestedOrientation
@@ -76,9 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.animation.doOnEnd
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.view.doOnPreDraw
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.ui.BiasAlignment
@@ -114,7 +103,6 @@ import com.android.purebilibili.core.coroutines.AppScope
 import com.android.purebilibili.core.theme.LocalDisplayMetricsSnapshot
 import com.android.purebilibili.core.theme.PureBiliBiliTheme
 import com.android.purebilibili.core.ui.blur.rememberRecoverableHazeState
-import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.core.ui.motion.emphasizedEnterTween
 import com.android.purebilibili.core.ui.performance.AppRuntimeVisualGuardTracker
 import com.android.purebilibili.core.ui.performance.applyPreferredDisplayMode
@@ -239,9 +227,6 @@ import java.net.URI
 import java.net.URLEncoder
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
-import kotlin.math.max
-import kotlin.math.pow
-import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -607,18 +592,6 @@ internal fun shouldClearPendingCrashLogAfterAction(
     action: CrashLogPromptAction
 ): Boolean = action != CrashLogPromptAction.IGNORE
 
-internal fun shouldUseRealtimeSplashBlur(
-    sdkInt: Int,
-    manufacturer: String = ""
-): Boolean {
-    // Samsung One UI 5 (Android 13 / API 33) has a known HWUI/Vulkan driver issue where dynamic
-    // RenderEffect blur creation triggers SIGSEGV (status 11) in libhwui / vulkan.adreno.so.
-    if (sdkInt == 33 && manufacturer.equals("samsung", ignoreCase = true)) {
-        return false
-    }
-    return sdkInt >= Build.VERSION_CODES.S && sdkInt < 36
-}
-
 internal fun resolveSplashIconResIdForComponentClassName(className: String?): Int {
     val simpleName = className?.substringAfterLast('.')
     val themePrefix = when {
@@ -774,11 +747,6 @@ internal fun shouldEnableSplashFlyoutAnimation(
     return agreementAccepted
 }
 
-internal fun shouldApplySplashRealtimeBlur(
-    useRealtimeBlur: Boolean,
-    progress: Float
-): Boolean = useRealtimeBlur && splashExitBlurProgress(progress) > 0f
-
 internal fun isExplicitNavigationEntry(
     action: String?,
     hasViewData: Boolean,
@@ -791,171 +759,12 @@ internal fun isExplicitNavigationEntry(
 
 internal fun shouldRunColdStartSplash(savedInstanceStatePresent: Boolean): Boolean = !savedInstanceStatePresent
 
-internal fun splashExitDurationMs(): Long = 300L
-internal fun splashExitTranslateYDp(): Float = 220f
-internal fun splashExitScaleEnd(): Float = 1.12f
-internal fun splashExitBlurRadiusEnd(): Float = 24f
-internal fun splashExitWaitTimeoutMs(): Long = splashExitDurationMs() + 500L
 internal fun customSplashFadeDurationMs(): Int = 250
 
 internal fun customSplashShouldRender(
     showSplash: Boolean,
     overlayAlpha: Float
 ): Boolean = showSplash || overlayAlpha > 0.01f
-
-internal fun splashExitTravelDistancePx(
-    iconCenterYPx: Float,
-    targetSizePx: Int,
-    minTravelPx: Float
-): Float {
-    if (iconCenterYPx <= 0f) return minTravelPx
-    val dynamicTravel = iconCenterYPx + targetSizePx + 24f
-    return max(minTravelPx, dynamicTravel)
-}
-
-internal fun splashExitBlurProgress(progress: Float): Float {
-    val normalized = progress.coerceIn(0f, 1f)
-    val sharpHoldProgress = 0.10f
-    if (normalized <= sharpHoldProgress) return 0f
-    val blurProgress = ((normalized - sharpHoldProgress) / (1f - sharpHoldProgress))
-        .coerceIn(0f, 1f)
-    return blurProgress.pow(1.45f)
-}
-
-internal fun splashExitIconAlpha(progress: Float): Float {
-    if (progress <= 0.12f) return 1f
-    val normalized = ((progress - 0.12f) / 0.88f).coerceIn(0f, 1f)
-    return (1f - normalized.pow(1.6f)).coerceIn(0f, 1f)
-}
-
-internal fun splashExitBackgroundAlpha(progress: Float): Float {
-    if (progress <= 0.18f) return 1f
-    val normalized = ((progress - 0.18f) / 0.82f).coerceIn(0f, 1f)
-    return (1f - normalized.pow(1.1f)).coerceIn(0f, 1f)
-}
-
-internal fun splashFlyoutCornerRadiusPx(sizePx: Int): Float {
-    return sizePx.coerceAtLeast(0) * 0.24f
-}
-
-internal fun resolveSplashFlyoutTargetSizePx(
-    systemIconWidthPx: Int,
-    systemIconHeightPx: Int,
-    density: Float,
-): Int {
-    val safeDensity = density.coerceAtLeast(0.1f)
-    return if (hasSplashFlyoutIconSize(systemIconWidthPx, systemIconHeightPx, safeDensity)) {
-        minOf(systemIconWidthPx, systemIconHeightPx)
-    } else {
-        (112f * safeDensity).roundToInt().coerceAtLeast(1)
-    }
-}
-
-private fun hasSplashFlyoutIconSize(widthPx: Int, heightPx: Int, density: Float): Boolean {
-    val shortSidePx = minOf(widthPx, heightPx)
-    return maxOf(widthPx, heightPx) <= shortSidePx * 1.2f && shortSidePx / density in 72f..160f
-}
-
-private fun applySplashFlyoutRoundedClip(view: View) {
-    view.outlineProvider = object : ViewOutlineProvider() {
-        override fun getOutline(view: View, outline: Outline) {
-            val sizePx = minOf(view.width, view.height)
-            outline.setRoundRect(
-                0,
-                0,
-                view.width,
-                view.height,
-                splashFlyoutCornerRadiusPx(sizePx)
-            )
-        }
-    }
-    view.clipToOutline = true
-    view.invalidateOutline()
-}
-
-private fun splashTrailAlpha(trailProgress: Float, peakAlpha: Float, fadePower: Float): Float {
-    val fadeIn = (trailProgress / 0.18f).coerceIn(0f, 1f)
-    return peakAlpha * fadeIn * fadeIn * (1f - trailProgress).pow(fadePower)
-}
-
-private fun splashProgressAfter(progress: Float, start: Float): Float =
-    ((progress - start) / (1f - start)).coerceIn(0f, 1f)
-
-internal fun splashTrailPrimaryAlpha(progress: Float): Float =
-    splashTrailAlpha(splashProgressAfter(progress, 0.08f), peakAlpha = 0.34f, fadePower = 1.15f)
-
-internal fun splashTrailSecondaryAlpha(progress: Float): Float =
-    splashTrailAlpha(splashProgressAfter(progress, 0.16f), peakAlpha = 0.2f, fadePower = 1.22f)
-
-@RequiresApi(Build.VERSION_CODES.S)
-private fun applySplashRealtimeBlur(
-    animatedTarget: View,
-    primaryTrailView: View?,
-    secondaryTrailView: View?,
-    radius: Float
-) {
-    if (radius < 0.5f) return
-    if (!animatedTarget.isAttachedToWindow) return
-    animatedTarget.setRenderEffect(
-        RenderEffect.createBlurEffect(
-            radius * 0.62f,
-            radius * 0.62f,
-            Shader.TileMode.CLAMP
-        )
-    )
-    if (primaryTrailView?.isAttachedToWindow == true) {
-        primaryTrailView.setRenderEffect(
-            RenderEffect.createBlurEffect(
-                radius,
-                radius,
-                Shader.TileMode.CLAMP
-            )
-        )
-    }
-    if (secondaryTrailView?.isAttachedToWindow == true) {
-        secondaryTrailView.setRenderEffect(
-            RenderEffect.createBlurEffect(
-                radius * 1.2f,
-                radius * 1.2f,
-                Shader.TileMode.CLAMP
-            )
-        )
-    }
-}
-
-@RequiresApi(Build.VERSION_CODES.S)
-private fun clearSplashRealtimeBlur(
-    animatedTarget: View,
-    primaryTrailView: View?,
-    secondaryTrailView: View?
-) {
-    if (animatedTarget.isAttachedToWindow) {
-        animatedTarget.setRenderEffect(null)
-    }
-    if (primaryTrailView?.isAttachedToWindow == true) {
-        primaryTrailView.setRenderEffect(null)
-    }
-    if (secondaryTrailView?.isAttachedToWindow == true) {
-        secondaryTrailView.setRenderEffect(null)
-    }
-}
-
-internal enum class SplashFlyoutTargetType {
-    SYSTEM_ICON,
-    FALLBACK_ICON,
-    SPLASH_ROOT
-}
-
-internal fun resolveSplashFlyoutTargetType(
-    hasSystemIcon: Boolean,
-    hasFallbackIcon: Boolean
-): SplashFlyoutTargetType {
-    return when {
-        hasSystemIcon -> SplashFlyoutTargetType.SYSTEM_ICON
-        hasFallbackIcon -> SplashFlyoutTargetType.FALLBACK_ICON
-        else -> SplashFlyoutTargetType.SPLASH_ROOT
-    }
-}
 
 internal fun shouldLogWarmResume(
     hasCompletedInitialResume: Boolean,
@@ -1231,187 +1040,15 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        if (splashFlyoutEnabled) {
-            Logger.d(TAG, "🚀 Splash flyout exit listener registered")
-            splashScreen.setOnExitAnimationListener { splashScreenViewProvider ->
-                splashExitCallbackTriggered = true
-                runCatching {
-                    val splashView = splashScreenViewProvider.view
-                    val systemIconView = splashScreenViewProvider.iconView
-                    val frameContainer = splashView as? FrameLayout
-                        ?: error("Splash root is not a FrameLayout")
-                    val systemIconDrawable = (systemIconView as? ImageView)?.drawable
-                    val density = resources.displayMetrics.density
-                    val useSystemIcon = systemIconDrawable != null && systemIconView.parent === frameContainer &&
-                        hasSplashFlyoutIconSize(systemIconView.width, systemIconView.height, density)
-                    val targetSizePx = resolveSplashFlyoutTargetSizePx(
-                        systemIconWidthPx = systemIconView.width,
-                        systemIconHeightPx = systemIconView.height,
-                        density = density,
-                    )
-                    val rootLocation = IntArray(2).also(splashView::getLocationInWindow)
-                    val iconLocation = IntArray(2).also(systemIconView::getLocationInWindow)
-                    val iconCenterX = if (systemIconView.width > 0) {
-                        iconLocation[0] - rootLocation[0] + systemIconView.width / 2f
-                    } else splashView.width / 2f
-                    val iconCenterY = if (systemIconView.height > 0) {
-                        iconLocation[1] - rootLocation[1] + systemIconView.height / 2f
-                    } else splashView.height / 2f
-                    Logger.d(
-                        TAG,
-                        "🚀 Splash exit target metrics. system=${systemIconView.width}x${systemIconView.height}, targetSizePx=$targetSizePx, useRealtimeBlur=${shouldUseRealtimeSplashBlur(Build.VERSION.SDK_INT, Build.MANUFACTURER.orEmpty())}"
-                    )
-
-                    val systemIconIndex = frameContainer.indexOfChild(systemIconView)
-                    var nextInsertIndex = when {
-                        useSystemIcon -> systemIconIndex
-                        systemIconIndex >= 0 -> systemIconIndex + 1
-                        else -> frameContainer.childCount
-                    }
-                    fun createFlyoutIconView(): ImageView? {
-                        val drawable = systemIconDrawable?.constantState?.takeIf { useSystemIcon }
-                            ?.newDrawable(resources)
-                            ?: splashFlyoutIconResId.takeIf { it != 0 }
-                                ?.let { AppCompatResources.getDrawable(this@MainActivity, it) }
-                            ?: systemIconDrawable?.constantState?.newDrawable(resources)
-                            ?: return null
-                        return ImageView(this).apply {
-                            scaleType = ImageView.ScaleType.CENTER_INSIDE
-                            alpha = 0f
-                            applySplashFlyoutRoundedClip(this)
-                            setImageDrawable(drawable.mutate())
-                            frameContainer.addView(
-                                this,
-                                nextInsertIndex++,
-                                FrameLayout.LayoutParams(
-                                    targetSizePx,
-                                    targetSizePx,
-                                    Gravity.TOP or Gravity.LEFT,
-                                ).apply {
-                                    leftMargin = (iconCenterX - targetSizePx / 2f).roundToInt() - frameContainer.paddingLeft
-                                    topMargin = (iconCenterY - targetSizePx / 2f).roundToInt() - frameContainer.paddingTop
-                                },
-                            )
-                        }
-                    }
-                    val secondaryTrailView = createFlyoutIconView()
-                    val primaryTrailView = createFlyoutIconView()
-                    val replacementIcon = if (useSystemIcon) null else {
-                        createFlyoutIconView() ?: error("Unable to create a square splash flyout icon")
-                    }
-                    val animatedTarget = replacementIcon ?: systemIconView
-                    val targetType = resolveSplashFlyoutTargetType(useSystemIcon, replacementIcon != null)
-                    Logger.d(TAG, "🚀 Splash exit animation start. targetType=$targetType")
-                    val systemIconAlpha = systemIconView.alpha
-                    val initialTranslationY = animatedTarget.translationY
-                    val initialScaleX = animatedTarget.scaleX
-                    val initialScaleY = animatedTarget.scaleY
-                    val translateYPx = splashExitTravelDistancePx(
-                        iconCenterYPx = iconCenterY,
-                        targetSizePx = targetSizePx,
-                        minTravelPx = splashExitTranslateYDp() * density,
-                    )
-                    val supportsRealtimeBlur = shouldUseRealtimeSplashBlur(Build.VERSION.SDK_INT, Build.MANUFACTURER.orEmpty())
-                    var blurEffectEnabled = supportsRealtimeBlur
-                    var lastAppliedBlurRadius = -1f
-                    val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                        duration = splashExitDurationMs()
-                        interpolator = TimeInterpolator { AppMotionEasing.M1Standard.transform(it) }
-                        addUpdateListener { valueAnimator ->
-                            val progress = valueAnimator.animatedValue as Float
-                            // 超出图标尺寸的系统容器保留原位，先与对齐的方形图标交接。
-                            val handoffEnd = 0.14f
-                            val handoff = if (replacementIcon == null) 1f else (progress / handoffEnd).coerceIn(0f, 1f)
-                            val iconProgress = if (replacementIcon == null) progress else splashProgressAfter(progress, handoffEnd)
-                            if (replacementIcon != null && systemIconView.alpha > 0f) {
-                                systemIconView.alpha = systemIconAlpha * (1f - handoff)
-                            }
-                            animatedTarget.translationY = initialTranslationY - translateYPx * iconProgress
-                            val iconAlpha = if (replacementIcon == null) systemIconAlpha else handoff
-                            animatedTarget.alpha = iconAlpha * splashExitIconAlpha(iconProgress)
-                            val backgroundAlpha = splashExitBackgroundAlpha(progress)
-                            splashView.alpha = backgroundAlpha
-                            if (backgroundAlpha < 1f && !splashWallpaperExitStarted) {
-                                splashWallpaperExitStarted = true
-                            }
-
-                            val scale = 1f + (splashExitScaleEnd() - 1f) * iconProgress
-                            animatedTarget.scaleX = initialScaleX * scale
-                            animatedTarget.scaleY = initialScaleY * scale
-
-                            primaryTrailView?.let { trail ->
-                                trail.translationY = -translateYPx * splashProgressAfter(iconProgress, 0.08f)
-                                trail.alpha = splashTrailPrimaryAlpha(iconProgress)
-                                trail.scaleX = scale * 1.03f
-                                trail.scaleY = scale * 1.03f
-                            }
-
-                            secondaryTrailView?.let { trail ->
-                                trail.translationY = -translateYPx * splashProgressAfter(iconProgress, 0.16f)
-                                trail.alpha = splashTrailSecondaryAlpha(iconProgress)
-                                trail.scaleX = scale * 1.06f
-                                trail.scaleY = scale * 1.06f
-                            }
-
-                            if (
-                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                                shouldApplySplashRealtimeBlur(blurEffectEnabled, iconProgress)
-                            ) {
-                                val radius = splashExitBlurRadiusEnd() * splashExitBlurProgress(iconProgress)
-                                if (radius >= 0.5f && kotlin.math.abs(radius - lastAppliedBlurRadius) >= 1.0f) {
-                                    lastAppliedBlurRadius = radius
-                                    runCatching {
-                                        applySplashRealtimeBlur(
-                                            animatedTarget = animatedTarget,
-                                            primaryTrailView = primaryTrailView,
-                                            secondaryTrailView = secondaryTrailView,
-                                            radius = radius
-                                        )
-                                    }.onFailure {
-                                        blurEffectEnabled = false
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                            clearSplashRealtimeBlur(
-                                                animatedTarget = animatedTarget,
-                                                primaryTrailView = primaryTrailView,
-                                                secondaryTrailView = secondaryTrailView
-                                            )
-                                        }
-                                        Logger.w(TAG, "⚠️ Splash realtime blur failed, fallback to non-blur flyout", it)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    animator.doOnEnd {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && supportsRealtimeBlur) {
-                            clearSplashRealtimeBlur(
-                                animatedTarget = animatedTarget,
-                                primaryTrailView = primaryTrailView,
-                                secondaryTrailView = secondaryTrailView
-                            )
-                        }
-                        frameContainer.post {
-                            replacementIcon?.let(frameContainer::removeView)
-                            primaryTrailView?.let(frameContainer::removeView)
-                            secondaryTrailView?.let(frameContainer::removeView)
-                            splashScreenViewProvider.remove()
-                            systemSplashExited = true
-                        }
-                    }
-                    if (replacementIcon == null) animator.start()
-                    else frameContainer.doOnPreDraw { animator.start() }
-                }.onFailure {
-                    Logger.e(TAG, "❌ Splash exit animation failed, removing splash immediately", it)
-                    splashScreenViewProvider.remove()
-                    systemSplashExited = true
-                }
-            }
-        } else {
-            splashScreen.setOnExitAnimationListener { provider ->
-                splashExitCallbackTriggered = true
-                provider.remove()
-                systemSplashExited = true
-            }
+        splashScreen.setOnExitAnimationListener { provider ->
+            splashExitCallbackTriggered = true
+            exitSplash(
+                provider = provider,
+                animate = splashFlyoutEnabled && !isFinishing && !isDestroyed,
+                iconResId = splashFlyoutIconResId,
+                onBackgroundFade = { splashWallpaperExitStarted = true },
+                onRemoved = { systemSplashExited = true },
+            )
         }
 
         //  [新增] 处理 deep link 或分享意图

@@ -625,6 +625,64 @@ class VideoProgressScrubbingPolicyTest {
     }
 
     @Test
+    fun disabledFineSeekOnlyOffersOnIntentionalUpwardReleaseAndKeepsNormalTarget() {
+        val session = ProgressScrubSession()
+        val disabled = VideoProgressScrubbingConfig(fineScrubbingEnabled = false, snapAndOriginCancelEnabled = false)
+        fun start() = session.start(20_000L, 200f, 100f, 1000f, 100_000L, false)
+        fun move(y: Float, allowed: Boolean = true) = session.update(
+            touchX = 600f, touchY = y, containerWidthPx = 1000f, durationMs = 100_000L,
+            config = disabled, allowFineScrubbing = allowed, enterFinePx = 36f, exitFinePx = 12f,
+            snapPoints = emptyList(),
+        )
+        start()
+        move(65f)
+        assertFalse(session.shouldOfferFineScrubbingOnRelease())
+        val upward = move(64f)
+        assertFalse(upward.fineScrubbingActive)
+        assertFalse(upward.enteredFineScrubbing)
+        assertTrue(session.shouldOfferFineScrubbingOnRelease())
+        assertEquals(60_000L, session.resolveCommitPositionMs())
+        move(80f)
+        assertTrue(session.shouldOfferFineScrubbingOnRelease())
+        move(88f)
+        assertFalse(session.shouldOfferFineScrubbingOnRelease())
+        move(0f, allowed = false)
+        assertFalse(session.shouldOfferFineScrubbingOnRelease())
+        move(0f)
+        start()
+        assertFalse(session.shouldOfferFineScrubbingOnRelease())
+    }
+
+    @Test
+    fun returningToOriginCancelsBothSeekAndEnableOffer() {
+        val session = ProgressScrubSession()
+        session.start(50_000L, 250f, 100f, 1000f, 100_000L, true)
+        fun move(x: Float) = session.update(
+            touchX = x, touchY = 10f, containerWidthPx = 1000f, durationMs = 100_000L,
+            config = VideoProgressScrubbingConfig(fineScrubbingEnabled = false, relativeDragEnabled = true),
+            allowFineScrubbing = true, enterFinePx = 36f, exitFinePx = 12f, snapPoints = emptyList(),
+        )
+        move(450f)
+        assertTrue(session.shouldOfferFineScrubbingOnRelease())
+        move(255f)
+        assertNull(session.resolveCommitPositionMs())
+        assertFalse(session.shouldOfferFineScrubbingOnRelease())
+    }
+
+    @Test
+    fun expiredGuideLeavesHoverAndSnapFeedbackVisible() {
+        fun label(relative: Boolean, hover: Boolean = false, snap: String? = null) =
+            resolveProgressSeekPreviewStatusLabel(
+                isPointerHovering = hover, activeSnapLabel = snap, isFineScrubbingActive = false,
+                fineScrubbingAllowed = true, relativeDragEnabled = relative, showFineScrubbingGuide = false,
+            )
+        assertNull(label(false))
+        assertNull(label(true))
+        assertEquals("松手取消跳转", label(false, snap = "松手取消跳转"))
+        assertNotNull(label(false, hover = true))
+    }
+
+    @Test
     fun `seek preview status label prioritizes hover and snap before relative drag hint`() {
         assertEquals(
             "手写笔/指针悬停预览 · 点击跳转",
@@ -768,5 +826,72 @@ class VideoProgressScrubbingPolicyTest {
         assertEquals("核心体验", resolveActiveChapterLabelAtPosition(chapters, 120_000L))
         assertEquals("总结", resolveActiveChapterLabelAtPosition(chapters, 210_000L))
         assertNull(resolveActiveChapterLabelAtPosition(emptyList(), 30_000L))
+    }
+
+    @Test
+    fun `absolute scrub session reanchors smoothly when exiting fine scrubbing instead of jumping to raw touchX`() {
+        val durationMs = 400_000L
+        val session = ProgressScrubSession()
+        val config = VideoProgressScrubbingConfig(
+            fineScrubbingEnabled = true,
+            snapAndOriginCancelEnabled = false,
+            relativeDragEnabled = false,
+        )
+        // 绝对模式起手点在 50% 宽度 -> 200s
+        val start = session.start(
+            originPositionMs = 100_000L,
+            touchX = 500f,
+            touchY = 100f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+            relativeDragEnabled = false,
+        )
+        assertEquals(200_000L, start.targetPositionMs)
+
+        // 上滑进入精准时间轴并向右滑 200px（宽度 20%）-> 4x 精度移动 +20s（200s -> 220s）
+        val fineMove = session.update(
+            touchX = 700f,
+            touchY = 10f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+            config = config,
+            allowFineScrubbing = true,
+            enterFinePx = 80f,
+            exitFinePx = 20f,
+            snapPoints = emptyList(),
+        )
+        assertTrue(fineMove.fineScrubbingActive)
+        assertEquals(220_000L, fineMove.targetPositionMs)
+
+        // 下滑退出精准时间轴但 touchX 保持 700f：
+        // 若直接切回绝对映射会瞬跳到 280s；重锚后应留在 220s
+        val exitFineStationary = session.update(
+            touchX = 700f,
+            touchY = 95f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+            config = config,
+            allowFineScrubbing = true,
+            enterFinePx = 80f,
+            exitFinePx = 20f,
+            snapPoints = emptyList(),
+        )
+        assertFalse(exitFineStationary.fineScrubbingActive)
+        assertEquals(220_000L, exitFineStationary.targetPositionMs)
+
+        // 退出后继续向右滑 50px（宽度 5%）-> 从 220s 平滑增加 20s 到 240s
+        val afterExitMove = session.update(
+            touchX = 750f,
+            touchY = 95f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+            config = config,
+            allowFineScrubbing = true,
+            enterFinePx = 80f,
+            exitFinePx = 20f,
+            snapPoints = emptyList(),
+        )
+        assertFalse(afterExitMove.fineScrubbingActive)
+        assertEquals(240_000L, afterExitMove.targetPositionMs)
     }
 }

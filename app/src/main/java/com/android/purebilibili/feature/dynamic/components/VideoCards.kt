@@ -102,14 +102,16 @@ fun VideoCardLarge(
     publishTs: Long = 0L,
     isCollection: Boolean = false,
     collectionTitle: String = "",
-    cornerBadgeText: String? = null,
+    cornerBadgeText: String? = resolveDynamicArchiveBadgeLabel(archive),
     sharedElementKey: Any? = null,
     sourceIdentity: String = archive.bvid,
 ) {
     val context = LocalContext.current
     val coverUrl = remember(archive.cover) { normalizeDynamicCoverUrl(archive.cover) }
     val sponsorBadge = rememberSponsorFeedBadgeLabel(archive.bvid)
-    val resolvedCornerBadgeText = listOfNotNull(cornerBadgeText, sponsorBadge)
+    val collectionBadge = if (isCollection) stringResource(R.string.w11_collection) else null
+    val resolvedCornerBadgeText = listOfNotNull(cornerBadgeText, collectionBadge, sponsorBadge)
+        .distinct()
         .joinToString("/")
         .takeIf { it.isNotBlank() }
     val configuration = LocalConfiguration.current
@@ -260,7 +262,6 @@ fun VideoCardLarge(
             archive = archive,
             coverUrl = coverUrl,
             coverRequest = stationaryCoverRequest,
-            isCollection = isCollection,
             cornerBadgeText = resolvedCornerBadgeText,
             coverShape = coverShape,
             overlayModifier = nativeCardSnapshot.coverOverlayModifier,
@@ -298,7 +299,6 @@ private fun VideoCardLargeCover(
     archive: ArchiveMajor,
     coverUrl: String,
     coverRequest: ImageRequest,
-    isCollection: Boolean,
     cornerBadgeText: String?,
     coverShape: androidx.compose.ui.graphics.Shape,
     overlayModifier: Modifier = Modifier,
@@ -325,8 +325,7 @@ private fun VideoCardLargeCover(
         }
 
         Box(modifier = Modifier.fillMaxSize().then(overlayModifier)) {
-        val badgeText = cornerBadgeText ?: if (isCollection) stringResource(R.string.w11_collection) else null
-        if (!badgeText.isNullOrBlank()) {
+        if (!cornerBadgeText.isNullOrBlank()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -335,7 +334,7 @@ private fun VideoCardLargeCover(
                     .padding(horizontal = AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro, vertical = AppSpacingTokens.Micro)
             ) {
                 AppText(
-                    text = badgeText,
+                    text = cornerBadgeText,
                     fontSize = MaterialTheme.typography.labelSmall.fontSize,
                     fontWeight = FontWeight.Bold,
                     color = AppContentColors.onAccent()

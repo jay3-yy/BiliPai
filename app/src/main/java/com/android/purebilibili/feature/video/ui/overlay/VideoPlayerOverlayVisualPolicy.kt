@@ -140,3 +140,46 @@ fun resolveVideoPlayerOverlayVisualPolicy(
         tripleRingExtraSizeDp = 12
     )
 }
+
+internal const val PORTRAIT_FULLSCREEN_CHROME_MIN_HEIGHT_DP = 600
+
+internal data class VideoPlayerOverlayChromeMode(
+    val simplifiedPortraitChrome: Boolean,
+    val portraitFullscreenChrome: Boolean,
+)
+
+/**
+ * 决定播放器控制层是否采用精简竖屏布局与竖屏全屏专属信息/互动层。
+ *
+ * 在系统自由小窗、分屏或较矮视口中进入全屏时，系统可能维持竖向窗口尺寸（宽 < 高）。
+ * 此时保留 [simplifiedPortraitChrome] 以避免顶/底栏按钮拥挤，但不启用
+ * [portraitFullscreenChrome]（右侧竖屏互动栏、底部简介区与竖屏专用底栏），
+ * 防止遮挡居中视频画面、裁切画质按钮或隐藏退出全屏按钮。
+ */
+internal fun resolveVideoPlayerOverlayChromeMode(
+    isFullscreen: Boolean,
+    viewportIsLandscape: Boolean,
+    configurationIsPortrait: Boolean,
+    isInMultiWindowOrFloatingMode: Boolean,
+    viewportHeightDp: Int,
+): VideoPlayerOverlayChromeMode {
+    val simplifiedPortraitChrome = if (isFullscreen) {
+        !viewportIsLandscape
+    } else {
+        configurationIsPortrait
+    }
+    val portraitFullscreenChrome = isFullscreen &&
+        simplifiedPortraitChrome &&
+        !isInMultiWindowOrFloatingMode &&
+        viewportHeightDp >= PORTRAIT_FULLSCREEN_CHROME_MIN_HEIGHT_DP
+    return VideoPlayerOverlayChromeMode(
+        simplifiedPortraitChrome = simplifiedPortraitChrome,
+        portraitFullscreenChrome = portraitFullscreenChrome,
+    )
+}
+
+internal fun shouldShowBottomFullscreenToggle(
+    isFullscreen: Boolean,
+    viewportIsLandscape: Boolean,
+    portraitFullscreenChrome: Boolean,
+): Boolean = !isFullscreen || viewportIsLandscape || !portraitFullscreenChrome

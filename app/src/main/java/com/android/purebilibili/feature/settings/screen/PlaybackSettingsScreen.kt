@@ -1834,13 +1834,29 @@ private fun PlaybackInteractionSettingsSection(
     viewModel: SettingsViewModel,
     playbackControls: Boolean,
 ) {
+    if (playbackControls) {
+        PlaybackControlsInteractionSettingsSection(
+            context = context,
+            state = state,
+            viewModel = viewModel,
+        )
+    } else {
+        PlaybackCommentsInteractionSettingsSection(
+            context = context,
+            state = state,
+            viewModel = viewModel,
+        )
+    }
+}
+
+@Composable
+private fun PlaybackControlsInteractionSettingsSection(
+    context: Context,
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+) {
     val playerConfiguration = rememberSettingsPlayerConfiguration()
     val scope = rememberCoroutineScope()
-    val danmakuTapInteractionEnabled by remember(context) { SettingsManager.getDanmakuTapInteractionEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = true)
-    val hideInteractiveCommandDanmaku by remember(context) { com.android.purebilibili.core.store.SettingsManager.getDanmakuHideInteractiveCommands(context) }
-        .collectAsStateWithLifecycle(initialValue = false)
-    //  [新增] 自动播放下一个
     val autoPlayEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getAutoPlay(context) }.collectAsStateWithLifecycle(initialValue = true)
     val showDetailRelatedVideos by remember(context) { SettingsManager.getShowDetailRelatedVideos(context) }
         .collectAsStateWithLifecycle(initialValue = true)
@@ -1875,49 +1891,6 @@ private fun PlaybackInteractionSettingsSection(
             onDismiss = { showSubtitleAppearance = false },
         )
     }
-
-    val videoAiSummaryEntryEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getVideoAiSummaryEntryEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = true)
-    val videoDetailBgmVisible by remember(context) { com.android.purebilibili.core.store.SettingsManager.getVideoDetailBgmVisible(context) }
-        .collectAsStateWithLifecycle(initialValue = true)
-    val videoNoteEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getVideoNoteEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = true)
-    val videoNoteDefaultCollapsed by remember(context) { com.android.purebilibili.core.store.SettingsManager.getVideoNoteDefaultCollapsed(context) }
-        .collectAsStateWithLifecycle(initialValue = true)
-    val videoInfoDefaultExpanded by remember(context) { com.android.purebilibili.core.store.SettingsManager.getVideoInfoDefaultExpanded(context) }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val videoArgueMsgShown by remember(context) { com.android.purebilibili.core.store.SettingsManager.getVideoArgueMsgShown(context) }
-        .collectAsStateWithLifecycle(initialValue = true)
-    val showVideoDetailCommentCount by remember(context) { SettingsManager.getShowVideoDetailCommentCount(context) }
-        .collectAsStateWithLifecycle(initialValue = true)
-    val commentFraudDetectionEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getCommentFraudDetectionEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val commentAvatarPushEnabled by remember(context) { SettingsManager.getCommentAvatarPushEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val subReplyPreviewLikesEnabled by remember(context) { SettingsManager.getSubReplyPreviewLikesEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = true)
-    val commentMemberDecorationsEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getCommentMemberDecorationsEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val commentHideSearchKeywords by remember(context) { SettingsManager.getCommentHideSearchKeywords(context) }
-        .collectAsStateWithLifecycle(initialValue = true)
-    val commentIpLocationEnabled by remember(context) { SettingsManager.getCommentIpLocationEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = true)
-    val commentSexEnabled by remember(context) { SettingsManager.getCommentSexEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val detailedCommentTimeEnabled by remember(context) { SettingsManager.getDetailedCommentTimeEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val subReplyThreadedEnabled by remember(context) { SettingsManager.getSubReplyThreadedEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val subReplyLoadedCountEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getSubReplyLoadedCountEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val imagePreviewLongPressSaveEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getImagePreviewLongPressSaveEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = true)
-    val imagePreview3dPageEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getImagePreview3dPageEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = false)
-    val commentCollapsedReplyPreviewLimit by remember(context) { com.android.purebilibili.core.store.SettingsManager.getCommentCollapsedReplyPreviewLimit(context) }
-        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.SettingsManager
-                .DEFAULT_COMMENT_COLLAPSED_REPLY_PREVIEW_LIMIT
-        )
     val subtitlePreferenceDescription = when (subtitleAutoPreference) {
         SubtitleAutoPreference.OFF -> stringResource(R.string.pb_sub_auto_off_desc)
         SubtitleAutoPreference.ON -> stringResource(R.string.pb_sub_auto_on_desc)
@@ -1929,8 +1902,6 @@ private fun PlaybackInteractionSettingsSection(
     AppPreferenceGroup {
         // --- Click to Play ---
         val clickToPlayEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getClickToPlay(context) }.collectAsStateWithLifecycle(initialValue = true)
-
-            if (playbackControls) {
         SettingsItemAnchor("playback.click_to_play_enabled") {
             AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.AUTO_PLAY_ON_OPEN),
@@ -2219,7 +2190,65 @@ SettingsItemAnchor("playback.subtitle_auto_preference") {
                 iconTint = AppContentColors.secondaryText()
             )
         }
-        } else {
+    }
+}
+
+@Composable
+private fun PlaybackCommentsInteractionSettingsSection(
+    context: Context,
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+) {
+    val playerConfiguration = rememberSettingsPlayerConfiguration()
+    val scope = rememberCoroutineScope()
+    val danmakuTapInteractionEnabled by remember(context) { SettingsManager.getDanmakuTapInteractionEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val hideInteractiveCommandDanmaku by remember(context) { com.android.purebilibili.core.store.SettingsManager.getDanmakuHideInteractiveCommands(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val videoAiSummaryEntryEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getVideoAiSummaryEntryEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val videoDetailBgmVisible by remember(context) { com.android.purebilibili.core.store.SettingsManager.getVideoDetailBgmVisible(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val videoNoteEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getVideoNoteEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val videoNoteDefaultCollapsed by remember(context) { com.android.purebilibili.core.store.SettingsManager.getVideoNoteDefaultCollapsed(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val videoInfoDefaultExpanded by remember(context) { com.android.purebilibili.core.store.SettingsManager.getVideoInfoDefaultExpanded(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val videoArgueMsgShown by remember(context) { com.android.purebilibili.core.store.SettingsManager.getVideoArgueMsgShown(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val showVideoDetailCommentCount by remember(context) { SettingsManager.getShowVideoDetailCommentCount(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val commentFraudDetectionEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getCommentFraudDetectionEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val commentAvatarPushEnabled by remember(context) { SettingsManager.getCommentAvatarPushEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val subReplyPreviewLikesEnabled by remember(context) { SettingsManager.getSubReplyPreviewLikesEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val commentMemberDecorationsEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getCommentMemberDecorationsEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val commentHideSearchKeywords by remember(context) { SettingsManager.getCommentHideSearchKeywords(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val commentIpLocationEnabled by remember(context) { SettingsManager.getCommentIpLocationEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val commentSexEnabled by remember(context) { SettingsManager.getCommentSexEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val detailedCommentTimeEnabled by remember(context) { SettingsManager.getDetailedCommentTimeEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val subReplyThreadedEnabled by remember(context) { SettingsManager.getSubReplyThreadedEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val subReplyLoadedCountEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getSubReplyLoadedCountEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val imagePreviewLongPressSaveEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getImagePreviewLongPressSaveEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val imagePreview3dPageEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getImagePreview3dPageEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val commentCollapsedReplyPreviewLimit by remember(context) { com.android.purebilibili.core.store.SettingsManager.getCommentCollapsedReplyPreviewLimit(context) }
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.SettingsManager
+                .DEFAULT_COMMENT_COLLAPSED_REPLY_PREVIEW_LIMIT
+        )
+
+    AppPreferenceGroup {
         SettingsItemAnchor("playback.danmaku_tap_interaction_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.DANMAKU_TAP),
@@ -2689,8 +2718,6 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
                 iconTint = AppContentColors.secondaryText()
             )
             }
-    }
-
     }
 }
 

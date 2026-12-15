@@ -4,12 +4,29 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.compositeOver
+import com.android.purebilibili.core.theme.ACCESSIBLE_TEXT_MIN_CONTRAST
+import com.android.purebilibili.core.theme.calculateContrastRatio
+import com.android.purebilibili.feature.home.components.resolveLiquidGlassTuning
+import kotlin.test.assertTrue
 import com.android.purebilibili.core.store.home.GlassPopupPalette
 import com.materialkolor.hct.Hct
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class AppGlassPopupPaletteTest {
+    @Test
+    fun gestureDigitsKeepContrastOnBlackAndWhiteVideoFrames() {
+        val tuning = resolveLiquidGlassTuning(progress = 0.5f)
+        for (dark in listOf(false, true)) {
+            val text = if (dark) Color.White else Color.Black
+            val tint = resolveGestureGlassSurfaceColor(dark, tuning)
+            for (frame in listOf(Color.Black, Color.White)) {
+                assertTrue(calculateContrastRatio(text, tint.compositeOver(frame)) >= ACCESSIBLE_TEXT_MIN_CONTRAST)
+            }
+        }
+    }
+
     @Test
     fun missingOrUnknownPaletteKeepsOriginalColors() {
         assertEquals(GlassPopupPalette.DOCK, GlassPopupPalette.fromValue(0))

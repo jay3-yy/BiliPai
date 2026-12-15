@@ -2215,9 +2215,22 @@ private fun SpaceContent(
         val bannerPullEnabled = isPageActive && !isInitialLoading && selectedMainTab != SpaceMainTab.SHOP &&
             com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
             !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
+        val bannerPullContext = LocalContext.current
+        val pullExpandFullImageEnabled by remember(bannerPullContext) {
+            com.android.purebilibili.core.store.ContentDisplayPreferences
+                .profileSpacePullExpandFullImage(bannerPullContext)
+        }.collectAsStateWithLifecycle(initialValue = true)
         val bannerMaxPullPx = with(density) { SPACE_BANNER_MAX_PULL_OFFSET_DP.dp.toPx() }
         val bannerPreviewTriggerRef = remember(state.userInfo.mid) { arrayOfNulls<() -> Unit>(1) }
-        val bannerPull = remember(gridState, pagerState, bannerMaxPullPx, density.density, bannerPullEnabled, haptic) {
+        val bannerPull = remember(
+            gridState,
+            pagerState,
+            bannerMaxPullPx,
+            density.density,
+            bannerPullEnabled,
+            pullExpandFullImageEnabled,
+            haptic,
+        ) {
             SpaceBannerPullConnection(
                 scope = coroutineScope,
                 maxPullPx = bannerMaxPullPx,
@@ -2227,7 +2240,11 @@ private fun SpaceContent(
                         haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                     }
                 },
-                onExpandToFullPreview = { bannerPreviewTriggerRef[0]?.invoke() },
+                onExpandToFullPreview = if (pullExpandFullImageEnabled) {
+                    { bannerPreviewTriggerRef[0]?.invoke() }
+                } else {
+                    null
+                },
             ) {
                 !gridState.canScrollBackward && !pagerState.isScrollInProgress
             }

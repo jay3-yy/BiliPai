@@ -874,8 +874,9 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_tw_clear_profile_btn">Clear Local Taste Profile</string>
     <string name="w15_tw_privacy_note">All analysis stays strictly on-device.</string>
     <string name="w15_tw_clear_dialog_title">Clear Taste Profile</string>
-    <string name="w15_tw_clear_dialog_desc">Clear all local taste preferences and feedback?</string>
-    <string name="w15_tw_cleared_msg">Cleared; watchlist will re-learn locally</string>
+    <string name="w15_tw_clear_dialog_desc">Clear the current viewing account’s profile, the legacy shared profile and Not interested feedback shared with Home? This cannot be undone.</string>
+    <string name="w15_tw_learning_disabled">Learning from playback is off. Existing data is kept until you clear it below.</string>
+    <string name="w15_tw_cleared_msg">Local preferences and feedback cleared</string>
     <string name="w15_tw_mode_relax">Chill Mode</string>
     <string name="w15_tw_mode_learn">Deep Focus Mode</string>
     <string name="w15_tw_basis">Recommendation Basis</string>

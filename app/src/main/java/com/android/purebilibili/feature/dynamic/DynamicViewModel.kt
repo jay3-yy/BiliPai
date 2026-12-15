@@ -91,6 +91,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -100,6 +102,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -196,6 +199,11 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     //  [新增] 缓存关注列表
     private var cachedFollowings: List<FollowingUser> = emptyList()
     private var incrementalTimelineRefreshEnabled: Boolean = false
+    private var returnAutoRefreshMinutes: Int = DynamicSettingsStore.DEFAULT_RETURN_AUTO_REFRESH_MINUTES
+    private var leftPageAtElapsedMs: Long? = null
+    private var returnUpdateCheckJob: Job? = null
+    private val _returnAutoRefreshEvents = Channel<Int>(capacity = Channel.CONFLATED)
+    val returnAutoRefreshEvents: Flow<Int> = _returnAutoRefreshEvents.receiveAsFlow()
     private var lastFollowingsLoadMs: Long = 0L
     private var isFollowingsLoading: Boolean = false
     private val _authorSearchLoading = MutableStateFlow(false)
@@ -305,6 +313,11 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         viewModelScope.launch {
+            DynamicSettingsStore.observeReturnAutoRefreshMinutes(appContext).collect { minutes ->
+                returnAutoRefreshMinutes = minutes
+            }
+        }
+        viewModelScope.launch {
             com.android.purebilibili.core.store.home.DynamicSettingsStore
                 .observeUpListSortMode(appContext)
                 .collect { mode ->
@@ -353,6 +366,9 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 dismissedUplistUpdateMids = emptySet()
                 seenUplistPosts.clear()
                 uplistUpdatesJob = null
+                returnUpdateCheckJob?.cancel()
+                returnUpdateCheckJob = null
+                leftPageAtElapsedMs = null
                 lastFollowingsLoadMs = 0L
                 isFollowingsLoading = false
                 _authorSearchLoading.value = false
@@ -389,8 +405,71 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         val wasActive = pageActivity.value
         pageActivity.value = active
         if (active) {
+            val departedAt = if (!wasActive) leftPageAtElapsedMs.also { leftPageAtElapsedMs = null } else null
             if (!wasActive) requestSelfProfileRefresh()
             activateStartupLoads()
+            if (!wasActive) maybeScheduleReturnAutoRefreshCheck(departedAt)
+        } else if (wasActive) {
+            returnUpdateCheckJob?.cancel()
+            returnUpdateCheckJob = null
+            if (startupLoadsActivated) {
+                leftPageAtElapsedMs = android.os.SystemClock.elapsedRealtime()
+            }
+        }
+    }
+
+    private fun maybeScheduleReturnAutoRefreshCheck(departedAtElapsedMs: Long?) {
+        val nowElapsedMs = android.os.SystemClock.elapsedRealtime()
+        val thresholdMs = resolveDynamicReturnAutoRefreshThresholdMs(returnAutoRefreshMinutes)
+        val logicalTab = _selectedTab.value
+        val requestType = resolveDynamicFeedRequestType(logicalTab)
+        val currentPage = _uiState.value.timelinePage(requestType)
+        val hasLoadedInitialContent = startupLoadsActivated &&
+            currentPage.items.isNotEmpty() &&
+            !currentPage.isCachePlaceholder
+        if (!shouldCheckDynamicUpdatesOnReturn(
+                hasLoadedInitialContent = hasLoadedInitialContent,
+                isLoggedIn = activeAccountIdentity.mid != null,
+                selectedUserId = _selectedUserId.value,
+                isRefreshing = _isRefreshing.value,
+                isLoading = isTimelineLoading(requestType),
+                leftPageAtElapsedMs = departedAtElapsedMs,
+                nowElapsedMs = nowElapsedMs,
+                thresholdMs = thresholdMs,
+            )
+        ) {
+            return
+        }
+        returnUpdateCheckJob?.cancel()
+        val identity = activeAccountIdentity
+        returnUpdateCheckJob = launchAccount {
+            try {
+                val updateCount = DynamicRepository.getDynamicUpdateCount(
+                    scope = com.android.purebilibili.data.repository.DynamicFeedScope.DYNAMIC_SCREEN,
+                    type = requestType,
+                    advanceBaseline = false,
+                ).getOrNull() ?: return@launchAccount
+                currentCoroutineContext().ensureActive()
+                val nowTab = _selectedTab.value
+                val nowRequestType = resolveDynamicFeedRequestType(nowTab)
+                val sameAccountSession = identity == TokenManager.accountIdentity.value &&
+                    identity == activeAccountIdentity
+                if (shouldAutoRefreshAndScrollToTopOnReturn(
+                        updateCount = updateCount,
+                        isPageActive = isPageActive,
+                        selectedUserId = _selectedUserId.value,
+                        isRefreshing = _isRefreshing.value,
+                        isLoading = isTimelineLoading(nowRequestType),
+                        sameAccountSession = sameAccountSession,
+                    )
+                ) {
+                    _returnAutoRefreshEvents.trySend(nowTab)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 返回自动更新检测为尽力而为，网络异常时保留当前列表与浏览位置。
+            }
         }
     }
 

@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import com.android.purebilibili.feature.video.subtitle.rememberPiliSubtitleTools
 import com.android.purebilibili.feature.video.subtitle.PiliExternalSubtitleOverlay
 import com.android.purebilibili.feature.video.player.rememberPiliVideoContentActions
+import com.android.purebilibili.feature.video.screen.findActivity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.draw.clip
@@ -868,13 +869,38 @@ private fun VideoPlayerOverlayContent(
         )
     }
     val configuration = LocalConfiguration.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val displayContext = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current.displayContext
+    val hostActivity = remember(context) { context.findActivity() }
+    val isInMultiWindowOrFloatingMode = remember(
+        hostActivity,
+        displayContext,
+        configuration.screenWidthDp,
+        configuration.screenHeightDp,
+    ) {
+        hostActivity?.let {
+            com.android.purebilibili.feature.video.screen.isActivityInMultiWindowOrFloatingMode(
+                activity = it,
+                displayContext = displayContext,
+            )
+        } ?: displayContext.isInMultiWindowMode
+    }
     val viewportIsLandscape = playerBoundsInWindow?.let { it.width > it.height }
         ?: (configuration.screenWidthDp > configuration.screenHeightDp)
+    val viewportHeightDp = playerBoundsInWindow?.let { bounds ->
+        with(density) { bounds.height.toDp().value.toInt() }
+    } ?: configuration.screenHeightDp
     // 竖屏页面的内嵌视频与竖屏全屏共用精简策略；宽屏视频视口不能代表页面方向。
     val hideCenterPlayback = rememberHideCenterPlayback()
-    val simplifiedPortraitChrome = if (isFullscreen) !viewportIsLandscape else
-        configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
-    val portraitFullscreenChrome = isFullscreen && simplifiedPortraitChrome
+    val overlayChromeMode = resolveVideoPlayerOverlayChromeMode(
+        isFullscreen = isFullscreen,
+        viewportIsLandscape = viewportIsLandscape,
+        configurationIsPortrait = configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT,
+        isInMultiWindowOrFloatingMode = isInMultiWindowOrFloatingMode,
+        viewportHeightDp = viewportHeightDp,
+    )
+    val simplifiedPortraitChrome = overlayChromeMode.simplifiedPortraitChrome
+    val portraitFullscreenChrome = overlayChromeMode.portraitFullscreenChrome
     val customizeFullscreenMoreMenu = isFullscreen && viewportIsLandscape
     val fullscreenMenuConfiguration = if (customizeFullscreenMoreMenu) {
         rememberPlayerMenuConfiguration(PlayerMenuStore.FULLSCREEN)
@@ -1551,7 +1577,7 @@ private fun VideoPlayerOverlayContent(
                     onTopShortcutCapacityChanged = if (customizeFullscreenMoreMenu) ({ topShortcutFits = it }) else null,
                     simplifiedPortrait = simplifiedPortraitChrome,
                     authorKey = bvid,
-                    authorName = if (portraitFullscreenChrome) "" else videoOwnerName,
+                    authorName = if (simplifiedPortraitChrome) "" else videoOwnerName,
                     authorFace = state.videoOwnerFace,
                     isFollowing = state.isFollowed,
                     followStatusKnown = state.followStatusKnown,
@@ -1635,7 +1661,7 @@ private fun VideoPlayerOverlayContent(
                 )
                 }
                 // 横屏顶部快捷键开关不控制竖屏互动栏。
-                val showPortraitEngagementRail = isFullscreen && simplifiedPortraitChrome && bvid.isNotBlank()
+                val showPortraitEngagementRail = portraitFullscreenChrome && bvid.isNotBlank()
                 if (showPortraitEngagementRail) {
                     Box(
                         modifier = Modifier.fillMaxSize().layout { measurable, constraints ->
@@ -1753,6 +1779,7 @@ private fun VideoPlayerOverlayContent(
                             isPlaying = effectiveIsPlaying,
                             onPlayPauseClick = { togglePlayPause() },
                             simplifiedPortrait = simplifiedPortraitChrome,
+                            portraitFullscreenChrome = portraitFullscreenChrome,
                             danmakuEnabled = danmakuEnabled,
                             onDanmakuToggle = onDanmakuToggle,
                             onSendDanmakuClick = onDanmakuInputClick,
@@ -2600,7 +2627,7 @@ private fun OverlayPortraitMoreMenuHost(
                     action = actions.onDislike,
                 )
             }
-            if (!state.isFullscreen) {
+            if (!portraitFullscreenChrome) {
                 add(
                     PortraitMoreMenuEntry.COIN,
                     currentValue = stringResource(R.string.vp_ov_coined).takeIf { state.isCoined },

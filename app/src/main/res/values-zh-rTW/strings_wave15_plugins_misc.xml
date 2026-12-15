@@ -874,8 +874,9 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_tw_clear_profile_btn">清空本機推薦畫像與回饋</string>
     <string name="w15_tw_privacy_note">所有設定僅於本機生效，不上傳你的歷史記錄。</string>
     <string name="w15_tw_clear_dialog_title">清空推薦畫像</string>
-    <string name="w15_tw_clear_dialog_desc">確定清空本機推薦畫像與不感興趣回饋嗎？此操作不可復原。</string>
-    <string name="w15_tw_cleared_msg">已清空，本機推薦將重新學習</string>
+    <string name="w15_tw_clear_dialog_desc">確定清空目前觀看帳號的推薦畫像、舊版共用畫像及首頁共用的不感興趣回饋嗎？此操作無法復原。</string>
+    <string name="w15_tw_learning_disabled">外掛已關閉，已停止學習觀看偏好。已有資料會保留，仍可在下方清空。</string>
+    <string name="w15_tw_cleared_msg">已清空本機推薦畫像與回饋</string>
     <string name="w15_tw_mode_relax">今晚輕鬆看</string>
     <string name="w15_tw_mode_learn">深度學習看</string>
     <string name="w15_tw_basis">推薦依據</string>

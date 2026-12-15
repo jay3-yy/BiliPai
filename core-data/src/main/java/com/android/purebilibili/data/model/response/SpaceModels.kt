@@ -869,6 +869,7 @@ data class SpaceDynamicArchive(
     val stat: SpaceDynamicArchiveStat = SpaceDynamicArchiveStat(),
     val badge: DynamicMajorBadge? = null,
     @SerialName("is_charging_arc")
+    @Serializable(with = FlexibleBooleanSerializer::class)
     val isChargingArc: Boolean = false,
     @SerialName("is_upower_exclusive")
     @Serializable(with = FlexibleBooleanSerializer::class)
@@ -877,12 +878,16 @@ data class SpaceDynamicArchive(
     @Serializable(with = FlexibleBooleanSerializer::class)
     val isUpowerExclusiveWithQa: Boolean = false,
     @SerialName("elec_arc_type")
+    @Serializable(with = FlexibleIntSerializer::class)
     val elecArcType: Int = 0,
     @SerialName("is_ugcpay")
+    @Serializable(with = FlexibleBooleanSerializer::class)
     val isUgcpay: Boolean = false,
     @SerialName("ugc_pay")
+    @Serializable(with = FlexibleIntSerializer::class)
     val ugcPay: Int = 0,
     @SerialName("ugc_pay_preview")
+    @Serializable(with = FlexibleIntSerializer::class)
     val ugcPayPreview: Int = 0
 )
 

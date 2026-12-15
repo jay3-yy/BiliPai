@@ -9,6 +9,21 @@ import kotlin.test.assertTrue
 
 class PlayerPageBackdropPolicyTest {
     @Test
+    fun overlappingFeedbackHoldsCaptureOnlyWhileVisibleAndAllowed() {
+        fun capture(count: Int, allowed: Boolean = true, mini: Boolean = false) =
+            shouldCapturePlayerPageBackdrop(
+                glassSupported = true, controlsRequestCapture = false, controlsExitVisible = false,
+                visualWorkActive = true, miniMode = mini, overlaysSuppressed = false,
+                recordingAllowed = allowed, feedbackConsumers = count,
+            )
+        assertTrue(capture(2))
+        assertTrue(capture(1))
+        assertFalse(capture(0))
+        assertFalse(capture(1, allowed = false))
+        assertFalse(capture(1, mini = true))
+    }
+
+    @Test
     fun losingRecordingPermissionStopsEvenAnExitFadeWithoutChangingTheSurface() {
         for (controls in listOf(false, true)) {
             for (fading in listOf(false, true)) {
