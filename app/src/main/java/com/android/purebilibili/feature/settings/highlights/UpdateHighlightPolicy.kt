@@ -1497,7 +1497,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0129Highlights(661) + release0129Highlights(662) +
     release0130Highlights(663) + release0130Highlights(664) +
     release0131Highlights(665) + release0132Highlights(666) + release0133Highlights(667) +
-    release0134Highlights(669) + release0136Highlights(672)
+    release0134Highlights(669) + release0136Highlights(672) + release0137Highlights(675)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1543,6 +1543,88 @@ private fun release0132Highlights(versionCode: Int): List<UpdateHighlight> = lis
         title = localizedString(R.string.release666_hl_comment_network_t, "评论层级、网络与动效细节优化"),
         description = localizedString(R.string.release666_hl_comment_network_d, "增强评论楼中楼预览层级背景区分，优化代理、DoH、CDN 预取竞速、封面预加载与卡片动效。"),
         icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+)
+
+private fun release0137Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "dynamic_refresh_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release675_hl_dynamic_refresh_t, "动态页支持离开后自动刷新"),
+        description = localizedString(
+            R.string.release675_hl_dynamic_refresh_d,
+            "离开动态页超过设定时长且有新动态时，返回自动回顶并刷新；无更新或筛选单个 UP 主时保留浏览位置。",
+        ),
+        action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_home_title, "首页与动态"),
+        icon = UpdateHighlightIcon.HISTORY,
+    ),
+    UpdateHighlight(
+        id = "fine_scrub_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release675_hl_fine_scrub_t, "进度条新增精准时间轴引导"),
+        description = localizedString(
+            R.string.release675_hl_fine_scrub_d,
+            "拖动进度条时可一键开启精准时间轴，方便后续上滑进入逐秒微调。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_playback_title, "播放与解码"),
+        icon = UpdateHighlightIcon.SPEED,
+    ),
+    UpdateHighlight(
+        id = "feedback_glass_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release675_hl_feedback_glass_t, "播放器提示统一玻璃胶囊"),
+        description = localizedString(
+            R.string.release675_hl_feedback_glass_d,
+            "音量、亮度、二指倍速与进度预览提示统一采用液态玻璃胶囊样式，阅读对比更清晰。",
+        ),
+        icon = UpdateHighlightIcon.TUNE,
+    ),
+    UpdateHighlight(
+        id = "space_pull_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release675_hl_space_pull_t, "主页下拉展开全图可独立开关"),
+        description = localizedString(
+            R.string.release675_hl_space_pull_d,
+            "可在外观设置中控制个人主页与 UP 主空间是否支持下拉展开完整头图或头像。",
+        ),
+        action = UpdateHighlightAction.OPEN_IMAGE_DISPLAY_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_appearance_title, "外观与主题"),
+        icon = UpdateHighlightIcon.CREATOR_PROFILE,
+    ),
+    UpdateHighlight(
+        id = "dynamic_card_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release675_hl_dynamic_card_t, "动态卡片壁纸与展示优化"),
+        description = localizedString(
+            R.string.release675_hl_dynamic_card_d,
+            "改善动态卡片与侧栏在壁纸背景下的对比度，优化转发内容与角标显示。",
+        ),
+        icon = UpdateHighlightIcon.PALETTE,
+    ),
+    UpdateHighlight(
+        id = "today_watch_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release675_hl_today_watch_t, "今晚看什么画像按账号隔离"),
+        description = localizedString(
+            R.string.release675_hl_today_watch_d,
+            "本地推荐画像按当前观看账号独立保存，关闭插件即停止学习，清空前会明确提示影响范围。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    UpdateHighlight(
+        id = "phosphor_prev_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release675_hl_phosphor_prev_t, "补齐全局 Phosphor 上一集图标"),
+        description = localizedString(
+            R.string.release675_hl_phosphor_prev_d,
+            "修复全局 Phosphor 图标模式下播放器「上一集」与「下一集」图标风格、大小不一致的问题。",
+        ),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
     ),
 )
 
