@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.screenshot
 
+import android.os.SystemClock
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -24,14 +25,52 @@ fun Modifier.appScreenshotGestureDetector(
         awaitPointerEventScope {
             var hasTriggeredInCurrentGesture = false
             var twoFingerStartedAtMillis: Long? = null
+            var twoFingerHotZonePositions: List<AppScreenshotPointerPosition>? = null
             var threeFingerStartCentroid: Offset? = null
 
             while (true) {
-                val event = awaitPointerEvent()
+                val pendingTwoFingerStart = twoFingerStartedAtMillis
+                val event = if (
+                    enabled &&
+                    !blocked &&
+                    !hasTriggeredInCurrentGesture &&
+                    mode == AppScreenshotGestureMode.TOP_RIGHT_TWO_FINGER_LONG_PRESS &&
+                    pendingTwoFingerStart != null &&
+                    twoFingerHotZonePositions != null
+                ) {
+                    val elapsed = (SystemClock.uptimeMillis() - pendingTwoFingerStart).coerceAtLeast(0L)
+                    val remaining = (TOP_RIGHT_LONG_PRESS_MILLIS - elapsed).coerceAtLeast(1L)
+                    withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                } else {
+                    awaitPointerEvent()
+                }
+                if (event == null) {
+                    val positions = twoFingerHotZonePositions.orEmpty()
+                    val startedAt = twoFingerStartedAtMillis
+                    if (
+                        startedAt != null &&
+                        shouldTriggerTopRightTwoFingerLongPress(
+                            enabled = enabled,
+                            blocked = blocked,
+                            pointerCount = positions.size,
+                            pointerPositions = positions,
+                            elapsedMillis = (SystemClock.uptimeMillis() - startedAt).coerceAtLeast(0L),
+                            screenWidthPx = size.width.toFloat(),
+                            hotZoneSizePx = hotZoneSizePx,
+                        )
+                    ) {
+                        hasTriggeredInCurrentGesture = true
+                        twoFingerStartedAtMillis = null
+                        twoFingerHotZonePositions = null
+                        onCaptureRequested()
+                    }
+                    continue
+                }
                 val pressedChanges = event.changes.filter { it.pressed }
                 if (pressedChanges.isEmpty()) {
                     hasTriggeredInCurrentGesture = false
                     twoFingerStartedAtMillis = null
+                    twoFingerHotZonePositions = null
                     threeFingerStartCentroid = null
                     continue
                 }
@@ -41,24 +80,35 @@ fun Modifier.appScreenshotGestureDetector(
 
                 when (mode) {
                     AppScreenshotGestureMode.TOP_RIGHT_TWO_FINGER_LONG_PRESS -> {
-                        val startedAt = twoFingerStartedAtMillis
-                            ?: pressedChanges.minOf { it.uptimeMillis }.also { twoFingerStartedAtMillis = it }
-                        val elapsedMillis = pressedChanges.maxOf { it.uptimeMillis } - startedAt
-                        val shouldTrigger = shouldTriggerTopRightTwoFingerLongPress(
+                        if (pressedChanges.size != 2) {
+                            twoFingerStartedAtMillis = null
+                            twoFingerHotZonePositions = null
+                            continue
+                        }
+                        val positions = pressedChanges.toAppScreenshotPointerPositions()
+                        val inHotZone = shouldTriggerTopRightTwoFingerLongPress(
                             enabled = enabled,
                             blocked = blocked,
                             pointerCount = pressedChanges.size,
-                            pointerPositions = pressedChanges.toAppScreenshotPointerPositions(),
-                            elapsedMillis = elapsedMillis,
+                            pointerPositions = positions,
+                            elapsedMillis = TOP_RIGHT_LONG_PRESS_MILLIS,
                             screenWidthPx = size.width.toFloat(),
-                            hotZoneSizePx = hotZoneSizePx
+                            hotZoneSizePx = hotZoneSizePx,
                         )
-                        if (shouldTrigger) {
-                            hasTriggeredInCurrentGesture = true
-                            onCaptureRequested()
-                        }
-                        if (pressedChanges.size != 2) {
+                        if (!inHotZone) {
                             twoFingerStartedAtMillis = null
+                            twoFingerHotZonePositions = null
+                            continue
+                        }
+                        val nowMs = SystemClock.uptimeMillis()
+                        val startedAt = twoFingerStartedAtMillis ?: nowMs.also { twoFingerStartedAtMillis = it }
+                        twoFingerHotZonePositions = positions
+                        val elapsedMillis = (nowMs - startedAt).coerceAtLeast(0L)
+                        if (elapsedMillis >= TOP_RIGHT_LONG_PRESS_MILLIS) {
+                            hasTriggeredInCurrentGesture = true
+                            twoFingerStartedAtMillis = null
+                            twoFingerHotZonePositions = null
+                            onCaptureRequested()
                         }
                     }
 

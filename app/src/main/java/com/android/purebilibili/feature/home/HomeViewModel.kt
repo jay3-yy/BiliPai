@@ -232,6 +232,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val blockedUpRepository = com.android.purebilibili.data.repository.BlockedUpRepository(application)
     private var blockedMids: Set<Long> = emptySet()
     private val todayWatchHistory = TodayWatchHistorySource()
+    private var todayWatchHistorySession: com.android.purebilibili.core.store.TodayWatchSession? = null
     private var expandedCandidateCache: TodayWatchExpandedCandidateCache? = null
     private var todayWatchRebuildJob: Job? = null
     private var todayWatchBuildGeneration: Long = 0L
@@ -591,6 +592,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         )
         if (!runtime.enabled && clearWhenDisabled) {
             cancelTodayWatchPlanRebuild(clearExpandedCache = true)
+            todayWatchHistory.clear()
         }
         _uiState.update { currentState ->
             val nextState = currentState.copy(
@@ -707,7 +709,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         if (!runtime.enabled) {
             return
         }
+        val session = TodayWatchProfileStore.currentSession() ?: return
+        if (todayWatchHistorySession != session) {
+            todayWatchHistory.clear()
+            todayWatchHistorySession = session
+        }
+        fun isCurrentBuild() = shouldApplyTodayWatchBuildResult(generation, todayWatchBuildGeneration) &&
+            session == TodayWatchProfileStore.currentSession()
         syncTodayWatchFeedbackFromStore()
+        ensureAccountCurrent(identity)
+        if (!isCurrentBuild()) return
 
         val recommendVideos = getRecommendCandidates()
         if (recommendVideos.isEmpty()) {
@@ -726,15 +737,20 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val history = todayWatchHistory.load(
             forceReload = forceReloadHistory,
             sampleLimit = runtime.historySampleLimit,
-            ensureCurrent = { ensureAccountCurrent(identity) },
+            ensureCurrent = {
+                ensureAccountCurrent(identity)
+                if (!isCurrentBuild()) throw CancellationException("Today Watch session ended")
+            },
         )
         val historySample = history.videos
         ensureAccountCurrent(identity)
-        if (!shouldApplyTodayWatchBuildResult(generation, todayWatchBuildGeneration)) return
-        val creatorSignals = TodayWatchProfileStore.getCreatorSignals(
-            context = getApplication(),
-            limit = runtime.historySampleLimit / 4
-        ).map {
+        if (!isCurrentBuild()) return
+        val creatorSignals = withContext(Dispatchers.IO) {
+            TodayWatchProfileStore.getCreatorSignals(
+                context = getApplication(),
+                limit = runtime.historySampleLimit / 4,
+            )
+        }.map {
             RecommendationCreatorSignal(
                 mid = it.mid,
                 name = it.name,
@@ -742,6 +758,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 watchCount = it.watchCount
             )
         }
+        ensureAccountCurrent(identity)
+        if (!isCurrentBuild()) return
         val eyeCareNightActive = runtime.linkEyeCareSignal &&
             PluginManager.getPlugin(EyeProtectionPluginApi::class)?.isNightModeActive?.value == true
 
@@ -785,7 +803,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
         val localResult = buildResult(recommendVideos)
         ensureAccountCurrent(identity)
-        if (!shouldApplyTodayWatchBuildResult(generation, todayWatchBuildGeneration)) return
+        if (!isCurrentBuild()) return
 
         _uiState.update {
             it.copy(
@@ -806,11 +824,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             ensureAccountCurrent(identity)
             val mergedCandidates = mergeTodayWatchCandidates(recommendVideos, currentCandidates)
             if (mergedCandidates.size > recommendVideos.size &&
-                shouldApplyTodayWatchBuildResult(generation, todayWatchBuildGeneration)
+                isCurrentBuild()
             ) {
                 val expandedPlan = buildResult(mergedCandidates)
                 ensureAccountCurrent(identity)
-                if (!shouldApplyTodayWatchBuildResult(generation, todayWatchBuildGeneration)) return
+                if (!isCurrentBuild()) return
                 _uiState.update {
                     it.copy(
                         todayWatchPlan = expandedPlan,
@@ -823,12 +841,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
         val expandedResult = VideoRepository.getHomeVideos(refreshIdx + 1)
         ensureAccountCurrent(identity)
-        if (!shouldApplyTodayWatchBuildResult(generation, todayWatchBuildGeneration)) return
+        if (!isCurrentBuild()) return
 
         expandedResult.onSuccess { rawCandidates ->
             val expandedCandidates = filterTodayWatchExpandedCandidates(rawCandidates)
             ensureAccountCurrent(identity)
-            if (!shouldApplyTodayWatchBuildResult(generation, todayWatchBuildGeneration)) return
+            if (!isCurrentBuild()) return
             expandedCandidateCache = TodayWatchExpandedCandidateCache(
                 baseSignature = baseSignature,
                 candidates = rawCandidates,
@@ -836,11 +854,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             )
             val mergedCandidates = mergeTodayWatchCandidates(recommendVideos, expandedCandidates)
             if (mergedCandidates.size > recommendVideos.size &&
-                shouldApplyTodayWatchBuildResult(generation, todayWatchBuildGeneration)
+                isCurrentBuild()
             ) {
                 val expandedPlan = buildResult(mergedCandidates)
                 ensureAccountCurrent(identity)
-                if (!shouldApplyTodayWatchBuildResult(generation, todayWatchBuildGeneration)) return
+                if (!isCurrentBuild()) return
                 _uiState.update {
                     it.copy(
                         todayWatchPlan = expandedPlan,
@@ -850,7 +868,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
         }.onFailure { error ->
             if (error is CancellationException) throw error
-            if (shouldApplyTodayWatchBuildResult(generation, todayWatchBuildGeneration)) {
+            if (isCurrentBuild()) {
                 _uiState.update {
                     it.copy(todayWatchError = w11HomeStr(R.string.w11_today_watch_expand_fallback, "扩充候选失败，已使用本地候选"))
                 }

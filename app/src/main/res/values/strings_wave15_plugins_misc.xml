@@ -874,8 +874,9 @@ https://meta.appinn.net/t/topic/85526</string>
     <string name="w15_tw_clear_profile_btn">清空本地推荐画像与反馈</string>
     <string name="w15_tw_privacy_note">所有设置仅在本地生效，不上传你的历史记录。</string>
     <string name="w15_tw_clear_dialog_title">清空推荐画像</string>
-    <string name="w15_tw_clear_dialog_desc">确定清空本地推荐画像与不感兴趣反馈吗？该操作不可恢复。</string>
-    <string name="w15_tw_cleared_msg">已清空，本地推荐将重新学习</string>
+    <string name="w15_tw_clear_dialog_desc">确定清空当前观看账号的推荐画像、旧版共享画像和首页共用的不感兴趣反馈吗？该操作不可恢复。</string>
+    <string name="w15_tw_learning_disabled">插件已关闭，已停止学习观看偏好。已有数据会保留，仍可在下方清空。</string>
+    <string name="w15_tw_cleared_msg">已清空本地推荐画像与反馈</string>
     <string name="w15_tw_mode_relax">今晚轻松看</string>
     <string name="w15_tw_mode_learn">深度学习看</string>
     <string name="w15_tw_basis">推荐依据</string>

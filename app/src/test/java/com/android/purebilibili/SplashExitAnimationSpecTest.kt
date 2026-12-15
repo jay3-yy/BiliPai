@@ -10,8 +10,21 @@ class SplashExitAnimationSpecTest {
     fun usesExpectedDefaultAnimationSpecValues() {
         assertEquals(300L, splashExitDurationMs())
         assertEquals(220f, splashExitTranslateYDp(), 0.001f)
-        assertEquals(1.12f, splashExitScaleEnd(), 0.001f)
-        assertEquals(24f, splashExitBlurRadiusEnd(), 0.001f)
+        assertEquals(splashExitBlurRadiusPx(112) * 2, splashExitBlurRadiusPx(224), 0.001f)
+    }
+
+    @Test
+    fun iconApproachesThenTiltsAndAcceleratesAwayWhileVisible() {
+        assertEquals(1f, splashFlightScale(0f), 0.001f)
+        assertEquals(0f, splashFlightTilt(0f), 0.001f)
+        assertEquals(0f, splashFlightDistance(0f), 0.001f)
+        assertTrue(splashFlightScale(0.28f) > 1f)
+        assertTrue(splashFlightScale(0.6f) < splashFlightScale(0.28f))
+        assertTrue(splashFlightScale(1f) < 1f)
+        assertTrue(splashFlightTilt(0.5f) > 0.5f)
+        assertTrue(splashExitIconAlpha(0.5f) * splashExitBackgroundAlpha(0.5f) > 0.4f)
+        assertTrue(splashFlightDistance(0.5f) < 0.5f)
+        assertEquals(1f, splashFlightDistance(1f), 0.001f)
     }
 
     @Test
