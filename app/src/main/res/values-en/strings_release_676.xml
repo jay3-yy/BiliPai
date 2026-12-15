@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release676_hl_video_free_drag_t">Free-Drag Video Return Gesture</string>
+    <string name="release676_hl_video_free_drag_d">Enable in Animation settings to drag the video freely in any direction via swipe, top pull-down, or system back and spring back to its card.</string>
+    <string name="release676_hl_listen_auto_resume_t">Listen-Video Auto-Resume Toggle</string>
+    <string name="release676_hl_listen_auto_resume_d">Choose in Playback settings whether entering Listen Video for the first time after launch automatically resumes the last track.</string>
+    <string name="release676_hl_home_feed_cursor_t">Home Feed Columns, Cursor &amp; Cover Crop</string>
+    <string name="release676_hl_home_feed_cursor_d">Feed requests now follow the active grid column count, use official mobile idx cursors, and crop covers to the card frame.</string>
+    <string name="release676_hl_mobile_heartbeat_t">Official Mobile Heartbeat &amp; Feedback Fields</string>
+    <string name="release676_hl_mobile_heartbeat_d">Playback heartbeat now uses the official mobile endpoint with full progress and audio fields, and recommendation dislikes restore attribution parameters.</string>
+    <string name="release676_hl_player_recovery_t">Player Timeout &amp; Surface Recovery</string>
+    <string name="release676_hl_player_recovery_d">Improved timeout error recovery, video surface reattachment, mini-player cleanup, and background playback service lifecycle handling.</string>
+    <string name="release676_hl_liquid_indicator_drag_t">Liquid Glass Indicator Gesture Stability</string>
+    <string name="release676_hl_liquid_indicator_drag_d">Fixed unresponsive indicator dragging under Reduce Motion, disabled component motion, or unfocused split-screen, and prevented diagonal jitter from swallowing taps.</string>
+    <string name="release676_hl_shared_transition_t">Shared Container &amp; Split-Pane Polish</string>
+    <string name="release676_hl_shared_transition_d">Refined shared-container transitions, predictive-back blur blending, and large-screen companion pane divider gestures.</string>
+</resources>

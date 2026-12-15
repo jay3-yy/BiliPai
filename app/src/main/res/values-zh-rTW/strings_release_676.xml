@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release676_hl_video_free_drag_t">新增影片自由跟手返回</string>
+    <string name="release676_hl_video_free_drag_d">在動畫設定中開啟後，橫滑、滑到頂部下拉或系統返回手勢均可全向拖動影片並彈回原卡片。</string>
+    <string name="release676_hl_listen_auto_resume_t">聽影片支援自動續播開關</string>
+    <string name="release676_hl_listen_auto_resume_d">可在播放設定中控制啟動後首次進入聽影片是否自動播放上次曲目，關閉後停留在清單自由選曲。</string>
+    <string name="release676_hl_home_feed_cursor_t">首頁推薦欄數、游標與封面最佳化</string>
+    <string name="release676_hl_home_feed_cursor_d">推薦請求跟隨實際網格欄數，手機端分頁改用官方游標並依卡片框比例裁切封面。</string>
+    <string name="release676_hl_mobile_heartbeat_t">心跳升級官方介面與負回饋歸因</string>
+    <string name="release676_hl_mobile_heartbeat_d">播放心跳改走官方行動端介面並完善進度與音訊欄位，推薦負回饋補齊完整歸因參數。</string>
+    <string name="release676_hl_player_recovery_t">播放器逾時與 Surface 恢復加固</string>
+    <string name="release676_hl_player_recovery_d">修正播放器逾時恢復策略，改進影片畫面恢復、小窗釋放與背景播放生命週期穩定性。</string>
+    <string name="release676_hl_liquid_indicator_drag_t">液態玻璃指示器手勢穩定性修正</string>
+    <string name="release676_hl_liquid_indicator_drag_d">修正減弱動態效果、關閉元件動效或分割畫面失焦下拖動無反應，以及斜滑抖動誤吞點擊的問題。</string>
+    <string name="release676_hl_shared_transition_t">共享容器轉場與大螢幕分欄最佳化</string>
+    <string name="release676_hl_shared_transition_d">最佳化頁面共享容器過渡、預測返回背景模糊以及平板／摺疊螢幕分欄拖動手感。</string>
+</resources>
