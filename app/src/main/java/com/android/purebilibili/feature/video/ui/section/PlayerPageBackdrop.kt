@@ -85,8 +85,12 @@ internal fun rememberPlayerPageBackdrop(
     }
 }
 
+internal val LocalPlayerFeedbackCapture = compositionLocalOf<PlayerPageBackdropCapture?> { null }
+
 @Stable
 internal class PlayerPageBackdropCapture {
+    // 进度、长按倍速和双指倍速可能同时退场，各自释放自己的采样请求。
+    var feedbackConsumers by androidx.compose.runtime.mutableIntStateOf(0)
     var activePage by mutableStateOf<PlayerPageBackdrop?>(null)
     val gestureGlassVisible = mutableStateOf(false)
 
@@ -131,6 +135,7 @@ internal fun PlayerPageBackdropCaptureEffect(
         controlsRequestCapture = requested,
         // 手势胶囊还会停留并退场，独立于控制条，不能延长舞台按钮的可见时间。
         controlsExitVisible = exitVisible || capture.gestureGlassVisible.value,
+        feedbackConsumers = capture.feedbackConsumers,
         visualWorkActive = visualWorkActive,
         miniMode = miniMode,
         overlaysSuppressed = overlaysSuppressed,
@@ -213,8 +218,9 @@ internal fun shouldCapturePlayerPageBackdrop(
     miniMode: Boolean,
     overlaysSuppressed: Boolean,
     recordingAllowed: Boolean = true,
+    feedbackConsumers: Int = 0,
 ): Boolean = glassSupported && recordingAllowed && visualWorkActive && !miniMode && !overlaysSuppressed &&
-    (controlsRequestCapture || controlsExitVisible)
+    (controlsRequestCapture || controlsExitVisible || feedbackConsumers > 0)
 
 /** 仅录入玻璃的隐藏底图，绝不把低分辨率帧叠到实际播放画面上。 */
 @Composable

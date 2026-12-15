@@ -64,4 +64,30 @@ class PortraitPagerZoomAndKeyPolicyTest {
         assertTrue("BV1" in map)
         assertTrue("BV4" in map)
     }
+
+    @Test
+    fun `portrait locked long press speed restores on page leave and stays visible while active`() {
+        // 离开当前页时，无论是长按中还是已锁定倍速，都应触发还原
+        assertTrue(shouldRestorePortraitLongPressSpeed(isLongPressing = true, isCurrentPage = false))
+        assertTrue(!shouldRestorePortraitLongPressSpeed(isLongPressing = true, isCurrentPage = true))
+
+        // 锁定态下即使设置了隐藏提示或曾手动关闭过，仍应保留可见以便用户看到锁定状态并一键解除
+        val locked = true
+        assertTrue(
+            com.android.purebilibili.feature.video.ui.section.shouldShowLongPressSpeedFeedback(
+                isLongPressing = false || locked,
+                isPlaybackSurfaceActive = true,
+                hintDismissed = true && !locked,
+                hintHidden = true && !locked,
+            )
+        )
+        assertTrue(
+            !com.android.purebilibili.feature.video.ui.section.shouldShowLongPressSpeedFeedback(
+                isLongPressing = false || locked,
+                isPlaybackSurfaceActive = false,
+                hintDismissed = false,
+                hintHidden = false,
+            )
+        )
+    }
 }

@@ -24,6 +24,19 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class VideoGestureFeedbackPolicyTest {
+    @Test
+    fun timeAndSpeedRespectSignedValuesAndRapidDirectionChanges() {
+        val hour = resolveGlassDigitRollDecision(3599L, 3600L, 80L, false)
+        assertEquals(1, hour.direction)
+        assertEquals(0f, hour.initialProgress)
+        assertEquals(-1, resolveGlassDigitRollDecision(-5L, -6L, 80L, false).direction)
+        val faster = resolveGlassDigitRollDecision(100L, 125L, 80L, false, unitsPerStep = 100L)
+        assertEquals(0f, faster.initialProgress)
+        val reverse = resolveGlassDigitRollDecision(125L, 100L, 16L, false, unitsPerStep = 100L)
+        assertEquals(-1, reverse.direction)
+        assertEquals(1f, glassIncomingDigitAlpha(reverse.initialProgress))
+    }
+
 
     @Test
     fun `resolveGestureIndicatorLabel returns brightness label`() {
@@ -603,6 +616,8 @@ class VideoGestureFeedbackPolicyTest {
         assertTrue(rightInactive.normalizedOffset > 0f)
         assertFalse(outOfSpan.visible)
         assertEquals(0f, outOfSpan.alpha)
+        assertTrue(leftActive.displayAlpha(0.58f) > rightInactive.displayAlpha(0.58f))
+        assertEquals(0f, outOfSpan.displayAlpha(0.58f))
     }
 
     @Test
@@ -813,5 +828,154 @@ class VideoGestureFeedbackPolicyTest {
                 hiddenBottomControlsHeightDp = androidx.compose.ui.unit.Dp(0f),
             ),
         )
+    }
+
+    @Test
+    fun `releasing temporary long press speed does not emit manual speed feedback`() {
+        val session = LongPressSlideSpeedSessionState(initialSpeed = 2.0f, initialObservedSpeed = 1.0f)
+        session.hasObservedInitialManualSpeed = true
+        session.lastObservedManualSpeed = 1.0f
+
+        session.onLongPressStart(appliedSpeed = 2.0f, nowMs = 100L)
+        assertEquals(
+            ManualSpeedFeedbackDecision.SuppressWhileLongPressing,
+            resolveManualSpeedFeedbackDecision(
+                hasObservedInitial = session.hasObservedInitialManualSpeed,
+                isLongPressing = true,
+                longPressSpeedLocked = false,
+                observedSpeed = 2.0f,
+                lastObservedManualSpeed = session.lastObservedManualSpeed,
+                suppressedTransientSpeed = session.suppressedTransientSpeed,
+            ),
+        )
+
+        session.onLongPressEnd(restoredSpeed = 1.0f)
+        // Even if ExoPlayer emits 1-frame stale 2.0f right after release, do not show manual feedback.
+        assertEquals(
+            ManualSpeedFeedbackDecision.IgnoreStaleLongPressSpeed,
+            resolveManualSpeedFeedbackDecision(
+                hasObservedInitial = session.hasObservedInitialManualSpeed,
+                isLongPressing = false,
+                longPressSpeedLocked = false,
+                observedSpeed = 2.0f,
+                lastObservedManualSpeed = session.lastObservedManualSpeed,
+                suppressedTransientSpeed = session.suppressedTransientSpeed,
+            ),
+        )
+        // Once restored to 1.0f, stays silent.
+        assertEquals(
+            ManualSpeedFeedbackDecision.NoChange,
+            resolveManualSpeedFeedbackDecision(
+                hasObservedInitial = session.hasObservedInitialManualSpeed,
+                isLongPressing = false,
+                longPressSpeedLocked = false,
+                observedSpeed = 1.0f,
+                lastObservedManualSpeed = session.lastObservedManualSpeed,
+                suppressedTransientSpeed = session.suppressedTransientSpeed,
+            ),
+        )
+        session.suppressedTransientSpeed = null
+        // Subsequent real manual change shows feedback.
+        assertEquals(
+            ManualSpeedFeedbackDecision.ShowFeedback,
+            resolveManualSpeedFeedbackDecision(
+                hasObservedInitial = session.hasObservedInitialManualSpeed,
+                isLongPressing = false,
+                longPressSpeedLocked = false,
+                observedSpeed = 1.5f,
+                lastObservedManualSpeed = session.lastObservedManualSpeed,
+                suppressedTransientSpeed = session.suppressedTransientSpeed,
+            ),
+        )
+    }
+
+    @Test
+    fun `long press slide preserves high configured base speed above 5x in continuous and preset modes`() {
+        val noOpHaptic = object : androidx.compose.ui.hapticfeedback.HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: androidx.compose.ui.hapticfeedback.HapticFeedbackType) = Unit
+        }
+        val continuousSession = LongPressSlideSpeedSessionState(initialSpeed = 6.0f, initialObservedSpeed = 1.0f)
+        continuousSession.onLongPressStart(appliedSpeed = 6.0f, nowMs = 0L)
+        var currentSpeed = 6.0f
+        var appliedSpeed = 6.0f
+        // 在死区内轻微滑动不应把 6.0x 截断回 5.0x
+        continuousSession.handleHorizontalSlide(
+            mode = com.android.purebilibili.core.store.LongPressSpeedSlideMode.CONTINUOUS,
+            baseSpeed = 6.0f,
+            currentSpeed = currentSpeed,
+            accumulatedDragXPx = 5f,
+            deadzonePx = 18f,
+            continuousStepPx = 6f,
+            presetStepPx = 44f,
+            nowMs = 100L,
+            haptic = noOpHaptic,
+            onSpeedChanged = { currentSpeed = it },
+            applySpeed = { appliedSpeed = it },
+        )
+        assertEquals(6.0f, currentSpeed, 0.001f)
+        assertEquals(6.0f, appliedSpeed, 0.001f)
+
+        // 向右继续滑动仍维持上限 6.0x，而不是掉回 5.0x
+        continuousSession.handleHorizontalSlide(
+            mode = com.android.purebilibili.core.store.LongPressSpeedSlideMode.CONTINUOUS,
+            baseSpeed = 6.0f,
+            currentSpeed = currentSpeed,
+            accumulatedDragXPx = 40f,
+            deadzonePx = 18f,
+            continuousStepPx = 6f,
+            presetStepPx = 44f,
+            nowMs = 200L,
+            haptic = noOpHaptic,
+            onSpeedChanged = { currentSpeed = it },
+            applySpeed = { appliedSpeed = it },
+        )
+        assertEquals(6.0f, currentSpeed, 0.001f)
+
+        // 档位模式下起点为 6.0x，未跨出一档时不掉到 5.0x，向左跨一档切到 5.0x
+        val presetSession = LongPressSlideSpeedSessionState(initialSpeed = 6.0f, initialObservedSpeed = 1.0f)
+        presetSession.onLongPressStart(appliedSpeed = 6.0f, nowMs = 0L)
+        var presetSpeed = 6.0f
+        presetSession.handleHorizontalSlide(
+            mode = com.android.purebilibili.core.store.LongPressSpeedSlideMode.PRESETS,
+            baseSpeed = 6.0f,
+            currentSpeed = presetSpeed,
+            accumulatedDragXPx = 10f,
+            deadzonePx = 18f,
+            continuousStepPx = 6f,
+            presetStepPx = 44f,
+            nowMs = 100L,
+            haptic = noOpHaptic,
+            onSpeedChanged = { presetSpeed = it },
+            applySpeed = { },
+        )
+        assertEquals(6.0f, presetSpeed, 0.001f)
+
+        presetSession.handleHorizontalSlide(
+            mode = com.android.purebilibili.core.store.LongPressSpeedSlideMode.PRESETS,
+            baseSpeed = 6.0f,
+            currentSpeed = presetSpeed,
+            accumulatedDragXPx = -50f,
+            deadzonePx = 18f,
+            continuousStepPx = 6f,
+            presetStepPx = 44f,
+            nowMs = 200L,
+            haptic = noOpHaptic,
+            onSpeedChanged = { presetSpeed = it },
+            applySpeed = { },
+        )
+        assertEquals(5.0f, presetSpeed, 0.001f)
+    }
+
+    @Test
+    fun `applyPlayerPinchRubberBandScale damps overshoot below 1x and above 5x`() {
+        val belowOne = applyPlayerPinchRubberBandScale(currentScale = 1.0f, zoomFactor = 0.8f)
+        assertTrue(belowOne in 0.86f..0.99f)
+        val clampedFloor = applyPlayerPinchRubberBandScale(currentScale = 0.86f, zoomFactor = 0.5f)
+        assertEquals(0.86f, clampedFloor, 0.001f)
+
+        val aboveFive = applyPlayerPinchRubberBandScale(currentScale = 5.0f, zoomFactor = 1.1f)
+        assertTrue(aboveFive in 5.01f..5.35f)
+        val clampedCeiling = applyPlayerPinchRubberBandScale(currentScale = 5.35f, zoomFactor = 1.5f)
+        assertEquals(5.35f, clampedCeiling, 0.001f)
     }
 }

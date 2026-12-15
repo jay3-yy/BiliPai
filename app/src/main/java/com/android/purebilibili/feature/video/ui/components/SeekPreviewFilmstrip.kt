@@ -227,7 +227,7 @@ private fun FilmstripTimePill(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(FILMSTRIP_PILL_BG)
+            .playerFeedbackSurface(RoundedCornerShape(50), FILMSTRIP_PILL_BG)
             .border(
                 width = 0.5.dp,
                 color = if (hasStatus) accentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f),
@@ -237,13 +237,12 @@ private fun FilmstripTimePill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        AppText(
+        PlayerFeedbackNumber(
+            value = targetPositionMs / 1000L,
             text = FormatUtils.formatDuration((targetPositionMs / 1000L).coerceAtLeast(0L).toInt()),
             color = Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
             style = TextStyle(
                 fontFeatureSettings = "tnum",
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -251,13 +250,12 @@ private fun FilmstripTimePill(
         )
         if (deltaText != null) {
             Spacer(modifier = Modifier.width(6.dp))
-            AppText(
+            PlayerFeedbackNumber(
+                value = deltaSeconds,
                 text = deltaText,
                 color = Color.White.copy(alpha = 0.72f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
                 style = TextStyle(
                     fontFeatureSettings = "tnum",
                     platformStyle = PlatformTextStyle(includeFontPadding = false),

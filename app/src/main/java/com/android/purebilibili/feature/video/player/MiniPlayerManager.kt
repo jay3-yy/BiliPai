@@ -918,6 +918,17 @@ class MiniPlayerManager private constructor(private val context: Context) :
     private var sleepTimerFinishedSeq = 0L
     private val sleepVolumeFadeController = com.android.purebilibili.feature.audio.player.PlayerVolumeFadeController()
     private var sleepTimerJob: Job? = null
+    private var sleepTimerActivityRef = java.lang.ref.WeakReference<android.app.Activity>(null)
+    internal var sleepTimerExitApp: Boolean = false
+
+    internal fun attachSleepTimerActivity(activity: android.app.Activity?) {
+        sleepTimerActivityRef = java.lang.ref.WeakReference(activity)
+    }
+
+    internal fun triggerSleepAfterCurrentNow(target: ExoPlayer) {
+        setSleepTimer(target, null)
+        pauseForSleepTimer(target, wasAfterCurrent = true)
+    }
 
     internal fun sleepTimerFor(target: ExoPlayer): PlaybackSleepTimer? =
         _sleepTimer.value?.takeIf { it.player === target }?.timer
@@ -1037,6 +1048,10 @@ class MiniPlayerManager private constructor(private val context: Context) :
     private fun pauseForSleepTimer(target: ExoPlayer, wasAfterCurrent: Boolean) {
         if (backgroundOptimizationPlayer === target) foregroundResumeIntent = false
         PlayerBackgroundPlaybackSessions.pauseForSleepTimer(target)
+        if (sleepTimerExitApp) {
+            sleepTimerActivityRef.get()?.finishAndRemoveTask()
+            return
+        }
         val isLateNight = com.android.purebilibili.feature.audio.player.isCurrentlyLateNightForSleepSuggestion()
         val message = com.android.purebilibili.feature.audio.player.resolveSleepTimerWindDownMessage(
             wasAfterCurrent = wasAfterCurrent,
@@ -2199,6 +2214,9 @@ class MiniPlayerManager private constructor(private val context: Context) :
     internal var playbackServiceRequested = false
         private set
 
+    private var consecutiveServiceDestroyRestores = 0
+    private var serviceDestroyRestoreWindowStartMs = 0L
+
     internal fun onPlaybackServiceDestroyed() {
         val requested = playbackServiceRequested
         playbackServiceRequested = false
@@ -2206,10 +2224,27 @@ class MiniPlayerManager private constructor(private val context: Context) :
         if (!shouldRestorePlaybackService(
                 requested, isActive, isRemoteAudioActive, target.playWhenReady, target.playbackState
             )
-        ) return
+        ) {
+            consecutiveServiceDestroyRestores = 0
+            serviceDestroyRestoreWindowStartMs = 0L
+            return
+        }
         if (BackgroundManager.isInBackground) {
+            consecutiveServiceDestroyRestores = 0
+            serviceDestroyRestoreWindowStartMs = 0L
             target.pause()
         } else {
+            val decision = resolvePlaybackServiceRestoreAttempt(
+                nowMs = SystemClock.elapsedRealtime(),
+                windowStartMs = serviceDestroyRestoreWindowStartMs,
+                attemptsInWindow = consecutiveServiceDestroyRestores,
+            )
+            serviceDestroyRestoreWindowStartMs = decision.nextWindowStartMs
+            consecutiveServiceDestroyRestores = decision.nextAttemptsInWindow
+            if (!decision.allowRestore) {
+                Logger.w(TAG, "Suppressed rapid PlaybackService restore loop (${decision.nextAttemptsInWindow} attempts)")
+                return
+            }
             requestForegroundServiceIfNeeded()
         }
     }
@@ -3642,6 +3677,8 @@ class MiniPlayerManager private constructor(private val context: Context) :
     }
 
     private fun clearPlaybackNotificationArtifacts(stopServiceDirectly: Boolean = false) {
+        consecutiveServiceDestroyRestores = 0
+        serviceDestroyRestoreWindowStartMs = 0L
         videoPlaybackContinuation = null
         notificationMetadataJob?.cancel()
         notificationMetadataJob = null

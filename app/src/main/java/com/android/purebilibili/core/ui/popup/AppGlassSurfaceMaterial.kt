@@ -1,6 +1,10 @@
 package com.android.purebilibili.core.ui.popup
 
 import androidx.compose.foundation.border
+import com.android.purebilibili.core.ui.liquidglass.policy.GlassQualityTier
+import com.android.purebilibili.core.ui.liquidglass.policy.LocalGlassQualityTier
+import com.android.purebilibili.feature.home.components.LocalLiquidGlassRenderConfig
+import com.android.purebilibili.feature.home.components.rememberMaterialBackdropBlur
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,4 +97,65 @@ internal fun Modifier.appGlassDrawerSurface(
         (if (darkTheme) Color.White else Color.Black).copy(alpha = if (darkTheme) 0.12f else 0.14f),
         shape,
     )
+}
+
+// 菜单与播放器提示共用磨砂采样，轮廓、折射和遮色仍由各自容器决定。
+internal fun BackdropEffectScope.applyPopupFrost(
+    materialBlur: BackdropEffectScope.(Float) -> Unit,
+    radiusPx: Float,
+    tier: GlassQualityTier,
+    darkTheme: Boolean,
+    neutral: Boolean,
+    progress: Float = 1f,
+) {
+    val scale = when (tier) {
+        GlassQualityTier.T3_FULL -> 1f
+        GlassQualityTier.T2_FAST -> 0.9f
+        GlassQualityTier.T1_LIGHT -> 0.65f
+        GlassQualityTier.T0_SAFE -> return
+    }
+    val frost = radiusPx * scale * (0.21f + 0.79f * progress)
+    if (frost > 0.5f) materialBlur(frost)
+    colorControls(brightness = 0f, saturation = if (neutral) 1f else if (darkTheme) 1.75f else 2f)
+}
+
+// 视频可能在一帧内从全黑切到全白，小字号数字需要稳定的明暗对比。
+internal fun resolveGestureGlassSurfaceColor(darkTheme: Boolean, tuning: LiquidGlassTuning): Color {
+    val color = resolveAppGlassSurfaceColor(
+        darkTheme, lowBlurBudget = false, interactivePanel = false, mediaBackdrop = true, tuning = tuning,
+    )
+    return if (darkTheme) color.copy(alpha = maxOf(color.alpha, 0.65f)) else color
+}
+
+@Composable
+internal fun Modifier.gestureGlassPopupSurface(
+    backdrop: Backdrop,
+    shape: Shape,
+    darkTheme: Boolean,
+    tintOverride: Color? = null,
+): Modifier {
+    val tuning = LocalLiquidGlassRenderConfig.current.tuning
+    val density = LocalDensity.current
+    val tierState = LocalGlassQualityTier.current
+    val materialBlur = rememberMaterialBackdropBlur(tuning)
+    val surface = tintOverride ?: resolveGestureGlassSurfaceColor(darkTheme, tuning)
+    val effects = remember(tuning, density, materialBlur, darkTheme, tierState) {
+        val radius = with(density) { AppGlassPopupBackdropBlur.toPx() }
+        val height = with(density) { (tuning.refractionHeight * 0.5f).dp.toPx() }
+        val amount = with(density) { (tuning.refractionAmount * 0.5f).dp.toPx() }
+        val block: BackdropEffectScope.() -> Unit = {
+            val tier = tierState.value
+            val refract = tier.allowsRefraction && tuning.contentDistortionScale > 0.001f
+            if (refract) padding = maxOf(padding, amount)
+            applyPopupFrost(materialBlur, radius, tier, darkTheme, neutral = false)
+            if (refract) lens(refractionHeight = height, refractionAmount = amount, qualityTier = tier)
+        }
+        block
+    }
+    return drawBackdrop(
+        backdrop = com.android.purebilibili.core.ui.blur.rememberContinuousBackdrop(backdrop),
+        shape = { shape },
+        effects = effects,
+        onDrawSurface = { drawRect(surface) },
+    ).border(0.7.dp, (if (darkTheme) Color.White else Color.Black).copy(alpha = 0.16f), shape)
 }

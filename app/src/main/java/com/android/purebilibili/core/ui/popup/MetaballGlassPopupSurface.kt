@@ -19,7 +19,6 @@ import com.android.purebilibili.core.ui.liquidglass.policy.GlassQualityTier
 import com.android.purebilibili.core.ui.liquidglass.policy.LocalGlassQualityTier
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BackdropEffectScope
-import top.yukonga.miuix.kmp.blur.colorControls
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 
 /**
@@ -135,19 +134,13 @@ internal fun MetaballGlassPopupSurface(
                 if (spec.refractionHeightPx > 0f && spec.refractionAmountPx > 0f) {
                     padding = maxOf(padding, spec.refractionAmountPx)
                 }
-                val frostScale = when (tier) {
-                    GlassQualityTier.T3_FULL -> 1f
-                    GlassQualityTier.T2_FAST -> 0.9f
-                    GlassQualityTier.T1_LIGHT -> 0.65f
-                    GlassQualityTier.T0_SAFE -> 0f
-                }
-                val frost = blurRadiusPx * frostScale * (0.21f + 0.79f * frame.materialProgress)
-                if (frost > 0.5f) {
-                    materialBlur(frost)
-                }
-                colorControls(
-                    brightness = 0f,
-                    saturation = if (interactivePanel && !themeFrosted) 1f else if (isDark) 1.75f else 2f,
+                applyPopupFrost(
+                    materialBlur = materialBlur,
+                    radiusPx = blurRadiusPx,
+                    tier = tier,
+                    darkTheme = isDark,
+                    neutral = interactivePanel && !themeFrosted,
+                    progress = frame.materialProgress,
                 )
                 if (spec.refractionHeightPx > 0f && spec.refractionAmountPx > 0f) {
                     unifiedGlassLens(spec)

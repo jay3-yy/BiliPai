@@ -64,6 +64,7 @@ internal fun resolveGlobalPhosphorDrawableRes(
     "PlayCircleOutline" -> R.drawable.ph_play_circle_24
     "Pause" -> if (filled) R.drawable.ph_pause_fill_24 else R.drawable.ph_pause_24
     "StopCircle" -> R.drawable.ph_stop_circle_24
+    "SkipPrevious" -> R.drawable.ph_skip_back_24
     "SkipNext" -> R.drawable.ph_skip_forward_24
     "Shuffle" -> R.drawable.ph_shuffle_24
     "VolumeUp" -> R.drawable.ph_speaker_high_24

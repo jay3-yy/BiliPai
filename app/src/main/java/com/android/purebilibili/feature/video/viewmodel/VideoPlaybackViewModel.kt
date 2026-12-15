@@ -42,6 +42,8 @@ import com.android.purebilibili.core.store.AccountSessionIdentity
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.store.TodayWatchFeedbackSnapshot
 import com.android.purebilibili.core.store.TodayWatchFeedbackStore
+import com.android.purebilibili.core.coroutines.AppScope
+import com.android.purebilibili.core.store.TodayWatchProgress
 import com.android.purebilibili.core.store.TodayWatchProfileStore
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.util.AnalyticsHelper
@@ -1019,7 +1021,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     private var hasFollowingCache: Boolean = false
     private var isFollowingMidsLoading: Boolean = false
     private val followingMidsCacheTtlMs: Long = 10 * 60 * 1000L
-    private var lastCreatorSignalPositionSec: Long = -1L
+    private val creatorWatchProgress = TodayWatchProgress()
 
     private var subtitleLoadToken: Long
         get() = playbackSessionState.subtitleLoadToken
@@ -3053,7 +3055,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             fallbackResumePositionMs = fallbackResumePositionMs
         )
         clearInteractiveChoiceRuntime()
-        lastCreatorSignalPositionSec = requestedStartPositionMs / 1000L
+        creatorWatchProgress.reset(TodayWatchProfileStore.currentSession(), requestedStartPositionMs / 1000L)
         onlineCountRequest.value = null
         val loadRequestContext = playbackSessionStore.beginLoadRequest(playbackRequest)
         val requestToken = loadRequestContext.requestToken
@@ -10504,29 +10506,32 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
     private fun recordCreatorWatchProgressSnapshot() {
         if (!hasPlaybackHistoryStarted()) return
+        val session = TodayWatchProfileStore.currentSession() ?: return
         val context = appContext ?: return
         val current = _uiState.value as? VideoPlaybackUiState.Success ?: return
-        val mid = current.info.owner.mid
-        if (mid <= 0L) return
+        val owner = current.info.owner
+        if (owner.mid <= 0L) return
+        val position = playbackUseCase.getCurrentPosition() / 1000L
+        if (position <= 0L) return
+        val delta = creatorWatchProgress.advance(session, position)
+        if (delta <= 0L) return
 
-        val currentPositionSec = playbackUseCase.getCurrentPosition() / 1000L
-        if (currentPositionSec <= 0L) return
-
-        val rawDelta = if (lastCreatorSignalPositionSec < 0L) {
-            currentPositionSec
-        } else {
-            currentPositionSec - lastCreatorSignalPositionSec
+        // 退出播放页时 ViewModel 已清理，短时落盘由应用作用域完成，写入前复核采集期。
+        AppScope.ioScope.launch {
+            try {
+                TodayWatchProfileStore.recordWatchProgress(
+                    session = session,
+                    context = context,
+                    mid = owner.mid,
+                    creatorName = owner.name,
+                    deltaWatchSec = delta,
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: RuntimeException) {
+                Logger.w("VideoPlaybackViewModel", "Failed to save Today Watch profile", error)
+            }
         }
-        val safeDelta = rawDelta.coerceIn(0L, 45L)
-        lastCreatorSignalPositionSec = currentPositionSec
-        if (safeDelta <= 0L) return
-
-        TodayWatchProfileStore.recordWatchProgress(
-            context = context,
-            mid = mid,
-            creatorName = current.info.owner.name,
-            deltaWatchSec = safeDelta
-        )
     }
     
     fun toast(

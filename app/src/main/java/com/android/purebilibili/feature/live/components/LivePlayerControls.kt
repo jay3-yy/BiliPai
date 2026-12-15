@@ -21,6 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import com.android.purebilibili.feature.video.ui.gesture.detectEdgeSafeVerticalDragGestures
 import com.android.purebilibili.feature.video.ui.gesture.detectPlayerTapGestures
@@ -327,6 +329,15 @@ fun LivePlayerControls(
     val latestFullscreenGestureReverse by rememberUpdatedState(fullscreenGestureReverse)
     val latestSlideVolumeBrightnessEnabled by rememberUpdatedState(slideVolumeBrightnessEnabled)
     val latestOnScale by rememberUpdatedState(onScale)
+    val liveScope = rememberCoroutineScope()
+    val liveGestureSensitivity by remember(context) {
+        com.android.purebilibili.core.store.SettingsManager.getGestureSensitivity(context)
+    }.collectAsStateWithLifecycle(initialValue = 1.0f)
+    val liveSetSystemBrightnessEnabled by remember(context) {
+        com.android.purebilibili.core.store.SettingsManager.getSetSystemBrightnessEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
+    val latestGestureSensitivity by rememberUpdatedState(liveGestureSensitivity)
+    val latestSetSystemBrightnessEnabled by rememberUpdatedState(liveSetSystemBrightnessEnabled)
     // 锁定/解锁、双击播放与手势切全屏的状态切换反馈；按钮点击由 LivePlayerIconButton 统一触发。
     val stateHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
 
@@ -359,16 +370,25 @@ fun LivePlayerControls(
                                 )
                                 var observedMultiTouch = false
                                 var multiTouchEnded = false
+                                var blockedByThreeOrMorePointers = false
                                 while (true) {
                                     val event = awaitPointerEvent(
                                         androidx.compose.ui.input.pointer.PointerEventPass.Initial
                                     )
                                     val pressedCount = event.changes.count { it.pressed }
-                                    if (pressedCount >= 2 || observedMultiTouch) {
+                                    if (pressedCount >= 3 && !observedMultiTouch) {
+                                        blockedByThreeOrMorePointers = true
+                                        continue
+                                    }
+                                    if (blockedByThreeOrMorePointers) {
+                                        if (pressedCount == 0) break
+                                        continue
+                                    }
+                                    if (pressedCount == 2 || observedMultiTouch) {
                                         event.changes.forEach { it.consume() }
                                     }
                                     if (pressedCount == 0) break
-                                    if (pressedCount < 2) {
+                                    if (pressedCount != 2) {
                                         multiTouchEnded = observedMultiTouch
                                         continue
                                     }
@@ -482,6 +502,13 @@ fun LivePlayerControls(
                                         gestureZone == LiveGestureZone.Volume
                                 },
                                 onDragEnd = {
+                                    if (gestureZone == LiveGestureZone.Brightness && latestSetSystemBrightnessEnabled) {
+                                        val finalBrightness = brightnessAccumulator.coerceIn(0f, 1f)
+                                        liveScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                            com.android.purebilibili.core.util.SystemBrightnessController
+                                                .writeSystemBrightnessFraction(context, finalBrightness)
+                                        }
+                                    }
                                     isGestureVisible = false
                                     gestureZone = LiveGestureZone.None
                                 },
@@ -504,7 +531,7 @@ fun LivePlayerControls(
                                                     currentFraction = brightnessAccumulator,
                                                     dragDeltaY = dragAmount,
                                                     gestureHeightPx = sensitivity,
-                                                    gestureSensitivity = 1.5f,
+                                                    gestureSensitivity = latestGestureSensitivity,
                                                 )
                                             brightnessAccumulator = targetBrightness
                                             if (com.android.purebilibili.feature.video.ui.section
@@ -527,7 +554,7 @@ fun LivePlayerControls(
                                                         currentFraction = volumeFraction,
                                                         dragDeltaY = dragAmount,
                                                         gestureHeightPx = sensitivity,
-                                                        gestureSensitivity = 1.2f,
+                                                        gestureSensitivity = latestGestureSensitivity,
                                                     )
                                                 volumeFraction = targetFraction
 
@@ -579,7 +606,7 @@ fun LivePlayerControls(
             } else {
                 VideoGestureMode.Volume
             },
-            percent = gesturePercent,
+            percentProvider = { gesturePercent },
             glassBackdrop = com.android.purebilibili.feature.video.ui.overlay.LocalPlayerPageBackdrop.current
                 .takeIf { glass },
             glassEnabled = glass,
