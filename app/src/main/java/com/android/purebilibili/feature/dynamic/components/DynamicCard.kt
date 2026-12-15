@@ -211,6 +211,7 @@ data class DynamicCardPresentation(
     val forwardCountDelta: Int = 0,
     val detailImageLayout: DynamicDetailImageLayout = DynamicDetailImageLayout.EXPANDED,
     val allowCopyFullText: Boolean = false,
+    val wallpaperColor: androidx.compose.ui.graphics.Color? = null,
 )
 
 /** 信息流正文最多展示 6 行，溢出后通过「展开更多」进入详情。 */
@@ -498,19 +499,19 @@ fun DynamicCardV2(
         onDismissRequest = { showReplyInteractionDialog = null },
     )
 
-    val wallpaperSurface = if (!isDetail && LocalGlobalWallpaperBackdropVisible.current) {
+    val hasOuterWallpaperCard = !isDetail && LocalGlobalWallpaperBackdropVisible.current
+    val wallpaperSurface = if (hasOuterWallpaperCard) {
+        val shape = AppShapes.container(ContainerLevel.Card)
+        val fill = presentation.wallpaperColor ?: resolveGlobalWallpaperProtectiveColor(
+            AppSurfaceTokens.chromeBackground(),
+            lightAlpha = 0.71f,
+            darkAlpha = 0.78f,
+        )
         Modifier
             .padding(horizontal = AppSpacingTokens.ExtraSmall, vertical = AppSpacingTokens.ExtraSmall)
-            .background(
-                resolveGlobalWallpaperProtectiveColor(
-                    AppSurfaceTokens.chromeBackground(),
-                    lightAlpha = 0.71f,
-                    darkAlpha = 0.78f,
-                ),
-                AppShapes.container(ContainerLevel.Card),
-            )
+            .background(fill, shape)
+            .border(AppSurfaceTokens.OutlineWidth, AppContentColors.primaryText().copy(alpha = 0.10f), shape)
     } else Modifier
-    val hasOuterWallpaperCard = wallpaperSurface != Modifier
     val outerCardCornerDp = AppShapes.containerCornerDp(ContainerLevel.Card)
     androidx.compose.runtime.CompositionLocalProvider(
         com.android.purebilibili.core.ui.LocalContainerOuterCornerDp provides
@@ -563,6 +564,7 @@ fun DynamicCardV2(
         val context = LocalContext.current
 
         DynamicCardHeader(
+            wallpaperCard = hasOuterWallpaperCard,
             item = item,
             author = author,
             authorTimeText = authorTimeText,
@@ -767,7 +769,6 @@ fun DynamicCardV2(
                 archive = archive,
                 sourceIdentity = playableBvid ?: archive.bvid,
                 publishTs = author?.pub_ts ?: 0L,
-                cornerBadgeText = resolveDynamicArchiveBadgeLabel(archive),
                 onClick = {
                     playableBvid?.let(onVideoClick)
                         ?: openDynamicDetail?.invoke(item.id_str)
@@ -963,6 +964,7 @@ private fun DynamicCardFeedFooter(
         }
     }
 
+    if (LocalGlobalWallpaperBackdropVisible.current) return
     AppHorizontalDivider(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
@@ -1069,6 +1071,7 @@ private fun DynamicReplySettingsDialog(
 
 @Composable
 private fun DynamicCardHeader(
+    wallpaperCard: Boolean,
     item: DynamicItem,
     author: DynamicAuthorModule?,
     authorTimeText: String,
@@ -1178,7 +1181,7 @@ private fun DynamicCardHeader(
                         AppText(
                             text = authorTimeText + author.pub_action.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
                             fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                            color = AppContentColors.secondaryText().copy(0.6f),
+                            color = if (wallpaperCard) AppContentColors.primaryText() else AppContentColors.secondaryText().copy(0.6f),
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -1490,7 +1493,7 @@ private fun DynamicCardHeader(
                 AppIcon(
                     moreIcon,
                     contentDescription = stringResource(R.string.w11_more),
-                    tint = AppContentColors.secondaryText().copy(0.5f)
+                    tint = if (wallpaperCard) AppContentColors.primaryText() else AppContentColors.secondaryText().copy(0.5f)
                 )
             }
         }

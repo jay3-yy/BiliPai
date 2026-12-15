@@ -1618,6 +1618,7 @@ data class ArchiveMajor(
     val jump_url: String = "",
     val badge: DynamicMajorBadge? = null,
     @SerialName("is_charging_arc")
+    @Serializable(with = FlexibleBooleanSerializer::class)
     val isChargingArc: Boolean = false,
     @SerialName("is_upower_exclusive")
     @Serializable(with = FlexibleBooleanSerializer::class)
@@ -1626,18 +1627,30 @@ data class ArchiveMajor(
     @Serializable(with = FlexibleBooleanSerializer::class)
     val isUpowerExclusiveWithQa: Boolean = false,
     @SerialName("elec_arc_type")
+    @Serializable(with = FlexibleIntSerializer::class)
     val elecArcType: Int = 0,
     @SerialName("is_ugcpay")
+    @Serializable(with = FlexibleBooleanSerializer::class)
     val isUgcpay: Boolean = false,
     @SerialName("ugc_pay")
+    @Serializable(with = FlexibleIntSerializer::class)
     val ugcPay: Int = 0,
     @SerialName("ugc_pay_preview")
+    @Serializable(with = FlexibleIntSerializer::class)
     val ugcPayPreview: Int = 0,
     @Serializable(with = FlexibleLongSerializer::class)
     val epid: Long = 0,
     @Serializable(with = FlexibleLongSerializer::class)
     val season_id: Long = 0
-)
+) {
+    val isChargingExclusive: Boolean
+        get() = isChargingArc || isUpowerExclusive || isUpowerExclusiveWithQa ||
+            elecArcType == 1 || isUgcpay || ugcPay > 0 || ugcPayPreview > 0 ||
+            when (badge?.text?.trim()) {
+                "充电", "充电专属" -> true
+                else -> false
+            }
+}
 
 @Serializable
 data class DynamicMajorBadge(

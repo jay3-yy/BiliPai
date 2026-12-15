@@ -1200,6 +1200,8 @@ fun FeedApiSection(
             )
         }
         SettingsAdaptiveDivider()
+        com.android.purebilibili.feature.settings.DynamicReturnAutoRefreshPreference()
+        SettingsAdaptiveDivider()
         com.android.purebilibili.feature.settings.DynamicUpListVisibilityPreference()
         SettingsAdaptiveDivider()
         com.android.purebilibili.feature.settings.DynamicUpListSortModePreference()

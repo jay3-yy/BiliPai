@@ -515,6 +515,9 @@ object DynamicRepository {
             ensureCurrentAccount(account.identity)
             val updateBaseline = feedPagination.updateBaseline(scope, type)
             if (!advanceBaseline) {
+                if (updateBaseline.isBlank()) {
+                    return@withContext Result.success(0)
+                }
                 // 轻量未读接口：只返回新动态条数，避免轮询时拉全量 feed。
                 val updateResponse = NetworkModule.dynamicApi.getDynamicUpdateCount(
                     type = type,
