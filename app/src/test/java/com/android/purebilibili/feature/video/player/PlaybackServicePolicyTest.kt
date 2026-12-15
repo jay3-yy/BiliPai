@@ -151,4 +151,72 @@ class PlaybackServicePolicyTest {
         assertTrue(afterWindow.allowRestore)
         assertEquals(1, afterWindow.nextAttemptsInWindow)
     }
+
+    @Test
+    fun `foreground service start debounce still applies after playbackServiceRequested resets`() {
+        assertTrue(
+            shouldThrottleForegroundServiceStart(
+                playbackServiceRequested = false,
+                isInBackground = false,
+                serviceBound = false,
+                forceIfNotBound = false,
+                nowMs = 2_000L,
+                lastForegroundStartAtMs = 1_500L,
+                debounceMs = 1_500L,
+            )
+        )
+        assertFalse(
+            shouldThrottleForegroundServiceStart(
+                playbackServiceRequested = false,
+                isInBackground = false,
+                serviceBound = false,
+                forceIfNotBound = false,
+                nowMs = 3_000L,
+                lastForegroundStartAtMs = 1_500L,
+                debounceMs = 1_500L,
+            )
+        )
+        assertFalse(
+            shouldThrottleForegroundServiceStart(
+                playbackServiceRequested = false,
+                isInBackground = false,
+                serviceBound = false,
+                forceIfNotBound = true,
+                nowMs = 2_000L,
+                lastForegroundStartAtMs = 1_500L,
+                debounceMs = 1_500L,
+            )
+        )
+        assertFalse(
+            shouldThrottleForegroundServiceStart(
+                playbackServiceRequested = false,
+                isInBackground = false,
+                serviceBound = false,
+                forceIfNotBound = false,
+                nowMs = 2_000L,
+                lastForegroundStartAtMs = 0L,
+                debounceMs = 1_500L,
+            )
+        )
+    }
+
+    @Test
+    fun `destroy restore delay respects minimum settle window and remaining debounce`() {
+        assertEquals(
+            1_400L,
+            resolvePlaybackServiceRestoreDelayMs(
+                nowMs = 1_100L,
+                lastForegroundStartAtMs = 1_000L,
+                debounceMs = 1_500L,
+            )
+        )
+        assertEquals(
+            PLAYBACK_SERVICE_DESTROY_RESTORE_MIN_DELAY_MS,
+            resolvePlaybackServiceRestoreDelayMs(
+                nowMs = 5_000L,
+                lastForegroundStartAtMs = 1_000L,
+                debounceMs = 1_500L,
+            )
+        )
+    }
 }

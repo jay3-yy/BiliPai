@@ -29,6 +29,8 @@
     <string name="pb_title_bluetooth_disconnect_rewind_enabled">斷連回退與淡入續播</string>
     <string name="pb_title_bluetooth_headphone_hires_policy_enabled">耳機優先高音質（外放省流）</string>
     <string name="pb_title_bluetooth_media_button_behavior">耳機上下曲按鍵</string>
+    <string name="pb_title_listen_video_auto_resume">進入聽影片時自動續播</string>
+    <string name="pb_listen_video_auto_resume_desc">應用程式啟動後首次進入聽影片時，自動播放上次的曲目。關閉後停留在列表，可自行選曲。</string>
     <string name="pb_title_startup_auto_play_enabled">重新打開後繼續播放</string>
     <string name="pb_title_music_player_ui_style">聽影片介面</string>
     <string name="pb_title_music_lyrics_ui_style">聽影片歌詞介面</string>

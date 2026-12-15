@@ -1,12 +1,49 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import android.view.SurfaceView
+import android.view.TextureView
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.ui.PlayerView
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class VideoPlayerSurfacePolicyTest {
+
+    @Test
+    fun freeDragNeedsAnActualOutputOrHandoffFrameBeforeUncoveringVideo() {
+        assertFalse(canRevealFreeDragOutput(true, true, false, false))
+        assertTrue(canRevealFreeDragOutput(true, true, false, true))
+        assertTrue(canRevealFreeDragOutput(true, true, true, false))
+        assertFalse(canRevealFreeDragOutput(false, true, true, true))
+        assertTrue(canRevealFreeDragOutput(true, false, false, false))
+    }
+
+    @Test
+    fun freeDragPreparesInlineSdrOutputWithoutChangingOtherPlaybackModes() {
+        fun request(free: Boolean = true, portrait: Boolean = false, audio: Boolean = false, anime: Boolean = false) =
+            shouldPrepareFreeDragTexture(free, portrait, audio, anime)
+        assertTrue(request())
+        assertFalse(request(free = false))
+        assertFalse(request(portrait = true))
+        assertFalse(request(audio = true))
+        assertFalse(request(anime = true))
+        for (hdr in listOf(false, true)) {
+            assertEquals(!hdr, shouldUseTextureSurfaceForFlip(
+                isFlippedHorizontal = false,
+                isFlippedVertical = false,
+                navigationTransformEnabled = request(),
+                requiresHdrSurfaceOutput = hdr,
+                preferCompatibleTextureSurface = false,
+            ))
+        }
+    }
 
     @Test
     fun `flip disabled keeps default surface type`() {
@@ -325,6 +362,147 @@ class VideoPlayerSurfacePolicyTest {
                 hasPlayerView = true,
                 playWhenReady = true,
                 playbackState = Player.STATE_BUFFERING
+            )
+        )
+    }
+
+    @Test
+    fun `surface rebind skips on timeout error and avoids redundant clear before reasserting`() {
+        assertEquals(
+            PlayerSurfaceRebindMode.SKIP_AFTER_TIMEOUT_ERROR,
+            resolvePlayerSurfaceRebindMode(
+                playerViewAlreadyBoundToPlayer = true,
+                hasPlayerTimeoutError = true,
+            )
+        )
+        assertEquals(
+            PlayerSurfaceRebindMode.ASSIGN_PLAYER_TO_VIEW,
+            resolvePlayerSurfaceRebindMode(
+                playerViewAlreadyBoundToPlayer = false,
+                hasPlayerTimeoutError = false,
+            )
+        )
+        assertEquals(
+            PlayerSurfaceRebindMode.REASSERT_VIDEO_SURFACE,
+            resolvePlayerSurfaceRebindMode(
+                playerViewAlreadyBoundToPlayer = true,
+                hasPlayerTimeoutError = false,
+            )
+        )
+    }
+
+    @Test
+    fun `rebindPlayerSurfaceIfNeeded skips surface detach when player hit timeout error`() {
+        val playerView = mockk<PlayerView>(relaxed = true)
+        val surfaceView = mockk<SurfaceView>(relaxed = true)
+        val player = mockk<Player>(relaxed = true)
+        val timeoutError = PlaybackException(
+            "Unexpected runtime error",
+            IllegalStateException("Detaching surface timed out."),
+            PlaybackException.ERROR_CODE_TIMEOUT,
+        )
+        every { playerView.player } returns player
+        every { playerView.videoSurfaceView } returns surfaceView
+        every { player.playerError } returns timeoutError
+
+        rebindPlayerSurfaceIfNeeded(playerView = playerView, player = player, sdkInt = 36)
+
+        verify(exactly = 0) { player.clearVideoSurfaceView(any()) }
+        verify(exactly = 0) { player.setVideoSurfaceView(any()) }
+        verify(exactly = 0) { playerView.player = any() }
+    }
+
+    @Test
+    fun `rebindPlayerSurfaceIfNeeded reasserts surface directly without null detach on same view`() {
+        val playerView = mockk<PlayerView>(relaxed = true)
+        val surfaceView = mockk<SurfaceView>(relaxed = true)
+        val textureView = mockk<TextureView>(relaxed = true)
+        val player = mockk<Player>(relaxed = true)
+        every { player.playerError } returns null
+        every { player.videoSize } returns VideoSize.UNKNOWN
+
+        every { playerView.player } returns player
+        every { playerView.videoSurfaceView } returns surfaceView
+        rebindPlayerSurfaceIfNeeded(playerView = playerView, player = player, sdkInt = 36)
+        verify(exactly = 0) { player.clearVideoSurfaceView(any()) }
+        verify(exactly = 0) { playerView.player = null }
+        verify(exactly = 1) { player.setVideoSurfaceView(surfaceView) }
+
+        every { playerView.videoSurfaceView } returns textureView
+        rebindPlayerSurfaceIfNeeded(playerView = playerView, player = player, sdkInt = 36)
+        verify(exactly = 0) { player.clearVideoTextureView(any()) }
+        verify(exactly = 0) { playerView.player = null }
+        verify(exactly = 1) { player.setVideoTextureView(textureView) }
+    }
+
+    @Test
+    fun `rebindPlayerSurfaceIfNeeded delegates initial attachment to playerView without duplicate set`() {
+        val playerView = mockk<PlayerView>(relaxed = true)
+        val surfaceView = mockk<SurfaceView>(relaxed = true)
+        val player = mockk<Player>(relaxed = true)
+        every { player.playerError } returns null
+        every { player.videoSize } returns VideoSize.UNKNOWN
+        every { playerView.player } returns null
+        every { playerView.videoSurfaceView } returns surfaceView
+
+        rebindPlayerSurfaceIfNeeded(playerView = playerView, player = player, sdkInt = 36)
+
+        verify(exactly = 0) { player.clearVideoSurfaceView(any()) }
+        verify(exactly = 1) { playerView.player = player }
+        verify(exactly = 0) { player.setVideoSurfaceView(any()) }
+    }
+
+    @Test
+    fun `in-window fullscreen rebuilds SurfaceView for HDR Dolby Vision without touching SDR or phones`() {
+        // 平板同窗全屏 + 杜比视界/HDR (SurfaceView)：随全屏状态切换 key，避免 SurfaceControl 停留在旧分栏尺寸。
+        assertFalse(
+            resolveSurfaceViewFullscreenRebuildKey(
+                useTextureSurface = false,
+                isInWindowFullscreenHost = true,
+                companionFillsWindow = null,
+                isFullscreen = false,
+            )
+        )
+        assertTrue(
+            resolveSurfaceViewFullscreenRebuildKey(
+                useTextureSurface = false,
+                isInWindowFullscreenHost = true,
+                companionFillsWindow = null,
+                isFullscreen = true,
+            )
+        )
+        // 伴随分栏 + SurfaceView：仅在伴随宿主真正占满窗口时切换 key，不抢在 AwaitingPane 前重建。
+        assertFalse(
+            resolveSurfaceViewFullscreenRebuildKey(
+                useTextureSurface = false,
+                isInWindowFullscreenHost = true,
+                companionFillsWindow = false,
+                isFullscreen = true,
+            )
+        )
+        assertTrue(
+            resolveSurfaceViewFullscreenRebuildKey(
+                useTextureSurface = false,
+                isInWindowFullscreenHost = true,
+                companionFillsWindow = true,
+                isFullscreen = true,
+            )
+        )
+        // SDR (TextureView) 与手机旋转全屏均不触发额外重建。
+        assertFalse(
+            resolveSurfaceViewFullscreenRebuildKey(
+                useTextureSurface = true,
+                isInWindowFullscreenHost = true,
+                companionFillsWindow = null,
+                isFullscreen = true,
+            )
+        )
+        assertFalse(
+            resolveSurfaceViewFullscreenRebuildKey(
+                useTextureSurface = false,
+                isInWindowFullscreenHost = false,
+                companionFillsWindow = null,
+                isFullscreen = true,
             )
         )
     }

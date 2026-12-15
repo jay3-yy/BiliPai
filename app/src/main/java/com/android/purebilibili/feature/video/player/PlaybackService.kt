@@ -43,6 +43,7 @@ internal fun resolvePlaybackServiceFallbackIconRes(iconKey: String): Int {
 internal const val MEDIA3_SELF_INTENT_UID_KEY = "androidx.media3.session.intent.uid"
 internal const val PLAYBACK_SERVICE_RESTORE_WINDOW_MS = 3_000L
 internal const val MAX_PLAYBACK_SERVICE_RESTORES_PER_WINDOW = 2
+internal const val PLAYBACK_SERVICE_DESTROY_RESTORE_MIN_DELAY_MS = 250L
 
 internal enum class PlaybackServiceSelfIntentAction {
     DELEGATE_TO_SUPER,
@@ -109,6 +110,36 @@ internal fun shouldRestorePlaybackService(
 ): Boolean = requested && active && !remote && playWhenReady &&
     (playbackState == androidx.media3.common.Player.STATE_READY ||
         playbackState == androidx.media3.common.Player.STATE_BUFFERING)
+
+internal fun shouldThrottleForegroundServiceStart(
+    playbackServiceRequested: Boolean,
+    isInBackground: Boolean,
+    serviceBound: Boolean,
+    forceIfNotBound: Boolean,
+    nowMs: Long,
+    lastForegroundStartAtMs: Long,
+    debounceMs: Long,
+): Boolean {
+    if (playbackServiceRequested && isInBackground && serviceBound) return true
+    if (forceIfNotBound && !serviceBound) return false
+    return lastForegroundStartAtMs > 0L &&
+        nowMs >= lastForegroundStartAtMs &&
+        (nowMs - lastForegroundStartAtMs) < debounceMs
+}
+
+internal fun resolvePlaybackServiceRestoreDelayMs(
+    nowMs: Long,
+    lastForegroundStartAtMs: Long,
+    debounceMs: Long,
+    minDelayMs: Long = PLAYBACK_SERVICE_DESTROY_RESTORE_MIN_DELAY_MS,
+): Long {
+    val remainingDebounce = if (lastForegroundStartAtMs > 0L && nowMs >= lastForegroundStartAtMs) {
+        (debounceMs - (nowMs - lastForegroundStartAtMs)).coerceAtLeast(0L)
+    } else {
+        0L
+    }
+    return maxOf(minDelayMs, remainingDebounce)
+}
 
 /** 媒体服务负责会话通知的状态、动作和前台生命周期，启动阶段保留准备通知。 */
 class PlaybackService : MediaSessionService() {

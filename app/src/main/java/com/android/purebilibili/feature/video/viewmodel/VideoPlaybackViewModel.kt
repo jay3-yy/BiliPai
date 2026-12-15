@@ -1872,6 +1872,20 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 )
                 return
             }
+            if (
+                com.android.purebilibili.core.player.isPlayerTimeoutFailure(
+                    errorMessage = error.message,
+                    causeClassName = error.cause?.javaClass?.name,
+                    causeMessage = error.cause?.message,
+                    errorCode = error.errorCode,
+                )
+            ) {
+                Logger.w(
+                    "PlayerVM",
+                    "Player timeout error (${error.errorCodeName}: ${error.cause?.message ?: error.message}), skipping CDN fallback"
+                )
+                return
+            }
             if (com.android.purebilibili.core.player.isNetworkPlaybackError(error.errorCode)) {
                 recoverPlaybackSource(error)
             } else {

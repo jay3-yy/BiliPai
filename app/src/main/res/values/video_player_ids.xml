@@ -2,4 +2,5 @@
 <resources>
     <item name="video_player_viewport_refresh_controller" type="id" />
     <item name="video_player_paused_surface_size" type="id" />
+    <item name="video_player_surface_output_generation" type="id" />
 </resources>

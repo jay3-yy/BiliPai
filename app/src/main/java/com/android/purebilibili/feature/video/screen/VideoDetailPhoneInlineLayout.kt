@@ -96,6 +96,8 @@ import com.android.purebilibili.feature.video.viewmodel.VideoEngagementUiState
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackViewModel
 import com.android.purebilibili.navigation3.LocalNavigationSharedContainerDestination
+import com.android.purebilibili.navigation3.LocalVideoFreeDragRegionState
+import com.android.purebilibili.navigation3.createVideoFreeDragNestedScrollObserver
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -292,8 +294,13 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
         screenHeightDp = screenHeightDp,
         videoHeight = videoHeight,
     )
+    val videoFreeDragRegion = LocalVideoFreeDragRegionState.current
+    val freeDragNestedScrollObserver = remember(videoFreeDragRegion) {
+        videoFreeDragRegion?.let(::createVideoFreeDragNestedScrollObserver)
+    }
     val topOverscrollZoomAllowed =
-        params.selectedVideoContentTabIndex == 0 &&
+        videoFreeDragRegion == null &&
+            params.selectedVideoContentTabIndex == 0 &&
             !params.subReplyVisible &&
             !params.isFullscreenMode &&
             !params.isPortraitFullscreen &&
@@ -326,6 +333,13 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .then(
+                if (freeDragNestedScrollObserver != null) {
+                    Modifier.nestedScroll(freeDragNestedScrollObserver)
+                } else {
+                    Modifier
+                }
+            )
             .nestedScroll(nestedScrollConnection),
     ) {
         // 安卓共享容器负责来源卡片的交接，播放器以当前视口参与形变。
@@ -426,6 +440,35 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
             derivedStateOf { layoutCollapseProgress.value >= 0.98f }
         }
         SideEffect { params.onPlayerChromeCollapsedByScrollChange(chromeCollapsed) }
+        val playerExpandedForFreeDrag by remember(layoutCollapseProgress) {
+            derivedStateOf { layoutCollapseProgress.value <= 0.01f }
+        }
+        val freeDragPageAllowed = videoFreeDragRegion != null &&
+            navigationOwnsSharedContainer &&
+            !params.isFullscreenMode &&
+            !params.isLandscape &&
+            !params.isPortraitFullscreen &&
+            !params.isPipMode &&
+            !params.useTabletLayout &&
+            !params.subReplyVisible &&
+            !params.showCommentInput &&
+            !params.showFavoriteFolderDialog &&
+            !LocalSystemReduceMotion.current &&
+            LocalComponentMotionEnabled.current
+        val freeDragPlayerBottomPx = params.videoPlayerRootBottomPx.intValue
+        val freeDragAllowPullDown = playerExpandedForFreeDrag &&
+            (params.selectedVideoContentTabIndex == 0 || !commentPullToRefreshEnabled)
+        SideEffect {
+            videoFreeDragRegion?.let { region ->
+                region.enabled = freeDragPageAllowed
+                region.playerBottomPx = freeDragPlayerBottomPx
+                region.allowHorizontalSwipe = freeDragPageAllowed
+                region.allowPullDown = freeDragPageAllowed && freeDragAllowPullDown
+            }
+        }
+        DisposableEffect(videoFreeDragRegion) {
+            onDispose { videoFreeDragRegion?.clear() }
+        }
 
         val phoneTheaterModePreferred by SettingsManager
             .getPhoneTheaterModeEnabled(params.context)

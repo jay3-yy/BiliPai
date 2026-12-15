@@ -1239,6 +1239,21 @@ SettingsItemAnchor("playback.data_saver_mode") {
                     )
                 }
                 AppPreferenceDivider()
+                SettingsItemAnchor("playback.listen_video_auto_resume") {
+                    AppSwitchPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.AUTO_PLAY_ON_OPEN),
+                        title = playbackSettingTitle("playback.listen_video_auto_resume", context),
+                        subtitle = stringResource(R.string.pb_listen_video_auto_resume_desc),
+                        checked = playbackPreferences.listenVideoAutoResume,
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch {
+                                SettingsManager.setListenVideoAutoResume(context, enabled)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText()
+                    )
+                }
+                AppPreferenceDivider()
                 SettingsItemAnchor("playback.music_player_ui_style") {
                     SettingsSingleChoicePreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.DISPLAY_STYLE),
@@ -2753,6 +2768,7 @@ internal enum class PlaybackMiniPlayerGroup(
         "playback.sleep_timer_fade_duration_sec",
         "playback.audio_spectrum_enabled",
         "playback.startup_auto_play_enabled",
+        "playback.listen_video_auto_resume",
         "playback.music_player_ui_style",
         "playback.podcast_video_preview_enabled",
         "playback.music_lyrics_ui_style",

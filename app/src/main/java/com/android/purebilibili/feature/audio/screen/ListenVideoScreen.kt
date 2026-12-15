@@ -57,6 +57,7 @@ import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -82,6 +83,7 @@ import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.util.FormatUtils
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage as AsyncImage
 import com.android.purebilibili.feature.audio.library.ListenVideoAlbum
@@ -105,6 +107,10 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.android.purebilibili.R
+import com.android.purebilibili.core.store.PlayHistoryStore
+import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.feature.video.screen.AudioStartupAutoPlayGuard
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
@@ -121,7 +127,7 @@ internal fun ListenVideoRoute(
     onNowPlayingClick: (bvid: String, coverUrl: String) -> Unit,
     onLogin: () -> Unit,
     onPlayCollection: (mediaId: Long, seasonId: Long, title: String) -> Unit,
-    onPlayFromHistory: (bvid: String, cid: Long) -> Unit,
+    onPlayFromHistory: (bvid: String, cid: Long, positionMs: Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ListenVideoViewModel = viewModel()
 ) {
@@ -179,24 +185,18 @@ internal fun ListenVideoRoute(
     }
 
     LaunchedEffect(Unit) {
-        if (com.android.purebilibili.feature.video.screen.AudioStartupAutoPlayGuard.handled) return@LaunchedEffect
-        val enabled = com.android.purebilibili.core.store.SettingsManager
-            .getStartupAutoPlayEnabled(context)
-            .firstOrNull() == true
-        if (!enabled || miniPlayerManager.isActive || playlistState.playlist.isNotEmpty()) {
-            com.android.purebilibili.feature.video.screen.AudioStartupAutoPlayGuard.handled = true
-            return@LaunchedEffect
-        }
-        val session = com.android.purebilibili.core.store.PlayHistoryStore
-            .lastSession(context)
-            .firstOrNull()
-        if (session == null || session.bvid.isBlank()) {
-            com.android.purebilibili.feature.video.screen.AudioStartupAutoPlayGuard.handled = true
-            return@LaunchedEffect
-        }
-        // 交由 AudioModeMusicPlayer 落地续播位置后标记 handled，确保同时恢复 session.positionMs。
+        val guard = AudioStartupAutoPlayGuard
+        if (guard.handled) return@LaunchedEffect
+        val identity = TokenManager.accountIdentity.value
+        if (SettingsManager.getListenVideoAutoResume(context).firstOrNull() != true) return@LaunchedEffect
+        val session = PlayHistoryStore.lastSession(context).firstOrNull()
+        if (guard.handled || identity != TokenManager.accountIdentity.value) return@LaunchedEffect
+        guard.handled = true
+        if (session == null || session.bvid.isBlank() || miniPlayerManager.isActive ||
+            PlaylistManager.playlist.value.isNotEmpty() || state.selectedTitle.isNotBlank() || showPlayHistory
+        ) return@LaunchedEffect
         viewModel.pauseBackgroundLoading()
-        onPlayFromHistory(session.bvid, session.cid)
+        onPlayFromHistory(session.bvid, session.cid, session.positionMs)
     }
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -221,6 +221,7 @@ internal fun ListenVideoRoute(
                 viewModel.pauseBackgroundLoading()
                 onPlayCollection(playlist.mediaId, 0L, playlist.title)
             },
+            onAlbumCoverNeeded = viewModel::setAlbumCoverNeeded,
             onAlbumSelected = viewModel::openAlbum,
             onAlbumQuickPlay = { album ->
                 viewModel.pauseBackgroundLoading()
@@ -263,7 +264,7 @@ internal fun ListenVideoRoute(
             onPlay = { entry ->
                 showPlayHistory = false
                 viewModel.pauseBackgroundLoading()
-                onPlayFromHistory(entry.bvid, entry.cid)
+                onPlayFromHistory(entry.bvid, entry.cid, 0L)
             },
             onDismiss = { showPlayHistory = false },
         )
@@ -345,6 +346,7 @@ internal fun ListenVideoScreen(
     onSectionSelected: (ListenVideoSection) -> Unit,
     onPlaylistSelected: (ListenVideoPlaylist) -> Unit,
     onPlaylistQuickPlay: (ListenVideoPlaylist) -> Unit = onPlaylistSelected,
+    onAlbumCoverNeeded: (Long, String, Boolean) -> Unit,
     onAlbumSelected: (ListenVideoAlbum) -> Unit,
     onAlbumQuickPlay: (ListenVideoAlbum) -> Unit = onAlbumSelected,
     onArtistSelected: (ListenVideoArtist) -> Unit,
@@ -500,6 +502,7 @@ internal fun ListenVideoScreen(
                     layout = layout,
                     onPlaylistSelected = onPlaylistSelected,
                     onPlaylistQuickPlay = onPlaylistQuickPlay,
+                    onAlbumCoverNeeded = onAlbumCoverNeeded,
                     onAlbumSelected = onAlbumSelected,
                     onAlbumQuickPlay = onAlbumQuickPlay,
                     onArtistSelected = onArtistSelected,
@@ -671,6 +674,7 @@ private fun ListenVideoPage(
     layout: ListenVideoLayout,
     onPlaylistSelected: (ListenVideoPlaylist) -> Unit,
     onPlaylistQuickPlay: (ListenVideoPlaylist) -> Unit,
+    onAlbumCoverNeeded: (Long, String, Boolean) -> Unit,
     onAlbumSelected: (ListenVideoAlbum) -> Unit,
     onAlbumQuickPlay: (ListenVideoAlbum) -> Unit,
     onArtistSelected: (ListenVideoArtist) -> Unit,
@@ -721,6 +725,7 @@ private fun ListenVideoPage(
                 failedFolderCount = state.failedFolderIds.size,
                 indexErrorMessage = state.error,
                 onRetryIndex = onRetryIndex,
+                onAlbumCoverNeeded = onAlbumCoverNeeded,
                 onSelected = onAlbumSelected,
                 onQuickPlay = onAlbumQuickPlay,
                 modifier = modifier
@@ -824,6 +829,7 @@ private fun ListenVideoAlbumPage(
     failedFolderCount: Int,
     indexErrorMessage: String?,
     onRetryIndex: () -> Unit,
+    onAlbumCoverNeeded: (Long, String, Boolean) -> Unit,
     onSelected: (ListenVideoAlbum) -> Unit,
     onQuickPlay: (ListenVideoAlbum) -> Unit,
     modifier: Modifier = Modifier
@@ -868,6 +874,8 @@ private fun ListenVideoAlbumPage(
                         title = album.title,
                         subtitle = album.artistName.ifBlank { stringResource(R.string.w13_aud_album_count_fmt, album.trackCount) },
                         coverUrl = album.coverUrl,
+                        albumId = album.seasonId,
+                        onAlbumCoverNeeded = onAlbumCoverNeeded,
                         fallbackIcon = Icons.Filled.Album,
                         onClick = { onSelected(album) },
                         onQuickPlay = { onQuickPlay(album) },
@@ -888,6 +896,8 @@ private fun ListenVideoAlbumPage(
                         title = album.title,
                         subtitle = album.artistName.ifBlank { stringResource(R.string.w13_aud_album_count_fmt, album.trackCount) },
                         coverUrl = album.coverUrl,
+                        albumId = album.seasonId,
+                        onAlbumCoverNeeded = onAlbumCoverNeeded,
                         fallbackIcon = Icons.Filled.Album,
                         onClick = { onSelected(album) },
                         onQuickPlay = { onQuickPlay(album) },
@@ -1048,6 +1058,8 @@ private fun MusicEntityCard(
     onClick: () -> Unit,
     onQuickPlay: () -> Unit,
     modifier: Modifier = Modifier,
+    albumId: Long? = null,
+    onAlbumCoverNeeded: ((Long, String, Boolean) -> Unit)? = null,
     circularCover: Boolean = false,
     alignTitleLines: Boolean = false,
 ) {
@@ -1057,6 +1069,14 @@ private fun MusicEntityCard(
     }
     val sizedCoverUrl = remember(coverUrl) {
         FormatUtils.buildSizedImageUrl(coverUrl, width = 240, height = 240)
+    }
+    var imageFailed by remember(coverUrl) { mutableStateOf(false) }
+    val needsCover = sizedCoverUrl.isBlank() || imageFailed
+    if (albumId != null && onAlbumCoverNeeded != null && needsCover && LocalPageImageLoadingAllowed.current) {
+        DisposableEffect(albumId, coverUrl) {
+            onAlbumCoverNeeded(albumId, coverUrl, true)
+            onDispose { onAlbumCoverNeeded(albumId, coverUrl, false) }
+        }
     }
     AppSurface(
         modifier = modifier
@@ -1079,9 +1099,10 @@ private fun MusicEntityCard(
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                if (sizedCoverUrl.isNotBlank()) {
+                if (!needsCover) {
                     PageAwareAsyncImage(
                         model = sizedCoverUrl,
+                        onError = { if (albumId != null) imageFailed = true },
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop

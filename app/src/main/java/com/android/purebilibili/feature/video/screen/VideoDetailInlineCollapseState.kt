@@ -58,6 +58,16 @@ internal class InlinePortraitPlayerCollapseState(
 
     internal var visibleOffset: (() -> Float)? = null
     internal var gestureGeneration = 0L
+    internal var lastLayoutPaused = false
+
+    // 失效正在吸附的手势，不能在下一页打开后再触发折叠自动暂停或展开续播。
+    fun holdForRelatedNavigation() {
+        gestureGeneration++
+        val visible = dragStartOffset()
+        if (visible.isFinite()) offsetPx = visible.coerceAtMost(0f)
+        restoreRequested = false
+        layoutReconciled = false
+    }
     internal var autoPaused by mutableStateOf(false)
     internal var timerVersion = 0L
     internal var onSettled: ((collapsed: Boolean) -> Unit)? = null

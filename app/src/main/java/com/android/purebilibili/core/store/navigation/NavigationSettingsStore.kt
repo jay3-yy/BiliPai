@@ -156,6 +156,8 @@ object NavigationSettingsStore {
         booleanPreferencesKey("settings_container_morph_enabled")
     private val keyFullScreenSwipeBackEnabled =
         booleanPreferencesKey("full_screen_swipe_back_enabled")
+    private val keyVideoFreeDragReturnEnabled =
+        booleanPreferencesKey("video_free_drag_return_enabled")
     private val keyBottomBarOrder = stringPreferencesKey("bottom_bar_order")
     private val keyBottomBarVisibleTabs = stringPreferencesKey("bottom_bar_visible_tabs")
     private val keyListenVideoMigrationComplete = booleanPreferencesKey("listen_video_bottom_tab_migration_complete")
@@ -322,6 +324,18 @@ object NavigationSettingsStore {
     suspend fun setFullScreenSwipeBackEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[keyFullScreenSwipeBackEnabled] = enabled
+        }
+    }
+
+    /** 视频自由跟手返回（默认关闭，开启后在安卓共享元素一镜到底下支持 360° 全向跟手拖拽与任意落点回弹）。 */
+    fun getVideoFreeDragReturnEnabled(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data
+            .map { preferences -> preferences[keyVideoFreeDragReturnEnabled] ?: false }
+            .distinctUntilChanged()
+
+    suspend fun setVideoFreeDragReturnEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[keyVideoFreeDragReturnEnabled] = enabled
         }
     }
 }

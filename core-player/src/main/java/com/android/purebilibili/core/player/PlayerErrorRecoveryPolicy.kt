@@ -7,6 +7,7 @@ enum class PlayerErrorRecoveryAction {
     SWITCH_CDN,
     RETRY_NETWORK,
     RETRY_DECODER_FALLBACK,
+    RETRY_PLAYER_TIMEOUT,
     RETRY_NON_NETWORK,
     GIVE_UP
 }
@@ -19,10 +20,18 @@ fun decidePlayerErrorRecovery(
     cdnSwitchCount: Int,
     maxCdnSwitches: Int,
     isDecoderLikeFailure: Boolean,
-    isPremiumAudioFailure: Boolean = false
+    isPremiumAudioFailure: Boolean = false,
+    isPlayerTimeoutFailure: Boolean = false,
 ): PlayerErrorRecoveryAction {
     if (isPremiumAudioFailure) {
         return PlayerErrorRecoveryAction.FALLBACK_PREMIUM_AUDIO
+    }
+    if (isPlayerTimeoutFailure || errorCode == PlaybackException.ERROR_CODE_TIMEOUT) {
+        return if (retryCount < 1) {
+            PlayerErrorRecoveryAction.RETRY_PLAYER_TIMEOUT
+        } else {
+            PlayerErrorRecoveryAction.GIVE_UP
+        }
     }
     return if (isNetworkPlaybackError(errorCode)) {
         when {
@@ -74,4 +83,23 @@ fun isDecoderLikeFailure(
         cause.contains("decoder") ||
         cause.contains("mediacodec") ||
         cause.contains("renderer")
+}
+
+fun isPlayerTimeoutFailure(
+    errorMessage: String?,
+    causeClassName: String?,
+    causeMessage: String? = null,
+    errorCode: Int = 0,
+): Boolean {
+    if (errorCode == PlaybackException.ERROR_CODE_TIMEOUT) return true
+    val message = errorMessage.orEmpty().lowercase()
+    val causeClass = causeClassName.orEmpty().lowercase()
+    val cause = causeMessage.orEmpty().lowercase()
+    return causeClass.contains("exotimeoutexception") ||
+        message.contains("detaching surface timed out") ||
+        cause.contains("detaching surface timed out") ||
+        message.contains("setting foreground mode timed out") ||
+        cause.contains("setting foreground mode timed out") ||
+        message.contains("player release timed out") ||
+        cause.contains("player release timed out")
 }

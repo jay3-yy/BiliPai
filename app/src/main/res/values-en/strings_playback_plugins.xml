@@ -29,6 +29,8 @@
     <string name="pb_title_bluetooth_disconnect_rewind_enabled">Rewind and fade-in on disconnect</string>
     <string name="pb_title_bluetooth_headphone_hires_policy_enabled">Hi-Res on headphones (save data on speaker)</string>
     <string name="pb_title_bluetooth_media_button_behavior">Headphone prev/next buttons</string>
+    <string name="pb_title_listen_video_auto_resume">Auto-resume when opening Listen</string>
+    <string name="pb_listen_video_auto_resume_desc">Resume the last track the first time you open Listen after launch. Turn off to browse and choose a track.</string>
     <string name="pb_title_startup_auto_play_enabled">Resume playback on reopen</string>
     <string name="pb_title_music_player_ui_style">Audio mode layout</string>
     <string name="pb_title_music_lyrics_ui_style">Audio lyrics style</string>

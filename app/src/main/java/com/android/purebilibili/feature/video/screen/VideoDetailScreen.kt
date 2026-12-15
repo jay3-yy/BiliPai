@@ -62,7 +62,7 @@ internal fun VideoDetailScreen(
     onSearchKeywordClick: (String) -> Unit = {},
     onOpenBilibiliLink: ((String) -> Unit)? = null,
     onRedirectToBangumi: ((String) -> Unit)? = onOpenBilibiliLink,
-    onVideoClick: (String, android.os.Bundle?) -> Unit,
+    onVideoClick: (bvid: String, options: android.os.Bundle?, onCommitted: () -> Unit) -> Unit,
     onReplaceVideoDetail: (String, Long, String, Long) -> Boolean = { _, _, _, _ -> false },
     onUpClick: (Long) -> Unit = {},
     onUpClickWithVideo: ((Long, String) -> Unit)? = null,

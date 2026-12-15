@@ -1222,6 +1222,22 @@ internal fun resolveNavigationLiveSurfaceTextureEnabled(
     return liveSurfaceCardTransitionEnabled && (cardTransitionEnabled || sharedContainerActive)
 }
 
+/** 输出面重建后，历史首帧只能用于恢复进度，当前纹理出画或交接帧就绪才能撤掉封面。 */
+internal fun canRevealFreeDragOutput(
+    surfaceVisible: Boolean,
+    waitForTexture: Boolean,
+    currentFrame: Boolean,
+    handoffFrame: Boolean,
+): Boolean = surfaceVisible && (!waitForTexture || currentFrame || handoffFrame)
+
+/** 仅给自由跟手详情页预留可合成输出。全屏与 HDR 仍由最终输出策略裁决。 */
+internal fun shouldPrepareFreeDragTexture(
+    freeDragDestination: Boolean,
+    isPortraitFullscreen: Boolean,
+    isAudioOnly: Boolean,
+    anime4k: Boolean,
+): Boolean = freeDragDestination && !isPortraitFullscreen && !isAudioOnly && !anime4k
+
 /**
  * Live player sharedElement is only useful when TextureView can own the frame.
  * Under HDR we keep SurfaceView and fall back to cover (or freeze-frame) morph —
@@ -1860,44 +1876,70 @@ internal fun shouldClearPlayerScreenLock(
     isPortraitFullscreen: Boolean,
 ): Boolean = !isFullscreen || isInPipMode || isPortraitFullscreen
 
+internal enum class PlayerSurfaceRebindMode {
+    SKIP_AFTER_TIMEOUT_ERROR,
+    ASSIGN_PLAYER_TO_VIEW,
+    REASSERT_VIDEO_SURFACE,
+}
+
+internal fun resolvePlayerSurfaceRebindMode(
+    playerViewAlreadyBoundToPlayer: Boolean,
+    hasPlayerTimeoutError: Boolean,
+): PlayerSurfaceRebindMode = when {
+    hasPlayerTimeoutError -> PlayerSurfaceRebindMode.SKIP_AFTER_TIMEOUT_ERROR
+    !playerViewAlreadyBoundToPlayer -> PlayerSurfaceRebindMode.ASSIGN_PLAYER_TO_VIEW
+    else -> PlayerSurfaceRebindMode.REASSERT_VIDEO_SURFACE
+}
+
+/**
+ * 同窗分栏或伴随分栏切换全屏且使用独立 [SurfaceView]（如杜比视界 / HDR）时，
+ * 随全屏宿主状态重建 PlayerView，避免 Android 14–17 下复用 SurfaceView 的 BLAST 图层停留在旧分栏区域。
+ * SDR 同窗全屏走 TextureView、手机旋转全屏不经此重建。
+ */
+internal fun resolveSurfaceViewFullscreenRebuildKey(
+    useTextureSurface: Boolean,
+    isInWindowFullscreenHost: Boolean,
+    companionFillsWindow: Boolean?,
+    isFullscreen: Boolean,
+): Boolean {
+    if (useTextureSurface) return false
+    if (companionFillsWindow != null) return companionFillsWindow
+    return isInWindowFullscreenHost && isFullscreen
+}
+
 internal fun rebindPlayerSurfaceIfNeeded(
     playerView: PlayerView,
     player: Player,
     sdkInt: Int = Build.VERSION.SDK_INT,
     expectedViewport: IntSize = IntSize.Zero,
 ) {
-    val videoSurface = playerView.videoSurfaceView
-    // Android 9/native SurfaceView only: avoid clearing a live decoder output merely to
-    // reassert it. Media3 can synchronously wait when replacing that output with null.
-    // Keep explicit output selection for retained views whose player reference is still
-    // correct but whose surface was taken by another view. TextureView creates an owned
-    // Surface on each assignment, so it and all other API levels retain the recovery path.
-    if (sdkInt == 28 && videoSurface is SurfaceView) {
-        if (playerView.player !== player) {
+    val playerError = player.playerError
+    val hasTimeoutError = playerError != null && com.android.purebilibili.core.player.isPlayerTimeoutFailure(
+        errorMessage = playerError.message,
+        causeClassName = playerError.cause?.javaClass?.name,
+        causeMessage = playerError.cause?.message,
+        errorCode = playerError.errorCode,
+    )
+    when (
+        resolvePlayerSurfaceRebindMode(
+            playerViewAlreadyBoundToPlayer = playerView.player === player,
+            hasPlayerTimeoutError = hasTimeoutError,
+        )
+    ) {
+        PlayerSurfaceRebindMode.SKIP_AFTER_TIMEOUT_ERROR -> return
+        PlayerSurfaceRebindMode.ASSIGN_PLAYER_TO_VIEW -> {
+            // PlayerView.setPlayer 内部会解绑旧播放器并把当前 SurfaceView/TextureView 绑定到新播放器；
+            // 不再先显式 clear 再重复 set，避免叠加 Media3 detachSurfaceTimeoutMs 主线程同步等待。
             playerView.player = player
-        } else {
-            player.setVideoSurfaceView(videoSurface)
         }
-        return
-    }
-    when (videoSurface) {
-        is TextureView -> {
-            player.clearVideoTextureView(videoSurface)
-        }
-        is SurfaceView -> {
-            player.clearVideoSurfaceView(videoSurface)
-        }
-    }
-    if (playerView.player === player) {
-        playerView.player = null
-    }
-    playerView.player = player
-    when (videoSurface) {
-        is TextureView -> {
-            player.setVideoTextureView(videoSurface)
-        }
-        is SurfaceView -> {
-            player.setVideoSurfaceView(videoSurface)
+        PlayerSurfaceRebindMode.REASSERT_VIDEO_SURFACE -> {
+            // 同一 PlayerView 重申视频输出时不再先 clearVideo* 和 player=null 中转：
+            // SurfaceView 指向同一输出时 ExoPlayer 走非阻塞路径且仍触发首帧回调，
+            // TextureView 也只做单次输出替换而非连续三次同步等待。
+            when (val videoSurface = playerView.videoSurfaceView) {
+                is TextureView -> player.setVideoTextureView(videoSurface)
+                is SurfaceView -> player.setVideoSurfaceView(videoSurface)
+            }
         }
     }
     com.android.purebilibili.feature.video.ui.components.schedulePlayerViewViewportRefresh(

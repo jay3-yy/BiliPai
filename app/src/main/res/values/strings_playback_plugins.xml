@@ -29,6 +29,8 @@
     <string name="pb_title_bluetooth_disconnect_rewind_enabled">断连回退与淡入续播</string>
     <string name="pb_title_bluetooth_headphone_hires_policy_enabled">耳机优先高音质（外放省流）</string>
     <string name="pb_title_bluetooth_media_button_behavior">耳机上下曲按键</string>
+    <string name="pb_title_listen_video_auto_resume">进入听视频时自动续播</string>
+    <string name="pb_listen_video_auto_resume_desc">应用启动后首次进入听视频时，自动播放上次的曲目。关闭后停留在列表，可自行选曲。</string>
     <string name="pb_title_startup_auto_play_enabled">重新打开后继续播放</string>
     <string name="pb_title_music_player_ui_style">听视频界面</string>
     <string name="pb_title_music_lyrics_ui_style">听视频歌词界面</string>

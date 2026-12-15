@@ -119,6 +119,8 @@ import com.android.purebilibili.core.ui.videoCardTitleMaxLines
 import com.android.purebilibili.core.ui.videoCardTitleOverflow
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.core.ui.LocalGlobalWallpaperBackdropVisible
+import com.android.purebilibili.core.ui.globalWallpaperAwareChromeColor
 import com.android.purebilibili.core.ui.globalWallpaperAwareBackground
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppWindowAction
@@ -1423,6 +1425,8 @@ fun WatchLaterScreen(
     }
 
     AppScaffold(
+        topBarBlurHandledExternally = true,
+        topBarIconBackdropSource = watchLaterChromeSource,
         modifier = Modifier
             .nestedScroll(bottomBarScrollHideConnection)
             .nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -1437,13 +1441,12 @@ fun WatchLaterScreen(
                 backdrop = watchLaterChromeBackdrop,
                 enabled = progressiveChromeActive,
                 headerBlurActive = headerBlurActive,
-                surfaceColor = AppSurfaceTokens.groupedListContainer(),
+                wallpaperBackgroundFallback = LocalGlobalWallpaperBackdropVisible.current,
+                surfaceColor = globalWallpaperAwareChromeColor(AppSurfaceTokens.groupedListContainer()),
                 fadeEnabled = fadeActive,
                 extendBelowBounds = false,
                 modifier = Modifier.fillMaxWidth().then(
-                    if (progressiveChromeActive || fadeActive) {
-                        Modifier.background(Color.Transparent)
-                    } else if (headerBlurActive && hazeState != null) {
+                    if (headerBlurActive && hazeState != null) {
                         Modifier
                             .unifiedBlur(
                                 hazeState = hazeState,
@@ -1453,9 +1456,7 @@ fun WatchLaterScreen(
                                 AppSurfaceTokens.cardContainer()
                                     .copy(alpha = AppSurfaceTokens.FrostedScrimAlpha)
                             )
-                    } else {
-                        Modifier.background(AppSurfaceTokens.groupedListContainer())
-                    }
+                    } else Modifier
                 ),
             ) {
                 Column {

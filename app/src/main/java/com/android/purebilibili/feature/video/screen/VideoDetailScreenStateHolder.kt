@@ -510,7 +510,7 @@ internal fun VideoDetailScreenStateHolder(
     onSearchKeywordClick: (String) -> Unit = {},
     onOpenBilibiliLink: ((String) -> Unit)? = null,
     onRedirectToBangumi: ((String) -> Unit)? = onOpenBilibiliLink,
-    onVideoClick: (String, android.os.Bundle?) -> Unit,
+    onVideoClick: (bvid: String, options: android.os.Bundle?, onCommitted: () -> Unit) -> Unit,
     onReplaceVideoDetail: (String, Long, String, Long) -> Boolean = { _, _, _, _ -> false },
     onUpClick: (Long) -> Unit = {},
     onUpClickWithVideo: ((Long, String) -> Unit)? = null,
@@ -893,6 +893,7 @@ internal fun VideoDetailScreenStateHolder(
     val entryRootAnimatedVisibilityScope = LocalAnimatedVisibilityScope.current
     val entryRootSharedTransitionScope = LocalSharedTransitionScope.current
     val entryNavigationTransitionScope = LocalVideoDetailNavigationTransitionScope.current
+    val latestEntryTransition = rememberUpdatedState(entryNavigationTransitionScope)
     val detailShellSharedBoundsEnabledForEntry = shouldUseVideoCardShellContainerTransform(
         sourceRoute = sourceRouteForSharedElement,
         transitionEnabled = transitionEnabled,
@@ -1002,7 +1003,12 @@ internal fun VideoDetailScreenStateHolder(
     // 导航 lambda 需要读到「点击那刻」的全屏状态，而 isFullscreenMode 在下方才计算，
     // 用 state 桥接（由 isFullscreenMode 的 LaunchedEffect 同步）。
     val relatedNavStartInFullscreen = remember { mutableStateOf(false) }
+    val relatedCommit = remember(currentBvid, playbackTargetCid) { RelatedVideoNavigationCommit() }
+    DisposableEffect(relatedCommit, isVisible) {
+        onDispose { relatedCommit.invalidate() }
+    }
     val navigateToRelatedVideo = remember(
+        relatedCommit,
         onVideoClick,
         viewModel,
         miniPlayerManager,
@@ -1038,6 +1044,7 @@ internal fun VideoDetailScreenStateHolder(
                     fromRecommendation = options?.getBoolean(VIDEO_NAV_FROM_RECOMMENDATION_KEY) == true,
                 )
             ) {
+                relatedCommit.invalidate()
                 miniPlayerManager?.isNavigatingToVideo = false
                 switchVideoInCurrentDetailPage(
                     targetBvid = targetBvid,
@@ -1046,12 +1053,7 @@ internal fun VideoDetailScreenStateHolder(
                 )
             } else {
                 if (!hasCommittedRelatedVideoNavigation) {
-                    relatedParentWasCovered = false
-                    relatedParentUiSnapshot = captureVideoDetailParentUiSnapshot(
-                        selectedTabIndex = selectedVideoContentTabIndex,
-                        introListState = introListState,
-                        commentListState = commentListState,
-                    )
+                    val recommendation = options?.getBoolean(VIDEO_NAV_FROM_RECOMMENDATION_KEY) == true
                     val parentBvid = success?.info?.bvid ?: currentBvid
                     // 全屏中跳下一个视频：新详情页继承全屏意图与目标封面，避免中途掉出全屏、
                     // 也避免首帧前无封面承接。同页切集由上面的分支处理，不受这里影响。
@@ -1070,16 +1072,35 @@ internal fun VideoDetailScreenStateHolder(
                         isVertical = VideoRepository.getCachedVerticalFlag(targetBvid),
                     )
 
-                    // 只保留轻量 UI 位置快照；整屏位图捕获会把导航提交阻塞数百毫秒。
-                    viewModel.cancelRelatedPreload()
-                    sharedDanmakuManager.clearForVideoChange()
-                    hasCommittedRelatedVideoNavigation = true
-                    presentationState.markNavigatingToVideo()
-                    miniPlayerManager?.isNavigatingToVideo = true
-                    // 导航会同步暂停播放器，先存父页意图供会话挂起和返回时使用。
-                    viewModel.capturePlaybackIntentBeforeRelatedNavigation(currentBvid, playbackTargetCid)
-                    markSecondaryNavigationLeave(expectedBvid = parentBvid)
-                    onVideoClick(targetBvid, navOptions)
+                    // 离线、鉴权取消或请求过期时不会提交，原页继续播放并保留弹幕与滚动状态。
+                    val commit = relatedCommit.prepare {
+                        relatedParentWasCovered = false
+                        if (recommendation) {
+                            collapseState.holdForRelatedNavigation()
+                            if (introListState.isScrollInProgress) {
+                                introListState.requestScrollToItem(
+                                    introListState.firstVisibleItemIndex, introListState.firstVisibleItemScrollOffset,
+                                )
+                            }
+                        }
+                        relatedParentUiSnapshot = captureVideoDetailParentUiSnapshot(
+                            pausedForCollapse = collapseState.lastLayoutPaused.takeIf { recommendation },
+                            targetBvid = if (recommendation) targetBvid else "",
+                            targetCid = explicitCid,
+                            videos = success?.related.orEmpty(),
+                            selectedTabIndex = selectedVideoContentTabIndex,
+                            introListState = introListState,
+                            commentListState = commentListState,
+                        )
+                        viewModel.cancelRelatedPreload()
+                        sharedDanmakuManager.clearForVideoChange()
+                        hasCommittedRelatedVideoNavigation = true
+                        presentationState.markNavigatingToVideo()
+                        miniPlayerManager?.isNavigatingToVideo = true
+                        viewModel.capturePlaybackIntentBeforeRelatedNavigation(currentBvid, playbackTargetCid)
+                        markSecondaryNavigationLeave(expectedBvid = parentBvid)
+                    }
+                    onVideoClick(targetBvid, navOptions, commit)
                 }
                 Unit
             }
@@ -1089,7 +1110,6 @@ internal fun VideoDetailScreenStateHolder(
     LaunchedEffect(
         hasCommittedRelatedVideoNavigation,
         isVisible,
-        relatedParentWasCovered,
         relatedParentUiSnapshot,
         videoCardDepthBackgroundState,
         transitionEnterDurationMillis,
@@ -1107,14 +1127,20 @@ internal fun VideoDetailScreenStateHolder(
                         introListState = introListState,
                         commentListState = commentListState,
                         pagerState = videoContentPagerState,
+                        videos = (uiState as? VideoPlaybackUiState.Success)?.related.orEmpty(),
                     )
                 }
             }
             relatedParentWasCovered = true
+            relatedParentUiSnapshot?.anchor?.let { anchor ->
+                followCoveredRelatedRow(anchor, introListState) {
+                    (uiStateHandle.value as? VideoPlaybackUiState.Success)?.related.orEmpty()
+                }
+            }
             return@LaunchedEffect
         }
         if (!relatedParentWasCovered) {
-            // Navigation may be rejected after the click; release the pending parent state.
+            // 极快返回时父页可能未经历不可见帧，收回已提交的导航状态。
             kotlinx.coroutines.delay(transitionEnterDurationMillis.coerceAtLeast(0).toLong() + 96L)
             if (isVisible && !relatedParentWasCovered) {
                 viewModel.playbackReturnState.resume(PlaybackPauseOwner.NAVIGATION)
@@ -1124,10 +1150,11 @@ internal fun VideoDetailScreenStateHolder(
             return@LaunchedEffect
         }
 
-        // The parent can become the top key before Miuix has finished the return morph. Keep the
-        // navigation-leave guards until the flying layer has completely parked.
+        // 返回预览可以先于容器落位变为可见。交接完成前保持点击时的折叠规则。
         snapshotFlow {
             canReleaseRelatedVideoNavigation(
+                navigationRunning = relatedParentUiSnapshot?.pausedForCollapse != null &&
+                    latestEntryTransition.value?.isRunning == true,
                 phase = videoCardDepthBackgroundState.phaseProvider(),
                 gestureInProgress = videoCardDepthBackgroundState.isReturnGestureInProgressProvider(),
                 gestureRestoreInProgress = videoCardDepthBackgroundState.isGestureRestoreInProgressProvider(),
@@ -1143,11 +1170,33 @@ internal fun VideoDetailScreenStateHolder(
         }
     }
 
+    var lastRouteTarget by remember { mutableStateOf(bvid to cid) }
     LaunchedEffect(bvid, cid) {
         com.android.purebilibili.core.util.Logger.d(
             "VideoDetailScreen",
             "SUB_DBG screen entry args: bvid=$bvid, cid=$cid"
         )
+        val previousTarget = lastRouteTarget
+        if (previousTarget.first != bvid || (cid > 0L && previousTarget.second != cid)) {
+            lastRouteTarget = bvid to cid
+            if (coverUrl.isNotBlank()) {
+                pendingInPageSwitchCoverUrl = coverUrl
+            }
+            miniPlayerManager?.isNavigatingToVideo = false
+            commentViewModel.closeSubReply()
+            sharedDanmakuManager.clearForVideoChange()
+            presentationState.switchVideo(bvid, cid)
+            viewModel.loadVideo(
+                bvid = bvid,
+                cid = cid,
+                autoPlay = true,
+                fallbackResumePositionMs = resumePositionMsFromRoute.coerceAtLeast(0L),
+            )
+            launch {
+                runCatching { introListState.scrollToItem(0) }
+                runCatching { commentListState.scrollToItem(0) }
+            }
+        }
     }
 
     val openCommentUrl: (String) -> Unit = openCommentUrl@{ rawUrl ->
@@ -2018,9 +2067,16 @@ internal fun VideoDetailScreenStateHolder(
         sharedBoundsActive = sharedBoundsActive,
         isExitTransitionInProgress = isExitTransitionInProgress,
     )
+    val portraitExitScope = rememberCoroutineScope()
+    val portraitExitFrame = remember(currentBvid, playbackTargetCid) {
+        com.android.purebilibili.feature.video.ui.section.PortraitExitFrame(portraitExitScope)
+    }
     // 详情页内容共享这些状态对象，Compose 生成的内容方法只捕获对象，
     // 避免把每个设置、播放器句柄和转场字段展开为独立的 DEX 参数。
     androidx.compose.runtime.CompositionLocalProvider(
+        com.android.purebilibili.core.ui.LocalVisualWorkAllowed provides
+            (com.android.purebilibili.core.ui.LocalVisualWorkAllowed.current && relatedParentUiSnapshot?.pausedForCollapse == null),
+        com.android.purebilibili.feature.video.ui.section.LocalPortraitExitFrame provides portraitExitFrame,
         com.android.purebilibili.feature.video.ui.components.LocalRelatedVideoNavigationAllowed provides relatedVideoNavigationAllowedProvider,
         com.android.purebilibili.feature.video.ui.components.LocalFavoriteFolderMenuAnchor provides favoriteFolderMenuAnchor,
         com.android.purebilibili.feature.share.LocalReplyShareContext provides replyShareContext,
@@ -2262,7 +2318,8 @@ internal fun VideoDetailScreenStateHolder(
         viewModel = viewModel,
         player = playerState.player,
     )
-    val isPlaybackPaused = playbackFlags.pausedForCollapse
+    val isPlaybackPaused = relatedParentUiSnapshot?.pausedForCollapse ?: playbackFlags.pausedForCollapse
+    SideEffect { collapseState.lastLayoutPaused = isPlaybackPaused }
     val subtitleOverrideState = rememberVideoDetailSubtitleOverrideState(
         context = context,
         lifecycleOwner = lifecycleOwner,
@@ -2822,6 +2879,14 @@ internal fun VideoDetailScreenStateHolder(
         continuousPlayerPhaseState = continuousPlayerPhaseState,
     )
 
+    fun exitPortraitToDetail() {
+        portraitExitFrame.exit(
+            player = playerState.player,
+            stillInPortrait = { presentationState.portraitFullscreenState.value && !presentationState.pipModeState.value },
+            leave = { presentationState.setPortraitFullscreen(false) },
+        )
+    }
+
     fun currentLocalBackTarget() = resolveVideoDetailLocalBackTarget(
         isLandscapeFullscreen = isFullscreenMode,
         isPortraitFullscreen = isPortraitFullscreen,
@@ -2834,7 +2899,7 @@ internal fun VideoDetailScreenStateHolder(
     fun consumeLocalBack(): Boolean {
         return when (currentLocalBackTarget()) {
             VideoDetailLocalBackTarget.EXIT_PORTRAIT_FULLSCREEN -> {
-                presentationState.setPortraitFullscreen(false)
+                exitPortraitToDetail()
                 true
             }
             VideoDetailLocalBackTarget.EXIT_LANDSCAPE_FULLSCREEN -> {
@@ -3369,7 +3434,7 @@ internal fun VideoDetailScreenStateHolder(
                                     if (!isPortraitFullscreen) {
                                         enterPortraitFullscreen()
                                     } else {
-                                        presentationState.setPortraitFullscreen(false)
+                                        exitPortraitToDetail()
                                     }
                                 }
                             },
@@ -3582,7 +3647,7 @@ internal fun VideoDetailScreenStateHolder(
             isPlayerSurfaceReady = isPlayerSurfaceReady,
             onExitFullscreen = {
                 hasAutoEnteredPortraitFromRoute = true
-                presentationState.setPortraitFullscreen(false)
+                exitPortraitToDetail()
             },
             onHomeClick = {
                 presentationState.setPortraitFullscreen(false)

@@ -148,30 +148,12 @@ internal class ListenVideoLibraryLoader(
         }
     }
 
-    suspend fun loadAlbumPreviewCovers(
-        albums: List<ListenVideoAlbum>
-    ): Map<Long, String> {
-        val coversBySeason = linkedMapOf<Long, String>()
-        albums.asSequence()
-            .filter { it.seasonId > 0L && it.coverUrl.isBlank() }
-            .take(LISTEN_VIDEO_PREVIEW_FOLDER_LIMIT)
-            .forEach { album ->
-                val result = requestAlbumPage(album.seasonId, 1)
-                if (result.isFailure && isFavoriteRiskControlError(result.exceptionOrNull()!!)) {
-                    return coversBySeason
-                }
-                val data = result.getOrNull() ?: return@forEach
-                val cover = data.info?.cover?.trim()?.takeIf(String::isNotEmpty)
-                    ?: data.medias.orEmpty()
-                        .asSequence()
-                        .map { it.cover.trim() }
-                        .firstOrNull(String::isNotEmpty)
-                if (!cover.isNullOrBlank()) {
-                    coversBySeason[album.seasonId] = cover
-                }
-            }
-        return coversBySeason
-    }
+    suspend fun loadAlbumPreviewCover(seasonId: Long, failedUrl: String): Result<String?> =
+        requestAlbumPage(seasonId, 1).map { data ->
+            (sequenceOf(data.info?.cover.orEmpty()) + data.medias.orEmpty().asSequence().map { it.cover })
+                .map { it.trim() }
+                .firstOrNull { it.isNotEmpty() && it != failedUrl }
+        }
 
     suspend fun loadPlaylistPreviewCovers(
         folders: List<FavFolder>

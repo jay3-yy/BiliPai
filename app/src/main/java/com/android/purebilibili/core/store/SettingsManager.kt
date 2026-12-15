@@ -271,6 +271,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     internal val KEY_FOCUS_VIEWING_HIDE_STATS_ENABLED = booleanPreferencesKey("focus_viewing_hide_stats_enabled")
     internal val KEY_AUDIO_SPECTRUM_ENABLED = booleanPreferencesKey("audio_spectrum_enabled")
     private val KEY_STARTUP_AUTO_PLAY_ENABLED = booleanPreferencesKey("startup_auto_play_enabled")
+    internal val KEY_LISTEN_VIDEO_AUTO_RESUME = booleanPreferencesKey("listen_video_auto_resume")
     internal val KEY_DYNAMIC_IMAGE_PREVIEW_TEXT_VISIBLE =
         booleanPreferencesKey("dynamic_image_preview_text_visible")
     internal val KEY_DYNAMIC_DETAIL_IMAGE_LAYOUT = intPreferencesKey("dynamic_detail_image_layout")
@@ -6171,6 +6172,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             loudnessNormalizationEnabled = preferences[KEY_LOUDNESS_NORMALIZATION_ENABLED] ?: false,
             audioSpectrumEnabled = preferences[KEY_AUDIO_SPECTRUM_ENABLED] ?: false,
             startupAutoPlayEnabled = preferences[KEY_STARTUP_AUTO_PLAY_ENABLED] ?: false,
+            listenVideoAutoResume = preferences[KEY_LISTEN_VIDEO_AUTO_RESUME] ?: false,
             wifiQuality = preferences[KEY_WIFI_QUALITY] ?: 80,
             mobileQuality = preferences[KEY_MOBILE_QUALITY] ?: 64,
             autoHighestQualityEnabled = preferences[KEY_AUTO_HIGHEST_QUALITY] ?: false,
@@ -6439,6 +6441,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setStartupAutoPlayEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_STARTUP_AUTO_PLAY_ENABLED] = value
+        }
+    }
+
+    fun getListenVideoAutoResume(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data.map { preferences ->
+            preferences[KEY_LISTEN_VIDEO_AUTO_RESUME] ?: false
+        }.distinctUntilChanged()
+
+    suspend fun setListenVideoAutoResume(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_LISTEN_VIDEO_AUTO_RESUME] = value
         }
     }
 
@@ -8338,6 +8351,13 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     suspend fun setFullScreenSwipeBackEnabled(context: Context, enabled: Boolean) {
         NavigationSettingsStore.setFullScreenSwipeBackEnabled(context, enabled)
+    }
+
+    fun getVideoFreeDragReturnEnabled(context: Context): Flow<Boolean> =
+        NavigationSettingsStore.getVideoFreeDragReturnEnabled(context)
+
+    suspend fun setVideoFreeDragReturnEnabled(context: Context, enabled: Boolean) {
+        NavigationSettingsStore.setVideoFreeDragReturnEnabled(context, enabled)
     }
     
     // ========== [问题12] 视频操作按钮可见性 ==========

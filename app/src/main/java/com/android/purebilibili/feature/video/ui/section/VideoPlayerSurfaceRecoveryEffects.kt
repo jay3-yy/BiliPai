@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -33,6 +34,7 @@ import com.android.purebilibili.feature.video.ui.components.hasPausedSurfaceSize
 import com.android.purebilibili.feature.video.ui.components.schedulePlayerViewViewportRefresh
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 
@@ -142,6 +144,8 @@ internal fun VideoPlayerOutputRebindEffects(
 ) {
     val playerViewRef by playerViewState
     val anime4kInputSurface by anime4kInputSurfaceState
+    // 同片竖屏返回与换片共用一次决策，避免再次替换刚接管的纹理。
+    var returningFromPortrait by remember(playerState.player, bvid) { mutableStateOf(isPortraitFullscreen) }
     // 小窗或输出宿主变化时恢复绑定。横竖屏只修改视口，由现有 PlayerView 保持输出。
     LaunchedEffect(
         isInPipMode,
@@ -153,6 +157,7 @@ internal fun VideoPlayerOutputRebindEffects(
             playerViewRef?.player = null
             return@LaunchedEffect
         }
+        if (returningFromPortrait && !isInPipMode) return@LaunchedEffect
         // 短后台跳过只作用于 ON_RESUME 恢复路径。
         val shouldRebindSurface = shouldRebindPlayerSurfaceOnForeground(
             hasPlayerView = playerViewRef != null,
@@ -167,39 +172,6 @@ internal fun VideoPlayerOutputRebindEffects(
                 Logger.d("VideoPlayerSection") {
                     "🎬 Foreground surface rebind applied to avoid audio-only resume"
                 }
-            }
-        }
-    }
-
-    // 退出竖屏全屏：内联 PlayerView 保留实例、不经 key 重建，退出瞬间直接重绑
-    // surface 恢复画面。注意不能用 router.rebindDirectSurfaceIfNeeded——router 的
-    // shouldBindDirectPlayerView 由其它 effect 更新，与本 effect 无顺序保证，会 no-op
-    // 导致黑屏；Anime4K 管线激活时仍走 router，避免与它的 surface 接管冲突。
-    var wasPortraitFullscreenForSurfaceRebind by remember { mutableStateOf(false) }
-    LaunchedEffect(
-        isPortraitFullscreen,
-        playerViewRef,
-        shouldBindInlinePlayerView
-    ) {
-        val shouldRebind = shouldRebindInlineSurfaceAfterPortraitFullscreenExit(
-            wasPortraitFullscreen = wasPortraitFullscreenForSurfaceRebind,
-            isPortraitFullscreen = isPortraitFullscreen,
-            shouldBindInlinePlayerView = shouldBindInlinePlayerView,
-            hasPlayerView = playerViewRef != null,
-        )
-        wasPortraitFullscreenForSurfaceRebind = isPortraitFullscreen
-        if (!shouldRebind) return@LaunchedEffect
-        playerViewRef?.let { playerView ->
-            if (shouldUseAnime4kPipeline) {
-                videoOutputRouter.rebindDirectSurfaceIfNeeded()
-            } else {
-                rebindPlayerSurfaceIfNeeded(
-                    playerView = playerView,
-                    player = playerState.player,
-                )
-            }
-            Logger.d("VideoPlayerSection") {
-                "🎬 Portrait fullscreen exit: inline surface rebound without PlayerView rebuild"
             }
         }
     }
@@ -291,12 +263,39 @@ internal fun VideoPlayerOutputRebindEffects(
     LaunchedEffect(
         bvid,
         successPlaybackIdentity,
+        isPortraitFullscreen,
         playerState.player,
         videoOutputRouter,
         playerViewRef,
         shouldBindInlinePlayerView,
         isInPipMode
     ) {
+        if (isPortraitFullscreen) {
+            returningFromPortrait = true
+            return@LaunchedEffect
+        }
+        if (returningFromPortrait) {
+            val info = (uiState as? VideoPlaybackUiState.Success)?.info
+            returningFromPortrait = !isInPipMode && info != null && matchesPortraitExitMedia(
+                info.bvid, info.cid, playerState.player.currentMediaItem?.mediaId,
+            )
+        }
+        if (shouldRebindInlineSurfaceAfterPortraitFullscreenExit(
+                wasPortraitFullscreen = returningFromPortrait,
+                isPortraitFullscreen = isPortraitFullscreen,
+                shouldBindInlinePlayerView = shouldBindInlinePlayerView,
+                hasPlayerView = playerViewRef != null,
+            )
+        ) {
+            // AndroidView.update 已将共享播放器交给详情。等本次布局提交，仅补上未完成的绑定。
+            withFrameNanos { }
+            val view = playerViewState.value?.takeIf { it === playerViewRef } ?: return@LaunchedEffect
+            returningFromPortrait = false
+            if (!shouldUseAnime4kPipeline && view.player !== playerState.player) {
+                rebindPlayerSurfaceIfNeeded(view, playerState.player, expectedViewport = viewportPlacement.size)
+            }
+            return@LaunchedEffect
+        }
         var waitAttempts = 0
         while (isActive) {
             val player = playerState.player
@@ -390,8 +389,19 @@ internal fun VideoPlayerOutputRebindEffects(
     }
 }
 
+/** 只在直出首帧时记录。SurfaceView 的底层缓冲区重建后，同一个 View 也需要重新确认。 */
+internal class RenderedVideoOutput {
+    var identity: Any? = null
+
+    fun needsRebind(attachedToPlayer: Boolean, hasFrame: Boolean, current: Any?): Boolean =
+        !attachedToPlayer || !hasFrame || current == null || identity != current
+}
+
 @Composable
 internal fun VideoPlayerForegroundRecoveryEffects(
+    ownsDirectOutput: Boolean,
+    renderedOutput: RenderedVideoOutput,
+    hasOutputFrame: State<Boolean>,
     bvid: String,
     playerState: VideoPlayerState,
     playerViewState: State<PlayerView?>,
@@ -401,43 +411,60 @@ internal fun VideoPlayerForegroundRecoveryEffects(
     isInPipMode: Boolean,
     predictiveBackCancelRecoveryGeneration: Int,
     foregroundRecoveryGeneration: Int,
+    playbackIdentity: String,
+    directVideoActive: Boolean,
     foregroundRecoveryNeedsSurface: () -> Boolean,
     hasRenderedFirstFrameSinceForegroundRecovery: () -> Boolean,
     foregroundRecoveryStartedAtMs: () -> Long,
     foregroundRecoveryStartPositionMs: () -> Long,
 ) {
     val playerViewRef by playerViewState
-    var handledBackCancelRecovery by remember(bvid, playerState) { mutableIntStateOf(0) }
+    // 取消事件属于当时的输出。重建宿主或同页换片不重放旧事件。
+    var handledBackCancelRecovery by remember(bvid, playerState, playbackIdentity) {
+        mutableIntStateOf(predictiveBackCancelRecoveryGeneration)
+    }
     LaunchedEffect(
         predictiveBackCancelRecoveryGeneration,
+        ownsDirectOutput,
+        directVideoActive,
+        playbackIdentity,
         playerViewRef,
         shouldBindInlinePlayerView,
         isInPipMode
     ) {
-        if (predictiveBackCancelRecoveryGeneration == handledBackCancelRecovery ||
-            !shouldRecoverInlinePlayerAfterPredictiveBackCancel(
+        if (predictiveBackCancelRecoveryGeneration == handledBackCancelRecovery) return@LaunchedEffect
+        if (!shouldRecoverInlinePlayerAfterPredictiveBackCancel(
                 recoveryGeneration = predictiveBackCancelRecoveryGeneration,
                 hasPlayerView = playerViewRef != null,
                 shouldBindInlinePlayerView = shouldBindInlinePlayerView,
-                isInPipMode = isInPipMode
+                isInPipMode = isInPipMode,
             )
         ) {
+            if (isInPipMode || !shouldBindInlinePlayerView) {
+                handledBackCancelRecovery = predictiveBackCancelRecoveryGeneration
+            }
             return@LaunchedEffect
         }
-        handledBackCancelRecovery = predictiveBackCancelRecoveryGeneration
+        // 直出等待当前页恢复活跃。增强管线和听视频只同步时间线，不把事件留给之后的直出。
+        if (ownsDirectOutput && !directVideoActive) return@LaunchedEffect
+        val view = playerViewRef ?: return@LaunchedEffect
         val player = playerState.player
-        playerViewRef?.let { playerView ->
+        handledBackCancelRecovery = predictiveBackCancelRecoveryGeneration
+        val rebind = ownsDirectOutput && renderedOutput.needsRebind(
+            attachedToPlayer = view.isAttachedToWindow && view.player === player,
+            hasFrame = hasOutputFrame.value,
+            current = view.outputIdentity(),
+        )
+        if (rebind) {
             videoOutputRouter.rebindDirectSurfaceIfNeeded()
-        }
-        if (shouldKickPlaybackAfterSurfaceRecovery(
-                suppressionReason = player.playbackSuppressionReason,
-                playWhenReady = player.playWhenReady,
-                isPlaying = player.isPlaying,
-                playbackState = player.playbackState,
-                hasPlaybackResumeIntent = true
-            )
-        ) {
-            player.play()
+            if (shouldKickPlaybackAfterSurfaceRecovery(
+                    suppressionReason = player.playbackSuppressionReason,
+                    playWhenReady = player.playWhenReady,
+                    isPlaying = player.isPlaying,
+                    playbackState = player.playbackState,
+                    hasPlaybackResumeIntent = true,
+                )
+            ) player.play()
         }
         danmakuManager.recoverAfterForeground(
             positionMs = player.currentPosition.coerceAtLeast(0L),
@@ -446,18 +473,22 @@ internal fun VideoPlayerForegroundRecoveryEffects(
             preserveTimeline = true
         )
         Logger.d("VideoPlayerSection") {
-            "↩️ Predictive back cancel restored current video surface: " +
+            "↩️ Predictive back cancel: rebind=$rebind, " +
                 "generation=$predictiveBackCancelRecoveryGeneration, pos=${player.currentPosition}"
         }
     }
 
+    var handledGeneration by remember { mutableIntStateOf(0) }
+    val directActive by rememberUpdatedState(directVideoActive)
+    val currentIdentity by rememberUpdatedState(playbackIdentity)
+    val currentPlayer by rememberUpdatedState(playerState.player)
     LaunchedEffect(
         foregroundRecoveryGeneration,
         playerViewRef,
         shouldBindInlinePlayerView,
         isInPipMode
     ) {
-        if (foregroundRecoveryGeneration <= 0) return@LaunchedEffect
+        if (foregroundRecoveryGeneration <= 0 || handledGeneration == foregroundRecoveryGeneration) return@LaunchedEffect
         if (!shouldStartForegroundSurfaceRecovery(
                 hasPlayerView = playerViewRef != null,
                 shouldBindInlinePlayerView = shouldBindInlinePlayerView,
@@ -470,8 +501,28 @@ internal fun VideoPlayerForegroundRecoveryEffects(
             return@LaunchedEffect
         }
 
-        delay(FOREGROUND_SURFACE_RECOVERY_DELAY_MS)
         val player = playerState.player
+        val pausedAtResume = !player.playWhenReady && directActive
+        if (pausedAtResume) handledGeneration = foregroundRecoveryGeneration
+        val media = player.currentMediaItem
+        delay(FOREGROUND_SURFACE_RECOVERY_DELAY_MS)
+        if (pausedAtResume) {
+            val view = playerViewRef ?: return@LaunchedEffect
+            if (!directActive || currentIdentity != playbackIdentity || currentPlayer !== player ||
+                hasRenderedFirstFrameSinceForegroundRecovery() ||
+                player.currentMediaItem != media
+            ) return@LaunchedEffect
+            recoverPausedVideoOutput(
+                player = player,
+                view = view,
+                active = {
+                    directActive && playerViewState.value === view &&
+                        currentIdentity == playbackIdentity && currentPlayer === player
+                },
+                rebind = { videoOutputRouter.rebindDirectSurfaceIfNeeded() },
+            )
+            return@LaunchedEffect
+        }
         playerViewRef?.let { playerView ->
             videoOutputRouter.rebindDirectSurfaceIfNeeded()
             Logger.d("VideoPlayerSection") {
@@ -619,5 +670,99 @@ internal fun VideoPlayerViewportSyncEffect(
             )
             forceRefresh = false
         }
+    }
+}
+
+private class SurfaceOutputGenerationTracker : SurfaceHolder.Callback {
+    var generation: Long = 0L
+        private set
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        generation += 1L
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        generation += 1L
+    }
+}
+
+private fun SurfaceView.outputSurfaceGeneration(): Long {
+    val tagId = com.android.purebilibili.R.id.video_player_surface_output_generation
+    val existing = getTag(tagId) as? SurfaceOutputGenerationTracker
+    if (existing != null) return existing.generation
+    val created = SurfaceOutputGenerationTracker()
+    setTag(tagId, created)
+    holder.addCallback(created)
+    return created.generation
+}
+
+// SurfaceView 的 Java 对象可以复用，通过公开 SurfaceHolder.Callback 追踪底层 Surface 重建代次。
+internal fun PlayerView.outputIdentity(): Any? = when (val view = videoSurfaceView) {
+    is SurfaceView -> view.holder.surface.takeIf { it.isValid }?.let {
+        System.identityHashCode(it) to view.outputSurfaceGeneration()
+    }
+    is android.view.TextureView -> view.surfaceTexture?.takeUnless { it.isReleased }?.let { System.identityHashCode(it) }
+    else -> null
+}
+
+internal fun shouldRestorePausedVideo(
+    directVideo: Boolean,
+    playWhenReady: Boolean,
+    stopped: Boolean,
+    outputLost: Boolean,
+): Boolean = directVideo && !playWhenReady && (stopped || outputLost)
+
+internal fun shouldRecoverMissingPausedOutput(
+    sameOutput: Boolean,
+    hasFrame: Boolean,
+    playing: Boolean,
+    advanced: Boolean,
+): Boolean = sameOutput && !hasFrame && playing && advanced
+
+/** 主线程调用。只观察本次输出，暂停和缓冲不计入首帧超时。 */
+internal suspend fun recoverPausedVideoOutput(
+    player: Player,
+    view: PlayerView,
+    active: () -> Boolean,
+    rebind: () -> Unit,
+) {
+    if (!active()) return
+    val media = player.currentMediaItem
+    var playing by mutableStateOf(player.isPlaying)
+    var finished by mutableStateOf(false)
+    val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+        override fun onRenderedFirstFrame() {
+            if (view.player === player && view.isAttachedToWindow) finished = true
+        }
+        override fun onMediaItemTransition(item: androidx.media3.common.MediaItem?, reason: Int) {
+            finished = true
+        }
+    }
+    player.addListener(listener)
+    try {
+        rebind()
+        while (!finished && active()) {
+            snapshotFlow { playing || finished || !active() }.first { it }
+            if (finished || !active()) return
+            val start = player.currentPosition
+            val interrupted = withTimeoutOrNull(FOREGROUND_SURFACE_RECOVERY_TIMEOUT_MS) {
+                snapshotFlow { !playing || finished || !active() }.first { it }
+            }
+            if (interrupted == true) continue
+            if (shouldRecoverMissingPausedOutput(
+                    sameOutput = active() && view.player === player && view.isShown &&
+                        player.currentMediaItem == media,
+                    hasFrame = finished,
+                    playing = player.isPlaying,
+                    advanced = player.currentPosition > start,
+                )
+            ) rebind()
+            return
+        }
+    } finally {
+        player.removeListener(listener)
     }
 }

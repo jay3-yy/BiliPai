@@ -237,6 +237,7 @@ import com.android.purebilibili.feature.video.player.resolveHandleAudioFocusByPo
 import com.android.purebilibili.feature.video.ui.section.FOREGROUND_SURFACE_RECOVERY_DELAY_MS
 import com.android.purebilibili.feature.video.ui.section.resolveLongPressPlaybackParameters
 import com.android.purebilibili.feature.video.ui.section.rebindPlayerSurfaceIfNeeded
+import com.android.purebilibili.feature.video.ui.section.recoverPausedVideoOutput
 import com.android.purebilibili.feature.video.ui.section.resolveRelativeSeekTargetPosition
 import com.android.purebilibili.feature.video.ui.section.shouldKickPlaybackAfterSurfaceRecovery
 import com.android.purebilibili.feature.video.viewmodel.PlaybackEndAction
@@ -3144,6 +3145,14 @@ private fun VideoPageItem(
     } else {
         0L
     }
+    com.android.purebilibili.feature.video.ui.section.PortraitExitSource(
+        view = playerViewRef.takeIf {
+            isCurrentPage && isPlayerReadyForThisVideo && enhancement.hasRenderedOutputFrame &&
+                !surfaceHdrRequired && !enhancement.pipelineActive && !isInPipMode && !isAudioOnly
+        },
+        bvid = bvid,
+        cid = snapshotCid,
+    )
     val activeAid = resolvePortraitActiveAid(
         isPlayerReadyForThisVideo = isPlayerReadyForThisVideo,
         itemAid = itemAid,
@@ -3189,6 +3198,7 @@ private fun VideoPageItem(
         rebindPlayerSurfaceIfNeeded(playerView = view, player = exoPlayer)
     }
 
+    val directPortraitVideo by rememberUpdatedState(!isInPipMode && !isAudioOnly && !enhancement.pipelineActive)
     DisposableEffect(
         lifecycleOwner,
         danmakuManager,
@@ -3223,10 +3233,27 @@ private fun VideoPageItem(
                 return@LifecycleEventObserver
             }
 
+            recoveryJob?.cancel()
+            if (view != null && directPortraitVideo && !exoPlayer.playWhenReady) {
+                danmakuManager.recoverAfterForeground(
+                    positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+                    playWhenReady = false,
+                    playbackState = exoPlayer.playbackState,
+                    preserveTimeline = true,
+                )
+                recoveryJob = scope.launch {
+                    recoverPausedVideoOutput(
+                        player = exoPlayer,
+                        view = view,
+                        active = { directPortraitVideo && playerViewRef === view },
+                        rebind = { rebindPlayerSurfaceIfNeeded(view, exoPlayer) },
+                    )
+                }
+                return@LifecycleEventObserver
+            }
             view?.let { playerView ->
                 rebindPlayerSurfaceIfNeeded(playerView = playerView, player = exoPlayer)
             }
-            recoveryJob?.cancel()
             recoveryJob = scope.launch {
                 delay(FOREGROUND_SURFACE_RECOVERY_DELAY_MS)
                 val retryView = playerViewRef ?: return@launch

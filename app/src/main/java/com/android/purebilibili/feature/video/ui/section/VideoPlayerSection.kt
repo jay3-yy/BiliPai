@@ -937,7 +937,8 @@ private fun VideoPlayerSectionContent(
     val forceCoverOnly = state.forceCoverOnly
     val preserveCurrentFrameOnFullscreenChange = state.preserveCurrentFrameOnFullscreenChange
     val liveBackPreview = state.liveBackPreview
-    val useTextureSurfaceForNavigation = state.useTextureSurfaceForNavigation
+    // 在详情页挂载时选定输出。手指按下、松开和取消均不改变 PlayerView 的 key。
+    val freeDragDestination = com.android.purebilibili.navigation3.LocalVideoFreeDragRegionState.current != null
     val isPlayerSurfaceReady = state.isPlayerSurfaceReady
     val predictiveBackCancelRecoveryGeneration = state.predictiveBackCancelRecoveryGeneration
     val allowLivePlayerSharedElement = state.allowLivePlayerSharedElement
@@ -1981,6 +1982,12 @@ private fun VideoPlayerSectionContent(
             observedIsPlaying = observedIsPlaying,
             hasPlayedCurrentMedia = hasPlayedCurrentMedia,
         )
+        val prepareDragTexture = shouldPrepareFreeDragTexture(
+            freeDragDestination = freeDragDestination,
+            isPortraitFullscreen = isPortraitFullscreen,
+            isAudioOnly = isAudioOnly,
+            anime4k = shouldUseAnime4kPipeline,
+        )
         val revealState = rememberVideoPlayerRevealAndSurfaceState(
             context = context,
             currentPlaybackIdentity = currentPlaybackIdentity,
@@ -1996,7 +2003,8 @@ private fun VideoPlayerSectionContent(
             pageBackdropCapture = pageBackdropCapture,
             pageGlassSupported = pageGlassSupported,
             playerVisualWorkActive = playerVisualWorkActive,
-            suppressTransientOverlaysForTransition = suppressTransientOverlaysForTransition,
+            suppressTransientOverlaysForTransition = suppressTransientOverlaysForTransition ||
+                (prepareDragTexture && !sharedSurfaceVisible),
             showControlsProvider = { showControls },
             observedIsPlayingProvider = { observedIsPlaying },
             isGestureVisibleProvider = { isGestureVisible },
@@ -2007,11 +2015,12 @@ private fun VideoPlayerSectionContent(
             liveBackPreview = liveBackPreview,
             isFullscreen = isFullscreen,
             hasUsedLiveBackPreviewTexture = hasUsedLiveBackPreviewTexture,
-            useTextureSurfaceForNavigation = useTextureSurfaceForNavigation,
+            useTextureSurfaceForNavigation = state.useTextureSurfaceForNavigation || prepareDragTexture,
+            freeDragTexture = prepareDragTexture && !isFullscreen && !isInPipMode,
             sharedSurfaceVisible = sharedSurfaceVisible,
             sharedTextureSurfaceVisible = sharedTextureSurfaceVisible,
         )
-        val coverLayerZIndex = if (!revealState.effectiveSharedSurfaceVisible) 100f else resolveVideoPlayerCoverLayerZIndex(
+        val coverLayerZIndex = if (!revealState.outputReadyForCoverReveal) 100f else resolveVideoPlayerCoverLayerZIndex(
             forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
             shouldKeepCoverForManualStart = manualStartState.keepCoverForManualStart,
         )
@@ -2759,7 +2768,13 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
         isPortraitFullscreen = isPortraitFullscreen,
         viewportPlacement = viewportPlacement,
     )
+    val renderedOutput = remember(playerState.player, currentPlaybackIdentity) { RenderedVideoOutput() }
+    val ownsDirectOutput = shouldBindDirectPlayerView && !state.isAudioOnly &&
+        !anime4kRuntime.shouldUsePipeline && !isInPipMode && state.danmakuHostActive
     VideoPlayerForegroundRecoveryEffects(
+        ownsDirectOutput = ownsDirectOutput,
+        renderedOutput = renderedOutput,
+        hasOutputFrame = revealState.hasCurrentOutputFrameState,
         bvid = bvid,
         playerState = playerState,
         playerViewState = playerViewState,
@@ -2769,6 +2784,9 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
         isInPipMode = isInPipMode,
         predictiveBackCancelRecoveryGeneration = state.predictiveBackCancelRecoveryGeneration,
         foregroundRecoveryGeneration = foregroundRecoveryGeneration,
+        playbackIdentity = currentPlaybackIdentity,
+        directVideoActive = ownsDirectOutput &&
+            lifecycleOwner.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED),
         foregroundRecoveryNeedsSurface = foregroundRecoveryNeedsSurfaceProvider,
         hasRenderedFirstFrameSinceForegroundRecovery = { hasRenderedFirstFrameSinceForegroundRecoveryState.value },
         foregroundRecoveryStartedAtMs = { foregroundRecoveryStartedAtMsState.longValue },
@@ -2784,6 +2802,7 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
         danmakuHostActive = state.danmakuHostActive,
         isPortraitFullscreen = isPortraitFullscreen,
         isInPipMode = isInPipMode,
+        recoverPausedVideo = !state.isAudioOnly && !anime4kRuntime.shouldUsePipeline,
         onRecoveryStarted = onRecoveryStarted,
     )
 
@@ -2812,6 +2831,7 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
             hostLifecycleStarted = hostLifecycleStarted,
             playerVisualWorkActive = playerVisualWorkActive,
             hasCurrentOutputFrame = hasCurrentOutputFrame,
+            playing = observedIsPlaying,
             hasCurrentOutputFrameState = revealState.hasCurrentOutputFrameState,
             outputHandoffFrame = revealState.outputHandoffFrameState.value,
             outputHandoffFrameState = revealState.outputHandoffFrameState,
@@ -2870,6 +2890,7 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
     PlayerGestureInputSurface(modifier = tabletopMediaModifier.matchParentSize())
 
     VideoPlayerOutputFrameEffects(
+        renderedOutput = renderedOutput,
         player = playerState.player,
         currentPlaybackIdentity = currentPlaybackIdentity,
         playerViewState = playerViewState,
@@ -2907,7 +2928,7 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
         onHasStartedSmoothRevealChange = { revealState.hasStartedSmoothRevealState.value = it },
         hasSurfaceRevealSettled = hasSurfaceRevealSettled,
         onHasSurfaceRevealSettledChange = { revealState.hasSurfaceRevealSettledState.value = it },
-        effectiveSharedSurfaceVisible = revealState.effectiveSharedSurfaceVisible,
+        effectiveSharedSurfaceVisible = revealState.outputReadyForCoverReveal,
         forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
         keepCoverForManualStart = manualStartState.keepCoverForManualStart,
         autoPlayOnOpenEnabled = manualStartState.autoPlayOnOpenEnabled,
@@ -3367,6 +3388,7 @@ private class VideoPlayerRevealAndSurfaceState(
     val useTextureSurface: Boolean,
     val surfaceCanCrossfade: Boolean,
     val effectiveSharedSurfaceVisible: Boolean,
+    val outputReadyForCoverReveal: Boolean,
 )
 
 @Composable
@@ -3397,6 +3419,7 @@ private fun rememberVideoPlayerRevealAndSurfaceState(
     isFullscreen: Boolean,
     hasUsedLiveBackPreviewTexture: Boolean,
     useTextureSurfaceForNavigation: Boolean,
+    freeDragTexture: Boolean,
     sharedSurfaceVisible: Boolean,
     sharedTextureSurfaceVisible: Boolean,
 ): VideoPlayerRevealAndSurfaceState {
@@ -3501,6 +3524,26 @@ private fun rememberVideoPlayerRevealAndSurfaceState(
             !shouldUseAnime4kPipeline &&
             isFirstFrameRenderedState.value
         )
+    val sharedLiveTextureState = com.android.purebilibili.navigation3.LocalNavigationSharedLiveTextureState.current
+    val liveTextureMorphReady = !isFullscreen &&
+        !keepCoverForManualStart &&
+        sharedTextureSurfaceVisible &&
+        useTextureSurface &&
+        !shouldUseAnime4kPipeline &&
+        isFirstFrameRenderedState.value &&
+        hasCurrentOutputFrameState.value
+    SideEffect {
+        if (sharedLiveTextureState != null) {
+            sharedLiveTextureState.active = liveTextureMorphReady
+        }
+    }
+    DisposableEffect(sharedLiveTextureState) {
+        onDispose {
+            if (sharedLiveTextureState != null) {
+                sharedLiveTextureState.active = false
+            }
+        }
+    }
     return VideoPlayerRevealAndSurfaceState(
         hasCurrentOutputFrameState = hasCurrentOutputFrameState,
         outputHandoffFrameState = outputHandoffFrameState,
@@ -3515,6 +3558,13 @@ private fun rememberVideoPlayerRevealAndSurfaceState(
         useTextureSurface = useTextureSurface,
         surfaceCanCrossfade = surfaceCanCrossfade,
         effectiveSharedSurfaceVisible = effectiveSharedSurfaceVisible,
+        // 仅控制封面层，保留 PlayerView 的绑定和可见性，让新纹理能接收首帧。
+        outputReadyForCoverReveal = canRevealFreeDragOutput(
+            surfaceVisible = effectiveSharedSurfaceVisible,
+            waitForTexture = freeDragTexture && useTextureSurface && !sharedSurfaceVisible,
+            currentFrame = hasCurrentOutputFrame,
+            handoffFrame = outputHandoffFrameState.value != null,
+        ),
     )
 }
 
@@ -5832,6 +5882,7 @@ private fun VideoPlayerOutputBindingEffects(
 
 @Composable
 private fun VideoPlayerOutputFrameEffects(
+    renderedOutput: RenderedVideoOutput,
     player: Player,
     currentPlaybackIdentity: String,
     playerViewState: State<PlayerView?>,
@@ -5869,12 +5920,17 @@ private fun VideoPlayerOutputFrameEffects(
     DisposableEffect(player, currentPlaybackIdentity) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
+                renderedOutput.identity = playerViewRef?.takeIf {
+                    !latestAnime4kPipelineRequested && it.isAttachedToWindow && it.player === player
+                }?.outputIdentity()
                 if (!latestAnime4kPipelineRequested || latestAnime4kDisplayedFirstFrame) {
                     // 已解绑的输出或后台事件不能提前撤掉当前宿主的交接帧。
-                    hasCurrentOutputFrame = playerViewRef?.isAttachedToWindow == true
+                    hasCurrentOutputFrame = playerViewRef?.let {
+                        it.isAttachedToWindow && (it.player === player || latestAnime4kDisplayedFirstFrame)
+                    } == true
                     isFirstFrameRendered = true
                 }
-                if (!hasRenderedFirstFrameSinceForegroundRecovery) {
+                if (hasCurrentOutputFrame && !hasRenderedFirstFrameSinceForegroundRecovery) {
                     hasRenderedFirstFrameSinceForegroundRecovery = true
                     val costMs = (android.os.SystemClock.elapsedRealtime() - foregroundRecoveryStartedAtMs)
                         .coerceAtLeast(0L)
@@ -5991,6 +6047,7 @@ internal fun VideoPlayerNativeOutput(
             // 在绑定可能立刻派发首帧的小窗播放器前，先注册持久监听。
             playerState.attachPlayerListeners()
             playerViewRef = playerView
+            if (isPortraitFullscreen) hasCurrentOutputFrame = false
             playerView.player = if (shouldBindDirectPlayerView) playerState.player else null
             playerView.setKeepContentOnPlayerReset(
                 shouldKeepInlinePlayerContentOnReset(
@@ -6066,10 +6123,12 @@ private fun VideoPlayerForegroundLifecycleEffect(
     danmakuHostActive: Boolean,
     isPortraitFullscreen: Boolean,
     isInPipMode: Boolean,
+    recoverPausedVideo: Boolean,
     onRecoveryStarted: (Player, Boolean) -> Unit,
 ) {
     // Activity 生命周期监听必须只跟随 LifecycleOwner。合集内换片会替换 Player，若把 Player
     // 作为 effect key，重新注册的 observer 会立刻收到当前 ON_RESUME，误触发前台 Surface 恢复。
+    val allowPausedRecovery by rememberUpdatedState(recoverPausedVideo)
     val lifecyclePlayer by rememberUpdatedState(player)
     val lifecycleIsPortraitFullscreen by rememberUpdatedState(isPortraitFullscreen)
     val lifecycleIsInPipMode by rememberUpdatedState(isInPipMode)
@@ -6080,6 +6139,8 @@ private fun VideoPlayerForegroundLifecycleEffect(
     val startRecovery by rememberUpdatedState(onRecoveryStarted)
     DisposableEffect(lifecycleOwner) {
         var hasObservedHostPause = false
+        var stopped = false
+        var pausedOutput: Any? = null
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
                 androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
@@ -6109,11 +6170,18 @@ private fun VideoPlayerForegroundLifecycleEffect(
                     }
                     val needsSurfaceRecovery = MiniPlayerManager.getInstance(context)
                         .consumeForegroundSurfaceRecoveryNeed()
-                    startRecovery(player, needsSurfaceRecovery)
+                    val recoverPausedOutput = shouldRestorePausedVideo(
+                        directVideo = allowPausedRecovery && !lifecycleIsInPipMode,
+                        playWhenReady = player.playWhenReady,
+                        stopped = stopped,
+                        outputLost = pausedOutput == null || pausedOutput != lifecyclePlayerView?.outputIdentity() ||
+                            lifecyclePlayerView?.player !== player,
+                    )
+                    startRecovery(player, needsSurfaceRecovery || recoverPausedOutput)
                     Logger.d("VideoPlayerSection") {
                         "🌅 ON_RESUME recovery start: pos=${player.currentPosition}, buffered=${player.bufferedPosition}, " +
                             "state=${player.playbackState}, playing=${player.isPlaying}, playWhenReady=${player.playWhenReady}, " +
-                            "needsSurfaceRecovery=$needsSurfaceRecovery, " +
+                            "needsSurfaceRecovery=$needsSurfaceRecovery, pausedOutputLost=$recoverPausedOutput, " +
                             "surface=${lifecyclePlayerView?.videoSurfaceView?.javaClass?.simpleName}"
                     }
                     val shouldRebindSurface = shouldRebindPlayerSurfaceOnForeground(
@@ -6130,7 +6198,7 @@ private fun VideoPlayerForegroundLifecycleEffect(
                                 "🎬 ON_RESUME surface rebind applied"
                             }
                         }
-                    } else {
+                    } else if (!recoverPausedOutput) {
                         Logger.d("VideoPlayerSection") {
                             "🌅 ON_RESUME skipped surface rebind (short-background light mode)"
                         }
@@ -6157,7 +6225,10 @@ private fun VideoPlayerForegroundLifecycleEffect(
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> {
                     hasObservedHostPause = true
+                    stopped = false
+                    pausedOutput = lifecyclePlayerView?.outputIdentity()
                 }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> stopped = true
                 androidx.lifecycle.Lifecycle.Event.ON_DESTROY -> Unit
                 else -> {}
             }

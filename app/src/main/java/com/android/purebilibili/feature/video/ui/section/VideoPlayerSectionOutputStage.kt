@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -18,6 +19,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -34,11 +36,13 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView
 import com.android.purebilibili.core.ui.transition.LocalVideoCardTransitionBackgroundState
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundPhase
+import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import com.android.purebilibili.feature.anime4k.gl.Anime4KGLSurfaceView
 import com.android.purebilibili.feature.video.ambient.AmbientPresentation
 import com.android.purebilibili.feature.video.ambient.BindPlayerAmbient
 import com.android.purebilibili.feature.video.ambient.PlayerAmbientGlow
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
+import com.android.purebilibili.feature.video.screen.LocalCompanionVideoFillsWindow
 import com.android.purebilibili.feature.video.screen.LocalLargeScreenInWindowFullscreenMotion
 import com.android.purebilibili.feature.video.state.VideoPlayerState
 import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
@@ -73,6 +77,7 @@ internal class VideoPlayerOutputStageParams(
     val hostLifecycleStarted: Boolean,
     val playerVisualWorkActive: Boolean,
     val hasCurrentOutputFrame: Boolean,
+    val playing: Boolean,
     val hasCurrentOutputFrameState: MutableState<Boolean>,
     val outputHandoffFrame: ImageBitmap?,
     val outputHandoffFrameState: MutableState<ImageBitmap?>,
@@ -188,10 +193,38 @@ internal fun VideoPlayerOutputStage(
         glassFrame = params.pageBackdropCapture.surfaceFrame,
     )
 
-    // isPortraitFullscreen 不作为 key：退出竖屏全屏保留 PlayerView 实例，由上方
-    // LaunchedEffect 在退出瞬间直接重绑 surface（rebindPlayerSurfaceIfNeeded）恢复画面。
-    // HDR/色彩元数据与纹理翻转维度仍触发重建。
-    key(params.effectiveFlippedHorizontal, params.effectiveFlippedVertical, params.useTextureSurface) {
+    // 退出竖屏全屏保留 PlayerView，由 AndroidView.update 接回共享播放器。
+    // HDR/杜比视界在平板同窗全屏或伴随分栏下必须使用 SurfaceView，切全屏时按宿主状态重建
+    // PlayerView 以创建全新 fullscreen SurfaceControl，避免停留在旧分栏位置。
+    val isInWindowFullscreenHost = fullscreenMotion != null ||
+        LocalAppWindowAdaptiveInfo.current.displayContext.usesInWindowFullscreen
+    val surfaceViewFullscreenKey = resolveSurfaceViewFullscreenRebuildKey(
+        useTextureSurface = params.useTextureSurface,
+        isInWindowFullscreenHost = isInWindowFullscreenHost,
+        companionFillsWindow = LocalCompanionVideoFillsWindow.current,
+        isFullscreen = params.isFullscreen,
+    )
+    var lastSurfaceViewFullscreenKey by remember { mutableStateOf(surfaceViewFullscreenKey) }
+    var awaitingSurfaceRebuildFirstFrame by remember { mutableStateOf(false) }
+    LaunchedEffect(surfaceViewFullscreenKey) {
+        if (lastSurfaceViewFullscreenKey != surfaceViewFullscreenKey) {
+            lastSurfaceViewFullscreenKey = surfaceViewFullscreenKey
+            awaitingSurfaceRebuildFirstFrame = true
+            delay(350L)
+            awaitingSurfaceRebuildFirstFrame = false
+        }
+    }
+    LaunchedEffect(params.hasCurrentOutputFrame) {
+        if (params.hasCurrentOutputFrame && awaitingSurfaceRebuildFirstFrame) {
+            awaitingSurfaceRebuildFirstFrame = false
+        }
+    }
+    key(
+        params.effectiveFlippedHorizontal,
+        params.effectiveFlippedVertical,
+        params.useTextureSurface,
+        surfaceViewFullscreenKey,
+    ) {
         val viewportAspectRatio = resolvePlayerViewportAspectRatio(
             isFullscreen = params.isFullscreen,
             selectedAspectRatio = params.currentAspectRatio,
@@ -318,7 +351,7 @@ internal fun VideoPlayerOutputStage(
                 },
             )
 
-            params.outputHandoffFrame?.let { frame ->
+            (portraitExitPreview(params) ?: params.outputHandoffFrame)?.let { frame ->
                 Image(
                     bitmap = frame,
                     contentDescription = null,
@@ -333,6 +366,18 @@ internal fun VideoPlayerOutputStage(
                             translationY = params.panYProvider()
                         },
                 )
+            }
+            // HDR/杜比视界同窗切全屏重建 SurfaceView 期间，用缓存封面短暂垫底至新 Surface 首帧落画，消除黑闪。
+            if (awaitingSurfaceRebuildFirstFrame && !params.hasCurrentOutputFrame && params.outputHandoffFrame == null) {
+                val rebuildCoverUrl = currentVideoInfo?.pic?.takeIf { it.isNotBlank() }
+                if (rebuildCoverUrl != null) {
+                    com.android.purebilibili.core.ui.components.PageAwareAsyncImage(
+                        model = rebuildCoverUrl,
+                        contentDescription = null,
+                        contentScale = resolvePlayerHandoffContentScale(viewportAspectRatio),
+                        modifier = Modifier.playerOutputViewport(viewportAspectRatio, playerVideoSize),
+                    )
+                }
             }
 
             if (params.isPlayerSurfaceReady && params.shouldUseAnime4kPipeline) {

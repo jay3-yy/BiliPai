@@ -2216,10 +2216,16 @@ class MiniPlayerManager private constructor(private val context: Context) :
 
     private var consecutiveServiceDestroyRestores = 0
     private var serviceDestroyRestoreWindowStartMs = 0L
+    private var serviceDestroyRestoreJob: Job? = null
+    private var notificationCleanupJob: Job? = null
+    private var widgetUpdateJob: Job? = null
+    private val notificationCleanupGeneration = java.util.concurrent.atomic.AtomicLong(0L)
 
     internal fun onPlaybackServiceDestroyed() {
         val requested = playbackServiceRequested
         playbackServiceRequested = false
+        serviceDestroyRestoreJob?.cancel()
+        serviceDestroyRestoreJob = null
         val target = player ?: return
         if (!shouldRestorePlaybackService(
                 requested, isActive, isRemoteAudioActive, target.playWhenReady, target.playbackState
@@ -2234,8 +2240,9 @@ class MiniPlayerManager private constructor(private val context: Context) :
             serviceDestroyRestoreWindowStartMs = 0L
             target.pause()
         } else {
+            val now = SystemClock.elapsedRealtime()
             val decision = resolvePlaybackServiceRestoreAttempt(
-                nowMs = SystemClock.elapsedRealtime(),
+                nowMs = now,
                 windowStartMs = serviceDestroyRestoreWindowStartMs,
                 attemptsInWindow = consecutiveServiceDestroyRestores,
             )
@@ -2245,7 +2252,35 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 Logger.w(TAG, "Suppressed rapid PlaybackService restore loop (${decision.nextAttemptsInWindow} attempts)")
                 return
             }
-            requestForegroundServiceIfNeeded()
+            val restoreDelayMs = resolvePlaybackServiceRestoreDelayMs(
+                nowMs = now,
+                lastForegroundStartAtMs = lastForegroundStartAtMs,
+                debounceMs = FOREGROUND_START_DEBOUNCE_MS,
+            )
+            val cleanupGeneration = notificationCleanupGeneration.get()
+            // 不在 PlaybackService.onDestroy() 内同步拉起新实例，延迟后复核当前播放态再恢复。
+            serviceDestroyRestoreJob = scope.launch {
+                delay(restoreDelayMs)
+                serviceDestroyRestoreJob = null
+                if (notificationCleanupGeneration.get() != cleanupGeneration) return@launch
+                if (onNotificationRefreshRequested != null) return@launch
+                val latestTarget = player ?: return@launch
+                if (!shouldRestorePlaybackService(
+                        requested = true,
+                        active = isActive,
+                        remote = isRemoteAudioActive,
+                        playWhenReady = latestTarget.playWhenReady,
+                        playbackState = latestTarget.playbackState,
+                    )
+                ) {
+                    return@launch
+                }
+                if (BackgroundManager.isInBackground) {
+                    latestTarget.pause()
+                } else {
+                    requestForegroundServiceIfNeeded()
+                }
+            }
         }
     }
 
@@ -3673,12 +3708,24 @@ class MiniPlayerManager private constructor(private val context: Context) :
         mediaSession?.release()
         mediaSession = null
         mediaSessionNavigationAvailability = null
-        com.android.purebilibili.feature.widget.PlaybackWidgetProvider.requestUpdate(context)
+        widgetUpdateJob?.cancel()
+        widgetUpdateJob = scope.launch(Dispatchers.IO) {
+            try {
+                com.android.purebilibili.feature.widget.PlaybackWidgetProvider.requestUpdate(context)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.w(TAG, "Failed to request playback widget update", e)
+            }
+        }
     }
 
     private fun clearPlaybackNotificationArtifacts(stopServiceDirectly: Boolean = false) {
+        serviceDestroyRestoreJob?.cancel()
+        serviceDestroyRestoreJob = null
         consecutiveServiceDestroyRestores = 0
         serviceDestroyRestoreWindowStartMs = 0L
+        lastForegroundStartAtMs = 0L
         videoPlaybackContinuation = null
         notificationMetadataJob?.cancel()
         notificationMetadataJob = null
@@ -3687,18 +3734,53 @@ class MiniPlayerManager private constructor(private val context: Context) :
         notificationThemeJob = null
         notificationThemeSettings = null
         notificationSuperIslandShareEnabled = false
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.cancel(NOTIFICATION_ID)
         currentNotification = null
         cachedArtworkBitmap = null
 
-        try {
-            val serviceIntent = Intent(context, PlaybackService::class.java).apply {
-                action = PlaybackService.ACTION_STOP_FOREGROUND
+        val cleanupGeneration = notificationCleanupGeneration.incrementAndGet()
+        notificationCleanupJob?.cancel()
+        notificationCleanupJob = null
+
+        if (stopServiceDirectly) {
+            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.cancel(NOTIFICATION_ID)
+            try {
+                val serviceIntent = Intent(context, PlaybackService::class.java).apply {
+                    action = PlaybackService.ACTION_STOP_FOREGROUND
+                }
+                context.stopService(serviceIntent)
+            } catch (e: Exception) {
+                Logger.e(TAG, "Failed to stop playback service", e)
             }
-            if (stopServiceDirectly) context.stopService(serviceIntent) else context.startService(serviceIntent)
-        } catch (e: Exception) {
-            Logger.e(TAG, "Failed to stop playback service", e)
+            return
+        }
+
+        // 退页/停播等非任务移除场景将通知取消与服务停止 Binder IPC 移至 IO，避免系统拥堵时阻塞主线程。
+        notificationCleanupJob = scope.launch(Dispatchers.IO) {
+            if (notificationCleanupGeneration.get() != cleanupGeneration || playbackServiceRequested) {
+                return@launch
+            }
+            try {
+                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                notificationManager.cancel(NOTIFICATION_ID)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.w(TAG, "Failed to cancel playback notification", e)
+            }
+            if (notificationCleanupGeneration.get() != cleanupGeneration || playbackServiceRequested) {
+                return@launch
+            }
+            try {
+                val serviceIntent = Intent(context, PlaybackService::class.java).apply {
+                    action = PlaybackService.ACTION_STOP_FOREGROUND
+                }
+                context.startService(serviceIntent)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(TAG, "Failed to stop playback service", e)
+            }
         }
     }
 
@@ -4692,14 +4774,25 @@ class MiniPlayerManager private constructor(private val context: Context) :
         if (!isActive) return
         val now = SystemClock.elapsedRealtime()
         val serviceBound = onNotificationRefreshRequested != null
-        if (playbackServiceRequested && (
-                (BackgroundManager.isInBackground && serviceBound) ||
-                    (!(forceIfNotBound && !serviceBound) &&
-                        now - lastForegroundStartAtMs < FOREGROUND_START_DEBOUNCE_MS)
-                )
+        if (
+            shouldThrottleForegroundServiceStart(
+                playbackServiceRequested = playbackServiceRequested,
+                isInBackground = BackgroundManager.isInBackground,
+                serviceBound = serviceBound,
+                forceIfNotBound = forceIfNotBound,
+                nowMs = now,
+                lastForegroundStartAtMs = lastForegroundStartAtMs,
+                debounceMs = FOREGROUND_START_DEBOUNCE_MS,
+            )
         ) {
             return
         }
+
+        serviceDestroyRestoreJob?.cancel()
+        serviceDestroyRestoreJob = null
+        notificationCleanupGeneration.incrementAndGet()
+        notificationCleanupJob?.cancel()
+        notificationCleanupJob = null
 
         val serviceIntent = Intent(context, PlaybackService::class.java).apply {
             action = PlaybackService.ACTION_START_FOREGROUND

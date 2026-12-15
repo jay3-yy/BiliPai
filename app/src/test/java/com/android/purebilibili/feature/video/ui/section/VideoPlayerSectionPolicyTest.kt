@@ -17,6 +17,62 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class VideoPlayerSectionPolicyTest {
+    @Test
+    fun predictiveBackCancelKeepsTheRenderedSurfaceUntilItsGenerationChanges() {
+        val output = RenderedVideoOutput()
+        val first = 42 to 1L
+        assertTrue(output.needsRebind(true, true, first))
+        output.identity = first
+        assertFalse(output.needsRebind(true, true, 42 to 1L))
+        assertTrue(output.needsRebind(true, true, 42 to 3L))
+        assertTrue(output.needsRebind(true, true, null))
+        assertTrue(output.needsRebind(false, true, first))
+        assertTrue(output.needsRebind(true, false, first))
+    }
+
+    @Test
+    fun predictiveBackCancelRetainsAPausedTextureButRecoversAReplacedTexture() {
+        val output = RenderedVideoOutput().apply { identity = 51 }
+        assertFalse(output.needsRebind(true, true, 51))
+        assertTrue(output.needsRebind(true, true, 52))
+    }
+
+
+    @Test
+    fun `paused video recovers after stop or output replacement even with known dimensions`() {
+        for ((stopped, lost) in listOf(true to false, false to true, true to true)) {
+            val recover = shouldRestorePausedVideo(
+                directVideo = true, playWhenReady = false, stopped = stopped, outputLost = lost,
+            )
+            assertTrue(shouldStartForegroundSurfaceRecovery(
+                hasPlayerView = true, shouldBindInlinePlayerView = true, isInPipMode = false,
+                needsSurfaceRecovery = recover, videoWidth = 1920, videoHeight = 1080,
+            ))
+        }
+        assertFalse(shouldRestorePausedVideo(true, false, stopped = false, outputLost = false))
+        assertFalse(shouldRestorePausedVideo(false, false, stopped = true, outputLost = true))
+        assertFalse(shouldRestorePausedVideo(true, true, stopped = true, outputLost = true))
+    }
+
+    @Test
+    fun `only advancing playback without a frame on the same output needs another bind`() {
+        assertTrue(shouldRecoverMissingPausedOutput(true, false, true, true))
+        assertFalse(shouldRecoverMissingPausedOutput(false, false, true, true))
+        assertFalse(shouldRecoverMissingPausedOutput(true, true, true, true))
+        assertFalse(shouldRecoverMissingPausedOutput(true, false, false, true))
+        assertFalse(shouldRecoverMissingPausedOutput(true, false, true, false))
+    }
+
+    @Test
+    fun `portrait preview accepts shared entry and exact pager part but rejects stale selections`() {
+        assertTrue(matchesPortraitExitMedia("BV1", 12L, "BV1"))
+        assertTrue(matchesPortraitExitMedia("BV1", 12L, "BV1#12"))
+        assertFalse(matchesPortraitExitMedia("BV1", 12L, "BV1#13"))
+        assertFalse(matchesPortraitExitMedia("BV1", 12L, "BV2#12"))
+        assertFalse(matchesPortraitExitMedia("BV1", 0L, "BV1"))
+        assertFalse(matchesPortraitExitMedia("BV1", 12L, null))
+    }
+
 
     @Test
     fun inlineAmbientCapture_stopsWhenPortraitFullscreenOwnsPlayback() {
