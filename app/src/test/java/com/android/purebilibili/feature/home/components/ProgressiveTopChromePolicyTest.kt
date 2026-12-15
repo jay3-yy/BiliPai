@@ -9,16 +9,27 @@ import kotlin.test.assertTrue
 
 class ProgressiveTopChromePolicyTest {
     @Test
-    fun opaqueBackgroundProtectsChromeWithoutAnActiveBlur() {
-        assertTrue(shouldUseOpaqueTopChromeBackground(false, false))
-        assertFalse(shouldUseOpaqueTopChromeBackground(true, false))
-        assertFalse(shouldUseOpaqueTopChromeBackground(false, true))
-        assertFalse(shouldUseOpaqueTopChromeBackground(true, true))
-        assertFalse(shouldUseOpaqueTopChromeBackground(false, false, liquidGlassActive = true))
+    fun wallpaperRemainsWhenProgressiveBackdropDropsAndRecovers() {
+        val states = listOf(true, false, true).map { ready ->
+            resolveTopChromeFallback(
+                progressiveBlurActive = shouldUseBiliPaiProgressiveTopBlur(true, ready, sdkInt = 33),
+                headerBlurActive = false,
+                wallpaperVisible = true,
+            )
+        }
+        assertEquals(listOf(TopChromeFallback.NONE, TopChromeFallback.WALLPAPER, TopChromeFallback.NONE), states)
+    }
 
-        val source = loadSource("feature/home/components/ProgressiveTopChrome.kt")
-        assertTrue(source.contains("MaterialTheme.colorScheme.background.copy(alpha = 1f)"))
-        assertTrue(source.contains(".then(modifier)"))
+    @Test
+    fun fallbackOnlyCoversInactiveChrome() {
+        assertEquals(TopChromeFallback.THEME, resolveTopChromeFallback(false, false))
+        assertEquals(TopChromeFallback.WALLPAPER, resolveTopChromeFallback(false, false, wallpaperVisible = true))
+        for (wallpaper in listOf(false, true)) {
+            assertEquals(TopChromeFallback.NONE, resolveTopChromeFallback(true, false, wallpaperVisible = wallpaper))
+            assertEquals(TopChromeFallback.NONE, resolveTopChromeFallback(false, true, wallpaperVisible = wallpaper))
+            assertEquals(TopChromeFallback.NONE, resolveTopChromeFallback(true, true, wallpaperVisible = wallpaper))
+            assertEquals(TopChromeFallback.NONE, resolveTopChromeFallback(false, false, liquidGlassActive = true, wallpaperVisible = wallpaper))
+        }
     }
 
     @Test

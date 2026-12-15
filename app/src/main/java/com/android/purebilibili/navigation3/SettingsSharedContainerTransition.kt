@@ -33,6 +33,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -50,9 +51,9 @@ import androidx.compose.ui.geometry.lerp as lerpRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -68,12 +69,15 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -82,12 +86,17 @@ import com.android.purebilibili.core.ui.adaptive.MotionTier
 import com.android.purebilibili.core.ui.transition.CardMotionTiming
 import com.android.purebilibili.core.ui.transition.NavigationLandingAxis
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingImpulse
+import com.android.purebilibili.core.ui.transition.VideoCardMorphPhysics
+import com.android.purebilibili.core.ui.transition.VideoCardMorphSpringSet
+import com.android.purebilibili.core.ui.transition.VideoCardMorphSprings
 import com.android.purebilibili.core.ui.transition.VideoCardSharedIdentity
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
+import com.android.purebilibili.core.ui.transition.VideoHeroMotionSpec
 import com.android.purebilibili.core.ui.transition.cardMotionInnerScale
 import com.android.purebilibili.core.ui.transition.navigationBlurBlend
 import com.android.purebilibili.core.ui.transition.resolveQuantizedNavigationBlurBlendFrame
 import com.android.purebilibili.core.ui.transition.resolveNavigationLandingDominantAxis
+import com.android.purebilibili.navigation3.predictiveback.resolveVideoHeroNavMotion
 import com.android.purebilibili.feature.settings.LocalSettingsContainerSharedScope
 import com.android.purebilibili.feature.settings.SettingsSharedContainerOrigin
 import com.android.purebilibili.feature.settings.resolveSourceBiasedDepthPivot
@@ -95,6 +104,7 @@ import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.nav.runtime.NavChange
 import top.yukonga.miuix.kmp.nav.transition.NavGesture
 import top.yukonga.miuix.kmp.nav.transition.NavMotion
+import top.yukonga.miuix.kmp.nav.transition.NavRole
 import top.yukonga.miuix.kmp.nav.transition.NavSettlePhase
 import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeEdge
@@ -103,14 +113,38 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val SETTINGS_SHARED_DRAW_TAG = "SettingsSharedDraw"
 private const val SHARED_CONTAINER_BACKGROUND_ZOOM = 0.10f
+
+/** 按窗口宽度档位收敛父页景深放大倍率：手机维持 1.10x，平板/宽屏柔和收窄防止视野眩晕。 */
+internal fun resolveSharedContainerBackgroundZoom(
+    layoutWidthPx: Int,
+    density: Float,
+): Float {
+    if (layoutWidthPx <= 0 || !density.isFinite() || density <= 0f) return SHARED_CONTAINER_BACKGROUND_ZOOM
+    val widthDp = layoutWidthPx / density
+    return when {
+        widthDp >= 840f -> 0.045f
+        widthDp >= 600f -> 0.065f
+        else -> SHARED_CONTAINER_BACKGROUND_ZOOM
+    }
+}
 private const val SHARED_CONTAINER_VISIBLE_START = 0.001f
 private const val SHARED_CONTAINER_FULLY_OPEN = 0.999f
 private const val RETURN_OVERLAY_START = 0.48f
 private const val VIDEO_COVER_RETURN_START = 0.52f
+private const val VIDEO_COVER_RETURN_END = 0.24f
+// 详情横排推荐在封面开始收向左侧后交接实况，文字进场前封面已完全不透明。
+private const val RELATED_LIVE_COVER_START = 0.38f
+private const val RELATED_LIVE_COVER_END = 0.18f
+// 实况 TextureView 已出首帧时延后静帧封面与详情让位，保留 74% 以上返回行程的实时播放画面。
+private const val VIDEO_LIVE_TEXTURE_COVER_RETURN_START = 0.26f
+private const val VIDEO_LIVE_TEXTURE_COVER_RETURN_END = 0.08f
+private const val VIDEO_LIVE_TEXTURE_CONTENT_YIELD_START = 0.24f
+private const val VIDEO_LIVE_TEXTURE_CONTENT_YIELD_END = 0.06f
 // 提交返回在 open <= 0.025（距槽位约 1-2 帧）原子同步执行：飞行壳退场 + 真卡显形 + 落位果冻弹簧启动，
 // 避免旧 0.08 阈值在飞行壳遮挡下空转弹簧导致落位停顿后突然弹跳。
 internal const val SHARED_CONTAINER_LANDING_TRIGGER_OPEN = 0.025f
@@ -161,13 +195,22 @@ internal class SettingsSharedContainerTransition(
     val navigationControlFallback: Boolean = false,
     val scaleDestinationToWidth: Boolean = navigationControlFallback,
     val cardTiming: CardMotionTiming? = null,
+    val videoHeroMotionSpec: VideoHeroMotionSpec? = null,
+    private val freeDragPreview: Boolean = false,
     private val returning: () -> Boolean = { false },
 ) : NavTransition {
     override val preparesEnterFrame = true
     override val handlesOwnClipping = true
 
+    internal val morphSprings: VideoCardMorphSpringSet? =
+        if (navigationControlFallback && videoHeroMotionSpec != null && !videoHeroMotionSpec.reducedMotion) {
+            VideoCardMorphSprings.forHeroMotionSpec(videoHeroMotionSpec)
+        } else null
+
     private val timing = cardTiming?.takeIf { navigationControlFallback || it.hasCustomTiming }
-    private val enterMotion = timing?.let { sharedCardMotion(it, false) } ?: run {
+    private val enterMotion = if (navigationControlFallback && videoHeroMotionSpec != null) {
+        resolveVideoHeroNavMotion(videoHeroMotionSpec, returning = false)
+    } else timing?.let { sharedCardMotion(it, false) } ?: run {
         val settle = NavSettleSpec.Spring(stiffness = 500f, visibilityThreshold = 0.0005f)
         NavMotion(
             programmatic = settle,
@@ -175,60 +218,91 @@ internal class SettingsSharedContainerTransition(
             cancel = NavSettleSpec.Spring(stiffness = 700f, visibilityThreshold = 0.0005f),
         )
     }
-    private val returnMotion = timing?.let { sharedCardMotion(it, true) }
+    private val returnMotion = if (navigationControlFallback && videoHeroMotionSpec != null) {
+        resolveVideoHeroNavMotion(videoHeroMotionSpec, returning = true)
+    } else timing?.let { sharedCardMotion(it, true) }
+    // 手指只驱动部分背景深度，保留封面交接与落槽的完整区间。
+    private fun NavMotion.withPreview() = if (freeDragPreview) {
+        NavMotion(
+            commit = if (cardTiming?.hasCustomTiming == true) commit else NavSettleSpec.Tween(
+                durationMillis = FREE_DRAG_RETURN_MS,
+                easing = androidx.compose.animation.core.CubicBezierEasing(0.28f, 0.33f, 0.48f, 1f),
+            ),
+            cancel = cancel,
+            programmatic = programmatic,
+            previewFraction = FREE_DRAG_PREVIEW_FRACTION,
+        )
+    } else this
+
+    private val entry = enterMotion.withPreview()
+    private val exit = returnMotion?.withPreview()
     override val motion: NavMotion
-        get() = if (returnMotion != null && returning()) returnMotion else enterMotion
+        get() = if (exit != null && returning()) exit else entry
 
     override fun scrimFraction(scope: NavTransitionScope): Float = 0f
 
     override fun Modifier.transformEntry(scope: NavTransitionScope): Modifier =
-        navigationBlurBlend {
-            val covered = if (scope.relativeDepth.isFinite()) scope.relativeDepth.coerceIn(0f, 1f) else 0f
-            val tier = blurMotionTier()
-            val lightBackground = pageColor().luminance() > 0.5f
-            val density = scope.density.density
-            val rhythm = cardTiming?.config?.blurRhythm
-            val blurProgress = if (realtimeBlurEnabled && tier != MotionTier.Reduced) {
-                resolveSettingsContainerBlurProgress(
-                    containerEffectProgress(covered, rhythm?.effectsResponseScale ?: 1f),
+        navigationBlurBlend(
+            frameProvider = {
+                val covered = if (scope.relativeDepth.isFinite()) scope.relativeDepth.coerceIn(0f, 1f) else 0f
+                val tier = blurMotionTier()
+                val lightBackground = pageColor().luminance() > 0.5f
+                val density = scope.density.density
+                val rhythm = cardTiming?.config?.blurRhythm
+                val preview = freeDragPreview && (
+                    scope.gesture != null || scope.settle?.phase == NavSettlePhase.Cancel ||
+                        scope.settle?.phase == NavSettlePhase.Commit
+                    )
+                val blurProgress = if (realtimeBlurEnabled && tier != MotionTier.Reduced) {
+                    val depth = containerEffectProgress(covered, rhythm?.effectsResponseScale ?: 1f)
+                    if (preview) {
+                        containerEffectProgress(freeDragBlurProgress(covered), rhythm?.effectsResponseScale ?: 1f)
+                    } else resolveSettingsContainerBlurProgress(depth)
+                } else 0f
+                val zoom = resolveSharedContainerBackgroundZoom(scope.layoutSize.width, density)
+                val contentScale = if (!preview && tier != MotionTier.Reduced) {
+                    1f + zoom * covered
+                } else 1f
+                val pivotFraction = if (tier != MotionTier.Reduced) {
+                    resolveSourceBiasedDepthPivot(origin.capturedRectInHost, scope.layoutSize)
+                } else {
+                    Offset(0.5f, 0.5f)
+                }
+                val maxScrimAlpha = when {
+                    tier == MotionTier.Reduced -> if (lightBackground) 0.08f else 0.14f
+                    navigationControlFallback -> if (lightBackground) 0.22f else 0.42f
+                    else -> if (lightBackground) 0.18f else 0.34f
+                }
+                resolveQuantizedNavigationBlurBlendFrame(
+                    progress = blurProgress,
+                    density = density,
+                    motionTier = tier,
+                    isLightBackground = lightBackground,
+                    radiusScale = rhythm?.blurRadiusScale ?: 1f,
+                    fineRadiusSteps = preview,
+                    contentScale = contentScale,
+                    scrimAlpha = maxScrimAlpha * containerEffectProgress(
+                        if (preview) smoothstep(0f, 1f - FREE_DRAG_PREVIEW_FRACTION, covered) else covered,
+                        rhythm?.maskResponseScale ?: 1f,
+                    ),
+                    pivotFraction = pivotFraction,
                 )
-            } else 0f
-            val contentScale = if (tier != MotionTier.Reduced) {
-                1f + SHARED_CONTAINER_BACKGROUND_ZOOM * covered
-            } else 1f
-            val pivotFraction = if (tier != MotionTier.Reduced) {
-                resolveSourceBiasedDepthPivot(origin.capturedRectInHost, scope.layoutSize)
-            } else {
-                Offset(0.5f, 0.5f)
-            }
-            val maxScrimAlpha = when {
-                tier == MotionTier.Reduced -> if (lightBackground) 0.08f else 0.14f
-                navigationControlFallback -> if (lightBackground) 0.22f else 0.42f
-                else -> if (lightBackground) 0.18f else 0.34f
-            }
-            resolveQuantizedNavigationBlurBlendFrame(
-                progress = blurProgress,
-                density = density,
-                motionTier = tier,
-                isLightBackground = lightBackground,
-                radiusScale = rhythm?.blurRadiusScale ?: 1f,
-                contentScale = contentScale,
-                scrimAlpha = maxScrimAlpha * containerEffectProgress(covered, rhythm?.maskResponseScale ?: 1f),
-                pivotFraction = pivotFraction,
-            )
-        }
+            },
+            isSettledCoveredProvider = {
+                // 仅在无手势且完全被前景遮挡静置时释放离屏模糊层，拖动过程绝不中途销毁重建。
+                !scope.isRunning && scope.relativeDepth.isFinite() && scope.relativeDepth >= 1f
+            },
+        )
 }
 
 @Composable
-internal fun SettingsSharedTransitionLayout(enabled: Boolean, content: @Composable () -> Unit) {
-    // 保持固定槽位结构：横竖屏切换（如视频上滑全屏导致 settingsPersistentPanes 变化）或
-    // 动效开关变化时会动态翻转 enabled，若拆成不同分支会销毁并重建包裹 NavDisplay 的子树，
-    // 在交接帧触发 SaveableStateHolder 重复 key 崩溃（Key ... was used multiple times）。
-    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalSettingsContainerSharedScope provides if (enabled) this else null) {
-            content()
-        }
-    }
+internal fun SettingsSharedTransitionLayout(
+    @Suppress("UNUSED_PARAMETER") enabled: Boolean,
+    content: @Composable () -> Unit,
+) {
+    // 全部共享容器（视频卡、控件入口、设置行）已统一至确定性图层几何，不再需要包裹整棵应用树的
+    // 根级 SharedTransitionLayout / LookaheadScope，避免首页滚动与详情布局重复跑 Lookahead 通道。
+    content()
 }
 
 internal data class DeterministicSharedContainerGeometry(
@@ -276,6 +350,62 @@ internal fun resolveDetachedContainerCornerRadiusPx(
     val liftRound = targetFloor * smoothstep(0f, 0.14f, t)
     val linear = safeDest * t
     return maxOf(liftRound, linear)
+}
+
+/**
+ * 确定性容器的四角半径插值：
+ * - 有物理圆角的窗口（含分屏贴边单侧 0px）严格沿用 [resolveDetachedContainerCornerRadiusPx]；
+ * - 整窗四角均为直角（如直角屏或 API < 31 未上报圆角）时，中段保持柔和悬浮圆角包络，两端准确回落至来源圆角与 0px。
+ */
+internal fun resolveSharedContainerCornerRadiusPx(
+    sourcePx: Float,
+    destinationPx: Float,
+    open: Float,
+    floatingFloorPx: Float,
+    windowHasNoCorners: Boolean,
+): Float {
+    if (!windowHasNoCorners) {
+        return resolveDetachedContainerCornerRadiusPx(sourcePx, destinationPx, open, floatingFloorPx)
+    }
+    val t = if (open.isFinite()) open.coerceIn(0f, 1f) else 0f
+    val safeSource = sourcePx.coerceAtLeast(0f)
+    if (t <= 0f) return safeSource
+    if (t >= 1f) return 0f
+    val linear = safeSource * (1f - t)
+    val midArcTarget = maxOf(safeSource, floatingFloorPx.coerceAtLeast(0f) * 0.78f)
+    val midArc = midArcTarget * smoothstep(0f, 0.14f, t) * (1f - smoothstep(0.76f, 1f, t))
+    return maxOf(linear, midArc)
+}
+
+/**
+ * 飞行中段的轻量硬件投影（两端归零），提升原生 MD3 / Miuix 浅色模式下“白卡飞过白底”的层级分离感。
+ */
+internal fun resolveSharedContainerShadowElevationPx(
+    open: Float,
+    density: Float,
+    isVideoMediaCard: Boolean,
+    reducedMotion: Boolean = false,
+): Float {
+    if (reducedMotion || !open.isFinite() || !density.isFinite() || density <= 0f) return 0f
+    val t = open.coerceIn(0f, 1f)
+    if (t <= 0.005f || t >= 0.995f) return 0f
+    val maxDp = if (isVideoMediaCard) 12f else 10f
+    return maxDp * density * sin(PI.toFloat() * t)
+}
+
+/**
+ * 将容器左上角几何坐标换算为 `TransformOrigin.Center` 对应的平移量，
+ * 使预测返回微倾角 `rotationZ` 严格围绕悬浮卡片几何中心旋转，避免绕左上角甩动底部边界。
+ */
+internal fun resolveSharedContainerCenterPivotTranslation(
+    geometry: DeterministicSharedContainerGeometry,
+    containerWidth: Float,
+    containerHeight: Float,
+    dragOffset: SharedContainerGestureDragOffset = SharedContainerGestureDragOffset(),
+): Offset {
+    val tx = geometry.translationX + containerWidth * (geometry.outerScaleX - 1f) * 0.5f + dragOffset.translationX
+    val ty = geometry.translationY + containerHeight * (geometry.outerScaleY - 1f) * 0.5f + dragOffset.translationY
+    return Offset(tx, ty)
 }
 
 /**
@@ -494,23 +624,118 @@ internal fun sharedContainerBackingOpacity(
     return 1f - 0.30f * nearSource
 }
 
-private fun DrawScope.drawSharedContainerGlassRim(
-    outline: Outline.Rounded,
-    rimAlpha: Float,
-    strokeWidthPx: Float,
+private val SHARED_RIM_UNIT_STOPS = arrayOf(
+    0f to Color.White,
+    0.38f to Color.White.copy(alpha = 0.42f),
+    1f to Color.White.copy(alpha = 0.14f),
+)
+
+private class SharedContainerGlassRimCache {
+    private var lastHeight = -1f
+    private var cachedBrush: Brush? = null
+    private var lastStrokeWidth = -1f
+    private var cachedStroke: Stroke? = null
+    private var lastW = -1f
+    private var lastH = -1f
+    private var lastTl = -1f
+    private var lastTr = -1f
+    private var lastBr = -1f
+    private var lastBl = -1f
+    private var cachedOutline: Outline.Rounded? = null
+
+    fun draw(
+        scope: DrawScope,
+        screenWidth: Float,
+        screenHeight: Float,
+        tl: Float,
+        tr: Float,
+        br: Float,
+        bl: Float,
+        rimAlpha: Float,
+        strokeWidthPx: Float,
+    ) {
+        if (rimAlpha <= 0.005f) return
+        val outline = cachedOutline?.takeIf {
+            abs(lastW - screenWidth) <= 0.1f && abs(lastH - screenHeight) <= 0.1f &&
+                abs(lastTl - tl) <= 0.05f && abs(lastTr - tr) <= 0.05f &&
+                abs(lastBr - br) <= 0.05f && abs(lastBl - bl) <= 0.05f
+        } ?: Outline.Rounded(
+            RoundRect(
+                rect = Rect(0f, 0f, screenWidth, screenHeight),
+                topLeft = CornerRadius(tl, tl),
+                topRight = CornerRadius(tr, tr),
+                bottomRight = CornerRadius(br, br),
+                bottomLeft = CornerRadius(bl, bl),
+            ),
+        ).also {
+            lastW = screenWidth
+            lastH = screenHeight
+            lastTl = tl
+            lastTr = tr
+            lastBr = br
+            lastBl = bl
+            cachedOutline = it
+        }
+        val brush = cachedBrush?.takeIf { abs(lastHeight - screenHeight) <= 0.5f }
+            ?: Brush.verticalGradient(colorStops = SHARED_RIM_UNIT_STOPS, endY = screenHeight).also {
+                lastHeight = screenHeight
+                cachedBrush = it
+            }
+        val stroke = cachedStroke?.takeIf { lastStrokeWidth == strokeWidthPx }
+            ?: Stroke(width = strokeWidthPx).also {
+                lastStrokeWidth = strokeWidthPx
+                cachedStroke = it
+            }
+        scope.drawOutline(
+            outline = outline,
+            brush = brush,
+            alpha = rimAlpha,
+            style = stroke,
+        )
+    }
+}
+
+private class SharedSourceDualAlphaProxyHolder(
+    private val graphicsContext: GraphicsContext,
 ) {
-    if (rimAlpha <= 0.005f) return
-    val brush = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = rimAlpha),
-        0.38f to Color.White.copy(alpha = rimAlpha * 0.42f),
-        1f to Color.White.copy(alpha = rimAlpha * 0.14f),
-        endY = outline.roundRect.height,
-    )
-    drawOutline(
-        outline = outline,
-        brush = brush,
-        style = Stroke(width = strokeWidthPx),
-    )
+    private var infoProxy: GraphicsLayer? = null
+    private var coverProxy: GraphicsLayer? = null
+    private var boundSource: GraphicsLayer? = null
+    private var boundWidth = 0
+    private var boundHeight = 0
+
+    fun ensureProxies(
+        scope: DrawScope,
+        sourceLayer: GraphicsLayer,
+        layerWidth: Float,
+        layerHeight: Float,
+    ): Pair<GraphicsLayer, GraphicsLayer> {
+        val w = layerWidth.roundToInt().coerceAtLeast(1)
+        val h = layerHeight.roundToInt().coerceAtLeast(1)
+        // 单趟路径可能改过 sourceLayer.alpha；双代理层引用 sourceLayer，每次进入必须确保原层 alpha 恒为 1。
+        sourceLayer.alpha = 1f
+        val info = infoProxy ?: graphicsContext.createGraphicsLayer().also { infoProxy = it }
+        val cover = coverProxy ?: graphicsContext.createGraphicsLayer().also { coverProxy = it }
+        if (boundSource !== sourceLayer || boundWidth != w || boundHeight != h) {
+            val size = IntSize(w, h)
+            info.record(scope, scope.layoutDirection, size) { drawLayer(sourceLayer) }
+            cover.record(scope, scope.layoutDirection, size) { drawLayer(sourceLayer) }
+            boundSource = sourceLayer
+            boundWidth = w
+            boundHeight = h
+        }
+        return info to cover
+    }
+
+    fun release() {
+        infoProxy?.let { if (!it.isReleased) graphicsContext.releaseGraphicsLayer(it) }
+        coverProxy?.let { if (!it.isReleased) graphicsContext.releaseGraphicsLayer(it) }
+        infoProxy = null
+        coverProxy = null
+        boundSource = null
+        boundWidth = 0
+        boundHeight = 0
+    }
 }
 
 internal data class VideoCardLayeredOverlayFrame(
@@ -532,13 +757,22 @@ internal fun resolveVideoCardLayeredOverlayFrame(
     returning: Boolean,
     hasCoverSplit: Boolean,
     isSideBySide: Boolean,
+    liveVideoTextureActive: Boolean = false,
+    relatedHorizontal: Boolean = false,
+    freeDrag: Boolean = false,
 ): VideoCardLayeredOverlayFrame {
     val t = if (open.isFinite()) open.coerceIn(0f, 1f) else 0f
+    if (freeDrag && returning) {
+        // 确认返回后整张来源卡片在浮页顶部显现，保留原始图文比例。
+        val alpha = freeDragSnapshotAlpha(t, liveVideoTextureActive)
+        return VideoCardLayeredOverlayFrame(alpha, alpha, 0f)
+    }
     if (!hasCoverSplit) {
         val base = resolveDeterministicSharedContainerAlpha(
             open = t,
             returning = returning,
             hasSourceOverlay = true,
+            liveVideoTextureActive = liveVideoTextureActive,
         ).sourceOverlayAlpha
         return VideoCardLayeredOverlayFrame(
             coverAlpha = base,
@@ -552,9 +786,23 @@ internal fun resolveVideoCardLayeredOverlayFrame(
             infoAlpha = 1f - smoothstep(0.04f, if (isSideBySide) 0.14f else 0.22f, t),
             coverHeroExpandProgress = if (isSideBySide) smoothstep(0.14f, 0.48f, t) else 0f,
         )
+    } else if (liveVideoTextureActive && isSideBySide && relatedHorizontal) {
+        VideoCardLayeredOverlayFrame(
+            coverAlpha = 1f - smoothstep(RELATED_LIVE_COVER_END, RELATED_LIVE_COVER_START, t),
+            infoAlpha = 1f - smoothstep(0.04f, RELATED_LIVE_COVER_END, t),
+            coverHeroExpandProgress = smoothstep(RELATED_LIVE_COVER_END, 0.44f, t),
+        )
+    } else if (liveVideoTextureActive && !isSideBySide) {
+        // 实况 TextureView 返回（上下卡）：保留实时画面至最后 26% 行程，末段同步平滑交接封面与信息区。
+        val handoff = 1f - smoothstep(VIDEO_LIVE_TEXTURE_COVER_RETURN_END, VIDEO_LIVE_TEXTURE_COVER_RETURN_START, t)
+        VideoCardLayeredOverlayFrame(
+            coverAlpha = handoff,
+            infoAlpha = handoff,
+            coverHeroExpandProgress = 0f,
+        )
     } else {
         VideoCardLayeredOverlayFrame(
-            coverAlpha = 1f - smoothstep(0.24f, VIDEO_COVER_RETURN_START, t),
+            coverAlpha = 1f - smoothstep(VIDEO_COVER_RETURN_END, VIDEO_COVER_RETURN_START, t),
             infoAlpha = if (isSideBySide) 1f - smoothstep(0.04f, 0.18f, t)
                 else 1f - smoothstep(0.08f, 0.28f, t),
             coverHeroExpandProgress = if (isSideBySide) smoothstep(0.18f, 0.44f, t) else 0f,
@@ -597,27 +845,13 @@ private fun DrawScope.drawSourceLayerWithAlpha(
     sourceBitmap: ImageBitmap?,
     sourceLayer: GraphicsLayer?,
     alpha: Float,
-    layerBounds: Rect,
-    saveLayerPaint: Paint,
-    useSaveLayerForGraphicsLayer: Boolean,
 ) {
     if (alpha <= 0.001f) return
     if (sourceBitmap != null) {
         drawImage(sourceBitmap, alpha = alpha)
     } else if (sourceLayer != null && !sourceLayer.isReleased) {
-        if (useSaveLayerForGraphicsLayer && alpha < 0.999f) {
-            sourceLayer.alpha = 1f
-            saveLayerPaint.alpha = alpha
-            drawContext.canvas.saveLayer(layerBounds, saveLayerPaint)
-            try {
-                drawLayer(sourceLayer)
-            } finally {
-                drawContext.canvas.restore()
-            }
-        } else {
-            sourceLayer.alpha = alpha
-            drawLayer(sourceLayer)
-        }
+        sourceLayer.alpha = alpha
+        drawLayer(sourceLayer)
     }
 }
 
@@ -630,8 +864,11 @@ internal fun isSideBySideHeroCoverExpandEligible(
 private fun DrawScope.drawLayeredVideoCardSourceOverlay(
     coverFraction: Rect,
     isSideBySide: Boolean,
+    relatedHorizontal: Boolean,
     openFraction: Float,
     useReturnCurve: Boolean,
+    freeDrag: Boolean,
+    liveVideoTextureActive: Boolean,
     layerWidth: Float,
     layerHeight: Float,
     geometry: DeterministicSharedContainerGeometry,
@@ -639,14 +876,17 @@ private fun DrawScope.drawLayeredVideoCardSourceOverlay(
     pageColor: Color,
     sourceBitmap: ImageBitmap?,
     sourceLayer: GraphicsLayer?,
-    saveLayerPaint: Paint,
+    proxyHolder: SharedSourceDualAlphaProxyHolder,
     backingOpacity: Float,
 ) {
     val layered = resolveVideoCardLayeredOverlayFrame(
         open = openFraction,
         returning = useReturnCurve,
+        freeDrag = freeDrag,
         hasCoverSplit = true,
         isSideBySide = isSideBySide,
+        relatedHorizontal = relatedHorizontal,
+        liveVideoTextureActive = liveVideoTextureActive,
     )
     if (layered.coverAlpha <= 0.001f && layered.infoAlpha <= 0.001f) return
     val uniformScaleX = size.width / layerWidth
@@ -671,7 +911,7 @@ private fun DrawScope.drawLayeredVideoCardSourceOverlay(
         coverInContainer.bottom + (restingBottomY - coverInContainer.bottom) * layered.infoAlpha
         ).coerceIn(0f, size.height)
     val remainingHeight = size.height - effectiveSourceBottomY
-    val bridgeEnvelope = maxOf(layered.coverAlpha, layered.infoAlpha)
+    val bridgeEnvelope = if (freeDrag) 0f else maxOf(layered.coverAlpha, layered.infoAlpha)
     if (remainingHeight > 1f) {
         val bridgeAlpha = smoothstep(SHARED_CONTAINER_LANDING_TRIGGER_OPEN, 0.18f, openFraction) * bridgeEnvelope
         if (bridgeAlpha > 0.001f) {
@@ -694,7 +934,6 @@ private fun DrawScope.drawLayeredVideoCardSourceOverlay(
             )
         }
     }
-    val layerRect = Rect(0f, 0f, layerWidth, layerHeight)
     // 落槽末段（open <= 0.08）与展开初段（open <= 0.04）封面与信息区 alpha 相同且未错位：
     // 单次直画完整源层，避免 ClipOp.Difference 拆分产生接缝或硬件裁剪闪烁。
     if (abs(layered.coverAlpha - layered.infoAlpha) <= 0.005f && layered.coverHeroExpandProgress <= 0.001f) {
@@ -703,9 +942,6 @@ private fun DrawScope.drawLayeredVideoCardSourceOverlay(
                 sourceBitmap = sourceBitmap,
                 sourceLayer = sourceLayer,
                 alpha = layered.coverAlpha,
-                layerBounds = layerRect,
-                saveLayerPaint = saveLayerPaint,
-                useSaveLayerForGraphicsLayer = false,
             )
         }
         return
@@ -713,6 +949,12 @@ private fun DrawScope.drawLayeredVideoCardSourceOverlay(
     val dualAlphaActive = layered.infoAlpha > 0.001f &&
         layered.coverAlpha > 0.001f &&
         abs(layered.infoAlpha - layered.coverAlpha) > 0.005f
+    // 双透明度窗口用轻量代理层分别持有封面与信息区 alpha，避免每帧触发两次 canvas.saveLayer 离屏切换。
+    val (infoLayer, coverLayer) = if (dualAlphaActive && sourceBitmap == null && sourceLayer != null && !sourceLayer.isReleased) {
+        proxyHolder.ensureProxies(this, sourceLayer, layerWidth, layerHeight)
+    } else {
+        sourceLayer to sourceLayer
+    }
     val positiveInfoRect = resolveSimpleVideoCardInfoRect(
         coverFraction = coverFraction,
         layerWidth = layerWidth,
@@ -730,11 +972,8 @@ private fun DrawScope.drawLayeredVideoCardSourceOverlay(
                 ) {
                     drawSourceLayerWithAlpha(
                         sourceBitmap = sourceBitmap,
-                        sourceLayer = sourceLayer,
+                        sourceLayer = infoLayer,
                         alpha = layered.infoAlpha,
-                        layerBounds = positiveInfoRect,
-                        saveLayerPaint = saveLayerPaint,
-                        useSaveLayerForGraphicsLayer = dualAlphaActive,
                     )
                 }
             } else {
@@ -747,11 +986,8 @@ private fun DrawScope.drawLayeredVideoCardSourceOverlay(
                 ) {
                     drawSourceLayerWithAlpha(
                         sourceBitmap = sourceBitmap,
-                        sourceLayer = sourceLayer,
+                        sourceLayer = infoLayer,
                         alpha = layered.infoAlpha,
-                        layerBounds = layerRect,
-                        saveLayerPaint = saveLayerPaint,
-                        useSaveLayerForGraphicsLayer = dualAlphaActive,
                     )
                 }
             }
@@ -774,11 +1010,8 @@ private fun DrawScope.drawLayeredVideoCardSourceOverlay(
                 scale(scaleX = coverDrawScaleX, scaleY = coverDrawScaleY, pivot = Offset.Zero) {
                     drawSourceLayerWithAlpha(
                         sourceBitmap = sourceBitmap,
-                        sourceLayer = sourceLayer,
+                        sourceLayer = coverLayer,
                         alpha = layered.coverAlpha,
-                        layerBounds = coverSrc,
-                        saveLayerPaint = saveLayerPaint,
-                        useSaveLayerForGraphicsLayer = dualAlphaActive,
                     )
                 }
             }
@@ -824,18 +1057,39 @@ internal fun resolveDeterministicSharedContainerGeometry(
     scaleDestinationToWidth: Boolean,
     returning: Boolean = false,
     staggerAxes: Boolean = false,
+    positionProgress: Float = open,
+    sizeProgress: Float = open,
 ): DeterministicSharedContainerGeometry {
     val w = destinationWidth.coerceAtLeast(1f)
     val h = destinationHeight.coerceAtLeast(1f)
-    val axis = resolveSharedContainerAxisProgress(open, returning = returning, staggerAxes = staggerAxes)
+    val posP = if (positionProgress.isFinite()) positionProgress.coerceIn(0f, 1f) else open.coerceIn(0f, 1f)
+    val sizeP = if (sizeProgress.isFinite()) sizeProgress.coerceIn(0f, 1f) else open.coerceIn(0f, 1f)
     val current = if (!staggerAxes) {
-        lerpRect(source, Rect(0f, 0f, w, h), axis.x)
+        if (abs(posP - sizeP) <= 1e-5f) {
+            lerpRect(source, Rect(0f, 0f, w, h), sizeP)
+        } else {
+            val currentWidth = source.width + (w - source.width) * sizeP
+            val currentHeight = source.height + (h - source.height) * sizeP
+            val centerX = source.center.x + (w * 0.5f - source.center.x) * posP
+            val centerY = source.center.y + (h * 0.5f - source.center.y) * posP
+            Rect(
+                left = centerX - currentWidth * 0.5f,
+                top = centerY - currentHeight * 0.5f,
+                right = centerX + currentWidth * 0.5f,
+                bottom = centerY + currentHeight * 0.5f,
+            )
+        }
     } else {
+        val axis = resolveSharedContainerAxisProgress(sizeP, returning = returning, staggerAxes = true)
+        val currentWidth = source.width + (w - source.width) * axis.x
+        val currentHeight = source.height + (h - source.height) * axis.y
+        val centerX = source.center.x + (w * 0.5f - source.center.x) * posP
+        val centerY = source.center.y + (h * 0.5f - source.center.y) * posP
         Rect(
-            left = source.left * (1f - axis.x),
-            top = source.top * (1f - axis.y),
-            right = source.right + (w - source.right) * axis.x,
-            bottom = source.bottom + (h - source.bottom) * axis.y,
+            left = centerX - currentWidth * 0.5f,
+            top = centerY - currentHeight * 0.5f,
+            right = centerX + currentWidth * 0.5f,
+            bottom = centerY + currentHeight * 0.5f,
         )
     }
     val outerScaleX = (current.width / w).coerceAtLeast(0.01f)
@@ -863,11 +1117,18 @@ internal fun resolveDeterministicSharedContainerGeometry(
     }
 }
 
+private fun freeDragSnapshotAlpha(remaining: Float, live: Boolean): Float =
+    if (live) 1f - smoothstep(0.10f, 0.36f, remaining) else 1f - smoothstep(0.80f, 1f, remaining)
+
 internal fun resolveDeterministicSharedContainerAlpha(
     open: Float,
     returning: Boolean,
     hasSourceOverlay: Boolean = true,
     committedReturn: Boolean = false,
+    liveVideoTextureActive: Boolean = false,
+    relatedHorizontal: Boolean = false,
+    contentOpen: Float = open,
+    freeDrag: Boolean = false,
 ): DeterministicSharedContainerAlpha {
     val t = open.coerceIn(0f, 1f)
     if (!hasSourceOverlay) {
@@ -891,11 +1152,31 @@ internal fun resolveDeterministicSharedContainerAlpha(
             )
         }
     }
+    if (freeDrag && returning) {
+        // 已出画的纹理一直保留到封面完全覆盖，静态路径仍在返回首段交接。
+        val shellVisible = t > SHARED_CONTAINER_VISIBLE_START
+        return DeterministicSharedContainerAlpha(
+            containerAlpha = if (shellVisible) 1f else 0f,
+            contentAlpha = if (liveVideoTextureActive) {
+                smoothstep(0f, 0.10f, contentOpen)
+            } else {
+                0.14f * smoothstep(0.04f, 0.80f, contentOpen) + 0.86f * smoothstep(0.78f, 1f, contentOpen)
+            },
+            sourceOverlayAlpha = freeDragSnapshotAlpha(contentOpen, liveVideoTextureActive),
+            sourceCardHidden = shellVisible,
+        )
+    }
     // 展开 0..0.22 完整展示来源卡片并遮住加载骨架，0.22..0.50 平滑切到详情页；
-    // 返回 1.0..0.48 保持详情实时画面清晰收缩，0.48..0.18 平滑交接回来源卡片，
+    // 返回：实况 TextureView 保留实时画面至 0.24..0.06 末段交接，其余路径沿 0.48..0.18 平滑交接回来源卡片，
     // 全程单调收敛落回槽位（无越界过冲与往返闪烁），到达槽位后一次性交还真实卡片。
     val contentAlpha = if (returning) {
-        smoothstep(0.18f, RETURN_OVERLAY_START, t)
+        if (liveVideoTextureActive && relatedHorizontal) {
+            smoothstep(RELATED_LIVE_COVER_END, RELATED_LIVE_COVER_START, contentOpen)
+        } else if (liveVideoTextureActive) {
+            smoothstep(VIDEO_LIVE_TEXTURE_CONTENT_YIELD_END, VIDEO_LIVE_TEXTURE_CONTENT_YIELD_START, contentOpen)
+        } else {
+            smoothstep(0.18f, RETURN_OVERLAY_START, contentOpen)
+        }
     } else {
         resolveSettingsContainerContentAlpha(t, returning = false)
     }
@@ -912,14 +1193,11 @@ internal fun isDeterministicSharedSourceCardHidden(
     bounds: SettingsSharedContainerBounds,
 ): Boolean {
     val scope = bounds.navigationScope.value
-    val morphing = isDeterministicSharedContainerMorphing(
-        relativeDepth = scope.relativeDepth,
-        isRunning = scope.isRunning,
-        isRemoving = scope.isRemoving,
-        gestureActive = scope.gesture != null,
-    )
+    val morphing = scope.isSharedContainerMorphing()
     if (!morphing) return false
     val openFraction = (1f + scope.relativeDepth.coerceAtMost(0f)).coerceIn(0f, 1f)
+    if (scope.isRemoving && openFraction <= SHARED_CONTAINER_VISIBLE_START) return false
+    if (bounds.freeDragHidesSourceCard(scope)) return true
     return bounds.resolveAlphas(scope, openFraction).sourceCardHidden
 }
 
@@ -1010,6 +1288,28 @@ private class DeterministicSharedContainerShapeCache {
     }
 }
 
+// 导航时钟由整栈共享。子页回到卡片后深度可能越过 0，仍在栈中的父页
+// 不应把子页的提交弹簧当作自己退场。Pop 分类会保留到下一次变栈，不能阻止新的手势。
+internal fun NavTransitionScope.isSharedReturnReceiver(): Boolean {
+    if (isRemoving) return false
+    return when (settle?.phase) {
+        NavSettlePhase.Commit -> true
+        NavSettlePhase.Cancel -> false
+        NavSettlePhase.Programmatic -> change == NavChange.Pop || change is NavChange.MultiPop
+        // settle 结束与离场节点卸载分两步完成，手势可能还保留在栈上。
+        null -> relativeDepth == 0f && (gesture?.progress ?: 0f) > 0f &&
+            (change == NavChange.Pop || change is NavChange.MultiPop)
+    }
+}
+
+internal fun NavTransitionScope.isSharedContainerMorphing(): Boolean =
+    !isSharedReturnReceiver() && isDeterministicSharedContainerMorphing(
+        relativeDepth = relativeDepth,
+        isRunning = isRunning,
+        isRemoving = isRemoving,
+        gestureActive = gesture != null,
+    )
+
 internal fun isDeterministicSharedContainerMorphing(
     relativeDepth: Float,
     isRunning: Boolean,
@@ -1023,6 +1323,20 @@ internal fun isDeterministicSharedContainerMorphing(
     return isRunning || isRemoving || gestureActive || openFraction < SHARED_CONTAINER_FULLY_OPEN
 }
 
+internal data class DeterministicSharedContainerFrame(
+    val openFraction: Float,
+    val cornerProgress: Float,
+    val morphing: Boolean,
+    val useReturnCurve: Boolean,
+    val liveVideoTextureActive: Boolean,
+    val sourceRect: Rect?,
+    val geometry: DeterministicSharedContainerGeometry?,
+    val alphas: DeterministicSharedContainerAlpha,
+    val freeDragActive: Boolean = false,
+    val freeDragRotationZ: Float = 0f,
+    val contentOpen: Float = openFraction,
+)
+
 internal class SettingsSharedContainerBounds(
     val origin: SettingsSharedContainerOrigin,
     val destinationZIndex: Float,
@@ -1034,6 +1348,233 @@ internal class SettingsSharedContainerBounds(
     val scaleDestinationToWidth: Boolean = false,
     val deterministicGeometry: Boolean = false,
 ) {
+    private val morphPhysics = VideoCardMorphPhysics()
+    private val freeDragController = SharedContainerFreeDragController()
+
+    fun freeDragHidesSourceCard(scope: NavTransitionScope): Boolean =
+        freeDragController.hidesSourceCard(scope.gesture, scope.settle)
+    private var returnLiveTextureLock: Boolean? = null
+
+    // 同一帧内 outer graphicsLayer / drawWithContent / inner graphicsLayer 共享单次采样，
+    // 避免每帧重复遍历 LayoutCoordinates 树和重算几何/透明度。
+    private var cachedFrameScope: NavTransitionScope? = null
+    private var cachedFrameDepth = Float.NaN
+    private var cachedFrameRunning = false
+    private var cachedFrameRemoving = false
+    private var cachedFrameGesture: NavGesture? = null
+    private var cachedFrameSettle: top.yukonga.miuix.kmp.nav.transition.NavSettle? = null
+    private var cachedFrameSettleElapsedNanos = Long.MIN_VALUE
+    private var cachedFrameWidth = -1f
+    private var cachedFrameHeight = -1f
+    private var cachedFrameAvailable = false
+    private var cachedFrameCaptureGen = -1
+    private var cachedFrameHasOverlay = false
+    private var cachedFrameLiveTexture = false
+    private var cachedFrameFreeDragEnabled = false
+    private var cachedReducedMotion = false
+    private var cachedDurationScale = Float.NaN
+    private var cachedFrame: DeterministicSharedContainerFrame? = null
+
+    fun resolveDeterministicFrame(
+        scope: NavTransitionScope,
+        destinationWidth: Float,
+        destinationHeight: Float,
+        isVideoMediaCard: Boolean,
+        morphSprings: VideoCardMorphSpringSet? = null,
+        durationScale: Float = 1f,
+        reducedMotion: Boolean = false,
+        liveVideoTextureActive: Boolean = false,
+        freeDragEnabled: Boolean = false,
+        frameNanos: Long = System.nanoTime(),
+    ): DeterministicSharedContainerFrame {
+        val depth = scope.relativeDepth
+        val running = scope.isRunning
+        val removing = scope.isRemoving
+        val gesture = scope.gesture
+        val settle = scope.settle
+        val settlePhase = settle?.phase
+        val settleElapsedNanos = settle?.elapsedNanos ?: 0L
+        val available = origin.available
+        val captureGen = origin.captureGeneration
+        val hasOverlay = origin.hasActiveSourceOverlay(this)
+        val existing = cachedFrame
+        if (existing != null &&
+            cachedFrameScope === scope &&
+            cachedFrameDepth == depth &&
+            cachedFrameRunning == running &&
+            cachedFrameRemoving == removing &&
+            cachedFrameGesture === gesture &&
+            cachedFrameSettle === settle &&
+            cachedFrameSettleElapsedNanos == settleElapsedNanos &&
+            cachedFrameWidth == destinationWidth &&
+            cachedFrameHeight == destinationHeight &&
+            cachedFrameAvailable == available &&
+            cachedFrameCaptureGen == captureGen &&
+            cachedFrameHasOverlay == hasOverlay &&
+            cachedFrameLiveTexture == liveVideoTextureActive &&
+            cachedFrameFreeDragEnabled == freeDragEnabled &&
+            cachedReducedMotion == reducedMotion && cachedDurationScale == durationScale
+        ) {
+            return existing
+        }
+        val morphing = scope.isSharedContainerMorphing()
+        // 父页保持满屏，同时把位置、尺寸、圆角弹簧重置到展开端点，供下一次返回接手。
+        val openFraction = if (morphing) (1f + depth.coerceAtMost(0f)).coerceIn(0f, 1f) else 1f
+        val useReturnCurve = usesReturnCurve(scope, openFraction)
+        // 仅详情页横排推荐在可展开封面的视口启用横排实况交接，首页横卡和宽屏保留原曲线。
+        val relatedHorizontal = origin.owner is BiliPaiNavKey.VideoDetail &&
+            origin.videoCardSourceLayout == VideoCardSourceLayout.SIDE_BY_SIDE &&
+            isSideBySideHeroCoverExpandEligible(destinationWidth, destinationHeight)
+        val liveTextureEligible = isVideoMediaCard &&
+            origin.coverFractionInSource != null &&
+            (relatedHorizontal || origin.videoCardSourceLayout != VideoCardSourceLayout.SIDE_BY_SIDE) &&
+            origin.videoCardSourceLayout != VideoCardSourceLayout.COVER_ONLY
+        val landed = removing && openFraction <= SHARED_CONTAINER_VISIBLE_START
+        val measuredSource = if (morphing) sourceRect(openFraction)?.takeIf { it.width > 1f && it.height > 1f } else null
+        // 列表暂时解绑来源卡片时，只沿用本次手势、同一窗口的几何。失效快照不能参与交接。
+        val sourceRect = measuredSource ?: if (
+            morphing && freeDragEnabled && freeDragController.isActive && cachedFrameScope === scope &&
+            cachedFrameWidth == destinationWidth && cachedFrameHeight == destinationHeight &&
+            cachedFrameCaptureGen == captureGen
+        ) existing?.sourceRect else null
+        val hasValidSource = sourceRect != null
+        if (!morphing || !hasValidSource || landed) {
+            freeDragController.reset()
+        }
+        val freeDragSample = if (morphing && hasValidSource && !landed) {
+            freeDragController.sample(
+                gesture = gesture,
+                settle = settle,
+                openFraction = openFraction,
+                sourceRect = sourceRect,
+                hostWidthPx = destinationWidth,
+                hostHeightPx = destinationHeight,
+                scaleDestinationToWidth = scaleDestinationToWidth,
+                freeDragEnabled = freeDragEnabled,
+                isVideoMediaCard = isVideoMediaCard,
+                hasOpened = useReturnCurve,
+                reducedMotion = reducedMotion,
+                durationScale = durationScale,
+                frameNanos = frameNanos,
+            )
+        } else null
+        // 自由拖动已给出位置、尺寸与圆角，不再并行采样普通卡片的三组弹簧。
+        val useMultiChannelPhysics = freeDragSample == null && morphSprings != null && !reducedMotion && durationScale > 0f
+        val positionProgress: Float
+        val sizeProgress: Float
+        val cornerProgress: Float
+        if (useMultiChannelPhysics) {
+            val targetDepth = when {
+                settlePhase == NavSettlePhase.Cancel -> 1f
+                removing || settlePhase == NavSettlePhase.Commit || scope.role == NavRole.Outgoing -> 0f
+                else -> 1f
+            }
+            val scaledElapsedNanos = if (settle != null) {
+                (settleElapsedNanos.toDouble() / durationScale.toDouble()).toLong()
+            } else 0L
+            val sampled = morphPhysics.sample(
+                driverDepth = openFraction,
+                settlement = if (morphing) settle else null,
+                targetDepth = targetDepth,
+                elapsedNanos = scaledElapsedNanos,
+                gestureActive = morphing && gesture != null && settle == null,
+                frameNanos = frameNanos,
+                durationScale = durationScale,
+                springs = morphSprings,
+                releaseVelocity = settle?.releaseVelocity ?: Float.NaN,
+            )
+            positionProgress = sampled.position
+            sizeProgress = sampled.size
+            cornerProgress = sampled.corner
+        } else {
+            positionProgress = openFraction
+            sizeProgress = openFraction
+            cornerProgress = openFraction
+        }
+        val geometry = freeDragSample?.geometry ?: if (morphing && hasValidSource) {
+            val staggerAxes = shouldStaggerSharedContainerAxes(sourceRect, isVideoMediaCard = isVideoMediaCard)
+            resolveDeterministicSharedContainerGeometry(
+                source = sourceRect,
+                destinationWidth = destinationWidth,
+                destinationHeight = destinationHeight,
+                open = openFraction,
+                scaleDestinationToWidth = scaleDestinationToWidth,
+                returning = useReturnCurve,
+                staggerAxes = staggerAxes,
+                positionProgress = positionProgress,
+                sizeProgress = sizeProgress,
+            )
+        } else null
+        val effectiveCornerProgress = freeDragSample?.cornerProgress ?: cornerProgress
+        val contentOpen = freeDragSample?.contentOpen ?: openFraction
+        // 自由拖动由整个详情页承担变换，横卡和纯封面卡也可保留已出画的纹理。
+        val effectiveLiveTexture = if (!useReturnCurve || (!liveTextureEligible && freeDragSample == null)) {
+            returnLiveTextureLock = null
+            false
+        } else if (contentOpen >= SHARED_CONTAINER_FULLY_OPEN) {
+            returnLiveTextureLock = null
+            liveVideoTextureActive
+        } else {
+            val existingLock = returnLiveTextureLock
+            if (existingLock != null) {
+                existingLock
+            } else if (freeDragSample != null || contentOpen < VIDEO_COVER_RETURN_START) {
+                liveVideoTextureActive.also { returnLiveTextureLock = it }
+            } else {
+                liveVideoTextureActive
+            }
+        }
+        val alphas = if (morphing) {
+            // 真实卡槽按导航深度显隐，浮卡内容按实际尺寸交接。
+            resolveAlphas(
+                scope = scope,
+                openFraction = openFraction,
+                sourceOverlayAvailable = measuredSource != null && hasOverlay,
+                liveVideoTextureActive = effectiveLiveTexture,
+                contentOpen = contentOpen,
+                freeDrag = freeDragSample != null,
+            )
+        } else {
+            DeterministicSharedContainerAlpha(
+                containerAlpha = 1f,
+                contentAlpha = 1f,
+                sourceOverlayAlpha = 0f,
+                sourceCardHidden = false,
+                useSourceSnapshot = false,
+            )
+        }
+        val computed = DeterministicSharedContainerFrame(
+            openFraction = openFraction,
+            cornerProgress = effectiveCornerProgress,
+            morphing = morphing,
+            useReturnCurve = useReturnCurve,
+            liveVideoTextureActive = effectiveLiveTexture,
+            sourceRect = sourceRect,
+            geometry = geometry,
+            alphas = alphas,
+            freeDragActive = freeDragSample != null,
+            freeDragRotationZ = freeDragSample?.rotationZ ?: 0f,
+            contentOpen = contentOpen,
+        )
+        cachedFrameScope = scope
+        cachedFrameDepth = depth
+        cachedFrameRunning = running
+        cachedFrameRemoving = removing
+        cachedFrameGesture = gesture
+        cachedFrameSettle = settle
+        cachedFrameSettleElapsedNanos = settleElapsedNanos
+        cachedFrameWidth = destinationWidth
+        cachedFrameHeight = destinationHeight
+        cachedFrameAvailable = available
+        cachedFrameCaptureGen = captureGen
+        cachedFrameHasOverlay = hasOverlay
+        cachedFrameLiveTexture = liveVideoTextureActive
+        cachedFrameFreeDragEnabled = freeDragEnabled
+        cachedReducedMotion = reducedMotion
+        cachedDurationScale = durationScale
+        cachedFrame = computed
+        return computed
+    }
     val captureGeneration = origin.captureGeneration
     private val pressedCompression = origin.pressedRectInHost?.let { pressed ->
         origin.capturedRectInHost?.let { (it.width - pressed.width) / it.width }
@@ -1071,12 +1612,7 @@ internal class SettingsSharedContainerBounds(
     val isMorphing: Boolean
         get() = if (deterministicGeometry) {
             val scope = navigationScope.value
-            isDeterministicSharedContainerMorphing(
-                relativeDepth = scope.relativeDepth,
-                isRunning = scope.isRunning,
-                isRemoving = scope.isRemoving,
-                gestureActive = scope.gesture != null,
-            )
+            scope.isSharedContainerMorphing()
         } else {
             transition != null && transition.currentState != transition.targetState
         }
@@ -1096,6 +1632,9 @@ internal class SettingsSharedContainerBounds(
         scope: NavTransitionScope,
         openFraction: Float,
         sourceOverlayAvailable: Boolean = origin.hasActiveSourceOverlay(this),
+        liveVideoTextureActive: Boolean = false,
+        contentOpen: Float = openFraction,
+        freeDrag: Boolean = false,
     ): DeterministicSharedContainerAlpha {
         val returning = usesReturnCurve(scope, openFraction)
         // 详情已经开始显现时，迟到的来源快照不能把封面和正文切回入场遮罩。
@@ -1104,8 +1643,12 @@ internal class SettingsSharedContainerBounds(
         }
         // 已进入返回交接区才缺失快照时，本次手势沿无快照曲线收尾。
         // 取消回到完整页面后解锁，下一次返回仍可使用重建好的来源。
-        val handoffStart = if (origin.coverFractionInSource != null) VIDEO_COVER_RETURN_START else RETURN_OVERLAY_START
-        if (returning && openFraction < handoffStart && !sourceOverlayAvailable) {
+        val handoffStart = when {
+            freeDrag -> 1f
+            origin.coverFractionInSource != null -> VIDEO_COVER_RETURN_START
+            else -> RETURN_OVERLAY_START
+        }
+        if (returning && contentOpen < handoffStart && !sourceOverlayAvailable) {
             returnUsesFallback = true
         }
         val useFallback = if (returning) returnUsesFallback else entryUsesFallback
@@ -1115,9 +1658,13 @@ internal class SettingsSharedContainerBounds(
             )
         return resolveDeterministicSharedContainerAlpha(
             open = openFraction,
+            contentOpen = contentOpen,
+            freeDrag = freeDrag,
             returning = returning,
             hasSourceOverlay = sourceOverlayAvailable && !useFallback,
             committedReturn = committedReturn,
+            liveVideoTextureActive = liveVideoTextureActive,
+            relatedHorizontal = origin.videoCardSourceLayout == VideoCardSourceLayout.SIDE_BY_SIDE,
         )
     }
 
@@ -1138,13 +1685,6 @@ internal class SettingsSharedContainerBounds(
     }
 }
 
-private data class SharedContainerSeekSnapshot(
-    val fraction: Float,
-    val running: Boolean,
-    val removing: Boolean,
-    val destinationPlaced: Boolean,
-)
-
 @Composable
 internal fun settingsSharedContainerDestination(
     origin: SettingsSharedContainerOrigin,
@@ -1152,8 +1692,11 @@ internal fun settingsSharedContainerDestination(
     color: Color,
     destinationZIndex: Float = 0f,
     scaleDestinationToWidth: Boolean = false,
-    deterministicGeometry: Boolean = false,
+    opaqueSourceBacking: Boolean = !scaleDestinationToWidth,
     cardTiming: CardMotionTiming? = null,
+    morphSprings: VideoCardMorphSpringSet? = null,
+    liveVideoTextureActive: () -> Boolean = { false },
+    freeDragReturnEnabled: () -> Boolean = { false },
     wallpaperBacking: Modifier = Modifier,
     liquidGlassEnabled: () -> Boolean = { false },
     lowBlurBudgetForced: () -> Boolean = { false },
@@ -1163,42 +1706,47 @@ internal fun settingsSharedContainerDestination(
     val latestScope = rememberUpdatedState(navScope)
     val view = LocalView.current
     val activity = LocalActivity.current
+    val motionDurationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
     val isVideoMediaCard = origin.sourceIdentity is VideoCardSharedIdentity ||
         origin.videoCardSourceLayout != null ||
         origin.coverFractionInSource != null
-    if (deterministicGeometry) {
-        val openState = remember {
-            object : State<Float> {
-                override val value: Float
-                    get() = (1f + latestScope.value.relativeDepth.coerceAtMost(0f)).coerceIn(0f, 1f)
-            }
+    val openState = remember {
+        object : State<Float> {
+            override val value: Float
+                get() = (1f + latestScope.value.relativeDepth.coerceAtMost(0f)).coerceIn(0f, 1f)
         }
-        val bounds = remember(origin, openState, scaleDestinationToWidth) {
-            SettingsSharedContainerBounds(
-                origin = origin,
-                destinationZIndex = destinationZIndex,
-                sourceVisibility = null,
-                pageVisibility = null,
-                open = openState,
-                navigationScope = latestScope,
-                transition = null,
-                scaleDestinationToWidth = scaleDestinationToWidth,
-                deterministicGeometry = true,
-            ).apply {
-                val isFreshPush = navScope.change == NavChange.Push && !navScope.isRemoving && navScope.relativeDepth <= 0f
-                hasOpened = !isFreshPush && navScope.relativeDepth >= 0f
-            }
+    }
+    val bounds = remember(origin, openState, scaleDestinationToWidth) {
+        SettingsSharedContainerBounds(
+            origin = origin,
+            destinationZIndex = destinationZIndex,
+            sourceVisibility = null,
+            pageVisibility = null,
+            open = openState,
+            navigationScope = latestScope,
+            transition = null,
+            scaleDestinationToWidth = scaleDestinationToWidth,
+            deterministicGeometry = true,
+        ).apply {
+            val isFreshPush = navScope.change == NavChange.Push && !navScope.isRemoving && navScope.relativeDepth <= 0f
+            hasOpened = !isFreshPush && navScope.relativeDepth >= 0f
         }
-        DisposableEffect(bounds) {
-            origin.sharedBounds = bounds
-            onDispose {
-                origin.finishNavigationCapture(bounds)
-            }
+    }
+    val graphicsContext = LocalGraphicsContext.current
+    val dualAlphaProxyHolder = remember(bounds, graphicsContext) {
+        SharedSourceDualAlphaProxyHolder(graphicsContext)
+    }
+    DisposableEffect(bounds, dualAlphaProxyHolder) {
+        origin.sharedBounds = bounds
+        onDispose {
+            dualAlphaProxyHolder.release()
+            origin.finishNavigationCapture(bounds)
         }
-        val dragState = remember(bounds) { SharedContainerDragState() }
-        val shapeCache = remember(bounds) { DeterministicSharedContainerShapeCache() }
-        val layeredOverlayPaint = remember(bounds) { Paint() }
-        return Modifier
+    }
+    val dragState = remember(bounds) { SharedContainerDragState() }
+    val shapeCache = remember(bounds) { DeterministicSharedContainerShapeCache() }
+    val glassRimCache = remember(bounds) { SharedContainerGlassRimCache() }
+    return Modifier
             .onGloballyPositioned {
                 bounds.destinationPlaced = true
                 bounds.destinationCorners = resolveWindowCornerRadii(
@@ -1209,15 +1757,20 @@ internal fun settingsSharedContainerDestination(
             }
             .graphicsLayer {
                 val scope = latestScope.value
-                val openFraction = (1f + scope.relativeDepth.coerceAtMost(0f)).coerceIn(0f, 1f)
-                val morphing = isDeterministicSharedContainerMorphing(
-                    relativeDepth = scope.relativeDepth,
-                    isRunning = scope.isRunning,
-                    isRemoving = scope.isRemoving,
-                    gestureActive = scope.gesture != null,
+                val isReduced = reducedMotion || motionTier() == MotionTier.Reduced
+                val frame = bounds.resolveDeterministicFrame(
+                    scope = scope,
+                    destinationWidth = size.width,
+                    destinationHeight = size.height,
+                    isVideoMediaCard = isVideoMediaCard,
+                    morphSprings = morphSprings,
+                    durationScale = motionDurationScale?.scaleFactor ?: 1f,
+                    reducedMotion = isReduced,
+                    liveVideoTextureActive = liveVideoTextureActive(),
+                    freeDragEnabled = freeDragReturnEnabled(),
                 )
-                val useReturnCurve = bounds.usesReturnCurve(scope, openFraction)
-                if (!morphing) {
+                val openFraction = frame.openFraction
+                if (!frame.morphing) {
                     dragState.reset()
                     scaleX = 1f
                     scaleY = 1f
@@ -1227,13 +1780,13 @@ internal fun settingsSharedContainerDestination(
                     alpha = 1f
                     clip = false
                     shape = RectangleShape
+                    shadowElevation = 0f
                     return@graphicsLayer
                 }
-                val sourceRect = bounds.sourceRect(openFraction)
-                if (sourceRect == null || sourceRect.width <= 1f || sourceRect.height <= 1f) {
+                val geometry = frame.geometry
+                if (geometry == null) {
                     dragState.reset()
-                    bounds.resolveAlphas(scope, openFraction, sourceOverlayAvailable = false)
-                    val returning = useReturnCurve || scope.isRemoving || scope.gesture != null ||
+                    val returning = frame.useReturnCurve || scope.isRemoving || scope.gesture != null ||
                         scope.change == NavChange.Pop || scope.change is NavChange.MultiPop ||
                         scope.settle?.phase == NavSettlePhase.Commit || scope.settle?.phase == NavSettlePhase.Cancel
                     if (returning && !bounds.returnFallbackReported) {
@@ -1241,7 +1794,7 @@ internal fun settingsSharedContainerDestination(
                         val fallbackReason = when {
                             !origin.available -> "source_unavailable"
                             origin.coordinates?.isAttached != true &&
-                                origin.capturedHostSize != androidx.compose.ui.unit.IntSize(
+                                origin.capturedHostSize != IntSize(
                                     size.width.toInt(),
                                     size.height.toInt(),
                                 ) -> "cross_orientation_or_resized"
@@ -1261,95 +1814,112 @@ internal fun settingsSharedContainerDestination(
                     alpha = openFraction
                     clip = false
                     shape = RectangleShape
+                    shadowElevation = 0f
                     return@graphicsLayer
                 }
-                val staggerAxes = shouldStaggerSharedContainerAxes(sourceRect, isVideoMediaCard = isVideoMediaCard)
-                val geometry = resolveDeterministicSharedContainerGeometry(
-                    source = sourceRect,
-                    destinationWidth = size.width,
-                    destinationHeight = size.height,
-                    open = openFraction,
-                    scaleDestinationToWidth = scaleDestinationToWidth,
-                    returning = useReturnCurve,
-                    staggerAxes = staggerAxes,
+                val dragOffset = if (frame.freeDragActive) {
+                    dragState.reset()
+                    SharedContainerGestureDragOffset(rotationZ = frame.freeDragRotationZ)
+                } else {
+                    dragState.sample(
+                        gesture = scope.gesture,
+                        settlePhase = scope.settle?.phase,
+                        openFraction = openFraction,
+                        hostWidthPx = size.width,
+                        hostHeightPx = size.height,
+                        density = this.density,
+                        reducedMotion = isReduced,
+                    )
+                }
+                val centerTranslation = resolveSharedContainerCenterPivotTranslation(
+                    geometry = geometry,
+                    containerWidth = size.width,
+                    containerHeight = size.height,
+                    dragOffset = dragOffset,
                 )
-                val dragOffset = dragState.sample(
-                    gesture = scope.gesture,
-                    settlePhase = scope.settle?.phase,
-                    openFraction = openFraction,
-                    hostWidthPx = size.width,
-                    hostHeightPx = size.height,
-                    density = this.density,
-                    reducedMotion = reducedMotion || motionTier() == MotionTier.Reduced,
-                )
-                val alphas = bounds.resolveAlphas(scope, openFraction)
-                transformOrigin = TransformOrigin(0f, 0f)
+                transformOrigin = TransformOrigin.Center
                 scaleX = geometry.outerScaleX
                 scaleY = geometry.outerScaleY
-                translationX = geometry.translationX + dragOffset.translationX
-                translationY = geometry.translationY + dragOffset.translationY
+                translationX = centerTranslation.x
+                translationY = centerTranslation.y
                 rotationZ = dragOffset.rotationZ
-                alpha = alphas.containerAlpha
-                val needsClip = openFraction < SHARED_CONTAINER_FULLY_OPEN
+                alpha = frame.alphas.containerAlpha
+                val needsClip = openFraction < SHARED_CONTAINER_FULLY_OPEN || frame.freeDragActive
                 clip = needsClip
                 if (!needsClip) {
                     shape = RectangleShape
+                    shadowElevation = 0f
                 } else {
                     val corners = bounds.destinationCorners
+                    val windowHasNoCorners = corners.topLeft <= 0.5f && corners.topRight <= 0.5f &&
+                        corners.bottomRight <= 0.5f && corners.bottomLeft <= 0.5f
                     val startTopPx = origin.topRadius.toPx()
                     val startBottomPx = origin.bottomRadius.toPx()
                     val floatingFloorPx = DETACHED_FLOATING_CORNER_FLOOR_DP.toPx()
+                    val cornerP = frame.cornerProgress
                     shape = shapeCache.resolve(
-                        tlPx = resolveDetachedContainerCornerRadiusPx(startTopPx, corners.topLeft, openFraction, floatingFloorPx),
-                        trPx = resolveDetachedContainerCornerRadiusPx(startTopPx, corners.topRight, openFraction, floatingFloorPx),
-                        brPx = resolveDetachedContainerCornerRadiusPx(startBottomPx, corners.bottomRight, openFraction, floatingFloorPx),
-                        blPx = resolveDetachedContainerCornerRadiusPx(startBottomPx, corners.bottomLeft, openFraction, floatingFloorPx),
+                        tlPx = resolveSharedContainerCornerRadiusPx(startTopPx, corners.topLeft, cornerP, floatingFloorPx, windowHasNoCorners),
+                        trPx = resolveSharedContainerCornerRadiusPx(startTopPx, corners.topRight, cornerP, floatingFloorPx, windowHasNoCorners),
+                        brPx = resolveSharedContainerCornerRadiusPx(startBottomPx, corners.bottomRight, cornerP, floatingFloorPx, windowHasNoCorners),
+                        blPx = resolveSharedContainerCornerRadiusPx(startBottomPx, corners.bottomLeft, cornerP, floatingFloorPx, windowHasNoCorners),
                         outerScaleX = geometry.outerScaleX,
                         outerScaleY = geometry.outerScaleY,
                     )
+                    shadowElevation = resolveSharedContainerShadowElevationPx(
+                        open = openFraction,
+                        density = this.density,
+                        isVideoMediaCard = isVideoMediaCard,
+                        reducedMotion = isReduced,
+                    )
+                    ambientShadowColor = Color.Black.copy(alpha = 0.20f)
+                    spotShadowColor = Color.Black.copy(alpha = 0.26f)
                 }
             }
             .then(wallpaperBacking)
             .drawWithContent {
                 val scope = latestScope.value
-                val openFraction = (1f + scope.relativeDepth.coerceAtMost(0f)).coerceIn(0f, 1f)
-                val morphing = isDeterministicSharedContainerMorphing(
-                    relativeDepth = scope.relativeDepth,
-                    isRunning = scope.isRunning,
-                    isRemoving = scope.isRemoving,
-                    gestureActive = scope.gesture != null,
+                val isReduced = reducedMotion || motionTier() == MotionTier.Reduced
+                val frame = bounds.resolveDeterministicFrame(
+                    scope = scope,
+                    destinationWidth = size.width,
+                    destinationHeight = size.height,
+                    isVideoMediaCard = isVideoMediaCard,
+                    morphSprings = morphSprings,
+                    durationScale = motionDurationScale?.scaleFactor ?: 1f,
+                    reducedMotion = isReduced,
+                    liveVideoTextureActive = liveVideoTextureActive(),
+                    freeDragEnabled = freeDragReturnEnabled(),
                 )
-                if (!morphing) {
-                    bounds.usesReturnCurve(scope, openFraction)
+                if (!frame.morphing) {
                     drawContent()
                     return@drawWithContent
                 }
-                val sourceRect = bounds.sourceRect(openFraction)
-                val hasValidSource = sourceRect != null && sourceRect.width > 1f && sourceRect.height > 1f
-                val useReturnCurve = bounds.usesReturnCurve(scope, openFraction)
+                val openFraction = frame.openFraction
+                val geometry = frame.geometry
+                val hasValidSource = geometry != null
+                val useReturnCurve = frame.useReturnCurve
                 val sourceLayer = origin.capturedSourceLayer
                 val sourceBitmap = origin.capturedSourceBitmap
                 val layerWidth = origin.capturedSourceLayerWidth
                 val layerHeight = origin.capturedSourceLayerHeight
-                val alphas = bounds.resolveAlphas(
-                    scope, openFraction, hasValidSource && origin.hasActiveSourceOverlay(bounds),
-                )
+                val alphas = frame.alphas
                 val hasActiveSourceOverlay = alphas.sourceOverlayAlpha > 0f
                 // 贴近落槽交接帧（containerAlpha == 0f）跳过飞行壳底色与源层绘制，避免与刚显形的真卡双层叠加；
                 // 极近落位区（0.025..0.18）提前平滑退去垫底色，消除动态透明信息区与液态玻璃卡片落槽前的底色跳变。
                 val skipGroundedOverlay = alphas.containerAlpha <= 0.001f
+                val backingOpen = if (alphas.useSourceSnapshot) frame.contentOpen else openFraction
                 val backingOpacity = sharedContainerBackingOpacity(
-                    openFraction, liquidGlassEnabled(), lowBlurBudgetForced(), motionTier(),
+                    backingOpen, liquidGlassEnabled(), lowBlurBudgetForced(), motionTier(),
                 )
                 if (openFraction < SHARED_CONTAINER_FULLY_OPEN && hasValidSource && !skipGroundedOverlay) {
-                    val backingAlpha = if (hasActiveSourceOverlay) {
-                        smoothstep(SHARED_CONTAINER_LANDING_TRIGGER_OPEN, 0.18f, openFraction)
+                    val backingAlpha = if (hasActiveSourceOverlay && !opaqueSourceBacking) {
+                        smoothstep(SHARED_CONTAINER_LANDING_TRIGGER_OPEN, 0.18f, backingOpen)
                     } else 1f
                     if (backingAlpha > 0.001f) {
                         val backingColor = resolveSettingsContainerBackingColor(
                             originColor = origin.color,
                             pageColor = color,
-                            open = openFraction,
+                            open = backingOpen,
                             returning = useReturnCurve,
                         )
                         val effectiveAlpha = backingColor.alpha * backingAlpha * backingOpacity
@@ -1358,26 +1928,29 @@ internal fun settingsSharedContainerDestination(
                         }
                     }
                 }
-                drawContent()
-                if (hasValidSource && !skipGroundedOverlay) {
-                    val staggerAxes = shouldStaggerSharedContainerAxes(sourceRect, isVideoMediaCard = isVideoMediaCard)
-                    val geometry = resolveDeterministicSharedContainerGeometry(
-                        source = sourceRect,
-                        destinationWidth = size.width,
-                        destinationHeight = size.height,
-                        open = openFraction,
-                        scaleDestinationToWidth = scaleDestinationToWidth,
-                        returning = useReturnCurve,
-                        staggerAxes = staggerAxes,
-                    )
+                // 返回末段详情内容已完全让位给源快照时跳过子内容录制/绘制；展开前段保持绘制以完成首帧预热。
+                val skipInvisibleReturnContent = useReturnCurve &&
+                    hasValidSource &&
+                    alphas.useSourceSnapshot &&
+                    !skipGroundedOverlay &&
+                    alphas.contentAlpha <= 0.001f
+                if (!skipInvisibleReturnContent) {
+                    drawContent()
+                }
+                if (geometry != null && !skipGroundedOverlay) {
                     val coverFraction = if (isVideoMediaCard) origin.coverFractionInSource else null
-                    if (coverFraction != null && alphas.useSourceSnapshot && layerWidth > 1f && layerHeight > 1f) {
+                    if (coverFraction != null && alphas.useSourceSnapshot && layerWidth > 1f && layerHeight > 1f &&
+                        (!frame.freeDragActive || hasActiveSourceOverlay)
+                    ) {
                         drawLayeredVideoCardSourceOverlay(
                             coverFraction = coverFraction,
+                            relatedHorizontal = origin.owner is BiliPaiNavKey.VideoDetail,
                             isSideBySide = origin.videoCardSourceLayout == VideoCardSourceLayout.SIDE_BY_SIDE &&
                                 isSideBySideHeroCoverExpandEligible(size.width, size.height),
-                            openFraction = openFraction,
+                            openFraction = frame.contentOpen,
+                            freeDrag = frame.freeDragActive,
                             useReturnCurve = useReturnCurve,
+                            liveVideoTextureActive = frame.liveVideoTextureActive,
                             layerWidth = layerWidth,
                             layerHeight = layerHeight,
                             geometry = geometry,
@@ -1385,7 +1958,7 @@ internal fun settingsSharedContainerDestination(
                             pageColor = color,
                             sourceBitmap = sourceBitmap,
                             sourceLayer = sourceLayer,
-                            saveLayerPaint = layeredOverlayPaint,
+                            proxyHolder = dualAlphaProxyHolder,
                             backingOpacity = backingOpacity,
                         )
                     } else if (alphas.sourceOverlayAlpha > 0.001f) {
@@ -1395,12 +1968,12 @@ internal fun settingsSharedContainerDestination(
                         // 承接源卡底角并遮住下方残余的详情列表，消除硬横线断层；贴近落槽时自动收零。
                         val sourceBottomY = (layerHeight * uniformScaleY).coerceIn(0f, size.height)
                         val remainingHeight = size.height - sourceBottomY
-                        if (remainingHeight > 1f) {
-                            val bridgeAlpha = smoothstep(0.001f, 0.12f, openFraction) * alphas.sourceOverlayAlpha
+                        if (!frame.freeDragActive && remainingHeight > 1f) {
+                            val bridgeAlpha = smoothstep(0.001f, 0.12f, backingOpen) * alphas.sourceOverlayAlpha
                             if (bridgeAlpha > 0.001f) {
                                 val featherPx = minOf(sourceBottomY * 0.18f, remainingHeight * 0.65f, 48.dp.toPx())
                                 val bridgeTop = (sourceBottomY - featherPx).coerceAtLeast(0f)
-                                val bridgeColor = lerp(origin.color, color, openFraction)
+                                val bridgeColor = lerp(origin.color, color, backingOpen)
                                 val solidColor = bridgeColor.copy(alpha = bridgeColor.alpha * bridgeAlpha * backingOpacity)
                                 val stop = ((sourceBottomY - bridgeTop) / (size.height - bridgeTop).coerceAtLeast(1f))
                                     .coerceIn(0f, 1f)
@@ -1438,25 +2011,19 @@ internal fun settingsSharedContainerDestination(
                     )
                     if (rimAlpha > 0.005f && openFraction < SHARED_CONTAINER_FULLY_OPEN) {
                         val corners = bounds.destinationCorners
+                        val windowHasNoCorners = corners.topLeft <= 0.5f && corners.topRight <= 0.5f &&
+                            corners.bottomRight <= 0.5f && corners.bottomLeft <= 0.5f
                         val startTopPx = origin.topRadius.toPx()
                         val startBottomPx = origin.bottomRadius.toPx()
                         val floatingFloorPx = DETACHED_FLOATING_CORNER_FLOOR_DP.toPx()
                         val screenWidth = (size.width * geometry.outerScaleX).coerceAtLeast(1f)
                         val screenHeight = (size.height * geometry.outerScaleY).coerceAtLeast(1f)
                         val maxCorner = minOf(screenWidth, screenHeight) * 0.5f
-                        val tl = resolveDetachedContainerCornerRadiusPx(startTopPx, corners.topLeft, openFraction, floatingFloorPx).coerceIn(0f, maxCorner)
-                        val tr = resolveDetachedContainerCornerRadiusPx(startTopPx, corners.topRight, openFraction, floatingFloorPx).coerceIn(0f, maxCorner)
-                        val br = resolveDetachedContainerCornerRadiusPx(startBottomPx, corners.bottomRight, openFraction, floatingFloorPx).coerceIn(0f, maxCorner)
-                        val bl = resolveDetachedContainerCornerRadiusPx(startBottomPx, corners.bottomLeft, openFraction, floatingFloorPx).coerceIn(0f, maxCorner)
-                        val screenOutline = Outline.Rounded(
-                            RoundRect(
-                                rect = Rect(0f, 0f, screenWidth, screenHeight),
-                                topLeft = CornerRadius(tl, tl),
-                                topRight = CornerRadius(tr, tr),
-                                bottomRight = CornerRadius(br, br),
-                                bottomLeft = CornerRadius(bl, bl),
-                            ),
-                        )
+                        val cornerP = frame.cornerProgress
+                        val tl = resolveSharedContainerCornerRadiusPx(startTopPx, corners.topLeft, cornerP, floatingFloorPx, windowHasNoCorners).coerceIn(0f, maxCorner)
+                        val tr = resolveSharedContainerCornerRadiusPx(startTopPx, corners.topRight, cornerP, floatingFloorPx, windowHasNoCorners).coerceIn(0f, maxCorner)
+                        val br = resolveSharedContainerCornerRadiusPx(startBottomPx, corners.bottomRight, cornerP, floatingFloorPx, windowHasNoCorners).coerceIn(0f, maxCorner)
+                        val bl = resolveSharedContainerCornerRadiusPx(startBottomPx, corners.bottomLeft, cornerP, floatingFloorPx, windowHasNoCorners).coerceIn(0f, maxCorner)
                         // 逆缩放还原至 1:1 屏幕像素坐标系绘制描边，保证扁宽胶囊四边恒为均匀 0.75dp，
                         // 杜绝非等比缩放导致左右竖边变粗闪烁。
                         scale(
@@ -1464,8 +2031,14 @@ internal fun settingsSharedContainerDestination(
                             scaleY = 1f / geometry.outerScaleY,
                             pivot = Offset.Zero,
                         ) {
-                            drawSharedContainerGlassRim(
-                                outline = screenOutline,
+                            glassRimCache.draw(
+                                scope = this,
+                                screenWidth = screenWidth,
+                                screenHeight = screenHeight,
+                                tl = tl,
+                                tr = tr,
+                                br = br,
+                                bl = bl,
                                 rimAlpha = rimAlpha,
                                 strokeWidthPx = 0.75.dp.toPx(),
                             )
@@ -1475,134 +2048,35 @@ internal fun settingsSharedContainerDestination(
             }
             .graphicsLayer {
                 val scope = latestScope.value
-                val openFraction = (1f + scope.relativeDepth.coerceAtMost(0f)).coerceIn(0f, 1f)
-                val morphing = isDeterministicSharedContainerMorphing(
-                    relativeDepth = scope.relativeDepth,
-                    isRunning = scope.isRunning,
-                    isRemoving = scope.isRemoving,
-                    gestureActive = scope.gesture != null,
-                )
-                if (!morphing) {
-                    scaleX = 1f
-                    scaleY = 1f
-                    alpha = 1f
-                    return@graphicsLayer
-                }
-                val sourceRect = bounds.sourceRect(openFraction)
-                if (sourceRect == null || sourceRect.width <= 1f || sourceRect.height <= 1f) {
-                    scaleX = 1f
-                    scaleY = 1f
-                    alpha = 1f
-                    return@graphicsLayer
-                }
-                val useReturnCurve = bounds.usesReturnCurve(scope, openFraction)
-                val staggerAxes = shouldStaggerSharedContainerAxes(sourceRect, isVideoMediaCard = isVideoMediaCard)
-                val geometry = resolveDeterministicSharedContainerGeometry(
-                    source = sourceRect,
+                val isReduced = reducedMotion || motionTier() == MotionTier.Reduced
+                val frame = bounds.resolveDeterministicFrame(
+                    scope = scope,
                     destinationWidth = size.width,
                     destinationHeight = size.height,
-                    open = openFraction,
-                    scaleDestinationToWidth = scaleDestinationToWidth,
-                    returning = useReturnCurve,
-                    staggerAxes = staggerAxes,
+                    isVideoMediaCard = isVideoMediaCard,
+                    morphSprings = morphSprings,
+                    durationScale = motionDurationScale?.scaleFactor ?: 1f,
+                    reducedMotion = isReduced,
+                    liveVideoTextureActive = liveVideoTextureActive(),
+                    freeDragEnabled = freeDragReturnEnabled(),
                 )
-                val alphas = bounds.resolveAlphas(scope, openFraction)
+                val geometry = frame.geometry
+                if (!frame.morphing || geometry == null) {
+                    scaleX = 1f
+                    scaleY = 1f
+                    alpha = 1f
+                    return@graphicsLayer
+                }
                 transformOrigin = geometry.innerTransformOrigin
-                val lift = cardTiming?.let { cardMotionInnerScale(it.config, openFraction) } ?: 1f
+                val lift = if (frame.freeDragActive) {
+                    1f
+                } else {
+                    cardTiming?.let { cardMotionInnerScale(it.config, frame.openFraction) } ?: 1f
+                }
                 scaleX = geometry.innerScaleX * lift
                 scaleY = geometry.innerScaleY * lift
-                alpha = alphas.contentAlpha
+                alpha = frame.alphas.contentAlpha
             }
-    }
-    val state = remember(origin) {
-        val isFreshPush = navScope.change == NavChange.Push && !navScope.isRemoving && navScope.relativeDepth <= 0f
-        SeekableTransitionState(!isFreshPush && navScope.relativeDepth >= 0f)
-    }
-    val transition = rememberTransition(state, label = "Settings container")
-    val originVisibility = transition.settingsVisibilityScope("Settings row", visibleWhenOpen = false)
-    val pageVisibility = transition.settingsVisibilityScope("Settings page", visibleWhenOpen = true)
-    val open = transition.animateFloat(
-        transitionSpec = { tween(SETTINGS_CONTAINER_DURATION_MILLIS, easing = LinearEasing) },
-        label = "Settings container openness",
-    ) { if (it) 1f else 0f }
-    val bounds = remember(origin, originVisibility, pageVisibility, open, transition, scaleDestinationToWidth) {
-        SettingsSharedContainerBounds(
-            origin,
-            destinationZIndex,
-            originVisibility,
-            pageVisibility,
-            open,
-            latestScope,
-            transition,
-            scaleDestinationToWidth = scaleDestinationToWidth,
-            deterministicGeometry = false,
-        )
-    }
-    DisposableEffect(bounds) {
-        origin.sharedBounds = bounds
-        if (bounds.traceDraw) bounds.trace("attach") { "owner=${origin.owner}" }
-        onDispose {
-            origin.finishNavigationCapture(bounds)
-        }
-    }
-    LaunchedEffect(state, bounds) {
-        snapshotFlow {
-            val scope = latestScope.value
-            val fraction = (1f + scope.relativeDepth).coerceIn(0f, 1f)
-            SharedContainerSeekSnapshot(
-                fraction = fraction,
-                running = scope.isRunning,
-                removing = scope.isRemoving,
-                destinationPlaced = bounds.destinationPlaced,
-            )
-        }.collect { (fraction, running, removing, destinationPlaced) ->
-            if (fraction >= SHARED_CONTAINER_FULLY_OPEN && !removing) {
-                bounds.hasOpened = true
-                bounds.landingDispatched = false
-            }
-            when {
-                !running && fraction == 1f && !removing -> state.snapTo(true)
-                !running && fraction == 0f && removing -> state.snapTo(false)
-                // 两端就位后先让共享转场在来源位置接管绘制，再跟随导航进度展开。
-                destinationPlaced && (fraction < 1f || state.currentState != state.targetState) ->
-                    state.seekTo(if (state.currentState) 1f - fraction else fraction, !state.currentState)
-            }
-        }
-    }
-    return Modifier
-        .onGloballyPositioned {
-            // 取目标页面的布局边界；共享叠层中每帧变化的矩形只负责裁剪插值。
-            bounds.destinationCorners = resolveWindowCornerRadii(
-                view,
-                Rect(it.positionInWindow(), it.size.toSize()),
-                isInMultiWindow = activity?.isInMultiWindowMode == true,
-            )
-        }
-        .then(
-            settingsSharedContainerBounds(
-                bounds = bounds,
-                pageColor = color,
-                wallpaperBacking = wallpaperBacking,
-                liquidGlassEnabled = liquidGlassEnabled,
-                lowBlurBudgetForced = lowBlurBudgetForced,
-                motionTier = motionTier,
-            ),
-        )
-}
-
-@Composable
-private fun Transition<Boolean>.settingsVisibilityScope(
-    label: String,
-    visibleWhenOpen: Boolean,
-): AnimatedVisibilityScope {
-    val visibility = createChildTransition(label) { open ->
-        if (open == visibleWhenOpen) EnterExitState.Visible else EnterExitState.PreEnter
-    }
-    return remember(visibility) {
-        object : AnimatedVisibilityScope {
-            override val transition = visibility
-        }
-    }
 }
 
 private fun SettingsSharedContainerOrigin.hasActiveSourceOverlay(
@@ -1612,152 +2086,6 @@ private fun SettingsSharedContainerOrigin.hasActiveSourceOverlay(
     val layer = capturedSourceLayer
     val hasSnapshot = (layer != null && !layer.isReleased) || capturedSourceBitmap != null
     return hasSnapshot && capturedSourceLayerWidth > 1f && capturedSourceLayerHeight > 1f
-}
-
-@Composable
-internal fun settingsSharedContainerBounds(
-    bounds: SettingsSharedContainerBounds?,
-    pageColor: Color? = null,
-    wallpaperBacking: Modifier = Modifier,
-    liquidGlassEnabled: () -> Boolean = { false },
-    lowBlurBudgetForced: () -> Boolean = { false },
-    motionTier: () -> MotionTier = { MotionTier.Normal },
-): Modifier {
-    if (bounds == null) return Modifier
-    val origin = bounds.origin
-    val source = pageColor == null
-    if (bounds.deterministicGeometry) {
-        return Modifier
-    }
-    val sharedScope = LocalSettingsContainerSharedScope.current ?: return Modifier
-    val transition = bounds.transition ?: return Modifier
-    val visibilityScope = (if (source) bounds.sourceVisibility else bounds.pageVisibility) ?: return Modifier
-    return with(sharedScope) {
-        val config = remember(origin) {
-            object : SharedTransitionScope.SharedContentConfig {
-                override val SharedTransitionScope.SharedContentState.isEnabled: Boolean
-                    get() = origin.available
-
-                override val shouldKeepEnabledForOngoingAnimation: Boolean
-                    get() = false
-            }
-        }
-        val sharedContent = rememberSharedContentState(key = bounds, config = config)
-        val isMorphing = transition.currentState != transition.targetState
-        val side = if (source) "row" else "page"
-        // 底色、页面和来源内容在共享叠层里使用同一组物理圆角。
-        val clip = remember(bounds, sharedScope) { OverlayClip(bounds.clipShape) }
-        val overlayClip = if (bounds.traceDraw) {
-            val container = bounds
-            object : SharedTransitionScope.OverlayClip {
-                override fun getClipPath(
-                    sharedContentState: SharedTransitionScope.SharedContentState,
-                    bounds: Rect,
-                    layoutDirection: LayoutDirection,
-                    density: Density,
-                ): Path? {
-                    container.trace("overlay_clip") { "side=$side rect=$bounds" }
-                    return clip.getClipPath(sharedContentState, bounds, layoutDirection, density)
-                }
-            }
-        } else clip
-        // 先让关闭态的来源节点完成布局，Compose 才能从点击行采样上一帧边界。
-        val sharedModifier = if (source || bounds.sourcePlaced) {
-            Modifier.onGloballyPositioned {
-                if (source) bounds.sourcePlaced = true else bounds.destinationPlaced = true
-            }.sharedBounds(
-                sharedContentState = sharedContent,
-                animatedVisibilityScope = visibilityScope,
-                enter = EnterTransition.None,
-                exit = ExitTransition.None,
-                // 导航进度已经包含缓动和松手的弹簧，边界只按这个进度取样。
-                boundsTransform = { _, _ -> tween(SETTINGS_CONTAINER_DURATION_MILLIS, easing = LinearEasing) },
-                resizeMode = if (source) RemeasureToBounds else if (bounds.scaleDestinationToWidth) {
-                    scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter)
-                } else {
-                    scaleToBounds(ContentScale.None, Alignment.TopStart)
-                },
-                clipInOverlayDuringTransition = overlayClip,
-                // 已落位的父容器留在页面层，避免二级设置转场把父页一同抬入叠层。
-                renderInOverlayDuringTransition = isMorphing,
-                // 页面叠层承载底色，来源文字在同一轮廓内从它上方退场。
-                // 相同 zIndex 的叠放次序是隐式的，多级同时返回时按栈深度显式排序：
-                // 深层容器盖住浅层容器，每层来源文字再压在自己的容器之上。
-                zIndexInOverlay = if (source) bounds.destinationZIndex + 0.5f else bounds.destinationZIndex,
-            )
-        } else Modifier
-        val beforeShared = if (bounds.traceDraw) {
-            Modifier.drawWithContent {
-                bounds.trace("before_shared") {
-                    "side=$side size=$size match=${sharedContent.isMatchFound} active=$isTransitionActive"
-                }
-                drawContent()
-            }
-        } else Modifier
-        val afterShared = if (bounds.traceDraw) {
-            Modifier.drawWithContent {
-                bounds.trace("content_record") { "side=$side size=$size" }
-                drawContent()
-            }
-        } else Modifier
-        // 来源按原行尺寸测量。缩放在绘制中完成，匹配成立时无需为静止的行切换放置图层。
-        val sourceSizing = if (source) {
-            Modifier
-                .drawWithContent {
-                    val sourceWidth = origin.coordinates?.size?.width
-                    if (sharedContent.isMatchFound && sourceWidth != null && size.width != sourceWidth.toFloat()) {
-                        scale(size.width / sourceWidth, pivot = Offset.Zero) {
-                            this@drawWithContent.drawContent()
-                        }
-                    } else {
-                        drawContent()
-                    }
-                }
-                .skipToLookaheadSize { sharedContent.isMatchFound }
-        } else Modifier
-        beforeShared.then(sharedModifier)
-            // 壁纸和渐变底色一同裁在共享容器圆角内，文字淡入时底图仍遮住后方页面。
-            .then(wallpaperBacking)
-            .then(if (pageColor == null) Modifier else Modifier.drawBehind {
-                val open = bounds.open.value
-                // 静止在起点时由父页绘制条目底色，避免在原位置再叠一层底色。
-                if (open > 0f && isMorphing && isTransitionActive &&
-                    sharedContent.isMatchFound && origin.available
-                ) {
-                    val backing = resolveSettingsContainerBackingColor(
-                        originColor = origin.color,
-                        pageColor = pageColor,
-                        open = open,
-                        returning = transition.currentState,
-                    )
-                    val opacity = sharedContainerBackingOpacity(
-                        open, liquidGlassEnabled(), lowBlurBudgetForced(), motionTier(),
-                    )
-                    val effectiveAlpha = backing.alpha * opacity
-                    if (effectiveAlpha > 0.001f) {
-                        drawRect(backing.copy(alpha = effectiveAlpha))
-                    }
-                }
-            })
-            .then(sourceSizing)
-            .graphicsLayer {
-                alpha = when {
-                    source -> if (sharedContent.isMatchFound && origin.available) {
-                        1f - resolveSettingsContainerContentAlpha(bounds.open.value, transition.currentState)
-                    } else 1f
-                    origin.available -> resolveSettingsContainerContentAlpha(
-                        open = bounds.open.value,
-                        returning = transition.currentState,
-                    )
-                    // 来源条目已移出列表时保留返回手势，用淡出交接页面。
-                    else -> (1f + bounds.navigationScope.value.relativeDepth).coerceIn(0f, 1f)
-                }
-                if (bounds.traceDraw) {
-                    bounds.trace("content_alpha") { "side=$side alpha=$alpha" }
-                }
-            }
-            .then(afterShared)
-    }
 }
 
 internal fun settingsSharedContainerShape(

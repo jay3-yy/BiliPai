@@ -47,11 +47,15 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.nav.gesture.LocalNavFreeDragDriver
+import top.yukonga.miuix.kmp.nav.gesture.NavFreeDragDriver
 import top.yukonga.miuix.kmp.nav.gesture.PredictiveBackHandlerWithSessions
 import top.yukonga.miuix.kmp.nav.gesture.drivePredictiveBack
 import top.yukonga.miuix.kmp.nav.gesture.navSwipeDismissImpl
 import top.yukonga.miuix.kmp.nav.runtime.NavChange
+import top.yukonga.miuix.kmp.nav.runtime.NavDriverSpec
 import top.yukonga.miuix.kmp.nav.runtime.NavPresentation
+import top.yukonga.miuix.kmp.nav.runtime.anchoredProgress
 import top.yukonga.miuix.kmp.nav.runtime.commitVelocityFloor
 import top.yukonga.miuix.kmp.nav.runtime.navBackCompletionDecision
 import top.yukonga.miuix.kmp.nav.runtime.navReconcile
@@ -59,6 +63,7 @@ import top.yukonga.miuix.kmp.nav.runtime.rememberNavPresentation
 import top.yukonga.miuix.kmp.nav.runtime.settleCancel
 import top.yukonga.miuix.kmp.nav.runtime.settleProgrammatic
 import top.yukonga.miuix.kmp.nav.runtime.settleTo
+import top.yukonga.miuix.kmp.nav.runtime.snapToFinger
 import top.yukonga.miuix.kmp.nav.runtime.trackSettle
 import top.yukonga.miuix.kmp.nav.state.NavEntryViewModelStores
 import top.yukonga.miuix.kmp.nav.state.NavSaveableStateHolder
@@ -71,6 +76,7 @@ import top.yukonga.miuix.kmp.nav.state.rememberNavEntryViewModelStoreOwner
 import top.yukonga.miuix.kmp.nav.state.rememberNavEntryViewModelStores
 import top.yukonga.miuix.kmp.nav.state.rememberNavSaveableStateHolder
 import top.yukonga.miuix.kmp.nav.transition.NavGesture
+import top.yukonga.miuix.kmp.nav.transition.NavSwipeEdge
 import top.yukonga.miuix.kmp.nav.transition.NavMotion
 import top.yukonga.miuix.kmp.nav.transition.NavRole
 import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
@@ -329,10 +335,19 @@ private class PredictiveBackSession(
     val ownershipLease: Long,
     val completionPolicy: NavBackCompletionPolicy?,
     val stack: List<Any>,
+    var previewScale: Float = 1f,
     var peakProgress: Float = 0f,
     var progress: Float = 0f,
     var gesture: NavGesture? = null,
     var progressVelocity: Float = 0f,
+)
+
+private class FreeDragSession(
+    val ownershipLease: Long,
+    val stack: List<Any>,
+    val topIndex: Int,
+    var anchor: Float = Float.NaN,
+    var pendingDrag: NavGesture? = null,
 )
 
 /**
@@ -503,6 +518,7 @@ private fun NavDisplayLayout(
     val predictiveBackOwnership = remember { PredictiveBackOwnership() }
     val predictiveBackSessions = remember { mutableMapOf<Long, PredictiveBackSession>() }
     val pointerGestureStack = remember { arrayOfNulls<List<Any>>(1) }
+    val freeDragSessionRef = remember { arrayOfNulls<FreeDragSession>(1) }
     // A back handler may consume the action (dialog, fullscreen or companion pane) without popping.
     // Give a normal stack mutation a frame to retarget, then release an otherwise stranded preview.
     fun settleBackIfStackUnchanged(stack: List<Any>) {
@@ -565,7 +581,7 @@ private fun NavDisplayLayout(
         }
         predictiveBackSessions.remove(sessionId)
         if (predictiveBackOwnership.generation != session.ownershipLease) return@commit
-        val velocity = session.progressVelocity
+        val velocity = session.progressVelocity * session.previewScale
         presentation.pendingSettleVelocity = if (session.completionPolicy != null) {
             -velocity.coerceAtLeast(0f)
         } else {
@@ -598,9 +614,14 @@ private fun NavDisplayLayout(
                     currentStack[topIndex] == session.stack[topIndex] &&
                     currentStack[topIndex - 1] == session.stack[topIndex - 1]
             }
-            // Per-gesture trackers: the initial touch anchors vertical-follow transitions, the
-            // last two timestamped events estimate the release velocity (depth-units/sec).
+            // Per-gesture trackers: the initial touch anchors 2D-follow transitions, the
+            // last two timestamped events estimate progress and 2D screen-space release velocity.
+            var initialTouchX = Float.NaN
             var initialTouchY = Float.NaN
+            var lastTouchX = Float.NaN
+            var lastTouchY = Float.NaN
+            var velocityX = 0f
+            var velocityY = 0f
             var lastProgress = 0f
             var lastTimeMillis = 0L
             drivePredictiveBack(
@@ -608,14 +629,26 @@ private fun NavDisplayLayout(
                 // (touch-following shifts etc.); NavBackEvent and NavGesture share field semantics.
                 events = events.onEach { event ->
                     if (!ownsPreview()) return@onEach
+                    if (initialTouchX.isNaN() && event.touchX.isFinite()) initialTouchX = event.touchX
                     if (initialTouchY.isNaN()) initialTouchY = event.touchY
                     if (event.frameTimeMillis > lastTimeMillis && lastTimeMillis != 0L) {
-                        val progressVelocity = (event.progress - lastProgress) * 1000f / (event.frameTimeMillis - lastTimeMillis)
+                        val dtSec = (event.frameTimeMillis - lastTimeMillis) / 1000f
+                        val progressVelocity = (event.progress - lastProgress) / dtSec
                         session.progressVelocity = progressVelocity
                         presentation.pendingSettleVelocity = -progressVelocity
+                        if (event.touchX.isFinite() && lastTouchX.isFinite()) {
+                            val rawVx = (event.touchX - lastTouchX) / dtSec
+                            velocityX = velocityX * 0.45f + rawVx * 0.55f
+                        }
+                        if (event.touchY.isFinite() && lastTouchY.isFinite()) {
+                            val rawVy = (event.touchY - lastTouchY) / dtSec
+                            velocityY = velocityY * 0.45f + rawVy * 0.55f
+                        }
                     }
                     if (event.frameTimeMillis != 0L) {
                         lastProgress = event.progress
+                        lastTouchX = event.touchX
+                        lastTouchY = event.touchY
                         lastTimeMillis = event.frameTimeMillis
                     }
                     val gesture = NavGesture(
@@ -623,6 +656,10 @@ private fun NavDisplayLayout(
                         swipeEdge = event.swipeEdge,
                         touchY = event.touchY,
                         initialTouchY = initialTouchY,
+                        touchX = event.touchX,
+                        initialTouchX = initialTouchX,
+                        velocityX = velocityX,
+                        velocityY = velocityY,
                     )
                     session.gesture = gesture
                     presentation.gesture = gesture
@@ -630,6 +667,8 @@ private fun NavDisplayLayout(
                 animatedTop = presentation.animatedTop,
                 topIndex = topIndex,
                 isActive = ::ownsPreview,
+                motion = topMotion,
+                onPreviewScale = { session.previewScale = it },
                 onProgressApplied = { progress ->
                     session.progress = progress
                     session.peakProgress = maxOf(session.peakProgress, progress)
@@ -722,6 +761,187 @@ private fun NavDisplayLayout(
             pointerGestureStack[0] = null
             presentation.gesture = null
         }
+        val obsoleteFreeDrag = freeDragSessionRef[0]
+        if (obsoleteFreeDrag != null &&
+            obsoleteFreeDrag.ownershipLease == predictiveBackOwnership.generation &&
+            obsoleteFreeDrag.stack != currentKeyList
+        ) {
+            freeDragSessionRef[0] = null
+            predictiveBackOwnership.release(obsoleteFreeDrag.ownershipLease)
+            presentation.gesture = null
+            presentation.pendingSettleVelocity = 0f
+        }
+    }
+
+    val currentTopMotion = rememberUpdatedState(topMotion)
+    val freeDragDriver = remember(presentation, predictiveBackOwnership, backScope) {
+        object : NavFreeDragDriver {
+            override fun begin(initialTouchX: Float, initialTouchY: Float): Long? {
+                val stack = latestStack.value
+                if (stack.size <= 1) return null
+                val lease = predictiveBackOwnership.acquire()
+                val session = FreeDragSession(
+                    ownershipLease = lease,
+                    stack = stack,
+                    topIndex = stack.lastIndex,
+                )
+                freeDragSessionRef[0] = session
+                pointerGestureStack[0] = null
+                presentation.pendingSettleVelocity = 0f
+                notifyBackStarted()
+                backScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    if (predictiveBackOwnership.generation != lease) return@launch
+                    presentation.animatedTop.stop()
+                    if (predictiveBackOwnership.generation != lease || freeDragSessionRef[0] !== session ||
+                        latestStack.value != session.stack
+                    ) return@launch
+                    session.anchor = session.topIndex - presentation.animatedTop.value
+                    // 停止取消动画可能挂起。接手时补上最新触点，避免手指停住后仍显示旧姿态。
+                    val pending = session.pendingDrag ?: return@launch
+                    session.pendingDrag = null
+                    update(
+                        lease, pending.progress, pending.touchX, pending.touchY,
+                        pending.initialTouchX, pending.initialTouchY, pending.velocityX, pending.velocityY,
+                    )
+                }
+                return lease
+            }
+
+            override fun update(
+                sessionId: Long,
+                progress: Float,
+                touchX: Float,
+                touchY: Float,
+                initialTouchX: Float,
+                initialTouchY: Float,
+                velocityX: Float,
+                velocityY: Float,
+            ) {
+                val session = freeDragSessionRef[0] ?: return
+                if (session.ownershipLease != sessionId ||
+                    predictiveBackOwnership.generation != sessionId ||
+                    latestStack.value != session.stack
+                ) return
+                val clamped = progress.coerceIn(0f, NavDriverSpec.MAX_FINGER_PROGRESS)
+                if (session.anchor.isNaN()) {
+                    session.pendingDrag = NavGesture(
+                        progress = clamped, swipeEdge = NavSwipeEdge.None, touchY = touchY,
+                        initialTouchY = initialTouchY, touchX = touchX, initialTouchX = initialTouchX,
+                        freeDrag = true, velocityX = velocityX, velocityY = velocityY,
+                    )
+                    return
+                }
+                val gesture = NavGesture(
+                    progress = anchoredProgress(session.anchor, clamped).coerceAtLeast(0f),
+                    swipeEdge = NavSwipeEdge.None,
+                    touchY = touchY, initialTouchY = initialTouchY,
+                    touchX = touchX, initialTouchX = initialTouchX,
+                    freeDrag = true, velocityX = velocityX, velocityY = velocityY,
+                )
+                val travel = clamped * currentTopMotion.value.previewScale(session.anchor)
+                val target = session.topIndex - anchoredProgress(session.anchor, travel)
+                // 等距绕圈及超过缩放终点后只更新浮页，不再为同一背景深度启动协程。
+                if (target == presentation.animatedTop.value && !presentation.animatedTop.isRunning) {
+                    presentation.gesture = gesture
+                    return
+                }
+                backScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    presentation.animatedTop.snapToFinger(session.topIndex, travel, session.anchor)
+                    if (predictiveBackOwnership.generation == sessionId && freeDragSessionRef[0] === session &&
+                        latestStack.value == session.stack
+                    ) presentation.gesture = gesture
+                }
+            }
+
+            override fun commit(
+                sessionId: Long,
+                progress: Float,
+                touchX: Float,
+                touchY: Float,
+                initialTouchX: Float,
+                initialTouchY: Float,
+                progressVelocity: Float,
+                velocityX: Float,
+                velocityY: Float,
+            ) {
+                val session = freeDragSessionRef[0] ?: return
+                if (session.ownershipLease != sessionId) return
+                freeDragSessionRef[0] = null
+                if (predictiveBackOwnership.generation != sessionId) return
+                if (session.stack != latestStack.value) {
+                    predictiveBackOwnership.release(sessionId)
+                    return
+                }
+                val finalProgress = progress.coerceIn(0f, NavDriverSpec.MAX_FINGER_PROGRESS)
+                presentation.gesture = NavGesture(
+                    progress = finalProgress,
+                    swipeEdge = NavSwipeEdge.None,
+                    touchY = touchY,
+                    initialTouchY = initialTouchY,
+                    touchX = touchX,
+                    initialTouchX = initialTouchX,
+                    freeDrag = true,
+                    velocityX = velocityX,
+                    velocityY = velocityY,
+                )
+                presentation.pendingSettleVelocity = -progressVelocity.coerceAtLeast(0f) * currentTopMotion.value.previewScale(session.anchor)
+                try {
+                    currentOnBack.value()
+                } finally {
+                    predictiveBackOwnership.release(sessionId)
+                }
+                settleBackIfStackUnchanged(session.stack)
+            }
+
+            override fun cancel(
+                sessionId: Long,
+                touchX: Float,
+                touchY: Float,
+                initialTouchX: Float,
+                initialTouchY: Float,
+                velocityX: Float,
+                velocityY: Float,
+            ) {
+                val session = freeDragSessionRef[0] ?: return
+                if (session.ownershipLease != sessionId) return
+                freeDragSessionRef[0] = null
+                if (!predictiveBackOwnership.release(sessionId)) return
+                val restoreGeneration = predictiveBackOwnership.generation
+                val frozenGesture = NavGesture(
+                    progress = presentation.gesture?.progress ?: 0f,
+                    swipeEdge = NavSwipeEdge.None,
+                    touchY = touchY,
+                    initialTouchY = initialTouchY,
+                    touchX = touchX,
+                    initialTouchX = initialTouchX,
+                    freeDrag = true,
+                    velocityX = velocityX,
+                    velocityY = velocityY,
+                )
+                presentation.gesture = frozenGesture
+                presentation.pendingSettleVelocity = 0f
+                if (session.stack != latestStack.value) {
+                    presentation.gesture = null
+                    return
+                }
+                currentOnBackCancelled.value()
+                backScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    if (predictiveBackOwnership.generation != restoreGeneration) return@launch
+                    presentation.trackSettle(phase = NavSettlePhase.Cancel, releaseVelocity = 0f) { onFrame ->
+                        presentation.animatedTop.settleCancel(
+                            target = latestStack.value.lastIndex.toFloat(),
+                            spec = currentTopMotion.value.cancel,
+                            onFrame = onFrame,
+                        )
+                    }
+                    if (predictiveBackOwnership.generation == restoreGeneration &&
+                        presentation.gesture === frozenGesture
+                    ) {
+                        presentation.gesture = null
+                    }
+                }
+            }
+        }
     }
 
     // Effective interactive dismiss direction of the CURRENT top entry: a per-route override wins,
@@ -794,7 +1014,8 @@ private fun NavDisplayLayout(
             maxOf(acc, indexByContentKey[e.contentKey] ?: -1)
         }
 
-        visibleEntries.fastForEach { entry ->
+        CompositionLocalProvider(LocalNavFreeDragDriver provides freeDragDriver) {
+            visibleEntries.fastForEach { entry ->
             key(entry.contentKey) {
                 // Local non-null guard, NOT a non-local `return@key`: Compose Hot Reload turns the
                 // compiler's non-local-return marker into a method literally named "<anonymous>",
@@ -865,6 +1086,7 @@ private fun NavDisplayLayout(
                     )
                 }
             }
+        }
         }
     }
 }

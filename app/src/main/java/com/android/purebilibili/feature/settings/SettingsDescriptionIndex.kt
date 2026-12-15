@@ -16,6 +16,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String>
     CARD_TRANSITION_MOTION_SETTING_ID to localizedString(R.string.animation_card_transition_motion_desc, "调节一镜到底展开与返回的预设、缓动或物理弹簧、时长及返回节奏"),
     CARD_REMOVAL_DISSOLVE_SETTING_ID to localizedString(R.string.w16a_sdesc_dissolve, "首页不感兴趣和稍后再看单条移除支持标准、快速和关闭三档消散效果"),
     "animation.full_screen_swipe_back_enabled" to localizedString(R.string.w16a_sdesc_fs_swipe, "列表和设置页可从屏幕中间右滑返回；使用屏幕边缘的系统返回手势"),
+    "animation.video_free_drag_return_enabled" to localizedString(R.string.w16a_sdesc_video_free_drag, "在播放器外横滑、滑到顶部后下拉或使用系统返回手势，可向任意方向拖动视频，松手确认返回时弹回原卡片"),
     "animation.global_drag_feedback_enabled" to localizedString(R.string.animation_drag_feedback_summary, "统一控制按钮与胶囊的拖动形变，关闭后保留按压反馈"),
     "animation.external_drag_share_enabled" to localizedString(R.string.w16a_sdesc_ext_drag, "允许长按分享卡片或用键鼠拖拽内容至系统全局中转站、原子岛与分屏聊天窗口"),
     "animation.global_text_tap_copy_enabled" to localizedString(R.string.animation_tap_copy_summary, "点按正文文字即可复制"),

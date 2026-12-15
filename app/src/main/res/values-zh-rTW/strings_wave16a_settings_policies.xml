@@ -319,6 +319,7 @@
     <string name="w16a_sdesc_hide_cmd">隱藏畫面內的追蹤、三連、UP 提示與投票；關閉後照常顯示互動提示</string>
     <string name="w16a_sdesc_lq_cover">省流量時進一步降低首頁封面解析度；關閉時保留高畫質尺寸</string>
     <string name="w16a_sdesc_fs_swipe">清單與設定頁可從螢幕中間右滑返回；或使用螢幕邊緣的系統返回手勢</string>
+    <string name="w16a_sdesc_video_free_drag">在播放器外橫滑、滑到頂部後下拉或使用系統返回手勢，可向任意方向拖曳影片，放手確認返回時彈回原卡片</string>
     <string name="w16a_sdesc_img_3d">滑動圖片時使用立體翻頁效果；否則使用平面橫滑瀏覽</string>
     <string name="w16a_sdesc_img_lp">檢視圖片時長按可分享、複製連結或儲存；關閉後不回應長按操作</string>
     <string name="w16a_sdesc_vid_sb">狀態列背景隨畫面模糊（保留系統圖示與手勢條）；否則使用純黑背景</string>

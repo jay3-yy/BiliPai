@@ -18,7 +18,7 @@ import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
 import com.android.purebilibili.core.ui.transition.isVisibleReturnLanding
 import com.android.purebilibili.core.ui.transition.navigationReturnLanding
 import com.android.purebilibili.navigation3.BiliPaiNavKey
-import com.android.purebilibili.navigation3.settingsSharedContainerBounds
+import com.android.purebilibili.navigation3.sharedContainerSourceCaptureAndHide
 
 /** 仅登记实际点击的设置行，开关、编辑器和弹窗保持原有操作。 */
 @Composable
@@ -81,7 +81,7 @@ internal fun SettingsNavigationContainerOrigin(
                     origin.available = sources.isAvailable(it, origin.depthZoomPivot)
                 }
             }
-            .then(settingsSharedContainerBounds(origin.sharedBounds)),
+            .sharedContainerSourceCaptureAndHide(origin = origin, recordSourceLayer = true),
     ) {
         sources.capture(target, origin)
         onClick()

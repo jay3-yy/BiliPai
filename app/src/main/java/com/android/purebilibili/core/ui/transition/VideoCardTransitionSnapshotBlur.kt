@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import com.android.purebilibili.core.ui.adaptive.MotionTier
 
 /**
- * 来源仍挂载的容器转场复用卡片景深的来源缓存、两档静态模糊纹理与半径补偿。
+ * 来源仍挂载的容器转场复用卡片景深的来源缓存、可变半径模糊纹理与半径补偿。
  * 调用方负责缩放、圆角及遮罩；此处仅处理模糊，前景实时画面不进入缓存。
  */
 internal fun Modifier.videoCardTransitionSnapshotBlur(
@@ -33,8 +33,19 @@ internal fun Modifier.videoCardTransitionSnapshotBlur(
         } else {
             0f
         }
+        val defaultMaxBlurRadiusPx = resolveVideoCardTransitionMaxBlurRadiusPx(MotionTier.Normal, density)
+        val radiusScale = if (defaultMaxBlurRadiusPx > 0.01f) {
+            (maxBlurRadiusPx / defaultMaxBlurRadiusPx).coerceIn(0f, 1.25f)
+        } else {
+            0f
+        }
+        val effectiveBlurRadiusPx = if (frame != null) {
+            (frame.blurRadiusPx * radiusScale).coerceAtMost(maxBlurRadiusPx)
+        } else {
+            0f
+        }
         if (frame == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            frame.blurRadiusPx <= 0.01f || maxBlurRadiusPx <= 0.01f
+            effectiveBlurRadiusPx <= 0.01f
         ) {
             if (recorded) snapshot.releaseSession()
             recorded = false
@@ -48,45 +59,22 @@ internal fun Modifier.videoCardTransitionSnapshotBlur(
                 recorded = true
             }
             refreshing = refresh
-            val cleanFrame = frame.copy(contentScale = 1f, cornerRadiusPx = 0f, shadowElevationPx = 0f)
-            val weights = resolveVideoCardTwoStageBlurWeights(
-                blurAlpha = frame.blurAlpha,
-                frozenLayerAlpha = 1f,
-                skipSharpUnderlay = false,
-            )
-            val pivot = resolveVideoCardTransitionBackgroundScalePivotOffset(
-                sourceBounds = null,
-                canvasSize = size,
-            )
-            snapshot.drawSharpSourceAligned(
-                scope = this,
+            val cleanFrame = frame.copy(
+                blurRadiusPx = effectiveBlurRadiusPx,
                 contentScale = 1f,
-                pivot = pivot,
-                alpha = weights.sharpAlpha,
+                cornerRadiusPx = 0f,
+                shadowElevationPx = 0f,
             )
-            if (weights.softAlpha > 0.001f) {
-                snapshot.drawSoftBlurAligned(
-                    scope = this,
-                    frame = cleanFrame,
-                    canvasSize = size,
-                    sourceBounds = null,
-                    softBlurRadiusPx = maxBlurRadiusPx * VIDEO_CARD_SOFT_BLUR_RADIUS_RATIO,
-                    alpha = weights.softAlpha,
-                )
-            }
-            if (weights.heavyAlpha > 0.001f) {
-                val rasterScale = snapshot.prepareEffectLayer(this, maxBlurRadiusPx)
-                applyVideoCardTransitionSnapshotFrame(
-                    contentLayer = snapshot.contentLayer,
-                    snapshotState = snapshot.state,
-                    frame = cleanFrame,
-                    canvasSize = size,
-                    rasterScale = rasterScale,
-                    blurRadiusPxOverride = maxBlurRadiusPx,
-                    contentAlphaOverride = weights.heavyAlpha,
-                )
-                drawLayer(snapshot.contentLayer)
-            }
+            val rasterScale = snapshot.prepareEffectLayer(this, effectiveBlurRadiusPx)
+            applyVideoCardTransitionSnapshotFrame(
+                contentLayer = snapshot.contentLayer,
+                snapshotState = snapshot.state,
+                frame = cleanFrame,
+                canvasSize = size,
+                rasterScale = rasterScale,
+                layerAlpha = 1f,
+            )
+            drawLayer(snapshot.contentLayer)
         }
     }
 }

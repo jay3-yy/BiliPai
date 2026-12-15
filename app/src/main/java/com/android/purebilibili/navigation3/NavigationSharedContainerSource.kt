@@ -39,6 +39,15 @@ internal val LocalNavigationSharedSurfaceVisible = compositionLocalOf { true }
 /** 可随 Compose 图层同步缩放与裁切的 TextureView 表面在自身确定性容器形变期间允许保持可见；被上层子容器覆盖时仍隐藏。 */
 internal val LocalNavigationSharedTextureSurfaceVisible = compositionLocalOf { true }
 
+/** 目标页通知共享容器“当前播放器正以可随图层缩放的实况 TextureView 渲染首帧”，供返回时延后静帧封面交接。 */
+internal class NavigationSharedLiveTextureState {
+    @Volatile
+    var active: Boolean = false
+}
+
+internal val LocalNavigationSharedLiveTextureState =
+    staticCompositionLocalOf<NavigationSharedLiveTextureState?> { null }
+
 internal fun supportsNavigationSharedContainer(
     target: BiliPaiNavKey,
     owner: BiliPaiNavKey? = null,
@@ -130,45 +139,21 @@ private class SharedSourceLayerHolder(
 }
 
 @Composable
-internal fun navigationSharedContainerSourceModifier(
-    source: NavigationSharedContainerSource?,
-    shape: Shape,
+internal fun Modifier.sharedContainerSourceCaptureAndHide(
+    origin: SettingsSharedContainerOrigin,
     recordSourceLayer: Boolean = true,
 ): Modifier {
-    if (source == null) return Modifier
-    val density = LocalDensity.current
-    val direction = LocalLayoutDirection.current
     val graphicsContext = LocalGraphicsContext.current
-    val layerHolder = remember(source, graphicsContext) { SharedSourceLayerHolder(graphicsContext) }
-    DisposableEffect(source, layerHolder) {
+    val layerHolder = remember(origin, graphicsContext) { SharedSourceLayerHolder(graphicsContext) }
+    DisposableEffect(origin, layerHolder) {
         onDispose {
-            layerHolder.release(source.origin)
-            if (source.origin.sharedBounds == null) {
-                source.origin.capturedSourceBitmap = null
+            layerHolder.release(origin)
+            if (origin.sharedBounds == null) {
+                origin.capturedSourceBitmap = null
             }
         }
     }
-    val updateRadius = remember(source, shape, density, direction) {
-        { coordinates: LayoutCoordinates ->
-            val radius = AppShapes.transitionCornerRadiusPx(
-                shape, Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat()), direction, density,
-            ) / density.density
-            source.origin.topRadius = radius.dp
-            source.origin.bottomRadius = radius.dp
-        }
-    }
-    SideEffect { source.origin.radiusUpdater = updateRadius }
-    return Modifier.onGloballyPositioned {
-        val origin = source.origin
-        source.ownedCoordinates = it
-        origin.coordinates = it
-        // 列表静止滚动期不逐帧算可见边界与圆角，仅在点击 capture 与共享转场激活时更新。
-        if (origin.sharedBounds != null) {
-            origin.available = source.sources.isAvailable(it, origin.depthZoomPivot)
-            updateRadius(it)
-        }
-    }.drawWithContent {
-        val origin = source.origin
+    return this.drawWithContent {
         val activeBounds = origin.sharedBounds
         val generation = origin.captureGeneration
         // 点击可预录首帧。被子页面覆盖后重新挂载的父转场也可以重新取得自己的图层。
@@ -213,5 +198,39 @@ internal fun navigationSharedContainerSourceModifier(
                 drawContent()
             }
         }
-    }.then(settingsSharedContainerBounds(source.origin.sharedBounds))
+    }
+}
+
+@Composable
+internal fun navigationSharedContainerSourceModifier(
+    source: NavigationSharedContainerSource?,
+    shape: Shape,
+    recordSourceLayer: Boolean = true,
+): Modifier {
+    if (source == null) return Modifier
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val updateRadius = remember(source, shape, density, direction) {
+        { coordinates: LayoutCoordinates ->
+            val radius = AppShapes.transitionCornerRadiusPx(
+                shape, Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat()), direction, density,
+            ) / density.density
+            source.origin.topRadius = radius.dp
+            source.origin.bottomRadius = radius.dp
+        }
+    }
+    SideEffect { source.origin.radiusUpdater = updateRadius }
+    return Modifier.onGloballyPositioned {
+        val origin = source.origin
+        source.ownedCoordinates = it
+        origin.coordinates = it
+        // 列表静止滚动期不逐帧算可见边界与圆角，仅在点击 capture 与共享转场激活时更新。
+        if (origin.sharedBounds != null) {
+            origin.available = source.sources.isAvailable(it, origin.depthZoomPivot)
+            updateRadius(it)
+        }
+    }.sharedContainerSourceCaptureAndHide(
+        origin = source.origin,
+        recordSourceLayer = recordSourceLayer,
+    )
 }

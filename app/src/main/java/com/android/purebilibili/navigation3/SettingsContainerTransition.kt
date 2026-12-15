@@ -14,7 +14,7 @@ import com.android.purebilibili.core.ui.transition.CardMotionTiming
 import com.android.purebilibili.core.ui.transition.BlurRenderEffectCache
 import com.android.purebilibili.core.ui.transition.videoCardTransitionSnapshotBlur
 import com.android.purebilibili.core.ui.transition.navigationBlurBlend
-import com.android.purebilibili.core.ui.transition.resolveNavigationBlurBlendFrame
+import com.android.purebilibili.core.ui.transition.resolveQuantizedNavigationBlurBlendFrame
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundFrameCache
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundPhase
 import com.android.purebilibili.core.ui.transition.VideoTransitionAdaptiveInfo
@@ -168,8 +168,9 @@ internal class SettingsContainerTransition(
                 // 只模糊被覆盖的来源页；当前页文字与容器轮廓保持清晰。
                 // 进度在图层读取，进入、返回与取消共用导航时钟，不录制静态背景。
                 val progress = resolveSettingsContainerBlurProgress(scope.relativeDepth)
-                resolveNavigationBlurBlendFrame(
+                resolveQuantizedNavigationBlurBlendFrame(
                     progress = progress,
+                    density = scope.density.density,
                     motionTier = blurMotionTierProvider(),
                     isLightBackground = pageColor().luminance() > 0.5f,
                 )

@@ -1,6 +1,8 @@
 package com.android.purebilibili.core.ui.transition
 
 import android.os.Build
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -25,6 +27,7 @@ internal data class NavigationBlurBlendFrame(
     val contentScale: Float = 1f,
     val scrimAlpha: Float = 0f,
     val pivotFraction: Offset = Offset(0.5f, 0.5f),
+    val fineRadiusSteps: Boolean = false,
 )
 
 private fun navigationBlurSmoothstep(value: Float): Float {
@@ -46,6 +49,7 @@ internal fun resolveQuantizedNavigationBlurBlendFrame(
     scrimAlpha: Float = 0f,
     pivotFraction: Offset = Offset(0.5f, 0.5f),
     radiusScale: Float = 1f,
+    fineRadiusSteps: Boolean = false,
 ): NavigationBlurBlendFrame {
     val clampedProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
     val safeDensity = if (density.isFinite()) density.coerceAtLeast(1f) else 1f
@@ -59,10 +63,15 @@ internal fun resolveQuantizedNavigationBlurBlendFrame(
     val blurQuantumPx = (QUANTIZED_NAVIGATION_BLUR_QUANTUM_DP * safeDensity).coerceIn(4f, maxBlurRadiusPx)
     val rawRadiusPx = maxBlurRadiusPx * clampedProgress
     // 将最大半径均分为整数档，避免自定义强度在满糊端点跳到另一档。
-    val step = if (radiusScale == 1f) blurQuantumPx else {
-        maxBlurRadiusPx / (maxBlurRadiusPx / blurQuantumPx).roundToInt().coerceAtLeast(1)
+    val step = when {
+        // 小于一个物理像素时才淡出模糊层。
+        fineRadiusSteps -> 1f
+        radiusScale == 1f -> blurQuantumPx
+        else -> maxBlurRadiusPx / (maxBlurRadiusPx / blurQuantumPx).roundToInt().coerceAtLeast(1)
     }
-    val radiusPx = if (rawRadiusPx <= 0.01f) 0f else {
+    val radiusPx = if (rawRadiusPx <= 0.01f) 0f else if (fineRadiusSteps) {
+        (round(rawRadiusPx * 2f) / 2f).coerceIn(step, maxBlurRadiusPx)
+    } else {
         (round(rawRadiusPx / step) * step).coerceIn(step, maxBlurRadiusPx)
     }
     val blurAlpha = if (radiusPx == 0f) 0f else {
@@ -71,6 +80,7 @@ internal fun resolveQuantizedNavigationBlurBlendFrame(
     }
     return resolveNavigationBlurBlendFrame(
         progress = blurAlpha,
+        fineRadiusSteps = fineRadiusSteps,
         motionTier = motionTier,
         isLightBackground = isLightBackground,
         sdkInt = sdkInt,
@@ -91,6 +101,7 @@ internal fun resolveNavigationBlurBlendFrame(
     contentScale: Float = 1f,
     scrimAlpha: Float = 0f,
     pivotFraction: Offset = Offset(0.5f, 0.5f),
+    fineRadiusSteps: Boolean = false,
 ): NavigationBlurBlendFrame {
     val alpha = if (sdkInt >= Build.VERSION_CODES.S && motionTier != MotionTier.Reduced && progress.isFinite()) {
         progress.coerceIn(0f, 1f)
@@ -106,18 +117,25 @@ internal fun resolveNavigationBlurBlendFrame(
         contentScale = if (motionTier == MotionTier.Reduced || !contentScale.isFinite()) 1f else contentScale.coerceAtLeast(1f),
         scrimAlpha = if (scrimAlpha.isFinite()) scrimAlpha.coerceIn(0f, 1f) else 0f,
         pivotFraction = safePivot,
+        fineRadiusSteps = fineRadiusSteps,
     )
 }
 
 /** 按实际纹理宽高补偿取整，奇数尺寸的右边和下边也要与原图对齐。 */
-internal class NavigationBlurRaster(viewport: Size, val scale: Float) {
+internal class NavigationBlurRaster(val viewport: Size, val scale: Float) {
     val size = resolveVideoCardBlurRasterSize(viewport, scale)
     val scaleX = size.width / viewport.width
     val scaleY = size.height / viewport.height
 }
 
-/** 清晰底图始终使用原始尺寸，仅模糊层降采样。两层引用同一份实时页面。 */
+/** 预览时小半径也优先在半分辨率合成，最后两像素恢复全分辨率。 */
+internal fun navigationBlurRasterScale(radiusPx: Float, viewport: Size, preview: Boolean): Float =
+    if (preview && radiusPx > 2f && radiusPx <= 6f) 0.5f
+    else resolveVideoCardBlurRasterScale(radiusPx, viewport)
+
+/** 清晰底图与降采样模糊层共用实时页面。模糊层完全覆盖后跳过清晰底图，避免文字重影。 */
 internal fun Modifier.navigationBlurBlend(
+    isSettledCoveredProvider: () -> Boolean = { false },
     frameProvider: () -> NavigationBlurBlendFrame,
 ): Modifier {
     return drawWithCache {
@@ -125,11 +143,17 @@ internal fun Modifier.navigationBlurBlend(
         val source by lazy(LazyThreadSafetyMode.NONE) { obtainGraphicsLayer() }
         val blurred by lazy(LazyThreadSafetyMode.NONE) { obtainGraphicsLayer() }
         val effects by lazy(LazyThreadSafetyMode.NONE) { VideoCardTransitionBlurEffectCache() }
+        // 手势坐标每次都在变。同一半径、遮罩与缩放下不重复触发背景录制。
+        val visualFrame = derivedStateOf(structuralEqualityPolicy(), frameProvider)
+        val hidden = derivedStateOf(structuralEqualityPolicy(), isSettledCoveredProvider)
+        var hasEffects = false
         var raster: NavigationBlurRaster? = null
         var lastRadius = 0f
         onDrawWithContent {
-            val frame = frameProvider()
-            val useBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            val frame = visualFrame.value
+            val settledCovered = hidden.value
+            val useBlur = !settledCovered &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 frame.alpha > 0f && frame.radiusPx.isFinite() && frame.radiusPx > 0.01f &&
                 size.width > 0f && size.height > 0f
             if (!useBlur) {
@@ -139,15 +163,19 @@ internal fun Modifier.navigationBlurBlend(
                         blurred.record(this, layoutDirection, IntSize(1, 1)) {}
                     }
                     if (!source.isReleased) source.record(this, layoutDirection, IntSize(1, 1)) {}
-                    effects.clear()
                     raster = null
                     lastRadius = 0f
                 }
+                // 清晰区不保留页面图层。仅在手势存续时保留有界的效果缓存，供折返复用。
+                if (hasEffects && (!frame.fineRadiusSteps || settledCovered)) {
+                    effects.clear()
+                    hasEffects = false
+                }
             } else {
                 source.record { this@onDrawWithContent.drawContent() }
-                val radiusPx = frame.radiusPx.roundToInt().coerceAtLeast(1).toFloat()
-                val rasterScale = resolveVideoCardBlurRasterScale(radiusPx, size)
-                if (raster?.scale != rasterScale) {
+                val radiusPx = if (frame.fineRadiusSteps) frame.radiusPx else frame.radiusPx.roundToInt().coerceAtLeast(1).toFloat()
+                val rasterScale = navigationBlurRasterScale(radiusPx, size, frame.fineRadiusSteps)
+                if (raster == null || raster?.scale != rasterScale || raster?.viewport != size) {
                     val target = NavigationBlurRaster(size, rasterScale)
                     blurred.record(this, layoutDirection, target.size) {
                         scale(target.scaleX, target.scaleY, pivot = Offset.Zero) { drawLayer(source) }
@@ -160,6 +188,7 @@ internal fun Modifier.navigationBlurBlend(
                 val effectRadius = radiusPx * rasterScale
                 if (lastRadius != effectRadius) {
                     blurred.renderEffect = effects.resolve(effectRadius)
+                    hasEffects = true
                     lastRadius = effectRadius
                 }
                 blurred.alpha = frame.alpha

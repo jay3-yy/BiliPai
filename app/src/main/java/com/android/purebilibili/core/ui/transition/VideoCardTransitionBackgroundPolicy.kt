@@ -1298,10 +1298,11 @@ internal fun Modifier.videoCardTransitionBackgroundEffect(
             }
         }
 
-        // 两档静态模糊（清晰 ↔ 轻散焦 ↔ 满模糊），与 Host 层同语义：
-        // 固定半径仅光栅化一次；下方已绘制 live 内容时跳过清晰快照层，减少一轮全屏重绘。
-        val fixedBlurRadiusPx = if (frame.blurRadiusPx > 0.01f) {
-            resolveVideoCardSnapshotBlurRadiusPx(activeMotionTier, density, radiusScale)
+        // 随进度改变模糊半径（量化步长由 frame.blurRadiusPx 决定），
+        // 保持满不透明度绘制模糊层，避免中段透出下层清晰文字。
+        val safeRadiusScale = if (radiusScale.isFinite()) radiusScale.coerceIn(0.35f, 1.25f) else 1f
+        val effectiveBlurRadiusPx = if (frame.blurRadiusPx > 0.01f) {
+            frame.blurRadiusPx * safeRadiusScale
         } else {
             0f
         }
@@ -1310,20 +1311,6 @@ internal fun Modifier.videoCardTransitionBackgroundEffect(
             sourceBounds = sourceBounds,
             canvasSize = size,
         )
-        val weights = if (effectiveSnapshotHandle.hasSoftBlurStage && fixedBlurRadiusPx > 0.01f) {
-            resolveVideoCardTwoStageBlurWeights(
-                blurAlpha = frame.blurAlpha,
-                frozenLayerAlpha = frozenLayerAlpha,
-                skipSharpUnderlay = liveUnderlayDrawn,
-            )
-        } else {
-            VideoCardTwoStageBlurWeights(
-                sharpAlpha = if (liveUnderlayDrawn) 0f else
-                    resolveVideoCardSharpSnapshotAlpha(frozenLayerAlpha, frame.blurAlpha),
-                softAlpha = 0f,
-                heavyAlpha = frozenLayerAlpha * frame.blurAlpha,
-            )
-        }
         if (!liveHandoffActive && shouldDrawVideoCardTransitionScaleGapFill(
                 frame.contentScale,
                 wallpaperBackdropVisibleProvider(),
@@ -1336,23 +1323,7 @@ internal fun Modifier.videoCardTransitionBackgroundEffect(
                 )
             )
         }
-        effectiveSnapshotHandle.drawSharpSourceAligned(
-            scope = this,
-            contentScale = frame.contentScale,
-            pivot = blendPivot,
-            alpha = weights.sharpAlpha,
-        )
-        if (weights.softAlpha > 0.001f) {
-            effectiveSnapshotHandle.drawSoftBlurAligned(
-                scope = this,
-                frame = frame,
-                canvasSize = size,
-                sourceBounds = sourceBounds,
-                softBlurRadiusPx = fixedBlurRadiusPx * VIDEO_CARD_SOFT_BLUR_RADIUS_RATIO,
-                alpha = weights.softAlpha,
-            )
-        }
-        if (weights.heavyAlpha > 0.001f) {
+        if (effectiveBlurRadiusPx > 0.01f) {
             applyVideoCardTransitionSnapshotFrame(
                 contentLayer = contentLayer,
                 snapshotState = snapshotState,
@@ -1360,11 +1331,18 @@ internal fun Modifier.videoCardTransitionBackgroundEffect(
                 canvasSize = size,
                 sourceBounds = sourceBounds,
                 layerAlpha = frozenLayerAlpha,
-                rasterScale = effectiveSnapshotHandle.prepareEffectLayer(this, fixedBlurRadiusPx),
-                blurRadiusPxOverride = fixedBlurRadiusPx,
-                contentAlphaOverride = weights.heavyAlpha,
+                rasterScale = effectiveSnapshotHandle.prepareEffectLayer(this, effectiveBlurRadiusPx),
+                blurRadiusPxOverride = effectiveBlurRadiusPx,
+                contentAlphaOverride = frozenLayerAlpha,
             )
             drawLayer(contentLayer)
+        } else if (!liveUnderlayDrawn) {
+            effectiveSnapshotHandle.drawSharpSourceAligned(
+                scope = this,
+                contentScale = frame.contentScale,
+                pivot = blendPivot,
+                alpha = frozenLayerAlpha,
+            )
         }
         VideoCardTransitionDiagnostics.onSourceLayerDrawn()
 

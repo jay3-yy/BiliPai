@@ -632,6 +632,8 @@
     <string name="animation_exit_direction_summary">Only used with the Scale style</string>
     <string name="animation_fullscreen_swipe_back_on">Swipe right from the middle of lists and settings pages to go back</string>
     <string name="animation_fullscreen_swipe_back_off">Use the system back gesture from the screen edge</string>
+    <string name="animation_video_free_drag_return_on">Swipe sideways outside the player, pull down at the top, or use the system back gesture. Drag in any direction and release to return the video to its card.</string>
+    <string name="animation_video_free_drag_return_off">Use the standard card zoom return path</string>
     <string name="animation_video_speed_summary">Transition speed when opening or leaving a detail page</string>
     <string name="animation_custom_duration_title">Custom duration</string>
     <string name="animation_custom_duration_summary">Higher values make video transitions slower</string>
@@ -673,6 +675,7 @@
     <string name="animation_title_transition_blur">Blur background during transitions</string>
     <string name="animation_title_back_blur">Blur background while returning</string>
     <string name="animation_title_fullscreen_swipe_back">Swipe back from anywhere</string>
+    <string name="animation_title_video_free_drag_return">360° free-drag video return</string>
     <string name="animation_title_video_speed">Video transition speed</string>
     <string name="animation_title_skeleton">Loading placeholder animation</string>
     <string name="animation_title_header_blur">Top bar blur</string>

@@ -8,6 +8,7 @@ import com.android.purebilibili.core.ui.components.AppSegmentOption
 import com.android.purebilibili.core.ui.AppSpacingTokens
 
 import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.core.ui.LocalGlobalWallpaperBackdropVisible
 import com.android.purebilibili.core.ui.globalWallpaperAwareChromeColor
 
 import androidx.compose.animation.AnimatedVisibility
@@ -144,14 +145,14 @@ fun DynamicTopBarWithTabs(
     // Shared layout request: both materials put the toggle beside the tabs and expand
     // actions downward. Glass controls decoration only, not the header structure.
 
+    val headerBlurActive = headerBlurEnabled && hazeState?.let { recoverableBlurEnabled(it) } == true
     BiliPaiImmersiveTopBar(
         backdrop = dockBackdrop,
         enabled = isProgressiveBlurActive,
-        headerBlurActive = headerBlurEnabled &&
-            hazeState?.let { recoverableBlurEnabled(it) } == true &&
-            !isProgressiveBlurActive,
+        headerBlurActive = headerBlurActive,
+        wallpaperBackgroundFallback = LocalGlobalWallpaperBackdropVisible.current,
         fadeEnabled = isProgressiveFadeActive,
-        iconSurfaceColor = if (!isProgressiveBlurActive && headerBlurEnabled && hazeState != null) {
+        iconSurfaceColor = if (headerBlurActive && hazeState != null) {
             AppSurfaceTokens.cardContainer().copy(alpha = AppSurfaceTokens.FrostedScrimAlpha)
         } else Color.Transparent,
         surfaceColor = globalWallpaperAwareChromeColor(MaterialTheme.colorScheme.background),
@@ -159,7 +160,7 @@ fun DynamicTopBarWithTabs(
         // 顶栏自身渐进模糊效果保持不变，仅收敛其向下延伸。
         extendBelowBounds = false,
         modifier = modifier.then(
-            if (!isProgressiveBlurActive && headerBlurEnabled && hazeState != null) {
+            if (headerBlurActive && hazeState != null) {
                 Modifier
                     .unifiedBlur(hazeState = hazeState, surfaceType = BlurSurfaceType.HEADER)
                     .background(AppSurfaceTokens.cardContainer().copy(alpha = AppSurfaceTokens.FrostedScrimAlpha))

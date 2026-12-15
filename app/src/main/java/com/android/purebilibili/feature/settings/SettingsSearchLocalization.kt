@@ -19,6 +19,7 @@ internal fun settingsSearchResultTitleResource(settingId: String): Int? = when (
     "animation.page_transition_style" -> R.string.animation_back_title
     "animation.back_preview_progress" -> R.string.animation_back_preview_title
     "animation.back_exit_direction" -> R.string.animation_exit_direction_title
+    "animation.video_free_drag_return_enabled" -> R.string.animation_title_video_free_drag_return
     "animation.header_blur_enabled" -> R.string.animation_title_header_blur
     "animation.progressive_top_blur_enabled" -> R.string.animation_title_progressive_blur
     "appearance.splash_icon_animation_enabled" -> R.string.appearance_splash_animation_title

@@ -10,6 +10,51 @@ import org.junit.Test
 
 class BiliPaiPredictiveBackAnimationPolicyTest {
     @Test
+    fun relatedHorizontalReturnParksCoverBeforeText() {
+        // 横排推荐的实况与封面互补；信息区出现前封面已回到左侧。
+        for (step in 0..100) {
+            val open = step / 100f
+            val overlay = resolveVideoCardLayeredOverlayFrame(open, true, true, true, true, relatedHorizontal = true)
+            val alpha = resolveDeterministicSharedContainerAlpha(
+                open, returning = true, liveVideoTextureActive = true, relatedHorizontal = true,
+            )
+            assertEquals(1f, overlay.coverAlpha + alpha.contentAlpha, 0.001f)
+            if (overlay.infoAlpha > 0f) {
+                assertEquals(0f, overlay.coverHeroExpandProgress, 0.001f)
+                assertEquals(1f, overlay.coverAlpha, 0.001f)
+            }
+        }
+        assertTrue(resolveVideoCardLayeredOverlayFrame(0.35f, true, true, true).coverAlpha > 0.5f)
+        assertEquals(0f, resolveVideoCardLayeredOverlayFrame(0.4f, true, true, true, true, relatedHorizontal = true).coverAlpha, 0.001f)
+    }
+
+    @Test
+    fun relatedCoverCanOpenBeforePlayerPreparationOnlyForMatchingVideoAndSource() {
+        val parent = BiliPaiNavKey.VideoDetail("BV1")
+        val child = BiliPaiNavKey.VideoDetail("BV2", sourceRoute = "video/BV1", coverUrl = "cover")
+        val source = "video/BV1:BV2"
+        assertTrue(canOpenRelatedVideoWithPreview(child, parent, source))
+        assertFalse(canOpenRelatedVideoWithPreview(child, BiliPaiNavKey.MainHost, source))
+        assertFalse(canOpenRelatedVideoWithPreview(child, parent, "video/BV1:BV3"))
+        assertFalse(canOpenRelatedVideoWithPreview(child.copy(coverUrl = ""), parent, source))
+        assertFalse(canOpenRelatedVideoWithPreview(child.copy(fullscreen = true), parent, source))
+        assertFalse(canOpenRelatedVideoWithPreview(child.copy(startAudio = true), parent, source))
+        assertFalse(canOpenRelatedVideoWithPreview(child.copy(directPortraitEntry = true), parent, source))
+    }
+
+    @Test
+    fun onlyTheDirectRelatedParentKeepsItsTextureDuringPushAndPop() {
+        val first = BiliPaiNavKey.VideoDetail("BV1")
+        val second = BiliPaiNavKey.VideoDetail("BV2", sourceRoute = "video/BV1")
+        val third = BiliPaiNavKey.VideoDetail("BV3", sourceRoute = "video/BV2")
+        assertTrue(retainRelatedParentTexture(first, second, second))
+        assertTrue(retainRelatedParentTexture(first, second, first))
+        assertFalse(retainRelatedParentTexture(first, second, third))
+        assertTrue(retainRelatedParentTexture(second, third, third))
+        assertFalse(retainRelatedParentTexture(first, third, third))
+    }
+
+    @Test
     fun `aosp predictive release settles without a long post-gesture tail`() {
         assertTrue(AOSP_PREDICTIVE_COMMIT_DURATION_MILLIS <= 250)
     }

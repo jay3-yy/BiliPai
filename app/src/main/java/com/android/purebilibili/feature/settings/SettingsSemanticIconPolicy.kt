@@ -180,6 +180,7 @@ internal enum class SettingsIconRole(
     CARD_ENTRANCE_ANIMATION(R.drawable.ms_auto_awesome_motion_24, R.drawable.ph_stack_24),
     CARD_TRANSITION_ANIMATION(R.drawable.ic_settings_card_transition_24),
     CARD_TRANSITION_METHOD(R.drawable.ic_settings_transition_method_24, R.drawable.ic_settings_transition_method_24),
+    VIDEO_FREE_DRAG_RETURN(R.drawable.ic_settings_video_free_drag_24, R.drawable.ic_settings_video_free_drag_24),
     CARD_TRANSITION_MOTION(R.drawable.ic_settings_transition_curve_24, R.drawable.ic_settings_transition_curve_24),
     CARD_REMOVAL_DISSOLVE(R.drawable.ic_settings_card_removal_dissolve_24, R.drawable.ic_settings_card_removal_dissolve_24),
     LIVE_SURFACE_TRANSITION(R.drawable.ms_movie_24, R.drawable.ph_film_slate_24),

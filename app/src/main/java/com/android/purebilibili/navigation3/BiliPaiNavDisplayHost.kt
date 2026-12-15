@@ -188,6 +188,9 @@ internal fun BiliPaiNavDisplayHost(
     val fullScreenSwipeBackEnabled by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getFullScreenSwipeBackEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = false)
+    val videoFreeDragReturnEnabled by remember(context) {
+        com.android.purebilibili.core.store.SettingsManager.getVideoFreeDragReturnEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
     val predictiveGestureEnabled = com.android.purebilibili.core.ui.LocalPredictiveBackGestureEnabled.current
     val settingsPersistentPanes = settingsHasPersistentPanes()
     val density = LocalDensity.current.density
@@ -231,6 +234,7 @@ internal fun BiliPaiNavDisplayHost(
     )
     val lowBlurBudgetState = com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced.current
     val reducedMotionState = rememberUpdatedState(reduceMotion)
+    val videoFreeDragReturnEnabledState = rememberUpdatedState(videoFreeDragReturnEnabled)
     val componentMotionEnabledState = rememberUpdatedState(
         com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current,
     )
@@ -296,7 +300,14 @@ internal fun BiliPaiNavDisplayHost(
                 .filter { (target, origin) -> target !in activeKeys && origin.sharedBounds == null }
                 .map { it.key }
         }.collect { staleKeys ->
-            staleKeys.forEach(settingsContainerSources.sources::remove)
+            for (target in staleKeys) {
+                val origin = settingsContainerSources.sources[target] ?: continue
+                if (target in backStack || origin.sharedBounds != null) continue
+                settingsContainerSources.sources.remove(target)
+                if (origin.captureGeneration > 0 && origin !in settingsContainerSources.sources.values) {
+                    origin.discardPendingCapture()
+                }
+            }
         }
     }
     val navigationSharedEnabled = sharedContainerFallbackEnabled && !reduceMotion &&
@@ -316,7 +327,7 @@ internal fun BiliPaiNavDisplayHost(
     val navigationContainerTransitions = remember(
         navigationSharedEnabled, navigationSharedSnapshot, stackSnapshot,
         settingsPersistentPanes, activeMainHostRoute, videoTransitionRealtimeBlurEnabled,
-        navBlurMotionTierProvider, cardTiming,
+        navBlurMotionTierProvider, cardTiming, heroMotion, videoFreeDragReturnEnabled, reduceMotion,
     ) {
         if (!navigationSharedEnabled) emptyMap() else
             navigationSharedSnapshot.filter { (target, origin) ->
@@ -330,7 +341,9 @@ internal fun BiliPaiNavDisplayHost(
                     realtimeBlurEnabled = videoTransitionRealtimeBlurEnabled,
                     blurMotionTier = navBlurMotionTierProvider,
                     navigationControlFallback = true,
+                    freeDragPreview = target is BiliPaiNavKey.VideoDetail && videoFreeDragReturnEnabled && !reduceMotion,
                     cardTiming = cardTiming,
+                    videoHeroMotionSpec = heroMotion,
                     returning = { target !in latestBackStack },
                 )
             }
@@ -1466,7 +1479,7 @@ internal fun BiliPaiNavDisplayHost(
                                     // 展开首帧（prepareEnterFrame 等待期间）relativeDepth <= -0.02f 时即需隐藏原生 Surface，
                                     // 避免动画尚未起跑前短暂闪现 SurfaceView 导致黑框与事务卡顿；
                                     // 展开贴近全屏（>-0.02f）且非返回/手势时提前交还播放器 Surface。
-                                    containerOwnsPresentation && (
+                                    containerOwnsPresentation && !navScope.isSharedReturnReceiver() && (
                                         navScope.isRemoving ||
                                             navScope.gesture != null ||
                                             navScope.relativeDepth <= -0.02f
@@ -1474,12 +1487,25 @@ internal fun BiliPaiNavDisplayHost(
                                 }
                             }
                             val sharedSurfaceBlocked = coveredBySharedContainer || selfSharedSurfaceBlocked
-                            val sharedTextureSurfaceVisible = !coveredBySharedContainer && (
+                            // TextureView 随父页一起参与裁切和缩放。只保留直接来源页的画面，
+                            // 避免推荐卡刚展开时父播放器闪回封面；独立 Surface 继续受遮挡门控。
+                            val sharedTextureSurfaceVisible = if (coveredBySharedContainer) {
+                                key is BiliPaiNavKey.VideoDetail && navigationSharedSources.sources.any { (child, origin) ->
+                                    origin.owner == key && retainRelatedParentTexture(key, child, latestBackStack.lastOrNull())
+                                }
+                            } else {
                                 !selfSharedSurfaceBlocked || settingsTransition?.navigationControlFallback == true
-                                )
+                            }
                             val replayWallpaperInsideContainer =
                                 containerOwnsPresentation && entryWallpaperVisible && hasSharedWallpaperBacking
                             val entryRootRef = remember(key) { NavBackButtonEntryRootRef() }
+                            val sharedLiveTextureState = remember(key) { NavigationSharedLiveTextureState() }
+                            val videoFreeDragRegionState = remember(key) { VideoFreeDragRegionState() }
+                            val freeDragDriver = top.yukonga.miuix.kmp.nav.gesture.LocalNavFreeDragDriver.current
+                            val videoFreeDragEligible = key is BiliPaiNavKey.VideoDetail &&
+                                navigationOwnsSharedContainer &&
+                                videoFreeDragReturnEnabledState.value &&
+                                !reducedMotionState.value
                             val containerBounds = if (chatSpace != null) {
                                 chatSpace.container(navScope)
                             } else if (settingsTransition != null && sharedContainerEnabled) {
@@ -1509,8 +1535,13 @@ internal fun BiliPaiNavDisplayHost(
                                     },
                                     destinationZIndex = settingsTransition.destinationZIndex,
                                     scaleDestinationToWidth = settingsTransition.scaleDestinationToWidth,
-                                    deterministicGeometry = settingsTransition.navigationControlFallback,
+                                    opaqueSourceBacking = !settingsTransition.navigationControlFallback,
                                     cardTiming = settingsTransition.cardTiming,
+                                    morphSprings = settingsTransition.morphSprings,
+                                    liveVideoTextureActive = { sharedLiveTextureState.active },
+                                    freeDragReturnEnabled = {
+                                        videoFreeDragReturnEnabledState.value && key is BiliPaiNavKey.VideoDetail
+                                    },
                                     wallpaperBacking = if (replayWallpaperInsideContainer) {
                                         Modifier.sharedGlobalWallpaperBackground(settingsContainerPageColor.value)
                                     } else Modifier,
@@ -1521,6 +1552,16 @@ internal fun BiliPaiNavDisplayHost(
                                 )
                             } else Modifier
                             val chatSpaceOwnsOuterBacking = chatSpace != null
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .videoDetailFreeDragReturnHost(
+                                        enabled = videoFreeDragEligible,
+                                        driver = freeDragDriver,
+                                        regionState = videoFreeDragRegionState,
+                                        hostOriginYProvider = { navigationSharedSources.hostOrigin.y },
+                                    ),
+                            ) {
                             Box(
                                 modifier = Modifier.fillMaxSize().then(containerBounds).then(
                                     if (replayWallpaperInsideContainer || chatSpaceOwnsOuterBacking) {
@@ -1540,6 +1581,10 @@ internal fun BiliPaiNavDisplayHost(
                                     LocalNavigationSharedContainerDestination provides navigationOwnsSharedContainer,
                                     LocalNavigationSharedSurfaceVisible provides !sharedSurfaceBlocked,
                                     LocalNavigationSharedTextureSurfaceVisible provides sharedTextureSurfaceVisible,
+                                    LocalNavigationSharedLiveTextureState provides
+                                        if (navigationOwnsSharedContainer) sharedLiveTextureState else null,
+                                    LocalVideoFreeDragRegionState provides
+                                        if (videoFreeDragEligible) videoFreeDragRegionState else null,
                                     LocalNavBackButtonEntryRootRef provides entryRootRef,
                                     com.android.purebilibili.core.ui.LocalTopBarActionTransition provides
                                         navigationActionModifier(
@@ -1569,6 +1614,7 @@ internal fun BiliPaiNavDisplayHost(
                                     }
                                 }
                                 if (chatSpace != null) ChatSpaceIdentity(chatSpace, navScope)
+                            }
                             }
                             if (chatSpace != null) ChatSpaceBackMorphOverlay(chatSpace, navScope)
                         }
@@ -1621,7 +1667,10 @@ internal fun BiliPaiNavDisplayHost(
                 },
                 transition = globalTransition,
                 effects = effects,
-                backCompletionPolicy = if (cardMorphAvailable && isCardMorphDestinationNavKey(currentKey)) {
+                backCompletionPolicy = if (
+                    (cardMorphAvailable || videoDetailOwnedBySharedContainer) &&
+                        isCardMorphDestinationNavKey(currentKey)
+                ) {
                     VideoCardBackCompletionPolicy
                 } else null,
                 motion = routeMotion,

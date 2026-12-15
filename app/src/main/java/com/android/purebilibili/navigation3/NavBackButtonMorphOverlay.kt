@@ -515,12 +515,7 @@ internal class NavBackButtonMorphRegistry(
         val activeAnchor = resolveAnchor(owner) ?: return NavBackButtonRealTransform.Identity
         if (activeAnchor.token !== token) return NavBackButtonRealTransform.Identity
         val scope = session.navScopeState.value
-        val morphing = isDeterministicSharedContainerMorphing(
-            relativeDepth = scope.relativeDepth,
-            isRunning = scope.isRunning,
-            isRemoving = scope.isRemoving,
-            gestureActive = scope.gesture != null,
-        )
+        val morphing = scope.isSharedContainerMorphing()
         if (!morphing) return NavBackButtonRealTransform.Identity
         val sourceAnchor = resolveAnchor(session.sourceOwner)
         val destAnchor = resolveAnchor(session.destinationOwner)
@@ -570,12 +565,7 @@ internal fun BindNavBackButtonMorphSession(
     val morphing by remember(navScope) {
         derivedStateOf(structuralEqualityPolicy()) {
             val s = latestScope.value
-            isDeterministicSharedContainerMorphing(
-                relativeDepth = s.relativeDepth,
-                isRunning = s.isRunning,
-                isRemoving = s.isRemoving,
-                gestureActive = s.gesture != null,
-            )
+            s.isSharedContainerMorphing()
         }
     }
     val latestReturning = rememberUpdatedState(isReturning)
@@ -609,7 +599,7 @@ private fun resolveBackOverlayGeometry(
 ): Pair<NavBackButtonMorphFrame, NavBackButtonCapsuleGeometry>? {
     val scope = session.navScopeState.value
     val depth = scope.relativeDepth
-    if (!isDeterministicSharedContainerMorphing(depth, scope.isRunning, scope.isRemoving, scope.gesture != null)) {
+    if (!scope.isSharedContainerMorphing()) {
         return null
     }
     val p = (1f + depth).coerceIn(0f, 1f)
@@ -633,10 +623,64 @@ private fun resolveBackOverlayGeometry(
 internal class DynamicCapsuleClipShape(
     private val rectProvider: () -> Rect?,
 ) : Shape {
+    private var lastRect: Rect? = null
+    private var cachedOutline: Outline? = null
+
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val rect = rectProvider() ?: return Outline.Rectangle(Rect(Offset.Zero, size))
+        val cached = cachedOutline
+        if (cached != null && lastRect == rect) return cached
         val r = minOf(rect.width, rect.height) * 0.5f
-        return Outline.Rounded(RoundRect(rect = rect, cornerRadius = CornerRadius(r, r)))
+        return Outline.Rounded(RoundRect(rect = rect, cornerRadius = CornerRadius(r, r))).also {
+            lastRect = rect
+            cachedOutline = it
+        }
+    }
+}
+
+private val BACK_MORPH_SHEEN_UNIT_STOPS = arrayOf(
+    0f to Color.White,
+    0.52f to Color.Transparent,
+)
+
+private val BACK_MORPH_RIM_UNIT_STOPS = arrayOf(
+    0f to Color.White,
+    0.45f to Color.White.copy(alpha = 0.45f),
+    1f to Color.White.copy(alpha = 0.16f),
+)
+
+private class NavBackCapsuleBrushCache {
+    private var lastTop = Float.NaN
+    private var lastBottom = Float.NaN
+    private var sheenBrush: Brush? = null
+    private var rimBrush: Brush? = null
+    private var lastStrokePx = Float.NaN
+    private var rimStroke: Stroke? = null
+
+    fun ensureBrushes(top: Float, bottom: Float): Pair<Brush, Brush> {
+        val existingSheen = sheenBrush
+        val existingRim = rimBrush
+        if (existingSheen != null && existingRim != null &&
+            abs(lastTop - top) <= 0.25f && abs(lastBottom - bottom) <= 0.25f
+        ) {
+            return existingSheen to existingRim
+        }
+        val sheen = Brush.verticalGradient(colorStops = BACK_MORPH_SHEEN_UNIT_STOPS, startY = top, endY = bottom)
+        val rim = Brush.verticalGradient(colorStops = BACK_MORPH_RIM_UNIT_STOPS, startY = top, endY = bottom)
+        lastTop = top
+        lastBottom = bottom
+        sheenBrush = sheen
+        rimBrush = rim
+        return sheen to rim
+    }
+
+    fun ensureStroke(strokePx: Float): Stroke {
+        val existing = rimStroke
+        if (existing != null && lastStrokePx == strokePx) return existing
+        return Stroke(strokePx).also {
+            lastStrokePx = strokePx
+            rimStroke = it
+        }
     }
 }
 
@@ -703,6 +747,7 @@ internal fun NavBackButtonMorphOverlay(
     val capsuleClipShape = remember(liveFrame) {
         DynamicCapsuleClipShape { liveFrame.value?.second?.capsuleRect }
     }
+    val capsuleBrushCache = remember(session) { NavBackCapsuleBrushCache() }
 
     Box(
         contentAlignment = AbsoluteAlignment.TopLeft,
@@ -721,35 +766,27 @@ internal fun NavBackButtonMorphOverlay(
                     size = rect.size,
                     cornerRadius = corner,
                 )
-                if (frame.topSheenAlpha > 0.005f) {
-                    val sheenBrush = Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = frame.topSheenAlpha),
-                        0.52f to Color.Transparent,
-                        startY = rect.top,
-                        endY = rect.bottom,
-                    )
-                    drawRoundRect(
-                        brush = sheenBrush,
-                        topLeft = rect.topLeft,
-                        size = rect.size,
-                        cornerRadius = corner,
-                    )
-                }
-                if (frame.edgeAlpha > 0.005f) {
-                    val rimBrush = Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = frame.edgeAlpha),
-                        0.45f to Color.White.copy(alpha = frame.edgeAlpha * 0.45f),
-                        1f to Color.White.copy(alpha = frame.edgeAlpha * 0.16f),
-                        startY = rect.top,
-                        endY = rect.bottom,
-                    )
-                    drawRoundRect(
-                        brush = rimBrush,
-                        topLeft = rect.topLeft,
-                        size = rect.size,
-                        cornerRadius = corner,
-                        style = Stroke(0.75.dp.toPx()),
-                    )
+                if (frame.topSheenAlpha > 0.005f || frame.edgeAlpha > 0.005f) {
+                    val (sheenBrush, rimBrush) = capsuleBrushCache.ensureBrushes(rect.top, rect.bottom)
+                    if (frame.topSheenAlpha > 0.005f) {
+                        drawRoundRect(
+                            brush = sheenBrush,
+                            topLeft = rect.topLeft,
+                            size = rect.size,
+                            cornerRadius = corner,
+                            alpha = frame.topSheenAlpha,
+                        )
+                    }
+                    if (frame.edgeAlpha > 0.005f) {
+                        drawRoundRect(
+                            brush = rimBrush,
+                            topLeft = rect.topLeft,
+                            size = rect.size,
+                            cornerRadius = corner,
+                            alpha = frame.edgeAlpha,
+                            style = capsuleBrushCache.ensureStroke(0.75.dp.toPx()),
+                        )
+                    }
                 }
             },
     ) {

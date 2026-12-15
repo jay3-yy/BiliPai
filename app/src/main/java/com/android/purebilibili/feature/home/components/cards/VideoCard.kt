@@ -774,11 +774,21 @@ internal fun ElegantVideoCard(
         onDismissDownloadReport = { pendingDownloadReport = null },
     )
 
+    val isCompanionActive = com.android.purebilibili.feature.video.screen.isCompanionActiveVideoCard(
+        activeBvid = com.android.purebilibili.feature.video.screen.LocalCompanionActiveVideoBvid.current,
+        cardBvid = video.bvid,
+    )
     if (styleConfig.singleColumn) {
+        val activeBorderColor = if (isCompanionActive) {
+            AppContentColors.selectionAccent(com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled)
+        } else null
+        val singleColumnCorner = styleConfig.cardCornerRadiusDp?.dp ?: AppShapes.containerCornerDp(ContainerLevel.Card)
         SingleColumnVideoCard(
             video = video,
             styleConfig = styleConfig,
-            modifier = modifier,
+            modifier = if (activeBorderColor != null) {
+                modifier.border(2.dp, activeBorderColor, androidx.compose.foundation.shape.RoundedCornerShape(singleColumnCorner))
+            } else modifier,
             isFollowing = isFollowing,
             highlightedTitle = highlightedTitle,
             isLongPressEnabled = isLongPressEnabled,
@@ -1214,6 +1224,16 @@ internal fun ElegantVideoCard(
                     canPrepareSourceTransition = canPrepareSourceTransition,
                     sourceInteraction = sourceInteraction,
                     requestCardClick = requestCardClick,
+                )
+            }
+            if (isCompanionActive) {
+                val companionActiveBorderColor = AppContentColors.selectionAccent(
+                    com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .border(2.dp, companionActiveBorderColor, adaptiveHoverShape)
                 )
             }
         }

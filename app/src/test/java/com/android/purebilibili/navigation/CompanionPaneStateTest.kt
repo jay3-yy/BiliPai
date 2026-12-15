@@ -165,4 +165,87 @@ class CompanionPaneStateTest {
         assertEquals(1f, resolveCompanionPaneVideoSwapAlpha(progress = 1f, reducedMotion = false), 0.001f)
         assertEquals(1f, resolveCompanionPaneVideoSwapAlpha(progress = 0.2f, reducedMotion = true), 0.001f)
     }
+
+    @Test
+    fun fastHorizontalFlingCollapsesAndRestoresCompanionPane() {
+        val state = CompanionPaneState(0.42f)
+        state.selectFraction(0.5f, 1000f)
+
+        // 双栏向左快速甩动直接进纯视频
+        state.beginDrag()
+        state.dragBy(-0.08f)
+        assertEquals(CompanionPaneDragZone.Split, state.dragPreviewZone())
+        state.endDrag(1000f, velocityDpPerSec = -1200f)
+        assertEquals(CompanionPaneMode.Video, state.mode)
+
+        // 纯视频向右快速甩动恢复上次双栏比例
+        state.beginDrag()
+        state.dragBy(0.20f)
+        state.endDrag(1000f, velocityDpPerSec = 1200f)
+        assertEquals(CompanionPaneMode.Split, state.mode)
+        assertEquals(0.5f, state.layoutFeedFraction(1000f), 0.001f)
+
+        // 双栏向右快速甩动收起视频回纯列表
+        state.beginDrag()
+        state.dragBy(0.08f)
+        state.endDrag(1000f, velocityDpPerSec = 1200f)
+        assertEquals(CompanionPaneMode.Feed, state.mode)
+
+        // 纯列表向左快速甩动恢复双栏
+        state.beginDrag()
+        state.dragBy(-0.20f)
+        state.endDrag(1000f, velocityDpPerSec = -1200f)
+        assertEquals(CompanionPaneMode.Split, state.mode)
+        assertEquals(0.5f, state.layoutFeedFraction(1000f), 0.001f)
+    }
+
+    @Test
+    fun dragPreviewZoneTracksCollapseThresholdsAndHostReusePolicy() {
+        assertEquals(CompanionPaneDragZone.CollapseToVideo, resolveCompanionPaneDragZone(0.12f))
+        assertEquals(CompanionPaneDragZone.Split, resolveCompanionPaneDragZone(0.45f))
+        assertEquals(CompanionPaneDragZone.CollapseToFeed, resolveCompanionPaneDragZone(0.88f))
+
+        assertTrue(
+            com.android.purebilibili.feature.video.screen.shouldReuseCompanionVideoDetailHost(
+                hasPreviousHost = true,
+                previousUsesSpecialEntryMode = false,
+                incomingUsesSpecialEntryMode = false,
+                incomingHasExplicitLinkSeek = false,
+                incomingOpenId = 0L,
+            )
+        )
+        assertEquals(
+            false,
+            com.android.purebilibili.feature.video.screen.shouldReuseCompanionVideoDetailHost(
+                hasPreviousHost = true,
+                previousUsesSpecialEntryMode = false,
+                incomingUsesSpecialEntryMode = true,
+                incomingHasExplicitLinkSeek = false,
+                incomingOpenId = 0L,
+            )
+        )
+        assertEquals(
+            false,
+            com.android.purebilibili.feature.video.screen.shouldReuseCompanionVideoDetailHost(
+                hasPreviousHost = true,
+                previousUsesSpecialEntryMode = false,
+                incomingUsesSpecialEntryMode = false,
+                incomingHasExplicitLinkSeek = true,
+                incomingOpenId = 123L,
+            )
+        )
+        assertTrue(
+            com.android.purebilibili.feature.video.screen.isCompanionActiveVideoCard(
+                activeBvid = "BV1xx411c7mD",
+                cardBvid = "BV1xx411c7mD",
+            )
+        )
+        assertEquals(
+            false,
+            com.android.purebilibili.feature.video.screen.isCompanionActiveVideoCard(
+                activeBvid = null,
+                cardBvid = "BV1xx411c7mD",
+            )
+        )
+    }
 }

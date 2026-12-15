@@ -94,6 +94,7 @@ private fun localizedAnimationSettingTitle(settingId: String): String {
             "animation.card_transition_enabled" -> R.string.animation_title_card_transition
             "animation.app_navigation_settings.miuix_transition_blur_enabled" -> R.string.animation_title_back_blur
             "animation.full_screen_swipe_back_enabled" -> R.string.animation_title_fullscreen_swipe_back
+            "animation.video_free_drag_return_enabled" -> R.string.animation_title_video_free_drag_return
             "animation.skeleton_breathing_enabled" -> R.string.animation_title_skeleton
             "animation.header_blur_enabled" -> R.string.animation_title_header_blur
             "animation.progressive_top_blur_enabled" -> R.string.animation_title_progressive_blur
@@ -301,6 +302,8 @@ fun AnimationSettingsContent(
     )
     val settingsContainerMorphEnabled = appNavigationSettings.settingsContainerMorphEnabled
     val fullScreenSwipeBackEnabled by remember(context) { SettingsManager.getFullScreenSwipeBackEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val videoFreeDragReturnEnabled by remember(context) { SettingsManager.getVideoFreeDragReturnEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = false)
     val effectiveEntranceSpec = rememberEffectiveEntranceMotionSpec()
     // 开关开着、但有效参数被降级为不动画 → 系统减弱动效在生效。
@@ -962,6 +965,27 @@ fun AnimationSettingsContent(
                                 onCheckedChange = { enabled ->
                                     scope.launch {
                                         SettingsManager.setFullScreenSwipeBackEnabled(context, enabled)
+                                    }
+                                },
+                                iconTint = AppContentColors.secondaryText()
+                            )
+                        }
+                        AppPreferenceDivider()
+                        SettingsItemAnchor("animation.video_free_drag_return_enabled") {
+                            AppSwitchPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_FREE_DRAG_RETURN),
+                                title = localizedAnimationSettingTitle("animation.video_free_drag_return_enabled"),
+                                subtitle = when {
+                                    systemReduceMotion -> stringResource(R.string.animation_card_transition_source_reduced_motion)
+                                    !state.cardTransitionEnabled -> stringResource(R.string.animation_card_transition_method_disabled)
+                                    videoFreeDragReturnEnabled -> stringResource(R.string.animation_video_free_drag_return_on)
+                                    else -> stringResource(R.string.animation_video_free_drag_return_off)
+                                },
+                                checked = videoFreeDragReturnEnabled,
+                                enabled = state.cardTransitionEnabled && !systemReduceMotion,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        SettingsManager.setVideoFreeDragReturnEnabled(context, enabled)
                                     }
                                 },
                                 iconTint = AppContentColors.secondaryText()

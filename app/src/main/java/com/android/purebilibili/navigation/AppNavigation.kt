@@ -1387,9 +1387,26 @@ fun AppNavigation(
             if (!started) closeCompanionVideoDetail(targetKey)
         }
 
+        var companionHostSessionId by remember { mutableLongStateOf(0L) }
+        fun BiliPaiNavKey.VideoDetail.usesSpecialCompanionEntryMode(): Boolean =
+            startAudio || autoPortrait || directPortraitEntry || fullscreen ||
+                commentRootRpid > 0L || commentTargetRpid > 0L
+
+        fun canReuseCompanionHostFor(
+            previous: BiliPaiNavKey.VideoDetail?,
+            incoming: BiliPaiNavKey.VideoDetail,
+        ): Boolean = com.android.purebilibili.feature.video.screen.shouldReuseCompanionVideoDetailHost(
+            hasPreviousHost = previous != null,
+            previousUsesSpecialEntryMode = previous?.usesSpecialCompanionEntryMode() == true,
+            incomingUsesSpecialEntryMode = incoming.usesSpecialCompanionEntryMode(),
+            incomingHasExplicitLinkSeek = incoming.linkStartPositionMs != null,
+            incomingOpenId = incoming.openId,
+        )
+
         fun handoffCompanionPlaybackForIncomingVideo(
             incomingBvid: String,
             incomingCid: Long,
+            reusingCompanionHost: Boolean = false,
         ) {
             val previousKey = companionVideoDetailKey
             val switchingVideo = previousKey == null ||
@@ -1398,9 +1415,11 @@ fun AppNavigation(
             if (!switchingVideo) return
             miniPlayerManager?.let { manager ->
                 manager.isNavigatingToVideo = true
-                manager.haltForeignPlaybackForIncomingVideo(incomingBvid)
+                if (!reusingCompanionHost) {
+                    manager.haltForeignPlaybackForIncomingVideo(incomingBvid)
+                }
                 if (manager.isMiniMode) manager.exitMiniMode(animate = false)
-                if (previousKey != null && previousKey.bvid != incomingBvid) {
+                if (!reusingCompanionHost && previousKey != null && previousKey.bvid != incomingBvid) {
                     manager.markLeavingByNavigation(expectedBvid = previousKey.bvid, forceStop = true)
                 }
             }
@@ -1428,15 +1447,24 @@ fun AppNavigation(
             if (companionPaneState.mode != CompanionPaneMode.Split) companionPaneState.restoreSplit()
             navigationFocusManager.clearFocus()
             navigationKeyboardController?.hide()
-            handoffCompanionPlaybackForIncomingVideo(candidate.bvid, candidate.cid)
-            companionImmersivePlayback = false
-            companionSourceKey = originKey
-            companionPlaybackIdentity = candidate.bvid to candidate.cid
-            companionVideoDetailKey = if (candidate.linkStartPositionMs != null) {
+            val resolvedIncomingKey = if (candidate.linkStartPositionMs != null) {
                 val openId = maxOf(SystemClock.uptimeMillis(), lastVideoDetailOpenId + 1L)
                 lastVideoDetailOpenId = openId
                 candidate.copy(openId = openId)
             } else candidate
+            val reuseHost = canReuseCompanionHostFor(companionVideoDetailKey, resolvedIncomingKey)
+            if (!reuseHost) {
+                companionHostSessionId += 1L
+            }
+            handoffCompanionPlaybackForIncomingVideo(
+                incomingBvid = resolvedIncomingKey.bvid,
+                incomingCid = resolvedIncomingKey.cid,
+                reusingCompanionHost = reuseHost,
+            )
+            companionImmersivePlayback = false
+            companionSourceKey = originKey
+            companionPlaybackIdentity = resolvedIncomingKey.bvid to resolvedIncomingKey.cid
+            companionVideoDetailKey = resolvedIncomingKey
             onVideoDetailEnter()
             return true
         }
@@ -2051,20 +2079,24 @@ fun AppNavigation(
                     targetKey.openId in preparedVideoPlayers && transitionSession.sourceAnchor != null
                 ) transitionSession.refreshedForReturn().copy(hostOriginInRoot = navigationHostOriginInRoot)
                 else transitionSession
-                navigation3ReturnSession = navigation3ReturnSession
+                val previousSession = navigation3ReturnSession
+                navigation3ReturnSession = previousSession
                     .recordTransitionSession(
                         session = openingSession,
                         preserveCurrentSession = !shouldReplaceVideoChain() &&
                             navigation3BackStack.any { it is BiliPaiNavKey.VideoDetail },
                     )
                     .markDetailEntered(SystemClock.uptimeMillis())
-                miniPlayerManager?.isNavigatingToVideo = true
-                // 合集列表 / 详情压详情：进新片前立刻挂起上一级仍在响的 player，避免只听见旧声音。
-                if (videoBvid.isNotBlank()) {
-                    miniPlayerManager?.haltForeignPlaybackForIncomingVideo(videoBvid)
-                }
-                miniPlayerManager?.exitMiniMode(animate = false)
                 val previousTop = navigation3BackStack.lastOrNull()
+                val fromDetail = previousTop is BiliPaiNavKey.VideoDetail && onNavigationCommitted != null
+                fun handOffPlayback() {
+                    miniPlayerManager?.isNavigatingToVideo = true
+                    if (videoBvid.isNotBlank()) {
+                        miniPlayerManager?.haltForeignPlaybackForIncomingVideo(videoBvid)
+                    }
+                    miniPlayerManager?.exitMiniMode(animate = false)
+                }
+                if (!fromDetail) handOffPlayback()
                 latestPushNavigation3WithSource.value(
                     targetKey,
                     null,
@@ -2072,8 +2104,13 @@ fun AppNavigation(
                     targetKey is BiliPaiNavKey.VideoDetail && !fromExternalLink,
                 )
                 // 预备播放器期间窗口可能已具备开分栏的条件。仅实际入栈才提交独立详情。
-                if (navigation3BackStack.lastOrNull() == previousTop) return false
+                if (navigation3BackStack.lastOrNull() == previousTop) {
+                    if (fromDetail) navigation3ReturnSession = previousSession
+                    return false
+                }
+                // 详情压详情：入栈后、暂停旧播放器前，先让父页保存真实播放意图。
                 onNavigationCommitted?.invoke()
+                if (fromDetail) handOffPlayback()
                 return true
             }
             // 外链可能在窗口获得焦点前送达，先进入详情，由详情页初始化播放器。
@@ -2106,6 +2143,16 @@ fun AppNavigation(
                         requestBvid = key.bvid,
                         requestCid = key.cid,
                     )) {
+                    commitInAppVideoNavigation()
+                    return
+                }
+                // 安卓共享容器已持有来源卡。由目标页用同尺寸封面承接，播放器与详情请求在入场期间并行准备。
+                if (sharedContainerFallbackEnabled && !shouldReplaceVideoChain() &&
+                    transitionSession.sourceAnchor != null &&
+                    com.android.purebilibili.navigation3.canOpenRelatedVideoWithPreview(
+                        key, navigation3BackStack.lastOrNull(), transitionSession.sourceKey,
+                    )
+                ) {
                     commitInAppVideoNavigation()
                     return
                 }
@@ -3926,9 +3973,13 @@ fun AppNavigation(
                 @Composable
                 fun RenderListenVideoEntryContent(key: BiliPaiNavKey) {
                     ListenVideoRoute(
-                        onPlayFromHistory = { bvid, cid ->
+                        onPlayFromHistory = { bvid, cid, positionMs ->
                             pushNavigation3Key(
-                                BiliPaiNavKey.AudioMode(sourceBvid = bvid, sourceCid = cid)
+                                BiliPaiNavKey.AudioMode(
+                                    sourceBvid = bvid,
+                                    sourceCid = cid,
+                                    sourceResumePositionMs = positionMs
+                                )
                             )
                         },
                         onPlayCollection = { mediaId, seasonId, title ->
@@ -4681,7 +4732,7 @@ fun AppNavigation(
                                 true
                             }
                         },
-                        onVideoClick = { vid, options ->
+                        onVideoClick = { vid, options, onCommitted ->
                             val targetCid = options?.getLong(
                                 com.android.purebilibili.feature.video.screen.VIDEO_NAV_TARGET_CID_KEY
                             ) ?: 0L
@@ -4702,7 +4753,8 @@ fun AppNavigation(
                                 coverUrl = coverUrl,
                                 fullscreen = startInFullscreen,
                                 initialVertical = isVertical ?: false,
-                                sourceRoute = "video/${videoKey.bvid}"
+                                sourceRoute = "video/${videoKey.bvid}",
+                                onNavigationCommitted = onCommitted,
                             )
                         },
                         onBgmClick = { bgm ->
@@ -4719,11 +4771,14 @@ fun AppNavigation(
                 }
 
                 @Composable
-                fun RenderVideoDetailCompanionEntryContent(key: BiliPaiNavKey) {
+                fun RenderVideoDetailCompanionEntryContent(
+                    key: BiliPaiNavKey,
+                    hostSessionId: Long,
+                ) {
                     val videoKey = key as BiliPaiNavKey.VideoDetail
-                    // 面板每次换视频都配一个独立 ViewModelStoreOwner，
-                    // 避免上一部视频的 ViewModel 状态被主宿主作用域复用。
-                    val paneViewModelStoreOwner = remember(videoKey, application) {
+                    // 同一伴随会话内复用 ViewModelStoreOwner 以支持零重建页内换片；
+                    // 关闭伴随栏或切换到特殊入口模式时销毁旧作用域，避免跨会话污染。
+                    val paneViewModelStoreOwner = remember(hostSessionId, application) {
                         object : androidx.lifecycle.ViewModelStoreOwner,
                             androidx.lifecycle.HasDefaultViewModelProviderFactory {
                             override val viewModelStore: androidx.lifecycle.ViewModelStore =
@@ -4755,10 +4810,14 @@ fun AppNavigation(
                             isPlaybackSessionActive = companionSessionVisible,
                             isOrientationOwner = companionVideoDetailVisible,
                             onImmersivePlaybackChanged = { immersive ->
-                                if (companionVideoDetailKey == videoKey) companionImmersivePlayback = immersive
+                                if (companionHostSessionId == hostSessionId && companionVideoDetailKey != null) {
+                                    companionImmersivePlayback = immersive
+                                }
                             },
                             onPlaybackIdentityChanged = { bvid, cid ->
-                                if (companionVideoDetailKey == videoKey) companionPlaybackIdentity = bvid to cid
+                                if (companionHostSessionId == hostSessionId && companionVideoDetailKey != null) {
+                                    companionPlaybackIdentity = bvid to cid
+                                }
                             },
                             startInFullscreen = videoKey.fullscreen,
                             startAudioFromRoute = videoKey.startAudio,
@@ -4802,19 +4861,28 @@ fun AppNavigation(
                                     false
                                 } else {
                                     val resolvedCid = targetCid.coerceAtLeast(0L)
-                                    handoffCompanionPlaybackForIncomingVideo(normalizedBvid, resolvedCid)
-                                    companionImmersivePlayback = false
-                                    companionPlaybackIdentity = normalizedBvid to resolvedCid
-                                    companionVideoDetailKey = BiliPaiNavKey.VideoDetail(
+                                    val targetKey = BiliPaiNavKey.VideoDetail(
                                         bvid = normalizedBvid,
                                         cid = resolvedCid,
                                         coverUrl = targetCover,
                                         resumePositionMs = resumePositionMs.coerceAtLeast(0L),
                                     )
+                                    val reuseHost = canReuseCompanionHostFor(companionVideoDetailKey, targetKey)
+                                    if (!reuseHost) {
+                                        companionHostSessionId += 1L
+                                    }
+                                    handoffCompanionPlaybackForIncomingVideo(
+                                        incomingBvid = normalizedBvid,
+                                        incomingCid = resolvedCid,
+                                        reusingCompanionHost = reuseHost,
+                                    )
+                                    companionImmersivePlayback = false
+                                    companionPlaybackIdentity = normalizedBvid to resolvedCid
+                                    companionVideoDetailKey = targetKey
                                     true
                                 }
                             },
-                            onVideoClick = { vid, options ->
+                            onVideoClick = companionClick@{ vid, options, onCommitted ->
                                 val targetCid = options?.getLong(
                                     com.android.purebilibili.feature.video.screen.VIDEO_NAV_TARGET_CID_KEY
                                 ) ?: 0L
@@ -4833,6 +4901,9 @@ fun AppNavigation(
                                             .getCachedVerticalFlag(vid) == true,
                                     sourceRoute = "video/${videoKey.bvid}",
                                 )
+                                // 分栏由当前宿主同步接管，同一媒体无需触发离场。
+                                if (targetKey.bvid == videoKey.bvid && targetKey.cid == videoKey.cid) return@companionClick
+                                onCommitted()
                                 if (shouldOpenVideoCompanion(
                                         key = targetKey,
                                         origin = companionSourceKey,
@@ -4842,8 +4913,16 @@ fun AppNavigation(
                                         shouldAvoidHinge = appWindowAdaptiveInfo.shouldAvoidHinge,
                                     )
                                 ) {
-                                    // 面板内点相关视频：替换面板内容，不进返回栈。
-                                    handoffCompanionPlaybackForIncomingVideo(targetKey.bvid, targetKey.cid)
+                                    // 面板内点相关视频：复用宿主原地换片，不进返回栈。
+                                    val reuseHost = canReuseCompanionHostFor(companionVideoDetailKey, targetKey)
+                                    if (!reuseHost) {
+                                        companionHostSessionId += 1L
+                                    }
+                                    handoffCompanionPlaybackForIncomingVideo(
+                                        incomingBvid = targetKey.bvid,
+                                        incomingCid = targetKey.cid,
+                                        reusingCompanionHost = reuseHost,
+                                    )
                                     companionImmersivePlayback = false
                                     companionPlaybackIdentity = targetKey.bvid to targetKey.cid
                                     companionVideoDetailKey = targetKey
@@ -4904,13 +4983,17 @@ fun AppNavigation(
                             com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed provides
                                 (com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current && companionVideoDetailVisible),
                             com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
-                                (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current && companionVideoDetailVisible),
+                                (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
+                                    companionVideoDetailVisible && !companionPaneState.isDragging),
                             LocalBottomBarVisible provides false,
                             LocalBottomBarContentPadding provides 0.dp,
                         ) {
-                            // 换片同时替换详情组合，避免新 ViewModel 接收到旧片的记忆状态与订阅值。
-                            key(paneKey) {
-                                RenderVideoDetailCompanionEntryContent(paneKey)
+                            // 同一伴随会话内保持组合与播放器宿主，仅特殊入口模式变化时重建。
+                            key(companionHostSessionId) {
+                                RenderVideoDetailCompanionEntryContent(
+                                    key = paneKey,
+                                    hostSessionId = companionHostSessionId,
+                                )
                             }
                         }
                     }
@@ -6029,7 +6112,8 @@ fun AppNavigation(
                                         !companionVideoDetailVisible && !isInPipMode && !hasPendingExternalNavigation
                                 ),
                                 com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
-                                    (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current && feedPaneVisible),
+                                    (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
+                                        feedPaneVisible && !companionPaneState.isDragging),
                                 LocalWindowSizeClass provides (
                                     if (key == BiliPaiNavKey.MainHost) windowSizeClass else sourcePaneWindowSizeClass
                                 ),
@@ -6041,6 +6125,9 @@ fun AppNavigation(
                                 ),
                                 com.android.purebilibili.core.ui.LocalVisualWorkAllowed provides
                                     (key == currentNavigation3Key && feedPaneVisible),
+                                com.android.purebilibili.feature.video.screen.LocalCompanionActiveVideoBvid provides
+                                    (companionPlaybackIdentity?.first ?: companionVideoDetailKey?.bvid)
+                                        .takeIf { companionSessionVisible && companionCanSplit },
                             ) {
                                 RenderNavigationContent(key)
                             }

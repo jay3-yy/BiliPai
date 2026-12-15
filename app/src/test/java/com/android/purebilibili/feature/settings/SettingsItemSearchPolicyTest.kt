@@ -15,6 +15,7 @@ class SettingsItemSearchPolicyTest {
             "页面切换动画" to "animation.page_transition_style",
             "返回预览幅度" to "animation.back_preview_progress",
             "缩放退出方向" to "animation.back_exit_direction",
+            "跟手旋转" to "animation.video_free_drag_return_enabled",
             "磨砂强度" to "animation.blur_intensity",
         )
         entries.forEach { (query, settingId) ->

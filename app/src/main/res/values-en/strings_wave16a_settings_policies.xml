@@ -319,6 +319,7 @@
     <string name="w16a_sdesc_hide_cmd">Hides on-screen follow, combo, creator prompts, and polls; keeps them visible when off</string>
     <string name="w16a_sdesc_lq_cover">Further reduces Home cover resolution in Data Saver mode; keeps HD sizing when disabled</string>
     <string name="w16a_sdesc_fs_swipe">Allows swiping right anywhere mid-screen in lists and settings to go back, or uses edge system gestures</string>
+    <string name="w16a_sdesc_video_free_drag">Swipe sideways outside the player, pull down at the top, or use the system back gesture. Drag in any direction and release to return the video to its card.</string>
     <string name="w16a_sdesc_img_3d">Uses a 3D page-turn effect for image galleries instead of flat horizontal paging</string>
     <string name="w16a_sdesc_img_lp">Long-press images to share, copy links, or save; ignores long-presses when disabled</string>
     <string name="w16a_sdesc_vid_sb">Blurs the status bar behind video frames instead of using a solid black bar</string>
