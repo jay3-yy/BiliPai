@@ -36,16 +36,25 @@ internal fun List<SettingsManager.FeedSource>.toHomeFeedSources(): List<HomeFeed
 
 internal const val HOME_DESKTOP_FEED_DEFAULT_PAGE_SIZE = 30
 
+internal const val DEFAULT_HOME_FEED_COLUMNS = 4
+
+/** 服务端只接受 column 1~4，≥5 返回 -400；界面列数不受限。 */
+internal const val MAX_HOME_FEED_REQUEST_COLUMNS = 4
+
 internal data class HomeFeedSourceCursors(
     val cursors: Map<HomeFeedSource, Int> = emptyMap(),
 ) {
     fun indexFor(source: HomeFeedSource): Int = (cursors[source] ?: 0).coerceAtLeast(0)
 
-    fun advance(succeededSources: Set<HomeFeedSource>): HomeFeedSourceCursors {
+    fun advance(
+        succeededSources: Set<HomeFeedSource>,
+        nextCursors: Map<HomeFeedSource, Int> = emptyMap(),
+    ): HomeFeedSourceCursors {
         if (succeededSources.isEmpty()) return this
         val updated = cursors.toMutableMap()
         succeededSources.forEach { source ->
-            updated[source] = indexFor(source) + 1
+            // 手机端用 idx 游标，其它来源仍按页码递增。
+            updated[source] = nextCursors[source]?.takeIf { it > 0 } ?: (indexFor(source) + 1)
         }
         return HomeFeedSourceCursors(updated)
     }
@@ -83,7 +92,15 @@ internal data class HomeFeedPage(
     val notice: String? = null,
     val startupFeedKey: HomeStartupFeedKey? = null,
     val succeededSources: Set<HomeFeedSource> = sources,
+    val nextSourceCursors: Map<HomeFeedSource, Int> = emptyMap(),
 )
+
+/** 手机端推荐的 idx 是上一批最后一张卡的 idx（不是页码）；其它来源返回 null 走页码。 */
+internal fun resolveNextHomeFeedCursor(source: HomeFeedSource, videos: List<VideoItem>): Int? {
+    if (source != HomeFeedSource.MOBILE) return null
+    val lastIdx = videos.lastOrNull()?.id ?: return null
+    return lastIdx.takeIf { it > 0L && it <= Int.MAX_VALUE }?.toInt()
+}
 
 /** 首次进入 / 冷启动。 */
 internal const val HOME_FEED_FLUSH_DEFAULT = 5
@@ -103,13 +120,14 @@ internal fun buildSignedHomeHdCredentialFeedParams(
     pageIndex: Int,
     accessToken: String?,
     timestampSec: Long = AppSignUtils.getTimestamp(),
-    wideMobileCovers: Boolean = true,
+    columns: Int = DEFAULT_HOME_FEED_COLUMNS,
+    pageSize: Int = com.android.purebilibili.core.store.DEFAULT_HOME_REFRESH_COUNT,
 ): Map<String, String> {
     val params = buildMap {
         put("build", "8430300")
         put("c_locale", "zh_CN")
         put("channel", "master")
-        put("column", mobileFeedCoverColumn(wideMobileCovers).toString())
+        put("column", columns.coerceIn(1, MAX_HOME_FEED_REQUEST_COLUMNS).toString())
         put("device", "phone")
         put("device_name", "android")
         put("device_type", "0")
@@ -126,6 +144,7 @@ internal fun buildSignedHomeHdCredentialFeedParams(
         put("network", "wifi")
         put("platform", "android")
         put("player_net", "1")
+        put("ps", com.android.purebilibili.core.store.normalizeHomeRefreshCount(pageSize).toString())
         put("pull", (pageIndex == 0).toString())
         put("qn", "32")
         put("recsys_mode", "0")
@@ -145,10 +164,11 @@ internal fun buildSignedHomePhoneFeedParams(
     idx: Int,
     accessToken: String,
     platform: String,
+    columns: Int = DEFAULT_HOME_FEED_COLUMNS,
     /** 请求场景：5=首次进入，6=下拉刷新，8=上滑加载更多。 */
     flush: Int = HOME_FEED_FLUSH_DEFAULT,
     timestampSec: Long = AppSignUtils.getTimestamp(),
-    wideMobileCovers: Boolean = true,
+    pageSize: Int = com.android.purebilibili.core.store.DEFAULT_HOME_REFRESH_COUNT,
 ): Map<String, String> {
     require(accessToken.isNotBlank()) { localizedString(R.string.w17_no_app_token, "缺少移动端登录凭证") }
     require(platform == TokenManager.ACCESS_TOKEN_PLATFORM_TV ||
@@ -157,8 +177,9 @@ internal fun buildSignedHomePhoneFeedParams(
     val params = mapOf(
         "idx" to idx.toString(),
         "pull" to if (flush == HOME_FEED_FLUSH_PULL_UP) "false" else "true",
-        "column" to mobileFeedCoverColumn(wideMobileCovers).toString(),
+        "column" to columns.coerceIn(1, MAX_HOME_FEED_REQUEST_COLUMNS).toString(),
         "flush" to flush.toString(),
+        "ps" to com.android.purebilibili.core.store.normalizeHomeRefreshCount(pageSize).toString(),
         "autoplay_card" to "11",
         "access_key" to accessToken,
         "appkey" to if (android) AppSignUtils.ANDROID_APP_KEY else AppSignUtils.TV_APP_KEY,
@@ -247,6 +268,10 @@ internal fun mergeOrderedHomeFeedResults(
             sources = succeededSources,
             notice = fallbackMessage,
             succeededSources = succeededSources,
+            nextSourceCursors = orderedResults.mapNotNull { (source, result) ->
+                result.getOrNull()?.let { videos -> resolveNextHomeFeedCursor(source, videos) }
+                    ?.let { cursor -> source to cursor }
+            }.toMap(),
         )
     )
 }

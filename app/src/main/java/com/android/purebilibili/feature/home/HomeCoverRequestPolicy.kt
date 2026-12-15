@@ -21,8 +21,9 @@ internal data class HomeCoverRequestSpec(
 ) {
     val cacheKeySuffix: String = "source_${widthPx}x$heightPx"
 
-    // Keep the source image proportional. The card owns fitting or cropping to its frame.
-    fun resolveUrl(url: String?): String = FormatUtils.buildSizedImageUrl(url, width = widthPx)
+    // 让 CDN 按卡片框比例裁切（_1c）。
+    fun resolveUrl(url: String?): String =
+        FormatUtils.buildSizedImageUrl(url, width = widthPx, height = heightPx, crop = true)
 }
 
 /** Shared identity for the visible cover and its ahead-of-scroll preload. */
