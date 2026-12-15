@@ -930,13 +930,13 @@ object VideoRepository {
         }
         if (token == null) {
             return if (allowAnonymous) {
-                fetchHdMobileFeed(hdFeedIndex, null, session, columns, refreshCount)
+                fetchHdMobileFeed(hdFeedIndex, null, session, columns, flush)
             } else {
                 Result.failure(IllegalStateException(localizedString(R.string.w17_rec_need_mob_tok, "推荐账号需要移动端登录凭证，可重新登录或使用网页推荐")))
             }
         }
         if (platform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD) {
-            return fetchHdMobileFeed(hdFeedIndex, token, session, columns, refreshCount)
+            return fetchHdMobileFeed(hdFeedIndex, token, session, columns, flush)
         }
         return try {
             var response = api.getMobileFeed(
@@ -946,7 +946,6 @@ object VideoRepository {
                     platform = platform,
                     columns = columns,
                     flush = flush,
-                    pageSize = refreshCount,
                 ),
                 session,
             )
@@ -966,7 +965,6 @@ object VideoRepository {
                                 platform = platform,
                                 columns = columns,
                                 flush = flush,
-                                pageSize = refreshCount,
                             ),
                             session,
                         )
@@ -990,10 +988,12 @@ object VideoRepository {
         accessToken: String?,
         session: AccountCookieSession,
         columns: Int,
-        refreshCount: Int,
+        flush: Int,
     ): Result<List<VideoItem>> {
         try {
-            val params = buildSignedHomeHdCredentialFeedParams(pageIndex, accessToken, columns = columns, pageSize = refreshCount)
+            val params = buildSignedHomeHdCredentialFeedParams(
+                pageIndex, accessToken, columns = columns, flush = flush
+            )
             val feedResp = api.getMobileFeedEncoded(params, session)
 
             if (feedResp.code != 0) {
