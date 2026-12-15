@@ -209,7 +209,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var startupVideoPrewarmJob: Job? = null
     private var startupVideoPrewarmHandedOff = false
     private val followFeedSource = HomeFollowFeedSource()
-    /** 当前网格列数，由 UI 同步过来，用来决定每次请求多少条。 */
+    /** 当前网格列数，由 UI 同步过来，用于请求 column。 */
+    private var feedGridColumns: Int = com.android.purebilibili.data.repository.DEFAULT_HOME_FEED_COLUMNS
     private var homeRefreshCount: Int = SettingsManager.getHomeRefreshCountSync(application)
     private var incrementalTimelineRefreshEnabled = false
     @Volatile
@@ -1885,6 +1886,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateFeedGridColumns(columns: Int) {
+        val next = columns.coerceAtLeast(1)
+        if (next != feedGridColumns) {
+            com.android.purebilibili.core.util.Logger.d("HomeFeed", "网格列数变化 $feedGridColumns → $next，请求 column=$next")
+        }
+        feedGridColumns = next
+    }
+
     private fun refreshUserInfoInBackground() {
         if (userInfoRefreshJob?.isActive == true) return
         userInfoRefreshJob = accountRequests.launch {
@@ -2070,6 +2079,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             pageToFetch = pageToFetch,
             recommendRequestIndex = recommendRequestIndex,
             recommendSourceCursors = requestSourceCursors,
+            columns = feedGridColumns,
             refreshCount = homeRefreshCount,
             isLoadMore = isLoadMore,
             isManualRefresh = isManualRefresh,
@@ -2125,7 +2135,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             if (currentCategory == HomeCategory.RECOMMEND) {
                 val succeededSources = response.getOrNull()?.succeededSources.orEmpty()
                 if (succeededSources.isNotEmpty()) {
-                    recommendSourceCursors = requestSourceCursors.advance(succeededSources)
+                    recommendSourceCursors = requestSourceCursors.advance(
+                        succeededSources,
+                        response.getOrNull()?.nextSourceCursors.orEmpty(),
+                    )
                 }
             }
             

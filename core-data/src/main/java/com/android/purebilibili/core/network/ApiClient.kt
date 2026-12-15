@@ -997,9 +997,9 @@ interface BilibiliApi {
     @GET("x/player/wbi/playurl")
     suspend fun getPlayUrlHtml5(@QueryMap params: Map<String, String>): PlayUrlResponse
     
-    //  [新增] 上报播放心跳（记录播放历史）
+    //  官方客户端心跳
     @retrofit2.http.FormUrlEncoded
-    @POST("x/click-interface/web/heartbeat")
+    @POST("x/report/heartbeat/mobile")
     suspend fun reportHeartbeat(
         @retrofit2.http.FieldMap fields: Map<String, String>
     ): BaseResponse

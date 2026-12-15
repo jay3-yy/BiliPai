@@ -292,6 +292,12 @@ data class RecommendationFeedbackMetadata(
     val param: String = "",
     val reasons: List<RecommendationFeedbackReason> = emptyList(),
     val supportsServerSync: Boolean = false,
+    val trackId: String = "",
+    val spmid: String = "tm.recommend.0.0",
+    val creatorMid: Long = 0L,
+    val rid: Long = 0L,
+    val tagId: Long = 0L,
+    val reportData: String = "",
 )
 
 @Serializable
@@ -828,6 +834,7 @@ data class MobileFeedItem(
     val recommendationReason: String = "",
     @SerialName("card_goto") val cardGoto: String = "",
     @SerialName("track_id") val trackId: String = "",
+    @SerialName("dislike_report_data") val dislikeReportData: String = "",
     @SerialName("ad_info") val adInfo: kotlinx.serialization.json.JsonElement? = null,
     /** 广告卡标记，官方 App 用 "cm" 表示商业推广。 */
     @SerialName("card_type") val cardType: String = "",
@@ -945,6 +952,11 @@ data class MobileFeedItem(
                 RecommendationFeedbackMetadata(
                     goto = feedbackGoto,
                     param = feedbackParam,
+                    trackId = trackId,
+                    creatorMid = args?.upId ?: 0L,
+                    rid = (args?.rid ?: 0).toLong(),
+                    tagId = (args?.tid ?: 0).toLong(),
+                    reportData = dislikeReportData,
                     reasons = threePointV2.flatMap { group ->
                         val type = when (group.type) {
                             "feedback" -> RecommendationFeedbackType.FEEDBACK
