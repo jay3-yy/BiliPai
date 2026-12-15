@@ -13,6 +13,7 @@ class AccountPurposeRoutingTest {
         assertEquals(AccountPurpose.RECOMMENDATION, resolveRequestAccountPurpose("api.bilibili.com", "/x/web-interface/wbi/index/top/feed/rcmd", "GET"))
         assertEquals(AccountPurpose.RECOMMENDATION, resolveRequestAccountPurpose("app.bilibili.com", "/x/v2/feed/index", "GET"))
         assertEquals(AccountPurpose.WATCH_HISTORY, resolveRequestAccountPurpose("api.bilibili.com", "/x/v2/history/report", "POST"))
+        assertEquals(AccountPurpose.WATCH_HISTORY, resolveRequestAccountPurpose("api.bilibili.com", "/x/report/heartbeat/mobile", "POST"))
         listOf("/x/v2/reply/add", "/x/web-interface/archive/like", "/x/v3/fav/resource/deal", "/x/web-interface/nav", "/x/web-interface/history/cursor").forEach {
             assertNull(resolveRequestAccountPurpose("api.bilibili.com", it, "POST"))
             assertNull(resolveRequestAccountPurpose("api.bilibili.com", it, "GET"))

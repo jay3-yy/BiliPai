@@ -262,15 +262,35 @@ object HistoryRepository {
         epid: Long = 0, sid: Long = 0, videoType: Int = 3, subType: Int? = null,
         videoDurationSec: Long = 0L, lastProgressSec: Long = 0L,
         maxProgressSec: Long = 0L, session: String = "",
+        isAudioPlay: Boolean = false,
     ): Result<Unit> = dataRequest {
         val context = com.android.purebilibili.core.network.NetworkModule.appContext
         if (context != null && com.android.purebilibili.core.network.CoreNetworkRuntime.config.isPrivacyModeEnabled(context)) return@dataRequest
-        val fields = buildPlaybackHeartbeatFields(bvid, aid, cid, epid, sid,
-            com.android.purebilibili.core.store.TokenManager.midCache, playedTime, realPlayedTime, startTsSec,
-            com.android.purebilibili.core.store.TokenManager.csrfCache.orEmpty(), videoType, subType,
-            videoDurationSec = videoDurationSec, lastProgressSec = lastProgressSec,
-            maxProgressSec = maxProgressSec, session = session)
-        val response = api.reportHeartbeat(fields)
+        // 官方客户端心跳（appkey+ts+sign 签名）。
+        val fields = buildPlaybackHeartbeatFields(
+            aid = aid, cid = cid,
+            mid = com.android.purebilibili.core.store.TokenManager.midCache,
+            positionSec = lastProgressSec.takeIf { it > 0L } ?: playedTime,
+            actualPlayedSec = realPlayedTime,
+            startTsSec = startTsSec, epid = epid, sid = sid,
+            videoType = videoType, subType = subType,
+            videoDurationSec = videoDurationSec, maxProgressSec = maxProgressSec,
+            session = session,
+            csrf = com.android.purebilibili.core.store.TokenManager.csrfCache.orEmpty(),
+            isAudioPlay = isAudioPlay,
+        )
+        val ts = com.android.purebilibili.core.network.AppSignUtils.getTimestamp()
+        val signed = com.android.purebilibili.core.network.AppSignUtils.signForAndroidApi(
+            fields + mapOf(
+                "appkey" to com.android.purebilibili.core.network.AppSignUtils.ANDROID_APP_KEY,
+                "ts" to ts.toString(),
+            )
+        )
+        val response = api.reportHeartbeat(signed)
+        com.android.purebilibili.core.util.CoreLogger.d(
+            "Heartbeat",
+            "mobile response code=${response.code} msg=${response.message} bvid=$bvid cid=$cid",
+        )
         if (response.code != 0) throw ContentRequestException(response.code, response.message)
     }
 

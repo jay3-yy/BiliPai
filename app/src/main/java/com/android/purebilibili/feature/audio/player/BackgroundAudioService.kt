@@ -1216,7 +1216,8 @@ class BackgroundAudioService : MediaLibraryService() {
         TokenManager.refreshServiceSession(this)
         if (TokenManager.midCache != state.accountMid) return
         com.android.purebilibili.data.repository.HistoryRepository.reportPlayback(
-            item.bvid, item.cid, state.positionMs / 1000L, playedMs / 1000L, historyStartedAt
+            item.bvid, item.cid, state.positionMs / 1000L, playedMs / 1000L, historyStartedAt,
+            isAudioPlay = true,
         )
     }
 
