@@ -425,4 +425,36 @@ class DampedDragAnimationTargetTest {
         assertEquals(1f, animation.value)
         assertEquals(1f, animation.targetValue)
     }
+
+    @Test
+    fun `horizontal dock drag ignores tap jitter and cancels on vertical-dominant movement`() {
+        assertEquals(
+            DockDragStartDecision.WAIT,
+            resolveDockDragStartDecision(Offset(10f, 12f), touchSlop = 16f, verticalAxisOnly = false),
+        )
+        assertEquals(
+            DockDragStartDecision.START,
+            resolveDockDragStartDecision(Offset(20f, 8f), touchSlop = 16f, verticalAxisOnly = false),
+        )
+        assertEquals(
+            DockDragStartDecision.CANCEL,
+            resolveDockDragStartDecision(Offset(6f, 22f), touchSlop = 16f, verticalAxisOnly = false),
+        )
+    }
+
+    @Test
+    fun `vertical dock drag starts on vertical movement and cancels on horizontal-dominant movement`() {
+        assertEquals(
+            DockDragStartDecision.WAIT,
+            resolveDockDragStartDecision(Offset(8f, 14f), touchSlop = 16f, verticalAxisOnly = true),
+        )
+        assertEquals(
+            DockDragStartDecision.START,
+            resolveDockDragStartDecision(Offset(6f, 20f), touchSlop = 16f, verticalAxisOnly = true),
+        )
+        assertEquals(
+            DockDragStartDecision.CANCEL,
+            resolveDockDragStartDecision(Offset(22f, 8f), touchSlop = 16f, verticalAxisOnly = true),
+        )
+    }
 }

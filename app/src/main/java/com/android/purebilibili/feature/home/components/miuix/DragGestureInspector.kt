@@ -42,15 +42,15 @@ suspend fun PointerInputScope.inspectDragGestures(
     onDrag: (change: PointerInputChange, dragAmount: Offset) -> Unit
 ) {
     awaitEachGesture {
-        val initialDown = awaitFirstDown(false, PointerEventPass.Initial)
+        awaitFirstDown(false, PointerEventPass.Initial)
 
         val down = awaitFirstDown(false)
 
         onDragStart(down)
-        onDrag(initialDown, Offset.Zero)
+        onDrag(down, Offset.Zero)
         val upEvent =
             drag(
-                pointerId = initialDown.id,
+                pointerId = down.id,
                 onDrag = { onDrag(it, it.positionChange()) }
             )
         if (upEvent == null) {

@@ -922,7 +922,7 @@ fun FloatingBottomBar(
             useMiuixIndicatorMotion = isLiquidGlassMode,
             dampDragReleaseScale = singleDragRecoil,
             canDrag = { offset ->
-                if (!interactionEnabled || !gravityGate.active) return@DampedDragAnimation false
+                if (!interactionEnabled || !gravityGate.resumed) return@DampedDragAnimation false
                 val animation = holder.instance ?: return@DampedDragAnimation true
                 if (tabWidthPx == 0f) return@DampedDragAnimation false
 
@@ -1110,9 +1110,11 @@ fun FloatingBottomBar(
         // field keeps press bloom in sync without recreating the pointerInput owner.
         dampedDragAnimation.pressedScale = pressedScale
     }
-    // 玻璃与原生共用门控；被遮挡、失焦或退到后台时不保留拖拽帧任务。
-    val dragInteractionActive = enabled && gravityGate.active
-    val dragEdgeScrollActive = dragInteractionActive && !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
+    // 功能拖动只受启用态与 RESUMED 生命周期约束，不因减弱动态效果、关闭组件动画或分屏失焦而失灵；
+    // 边缘自动滚动帧任务仍遵守前景可见与减弱动态效果门控。
+    val dragInteractionActive = enabled && gravityGate.resumed
+    val dragEdgeScrollActive = dragInteractionActive && gravityGate.active &&
+        !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
     LaunchedEffect(dampedDragAnimation, dragInteractionActive) {
         if (!dragInteractionActive) {
             pendingDragSelectionOrigin = null
