@@ -543,121 +543,6 @@ private fun LongPressSpeedDirectionGlyph(
 }
 
 @Composable
-internal fun LongPressSlideSpeedRuler(
-    speed: Float,
-    mode: LongPressSpeedSlideMode,
-    accentColor: Color,
-    scale: Float,
-    reduceMotion: Boolean,
-    maxSpeed: Float = LONG_PRESS_CONTINUOUS_SPEED_MAX,
-) {
-    val effectiveMaxSpeed = maxOf(LONG_PRESS_CONTINUOUS_SPEED_MAX, maxSpeed, speed)
-    val targetFraction = normalizeLongPressSpeedFraction(
-        speed = speed,
-        maxSpeed = effectiveMaxSpeed,
-    )
-    val animatedFraction = animateFloatAsState(
-        targetValue = targetFraction,
-        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 540f),
-        label = "longPressSpeedRulerFraction",
-    )
-    val isContinuous = mode == LongPressSpeedSlideMode.CONTINUOUS
-    Column(
-        modifier = Modifier
-            .width(164.dp * scale)
-            .padding(
-                start = 10.dp * scale,
-                end = 10.dp * scale,
-                bottom = 6.dp * scale,
-            ),
-        verticalArrangement = Arrangement.spacedBy(3.dp * scale),
-    ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(10.dp * scale),
-        ) {
-            val trackH = (2.5.dp * scale).toPx()
-            val cy = size.height * 0.5f
-            val corner = CornerRadius(trackH * 0.5f, trackH * 0.5f)
-            val frac = animatedFraction.value.coerceIn(0f, 1f)
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.18f),
-                topLeft = Offset(0f, cy - trackH * 0.5f),
-                size = Size(size.width, trackH),
-                cornerRadius = corner,
-            )
-            // 锚点刻度（1.0x / 2.0x / 3.0x / 4.0x / 5.0x 及超出时最高速）
-            val tickCount = if (isContinuous) 9 else LONG_PRESS_SLIDE_SPEED_PRESETS.size
-            for (i in 0 until tickCount) {
-                val tickSpeed = if (isContinuous) {
-                    0.5f + i * 0.5f
-                } else {
-                    LONG_PRESS_SLIDE_SPEED_PRESETS[i]
-                }
-                val tickFrac = normalizeLongPressSpeedFraction(
-                    speed = tickSpeed,
-                    maxSpeed = effectiveMaxSpeed,
-                )
-                val tx = tickFrac.coerceIn(0f, 1f) * size.width
-                drawCircle(
-                    color = Color.White.copy(alpha = if (tickFrac <= frac) 0.75f else 0.32f),
-                    radius = (1.4.dp * scale).toPx(),
-                    center = Offset(tx, cy),
-                )
-            }
-            if (effectiveMaxSpeed > LONG_PRESS_CONTINUOUS_SPEED_MAX + 0.01f) {
-                drawCircle(
-                    color = Color.White.copy(alpha = if (frac >= 0.99f) 0.75f else 0.32f),
-                    radius = (1.4.dp * scale).toPx(),
-                    center = Offset(size.width, cy),
-                )
-            }
-            val fillW = (size.width * frac).coerceAtLeast(trackH)
-            drawRoundRect(
-                color = accentColor.copy(alpha = 0.92f),
-                topLeft = Offset(0f, cy - trackH * 0.5f),
-                size = Size(fillW, trackH),
-                cornerRadius = corner,
-            )
-            val thumbX = (size.width * frac).coerceIn(4.dp.toPx(), (size.width - 4.dp.toPx()).coerceAtLeast(4.dp.toPx()))
-            drawCircle(
-                color = accentColor.copy(alpha = 0.34f),
-                radius = (5.2.dp * scale).toPx(),
-                center = Offset(thumbX, cy),
-            )
-            drawCircle(
-                color = Color.White,
-                radius = (3.2.dp * scale).toPx(),
-                center = Offset(thumbX, cy),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val tinyStyle = MaterialTheme.typography.labelSmall.copy(
-                fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.85f * scale,
-            )
-            AppText(text = "0.5x", style = tinyStyle, color = Color.White.copy(alpha = 0.56f), maxLines = 1)
-            AppText(
-                text = stringResource(if (isContinuous) R.string.w10v_slide_continuous else R.string.w10v_slide_stepped),
-                style = tinyStyle,
-                color = Color.White.copy(alpha = 0.68f),
-                maxLines = 1,
-            )
-            AppText(
-                text = formatLongPressSpeedLabel(effectiveMaxSpeed),
-                style = tinyStyle,
-                color = Color.White.copy(alpha = 0.56f),
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun PlayerLongPressSpeedHint(
     visible: Boolean,
     longPressSpeedLocked: Boolean,
@@ -669,8 +554,8 @@ internal fun PlayerLongPressSpeedHint(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     isManualSwitchFeedback: Boolean = false,
-    slideMode: LongPressSpeedSlideMode = LongPressSpeedSlideMode.OFF,
-    isSlidingSpeed: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") slideMode: LongPressSpeedSlideMode = LongPressSpeedSlideMode.OFF,
+    @Suppress("UNUSED_PARAMETER") isSlidingSpeed: Boolean = false,
 ) {
     val glass = playerFeedbackGlassEnabled()
     val reduceMotion = rememberSystemReduceMotion() || (glass && !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current)
@@ -804,22 +689,6 @@ internal fun PlayerLongPressSpeedHint(
                             )
                         }
                     }
-                }
-                AnimatedVisibility(
-                    visible = slideMode != LongPressSpeedSlideMode.OFF &&
-                        !longPressSpeedLocked &&
-                        !isManualSwitchFeedback &&
-                        isSlidingSpeed,
-                    enter = fadeIn(tween(140)) + expandVertically(tween(170)),
-                    exit = fadeOut(tween(120)) + shrinkVertically(tween(150)),
-                ) {
-                    LongPressSlideSpeedRuler(
-                        speed = effectiveLongPressSpeed,
-                        mode = slideMode,
-                        accentColor = indicatorTint,
-                        scale = longPressSpeedHintScale,
-                        reduceMotion = reduceMotion,
-                    )
                 }
             }
         }

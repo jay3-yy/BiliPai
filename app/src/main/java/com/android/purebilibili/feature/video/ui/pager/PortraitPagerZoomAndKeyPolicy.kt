@@ -61,7 +61,6 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.rememberDecorativeAnimationGate
 import com.android.purebilibili.feature.video.ui.components.GlassSpeedNumber
 import com.android.purebilibili.feature.video.ui.components.playerFeedbackSurface
-import com.android.purebilibili.feature.video.ui.section.LongPressSlideSpeedRuler
 import com.android.purebilibili.feature.video.ui.section.formatLongPressSpeedLabel
 import com.android.purebilibili.feature.video.ui.section.formatPinchZoomRestoreLabel
 import com.android.purebilibili.feature.video.ui.section.shouldShowLongPressSpeedHintCloseButton
@@ -182,8 +181,8 @@ internal fun PortraitLongPressSpeedFeedback(
     longPressSpeedHintScale: Float,
     longPressSpeedHintCloseEnabled: Boolean,
     playerGlassEnabled: Boolean,
-    slideMode: LongPressSpeedSlideMode,
-    isSlidingSpeed: Boolean,
+    @Suppress("UNUSED_PARAMETER") slideMode: LongPressSpeedSlideMode,
+    @Suppress("UNUSED_PARAMETER") isSlidingSpeed: Boolean,
     pageDanmakuTopInset: Dp,
     backdrop: Backdrop?,
     onDismiss: () -> Unit,
@@ -256,12 +255,7 @@ internal fun PortraitLongPressSpeedFeedback(
             listOf(staticAlpha, staticAlpha, staticAlpha)
         }
 
-        val showRuler = slideMode != LongPressSpeedSlideMode.OFF && !longPressSpeedLocked && isSlidingSpeed
-        val pillShape = if (showRuler) {
-            RoundedCornerShape(18.dp * longPressSpeedHintScale)
-        } else {
-            RoundedCornerShape(50)
-        }
+        val pillShape = RoundedCornerShape(50)
         val accentTint = if (longPressSpeedLocked) {
             AppContentColors.accent()
         } else if (effectiveLongPressSpeed < 1.0f - 0.01f) {
@@ -273,7 +267,7 @@ internal fun PortraitLongPressSpeedFeedback(
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            // 透明度设置作用于整个提示（箭头/锁图标 + 文字 + 关闭按钮 + 刻度尺）。
+            // 透明度设置作用于整个提示（箭头/锁图标 + 文字 + 关闭按钮）。
             modifier = Modifier
                 .then(animationGate.modifier)
                 .graphicsLayer { alpha = longPressSpeedHintAlpha }
@@ -359,23 +353,6 @@ internal fun PortraitLongPressSpeedFeedback(
                         )
                     }
                 }
-            }
-            AnimatedVisibility(
-                visible = showRuler,
-                enter = if (longPressMotionEnabled) {
-                    fadeIn(tween(140)) + expandVertically(tween(170))
-                } else EnterTransition.None,
-                exit = if (longPressMotionEnabled) {
-                    fadeOut(tween(120)) + shrinkVertically(tween(150))
-                } else ExitTransition.None,
-            ) {
-                LongPressSlideSpeedRuler(
-                    speed = effectiveLongPressSpeed,
-                    mode = slideMode,
-                    accentColor = accentTint,
-                    scale = longPressSpeedHintScale,
-                    reduceMotion = reduceMotion,
-                )
             }
         }
     }
