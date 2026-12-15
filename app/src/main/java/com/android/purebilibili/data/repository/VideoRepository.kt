@@ -779,6 +779,7 @@ object VideoRepository {
                             hdFeedIndex = mobileIndex,
                             wideMobileCovers = wideMobileCovers,
                             allowAnonymous = true,
+                            refreshCount = refreshCount,
                         )
                         if (mobileResult.getOrNull()?.isNotEmpty() == true) {
                             Result.success(HomeFeedPage(mobileResult.getOrThrow(), setOf(HomeFeedSource.MOBILE)))
@@ -810,6 +811,7 @@ object VideoRepository {
                             hdFeedIndex = sourceCursors?.indexFor(source) ?: hdFeedIndex,
                             wideMobileCovers = wideMobileCovers,
                             allowAnonymous = true,
+                            refreshCount = refreshCount,
                         )
                     }
                 }
@@ -891,6 +893,7 @@ object VideoRepository {
         hdFeedIndex: Int,
         wideMobileCovers: Boolean,
         allowAnonymous: Boolean,
+        refreshCount: Int,
     ): Result<List<VideoItem>> {
         TokenManager.awaitRestore()
         val account = try {
@@ -911,13 +914,13 @@ object VideoRepository {
         }
         if (token == null) {
             return if (allowAnonymous) {
-                fetchHdMobileFeed(hdFeedIndex, null, session, wideMobileCovers)
+                fetchHdMobileFeed(hdFeedIndex, null, session, wideMobileCovers, refreshCount)
             } else {
                 Result.failure(IllegalStateException(localizedString(R.string.w17_rec_need_mob_tok, "推荐账号需要移动端登录凭证，可重新登录或使用网页推荐")))
             }
         }
         if (platform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD) {
-            return fetchHdMobileFeed(hdFeedIndex, token, session, wideMobileCovers)
+            return fetchHdMobileFeed(hdFeedIndex, token, session, wideMobileCovers, refreshCount)
         }
         return try {
             var response = api.getMobileFeed(
@@ -927,6 +930,7 @@ object VideoRepository {
                     platform = platform,
                     flush = flush,
                     wideMobileCovers = wideMobileCovers,
+                    pageSize = refreshCount,
                 ),
                 session,
             )
@@ -946,6 +950,7 @@ object VideoRepository {
                                 platform = platform,
                                 flush = flush,
                                 wideMobileCovers = wideMobileCovers,
+                                pageSize = refreshCount,
                             ),
                             session,
                         )
@@ -969,9 +974,15 @@ object VideoRepository {
         accessToken: String?,
         session: AccountCookieSession,
         wideMobileCovers: Boolean,
+        refreshCount: Int,
     ): Result<List<VideoItem>> {
         try {
-            val params = buildSignedHomeHdCredentialFeedParams(pageIndex, accessToken, wideMobileCovers = wideMobileCovers)
+            val params = buildSignedHomeHdCredentialFeedParams(
+                pageIndex,
+                accessToken,
+                wideMobileCovers = wideMobileCovers,
+                pageSize = refreshCount,
+            )
             val feedResp = api.getMobileFeedEncoded(params, session)
 
             if (feedResp.code != 0) {

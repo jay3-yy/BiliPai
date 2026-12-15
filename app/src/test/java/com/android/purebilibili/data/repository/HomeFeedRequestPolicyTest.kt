@@ -26,13 +26,26 @@ class HomeFeedRequestPolicyTest {
         assertEquals("true", initial["pull"])
         assertEquals("false", next["pull"])
         assertEquals("3", next["idx"])
-        assertNull(initial["ps"])
-        assertNull(next["ps"])
+        assertEquals("20", initial["ps"])
+        assertEquals("20", next["ps"])
         assertEquals("1", initial["column"])
         assertEquals("1", next["column"])
         assertEquals("5", initial["flush"])
         assertEquals("8", next["flush"])
         assertEquals("124", next["ts"])
+    }
+
+    @Test
+    fun mobileFeedPageSizeFollowsHomeRefreshCountOnBothRoutes() {
+        val phone = buildSignedHomePhoneFeedParams(
+            idx = 0, accessToken = "test-token", platform = TokenManager.ACCESS_TOKEN_PLATFORM_TV,
+            timestampSec = 123L, pageSize = 30,
+        )
+        val hd = buildSignedHomeHdCredentialFeedParams(0, null, timestampSec = 123L, pageSize = 30)
+        assertEquals("30", phone["ps"])
+        assertEquals("30", hd["ps"])
+        assertEquals("30", buildSignedHomeHdCredentialFeedParams(0, null, timestampSec = 123L, pageSize = 50)["ps"])
+        assertEquals("10", buildSignedHomeHdCredentialFeedParams(0, null, timestampSec = 123L, pageSize = 1)["ps"])
     }
 
     @Test

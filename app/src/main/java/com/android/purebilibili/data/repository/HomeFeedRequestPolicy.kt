@@ -104,6 +104,8 @@ internal fun buildSignedHomeHdCredentialFeedParams(
     accessToken: String?,
     timestampSec: Long = AppSignUtils.getTimestamp(),
     wideMobileCovers: Boolean = true,
+    /** 首页刷新条数；服务端不传 ps 时手机端推荐只给 10 条。 */
+    pageSize: Int = com.android.purebilibili.core.store.DEFAULT_HOME_REFRESH_COUNT,
 ): Map<String, String> {
     val params = buildMap {
         put("build", "8430300")
@@ -126,6 +128,7 @@ internal fun buildSignedHomeHdCredentialFeedParams(
         put("network", "wifi")
         put("platform", "android")
         put("player_net", "1")
+        put("ps", com.android.purebilibili.core.store.normalizeHomeRefreshCount(pageSize).toString())
         put("pull", (pageIndex == 0).toString())
         put("qn", "32")
         put("recsys_mode", "0")
@@ -149,6 +152,8 @@ internal fun buildSignedHomePhoneFeedParams(
     flush: Int = HOME_FEED_FLUSH_DEFAULT,
     timestampSec: Long = AppSignUtils.getTimestamp(),
     wideMobileCovers: Boolean = true,
+    /** 首页刷新条数；服务端不传 ps 时手机端推荐只给 10 条。 */
+    pageSize: Int = com.android.purebilibili.core.store.DEFAULT_HOME_REFRESH_COUNT,
 ): Map<String, String> {
     require(accessToken.isNotBlank()) { localizedString(R.string.w17_no_app_token, "缺少移动端登录凭证") }
     require(platform == TokenManager.ACCESS_TOKEN_PLATFORM_TV ||
@@ -159,6 +164,7 @@ internal fun buildSignedHomePhoneFeedParams(
         "pull" to if (flush == HOME_FEED_FLUSH_PULL_UP) "false" else "true",
         "column" to mobileFeedCoverColumn(wideMobileCovers).toString(),
         "flush" to flush.toString(),
+        "ps" to com.android.purebilibili.core.store.normalizeHomeRefreshCount(pageSize).toString(),
         "autoplay_card" to "11",
         "access_key" to accessToken,
         "appkey" to if (android) AppSignUtils.ANDROID_APP_KEY else AppSignUtils.TV_APP_KEY,
