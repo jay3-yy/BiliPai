@@ -28,8 +28,9 @@ class ActionRepositoryRecommendationFeedbackTest {
                     "goto" to "av",
                     "id" to "123",
                     "reason_id" to "4",
+                    "spmid" to "tm.recommend.0.0",
                     "build" to "1",
-                    "mobi_app" to "android",
+                    "mobi_app" to if (platform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD) "android_hd" else "android",
                     "appkey" to key,
                     "access_key" to "token",
                     "ts" to "100",
@@ -88,6 +89,39 @@ class ActionRepositoryRecommendationFeedbackTest {
 
         assertEquals("2", params["feedback_id"])
         assertFalse(params.containsKey("reason_id"))
+    }
+
+    @Test
+    fun `feedback request carries card attribution fields`() {
+        val request = buildRecommendationFeedbackRequest(
+            metadata = RecommendationFeedbackMetadata(
+                goto = "av",
+                param = "123",
+                supportsServerSync = true,
+                trackId = "all_0.router-pegasus-1-2.3.4",
+                creatorMid = 456L,
+                rid = 17L,
+                tagId = 88L,
+                reportData = "report-data",
+            ),
+            reason = RecommendationFeedbackReason(
+                id = 4,
+                name = "UP主",
+                type = RecommendationFeedbackType.DISLIKE
+            )
+        )
+        val params = buildRecommendationFeedbackParams(
+            request = assertNotNull(request),
+            accessToken = "token",
+            timestamp = 100L
+        )
+
+        assertEquals("tm.recommend.0.0", params["spmid"])
+        assertEquals("all_0.router-pegasus-1-2.3.4", params["track_id"])
+        assertEquals("456", params["mid"])
+        assertEquals("17", params["rid"])
+        assertEquals("88", params["tag_id"])
+        assertEquals("report-data", params["report_data"])
     }
 
     @Test

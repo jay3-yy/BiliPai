@@ -51,6 +51,12 @@ internal data class RecommendationFeedbackRequest(
     val resourceId: String,
     val reasonId: Long?,
     val feedbackId: Long?,
+    val trackId: String = "",
+    val spmid: String = "tm.recommend.0.0",
+    val creatorMid: Long = 0L,
+    val rid: Long = 0L,
+    val tagId: Long = 0L,
+    val reportData: String = "",
 )
 
 internal fun buildRecommendationFeedbackRequest(
@@ -66,6 +72,12 @@ internal fun buildRecommendationFeedbackRequest(
         resourceId = metadata.param,
         reasonId = reasonId.takeIf { reason.type == RecommendationFeedbackType.DISLIKE },
         feedbackId = reasonId.takeIf { reason.type == RecommendationFeedbackType.FEEDBACK },
+        trackId = metadata.trackId,
+        spmid = metadata.spmid,
+        creatorMid = metadata.creatorMid,
+        rid = metadata.rid,
+        tagId = metadata.tagId,
+        reportData = metadata.reportData,
     )
 }
 
@@ -83,8 +95,15 @@ internal fun buildRecommendationFeedbackParams(
         put("id", request.resourceId)
         request.reasonId?.let { put("reason_id", it.toString()) }
         request.feedbackId?.let { put("feedback_id", it.toString()) }
+        // 官方 /x/feed/dislike 的归因字段。
+        request.spmid.takeIf { it.isNotBlank() }?.let { put("spmid", it) }
+        request.trackId.takeIf { it.isNotBlank() }?.let { put("track_id", it) }
+        request.creatorMid.takeIf { it > 0L }?.let { put("mid", it.toString()) }
+        request.rid.takeIf { it > 0L }?.let { put("rid", it.toString()) }
+        request.tagId.takeIf { it > 0L }?.let { put("tag_id", it.toString()) }
+        request.reportData.takeIf { it.isNotBlank() }?.let { put("report_data", it) }
         put("build", "1")
-        put("mobi_app", "android")
+        put("mobi_app", if (tokenPlatform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD) "android_hd" else "android")
         put("access_key", accessToken)
         put("appkey", when (tokenPlatform) {
             TokenManager.ACCESS_TOKEN_PLATFORM_TV -> AppSignUtils.TV_APP_KEY
