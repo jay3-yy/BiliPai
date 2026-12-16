@@ -25,21 +25,21 @@ class VideoDetailPredictiveBackFreezeTest {
         assertTrue(
             shouldLatchVideoDetailPredictiveBackFreeze(
                 gestureActive = true,
-                settleActive = false,
+                transitionRunning = true,
                 wasLatched = false,
             )
         )
         assertTrue(
             shouldLatchVideoDetailPredictiveBackFreeze(
                 gestureActive = false,
-                settleActive = true,
+                transitionRunning = true,
                 wasLatched = true,
             )
         )
         assertFalse(
             shouldLatchVideoDetailPredictiveBackFreeze(
                 gestureActive = false,
-                settleActive = false,
+                transitionRunning = false,
                 wasLatched = true,
             )
         )
@@ -50,7 +50,7 @@ class VideoDetailPredictiveBackFreezeTest {
         assertFalse(
             shouldLatchVideoDetailPredictiveBackFreeze(
                 gestureActive = false,
-                settleActive = true,
+                transitionRunning = true,
                 wasLatched = false,
             )
         )

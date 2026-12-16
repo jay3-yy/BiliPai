@@ -26,9 +26,9 @@ internal fun shouldFreezeVideoDetailPredictiveBack(key: BiliPaiNavKey): Boolean 
 
 internal fun shouldLatchVideoDetailPredictiveBackFreeze(
     gestureActive: Boolean,
-    settleActive: Boolean,
+    transitionRunning: Boolean,
     wasLatched: Boolean,
-): Boolean = gestureActive || (settleActive && wasLatched)
+): Boolean = gestureActive || (transitionRunning && wasLatched)
 
 private class VideoDetailPredictiveBackFreezeSession {
     var latched: Boolean = false
@@ -65,7 +65,7 @@ internal fun VideoDetailPredictiveBackFreezeHost(
     }
     val freeze = shouldLatchVideoDetailPredictiveBackFreeze(
         gestureActive = gestureActive,
-        settleActive = scope.settle != null,
+        transitionRunning = scope.isRunning,
         wasLatched = session.latched,
     )
     session.latched = freeze
