@@ -1188,8 +1188,9 @@ internal fun VideoDetailPhoneReturnCoverChrome(
     isCommittedCardReturn: Boolean,
     modifier: Modifier,
 ) {
+    val phase = videoCardDepthBackgroundState.phaseProvider()
     if (
-        isCommittedCardReturn &&
+        (phase == VideoCardTransitionBackgroundPhase.OPENING || isCommittedCardReturn) &&
         miuixVisualAssetsActive &&
         shouldDrawFlyingReconstructedSourceChrome(
             phase = videoCardDepthBackgroundState.phaseProvider(),
@@ -1261,7 +1262,11 @@ internal fun BoxScope.VideoDetailPhoneReturnSourceCardChrome(
         // Nested detail entries share the host CompositionLocals. Only the
         // outgoing child owns this session; the retained parent must not draw
         // the child's frozen cover/chrome over its related-video list.
-        isCommittedCardReturn &&
+        (
+            videoCardDepthBackgroundState.phaseProvider() ==
+                VideoCardTransitionBackgroundPhase.OPENING ||
+                isCommittedCardReturn
+            ) &&
         miuixVisualAssetsActive &&
         miuixCardTransitionState.enabled &&
         !suppressPhoneDetailBodyForDirectPortrait &&
