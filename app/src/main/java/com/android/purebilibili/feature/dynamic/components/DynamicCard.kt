@@ -936,7 +936,10 @@ private fun DynamicCardFeedFooter(
                 .appActionClickable(enabled = onUnfoldRelatedClick != null) {
                     onUnfoldRelatedClick?.invoke(item.id_str)
                 }
-                .padding(vertical = AppSpacingTokens.Small),
+                .padding(
+                    horizontal = AppSpacingTokens.Small,
+                    vertical = AppSpacingTokens.Small,
+                ),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1023,7 +1026,10 @@ private fun DynamicReplySettingsDialog(
                                     )
                                 )
                             }
-                            .padding(vertical = AppSpacingTokens.Medium),
+                            .padding(
+                                horizontal = AppSpacingTokens.Medium,
+                                vertical = AppSpacingTokens.Medium,
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AppIcon(
@@ -1056,7 +1062,10 @@ private fun DynamicReplySettingsDialog(
                                     )
                                 )
                             }
-                            .padding(vertical = AppSpacingTokens.Medium),
+                            .padding(
+                                horizontal = AppSpacingTokens.Medium,
+                                vertical = AppSpacingTokens.Medium,
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AppIcon(

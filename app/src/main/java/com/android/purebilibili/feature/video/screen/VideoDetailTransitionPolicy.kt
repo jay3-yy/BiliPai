@@ -497,6 +497,15 @@ internal fun shouldTreatVideoDetailCardExitAsReturning(
         isCommittedCardReturn
 }
 
+internal fun shouldFreezeVideoDetailSecondaryContentDuringBackGesture(
+    isCommittedCardReturn: Boolean,
+    isExitTransitionInProgress: Boolean,
+    predictiveBackFrozen: Boolean,
+): Boolean {
+    return !isCommittedCardReturn &&
+        (isExitTransitionInProgress || predictiveBackFrozen)
+}
+
 /**
  * Whether the detail page should treat the current frame as an exit/return morph.
  *

@@ -52,6 +52,7 @@ import coil3.request.crossfade
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppShapes
@@ -422,9 +423,9 @@ private fun SponsorBlockTopHitRow(
             if (onClick != null) {
                 Modifier
                     .clickable(role = Role.Button, onClick = onClick)
-                    .padding(vertical = 4.dp)
+                    .padding(horizontal = AppSpacingTokens.Small, vertical = 4.dp)
             } else {
-                Modifier.padding(vertical = 2.dp)
+                Modifier.padding(horizontal = AppSpacingTokens.Small, vertical = 2.dp)
             }
         )
 
@@ -505,7 +506,7 @@ internal fun SponsorBlockRecentSection(
                         role = Role.Button,
                         onClick = appActionWithFeedback(AppHapticScene.MENUS) { expanded = !expanded },
                     )
-                    .padding(horizontal = 2.dp, vertical = 4.dp),
+                    .padding(horizontal = AppSpacingTokens.Medium, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {

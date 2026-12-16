@@ -15,7 +15,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.*
 import com.android.purebilibili.core.ui.components.*
@@ -74,8 +73,6 @@ internal fun BangumiPortraitIntroduction(
                     stringResource(R.string.w12_pgm_intro_prefix_fmt, detail.evaluate),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -206,7 +203,6 @@ internal fun BangumiSupplementarySections(
                         modifier = Modifier.padding(top = 5.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isPlaying) AppContentColors.accent() else AppContentColors.primaryText(),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

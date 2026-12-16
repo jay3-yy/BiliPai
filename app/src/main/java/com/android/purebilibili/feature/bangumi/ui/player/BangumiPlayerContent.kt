@@ -450,7 +450,6 @@ fun BangumiPlayerContent(
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(AppShapes.container(ContainerLevel.Pill))
                             .clickable {
                                 episodeHaptic(HapticType.LIGHT)
                                 showEpisodeSheet = true
@@ -476,8 +475,6 @@ fun BangumiPlayerContent(
                                 text = currentEpisode.longTitle.ifBlank { currentEpisode.title },
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         } else {
                             AppText(

@@ -10,13 +10,9 @@ import com.android.purebilibili.core.ui.adaptive.MotionTier
 import com.android.purebilibili.core.ui.isAppInDarkTheme
 import com.android.purebilibili.core.ui.transition.NavigationBlurBlendFrame
 import com.android.purebilibili.core.ui.transition.navigationBlurBlend
-import com.android.purebilibili.core.ui.transition.resolveNavigationBlurBlendFrame
+import com.android.purebilibili.core.ui.transition.resolveQuantizedNavigationBlurBlendFrame
 import com.android.purebilibili.feature.settings.rememberSettingsNavigationConfiguration
 
-private const val COMMENT_THREAD_BLUR_RADIUS_DP_DARK = 18f
-private const val COMMENT_THREAD_BLUR_RADIUS_DP_LIGHT = 16f
-private const val COMMENT_THREAD_MAX_BLUR_RADIUS_PX = 72f
-private const val COMMENT_THREAD_MIN_BLUR_RADIUS_PX = 24f
 private const val COMMENT_THREAD_SCRIM_ALPHA_DARK = 0.22f
 private const val COMMENT_THREAD_SCRIM_ALPHA_LIGHT = 0.12f
 
@@ -28,16 +24,13 @@ internal fun resolveCommentThreadBlurFrame(
     sdkInt: Int = Build.VERSION.SDK_INT,
 ): NavigationBlurBlendFrame {
     val clamped = progress.coerceIn(0f, 1f)
-    val radiusDp = if (isDarkTheme) COMMENT_THREAD_BLUR_RADIUS_DP_DARK else COMMENT_THREAD_BLUR_RADIUS_DP_LIGHT
-    val radiusPx = (radiusDp * density.coerceAtLeast(1f))
-        .coerceIn(COMMENT_THREAD_MIN_BLUR_RADIUS_PX, COMMENT_THREAD_MAX_BLUR_RADIUS_PX)
     val maxScrim = if (isDarkTheme) COMMENT_THREAD_SCRIM_ALPHA_DARK else COMMENT_THREAD_SCRIM_ALPHA_LIGHT
-    return resolveNavigationBlurBlendFrame(
+    return resolveQuantizedNavigationBlurBlendFrame(
         progress = clamped,
+        density = density,
         motionTier = motionTier,
         isLightBackground = !isDarkTheme,
         sdkInt = sdkInt,
-        maxBlurRadiusPx = radiusPx,
         scrimAlpha = maxScrim * clamped,
     )
 }

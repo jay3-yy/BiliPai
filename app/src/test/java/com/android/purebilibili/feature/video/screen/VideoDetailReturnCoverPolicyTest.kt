@@ -859,6 +859,38 @@ class VideoDetailReturnCoverPolicyTest {
     }
 
     @Test
+    fun `predictive back keeps comment content still until return commits`() {
+        assertTrue(
+            shouldFreezeVideoDetailSecondaryContentDuringBackGesture(
+                isCommittedCardReturn = false,
+                isExitTransitionInProgress = false,
+                predictiveBackFrozen = true,
+            )
+        )
+        assertTrue(
+            shouldFreezeVideoDetailSecondaryContentDuringBackGesture(
+                isCommittedCardReturn = false,
+                isExitTransitionInProgress = true,
+                predictiveBackFrozen = false,
+            )
+        )
+        assertFalse(
+            shouldFreezeVideoDetailSecondaryContentDuringBackGesture(
+                isCommittedCardReturn = true,
+                isExitTransitionInProgress = true,
+                predictiveBackFrozen = true,
+            )
+        )
+        assertFalse(
+            shouldFreezeVideoDetailSecondaryContentDuringBackGesture(
+                isCommittedCardReturn = false,
+                isExitTransitionInProgress = false,
+                predictiveBackFrozen = false,
+            )
+        )
+    }
+
+    @Test
     fun `shared return morph keeps playback session after stack pop`() {
         // 轻滑即松：栈已非详情但 exit morph 仍在 → 必须保活，否则前半段黑壳。
         assertTrue(

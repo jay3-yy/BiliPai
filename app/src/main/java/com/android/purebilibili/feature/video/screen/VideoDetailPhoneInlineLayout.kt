@@ -96,6 +96,7 @@ import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackViewModel
 import com.android.purebilibili.navigation3.LocalNavigationSharedContainerDestination
 import com.android.purebilibili.navigation3.LocalVideoFreeDragRegionState
+import com.android.purebilibili.navigation3.LocalVideoDetailPredictiveBackFrozen
 import com.android.purebilibili.navigation3.createVideoFreeDragNestedScrollObserver
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CoroutineScope
@@ -922,6 +923,11 @@ private fun VideoDetailPhoneBodyRevealContainer(
     miuixLandingState: MiuixVideoCardTransitionState,
 ) {
     val isLeaving = params.useReturningVideoDetailVisualState
+    val freezePredictiveBackContent = shouldFreezeVideoDetailSecondaryContentDuringBackGesture(
+        isCommittedCardReturn = params.isCommittedCardReturn,
+        isExitTransitionInProgress = params.isExitTransitionInProgress,
+        predictiveBackFrozen = LocalVideoDetailPredictiveBackFrozen.current,
+    )
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -934,8 +940,6 @@ private fun VideoDetailPhoneBodyRevealContainer(
                 params.wallpaperCardBackingAlpha,
             )
             .drawWithContent {
-                val freezePredictiveBackContent =
-                    !params.isCommittedCardReturn && params.isExitTransitionInProgress
                 val reveal = if (freezePredictiveBackContent) {
                     1f
                 } else if (params.entryHeroDriver != null &&
@@ -958,8 +962,6 @@ private fun VideoDetailPhoneBodyRevealContainer(
                 }
             }
             .graphicsLayer {
-                val freezePredictiveBackContent =
-                    !params.isCommittedCardReturn && params.isExitTransitionInProgress
                 val holdFullyOpaque =
                     params.suppressEnterFadeAfterBackPreview && !params.useReturningVideoDetailVisualState
                 val useMorphSecondaryYield =

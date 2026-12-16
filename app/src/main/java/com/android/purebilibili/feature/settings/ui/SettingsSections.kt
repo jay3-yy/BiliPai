@@ -2724,7 +2724,7 @@ internal fun AboutDeveloperItem(
             .width(76.dp)
             .clip(AppShapes.container(ContainerLevel.Chip))
             .clickable { uriHandler.openUri(developer.profileUrl) }
-            .padding(vertical = 4.dp),
+            .padding(horizontal = AppSpacingTokens.ExtraSmall, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(

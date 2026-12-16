@@ -43,6 +43,7 @@ import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackground
 import com.android.purebilibili.core.ui.transition.VideoSharedTransitionMotionSpec
 import com.android.purebilibili.core.ui.transition.shouldEnableVideoCoverSharedTransition
 import com.android.purebilibili.core.ui.transition.shouldUseVideoCardShellContainerTransform
+import com.android.purebilibili.navigation3.LocalVideoDetailPredictiveBackFrozen
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 internal data class VideoDetailTransitionState(
@@ -348,6 +349,7 @@ internal fun VideoDetailRouteSheetHost(
     overlayContent: @Composable BoxScope.() -> Unit
 ) {
     val density = LocalDensity.current
+    val predictiveBackFrozen = LocalVideoDetailPredictiveBackFrozen.current
 
     Box(
         modifier = modifier
@@ -361,8 +363,8 @@ internal fun VideoDetailRouteSheetHost(
             }
             .graphicsLayer {
                 val frame = frameProvider()
-                scaleX = if (isFullscreenMode) 1f else frame.scale
-                scaleY = if (isFullscreenMode) 1f else frame.scale
+                scaleX = if (isFullscreenMode || predictiveBackFrozen) 1f else frame.scale
+                scaleY = if (isFullscreenMode || predictiveBackFrozen) 1f else frame.scale
                 translationY = if (isFullscreenMode) 0f else with(density) {
                     frame.translationYDp.dp.toPx()
                 }

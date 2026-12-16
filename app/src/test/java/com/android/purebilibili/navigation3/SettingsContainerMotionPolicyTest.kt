@@ -1673,4 +1673,35 @@ class SettingsContainerMotionPolicyTest {
         )
         assertTrue(transition.morphSprings != null)
     }
+
+    @Test
+    fun predictiveBackPreviewKeepsSharedContainerContentAtNativeScale() {
+        val geometry = DeterministicSharedContainerGeometry(
+            outerScaleX = 0.5f,
+            outerScaleY = 0.25f,
+            translationX = 100f,
+            translationY = 200f,
+            innerScaleX = 1f,
+            innerScaleY = 2f,
+            innerTransformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f),
+        )
+        val preview = resolveSharedContainerContentTransform(
+            geometry = geometry,
+            scaleFreePreview = true,
+        )
+        assertEquals(2f, preview.scaleX, 0.0001f)
+        assertEquals(4f, preview.scaleY, 0.0001f)
+        assertEquals(androidx.compose.ui.graphics.TransformOrigin(0f, 0f), preview.transformOrigin)
+        assertEquals(1f, geometry.outerScaleX * preview.scaleX, 0.0001f)
+        assertEquals(1f, geometry.outerScaleY * preview.scaleY, 0.0001f)
+
+        val committed = resolveSharedContainerContentTransform(
+            geometry = geometry,
+            scaleFreePreview = false,
+            lift = 1.04f,
+        )
+        assertEquals(1.04f, committed.scaleX, 0.0001f)
+        assertEquals(2.08f, committed.scaleY, 0.0001f)
+        assertEquals(geometry.innerTransformOrigin, committed.transformOrigin)
+    }
 }
