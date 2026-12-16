@@ -219,6 +219,7 @@ import com.android.purebilibili.core.ui.LocalPredictiveBackGestureEnabled
 import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.LocalVideoDetailNavigationTransitionScope
 import com.android.purebilibili.navigation3.FreezeScrollableDuringPredictiveBack
+import com.android.purebilibili.navigation3.LocalNavigationSharedContainerDestination
 import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
 import com.android.purebilibili.core.ui.transition.LocalVideoCardTransitionBackgroundState
 import com.android.purebilibili.core.ui.transition.LocalVideoSharedTransitionSpeedSettings
@@ -646,10 +647,12 @@ internal fun VideoDetailScreenStateHolder(
             forceImmediatePlayback = startAudioFromRoute
         )
     }
-    val routeSheetMotion = remember(sourceRouteForSharedElement, transitionEnabled) {
+    val navigationOwnsSharedContainer = LocalNavigationSharedContainerDestination.current
+    val routeSheetMotion = remember(sourceRouteForSharedElement, transitionEnabled, navigationOwnsSharedContainer) {
         resolveVideoDetailRouteSheetMotion(
             sourceRoute = sourceRouteForSharedElement,
-            transitionEnabled = transitionEnabled
+            transitionEnabled = transitionEnabled,
+            navigationOwnsSharedContainer = navigationOwnsSharedContainer,
         )
     }
     val presentationState = rememberVideoDetailPresentationState(

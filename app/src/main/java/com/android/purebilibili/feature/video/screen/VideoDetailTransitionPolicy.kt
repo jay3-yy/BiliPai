@@ -728,9 +728,11 @@ internal fun resolveVideoDetailMotionSpec(
 
 internal fun resolveVideoDetailRouteSheetMotion(
     sourceRoute: String?,
-    transitionEnabled: Boolean
+    transitionEnabled: Boolean,
+    navigationOwnsSharedContainer: Boolean = false,
 ): VideoDetailRouteSheetMotion {
-    val enabled = transitionEnabled &&
+    // 安卓共享容器独立于 Compose sharedBounds，取消预览后也不能接回局部缩放。
+    val enabled = transitionEnabled && !navigationOwnsSharedContainer &&
         com.android.purebilibili.navigation.isVideoCardReturnTargetRoute(sourceRoute)
     return VideoDetailRouteSheetMotion(
         enabled = enabled,

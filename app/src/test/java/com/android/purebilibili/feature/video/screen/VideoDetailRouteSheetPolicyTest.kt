@@ -68,6 +68,31 @@ class VideoDetailRouteSheetPolicyTest {
     }
 
     @Test
+    fun homeSharedContainerKeepsDetailAtNativeSizeThroughPreviewAndCancel() {
+        val motion = resolveVideoDetailRouteSheetMotion(
+            sourceRoute = "home",
+            transitionEnabled = true,
+            navigationOwnsSharedContainer = true,
+        )
+
+        assertFalse(motion.enabled)
+        for (direction in listOf(VideoDetailRouteSheetSettleDirection.Return, VideoDetailRouteSheetSettleDirection.Enter)) {
+            for (progress in listOf(0f, 0.5f, 1f)) {
+                val frame = resolveVideoDetailRouteSheetFrame(
+                    rawProgress = progress,
+                    settleProgress = 0.5f,
+                    settleDirection = direction,
+                    motion = motion,
+                )
+                assertEquals(1f, frame.scale)
+                assertEquals(0f, frame.translationYDp)
+                assertEquals(0f, frame.cornerDp)
+                assertEquals(0f, frame.backgroundScrimAlpha)
+            }
+        }
+    }
+
+    @Test
     fun nonCardSourceDoesNotUseRouteSheetMotion() {
         assertFalse(
             resolveVideoDetailRouteSheetMotion(
