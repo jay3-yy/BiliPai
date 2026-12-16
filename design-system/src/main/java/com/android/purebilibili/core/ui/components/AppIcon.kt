@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.currentAppContentColor
+import com.android.purebilibili.core.ui.rememberPlatformIcon
 import com.android.purebilibili.core.ui.renderer.material3.AppMaterial3Icon
 import com.android.purebilibili.core.ui.renderer.miuix.AppMiuixIcon
 
@@ -19,9 +20,12 @@ fun AppIcon(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     tint: Color = currentAppContentColor(),
-) = when (LocalAppUiStyle.current) {
-    AppUiStyle.MATERIAL3 -> AppMaterial3Icon(imageVector, contentDescription, modifier, tint)
-    AppUiStyle.MIUIX -> AppMiuixIcon(imageVector, contentDescription, modifier, tint)
+) {
+    val resolvedIcon = rememberPlatformIcon(imageVector)
+    when (LocalAppUiStyle.current) {
+        AppUiStyle.MATERIAL3 -> AppMaterial3Icon(resolvedIcon, contentDescription, modifier, tint)
+        AppUiStyle.MIUIX -> AppMiuixIcon(resolvedIcon, contentDescription, modifier, tint)
+    }
 }
 
 @Composable

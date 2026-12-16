@@ -35,6 +35,7 @@ import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.currentAppSemanticIconFamily
+import com.android.purebilibili.core.ui.rememberPlatformIcon
 import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.core.ui.rememberAppChevronForwardIcon
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
@@ -403,9 +404,13 @@ private fun AppCascadingActionMenuBody(
                             leadingIcon = action.iconContent?.let { content -> { content(Modifier) } } ?: action.icon?.let { icon ->
                                 {
                                     if (action.iconTint == null || !action.enabled) {
-                                        AppIcon(icon, contentDescription = null)
+                                        AppIcon(rememberPlatformIcon(icon), contentDescription = null)
                                     } else {
-                                        AppIcon(icon, contentDescription = null, tint = action.iconTint)
+                                        AppIcon(
+                                            rememberPlatformIcon(icon),
+                                            contentDescription = null,
+                                            tint = action.iconTint,
+                                        )
                                     }
                                 }
                             },
@@ -453,9 +458,13 @@ private fun AppCascadingActionMenuBody(
                             leadingIcon = action.iconContent?.let { content -> { content(Modifier) } } ?: action.icon?.let { icon ->
                                 {
                                     if (action.iconTint == null) {
-                                        AppIcon(icon, contentDescription = null)
+                                        AppIcon(rememberPlatformIcon(icon), contentDescription = null)
                                     } else {
-                                        AppIcon(icon, contentDescription = null, tint = action.iconTint)
+                                        AppIcon(
+                                            rememberPlatformIcon(icon),
+                                            contentDescription = null,
+                                            tint = action.iconTint,
+                                        )
                                     }
                                 }
                             },

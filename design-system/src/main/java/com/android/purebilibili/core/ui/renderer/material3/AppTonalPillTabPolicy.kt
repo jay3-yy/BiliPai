@@ -17,3 +17,34 @@ fun resolveTonalPillTabCornerRadius(): Dp = 20.dp
 fun resolveTonalPillTabItemHorizontalPadding(): Dp = 12.dp
 
 fun resolveTonalPillTabDefaultHeight(): Dp = 40.dp
+
+internal data class TonalPillTabLayout(
+    val itemWidth: Dp,
+    val contentWidth: Dp,
+    val scrollable: Boolean,
+)
+
+internal fun resolveTonalPillTabLayout(
+    optionCount: Int,
+    maxWidth: Dp,
+    containerHorizontalPadding: Dp,
+    fixedItemWidth: Dp?,
+    measuredItemWidths: List<Dp>,
+    requestedScrollable: Boolean,
+): TonalPillTabLayout {
+    if (optionCount <= 0) return TonalPillTabLayout(0.dp, 0.dp, false)
+    val horizontalPadding = minOf(containerHorizontalPadding, maxWidth / 2)
+    val requiredItemWidth = measuredItemWidths.maxOrNull() ?: 0.dp
+    val availableItemWidth = fixedItemWidth ?: if (maxWidth.value.isFinite()) {
+        ((maxWidth - horizontalPadding * 2) / optionCount).coerceAtLeast(0.dp)
+    } else {
+        requiredItemWidth
+    }
+    val itemWidth = maxOf(availableItemWidth, requiredItemWidth)
+    val contentWidth = itemWidth * optionCount + horizontalPadding * 2
+    return TonalPillTabLayout(
+        itemWidth = itemWidth,
+        contentWidth = contentWidth,
+        scrollable = requestedScrollable || contentWidth > maxWidth,
+    )
+}
