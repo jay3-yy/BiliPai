@@ -646,25 +646,44 @@ fun DynamicCardV2(
             }
         }
 
-        content?.topic?.takeIf { it.name.isNotBlank() }?.let { topic ->
-            DynamicTopicLabel(
-                topicName = topic.name,
-                onClick = {
-                    val kw = topic.name.trim().removePrefix("#").removeSuffix("#").trim()
-                    if (topic.id > 0L) {
-                        onTopicClick(topic.id)
-                    } else if (onTopicKeywordClick != null && kw.isNotEmpty()) {
-                        onTopicKeywordClick(kw)
-                    } else if (kw.isNotEmpty()) {
-                        val searchUrl = "bilibili://search?keyword=" + java.net.URLEncoder.encode(kw, java.nio.charset.StandardCharsets.UTF_8.name())
-                        val inAppIntent = android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(searchUrl)
-                        ).setPackage(context.packageName)
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        runCatching { context.startActivity(inAppIntent) }
-                    }
-                },
+        //  动态内容文字（支持@高亮 / 表情）；优先可渲染表情的 desc 或 opus summary
+        val visibleOpusSummaryDescForBody = remember(opus?.summary, renderableOpusPics) {
+            val currentOpus = opus ?: return@remember null
+            currentOpus.summary?.let { summary ->
+                resolveDynamicOpusSummaryDescForImages(
+                    text = summary.text,
+                    richTextNodes = summary.rich_text_nodes,
+                    hasImages = renderableOpusPics.isNotEmpty()
+                )
+            }
+        }
+        val preferredBodyDesc = resolvePreferredDynamicDesc(
+            primary = visibleDynamicDesc,
+            fallback = visibleOpusSummaryDescForBody
+        )
+        val leadingTopicsResult = remember(
+            content?.topic,
+            preferredBodyDesc,
+            fullOpusContentBlocks,
+            hasFullOpusDetailContent,
+        ) {
+            extractDynamicLeadingTopics(
+                officialTopic = content?.topic,
+                desc = preferredBodyDesc,
+                opusBlocks = if (hasFullOpusDetailContent) fullOpusContentBlocks else emptyList(),
+            )
+        }
+        val bodyDescForCard = leadingTopicsResult.remainingDesc
+        val effectiveOpusContentBlocks = if (hasFullOpusDetailContent) {
+            leadingTopicsResult.remainingOpusBlocks
+        } else {
+            fullOpusContentBlocks
+        }
+        if (leadingTopicsResult.topics.isNotEmpty()) {
+            DynamicTopicLabelRow(
+                topics = leadingTopicsResult.topics,
+                onTopicClick = onTopicClick,
+                onTopicKeywordClick = onTopicKeywordClick,
                 modifier = Modifier.padding(bottom = AppSpacingTokens.Micro),
             )
         }
@@ -716,21 +735,6 @@ fun DynamicCardV2(
             }
         }
 
-        //  动态内容文字（支持@高亮 / 表情）；优先可渲染表情的 desc 或 opus summary
-        val visibleOpusSummaryDescForBody = remember(opus?.summary, renderableOpusPics) {
-            val currentOpus = opus ?: return@remember null
-            currentOpus.summary?.let { summary ->
-                resolveDynamicOpusSummaryDescForImages(
-                    text = summary.text,
-                    richTextNodes = summary.rich_text_nodes,
-                    hasImages = renderableOpusPics.isNotEmpty()
-                )
-            }
-        }
-        val preferredBodyDesc = resolvePreferredDynamicDesc(
-            primary = visibleDynamicDesc,
-            fallback = visibleOpusSummaryDescForBody
-        )
         val dynamicCardEmoteMap = remember(content?.desc, opus?.summary, preferredBodyDesc, fullOpusContentBlocks) {
             buildMap {
                 putAll(collectDynamicEmojiUrlMap(content?.desc?.rich_text_nodes.orEmpty()))
@@ -745,7 +749,7 @@ fun DynamicCardV2(
         }
         DynamicCardBodyText(
             item = item,
-            preferredBodyDesc = preferredBodyDesc,
+            preferredBodyDesc = bodyDescForCard,
             hasFullOpusDetailContent = hasFullOpusDetailContent,
             isDetail = isDetail,
             showWebLinkPreviews = !menuCapabilities.isPrivate,
@@ -813,8 +817,8 @@ fun DynamicCardV2(
             item = item,
             content = content,
             renderableOpusPics = renderableOpusPics,
-            fullOpusContentBlocks = fullOpusContentBlocks,
-            preferredBodyDesc = preferredBodyDesc,
+            fullOpusContentBlocks = effectiveOpusContentBlocks,
+            preferredBodyDesc = bodyDescForCard,
             gifImageLoader = gifImageLoader,
             isDetail = isDetail,
             detailImageLayout = detailImageLayout,
@@ -842,6 +846,19 @@ fun DynamicCardV2(
             dynamicPreviewTextVisible = dynamicPreviewTextVisible,
         )
 
+        val hasVisibleBodyContent = shouldRenderDynamicRichText(bodyDescForCard) ||
+            (hasFullOpusDetailContent && effectiveOpusContentBlocks.isNotEmpty()) ||
+            dynamicCardTitle != null ||
+            content?.major?.draw?.items?.isNotEmpty() == true ||
+            renderableOpusPics.isNotEmpty() ||
+            content?.major?.archive != null ||
+            content?.major?.pgc != null ||
+            content?.major?.article != null ||
+            content?.major?.live != null ||
+            content?.major?.live_rcmd != null ||
+            content?.major?.ugc_season != null ||
+            item.orig != null
+
         DynamicCardAttachedMedia(
             item = item,
             content = content,
@@ -849,6 +866,7 @@ fun DynamicCardV2(
             navigation = actions.navigation,
             openDynamicDetail = openDynamicDetail,
             openContentUrl = openContentUrl,
+            hasVisibleBodyContent = hasVisibleBodyContent,
         )
 
         //  转发动态 - 嵌套显示原始内容
@@ -2397,6 +2415,7 @@ private fun DynamicCardAttachedMedia(
     navigation: DynamicCardNavigationActions,
     openDynamicDetail: ((String) -> Unit)?,
     openContentUrl: (String) -> Unit,
+    hasVisibleBodyContent: Boolean = false,
 ) {
     val onArticleClick = navigation.onArticleClick
     val onBangumiClick = navigation.onBangumiClick
@@ -2566,6 +2585,8 @@ private fun DynamicCardAttachedMedia(
             it.music != null || it.subscription_new != null || it.medialist != null || it.courses != null
         },
         darkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme(),
+        isOnlyFans = item.basic?.is_only_fans == true,
+        hasVisibleBodyContent = hasVisibleBodyContent,
     )?.let { majorCard ->
         DynamicNativeLinkCard(
             title = majorCard.title,
@@ -2805,6 +2826,45 @@ internal fun DynamicNativeLinkCard(
                 }
             },
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DynamicTopicLabelRow(
+    topics: List<DynamicTopicChipItem>,
+    onTopicClick: (Long) -> Unit,
+    onTopicKeywordClick: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
+        verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Micro),
+    ) {
+        topics.forEach { topic ->
+            DynamicTopicLabel(
+                topicName = topic.name,
+                onClick = {
+                    val kw = topic.name.trim().removePrefix("#").removeSuffix("#").trim()
+                    val topicId = topic.topicId
+                    if (topicId != null && topicId > 0L) {
+                        onTopicClick(topicId)
+                    } else if (onTopicKeywordClick != null && kw.isNotEmpty()) {
+                        onTopicKeywordClick(kw)
+                    } else if (kw.isNotEmpty()) {
+                        val searchUrl = "bilibili://search?keyword=" + java.net.URLEncoder.encode(kw, java.nio.charset.StandardCharsets.UTF_8.name())
+                        val inAppIntent = android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(searchUrl)
+                        ).setPackage(context.packageName)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(inAppIntent) }
+                    }
+                },
+            )
+        }
     }
 }
 

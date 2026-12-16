@@ -1899,7 +1899,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
             try {
                 var effectiveItem = item
                 var targets = resolveDynamicCommentTargets(effectiveItem)
-                if (targets.isEmpty() && effectiveItem.id_str.isNotBlank()) {
+                if (targets.isEmpty() && effectiveItem.id_str.isNotBlank() && isDynamicCommentSupported(effectiveItem)) {
                     com.android.purebilibili.core.util.Logger.d(
                         "DynamicVM",
                         "未获取到评论参数，对齐 PiliPlus 动态详情拉取 basic 补全: dynamicId=${effectiveItem.id_str}"
@@ -1913,6 +1913,24 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 if (targets.isEmpty()) {
+                    if (!isDynamicCommentSupported(effectiveItem)) {
+                        if (requestId == commentLoadRequestId &&
+                            _selectedDynamic.value?.id_str == item.id_str
+                        ) {
+                            updateCommentUiState {
+                                it.copy(
+                                    comments = persistentListOf(),
+                                    totalCount = 0,
+                                    totalCountKnown = true,
+                                    hasMore = false,
+                                    nextPage = 1,
+                                    dynamicId = dynamicId,
+                                    refreshError = null,
+                                )
+                            }
+                        }
+                        return@launchAccount
+                    }
                     com.android.purebilibili.core.util.Logger.e("DynamicVM", "无法获取评论参数: type=${effectiveItem.type}")
                     if (isRefresh && requestId == commentLoadRequestId &&
                         _selectedDynamic.value?.id_str == item.id_str

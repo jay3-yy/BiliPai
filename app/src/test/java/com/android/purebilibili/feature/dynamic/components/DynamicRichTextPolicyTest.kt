@@ -817,5 +817,83 @@ private fun AnnotatedString.firstLinkTag(prefix: String): String? =
         val map = collectDynamicEmojiUrlMap(listOf(node))
         assertEquals("https://i0.hdslb.com/bfs/emote/baofu.png", map["[豹富]"])
     }
+
+    @Test
+    fun extractDynamicLeadingTopics_promotesConsecutiveUnofficialHashTagsAndDeduplicatesOfficialTopic() {
+        val official = com.android.purebilibili.data.model.response.DynamicTopic(
+            id = 1001L,
+            name = "原神",
+        )
+        val desc = DynamicDesc(
+            text = "#原神##安娜丝塔夏##达妮卡#\n\n旅行者好呀~",
+            rich_text_nodes = listOf(
+                RichTextNode(
+                    type = "RICH_TEXT_NODE_TYPE_WEB",
+                    text = "#原神#",
+                    jump_url = "//search.bilibili.com/all?keyword=原神",
+                ),
+                RichTextNode(
+                    type = "RICH_TEXT_NODE_TYPE_TOPIC",
+                    text = "#安娜丝塔夏#",
+                    rid = "2002",
+                ),
+                RichTextNode(
+                    type = "RICH_TEXT_NODE_TYPE_WEB",
+                    text = "#达妮卡#",
+                    jump_url = "//search.bilibili.com/all?keyword=达妮卡",
+                ),
+                RichTextNode(
+                    type = "RICH_TEXT_NODE_TYPE_TEXT",
+                    text = "\n\n旅行者好呀~",
+                ),
+            ),
+        )
+
+        val result = extractDynamicLeadingTopics(officialTopic = official, desc = desc)
+
+        assertEquals(
+            listOf(
+                DynamicTopicChipItem(name = "原神", topicId = 1001L),
+                DynamicTopicChipItem(name = "安娜丝塔夏", topicId = 2002L),
+                DynamicTopicChipItem(name = "达妮卡", topicId = null),
+            ),
+            result.topics,
+        )
+        assertEquals("旅行者好呀~", result.remainingDesc?.text)
+    }
+
+    @Test
+    fun extractDynamicLeadingTopics_preservesInlineSentenceSubjectHashTag() {
+        val desc = DynamicDesc(text = "#原神#的剧情真不错")
+
+        val result = extractDynamicLeadingTopics(officialTopic = null, desc = desc)
+
+        assertEquals(emptyList(), result.topics)
+        assertEquals("#原神#的剧情真不错", result.remainingDesc?.text)
+    }
+
+    @Test
+    fun buildDynamicRichTextAnnotatedString_rendersWebTypedHashTagAsTopicWithoutUnderline() {
+        val annotated = buildDynamicRichTextAnnotatedString(
+            desc = DynamicDesc(
+                text = "来看看 #原神# 活动",
+                rich_text_nodes = listOf(
+                    RichTextNode(type = "RICH_TEXT_NODE_TYPE_TEXT", text = "来看看 "),
+                    RichTextNode(
+                        type = "RICH_TEXT_NODE_TYPE_WEB",
+                        text = "#原神#",
+                        jump_url = "//search.bilibili.com/all?keyword=%E5%8E%9F%E7%A5%9E",
+                    ),
+                    RichTextNode(type = "RICH_TEXT_NODE_TYPE_TEXT", text = " 活动"),
+                ),
+            ),
+            primaryColor = Color.Blue,
+            textColor = Color.Black,
+        )
+
+        val topicAnnotation = assertNotNull(annotated.firstLinkRange(DYNAMIC_RICH_TEXT_LINK_TOPIC_KEYWORD_PREFIX))
+        assertEquals("原神", topicAnnotation.item)
+        assertTrue(annotated.spanStyles.none { it.item.textDecoration == androidx.compose.ui.text.style.TextDecoration.Underline })
+    }
 }
 

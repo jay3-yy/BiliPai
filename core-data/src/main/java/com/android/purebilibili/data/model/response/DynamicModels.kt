@@ -209,6 +209,7 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
             is JsonArray -> {
                 var merged = DynamicModules()
                 var opusTitle: String? = null
+                var opusBlocked: BlockedMajor? = null
                 val opusContentBlocks = mutableListOf<OpusContentBlock>()
                 element.forEach { node ->
                     val obj = node as? JsonObject ?: return@forEach
@@ -229,6 +230,14 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
                     if (moduleType == "MODULE_TYPE_TITLE" || titleModule != null) {
                         opusTitle = titleModule?.get("text")?.jsonPrimitive?.contentOrNull
                     }
+                    val blockedModule = obj["module_blocked"] as? JsonObject
+                    if (moduleType == "MODULE_TYPE_BLOCKED" || blockedModule != null) {
+                        opusBlocked = blockedModule?.let {
+                            runCatching {
+                                linkCardPayloadJson.decodeFromJsonElement(BlockedMajor.serializer(), it)
+                            }.getOrNull()
+                        } ?: BlockedMajor()
+                    }
                     val contentModule = obj["module_content"] as? JsonObject
                     if (moduleType == "MODULE_TYPE_CONTENT" || contentModule != null) {
                         val paragraphs = contentModule?.get("paragraphs") as? JsonArray
@@ -240,7 +249,8 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
                 }
                 merged.normalizeWithOpusModules(
                     title = opusTitle,
-                    contentBlocks = opusContentBlocks
+                    contentBlocks = opusContentBlocks,
+                    blocked = opusBlocked,
                 )
             }
             else -> DynamicModules()
@@ -804,7 +814,8 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
 
     private fun DynamicModules.normalizeWithOpusModules(
         title: String?,
-        contentBlocks: List<OpusContentBlock>
+        contentBlocks: List<OpusContentBlock>,
+        blocked: BlockedMajor? = null,
     ): DynamicModules {
         val existing = module_dynamic
         val paragraphTexts = contentBlocks.mapNotNull { block ->
@@ -820,7 +831,17 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
         val descText = paragraphTexts.joinToString(separator = "\n").trim()
         val cleanTitle = title?.trim().takeUnless { it.isNullOrBlank() }
         val hasDerivedContent = contentBlocks.isNotEmpty() || descText.isNotBlank() || pics.isNotEmpty() || cleanTitle != null
-        if (!hasDerivedContent) return this
+        if (!hasDerivedContent) {
+            if (blocked == null) return this
+            val existingMajor = existing?.major
+            val blockedMajor = existingMajor?.copy(
+                type = existingMajor.type.ifBlank { "MAJOR_TYPE_BLOCKED" },
+                blocked = existingMajor.blocked ?: blocked,
+            ) ?: DynamicMajor(type = "MAJOR_TYPE_BLOCKED", blocked = blocked)
+            return copy(
+                module_dynamic = (existing ?: DynamicContentModule()).copy(major = blockedMajor)
+            )
+        }
 
         val existingDesc = existing?.desc
         val existingDescText = existingDesc?.text.orEmpty()
@@ -873,7 +894,8 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
         val mergedMajor = existingMajor?.copy(
             type = "MAJOR_TYPE_OPUS",
             opus = mergedOpus,
-        ) ?: DynamicMajor(type = "MAJOR_TYPE_OPUS", opus = mergedOpus)
+            blocked = existingMajor.blocked ?: blocked,
+        ) ?: DynamicMajor(type = "MAJOR_TYPE_OPUS", opus = mergedOpus, blocked = blocked)
         return copy(
             module_dynamic = DynamicContentModule(
                 desc = mergedDesc ?: existingDesc,
@@ -895,7 +917,9 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
 data class DynamicBasic(
     val comment_id_str: String = "",   // 评论区 oid
     val comment_type: Int = 0,         // 评论区 type (1=视频, 11=图片, 17=动态)
-    val rid_str: String = ""           // 资源 id
+    val rid_str: String = "",          // 资源 id
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    val is_only_fans: Boolean = false  // 充电专属动态标记
 )
 
 // --- 动态模块集合 ---
@@ -1391,7 +1415,8 @@ data class DynamicMajor(
     val common: CommonMajor? = null,
     val music: MusicMajor? = null,
     val none: NoneMajor? = null,
-    val upower_common: UpowerCommonMajor? = null
+    val upower_common: UpowerCommonMajor? = null,
+    val blocked: BlockedMajor? = null
 )
 
 //  [新增] 图文动态 (MAJOR_TYPE_OPUS) - B站新版图文格式
@@ -1544,6 +1569,32 @@ data class MusicMajor(
 @Serializable
 data class NoneMajor(
     val tips: String = ""
+)
+
+@Serializable
+data class BlockedMajor(
+    val bg_img: BlockedThemeImage? = null,
+    @Serializable(with = FlexibleIntSerializer::class)
+    val blocked_type: Int = 0,
+    val button: BlockedButton? = null,
+    val title: String = "",
+    val hint_message: String = "",
+    val icon: BlockedThemeImage? = null,
+)
+
+@Serializable
+data class BlockedThemeImage(
+    val img_dark: String = "",
+    val img_day: String = "",
+)
+
+@Serializable
+data class BlockedButton(
+    val icon: String = "",
+    val jump_url: String = "",
+    val text: String = "",
+    @Serializable(with = FlexibleIntSerializer::class)
+    val type: Int = 0,
 )
 
 @Serializable

@@ -462,4 +462,7 @@
     <string name="w11_vis_content_fmt">Post: %1$s</string>
     <string name="w11_got_it">Got it</string>
     <string name="w11_appeal">Appeal</string>
+    <string name="w11_charging_dynamic_title">Charging-exclusive post</string>
+    <string name="w11_charging_dynamic_hint">This is a charging-exclusive post. Charge to view full content.</string>
+    <string name="w11_dynamic_comments_unsupported">Comments are not supported for this post</string>
 </resources>

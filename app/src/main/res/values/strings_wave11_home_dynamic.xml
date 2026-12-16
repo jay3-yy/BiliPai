@@ -462,4 +462,7 @@
     <string name="w11_vis_content_fmt">动态内容：%1$s</string>
     <string name="w11_got_it">知道了</string>
     <string name="w11_appeal">申诉</string>
+    <string name="w11_charging_dynamic_title">充电专属动态</string>
+    <string name="w11_charging_dynamic_hint">该内容为充电专属动态，充电后可查看完整内容</string>
+    <string name="w11_dynamic_comments_unsupported">该动态暂不支持评论</string>
 </resources>

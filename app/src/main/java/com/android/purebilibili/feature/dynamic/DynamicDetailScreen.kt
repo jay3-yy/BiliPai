@@ -614,8 +614,9 @@ fun DynamicDetailScreen(
                             onSortModeChange = interactionViewModel::setDynamicCommentSortMode,
                         )
                     }
+                    val commentsSupported = isDynamicCommentSupported(state.item)
                     val loadError = commentUiState.refreshError
-                        .takeIf { commentUiState.dynamicId == state.item.id_str }
+                        .takeIf { commentUiState.dynamicId == state.item.id_str && commentsSupported }
                     if (loadError != null && comments.isEmpty() && !commentsLoading) {
                         item(key = "dynamic_detail_comment_load_error") {
                             ListLoadError(
@@ -634,6 +635,7 @@ fun DynamicDetailScreen(
                         comments = comments,
                         isLoading = commentsLoading,
                         isLoadingMore = commentsLoadingMore,
+                        commentsSupported = commentsSupported,
                         onViewReplies = { reply, targetReplyId ->
                             val target = if (targetReplyId > 0L || reply.rpid != commentUiState.pinnedRootReplyId) {
                                 targetReplyId

@@ -1,5 +1,8 @@
 package com.android.purebilibili.feature.dynamic.components
 
+import com.android.purebilibili.data.model.response.BlockedButton
+import com.android.purebilibili.data.model.response.BlockedMajor
+import com.android.purebilibili.data.model.response.BlockedThemeImage
 import com.android.purebilibili.data.model.response.CoursesMajor
 import com.android.purebilibili.data.model.response.DynamicMajor
 import com.android.purebilibili.data.model.response.DynamicMajorBadge
@@ -9,6 +12,7 @@ import com.android.purebilibili.data.model.response.MusicMajor
 import com.android.purebilibili.data.model.response.UpowerCommonMajor
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class DynamicMajorCardPolicyTest {
 
@@ -64,5 +68,66 @@ class DynamicMajorCardPolicyTest {
 
         assertEquals("共 12 个视频", card?.subtitle)
         assertEquals("收藏夹", card?.kindLabel)
+    }
+
+    @Test
+    fun blockedChargingMajorMapsToChargingHintCard() {
+        val major = DynamicMajor(
+            type = "MAJOR_TYPE_BLOCKED",
+            blocked = BlockedMajor(
+                blocked_type = 3,
+                hint_message = "充电专属动态，请充电后查看",
+                icon = BlockedThemeImage(img_dark = "dark_icon", img_day = "day_icon"),
+                button = BlockedButton(text = "立即充电", jump_url = "https://www.bilibili.com/h5/upower/index"),
+            ),
+        )
+
+        val darkCard = resolveDynamicMajorCard(major, darkTheme = true)
+        val lightCard = resolveDynamicMajorCard(major, darkTheme = false)
+
+        assertEquals("充电专属动态，请充电后查看", darkCard?.title)
+        assertEquals("充电专属", darkCard?.kindLabel)
+        assertEquals("立即充电", darkCard?.actionLabel)
+        assertEquals("dark_icon", darkCard?.cover)
+        assertEquals("day_icon", lightCard?.cover)
+        assertEquals(true, darkCard?.enabled)
+    }
+
+    @Test
+    fun blockedMajorPreservesSeparateTitleAndHintMessage() {
+        val major = DynamicMajor(
+            type = "MAJOR_TYPE_BLOCKED",
+            blocked = BlockedMajor(
+                blocked_type = 1,
+                title = "充电专属内容",
+                hint_message = "充电后即可查看完整图文",
+            ),
+        )
+
+        val card = resolveDynamicMajorCard(major, darkTheme = false)
+
+        assertEquals("充电专属内容", card?.title)
+        assertEquals("充电后即可查看完整图文", card?.subtitle)
+        assertEquals("充电专属", card?.kindLabel)
+    }
+
+    @Test
+    fun onlyFansWithoutBodyContentFallsBackToChargingPlaceholder() {
+        val emptyCard = resolveDynamicMajorCard(
+            major = null,
+            darkTheme = false,
+            isOnlyFans = true,
+            hasVisibleBodyContent = false,
+        )
+        val visibleBodyCard = resolveDynamicMajorCard(
+            major = null,
+            darkTheme = false,
+            isOnlyFans = true,
+            hasVisibleBodyContent = true,
+        )
+
+        assertEquals("充电专属动态", emptyCard?.title)
+        assertEquals("充电专属", emptyCard?.kindLabel)
+        assertNull(visibleBodyCard)
     }
 }

@@ -15,6 +15,7 @@ import com.android.purebilibili.core.util.BilibiliNavigationTarget
 import com.android.purebilibili.core.util.BilibiliNavigationTargetParser
 import com.android.purebilibili.data.model.response.DynamicDesc
 import com.android.purebilibili.data.model.response.DynamicItem
+import com.android.purebilibili.data.model.response.DynamicTopic
 import com.android.purebilibili.data.model.response.OpusContentBlock
 import com.android.purebilibili.data.model.response.plainText
 import com.android.purebilibili.data.model.response.EmojiInfo
@@ -80,6 +81,214 @@ internal fun resolveDynamicRichTextLinkAction(tag: String): DynamicRichTextLinkA
                 ?.let(DynamicRichTextLinkAction::TopicKeyword)
         else -> null
     }
+}
+
+internal data class DynamicTopicChipItem(
+    val name: String,
+    val topicId: Long? = null,
+)
+
+internal data class DynamicLeadingTopicsResult(
+    val topics: List<DynamicTopicChipItem>,
+    val remainingDesc: DynamicDesc?,
+    val remainingOpusBlocks: List<OpusContentBlock> = emptyList(),
+)
+
+private val DYNAMIC_SINGLE_HASH_TAG_PATTERN = Regex("""^#([^#\n\r\t]+)#$""")
+
+internal fun isDynamicRichTextTopicLikeNode(
+    nodeType: String,
+    node: RichTextNode,
+): Boolean {
+    val normalized = nodeType.trim().removePrefix("RICH_TEXT_NODE_TYPE_").uppercase()
+    if (normalized == "TOPIC" || normalized == "TAG") return true
+    if (normalized in setOf("WEB", "LINK", "URL")) {
+        val token = resolveDynamicRichTextNodeToken(node).trim()
+        if (!DYNAMIC_SINGLE_HASH_TAG_PATTERN.matches(token)) return false
+        val jumpUrl = node.jump_url.orEmpty().lowercase()
+        return jumpUrl.isBlank() ||
+            jumpUrl.contains("search.bilibili.com") ||
+            jumpUrl.startsWith("bilibili://search") ||
+            jumpUrl.contains("topic")
+    }
+    return false
+}
+
+internal fun extractDynamicLeadingTopics(
+    officialTopic: DynamicTopic?,
+    desc: DynamicDesc?,
+    opusBlocks: List<OpusContentBlock> = emptyList(),
+): DynamicLeadingTopicsResult {
+    val collected = linkedMapOf<String, DynamicTopicChipItem>()
+    fun addTopic(rawName: String, topicId: Long?) {
+        val cleanName = rawName.trim().removePrefix("#").removeSuffix("#").trim()
+        if (cleanName.isEmpty()) return
+        val key = cleanName.lowercase()
+        val existing = collected[key]
+        if (existing == null) {
+            collected[key] = DynamicTopicChipItem(name = cleanName, topicId = topicId?.takeIf { it > 0L })
+        } else if (existing.topicId == null && topicId != null && topicId > 0L) {
+            collected[key] = existing.copy(topicId = topicId)
+        }
+    }
+
+    officialTopic?.takeIf { it.name.isNotBlank() }?.let { topic ->
+        addTopic(topic.name, topic.id.takeIf { it > 0L })
+    }
+
+    val descExtraction = desc?.let(::extractLeadingTopicTagsFromDesc)
+    descExtraction?.first.orEmpty().forEach { addTopic(it.name, it.topicId) }
+
+    var remainingOpusBlocks = opusBlocks
+    val firstTextBlock = opusBlocks.firstOrNull() as? OpusContentBlock.Text
+    if (firstTextBlock != null) {
+        val blockDesc = DynamicDesc(
+            text = firstTextBlock.text,
+            rich_text_nodes = firstTextBlock.richTextNodes,
+        )
+        val blockExtraction = extractLeadingTopicTagsFromDesc(blockDesc)
+        if (blockExtraction.first.isNotEmpty()) {
+            blockExtraction.first.forEach { addTopic(it.name, it.topicId) }
+            val trimmedBlockDesc = blockExtraction.second
+            remainingOpusBlocks = if (trimmedBlockDesc == null || !shouldRenderDynamicRichText(trimmedBlockDesc)) {
+                opusBlocks.drop(1)
+            } else {
+                listOf(
+                    firstTextBlock.copy(
+                        text = trimmedBlockDesc.text,
+                        richTextNodes = trimmedBlockDesc.rich_text_nodes,
+                    )
+                ) + opusBlocks.drop(1)
+            }
+        }
+    }
+
+    return DynamicLeadingTopicsResult(
+        topics = collected.values.toList(),
+        remainingDesc = descExtraction?.second ?: desc,
+        remainingOpusBlocks = remainingOpusBlocks,
+    )
+}
+
+private fun extractLeadingTopicTagsFromDesc(
+    desc: DynamicDesc,
+): Pair<List<DynamicTopicChipItem>, DynamicDesc?> {
+    val renderNodes = resolveDynamicRichTextNodesForText(
+        text = desc.text,
+        nodes = desc.rich_text_nodes,
+    )
+    val useNodes = renderNodes.isNotEmpty() && (
+        desc.text.isBlank() ||
+            shouldUseDynamicRichTextNodes(desc) ||
+            renderNodes != desc.rich_text_nodes
+        )
+
+    val fullText = if (useNodes) {
+        resolveDynamicRichTextNodeDisplayText(renderNodes)
+    } else {
+        desc.text
+    }
+    if (fullText.isBlank()) return emptyList<DynamicTopicChipItem>() to desc
+
+    // Build topicId lookup from structured nodes so extracted tags keep their topicId when present.
+    val topicIdByLowerName = buildMap<String, Long> {
+        renderNodes.forEach { node ->
+            if (isDynamicRichTextTopicLikeNode(node.type, node)) {
+                val id = resolveDynamicRichTextTopicId(node) ?: return@forEach
+                val name = resolveDynamicRichTextNodeToken(node)
+                    .trim()
+                    .removePrefix("#")
+                    .removeSuffix("#")
+                    .trim()
+                    .lowercase()
+                if (name.isNotEmpty()) putIfAbsent(name, id)
+            }
+        }
+    }
+
+    val extracted = mutableListOf<DynamicTopicChipItem>()
+    var cursor = 0
+    while (cursor < fullText.length && (fullText[cursor] == ' ' || fullText[cursor] == '\t' || fullText[cursor] == '\u3000')) {
+        cursor++
+    }
+    var lastTagEnd = -1
+    while (cursor < fullText.length) {
+        if (fullText[cursor] != '#') break
+        val match = DYNAMIC_RICH_TEXT_TOPIC_PATTERN.matchAt(fullText, cursor) ?: break
+        val keyword = match.groupValues[1].trim()
+        if (keyword.isEmpty()) break
+        extracted += DynamicTopicChipItem(
+            name = keyword,
+            topicId = topicIdByLowerName[keyword.lowercase()],
+        )
+        lastTagEnd = match.range.last + 1
+        cursor = lastTagEnd
+        while (cursor < fullText.length && (fullText[cursor] == ' ' || fullText[cursor] == '\t' || fullText[cursor] == '\u3000')) {
+            cursor++
+        }
+    }
+    if (extracted.isEmpty() || lastTagEnd < 0) {
+        return emptyList<DynamicTopicChipItem>() to desc
+    }
+
+    // Only promote leading #tag# tokens when terminated cleanly by end-of-text, newline, or whitespace,
+    // so inline sentence subjects like "#原神#的剧情真好" are never ripped out.
+    val boundaryValid = lastTagEnd >= fullText.length ||
+        fullText[lastTagEnd] == '\n' ||
+        fullText[lastTagEnd] == '\r' ||
+        fullText[lastTagEnd] == ' ' ||
+        fullText[lastTagEnd] == '\t' ||
+        fullText[lastTagEnd] == '\u3000'
+    if (!boundaryValid) {
+        return emptyList<DynamicTopicChipItem>() to desc
+    }
+
+    var stripEnd = lastTagEnd
+    while (stripEnd < fullText.length && fullText[stripEnd].isWhitespace()) {
+        stripEnd++
+    }
+
+    val remainingText = fullText.substring(stripEnd)
+    val remainingNodes = if (useNodes) {
+        trimLeadingCharactersFromRichTextNodes(renderNodes, stripEnd)
+    } else {
+        emptyList()
+    }
+    val remainingDesc = if (remainingText.isBlank() && remainingNodes.isEmpty()) {
+        null
+    } else {
+        DynamicDesc(
+            text = remainingText,
+            rich_text_nodes = remainingNodes,
+        )
+    }
+    return extracted to remainingDesc
+}
+
+private fun trimLeadingCharactersFromRichTextNodes(
+    nodes: List<RichTextNode>,
+    charsToDrop: Int,
+): List<RichTextNode> {
+    if (charsToDrop <= 0) return nodes
+    var remainingToDrop = charsToDrop
+    val result = mutableListOf<RichTextNode>()
+    nodes.forEach { node ->
+        if (remainingToDrop <= 0) {
+            result += node
+            return@forEach
+        }
+        val token = resolveDynamicRichTextNodeToken(node)
+        if (token.length <= remainingToDrop) {
+            remainingToDrop -= token.length
+        } else {
+            val sliced = token.substring(remainingToDrop)
+            remainingToDrop = 0
+            if (sliced.isNotEmpty()) {
+                result += node.copy(text = sliced, orig_text = sliced)
+            }
+        }
+    }
+    return result
 }
 
 internal enum class DynamicRichTextOpenMode {
@@ -626,7 +835,7 @@ private fun AnnotatedString.Builder.appendDynamicRichTextNode(
             )
         }
 
-        nodeType.equals("TOPIC", ignoreCase = true) -> {
+        isDynamicRichTextTopicLikeNode(nodeType, node) -> {
             appendDynamicRichTextTopic(
                 node = node,
                 primaryColor = primaryColor,

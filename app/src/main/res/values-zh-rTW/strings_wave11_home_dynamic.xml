@@ -462,4 +462,7 @@
     <string name="w11_vis_content_fmt">動態內容：%1$s</string>
     <string name="w11_got_it">知道了</string>
     <string name="w11_appeal">申訴</string>
+    <string name="w11_charging_dynamic_title">充電專屬動態</string>
+    <string name="w11_charging_dynamic_hint">此內容為充電專屬動態，充電後可查看完整內容</string>
+    <string name="w11_dynamic_comments_unsupported">此動態暫不支援評論</string>
 </resources>

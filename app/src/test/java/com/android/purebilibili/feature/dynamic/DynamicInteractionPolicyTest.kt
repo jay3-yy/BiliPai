@@ -24,6 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotSame
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DynamicInteractionPolicyTest {
@@ -458,6 +459,79 @@ class DynamicInteractionPolicyTest {
         assertNotSame(original, updated.first())
         assertEquals(7, original.modules.module_stat?.like?.count)
         assertEquals(8, updated.first().modules.module_stat?.like?.count)
+    }
+
+    @Test
+    fun `live room dynamic without basic comment subject is treated as comment unsupported`() {
+        val liveItem = DynamicItem(
+            id_str = "297321896818230123",
+            type = "DYNAMIC_TYPE_LIVE",
+            modules = DynamicModules(
+                module_dynamic = DynamicContentModule(
+                    major = DynamicMajor(
+                        type = "MAJOR_TYPE_LIVE",
+                        live = com.android.purebilibili.data.model.response.LiveMajor(
+                            id = "12345",
+                            title = "再回塔科夫PVE",
+                        ),
+                    )
+                )
+            ),
+        )
+
+        assertFalse(isDynamicCommentSupported(liveItem))
+        assertNull(resolveDynamicCommentTarget(liveItem))
+        assertEquals(emptyList(), resolveDynamicCommentTargets(liveItem))
+    }
+
+    @Test
+    fun `forward of live room dynamic does not append invalid orig comment candidate`() {
+        val liveOrig = DynamicItem(
+            id_str = "297321896818230123",
+            type = "DYNAMIC_TYPE_LIVE",
+            modules = DynamicModules(
+                module_dynamic = DynamicContentModule(
+                    major = DynamicMajor(
+                        type = "MAJOR_TYPE_LIVE",
+                        live = com.android.purebilibili.data.model.response.LiveMajor(id = "12345"),
+                    )
+                )
+            ),
+        )
+        val forwardItem = DynamicItem(
+            id_str = "999888777666",
+            type = "DYNAMIC_TYPE_FORWARD",
+            orig = liveOrig,
+        )
+
+        assertTrue(isDynamicCommentSupported(forwardItem))
+        assertEquals(
+            listOf(DynamicCommentTarget(oid = 999888777666L, type = 17)),
+            resolveDynamicCommentTargets(forwardItem),
+        )
+    }
+
+    @Test
+    fun `live room dynamic with explicit basic comment subject still resolves comment target`() {
+        val liveItem = DynamicItem(
+            id_str = "297321896818230123",
+            type = "DYNAMIC_TYPE_LIVE",
+            basic = com.android.purebilibili.data.model.response.DynamicBasic(
+                comment_id_str = "555666",
+                comment_type = 17,
+            ),
+            modules = DynamicModules(
+                module_dynamic = DynamicContentModule(
+                    major = DynamicMajor(type = "MAJOR_TYPE_LIVE")
+                )
+            ),
+        )
+
+        assertTrue(isDynamicCommentSupported(liveItem))
+        assertEquals(
+            DynamicCommentTarget(oid = 555666L, type = 17),
+            resolveDynamicCommentTarget(liveItem),
+        )
     }
 }
 

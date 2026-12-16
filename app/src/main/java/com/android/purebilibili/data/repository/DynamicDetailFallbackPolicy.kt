@@ -254,10 +254,29 @@ internal fun mergeDynamicDetailInteractionMetadata(
     } else {
         detailContent
     }
+    val mergedBasicBase = detailBasic ?: seedBasic ?: detailItem.basic ?: seedItem.basic
+    val mergedBasic = if (mergedBasicBase != null && !mergedBasicBase.is_only_fans && seedItem.basic?.is_only_fans == true) {
+        mergedBasicBase.copy(is_only_fans = true)
+    } else {
+        mergedBasicBase
+    }
+    val finalContent = if (mergedContent != null &&
+        mergedContent.major?.blocked == null &&
+        (seedContent?.major?.blocked != null || seedContent?.major?.type == "MAJOR_TYPE_BLOCKED")
+    ) {
+        val existingMajor = mergedContent.major
+        val preservedMajor = existingMajor?.copy(
+            type = existingMajor.type.ifBlank { "MAJOR_TYPE_BLOCKED" },
+            blocked = seedContent.major?.blocked,
+        ) ?: seedContent.major
+        mergedContent.copy(major = preservedMajor)
+    } else {
+        mergedContent
+    }
     return detailItem.copy(
-        basic = detailBasic ?: seedBasic ?: detailItem.basic,
+        basic = mergedBasic,
         modules = detailItem.modules.copy(
-            module_dynamic = mergedContent,
+            module_dynamic = finalContent,
             module_stat = detailItem.modules.module_stat ?: seedItem.modules.module_stat,
         )
     )

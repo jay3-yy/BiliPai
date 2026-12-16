@@ -923,6 +923,7 @@ fun LazyListScope.dynamicInlineCommentItems(
     skeletonSlotCount: Int = DYNAMIC_COMMENT_SKELETON_MIN_SLOTS,
     pinnedReplyIds: Set<Long> = emptySet(),
     menuCallbacks: ReplyMenuCallbacks? = null,
+    commentsSupported: Boolean = true,
 ) {
     when {
         isLoading && comments.isEmpty() -> dynamicCommentSkeletonItems(
@@ -938,7 +939,11 @@ fun LazyListScope.dynamicInlineCommentItems(
                 contentAlignment = Alignment.Center,
             ) {
                 AppText(
-                    resolveDynamicCommentEmptyLabel(),
+                    if (commentsSupported) {
+                        resolveDynamicCommentEmptyLabel()
+                    } else {
+                        stringResource(R.string.w11_dynamic_comments_unsupported)
+                    },
                     color = AppContentColors.secondaryText()
                 )
             }
