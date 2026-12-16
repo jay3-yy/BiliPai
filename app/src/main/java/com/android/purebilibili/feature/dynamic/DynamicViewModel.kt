@@ -781,7 +781,8 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 loadDynamicFeedInternal(
                     refresh = true,
                     showLoading = _uiState.value.timelinePage(requestType).items.isEmpty(),
-                    requestType = requestType
+                    requestType = requestType,
+                    advanceUpdateBaseline = showRefreshIndicator,
                 )
             }
         } finally {
@@ -1241,7 +1242,8 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     private suspend fun loadDynamicFeedInternal(
         refresh: Boolean,
         showLoading: Boolean = false,
-        requestType: String
+        requestType: String,
+        advanceUpdateBaseline: Boolean = false,
     ) {
         if (!refresh && timelinePagingSessions[requestType] != null) {
             timelinePagingSessions[requestType]?.append()
@@ -1286,6 +1288,12 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     val refreshError = (states?.refresh as? LoadState.Error)?.error
                     val appendError = (states?.append as? LoadState.Error)?.error
                     val hasNewPages = states?.refresh is LoadState.NotLoading && pages.size > appliedPages
+                    val isFirstRefreshResult = appliedPages == 0 && states?.refresh is LoadState.NotLoading
+                    val responseUpdateBaseline = if (isFirstRefreshResult) {
+                        pages.firstOrNull()?.page?.updateBaseline.orEmpty()
+                    } else {
+                        ""
+                    }
                     val newChunks = if (hasNewPages) pages.drop(appliedPages) else emptyList()
                     if (newChunks.isNotEmpty()) {
                         // 新一页动态到手就预热其中的视频卡判定，点击进详情时首帧即正确布局。
@@ -1322,6 +1330,23 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                                 error = null,
                                 errorSource = DynamicFeedErrorSource.NONE,
                                 hasMore = states?.append?.endOfPaginationReached != true
+                            )
+                        }
+                    }
+                    if (isFirstRefreshResult && responseUpdateBaseline.isNotBlank()) {
+                        val currentBaseline = DynamicRepository.currentUpdateBaseline(
+                            scope = com.android.purebilibili.data.repository.DynamicFeedScope.DYNAMIC_SCREEN,
+                            type = requestType,
+                        )
+                        if (com.android.purebilibili.data.repository.shouldSyncDynamicUpdateBaseline(
+                                currentBaseline = currentBaseline,
+                                advanceBaseline = advanceUpdateBaseline,
+                            )
+                        ) {
+                            DynamicRepository.syncUpdateBaseline(
+                                scope = com.android.purebilibili.data.repository.DynamicFeedScope.DYNAMIC_SCREEN,
+                                type = requestType,
+                                updateBaseline = responseUpdateBaseline,
                             )
                         }
                     }

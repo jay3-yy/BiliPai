@@ -415,11 +415,9 @@ fun DynamicSidebar(
                         hasScrolled = hasScrolled,
                         initialEntranceActive = initialEntranceActive
                     )
-                    // 挂 animateItem：Live 折叠展开/收起时头像淡入淡出，其余条目随位移过渡。
                     CascadeSidebarItem(
                         index = index,
                         enabled = shouldAnimate,
-                        itemModifier = Modifier.animateItem(),
                         content = {
                             SidebarUserItem(
                                 user = user,
@@ -509,11 +507,11 @@ fun DynamicSidebar(
 private fun CascadeSidebarItem(
     index: Int,
     enabled: Boolean = true,
-    itemModifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    if (!enabled) {
-        Box(modifier = itemModifier) {
+    val animateEntrance = remember { enabled }
+    if (!animateEntrance) {
+        Box {
             content()
         }
         return
@@ -540,11 +538,10 @@ private fun CascadeSidebarItem(
     )
 
     Box(
-        modifier = itemModifier
-            .graphicsLayer {
-                translationY = offsetYState.value
-                this.alpha = alphaState.value
-            }
+        modifier = Modifier.graphicsLayer {
+            translationY = offsetYState.value
+            this.alpha = alphaState.value
+        }
     ) {
         content()
     }

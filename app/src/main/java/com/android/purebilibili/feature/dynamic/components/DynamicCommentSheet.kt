@@ -7,6 +7,9 @@ import com.android.purebilibili.feature.video.ui.components.commentThreadNavigat
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.AsyncListMotionPhase
+import com.android.purebilibili.core.ui.components.asyncListItemMotion
+import com.android.purebilibili.core.ui.components.rememberAsyncListMotionPhase
 import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 
 import com.android.purebilibili.core.ui.AppSpacingTokens
@@ -20,7 +23,6 @@ import com.android.purebilibili.core.ui.skeleton.CommentListItemSkeleton
 
 import android.content.Context
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import com.android.purebilibili.feature.video.ui.components.resolveCommentThreadCoveredBlurProgress
 import com.android.purebilibili.feature.video.ui.components.resolveCommentThreadPredictiveBackOffsetY
@@ -526,6 +528,11 @@ fun DynamicCommentSheet(
                         onRefresh = onRefresh,
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        val listMotionPhase = rememberAsyncListMotionPhase(
+                            scopeKey = Unit,
+                            showSkeleton = isLoading && comments.isEmpty(),
+                            contentAvailable = comments.isNotEmpty(),
+                        )
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -539,6 +546,7 @@ fun DynamicCommentSheet(
                                 isLoading && comments.isEmpty() -> dynamicCommentSkeletonItems(
                                     slotCount = commentSkeletonSlotCount,
                                     keyPrefix = "dynamic_comment_skeleton_",
+                                    motionPhase = listMotionPhase,
                                 )
 
                                 comments.isEmpty() -> item(
@@ -602,7 +610,7 @@ fun DynamicCommentSheet(
                                             )
                                         }
                                         ReplyItemView(
-                                            modifier = dynamicCommentItemModifier(),
+                                            modifier = dynamicCommentItemModifier(listMotionPhase),
                                             avatarListState = listState.takeIf { avatarPushEnabled },
                                             item = reply,
                                             animateSupplementedSubReplies = true,
@@ -857,28 +865,13 @@ fun DynamicInlineCommentHeader(
 /** 真实评论项的复用类型；临时骨架使用独立类型。 */
 internal const val DYNAMIC_COMMENT_ITEM_CONTENT_TYPE = "dynamic_comment_item"
 
-private const val DYNAMIC_COMMENT_FADE_IN_MILLIS = 220
-private const val DYNAMIC_COMMENT_FADE_OUT_MILLIS = 160
-private const val DYNAMIC_COMMENT_PLACEMENT_DAMPING = 0.9f
-private const val DYNAMIC_COMMENT_PLACEMENT_STIFFNESS = 220f
-
 /**
- * 真实评论使用淡入、淡出和位移动画；临时骨架不参与离场动画。
+ * 评论沿用共享异步列表阶段：首屏直接显示，后续新增/排序才做位移。
  */
 @Composable
-internal fun LazyItemScope.dynamicCommentItemModifier(): Modifier =
-    if (LocalAppThemeConfig.current.uiEntranceAnimationEnabled) {
-        Modifier.animateItem(
-            fadeInSpec = tween(durationMillis = DYNAMIC_COMMENT_FADE_IN_MILLIS),
-            placementSpec = spring(
-                dampingRatio = DYNAMIC_COMMENT_PLACEMENT_DAMPING,
-                stiffness = DYNAMIC_COMMENT_PLACEMENT_STIFFNESS,
-            ),
-            fadeOutSpec = tween(durationMillis = DYNAMIC_COMMENT_FADE_OUT_MILLIS),
-        )
-    } else {
-        Modifier
-    }
+internal fun LazyItemScope.dynamicCommentItemModifier(
+    phase: AsyncListMotionPhase = AsyncListMotionPhase.SubsequentContent,
+): Modifier = asyncListItemMotion(phase)
 
 /**
  * 骨架「稳定槽位」：拆成多个独立 lazy item，而不是以前那种「1 个 item 里塞 N 行」。
@@ -888,6 +881,7 @@ internal fun LazyItemScope.dynamicCommentItemModifier(): Modifier =
 internal fun LazyListScope.dynamicCommentSkeletonItems(
     slotCount: Int,
     keyPrefix: String,
+    motionPhase: AsyncListMotionPhase = AsyncListMotionPhase.Skeleton,
 ) {
     val slots = List(slotCount.coerceAtLeast(1)) { it }
     items(
@@ -896,8 +890,7 @@ internal fun LazyListScope.dynamicCommentSkeletonItems(
         contentType = { "dynamic_comment_skeleton" },
     ) { slotIndex ->
         CommentListItemSkeleton(
-            // 不给临时骨架保留离场图层；真实评论仍保留原有进场和位移动画。
-            modifier = Modifier,
+            modifier = asyncListItemMotion(motionPhase),
             slotIndex = slotIndex,
         )
     }

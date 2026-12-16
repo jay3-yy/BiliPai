@@ -9,6 +9,8 @@ import com.android.purebilibili.navigation.isTabSelectionInProgress
 import com.android.purebilibili.navigation.tabIndicatorPosition
 import com.android.purebilibili.core.ui.common.verticalPriorityHorizontalPagerSwipe
 import com.android.purebilibili.core.ui.components.appActionWithFeedback
+import com.android.purebilibili.core.ui.components.asyncStaggeredItemMotion
+import com.android.purebilibili.core.ui.components.rememberAsyncListMotionPhase
 
 import com.android.purebilibili.core.ui.AppContentColors
 
@@ -2033,6 +2035,11 @@ internal fun DynamicList(
     }
     // 骨架使用固定色，作者分类跨页查找时沿用同一批占位。
     val skeletonBlockColor = rememberStaticSkeletonBlockColor()
+    val listMotionPhase = rememberAsyncListMotionPhase(
+        scopeKey = logicalTab to selectedUserId,
+        showSkeleton = showSkeleton,
+        contentAvailable = filteredItems.isNotEmpty(),
+    )
 
     val dynamicHorizontalArrangement = Arrangement.spacedBy(resolveDynamicTimelineHorizontalSpacing())
 
@@ -2087,12 +2094,11 @@ internal fun DynamicList(
                 contentType = { "dynamic_skeleton" }
             ) { index ->
                 val dynLoadingUserDesc = stringResource(R.string.sm_dyn_loading_user_desc)
+                val skeletonMotion = asyncStaggeredItemMotion(listMotionPhase)
                 com.android.purebilibili.feature.dynamic.components.DynamicFeedSkeletonCard(
-                    modifier = when {
-                        !isSelectedUserTabActive -> Modifier.animateItem()
-                        index == 0 -> Modifier.semantics { contentDescription = dynLoadingUserDesc }
-                        else -> Modifier
-                    },
+                    modifier = if (isSelectedUserTabActive && index == 0) {
+                        skeletonMotion.semantics { contentDescription = dynLoadingUserDesc }
+                    } else skeletonMotion,
                     blockColor = skeletonBlockColor,
                 )
             }
@@ -2125,7 +2131,7 @@ internal fun DynamicList(
                 key = { index -> dynamicGridKeys[index] },
                 contentType = { index -> "dynamic_card_${filteredItems[index].type}" }
             ) { index ->
-                Box(modifier = Modifier.animateItem()) {
+                Box(modifier = asyncStaggeredItemMotion(listMotionPhase)) {
                     dynamicCard(filteredItems[index])
                 }
             }
@@ -2146,7 +2152,7 @@ internal fun DynamicList(
                     "dynamic_card_${filteredItems[oldContentDividerIndex + offset].type}"
                 }
             ) { offset ->
-                Box(modifier = Modifier.animateItem()) {
+                Box(modifier = asyncStaggeredItemMotion(listMotionPhase)) {
                     dynamicCard(filteredItems[oldContentDividerIndex + offset])
                 }
             }
@@ -2156,7 +2162,7 @@ internal fun DynamicList(
                 key = { index -> dynamicGridKeys[index] },
                 contentType = { index -> "dynamic_card_${filteredItems[index].type}" }
             ) { index ->
-                Box(modifier = Modifier.animateItem()) {
+                Box(modifier = asyncStaggeredItemMotion(listMotionPhase)) {
                     dynamicCard(filteredItems[index])
                 }
             }

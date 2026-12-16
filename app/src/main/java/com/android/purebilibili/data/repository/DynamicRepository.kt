@@ -159,6 +159,19 @@ object DynamicRepository {
         scope: DynamicFeedScope = DynamicFeedScope.DYNAMIC_SCREEN,
         type: String = "all"
     ): String = feedPagination.updateBaseline(scope, type)
+
+    fun syncUpdateBaseline(
+        scope: DynamicFeedScope = DynamicFeedScope.DYNAMIC_SCREEN,
+        type: String = "all",
+        updateBaseline: String,
+    ) {
+        if (updateBaseline.isBlank()) return
+        feedPagination.updateBaseline(
+            scope = scope,
+            type = type,
+            updateBaseline = updateBaseline,
+        )
+    }
     
     /**
      *  [新增] 获取指定用户的动态列表
@@ -629,6 +642,11 @@ internal fun resolveDynamicUpdateCountBaseline(
     if (advanceBaseline) return responseBaseline
     return currentBaseline
 }
+
+internal fun shouldSyncDynamicUpdateBaseline(
+    currentBaseline: String,
+    advanceBaseline: Boolean,
+): Boolean = advanceBaseline || currentBaseline.isBlank()
 
 internal fun shouldUseDynamicIncrementalRefresh(
     refresh: Boolean,
