@@ -357,13 +357,26 @@ internal object PerformanceCapture {
 
     suspend fun start(context: Context) {
         val environment = withContext(Dispatchers.IO) {
+            val androidNativeLiquidGlass = com.android.purebilibili.core.store.SettingsManager
+                .getAndroidNativeLiquidGlassEnabled(context)
+                .first()
+            val legacyLiquidGlass = com.android.purebilibili.core.store.SettingsManager
+                .getLiquidGlassEnabled(context)
+                .first()
             JSONObject().put("version", BuildConfig.VERSION_NAME).put("versionCode", BuildConfig.VERSION_CODE)
                 .put("buildType", BuildConfig.BUILD_TYPE).put("debug", BuildConfig.DEBUG)
                 .put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL)
                 .put("sdk", Build.VERSION.SDK_INT).put("android", Build.VERSION.RELEASE)
                 .put("processors", Runtime.getRuntime().availableProcessors())
                 .put("uiStyle", com.android.purebilibili.core.store.SettingsManager.getUiStyle(context).first().name)
-                .put("liquidGlass", com.android.purebilibili.core.store.SettingsManager.getLiquidGlassEnabled(context).first())
+                .put(
+                    "liquidGlass",
+                    resolvePerformanceCaptureLiquidGlassEnabled(
+                        androidNativeLiquidGlassEnabled = androidNativeLiquidGlass,
+                        legacyLiquidGlassEnabled = legacyLiquidGlass,
+                    ),
+                )
+                .put("androidNativeLiquidGlass", androidNativeLiquidGlass)
         }
         synchronized(this) {
             val current = Session(environment).apply {
@@ -799,3 +812,8 @@ internal object PerformanceCapture {
         }
     }
 }
+
+internal fun resolvePerformanceCaptureLiquidGlassEnabled(
+    androidNativeLiquidGlassEnabled: Boolean,
+    legacyLiquidGlassEnabled: Boolean,
+): Boolean = androidNativeLiquidGlassEnabled || legacyLiquidGlassEnabled

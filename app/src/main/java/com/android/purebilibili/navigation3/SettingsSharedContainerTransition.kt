@@ -243,6 +243,7 @@ internal class SettingsSharedContainerTransition(
 
     override fun Modifier.transformEntry(scope: NavTransitionScope): Modifier =
         navigationBlurBlend(
+            freezeOpaqueSource = true,
             frameProvider = {
                 val covered = if (scope.relativeDepth.isFinite()) scope.relativeDepth.coerceIn(0f, 1f) else 0f
                 val tier = blurMotionTier()

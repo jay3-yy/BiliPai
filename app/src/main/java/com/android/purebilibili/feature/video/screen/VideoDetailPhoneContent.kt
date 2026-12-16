@@ -420,7 +420,11 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                                 .fillMaxSize()
                                 .then(bottomInputBarBackdropSource?.modifier ?: Modifier)
                                 .then(
-                                    if (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current) {
+                                    if (
+                                        com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
+                                            showExternalPlaylistQueueBarOnCurrentTab &&
+                                            !floatingLiquidBottomInputBar
+                                    ) {
                                         Modifier.hazeSourceCompat(hazeState)
                                     } else Modifier
                                 )

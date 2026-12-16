@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.IntSize
 import com.android.purebilibili.core.ui.adaptive.MotionTier
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class NavigationBlurBlendTest {
@@ -150,5 +151,59 @@ class NavigationBlurBlendTest {
         )
         assertEquals(0f, reduced.alpha)
         assertEquals(0f, reduced.radiusPx)
+    }
+
+    @Test
+    fun opaqueMidFlightFrozenSourceSkipsRedundantRecordingUntilTailOrViewportChange() {
+        // Default live mode always records.
+        assertTrue(
+            shouldRecordNavigationBlurSourceFrame(
+                hasSourceSnapshot = true,
+                hasFullAlphaSnapshot = true,
+                frameAlpha = 1f,
+                viewportChanged = false,
+                freezeOpaqueSource = false,
+            ),
+        )
+        // First opaque frame records once.
+        assertTrue(
+            shouldRecordNavigationBlurSourceFrame(
+                hasSourceSnapshot = false,
+                hasFullAlphaSnapshot = false,
+                frameAlpha = 1f,
+                viewportChanged = false,
+                freezeOpaqueSource = true,
+            ),
+        )
+        // Subsequent full-alpha frames skip re-recording while viewport is unchanged.
+        assertFalse(
+            shouldRecordNavigationBlurSourceFrame(
+                hasSourceSnapshot = true,
+                hasFullAlphaSnapshot = true,
+                frameAlpha = 1f,
+                viewportChanged = false,
+                freezeOpaqueSource = true,
+            ),
+        )
+        // Viewport resize invalidates frozen snapshot.
+        assertTrue(
+            shouldRecordNavigationBlurSourceFrame(
+                hasSourceSnapshot = true,
+                hasFullAlphaSnapshot = true,
+                frameAlpha = 1f,
+                viewportChanged = true,
+                freezeOpaqueSource = true,
+            ),
+        )
+        // Near-clear reveal tail refreshes live content.
+        assertTrue(
+            shouldRecordNavigationBlurSourceFrame(
+                hasSourceSnapshot = true,
+                hasFullAlphaSnapshot = true,
+                frameAlpha = 0.65f,
+                viewportChanged = false,
+                freezeOpaqueSource = true,
+            ),
+        )
     }
 }

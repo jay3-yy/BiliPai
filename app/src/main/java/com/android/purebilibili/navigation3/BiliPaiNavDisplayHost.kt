@@ -137,6 +137,18 @@ internal class BiliPaiProgrammaticBackDispatcher {
     }
 }
 
+/** 共享容器飞行、预测返回或离场阶段暂缓目标页玻璃/Haze 离屏录制，落稳近全屏后再恢复。 */
+internal fun shouldPauseContainerDestinationBackdropRecording(
+    ownsContainerPresentation: Boolean,
+    isRemoving: Boolean,
+    hasActiveGesture: Boolean,
+    relativeDepth: Float,
+): Boolean = ownsContainerPresentation && (
+    isRemoving ||
+        hasActiveGesture ||
+        (relativeDepth.isFinite() && relativeDepth <= -0.02f)
+    )
+
 @Composable
 internal fun BiliPaiNavDisplayHost(
     backStack: NavBackStack<BiliPaiNavKey>,
@@ -1598,14 +1610,11 @@ internal fun BiliPaiNavDisplayHost(
                                 ),
                             ) {
                                 chatSpace?.Background(navScope, AppSurfaceTokens.chromeBackground())
-                                // 直播/番剧卡片容器飞行期间暂缓目标页玻璃/Haze 离屏录制，只在边界翻转时更新。
-                                val containerBackdropPaused by remember(navScope, liveOrBangumiContainerOwns) {
+                                // 共享容器（视频/直播/番剧/空间/设置子页等）飞行期间暂缓目标页玻璃/Haze 离屏录制，只在边界翻转时更新。
+                                val containerBackdropHost = liveOrBangumiContainerOwns || containerOwnsPresentation || chatSpace != null
+                                val containerBackdropPaused by remember(navScope, containerBackdropHost) {
                                     derivedStateOf(structuralEqualityPolicy()) {
-                                        liveOrBangumiContainerOwns && (
-                                            navScope.isRemoving ||
-                                                navScope.gesture != null ||
-                                                navScope.relativeDepth <= -0.02f
-                                            )
+                                        shouldPauseContainerDestinationBackdropRecording(containerBackdropHost, navScope.isRemoving, navScope.gesture != null, navScope.relativeDepth)
                                     }
                                 }
                                 // 窗口首屏及共享容器的内容随各自的转场入场。

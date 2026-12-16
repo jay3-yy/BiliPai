@@ -193,7 +193,7 @@ internal class SettingsContainerTransition(
                 renderEffect = if (covered && realtimeBlurEnabled && !useSharedSnapshotBlur) {
                     blurCache.resolve(cardBackgroundFrame(scope).blurRadiusPx)
                 } else null
-            } else if (realtimeBlurEnabled) Modifier.navigationBlurBlend {
+            } else if (realtimeBlurEnabled) Modifier.navigationBlurBlend(freezeOpaqueSource = true) {
                 // 只模糊被覆盖的来源页；当前页文字与容器轮廓保持清晰。
                 // 进度在图层读取，进入、返回与取消共用导航时钟，不录制静态背景。
                 val progress = resolveSettingsContainerBlurProgress(scope.relativeDepth)

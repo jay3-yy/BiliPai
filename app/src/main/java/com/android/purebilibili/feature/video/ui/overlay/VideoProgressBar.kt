@@ -38,7 +38,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -806,7 +805,7 @@ fun VideoProgressBar(
                                 iterations = if (isSeekScrubbing) Int.MAX_VALUE else 1,
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
-                                    .offset { IntOffset(thumbOffsetProvider(), 0) },
+                                    .graphicsLayer { translationX = thumbOffsetProvider().toFloat() },
                                 contentDescription = null,
                             )
                         } else if (LocalPlayerControlGlassEnabled.current) {
@@ -814,13 +813,13 @@ fun VideoProgressBar(
                                 size = thumbSizeDp,
                                 dragging = isSeekScrubbing,
                                 modifier = Modifier.align(Alignment.CenterStart)
-                                    .offset { IntOffset(thumbOffsetProvider(), 0) },
+                                    .graphicsLayer { translationX = thumbOffsetProvider().toFloat() },
                             )
                         } else {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
-                                    .offset { IntOffset(thumbOffsetProvider(), 0) }
+                                    .graphicsLayer { translationX = thumbOffsetProvider().toFloat() }
                                     .size(thumbSizeDp)
                                     .background(primaryColor, CircleShape)
                             )
