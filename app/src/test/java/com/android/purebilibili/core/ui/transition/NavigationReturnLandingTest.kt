@@ -56,7 +56,7 @@ class NavigationReturnLandingTest {
         )
         // 未携带布局的系统接口调用回落到样式固定值；CONTROL 永远保持固定行程。
         assertEquals(
-            4.6f,
+            2.4f,
             resolveNavigationReturnLandingEdgeTravelDp(
                 NavigationReturnLandingStyle.VIDEO_CARD,
                 longestEdgeDp = 360f,
@@ -65,7 +65,7 @@ class NavigationReturnLandingTest {
             0.0001f,
         )
         assertEquals(
-            4.8f,
+            2.6f,
             resolveNavigationReturnLandingEdgeTravelDp(
                 NavigationReturnLandingStyle.CONTROL,
                 longestEdgeDp = 360f,
@@ -74,7 +74,7 @@ class NavigationReturnLandingTest {
             0.0001f,
         )
         assertEquals(
-            3.8f,
+            1.8f,
             resolveNavigationReturnLandingEdgeTravelDp(
                 NavigationReturnLandingStyle.SETTINGS_ROW,
                 longestEdgeDp = 360f,
@@ -107,28 +107,37 @@ class NavigationReturnLandingTest {
                 triggerImmediately = true,
             ),
         )
+        assertFalse(
+            shouldPrimeVideoCardLanding(
+                style = NavigationReturnLandingStyle.VIDEO_CARD,
+                sourceLayout = VideoCardSourceLayout.STACKED,
+                triggerImmediately = true,
+                primeCompression = false,
+            ),
+        )
     }
 
     @Test
-    fun jellySpringReachesUnitPeakCompressesAndReboundsVisiblyBeforeSettling() {
-        val style = NavigationReturnLandingStyle.CONTROL
-        val initialVelocity = resolveNavigationReturnLandingInitialVelocity(style, releaseVelocity = 0f)
-        val animation = TargetBasedAnimation(
-            animationSpec = navigationReturnLandingSpringSpec(style),
-            typeConverter = Float.VectorConverter,
-            initialValue = 0f,
-            targetValue = 0f,
-            initialVelocity = initialVelocity,
-        )
-        val durationMs = (animation.durationNanos / 1_000_000L).toInt()
-        val samples = (0..durationMs).map { animation.getValueFromNanos(it * 1_000_000L) }
-        val peakCompression = samples.max()
-        val peakRebound = samples.min()
+    fun iosCushionSpringReachesUnitPeakAndSettlesCleanlyWithoutJellyOscillation() {
+        for (style in NavigationReturnLandingStyle.entries) {
+            val initialVelocity = resolveNavigationReturnLandingInitialVelocity(style, releaseVelocity = 0f)
+            val animation = TargetBasedAnimation(
+                animationSpec = navigationReturnLandingSpringSpec(style),
+                typeConverter = Float.VectorConverter,
+                initialValue = 0f,
+                targetValue = 0f,
+                initialVelocity = initialVelocity,
+            )
+            val durationMs = (animation.durationNanos / 1_000_000L).toInt()
+            val samples = (0..durationMs).map { animation.getValueFromNanos(it * 1_000_000L) }
+            val peakCompression = samples.max()
+            val peakRebound = samples.min()
 
-        assertEquals(1f, peakCompression, 0.05f)
-        // 强化后的 Q 弹果冻回弹应越过平衡点至少 25% 反向舒张，再平滑收敛到 0。
-        assertTrue(peakRebound < -0.25f)
-        assertEquals(0f, samples.last(), 0.01f)
+            assertEquals("style=$style reaches unit peak", 1f, peakCompression, 0.05f)
+            // iOS 软着陆高阻尼：几乎无反向过冲（不超过 5%），避免多次果冻抖动。
+            assertTrue("style=$style avoids excessive rebound ($peakRebound)", peakRebound >= -0.05f)
+            assertEquals(0f, samples.last(), 0.01f)
+        }
     }
 
     @Test

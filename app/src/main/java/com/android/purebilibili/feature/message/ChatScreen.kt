@@ -432,7 +432,12 @@ fun ChatScreen(
                         )
                         if (sessionType == 1) {
                             val anchor = if (canOpenPeerSpace) {
-                                navigationSharedContainerSourceModifier(peerSource, CircleShape, recordSourceLayer = false)
+                                navigationSharedContainerSourceModifier(
+                                    source = peerSource,
+                                    shape = CircleShape,
+                                    recordSourceLayer = false,
+                                    landingStyle = com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle.CONTROL,
+                                )
                             } else {
                                 Modifier
                             }

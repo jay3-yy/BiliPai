@@ -195,7 +195,7 @@ class NavigationBlurBlendTest {
                 freezeOpaqueSource = true,
             ),
         )
-        // Near-clear reveal tail refreshes live content.
+        // Near-clear reveal tail refreshes live content for normal transitions.
         assertTrue(
             shouldRecordNavigationBlurSourceFrame(
                 hasSourceSnapshot = true,
@@ -203,6 +203,28 @@ class NavigationBlurBlendTest {
                 frameAlpha = 0.65f,
                 viewportChanged = false,
                 freezeOpaqueSource = true,
+            ),
+        )
+        // Free-drag preview keeps reusing the first snapshot even in the sub-pixel reveal tail
+        // until the viewport resizes.
+        assertFalse(
+            shouldRecordNavigationBlurSourceFrame(
+                hasSourceSnapshot = true,
+                hasFullAlphaSnapshot = false,
+                frameAlpha = 0.50f,
+                viewportChanged = false,
+                freezeOpaqueSource = true,
+                freezeDuringPreview = true,
+            ),
+        )
+        assertTrue(
+            shouldRecordNavigationBlurSourceFrame(
+                hasSourceSnapshot = true,
+                hasFullAlphaSnapshot = true,
+                frameAlpha = 0.50f,
+                viewportChanged = true,
+                freezeOpaqueSource = true,
+                freezeDuringPreview = true,
             ),
         )
     }

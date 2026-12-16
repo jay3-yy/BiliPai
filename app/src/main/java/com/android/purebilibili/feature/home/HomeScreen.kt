@@ -1761,6 +1761,7 @@ internal fun HomeScreen(
                         if (shouldEmbedLivePageInHomeTopTab(category)) {
                             HomeEmbeddedPageContent(embeddedPageTopPadding) { topPadding ->
                                 LiveListScreen(
+                                    modifier = Modifier.padding(start = verticalDockStartInset, end = verticalDockEndInset),
                                     onBack = {},
                                     onLiveClick = onLiveClick,
                                     onSearchClick = onLiveSearchClick,

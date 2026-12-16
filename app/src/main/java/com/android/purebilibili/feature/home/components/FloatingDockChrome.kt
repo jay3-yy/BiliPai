@@ -478,6 +478,14 @@ internal fun Modifier.floatingDockIndicatorOptics(
         val block: BackdropEffectScope.() -> Unit = {
             val isScrolling = homeFeedScrolling.value
             val qualityTier = glassQualityTier.value
+            val targetDownscale = resolveLiquidGlassScrollDownscaleFactor(
+                blurRadiusPx = tuning.backdropBlurRadius.dp.toPx(),
+                isScrolling = isScrolling,
+                qualityTier = qualityTier,
+            )
+            if (targetDownscale > downscaleFactor) {
+                downscaleFactor = targetDownscale
+            }
             homeIndicatorLens(
                 restHeightDp = thickness.value,
                 progress = latestProgress.value(),
@@ -490,14 +498,6 @@ internal fun Modifier.floatingDockIndicatorOptics(
                 qualityTier = qualityTier,
                 preferFastDispersion = isScrolling,
             )
-            val targetDownscale = resolveLiquidGlassScrollDownscaleFactor(
-                blurRadiusPx = tuning.backdropBlurRadius,
-                isScrolling = isScrolling,
-                qualityTier = qualityTier,
-            )
-            if (targetDownscale > downscaleFactor) {
-                downscaleFactor = targetDownscale
-            }
         }
         block
     }

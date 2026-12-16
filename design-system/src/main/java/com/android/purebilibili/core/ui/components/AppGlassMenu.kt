@@ -138,6 +138,7 @@ fun AppGlassMenu(
     onNavigateBack: () -> Unit = {},
     longPressDragSelection: Boolean = false,
     requestKeyboardFocus: Boolean = true,
+    dragOffsetPx: (() -> Offset)? = null,
     content: @Composable () -> Unit,
 ): Boolean {
     val presenter = LocalAppGlassMenuPresenter.current
@@ -173,6 +174,7 @@ fun AppGlassMenu(
         else measuredAnchor = null
     }
     val currentAnchor by rememberUpdatedState(resolvedAnchor)
+    val currentDragOffset by rememberUpdatedState(dragOffsetPx)
     val latestExpanded by rememberUpdatedState(expanded)
     val scope = rememberCoroutineScope()
     val latestDismiss by rememberUpdatedState(onDismissRequest)
@@ -195,7 +197,7 @@ fun AppGlassMenu(
         val requestGeneration = ++generation[0]
         if (expanded && (currentAnchor != null || placement != AppGlassMenuPlacement.ANCHOR_END)) {
             presenter.show(owner, AppGlassMenuRequest(
-                anchor = { currentAnchor }, placement = placement, maxWidth = maxWidth,
+                anchor = { currentAnchor?.translate(currentDragOffset?.invoke() ?: Offset.Zero) }, placement = placement, maxWidth = maxWidth,
                 minWidth = minWidth, maxHeight = maxHeight, scrollState = scrollState,
                 backdrop = suppliedBackdrop,
                 darkTheme = suppliedDarkTheme,

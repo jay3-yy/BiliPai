@@ -23,6 +23,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
+import com.android.purebilibili.core.ui.transition.isVisibleReturnLanding
+import com.android.purebilibili.core.ui.transition.navigationReturnLanding
 import com.android.purebilibili.feature.settings.LocalSettingsContainerOwner
 import com.android.purebilibili.feature.settings.SettingsSharedContainerOrigin
 import com.android.purebilibili.feature.settings.SettingsSharedContainerSources
@@ -206,6 +209,7 @@ internal fun navigationSharedContainerSourceModifier(
     source: NavigationSharedContainerSource?,
     shape: Shape,
     recordSourceLayer: Boolean = true,
+    landingStyle: NavigationReturnLandingStyle? = null,
 ): Modifier {
     if (source == null) return Modifier
     val density = LocalDensity.current
@@ -229,7 +233,16 @@ internal fun navigationSharedContainerSourceModifier(
             origin.available = source.sources.isAvailable(it, origin.depthZoomPivot)
             updateRadius(it)
         }
-    }.sharedContainerSourceCaptureAndHide(
+    }.then(
+        if (landingStyle != null) {
+            Modifier.navigationReturnLanding(
+                landing = source.origin.returnLanding,
+                sharedBoundsReleased = source.origin.sharedBounds == null,
+                style = landingStyle,
+                isSourceVisible = { source.origin.coordinates.isVisibleReturnLanding() },
+            )
+        } else Modifier,
+    ).sharedContainerSourceCaptureAndHide(
         origin = source.origin,
         recordSourceLayer = recordSourceLayer,
     )

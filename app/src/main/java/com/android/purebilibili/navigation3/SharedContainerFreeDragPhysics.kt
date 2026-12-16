@@ -6,8 +6,9 @@ import top.yukonga.miuix.kmp.nav.transition.NavGesture
 import top.yukonga.miuix.kmp.nav.transition.NavSettle
 import top.yukonga.miuix.kmp.nav.transition.NavSettlePhase
 import kotlin.math.abs
-import kotlin.math.hypot
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
@@ -66,8 +67,35 @@ internal data class SharedContainerFreeDragSample(
 internal const val FREE_DRAG_PREVIEW_FRACTION = 0.44f
 private const val FREE_DRAG_MAX_VELOCITY_PX_PER_SEC = 4800f
 private const val FREE_DRAG_MAX_PROGRESS = 0.999f
-private const val FREE_DRAG_MIN_SCALE = 0.60f
+private const val FREE_DRAG_ASYMPTOTIC_MIN_SCALE = 0.52f
+private const val FREE_DRAG_SCALE_DECAY_RATE = 1.65f
+private const val FREE_DRAG_COMMIT_POS_OMEGA = 18.0f
+private const val FREE_DRAG_CANCEL_POS_OMEGA = 20.0f
+private const val FREE_DRAG_COMMIT_SIZE_OMEGA = 16.5f
+private const val FREE_DRAG_CANCEL_SIZE_OMEGA = 19.0f
+private const val FREE_DRAG_TAIL_ENVELOPE_THRESHOLD = 0.15f
 internal const val FREE_DRAG_RETURN_MS = 170
+
+/** 临界阻尼二阶弹簧解析解：x(0)=initialOffset，x'(0)=initialVelocity，平滑收敛至 0 无过冲抖动。 */
+internal fun evaluateCriticallyDampedSpringError(
+    initialOffset: Float,
+    initialVelocity: Float,
+    angularFrequency: Float,
+    elapsedSeconds: Float,
+): Float {
+    if (!initialOffset.isFinite() || !angularFrequency.isFinite() || angularFrequency <= 0f) return 0f
+    val t = if (elapsedSeconds.isFinite()) elapsedSeconds.coerceAtLeast(0f) else 0f
+    if (t == 0f) return initialOffset
+    val v0 = if (initialVelocity.isFinite()) initialVelocity else 0f
+    val decay = exp(-angularFrequency * t)
+    return (initialOffset + (v0 + angularFrequency * initialOffset) * t) * decay
+}
+
+/** 渐近阻尼缩放进度 [0, 1)：前段跟手，拉远后阻尼渐重，避免在阈值处突然“刹死”。 */
+internal fun resolveFreeDragAsymptoticScaleEase(normalizedDistance: Float): Float {
+    if (!normalizedDistance.isFinite() || normalizedDistance <= 0f) return 0f
+    return (1f - exp(-FREE_DRAG_SCALE_DECAY_RATE * normalizedDistance)).coerceIn(0f, 1f)
+}
 
 private fun freeDragSmoothstep(edge0: Float, edge1: Float, x: Float): Float {
     if (edge1 <= edge0) return if (x >= edge1) 1f else 0f
@@ -156,26 +184,28 @@ internal fun resolveFreeDragCardPose(
     val safeDx = if (dx.isFinite()) dx else 0f
     val safeDy = if (dy.isFinite()) dy else 0f
     val clampedProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
-    val distProgress = resolveFreeDragProgress(safeDx, safeDy, safeW, safeH)
-    val effectiveProgress = if (isSystemPredictiveBack) {
-        maxOf(distProgress, clampedProgress)
+    val extent = resolveFreeDragReferenceExtentPx(safeW, safeH)
+    val rawDistRatio = hypot(safeDx, safeDy) / extent
+    val effectiveDistance = if (isSystemPredictiveBack) {
+        maxOf(rawDistRatio, clampedProgress)
     } else {
-        maxOf(distProgress, clampedProgress * 0.9f)
-    }.coerceIn(0f, 1f)
-    val t = (effectiveProgress / FREE_DRAG_MAX_PROGRESS).coerceAtMost(1f)
-    val easeT = t * (1f + t * (1f - t))
+        maxOf(rawDistRatio, clampedProgress * 0.9f)
+    }.coerceAtLeast(0f)
+    val scaleEase = resolveFreeDragAsymptoticScaleEase(effectiveDistance)
+    val t = effectiveDistance.coerceAtMost(1f)
+    val cornerEase = t * (1f + t * (1f - t))
     val startW = grab?.width ?: safeW
     val startH = grab?.height ?: safeH
     val startX = grab?.centerX ?: (safeW * 0.5f)
     val startY = grab?.centerY ?: (safeH * 0.5f)
-    val width = startW + (safeW * FREE_DRAG_MIN_SCALE - startW) * easeT
-    val height = startH + (safeH * FREE_DRAG_MIN_SCALE - startH) * easeT
+    val width = startW + (safeW * FREE_DRAG_ASYMPTOTIC_MIN_SCALE - startW) * scaleEase
+    val height = startH + (safeH * FREE_DRAG_ASYMPTOTIC_MIN_SCALE - startH) * scaleEase
     val anchorX = if (initialTouchX.isFinite()) initialTouchX.coerceIn(0f, safeW) else startX
     val anchorY = if (initialTouchY.isFinite()) initialTouchY.coerceIn(0f, safeH) else startY
     // 沿手指方向轻微倾斜。二次抓取只应用相对转角，保持指下的内容不滑移。
     val previousTilt = grab?.rotationZ ?: 0f
-    val horizontal = (safeDx / resolveFreeDragReferenceExtentPx(safeW, safeH)).coerceIn(-1f, 1f)
-    val tilt = previousTilt + (1.2f * horizontal - previousTilt) * easeT
+    val horizontal = (safeDx / extent).coerceIn(-1f, 1f)
+    val tilt = previousTilt + (1.2f * horizontal - previousTilt) * cornerEase
     val radians = (tilt - previousTilt) * (kotlin.math.PI / 180.0).toFloat()
     val c = cos(radians)
     val s = sin(radians)
@@ -183,7 +213,7 @@ internal fun resolveFreeDragCardPose(
     val armY = (anchorY - startY) * height / startH
     val centerX = anchorX + safeDx - (armX * c - armY * s)
     val centerY = anchorY + safeDy - (armX * s + armY * c)
-    val cornerProgress = (grab?.cornerProgress ?: 1f) * (1f - easeT)
+    val cornerProgress = (grab?.cornerProgress ?: 1f) * (1f - cornerEase)
     return SharedContainerFreeDragPose(
         centerX = centerX,
         centerY = centerY,
@@ -375,16 +405,47 @@ internal class SharedContainerFreeDragController {
         val start = requireNotNull(releasePose)
         val remaining = if (startDistance > 0f) (distance / startDistance).coerceIn(0f, 1f) else tailWeight
         lastOpen = open
-        val seconds = if (durationScale > 0f) (scaledNanos / 1_000_000_000f).coerceAtMost(0.17f) else 0f
-        val inertia = seconds * remaining * remaining * tailWeight
-        val curPose = SharedContainerFreeDragPose(
-            centerX = targetCenterX + (start.centerX - targetCenterX) * remaining + releaseVx * inertia,
-            centerY = targetCenterY + (start.centerY - targetCenterY) * remaining + releaseVy * inertia,
-            width = targetW + (start.width - targetW) * remaining,
-            height = targetH + (start.height - targetH) * remaining,
-            cornerProgress = targetCorner + (start.cornerProgress - targetCorner) * remaining,
-            rotationZ = start.rotationZ * freeDragSmoothstep(0f, 1f, remaining),
-        )
+        val curPose = if (durationScale > 0f) {
+            val elapsedSeconds = (scaledNanos / 1_000_000_000f).coerceAtLeast(0f)
+            val tailEnvelope = freeDragSmoothstep(0f, FREE_DRAG_TAIL_ENVELOPE_THRESHOLD, remaining)
+            val posOmega = if (commit) FREE_DRAG_COMMIT_POS_OMEGA else FREE_DRAG_CANCEL_POS_OMEGA
+            val sizeOmega = if (commit) FREE_DRAG_COMMIT_SIZE_OMEGA else FREE_DRAG_CANCEL_SIZE_OMEGA
+            val errX = evaluateCriticallyDampedSpringError(
+                initialOffset = start.centerX - targetCenterX,
+                initialVelocity = releaseVx,
+                angularFrequency = posOmega,
+                elapsedSeconds = elapsedSeconds,
+            ) * tailEnvelope
+            val errY = evaluateCriticallyDampedSpringError(
+                initialOffset = start.centerY - targetCenterY,
+                initialVelocity = releaseVy,
+                angularFrequency = posOmega,
+                elapsedSeconds = elapsedSeconds,
+            ) * tailEnvelope
+            val sizeRatio = evaluateCriticallyDampedSpringError(
+                initialOffset = 1f,
+                initialVelocity = 0f,
+                angularFrequency = sizeOmega,
+                elapsedSeconds = elapsedSeconds,
+            ).coerceIn(0f, 1f) * tailEnvelope
+            SharedContainerFreeDragPose(
+                centerX = targetCenterX + errX,
+                centerY = targetCenterY + errY,
+                width = targetW + (start.width - targetW) * sizeRatio,
+                height = targetH + (start.height - targetH) * sizeRatio,
+                cornerProgress = targetCorner + (start.cornerProgress - targetCorner) * sizeRatio,
+                rotationZ = start.rotationZ * freeDragSmoothstep(0f, 1f, sizeRatio),
+            )
+        } else {
+            SharedContainerFreeDragPose(
+                centerX = targetCenterX + (start.centerX - targetCenterX) * remaining,
+                centerY = targetCenterY + (start.centerY - targetCenterY) * remaining,
+                width = targetW + (start.width - targetW) * remaining,
+                height = targetH + (start.height - targetH) * remaining,
+                cornerProgress = targetCorner + (start.cornerProgress - targetCorner) * remaining,
+                rotationZ = start.rotationZ * freeDragSmoothstep(0f, 1f, remaining),
+            )
+        }
         lastRenderedPose = curPose
         return SharedContainerFreeDragSample(
             geometry = curPose.toDeterministicGeometry(hostWidthPx, hostHeightPx, scaleDestinationToWidth),

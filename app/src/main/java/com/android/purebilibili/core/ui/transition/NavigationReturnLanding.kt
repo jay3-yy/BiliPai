@@ -37,26 +37,27 @@ internal enum class NavigationReturnLandingStyle(
     val jellyDampingRatio: Float,
     val jellyStiffness: Float,
 ) {
+    // iOS 风格软着陆：高阻尼单次微压 + 顺滑回正，避免夸张果冻多次震荡和撑破邻项缝隙。
     CONTROL(
-        edgeTravelDp = 4.8f,
-        maxScaleCompression = 0.125f,
-        poissonRatio = 0.58f,
-        jellyDampingRatio = 0.36f,
-        jellyStiffness = 310f,
+        edgeTravelDp = 2.6f,
+        maxScaleCompression = 0.042f,
+        poissonRatio = 0.15f,
+        jellyDampingRatio = 0.78f,
+        jellyStiffness = 500f,
     ),
     SETTINGS_ROW(
-        edgeTravelDp = 3.8f,
-        maxScaleCompression = 0.068f,
-        poissonRatio = 0.38f,
-        jellyDampingRatio = 0.40f,
-        jellyStiffness = 320f,
+        edgeTravelDp = 1.8f,
+        maxScaleCompression = 0.022f,
+        poissonRatio = 0.08f,
+        jellyDampingRatio = 0.84f,
+        jellyStiffness = 520f,
     ),
     VIDEO_CARD(
-        edgeTravelDp = 4.6f,
-        maxScaleCompression = 0.075f,
-        poissonRatio = 0.46f,
-        jellyDampingRatio = 0.40f,
-        jellyStiffness = 300f,
+        edgeTravelDp = 2.4f,
+        maxScaleCompression = 0.032f,
+        poissonRatio = 0.12f,
+        jellyDampingRatio = 0.80f,
+        jellyStiffness = 480f,
     ),
 }
 
@@ -70,6 +71,8 @@ internal data class NavigationReturnLandingImpulse(
     val dominantAxis: NavigationLandingAxis = NavigationLandingAxis.UNIFORM,
     val releaseVelocity: Float = 0f,
     val triggerImmediately: Boolean = false,
+    /** 仅当飞行层已在交接前预压卡片时置 true；确定性容器 1:1 贴合交接时置 false，从 0 带初速度平滑压入。 */
+    val primeCompression: Boolean = true,
 )
 
 internal data class NavigationLandingScale(
@@ -158,12 +161,14 @@ internal fun resolveNavigationReturnLandingEdgeTravelDp(
     return resolveVideoCardLandingEdgeTravelDp(longestEdgeDp, layout)
 }
 
-/** 视频卡从飞行层接手时先处于压缩状态，其他入口仍按原曲线压入。 */
+/** 仅当飞行层在交接前已预压视频卡时从预压态回正；确定性容器 1:1 贴合交接时从 0 带初速度压入，消除跳变。 */
 internal fun shouldPrimeVideoCardLanding(
     style: NavigationReturnLandingStyle,
     sourceLayout: VideoCardSourceLayout?,
     triggerImmediately: Boolean,
-): Boolean = triggerImmediately && style == NavigationReturnLandingStyle.VIDEO_CARD && sourceLayout != null
+    primeCompression: Boolean = true,
+): Boolean = primeCompression && triggerImmediately &&
+    style == NavigationReturnLandingStyle.VIDEO_CARD && sourceLayout != null
 
 /** 只通知本次导航的实际来源。新的返回可以替换尚未播放的旧事件。 */
 internal class NavigationReturnLanding {
@@ -305,7 +310,12 @@ internal fun Modifier.navigationReturnLanding(
         }
     }
     val sourceVisible by rememberUpdatedState(isSourceVisible)
-    val shouldPrime = shouldPrimeVideoCardLanding(style, sourceLayout, impulse.triggerImmediately)
+    val shouldPrime = shouldPrimeVideoCardLanding(
+        style = style,
+        sourceLayout = sourceLayout,
+        triggerImmediately = impulse.triggerImmediately,
+        primeCompression = impulse.primeCompression,
+    )
     val primedInitialPressure = if (shouldPrime) {
         resolveVideoCardLandingImpulseScale(impulse.releaseVelocity)
             .coerceIn(0.85f, VIDEO_CARD_LANDING_HANDOFF_MAX_SCALE)

@@ -133,16 +133,18 @@ internal fun navigationBlurRasterScale(radiusPx: Float, viewport: Size, preview:
     if (preview && radiusPx > 2f && radiusPx <= 6f) 0.5f
     else resolveVideoCardBlurRasterScale(radiusPx, viewport)
 
-/**  previews/clear transitions keep live source; opaque mid-flight covered blur reuses frozen source until tail reveal. */
+/** 正常过渡在不透明覆盖期复用冻结源帧；自由拖拽预览期（fineRadiusSteps）全程复用首帧快照避免边缘折返重录首页。 */
 internal fun shouldRecordNavigationBlurSourceFrame(
     hasSourceSnapshot: Boolean,
     hasFullAlphaSnapshot: Boolean,
     frameAlpha: Float,
     viewportChanged: Boolean,
     freezeOpaqueSource: Boolean,
+    freezeDuringPreview: Boolean = false,
 ): Boolean {
     if (!freezeOpaqueSource) return true
     if (!hasSourceSnapshot || viewportChanged) return true
+    if (freezeDuringPreview) return false
     if (!frameAlpha.isFinite() || frameAlpha < 0.999f) return true
     return !hasFullAlphaSnapshot
 }
@@ -198,6 +200,7 @@ internal fun Modifier.navigationBlurBlend(
                         frameAlpha = frame.alpha,
                         viewportChanged = viewportChanged,
                         freezeOpaqueSource = freezeOpaqueSource,
+                        freezeDuringPreview = frame.fineRadiusSteps,
                     )
                 ) {
                     source.record { this@onDrawWithContent.drawContent() }

@@ -86,6 +86,7 @@ import com.android.purebilibili.core.ui.adaptive.MotionTier
 import com.android.purebilibili.core.ui.transition.CardMotionTiming
 import com.android.purebilibili.core.ui.transition.NavigationLandingAxis
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingImpulse
+import com.android.purebilibili.core.ui.transition.resolveNavigationLandingDominantAxis
 import com.android.purebilibili.core.ui.transition.VideoCardMorphPhysics
 import com.android.purebilibili.core.ui.transition.VideoCardMorphSpringSet
 import com.android.purebilibili.core.ui.transition.VideoCardMorphSprings
@@ -376,6 +377,45 @@ internal fun resolveSharedContainerCornerRadiusPx(
     val midArcTarget = maxOf(safeSource, floatingFloorPx.coerceAtLeast(0f) * 0.78f)
     val midArc = midArcTarget * smoothstep(0f, 0.14f, t) * (1f - smoothstep(0.76f, 1f, t))
     return maxOf(linear, midArc)
+}
+
+private const val SHARED_CONTAINER_LANDING_HANDOFF_OPEN = 0.008f
+
+/**
+ * 确定性共享容器返回落槽交接判定：
+ * 紧贴源卡解除隐藏阈值（0.001f）派发，避免在源卡仍隐藏期间提前空跑前半段下压动画。
+ */
+internal fun shouldDispatchSharedContainerReturnLanding(
+    returning: Boolean,
+    committedReturn: Boolean,
+    hasValidSource: Boolean,
+    landingDispatched: Boolean,
+    openFraction: Float,
+    reducedMotion: Boolean,
+    durationScale: Float,
+): Boolean = returning &&
+    committedReturn &&
+    hasValidSource &&
+    !landingDispatched &&
+    !reducedMotion &&
+    durationScale > 0f &&
+    openFraction.isFinite() &&
+    openFraction <= SHARED_CONTAINER_LANDING_HANDOFF_OPEN
+
+/** 合并导航 1D 释放速度与自由拖拽 2D 速度，避免朝源卡槽方向猛甩时径向速度为 0 导致冲量偏弱。 */
+internal fun resolveSharedContainerReturnLandingVelocity(
+    settleReleaseVelocity: Float,
+    gestureVelocityX: Float,
+    gestureVelocityY: Float,
+    hostWidthPx: Float,
+    hostHeightPx: Float,
+): Float {
+    val settleSpeed = if (settleReleaseVelocity.isFinite()) abs(settleReleaseVelocity) else 0f
+    val vx = if (gestureVelocityX.isFinite()) gestureVelocityX else 0f
+    val vy = if (gestureVelocityY.isFinite()) gestureVelocityY else 0f
+    val extent = resolveFreeDragReferenceExtentPx(hostWidthPx, hostHeightPx)
+    val dragSpeed = if (extent > 1f) kotlin.math.hypot(vx, vy) / extent else 0f
+    return maxOf(settleSpeed, dragSpeed)
 }
 
 /**
@@ -1771,6 +1811,47 @@ internal fun settingsSharedContainerDestination(
                     freeDragEnabled = freeDragReturnEnabled(),
                 )
                 val openFraction = frame.openFraction
+                val committedReturn = frame.useReturnCurve && (
+                    scope.settle?.phase == NavSettlePhase.Commit ||
+                        (scope.isRemoving && scope.gesture == null && scope.settle?.phase != NavSettlePhase.Cancel)
+                    )
+                val effectiveDurationScale = motionDurationScale?.scaleFactor ?: 1f
+                val sourceRectForLanding = frame.sourceRect ?: origin.capturedRectInHost
+                if (sourceRectForLanding != null && shouldDispatchSharedContainerReturnLanding(
+                        returning = frame.useReturnCurve,
+                        committedReturn = committedReturn,
+                        hasValidSource = true,
+                        landingDispatched = bounds.landingDispatched,
+                        openFraction = openFraction,
+                        reducedMotion = isReduced,
+                        durationScale = effectiveDurationScale,
+                    )
+                ) {
+                    bounds.landingDispatched = true
+                    val dominantAxis = resolveNavigationLandingDominantAxis(
+                        sourceWidth = sourceRectForLanding.width,
+                        sourceHeight = sourceRectForLanding.height,
+                        hostWidth = size.width,
+                        hostHeight = size.height,
+                    )
+                    val releaseVelocity = resolveSharedContainerReturnLandingVelocity(
+                        settleReleaseVelocity = scope.settle?.releaseVelocity ?: 0f,
+                        gestureVelocityX = scope.gesture?.velocityX ?: 0f,
+                        gestureVelocityY = scope.gesture?.velocityY ?: 0f,
+                        hostWidthPx = size.width,
+                        hostHeightPx = size.height,
+                    )
+                    view.post {
+                        origin.returnLanding.request(
+                            NavigationReturnLandingImpulse(
+                                dominantAxis = dominantAxis,
+                                releaseVelocity = releaseVelocity,
+                                triggerImmediately = true,
+                                primeCompression = false,
+                            ),
+                        )
+                    }
+                }
                 if (!frame.morphing) {
                     dragState.reset()
                     scaleX = 1f
