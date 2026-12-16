@@ -95,6 +95,7 @@ internal enum class SettingsIconRole(
     DYNAMIC_TAB_VISIBILITY(R.drawable.ms_visibility_24, R.drawable.ph_eye_24),
     DYNAMIC_UP_LIST(R.drawable.ic_settings_dynamic_up_list_24),
     DYNAMIC_UP_LIST_SORT(R.drawable.ms_swap_vert_24),
+    DYNAMIC_UP_UPDATE_RED_DOT(R.drawable.ms_notifications_24, R.drawable.ph_bell_24),
     DYNAMIC_RETURN_AUTO_REFRESH(R.drawable.ms_replay_24, R.drawable.ph_clock_clockwise_24),
     EASTER_EGG(R.drawable.ms_auto_awesome_24, R.drawable.ph_sparkle_24),
     AUTO_CHECK_UPDATE(R.drawable.ms_update_24, R.drawable.ph_clock_countdown_24),
