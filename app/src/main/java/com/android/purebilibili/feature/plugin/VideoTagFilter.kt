@@ -1,12 +1,31 @@
 package com.android.purebilibili.feature.plugin
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+
+internal class VideoTagLookupException(
+    val code: Int,
+    message: String,
+) : Exception(message) {
+    val isRateLimited: Boolean
+        get() = code == 403 || code == 412 || code == 429 ||
+            code == -412 || code == -429 || code in 500..599
+}
 
 /** Looks up actual archive tags only when the user has configured tag keywords. */
 internal class VideoTagFilter(
@@ -16,11 +35,41 @@ internal class VideoTagFilter(
     private val maxCacheEntries: Int = 512,
     private val cacheTtlMs: Long = 30 * 60 * 1000L,
     private val batchTimeoutMs: Long = 4_000L,
+    private val maxConcurrentRequests: Int = 2,
+    private val requestIntervalMs: Long = 250L,
+    private val failureBaseCooldownMs: Long = 30_000L,
+    private val failureMaxCooldownMs: Long = 10 * 60 * 1000L,
+    private val rateLimitBaseCooldownMs: Long = 2 * 60 * 1000L,
+    private val rateLimitMaxCooldownMs: Long = 10 * 60 * 1000L,
+    private val maxPendingRequests: Int = 32,
+    private val requestScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val onCacheUpdated: (String) -> Unit = {},
 ) {
-    private data class Entry(val tags: List<String>, val loadedAtMs: Long)
+    private data class CacheEntry(val tags: List<String>, val loadedAtMs: Long)
+    private data class FailureEntry(val retryAtMs: Long, val attempts: Int)
 
-    private val cache = LinkedHashMap<String, Entry>(16, 0.75f, true)
-    private val requests = Semaphore(4)
+    private class InFlight(
+        val deferred: CompletableDeferred<List<String>?>,
+    ) {
+        var job: Job? = null
+    }
+
+    private sealed interface LookupPlan {
+        data class Ready(val tags: List<String>) : LookupPlan
+        data object Unavailable : LookupPlan
+        data class Wait(val deferred: CompletableDeferred<List<String>?>) : LookupPlan
+        data class Start(val entry: InFlight) : LookupPlan
+    }
+
+    private val stateMutex = Mutex()
+    private val requestGate = Mutex()
+    private val requests = Semaphore(maxConcurrentRequests.coerceAtLeast(1))
+    private val cache = LinkedHashMap<String, CacheEntry>(16, 0.75f, true)
+    private val failures = LinkedHashMap<String, FailureEntry>(16, 0.75f, true)
+    private val inFlight = HashMap<String, InFlight>()
+    private var nextRequestAtMs = 0L
+    private var circuitOpenUntilMs = 0L
+    private var consecutiveRateLimits = 0
 
     suspend fun <T> filter(
         items: List<T>,
@@ -41,7 +90,7 @@ internal class VideoTagFilter(
                     async {
                         val id = bvid(item)
                         if (id.isNotBlank()) {
-                            val tags = tagsFor(id)
+                            val tags = tagsFor(id) ?: return@async
                             matches[index] = normalizedKeywords.firstOrNull { keyword ->
                                 tags.any { tag -> tag.contains(keyword, ignoreCase = true) }
                             }
@@ -58,36 +107,194 @@ internal class VideoTagFilter(
         }
     }
 
-    private fun cachedTags(bvid: String): List<String>? = synchronized(cache) {
-        val entry = cache[bvid] ?: return@synchronized null
-        if (nowMs() - entry.loadedAtMs >= cacheTtlMs) {
-            cache.remove(bvid)
-            null
-        } else entry.tags
+    suspend fun <T> filterCached(
+        items: List<T>,
+        keywords: List<String>,
+        bvid: (T) -> String,
+        onBlocked: (T, String) -> Unit = { _, _ -> },
+    ): List<T> {
+        if (items.isEmpty() || keywords.isEmpty()) return items
+        val normalizedKeywords = keywords.map(String::trim).filter(String::isNotEmpty).distinct()
+        if (normalizedKeywords.isEmpty()) return items
+        val matches = arrayOfNulls<String>(items.size)
+        stateMutex.withLock {
+            val now = nowMs()
+            items.forEachIndexed { index, item ->
+                val id = bvid(item)
+                val entry = cache[id] ?: return@forEachIndexed
+                if (now - entry.loadedAtMs >= cacheTtlMs) {
+                    cache.remove(id)
+                    return@forEachIndexed
+                }
+                matches[index] = normalizedKeywords.firstOrNull { keyword ->
+                    entry.tags.any { tag -> tag.contains(keyword, ignoreCase = true) }
+                }
+            }
+        }
+        if (matches.all { it == null }) return items
+        return items.filterIndexed { index, item ->
+            val keyword = matches[index]
+            if (keyword != null) onBlocked(item, keyword)
+            keyword == null
+        }
     }
 
-    private suspend fun tagsFor(bvid: String): List<String> {
-        cachedTags(bvid)?.let { return it }
-        return requests.withPermit {
-            cachedTags(bvid)?.let { return@withPermit it }
-            val tags = try {
-                loadTags(bvid)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                // A failed lookup is not evidence that a video matches, and must not be cached.
-                onFailure(bvid, error)
-                return@withPermit emptyList()
+    internal suspend fun cancelPending() {
+        val pending = stateMutex.withLock {
+            val snapshot = inFlight.values.toList()
+            inFlight.clear()
+            snapshot
+        }
+        pending.forEach { entry ->
+            entry.job?.cancel()
+            entry.deferred.complete(null)
+        }
+    }
+
+    private suspend fun tagsFor(bvid: String): List<String>? {
+        val plan = stateMutex.withLock {
+            val now = nowMs()
+            cache[bvid]?.let { entry ->
+                if (now - entry.loadedAtMs < cacheTtlMs) {
+                    return@withLock LookupPlan.Ready(entry.tags)
+                }
+                cache.remove(bvid)
             }
-            synchronized(cache) {
-                cache[bvid] = Entry(tags, nowMs())
-                while (cache.size > maxCacheEntries) {
+            if (circuitOpenUntilMs > now) {
+                return@withLock LookupPlan.Unavailable
+            }
+            failures[bvid]?.let { failure ->
+                if (failure.retryAtMs > now) {
+                    return@withLock LookupPlan.Unavailable
+                }
+                failures.remove(bvid)
+            }
+            inFlight[bvid]?.let { entry ->
+                return@withLock LookupPlan.Wait(entry.deferred)
+            }
+            if (inFlight.size >= maxPendingRequests.coerceAtLeast(1)) {
+                return@withLock LookupPlan.Unavailable
+            }
+            val entry = InFlight(CompletableDeferred())
+            inFlight[bvid] = entry
+            LookupPlan.Start(entry)
+        }
+        return when (plan) {
+            is LookupPlan.Ready -> plan.tags
+            LookupPlan.Unavailable -> null
+            is LookupPlan.Wait -> plan.deferred.await()
+            is LookupPlan.Start -> {
+                val job = requestScope.launch(start = CoroutineStart.LAZY) {
+                    performLookup(bvid, plan.entry)
+                }
+                val shouldStart = stateMutex.withLock {
+                    plan.entry.job = job
+                    if (inFlight[bvid] !== plan.entry) {
+                        job.cancel()
+                        false
+                    } else {
+                        true
+                    }
+                }
+                if (shouldStart) {
+                    job.start()
+                    if (job.isCancelled) {
+                        stateMutex.withLock {
+                            if (inFlight[bvid] === plan.entry) inFlight.remove(bvid)
+                        }
+                        plan.entry.deferred.complete(null)
+                    }
+                }
+                plan.entry.deferred.await()
+            }
+        }
+    }
+
+    private suspend fun performLookup(bvid: String, entry: InFlight) {
+        try {
+            val tags = requests.withPermit {
+                paceRequestStart()
+                loadTags(bvid)
+            }
+            stateMutex.withLock {
+                val now = nowMs()
+                cache[bvid] = CacheEntry(tags, now)
+                while (cache.size > maxCacheEntries.coerceAtLeast(1)) {
                     val oldest = cache.entries.iterator()
                     oldest.next()
                     oldest.remove()
                 }
+                failures.remove(bvid)
+                if (now >= circuitOpenUntilMs) {
+                    consecutiveRateLimits = 0
+                    circuitOpenUntilMs = 0L
+                }
             }
-            tags
+            runCatching { onCacheUpdated(bvid) }
+            entry.deferred.complete(tags)
+        } catch (cancelled: CancellationException) {
+            entry.deferred.complete(null)
+            throw cancelled
+        } catch (error: Exception) {
+            runCatching { onFailure(bvid, error) }
+            recordFailure(bvid, error)
+            entry.deferred.complete(null)
+        } finally {
+            stateMutex.withLock {
+                if (inFlight[bvid] === entry) inFlight.remove(bvid)
+            }
         }
+    }
+
+    private suspend fun paceRequestStart() {
+        requestGate.withLock {
+            val waitMs = (nextRequestAtMs - nowMs()).coerceAtLeast(0L)
+            if (waitMs > 0L) delay(waitMs)
+            nextRequestAtMs = nowMs() + requestIntervalMs.coerceAtLeast(0L)
+        }
+    }
+
+    private suspend fun recordFailure(bvid: String, error: Exception) {
+        stateMutex.withLock {
+            val now = nowMs()
+            val attempts = (failures[bvid]?.attempts ?: 0) + 1
+            failures[bvid] = FailureEntry(
+                retryAtMs = now + exponentialBackoff(
+                    baseMs = failureBaseCooldownMs,
+                    maxMs = failureMaxCooldownMs,
+                    attempt = attempts,
+                ),
+                attempts = attempts,
+            )
+            while (failures.size > MAX_FAILURE_ENTRIES) {
+                val oldest = failures.entries.iterator()
+                oldest.next()
+                oldest.remove()
+            }
+            if ((error as? VideoTagLookupException)?.isRateLimited == true) {
+                consecutiveRateLimits = (consecutiveRateLimits + 1).coerceAtMost(8)
+                val cooldown = exponentialBackoff(
+                    baseMs = rateLimitBaseCooldownMs,
+                    maxMs = rateLimitMaxCooldownMs,
+                    attempt = consecutiveRateLimits,
+                )
+                circuitOpenUntilMs = maxOf(circuitOpenUntilMs, now + cooldown)
+            }
+        }
+    }
+
+    private fun exponentialBackoff(baseMs: Long, maxMs: Long, attempt: Int): Long {
+        if (baseMs <= 0L || maxMs <= 0L) return 0L
+        val shift = (attempt - 1).coerceIn(0, 20)
+        val multiplier = 1L shl shift
+        return if (baseMs > maxMs / multiplier) {
+            maxMs
+        } else {
+            (baseMs * multiplier).coerceAtMost(maxMs)
+        }
+    }
+
+    private companion object {
+        const val MAX_FAILURE_ENTRIES = 256
     }
 }
