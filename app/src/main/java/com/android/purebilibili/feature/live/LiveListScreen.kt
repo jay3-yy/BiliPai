@@ -886,7 +886,7 @@ internal fun LiveListScreen(
 }
 
 @Composable
-private fun LiveCardActionMenu(
+internal fun LiveCardActionMenu(
     card: LiveRoomCardUiModel,
     onDismiss: () -> Unit,
     onBlock: (LiveBlockField) -> Unit,
