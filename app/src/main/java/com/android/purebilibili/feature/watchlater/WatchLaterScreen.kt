@@ -15,6 +15,7 @@ import com.android.purebilibili.feature.home.effectiveGridColumnCountCompact
 import com.android.purebilibili.feature.home.gridColumnPinchEnabled
 import com.android.purebilibili.core.ui.components.VideoStatusBadges
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.rememberPlatformIcon
 
 import com.android.purebilibili.core.ui.components.AppFloatingToolbar
 import android.os.Build
@@ -77,6 +78,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -174,9 +176,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Close
 import com.android.purebilibili.feature.personal.MealtimeGachaSheet
 import com.android.purebilibili.feature.personal.toMealtimeGachaCandidate
@@ -208,6 +213,15 @@ private fun fixCoverUrl(url: String?): String {
 
 private const val WATCH_LATER_DELETE_MAX_ATTEMPTS = 3
 private const val WATCH_LATER_DELETE_RETRY_BASE_DELAY_MS = 850L
+
+private fun resolveWatchLaterSortIcon(order: WatchLaterSortOrder): ImageVector = when (order) {
+    WatchLaterSortOrder.FORWARD -> Icons.Outlined.Schedule
+    WatchLaterSortOrder.REVERSE -> Icons.Outlined.History
+    WatchLaterSortOrder.DURATION_ASC,
+    WatchLaterSortOrder.DURATION_DESC -> Icons.Outlined.Timer
+    WatchLaterSortOrder.PUBDATE_DESC -> Icons.Outlined.Schedule
+    WatchLaterSortOrder.VIEW_DESC -> Icons.Outlined.PlayCircleOutline
+}
 
 internal fun isRetryableWatchLaterDeleteError(code: Int, message: String): Boolean {
     if (code in setOf(-412, -352, -509, 22015, 34004)) return true
@@ -1495,6 +1509,7 @@ fun WatchLaterScreen(
                                     WatchLaterSortOrder.entries.map { order ->
                                         AppWindowAction(
                                             label = stringResource(order.labelRes),
+                                            icon = resolveWatchLaterSortIcon(order),
                                             selected = state.sortOrder == order,
                                             onClick = { viewModel.updateSortOrder(order) },
                                         )
@@ -1502,7 +1517,9 @@ fun WatchLaterScreen(
                                 ),
                             ) {
                                 AppIcon(
-                                    imageVector = Icons.AutoMirrored.Outlined.Sort,
+                                    imageVector = rememberPlatformIcon(
+                                        resolveWatchLaterSortIcon(state.sortOrder)
+                                    ),
                                     contentDescription = stringResource(R.string.w13_wl_sort_cd_fmt, stringResource(state.sortOrder.labelRes)),
                                 )
                             }

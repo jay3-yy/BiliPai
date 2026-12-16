@@ -423,6 +423,13 @@ internal fun BottomBarFloatingSegmentedControl(
             tabsCount = itemCount,
             modifier = floatingModifier,
             mode = floatingMode,
+            // 滚动行按内容宽度布局，非滚动行填满已约束的外壳。
+            initialRowWidthPx = when {
+                floatingMode != FloatingBottomBarMode.LiquidGlass -> 0
+                scrollState != null && contentWidth != null -> with(density) { contentWidth.roundToPx() }
+                constraints.hasBoundedWidth -> constraints.maxWidth
+                else -> 0
+            },
             colors = FloatingBottomBarColors(
                 containerColor = shellColor,
                 indicatorColor = selectedTextColor,

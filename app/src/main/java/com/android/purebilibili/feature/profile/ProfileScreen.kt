@@ -3346,6 +3346,7 @@ private fun ProfileSpaceTabs(
         onSelectionChange = onTabSelected,
         indicatorPositionProvider = { pagerState.tabIndicatorPosition },
         isScrollInProgressProvider = { pagerState.isScrollInProgress || pagerState.isTabSelectionInProgress },
+        forceEqualWidth = true,
         scrollable = false,
         dragSelectionEnabled = tabs.size > 1,
         tapPressRefractionEnabled = true,

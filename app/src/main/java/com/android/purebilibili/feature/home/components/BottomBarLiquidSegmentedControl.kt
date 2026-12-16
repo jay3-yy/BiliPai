@@ -484,7 +484,11 @@ fun BottomBarLiquidSegmentedControl(
     val shellHeight = height.coerceAtLeast(0.dp)
     val horizontalPadding = containerHorizontalPadding.coerceAtLeast(0.dp)
     val fixedItemWidth = itemWidth?.coerceAtLeast(0.dp)
-    val shellModifier = if (fixedItemWidth != null) {
+    val androidNativeLiquidGlassEnabled =
+        com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
+    val shellModifier = if (!androidNativeLiquidGlassEnabled) {
+        modifier
+    } else if (fixedItemWidth != null) {
         modifier.width(fixedItemWidth * items.size + horizontalPadding * 2)
     } else {
         modifier.fillMaxWidth()
@@ -506,8 +510,6 @@ fun BottomBarLiquidSegmentedControl(
         }
         val visualPolicy = rememberAppSemanticVisualPolicy()
         // Material selection shares the same resolved theme as its parent and glass child.
-        val androidNativeLiquidGlassEnabled =
-            com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
         if (!androidNativeLiquidGlassEnabled) {
             val nativeOptions = remember(items) {
                 items.mapIndexed { index, label -> AppSegmentOption(index, label) }

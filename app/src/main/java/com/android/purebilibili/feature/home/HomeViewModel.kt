@@ -63,6 +63,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -460,6 +461,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             reFilterAllContent()
         }
         viewModelScope.launch {
+            PluginManager.awaitPluginReady(BuiltinPluginIds.AD_FILTER)
+            val plugin = PluginManager.getPlugin(AdFilterPlugin::class) ?: return@launch
+            plugin.tagLookupUpdates.collectLatest {
+                reFilterResolvedTagContent()
+            }
+        }
+        viewModelScope.launch {
             // 其它插件的注册或开关不应取消并重建今日推荐；配置变化由下方专属监听处理。
             PluginManager.pluginsFlow.map {
                 PluginManager.getPlugin(TodayWatchControls::class) to
@@ -554,6 +562,40 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 rebuildTodayWatchPlan()
             }
         }
+    }
+
+    private suspend fun reFilterResolvedTagContent() {
+        if (PluginManager.getEnabledPlugin(AdFilterPlugin::class)?.hasVideoTagRules() != true) return
+        val snapshot = _uiState.value
+        val videos: List<VideoItem> = buildList {
+            snapshot.categoryStates.values.forEach { addAll(it.videos) }
+            snapshot.popularCategoryStates.values.forEach { addAll(it.videos) }
+        }.distinctBy { it.bvid }
+        if (videos.isEmpty()) return
+        val visible = withContext(Dispatchers.Default) {
+            com.android.purebilibili.feature.plugin.filterVideoTagMatchesFromCache(
+                items = videos,
+                bvid = { it.bvid },
+                asVideoItem = { it },
+            )
+        }
+        if (visible.size == videos.size) return
+        val allowed = visible.mapTo(hashSetOf()) { it.bvid }
+        val blocked: Set<String> = videos.asSequence()
+            .filter { it.bvid !in allowed }
+            .mapTo(hashSetOf()) { it.bvid }
+        if (blocked.isEmpty()) return
+        _uiState.update { state ->
+            state.mapHomeCategoryContent { _, _, content ->
+                val filtered = content.videos.filterNot { it.bvid in blocked }
+                if (filtered.size == content.videos.size) {
+                    content
+                } else {
+                    content.copy(videos = filtered.toImmutableList())
+                }
+            }
+        }
+        reFilterAllContent()
     }
 
     private fun resolveTodayWatchRuntimeConfig(

@@ -2694,7 +2694,6 @@ fun AppNavigation(
         val dynamicViewModel: DynamicViewModel = viewModel()
         val dynamicUnreadDisplay = rememberDynamicUnreadDisplay(
             visibleBottomBarItems = visibleBottomBarItems,
-            currentBottomNavItem = currentBottomNavItem,
             currentNavigation3Key = currentNavigation3Key,
             isInPipMode = isInPipMode,
             hostWindowFocused = hostWindowFocused,
@@ -6994,7 +6993,6 @@ private fun rememberNavigationWallpaperPalette(
 @Composable
 private fun rememberDynamicUnreadDisplay(
     visibleBottomBarItems: List<BottomNavItem>,
-    currentBottomNavItem: BottomNavItem,
     currentNavigation3Key: BiliPaiNavKey?,
     isInPipMode: Boolean,
     hostWindowFocused: Boolean,
@@ -7019,12 +7017,11 @@ private fun rememberDynamicUnreadDisplay(
     }
     val dynamicUnreadPollingEnabled = visibleBottomBarItems.contains(BottomNavItem.DYNAMIC) &&
         dynamicBadgeMode != com.android.purebilibili.core.store.UnreadBadgeMode.HIDDEN
-    val onDynamicPage = currentBottomNavItem == BottomNavItem.DYNAMIC
     val dynamicUnreadWorkActive = currentNavigation3Key == BiliPaiNavKey.MainHost &&
         !isInPipMode && hostWindowFocused && dynamicBadgeIdentity.mid != null &&
         navigationWindowLifecycle.isAtLeast(Lifecycle.State.RESUMED)
-    LaunchedEffect(dynamicBadgeIdentity, dynamicUnreadPollingEnabled, onDynamicPage, dynamicUnreadWorkActive) {
-        if (!dynamicUnreadPollingEnabled || onDynamicPage) {
+    LaunchedEffect(dynamicBadgeIdentity, dynamicUnreadPollingEnabled, dynamicUnreadWorkActive) {
+        if (!dynamicUnreadPollingEnabled) {
             dynamicUnreadCount = 0
             return@LaunchedEffect
         }

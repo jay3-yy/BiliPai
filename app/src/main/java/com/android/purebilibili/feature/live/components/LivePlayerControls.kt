@@ -205,14 +205,17 @@ private enum class LiveGestureZone {
 
 @Immutable
 data class LivePlayerSubtitle(
-    val leading: String = "",
+    val host: String = "",
+    val watched: String = "",
     val duration: String = "",
     val rank: String = "",
 ) {
-    val hasContent: Boolean get() = leading.isNotBlank() || duration.isNotBlank() || rank.isNotBlank()
+    val hasContent: Boolean get() = host.isNotBlank() || watched.isNotBlank() ||
+        duration.isNotBlank() || rank.isNotBlank()
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun LivePlayerControls(
     isPlaying: Boolean,
     isFullscreen: Boolean,
@@ -685,19 +688,25 @@ fun LivePlayerControls(
                             }
                         }
                         if (isFullscreen && subtitle.hasContent) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                if (subtitle.leading.isNotBlank()) {
+                                if (subtitle.host.isNotBlank()) {
                                     AppText(
-                                        subtitle.leading,
-                                        modifier = Modifier.weight(1f, fill = false),
+                                        subtitle.host,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                if (subtitle.watched.isNotBlank()) {
+                                    AppText(
+                                        subtitle.watched,
                                         color = Color.White,
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        softWrap = false,
                                     )
                                 }
                                 if (subtitle.duration.isNotBlank()) {

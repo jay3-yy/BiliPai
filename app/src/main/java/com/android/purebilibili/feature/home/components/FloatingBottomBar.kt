@@ -675,6 +675,7 @@ fun FloatingBottomBar(
     dragScrollShellLeadingInsetPx: () -> Float = { 0f },
     dragScrollShellTrailingInsetPx: () -> Float = { 0f },
     dragScrollHorizontalBloomPx: Float = 0f,
+    initialRowWidthPx: Int = 0,
     isPagerDraggingProvider: (() -> Boolean)? = null,
     pagerTargetPositionProvider: (() -> Float)? = null,
     isPagerNavigatingProvider: (() -> Boolean)? = null,
@@ -757,8 +758,18 @@ fun FloatingBottomBar(
     val systemGestures = WindowInsets.systemGestures
     val animationScope = rememberCoroutineScope()
 
-    var tabWidthPx by remember { mutableFloatStateOf(0f) }
-    var totalWidthPx by remember { mutableFloatStateOf(0f) }
+    // 已知宽度的玻璃分段首帧就由胶囊绘制选中文字，避免先显示未选中的底层文字。
+    // 后续尺寸仍以可见行的实际布局为准。
+    var totalWidthPx by remember { mutableFloatStateOf(initialRowWidthPx.toFloat()) }
+    var tabWidthPx by remember {
+        mutableFloatStateOf(
+            resolveFloatingDockSlotWidthPx(
+                containerWidthPx = initialRowWidthPx.toFloat(),
+                horizontalPaddingPx = with(density) { horizontalPadding.toPx() },
+                itemCount = tabsCount,
+            )
+        )
+    }
     val tabWidth = with(density) { tabWidthPx.toDp() }
     val fittedIndicatorWidth = if (indicatorWidth != null) {
         minOf(indicatorWidth, tabWidth).coerceAtLeast(minimumIndicatorWidth)

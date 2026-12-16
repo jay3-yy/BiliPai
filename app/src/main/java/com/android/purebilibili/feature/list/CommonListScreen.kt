@@ -17,11 +17,13 @@ import com.android.purebilibili.core.ui.components.wallpaperMediaCardSurface
 import com.android.purebilibili.core.ui.adaptive.adaptiveCardHoverEffect
 import com.android.purebilibili.core.ui.adaptive.onSecondaryClick
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.rememberPlatformIcon
 
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import com.android.purebilibili.navigation.animatePagerSelection
-import com.android.purebilibili.core.ui.components.videoListItemModifier
+import com.android.purebilibili.core.ui.components.asyncStaggeredItemMotion
+import com.android.purebilibili.core.ui.components.rememberAsyncListMotionPhase
 import com.android.purebilibili.feature.home.GridPinchColumnHudPill
 import com.android.purebilibili.feature.common.ListLoadError
 import com.android.purebilibili.feature.download.BatchDownloadReportDialog
@@ -132,7 +134,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -1888,6 +1891,7 @@ fun CommonListScreen(
                                         groups = listOf(listOf(
                                             AppWindowAction(
                                                 label = stringResource(R.string.w10v_sort_asc),
+                                                icon = Icons.Outlined.ArrowUpward,
                                                 selected = archiveOrder == com.android.purebilibili.core.store.CollectionArchiveOrder.ASCENDING,
                                                 enabled = !isFavoriteDetailBusy,
                                                 onClick = {
@@ -1896,6 +1900,7 @@ fun CommonListScreen(
                                             ),
                                             AppWindowAction(
                                                 label = stringResource(R.string.w10v_sort_desc),
+                                                icon = Icons.Outlined.ArrowDownward,
                                                 selected = archiveOrder == com.android.purebilibili.core.store.CollectionArchiveOrder.DESCENDING,
                                                 enabled = !isFavoriteDetailBusy,
                                                 onClick = {
@@ -1905,7 +1910,15 @@ fun CommonListScreen(
                                         )),
                                     ) {
                                         AppIcon(
-                                            imageVector = Icons.Outlined.Sort,
+                                            imageVector = rememberPlatformIcon(
+                                                if (
+                                                    archiveOrder == com.android.purebilibili.core.store.CollectionArchiveOrder.ASCENDING
+                                                ) {
+                                                    Icons.Outlined.ArrowUpward
+                                                } else {
+                                                    Icons.Outlined.ArrowDownward
+                                                },
+                                            ),
                                             contentDescription = stringResource(R.string.w14_sort),
                                         )
                                     }
@@ -3593,6 +3606,11 @@ internal fun CommonListContent(
                     (onFavoriteDragSelectionChange == null &&
                         com.android.purebilibili.core.ui.LocalVideoCardLongPressEnabled.current),
             ) {
+            val listMotionPhase = rememberAsyncListMotionPhase(
+                scopeKey = cardVariant to isHistoryPersonalList,
+                showSkeleton = showInitialSkeleton,
+                contentAvailable = filteredItems.isNotEmpty(),
+            )
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(columns),
                 state = resolvedGridState,
@@ -3639,23 +3657,35 @@ internal fun CommonListContent(
                         if (isHistoryPersonalList) {
                             HistoryPersonalCardSkeleton(
                                 stacked = columns > 1,
-                                modifier = Modifier.animateItem(),
+                                modifier = asyncStaggeredItemMotion(
+                                    listMotionPhase,
+                                    enabled = cardAnimationEnabled,
+                                ),
                                 blockColor = skeletonBlockColor,
                             )
                         } else if (cardVariant == CommonListVideoCardVariant.FAVORITE_PERSONAL) {
                             FavoritePersonalCardSkeleton(
                                 stacked = columns > 1,
                                 blockColor = requireNotNull(skeletonBlockColor),
-                                modifier = Modifier.animateItem(),
+                                modifier = asyncStaggeredItemMotion(
+                                    listMotionPhase,
+                                    enabled = cardAnimationEnabled,
+                                ),
                             )
                         } else if (cardVariant == CommonListVideoCardVariant.FAVORITE_SEARCH_RESULT) {
                             HistoryPersonalCardSkeleton(
                                 stacked = columns > 1,
                                 blockColor = skeletonBlockColor,
-                                modifier = Modifier.animateItem(),
+                                modifier = asyncStaggeredItemMotion(
+                                    listMotionPhase,
+                                    enabled = cardAnimationEnabled,
+                                ),
                             )
                         } else {
-                            Box(modifier = Modifier.animateItem()) {
+                            Box(modifier = asyncStaggeredItemMotion(
+                                listMotionPhase,
+                                enabled = cardAnimationEnabled,
+                            )) {
                                 ContentVideoGridItemSkeleton(
                                     coverAspectRatio = skeletonCoverAspectRatio,
                                     blockColorProvider = skeletonBlockColor,
@@ -3936,7 +3966,13 @@ internal fun CommonListContent(
                         contentType = { _, item -> if (item.isCollectionResource) "collection_resource" else "video" },
                         span = { _, item -> if (item.isCollectionResource) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane },
                     ) { index, _ ->
-                        renderCard(index, videoListItemModifier(enabled = cardAnimationEnabled))
+                        renderCard(
+                            index,
+                            asyncStaggeredItemMotion(
+                                listMotionPhase,
+                                enabled = cardAnimationEnabled,
+                            ),
+                        )
                     }
                 } else {
                     alignedRows.forEach { row ->
@@ -3946,14 +3982,23 @@ internal fun CommonListContent(
                             span = StaggeredGridItemSpan.FullLine,
                         ) {
                             if (row.fullWidth) {
-                                renderCard(row.indices.first, videoListItemModifier(enabled = cardAnimationEnabled))
+                                renderCard(
+                                    row.indices.first,
+                                    asyncStaggeredItemMotion(
+                                        listMotionPhase,
+                                        enabled = cardAnimationEnabled,
+                                    ),
+                                )
                             } else {
                                 com.android.purebilibili.feature.home.HomeAlignedVideoRow(
                                     indices = row.indices,
                                     itemKeys = renderKeys,
                                     columns = columns,
                                     horizontalArrangement = Arrangement.spacedBy(gridItemSpacingDp.dp),
-                                    modifier = videoListItemModifier(enabled = cardAnimationEnabled).fillMaxWidth(),
+                                    modifier = asyncStaggeredItemMotion(
+                                        listMotionPhase,
+                                        enabled = cardAnimationEnabled,
+                                    ).fillMaxWidth(),
                                     content = renderCard,
                                 )
                             }

@@ -137,10 +137,18 @@ internal fun rememberLiveRoomPreferences(
     val writeMutex = remember { kotlinx.coroutines.sync.Mutex() }
     val normal = remember(context) {
         SettingsManager.getDanmakuSettings(context, DanmakuSettingsScope.PORTRAIT)
-    }.collectAsStateWithLifecycle(initialValue = DanmakuSettings())
+    }.collectAsStateWithLifecycle(
+        initialValue = com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+            .getCachedDanmakuSettings(DanmakuSettingsScope.PORTRAIT)
+            ?: DanmakuSettings()
+    )
     val fullscreen = remember(context) {
         SettingsManager.getDanmakuSettings(context, DanmakuSettingsScope.LANDSCAPE)
-    }.collectAsStateWithLifecycle(initialValue = DanmakuSettings())
+    }.collectAsStateWithLifecycle(
+        initialValue = com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+            .getCachedDanmakuSettings(DanmakuSettingsScope.LANDSCAPE)
+            ?: DanmakuSettings()
+    )
     val superChatEnabled = remember(context) {
         SettingsManager.getLiveSuperChatEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = true)

@@ -10,6 +10,8 @@ import com.android.purebilibili.core.ui.AppContentColors
 import coil3.request.crossfade
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.asyncListItemMotion
+import com.android.purebilibili.core.ui.components.rememberAsyncListMotionPhase
 
 import com.android.purebilibili.core.ui.AppSpacingTokens
 
@@ -70,6 +72,7 @@ import com.android.purebilibili.core.ui.UserAvatarCornerMarkBadge
 import com.android.purebilibili.core.ui.resolveUserAvatarCornerMark
 import com.android.purebilibili.core.ui.globalWallpaperAwareBackground
 import com.android.purebilibili.core.ui.rememberAppBackIcon
+import com.android.purebilibili.core.ui.rememberAppErrorIcon
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.components.AppButton
@@ -244,6 +247,8 @@ internal fun hasMixedFollowGroupSelection(groupSets: List<Set<Long>>): Boolean {
 class FollowingListViewModel : ViewModel() {
     private val _uiState = MutableStateFlow<FollowingListUiState>(FollowingListUiState.Loading)
     val uiState = _uiState.asStateFlow()
+    private val _ownerName = MutableStateFlow("")
+    val ownerName = _ownerName.asStateFlow()
 
     private val _isBatchUnfollowing = MutableStateFlow(false)
     val isBatchUnfollowing = _isBatchUnfollowing.asStateFlow()
@@ -309,6 +314,17 @@ class FollowingListViewModel : ViewModel() {
         loadRemainingPagesJob?.cancel()
         loadRemainingPagesJob = null
         if (!sameList) {
+            _ownerName.value = ""
+            if (mid != identity.mid) {
+                viewModelScope.launch {
+                    val response = runCatching {
+                        NetworkModule.api.getUserCard(mid = mid, photo = false)
+                    }.getOrNull()
+                    if (currentMid == mid && response?.code == 0) {
+                        _ownerName.value = response.data?.card?.name.orEmpty()
+                    }
+                }
+            }
             removedUserMids.clear()
             nextFollowingPage = 1
             clearSelectedGroup()
@@ -717,6 +733,7 @@ fun FollowingListScreen(
     viewModel: FollowingListViewModel = viewModel()
 ) {
     val allState by viewModel.uiState.collectAsStateWithLifecycle()
+    val ownerName by viewModel.ownerName.collectAsStateWithLifecycle()
     val groupState by viewModel.groupState.collectAsStateWithLifecycle()
     val accountIdentity by TokenManager.accountIdentity.collectAsStateWithLifecycle()
     var showGroupOrder by remember(mid, accountIdentity) { mutableStateOf(false) }
@@ -739,6 +756,11 @@ fun FollowingListScreen(
     }
     val pullRefreshState = rememberPullToRefreshState()
     val ownList = mid > 0L && mid == accountIdentity.mid
+    val screenTitle = when {
+        ownList -> stringResource(R.string.w14_my_following)
+        ownerName.isNotBlank() -> stringResource(R.string.w14_user_following_fmt, ownerName)
+        else -> stringResource(R.string.w14_msg_tab_follow)
+    }
     var selectedGroupFilter by remember(mid, accountIdentity) { mutableStateOf<Long?>(null) }
     val selectedTag = selectedGroupFilter.takeIf { ownList }
     val uiState = if (selectedTag == null) allState else {
@@ -814,7 +836,7 @@ fun FollowingListScreen(
         topBar = {
             Column {
             AppTopBar(
-                title = stringResource(R.string.w14_my_following),
+                title = screenTitle,
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
                         AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w14_back))
@@ -967,6 +989,11 @@ fun FollowingListScreen(
                 // contentType，数据到达时是 item 原地替换，列表不会被整棵重建，首屏不跳。
                 val errorState = uiState as? FollowingListUiState.Error
                 val showInitialSkeleton = uiState is FollowingListUiState.Loading
+                val listMotionPhase = rememberAsyncListMotionPhase(
+                    scopeKey = Triple(mid, selectedTag, searchQuery),
+                    showSkeleton = showInitialSkeleton,
+                    contentAvailable = filteredUsers.isNotEmpty(),
+                )
 
                         // Scaffold + search sit above this box; indicator at list region top.
                         AdaptivePullToRefreshBox(
@@ -1031,7 +1058,7 @@ fun FollowingListScreen(
                                             contentType = { FOLLOWING_USER_ROW_CONTENT_TYPE }
                                         ) { index ->
                                             FollowingUserRowSkeleton(
-                                                modifier = Modifier.animateItem(),
+                                                modifier = asyncListItemMotion(listMotionPhase),
                                                 slotIndex = index,
                                             )
                                         }
@@ -1046,7 +1073,23 @@ fun FollowingListScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                    AppText("😢", fontSize = MaterialTheme.typography.displaySmall.fontSize)
+                                                    AppSurface(
+                                                        shape = CircleShape,
+                                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                                        modifier = Modifier.size(64.dp),
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            contentAlignment = Alignment.Center,
+                                                        ) {
+                                                            AppIcon(
+                                                                imageVector = rememberAppErrorIcon(),
+                                                                contentDescription = null,
+                                                                tint = AppContentColors.secondaryText(),
+                                                                modifier = Modifier.size(30.dp),
+                                                            )
+                                                        }
+                                                    }
                                                     Spacer(Modifier.height(AppSpacingTokens.Large))
                                                     AppText(errorState.message, color = AppContentColors.secondaryText())
                                                     Spacer(Modifier.height(AppSpacingTokens.Large))
@@ -1120,7 +1163,7 @@ fun FollowingListScreen(
                                                 isEditMode = isEditMode,
                                                 isSelected = selectedMids.contains(user.mid),
                                                 onFansClick = { onFansClick(user.mid) },
-                                                modifier = Modifier.animateItem(),
+                                                modifier = asyncListItemMotion(listMotionPhase),
                                                 onClick = {
                                                     if (isEditMode) {
                                                         selectedMids = toggleFollowingSelection(selectedMids, user.mid)

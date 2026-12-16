@@ -25,6 +25,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import com.android.purebilibili.core.ui.components.AppIcon
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.asyncListItemMotion
+import com.android.purebilibili.core.ui.components.rememberAsyncListMotionPhase
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -274,6 +276,11 @@ fun ReplyMeScreen(
                 indicatorTopInset = paddingValues.calculateTopPadding(),
                 modifier = Modifier.fillMaxSize()
             ) {
+                val listMotionPhase = rememberAsyncListMotionPhase(
+                    scopeKey = Unit,
+                    showSkeleton = uiState.isLoading,
+                    contentAvailable = uiState.items.isNotEmpty(),
+                )
                 LazyColumn(
                     state = rememberStatusBarLazyListState(),
                     modifier = Modifier.fillMaxSize().responsiveContentWidth(),
@@ -289,7 +296,7 @@ fun ReplyMeScreen(
                             ) { index ->
                                 MessageFeedCardSkeleton(
                                     slotIndex = index,
-                                    modifier = Modifier.animateItem(),
+                                    modifier = asyncListItemMotion(listMotionPhase),
                                 )
                             }
                         }
@@ -324,7 +331,7 @@ fun ReplyMeScreen(
                                 contentType = { MESSAGE_FEED_CARD_CONTENT_TYPE }
                             ) { item ->
                                 ReplyMeCard(
-                                    modifier = Modifier.animateItem(),
+                                    modifier = asyncListItemMotion(listMotionPhase),
                                     item = item,
                                     onClick = {
                                         item.item?.let { content ->

@@ -1538,16 +1538,17 @@ private fun LivePortraitOverlayAppBar(
                     if (watchedText.isNotBlank()) {
                         AppText(
                             watchedText,
-                            modifier = Modifier.weight(1f, fill = false),
                             color = subtitleColor,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                     if (durationText.isNotBlank()) {
                         AppText(
                             durationText,
+                            modifier = Modifier.weight(1f),
                             color = subtitleColor,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
@@ -2599,10 +2600,8 @@ internal fun LiveControlsSubtitle(
     val now = clock.value
     return remember(host, stats, room, now) {
         LivePlayerSubtitle(
-            leading = listOf(
-                host,
-                stats.watchedText.ifBlank { room.watchedText },
-            ).filter { it.isNotBlank() }.joinToString("  "),
+            host = host,
+            watched = stats.watchedText.ifBlank { room.watchedText },
             rank = stats.onlineRankText.ifBlank { room.onlineRankText },
             duration = formatLiveDuration(room.liveStartTime, now),
         )

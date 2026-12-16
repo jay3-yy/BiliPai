@@ -10,6 +10,7 @@ import com.android.purebilibili.core.ui.components.AppTextButton as TextButton
 import com.android.purebilibili.core.util.HapticType
 
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.rememberPlatformIcon
 import com.android.purebilibili.core.ui.components.appElasticPress
 import com.android.purebilibili.R
 import androidx.activity.compose.BackHandler
@@ -54,7 +55,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 //  Material Icons
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -100,6 +101,15 @@ import com.android.purebilibili.core.ui.AppDialogActionTone
 /**
  *  离线缓存列表页面
  */
+private fun resolveDownloadSortIcon(order: DownloadListSortOrder): ImageVector = when (order) {
+    DownloadListSortOrder.RECENT_FIRST -> Icons.Outlined.Schedule
+    DownloadListSortOrder.OLDEST_FIRST -> Icons.Outlined.History
+    DownloadListSortOrder.SIZE_DESC -> Icons.Outlined.Folder
+    DownloadListSortOrder.DURATION_DESC -> Icons.Outlined.Timer
+    DownloadListSortOrder.TITLE_ASC -> Icons.Outlined.Sort
+    DownloadListSortOrder.STATUS_FIRST -> Icons.Outlined.PlayCircleOutline
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadListScreen(
@@ -404,6 +414,7 @@ fun DownloadListScreen(
                                         DownloadListSortOrder.entries.map { order ->
                                             AppWindowAction(
                                                 label = localizedDownloadSortLabel(order),
+                                                icon = resolveDownloadSortIcon(order),
                                                 selected = sortOrder == order,
                                                 onClick = {
                                                     if (sortOrder != order) {
@@ -421,7 +432,9 @@ fun DownloadListScreen(
                                     ),
                                 ) {
                                     AppIcon(
-                                        imageVector = Icons.AutoMirrored.Outlined.Sort,
+                                        imageVector = rememberPlatformIcon(
+                                            resolveDownloadSortIcon(sortOrder)
+                                        ),
                                         contentDescription = stringResource(R.string.sm_dl_sort_desc, localizedDownloadSortLabel(sortOrder)),
                                     )
                                 }

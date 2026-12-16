@@ -22,6 +22,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import com.android.purebilibili.core.ui.components.AppIcon
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.asyncListItemMotion
+import com.android.purebilibili.core.ui.components.rememberAsyncListMotionPhase
 import com.android.purebilibili.core.ui.components.appCombinedClickable
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -331,6 +333,11 @@ fun LikeMeScreen(
                 indicatorTopInset = paddingValues.calculateTopPadding(),
                 modifier = Modifier.fillMaxSize()
             ) {
+                val listMotionPhase = rememberAsyncListMotionPhase(
+                    scopeKey = Unit,
+                    showSkeleton = uiState.isLoading,
+                    contentAvailable = uiState.latestItems.isNotEmpty() || uiState.totalItems.isNotEmpty(),
+                )
                 LazyColumn(
                     state = rememberStatusBarLazyListState(),
                     modifier = Modifier.fillMaxSize().responsiveContentWidth(),
@@ -346,9 +353,8 @@ fun LikeMeScreen(
                             ) { index ->
                                 MessageFeedCardSkeleton(
                                     slotIndex = index,
-                                    modifier = Modifier
-                                        .padding(horizontal = 16.dp)
-                                        .animateItem(),
+                                    modifier = asyncListItemMotion(listMotionPhase)
+                                        .padding(horizontal = 16.dp),
                                 )
                             }
                         }
@@ -386,9 +392,8 @@ fun LikeMeScreen(
                                 ) { item ->
                                     LikeMeCard(
                                         item = item,
-                                        modifier = Modifier
-                                            .padding(horizontal = 16.dp)
-                                            .animateItem(),
+                                        modifier = asyncListItemMotion(listMotionPhase)
+                                            .padding(horizontal = 16.dp),
                                         onClick = {
                                             val link = item.item?.let { content ->
                                                 buildMessageFeedCommentNavigationLink(
@@ -427,9 +432,8 @@ fun LikeMeScreen(
                                 ) { item ->
                                     LikeMeCard(
                                         item = item,
-                                        modifier = Modifier
-                                            .padding(horizontal = 16.dp)
-                                            .animateItem(),
+                                        modifier = asyncListItemMotion(listMotionPhase)
+                                            .padding(horizontal = 16.dp),
                                         onClick = {
                                             val link = item.item?.let { content ->
                                                 buildMessageFeedCommentNavigationLink(
