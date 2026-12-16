@@ -24,6 +24,23 @@ class LiquidLensGeometryTest {
         assertFalse(shouldUseFastLiquidLensDispersion(GlassQualityTier.T3_FULL, DeviceThermalTier.ELEVATED))
         assertTrue(shouldUseFastLiquidLensDispersion(null, DeviceThermalTier.ELEVATED))
         assertFalse(shouldUseFastLiquidLensDispersion(null, DeviceThermalTier.NORMAL))
+        assertTrue(
+            shouldUseFastLiquidLensDispersion(
+                GlassQualityTier.T3_FULL,
+                DeviceThermalTier.NORMAL,
+                preferFastDispersion = true,
+            ),
+        )
+    }
+
+    @Test
+    fun imperceptibleDispersionValuesStayOnSingleTapRefraction() {
+        assertFalse(isLiquidLensDispersionEnabled(0f))
+        assertFalse(isLiquidLensDispersionEnabled(0.00193f))
+        assertFalse(isLiquidLensDispersionEnabled(0.01f))
+        assertFalse(isLiquidLensDispersionEnabled(Float.NaN))
+        assertTrue(isLiquidLensDispersionEnabled(0.02f))
+        assertTrue(isLiquidLensDispersionEnabled(0.5f))
     }
 
     @Test

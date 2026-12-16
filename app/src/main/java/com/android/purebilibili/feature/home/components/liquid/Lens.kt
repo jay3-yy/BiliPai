@@ -15,8 +15,10 @@ fun BackdropEffectScope.lens(
     chromaticEdgeBand: Float? = null,
     chromaticBandHorizontal: Boolean = false,
     qualityTier: GlassQualityTier? = null,
+    preferFastDispersion: Boolean = false,
 ) = sharedLens(
     refractionHeight, refractionAmount, depthEffect, chromaticAberration, chromaticEdgeBand,
     chromaticBandHorizontal = chromaticBandHorizontal,
     qualityTier = qualityTier,
+    preferFastDispersion = preferFastDispersion,
 )

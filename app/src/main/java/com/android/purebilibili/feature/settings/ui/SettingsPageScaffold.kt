@@ -147,8 +147,18 @@ internal fun SettingsBottomBarScrollEffect(listState: LazyListState) {
             }
     }
 
-    DisposableEffect(setBottomBarVisible) {
-        onDispose { setBottomBarVisible(true) }
+    val feedScrollInProgress = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
+    LaunchedEffect(listState, feedScrollInProgress) {
+        snapshotFlow { listState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { scrolling -> feedScrollInProgress.value = scrolling }
+    }
+
+    DisposableEffect(setBottomBarVisible, feedScrollInProgress) {
+        onDispose {
+            setBottomBarVisible(true)
+            feedScrollInProgress.value = false
+        }
     }
 }
 

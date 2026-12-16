@@ -88,6 +88,8 @@ internal fun LiquidIndicator(
     motionSpec: BottomBarMotionSpec = resolveBottomBarMotionSpec(),
     backdrop: Backdrop? = null // [New] Backdrop for refraction
 ) {
+    val glassQualityTier = com.android.purebilibili.core.ui.liquidglass.policy.LocalGlassQualityTier.current
+    val homeFeedScrolling = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
     val density = LocalDensity.current
     val resolvedTuning = remember(liquidGlassStyle, liquidGlassTuning) {
         liquidGlassTuning ?: resolveLiquidGlassTuning(liquidGlassStyle)
@@ -212,7 +214,9 @@ internal fun LiquidIndicator(
                                             )
                                         } else {
                                             0f
-                                        }
+                                        },
+                                        qualityTier = glassQualityTier.value,
+                                        preferFastDispersion = homeFeedScrolling.value,
                                     )
                                 }
                             },
@@ -264,6 +268,8 @@ fun SimpleLiquidIndicator(
     drawHighlightBorder: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val glassQualityTier = com.android.purebilibili.core.ui.liquidglass.policy.LocalGlassQualityTier.current
+    val homeFeedScrolling = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
     val density = LocalDensity.current
     val resolvedTuning = remember(liquidGlassStyle, liquidGlassTuning) {
         liquidGlassTuning ?: resolveLiquidGlassTuning(liquidGlassStyle)
@@ -351,7 +357,9 @@ fun SimpleLiquidIndicator(
                                             )
                                         } else {
                                             0f
-                                        }
+                                        },
+                                        qualityTier = glassQualityTier.value,
+                                        preferFastDispersion = homeFeedScrolling.value,
                                     )
                                 }
                             },
