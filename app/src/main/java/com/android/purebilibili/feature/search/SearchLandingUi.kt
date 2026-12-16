@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -1211,7 +1212,9 @@ private fun SearchHistoryHeader(
                             if (recording) R.string.w8h_search_history_off_desc
                             else R.string.w8h_search_history_on_desc
                         ),
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier
+                            .size(20.dp)
+                            .offset(x = 3.dp),
                         tint = recordingColor,
                     )
                 }
@@ -1224,7 +1227,9 @@ private fun SearchHistoryHeader(
                     AppIcon(
                         imageVector = rememberPlatformIcon(Icons.Outlined.SwapVert),
                         contentDescription = stringResource(R.string.search_history_transfer),
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier
+                            .size(16.dp)
+                            .offset(x = (-9).dp),
                     )
                 }
             }
