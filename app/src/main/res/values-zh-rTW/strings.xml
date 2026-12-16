@@ -1322,6 +1322,7 @@
     <string name="filtered_content_history_comments">評論</string>
     <string name="filtered_content_history_videos">影片</string>
     <string name="filtered_content_history_dynamics">動態</string>
+    <string name="filtered_content_history_lives">直播</string>
     <string name="filtered_content_history_empty">本次工作階段暫無紀錄</string>
     <string name="filtered_content_history_no_text">無文字內容</string>
     <string name="filtered_content_reason_user">使用者黑名單</string>

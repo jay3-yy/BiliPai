@@ -43,6 +43,7 @@ import com.android.purebilibili.core.util.animateScrollToTop
 import com.android.purebilibili.data.model.response.LiveRoom
 import com.android.purebilibili.data.model.response.LiveAreaNavigationTab
 import com.android.purebilibili.data.model.response.LiveSecondSortTag
+import com.android.purebilibili.core.store.LiveBlockField
 import com.android.purebilibili.data.repository.LiveRepository
 import com.android.purebilibili.navigation.animatePagerSelection
 import com.android.purebilibili.navigation3.BiliPaiNavKey
@@ -306,6 +307,9 @@ private fun LiveAreaRoomPage(
     val spec = resolveLiveVisualSpec(rememberAppTopChromePolicy().tabPresentation)
     val window = LocalWindowSizeClass.current
     val columns = resolveLiveBiliPaiGridColumns(window.widthDp.value.toInt(), window.isTablet)
+    var actionCard by remember { mutableStateOf<LiveRoomCardUiModel?>(null) }
+    var editingBlockField by remember { mutableStateOf<LiveBlockField?>(null) }
+    var editingBlockValue by remember { mutableStateOf("") }
     var saveCover by remember { mutableStateOf<LiveRoomCardUiModel?>(null) }
     fun load(reset: Boolean) {
         val request = if (reset) state.requests.refresh(replace = true) else state.requests.loadMore(state.hasMore)
@@ -409,7 +413,7 @@ private fun LiveAreaRoomPage(
                         model = card,
                         enableSharedCoverTransition = true,
                         onClick = { onLiveClick(room.roomid, room.title, room.uname) },
-                        onLongPress = { saveCover = card },
+                        onLongPress = { actionCard = card },
                     )
                 }
             }
@@ -418,6 +422,24 @@ private fun LiveAreaRoomPage(
                     LiveHomeLoadMoreFooter(state.loadingMore, state.rooms.size, state.hasMore, state.moreError, autoLoad = false) { load(false) }
                 }
             }
+        }
+    }
+    actionCard?.let { card ->
+        LiveCardActionMenu(
+            card = card,
+            onDismiss = { actionCard = null },
+            onBlock = { field ->
+                actionCard = null
+                editingBlockValue = field.prefill(card)
+                editingBlockField = field
+            },
+            onSaveCover = { actionCard = null; saveCover = card },
+        )
+    }
+    editingBlockField?.let { field ->
+        LiveBlockEditor(field, editingBlockValue, quick = true) {
+            editingBlockField = null
+            editingBlockValue = ""
         }
     }
     saveCover?.let { card -> LiveCoverSaveDialog(card) { saveCover = null } }

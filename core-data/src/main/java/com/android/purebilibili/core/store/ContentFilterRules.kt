@@ -43,6 +43,7 @@ data class ContentFilterSnapshot(
     val commentBlockRules: CommentBlockRules = CommentBlockRules(),
     val upNameTerms: Set<String> = emptySet(),
     val recommendationBlocks: RecommendationBlockRules = RecommendationBlockRules(),
+    val liveBlocks: LiveBlockRules = LiveBlockRules(),
 ) {
     private val titleRegex by lazy { compileContentTitlePattern(videoTitlePattern) }
     private val sharedKeywordMatcher by lazy { ContentKeywordMatcher.compile(keywords) }
@@ -147,6 +148,7 @@ object ContentFilterRules {
             commentBlockRules = prefs.readCommentBlockRules(),
             upNameTerms = prefs[upNameKey].orEmpty(),
             recommendationBlocks = RecommendationBlockRules.read(prefs),
+            liveBlocks = LiveBlockRules.read(prefs),
             hideAiReplies = prefs[hideAiReplies] ?: DEFAULT_HIDE_AI_REPLIES,
             filterRepeatedReplies = prefs[repeatedReplies] ?: false,
             aiReplyAllowedMids = prefs[aiReplyAllowedMids].orEmpty().mapNotNull(String::toLongOrNull).toSet(),
@@ -255,6 +257,13 @@ object ContentFilterRules {
         added: Set<String> = emptySet(),
         removed: Set<String> = emptySet(),
     ): Boolean = store(context).editRecommendationBlocks(field, added, removed)
+
+    suspend fun updateLiveBlocks(
+        context: Context,
+        field: LiveBlockField,
+        added: Set<String> = emptySet(),
+        removed: Set<String> = emptySet(),
+    ): Boolean = store(context).editLiveBlocks(field, added, removed)
 
     suspend fun setCommentBlockEnabled(context: Context, enabled: Boolean) {
         store(context).edit { it[commentBlockEnabled] = enabled }

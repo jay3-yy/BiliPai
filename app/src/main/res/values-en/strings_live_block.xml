@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_block_title">Block by title</string>
+    <string name="live_block_up">Block by host</string>
+    <string name="live_block_title_rules">Blocked live titles</string>
+    <string name="live_block_up_rules">Blocked live hosts</string>
+    <string name="live_block_manage_hint">Edit or remove keywords for local live lists only</string>
+    <string name="live_block_count">%1$d</string>
+    <string name="live_block_title_contains">Title contains</string>
+    <string name="live_block_up_contains">Host contains</string>
+    <string name="live_block_lines">One keyword per line. Delete a line to unblock it.</string>
+    <string name="live_block_up_hint">Edit the host name to hide matching live streams in live lists. Accounts remain unblocked.</string>
+    <string name="live_block_title_hint">Edit the text to hide live streams with matching titles in live lists.</string>
+    <string name="live_block_confirm">Hide matches</string>
+    <string name="live_block_unchanged">No changes to blocked keywords</string>
+    <string name="live_block_added">Keyword blocked in live lists</string>
+    <string name="live_block_saved">Live filters updated</string>
+    <string name="live_block_undone">Keyword unblocked</string>
+</resources>

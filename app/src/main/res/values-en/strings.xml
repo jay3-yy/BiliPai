@@ -1365,6 +1365,7 @@
     <string name="filtered_content_history_comments">Comments</string>
     <string name="filtered_content_history_videos">Videos</string>
     <string name="filtered_content_history_dynamics">Dynamics</string>
+    <string name="filtered_content_history_lives">Live</string>
     <string name="filtered_content_history_empty">No entries this session</string>
     <string name="filtered_content_history_no_text">No text</string>
     <string name="filtered_content_reason_user">Blocked user</string>

@@ -89,6 +89,10 @@ import com.android.purebilibili.feature.settings.AI_REPLY_FILTER_SETTING_ID
 import com.android.purebilibili.feature.settings.AiReplyFilterPreference
 import com.android.purebilibili.feature.settings.COMMENT_BLOCK_SETTING_ID
 import com.android.purebilibili.feature.settings.CommentBlockPreference
+import com.android.purebilibili.core.store.RecommendationBlockField
+import com.android.purebilibili.feature.home.RecommendationBlockPreference
+import com.android.purebilibili.core.store.LiveBlockField
+import com.android.purebilibili.feature.live.LiveBlockPreference
 import com.android.purebilibili.feature.settings.PlaybackCdnPreferenceMenu
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -2573,6 +2577,14 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
         SettingsItemAnchor(COMMENT_BLOCK_SETTING_ID) {
             CommentBlockPreference()
         }
+        AppPreferenceDivider()
+        RecommendationBlockPreference(RecommendationBlockField.TITLE)
+        AppPreferenceDivider()
+        RecommendationBlockPreference(RecommendationBlockField.UP_NAME)
+        AppPreferenceDivider()
+        LiveBlockPreference(LiveBlockField.TITLE)
+        AppPreferenceDivider()
+        LiveBlockPreference(LiveBlockField.UP_NAME)
         AppPreferenceDivider()
         SettingsItemAnchor(AI_REPLY_FILTER_SETTING_ID) {
             AiReplyFilterPreference()

@@ -33,6 +33,7 @@ import com.android.purebilibili.core.store.CONTENT_FILTER_HISTORY_LIMIT
 import com.android.purebilibili.core.store.ContentFilterHistory
 import com.android.purebilibili.core.store.ContentFilterHit
 import com.android.purebilibili.core.store.ContentFilterReason
+import com.android.purebilibili.core.store.LiveBlockField
 import com.android.purebilibili.core.store.RecommendationBlockField
 import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.store.FilteredContentKind
@@ -79,17 +80,23 @@ internal fun ContentFilterHistoryScreen(
                     }
                 }
                 FilteredContentKind.COMMENT -> Unit
+                FilteredContentKind.LIVE -> Unit
             }
         },
         onAllowKeyword = { hit ->
             val rule = hit.matchedRule
             if (rule.isNotBlank()) {
                 scope.launch {
-                    val field = RecommendationBlockField.entries.firstOrNull { it.reason == hit.reason }
-                    val removed = if (field != null) {
-                        ContentFilterRules.updateRecommendationBlocks(context, field, removed = setOf(rule))
-                    } else {
-                        ContentFilterRules.removeKeyword(context, rule)
+                    val recommendationField = RecommendationBlockField.entries.firstOrNull { it.reason == hit.reason }
+                    val liveField = LiveBlockField.entries.firstOrNull { it.reason == hit.reason }
+                    val removed = when {
+                        recommendationField != null -> ContentFilterRules.updateRecommendationBlocks(
+                            context, recommendationField, removed = setOf(rule)
+                        )
+                        liveField != null -> ContentFilterRules.updateLiveBlocks(
+                            context, liveField, removed = setOf(rule)
+                        )
+                        else -> ContentFilterRules.removeKeyword(context, rule)
                     }
                     ContentFilterHistory.remove(kind, hit.id)
                     val msg = if (removed) {
@@ -175,6 +182,11 @@ private fun ContentFilterHistoryPage(
                         label = { AppText(stringResource(R.string.filtered_content_history_videos)) },
                     )
                     AppFilterChip(
+                        selected = kind == FilteredContentKind.LIVE,
+                        onClick = { onKindSelected(FilteredContentKind.LIVE) },
+                        label = { AppText(stringResource(R.string.filtered_content_history_lives)) },
+                    )
+                    AppFilterChip(
                         selected = kind == FilteredContentKind.DYNAMIC,
                         onClick = { onKindSelected(FilteredContentKind.DYNAMIC) },
                         label = { AppText(stringResource(R.string.filtered_content_history_dynamics)) },
@@ -197,6 +209,7 @@ private fun ContentFilterHistoryPage(
                         FilteredContentKind.VIDEO -> hit.id.startsWith("BV", ignoreCase = true)
                         FilteredContentKind.DYNAMIC -> hit.id.isNotBlank() && hit.id.all(Char::isDigit)
                         FilteredContentKind.COMMENT -> false
+                        FilteredContentKind.LIVE -> false
                     }
                     Column(
                         modifier = Modifier
@@ -230,7 +243,9 @@ private fun FilteredContentRow(
     val baseReason = if (hit.reason == ContentFilterReason.PLUGIN) hit.pluginName
     else stringResource(hit.reason.labelResource())
     val canAllowRule = hit.matchedRule.isNotBlank() &&
-        (hit.reason == ContentFilterReason.KEYWORD || RecommendationBlockField.entries.any { it.reason == hit.reason })
+        (hit.reason == ContentFilterReason.KEYWORD ||
+            RecommendationBlockField.entries.any { it.reason == hit.reason } ||
+            LiveBlockField.entries.any { it.reason == hit.reason })
     val reason = if (canAllowRule) {
         "$baseReason · ${hit.matchedRule}"
     } else {
@@ -278,6 +293,8 @@ private fun ContentFilterReason.labelResource(): Int = when (this) {
     ContentFilterReason.LOCAL_COMMENT_RULE -> R.string.comment_block_title
     ContentFilterReason.RECOMMEND_TITLE -> R.string.rec_block_title_contains
     ContentFilterReason.RECOMMEND_UP_NAME -> R.string.rec_block_up_contains
+    ContentFilterReason.LIVE_TITLE -> R.string.live_block_title_contains
+    ContentFilterReason.LIVE_UP_NAME -> R.string.live_block_up_contains
     ContentFilterReason.DURATION -> R.string.filtered_content_reason_duration
     ContentFilterReason.PLAY_COUNT -> R.string.filtered_content_reason_plays
     ContentFilterReason.LIKE_RATIO -> R.string.filtered_content_reason_likes

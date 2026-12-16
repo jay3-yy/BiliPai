@@ -1366,6 +1366,7 @@
     <string name="filtered_content_history_comments">评论</string>
     <string name="filtered_content_history_videos">视频</string>
     <string name="filtered_content_history_dynamics">动态</string>
+    <string name="filtered_content_history_lives">直播</string>
     <string name="filtered_content_history_empty">本次会话暂无记录</string>
     <string name="filtered_content_history_no_text">无文字内容</string>
     <string name="filtered_content_reason_user">用户黑名单</string>

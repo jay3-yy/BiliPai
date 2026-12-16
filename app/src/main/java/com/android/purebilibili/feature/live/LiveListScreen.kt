@@ -88,6 +88,9 @@ import com.android.purebilibili.core.ui.LocalBottomBarContentPadding
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.components.AppDropdownMenu
+import com.android.purebilibili.core.ui.components.AppDropdownMenuItem
+import com.android.purebilibili.core.store.LiveBlockField
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
@@ -102,7 +105,6 @@ import com.android.purebilibili.data.model.response.LiveAreaParent
 import com.android.purebilibili.data.repository.LiveRepository
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 @androidx.compose.runtime.Immutable
@@ -160,7 +162,7 @@ data class LiveListUiState(
 
 class LiveListViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(LiveListUiState(isLoading = true, accountIdentity = com.android.purebilibili.core.store.TokenManager.accountIdentity.value))
-    val uiState = _uiState.asStateFlow()
+    val uiState = _uiState.filteredLiveContent(application, viewModelScope)
     private val requests = LiveBrowseRequestPolicy()
     private var refreshEpoch = 0L
     private var refreshJob: kotlinx.coroutines.Job? = null
@@ -637,6 +639,9 @@ internal fun LiveListScreen(
     val context = LocalContext.current
     val palette = rememberLiveChromePalette()
     val coroutineScope = rememberCoroutineScope()
+    var actionCard by remember { mutableStateOf<LiveRoomCardUiModel?>(null) }
+    var editingBlockField by remember { mutableStateOf<LiveBlockField?>(null) }
+    var editingBlockValue by remember { mutableStateOf("") }
     var coverToSave by remember { mutableStateOf<LiveRoomCardUiModel?>(null) }
     var feedbackCard by remember { mutableStateOf<LiveRoomCardUiModel?>(null) }
     var feedbackSource by remember { mutableStateOf<com.android.purebilibili.core.ui.components.AppGlassMenuSource?>(null) }
@@ -786,7 +791,7 @@ internal fun LiveListScreen(
                 onLoadMore = viewModel::loadMore,
                 onAreaDetailClick = onAreaDetailClick,
                 onFollowingClick = onFollowingClick,
-                onLongPressCard = { coverToSave = it },
+                onLongPressCard = { actionCard = it },
                 onFeedback = { card, source -> feedbackSource = source; feedbackCard = card },
             )
         }
@@ -858,8 +863,52 @@ internal fun LiveListScreen(
             onDismiss = { feedbackCard = null },
         )
     }
+    actionCard?.let { card ->
+        LiveCardActionMenu(
+            card = card,
+            onDismiss = { actionCard = null },
+            onBlock = { field ->
+                actionCard = null
+                editingBlockValue = field.prefill(card)
+                editingBlockField = field
+            },
+            onSaveCover = { actionCard = null; coverToSave = card },
+        )
+    }
+    editingBlockField?.let { field ->
+        LiveBlockEditor(field, editingBlockValue, quick = true) {
+            editingBlockField = null
+            editingBlockValue = ""
+        }
+    }
     coverToSave?.let { card -> LiveCoverSaveDialog(card) { coverToSave = null } }
 
+}
+
+@Composable
+private fun LiveCardActionMenu(
+    card: LiveRoomCardUiModel,
+    onDismiss: () -> Unit,
+    onBlock: (LiveBlockField) -> Unit,
+    onSaveCover: () -> Unit,
+) {
+    AppDropdownMenu(
+        expanded = true,
+        onDismissRequest = onDismiss,
+    ) {
+        LiveBlockField.entries
+            .filter { it.prefill(card).isNotBlank() }
+            .forEach { field ->
+                AppDropdownMenuItem(
+                    text = { AppText(stringResource(field.actionLabel)) },
+                    onClick = { onDismiss(); onBlock(field) },
+                )
+            }
+        AppDropdownMenuItem(
+            text = { AppText(stringResource(R.string.w12_live_save_cover)) },
+            onClick = { onDismiss(); onSaveCover() },
+        )
+    }
 }
 
 private const val LIVE_HOME_CATEGORY_KEY = "live_categories"
