@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release677_hl_dynamic_up_red_dot_t">Dynamic Creator Update Red-Dot Toggle</string>
+    <string name="release677_hl_dynamic_up_red_dot_d">Hide unread update badges on creator avatars in Home &amp; Dynamic settings without affecting sorting or notifications; re-enabling restores them immediately.</string>
+    <string name="release677_hl_liquid_indicator_perf_drag_t">Liquid Glass Indicator Drag Performance &amp; Feel</string>
+    <string name="release677_hl_liquid_indicator_perf_drag_d">Eliminated per-frame dock recomposition while dragging, restored downward elastic pull stretch on glass capsules, and wired shell drag deformation to Global drag feedback.</string>
+    <string name="release677_hl_live_bangumi_free_drag_t">Free-Drag Return for Live &amp; Bangumi</string>
+    <string name="release677_hl_live_bangumi_free_drag_d">Extended the free-drag return gesture to Live rooms and Bangumi detail pages, and refined live card shared transitions and player controls.</string>
+    <string name="release677_hl_dynamic_charging_card_t">Charging-Exclusive Dynamics &amp; Comment Edge Cases</string>
+    <string name="release677_hl_dynamic_charging_card_d">Improved charging-exclusive dynamic cards and rich-text rendering, and handled unsupported comment threads cleanly.</string>
+    <string name="release677_hl_tabletop_player_danmaku_t">Tabletop Controls &amp; Danmaku Replay Fixes</string>
+    <string name="release677_hl_tabletop_player_danmaku_d">Refined tablet and foldable tabletop player layouts and the compact speed pill, and fixed local cache replay when replacing danmaku timelines.</string>
+    <string name="release677_hl_home_card_compact_dock_t">Home Card Prefetch &amp; Compact Dock Motion</string>
+    <string name="release677_hl_home_card_compact_dock_d">Optimized home card shared transitions and return cover prefetching, and polished bottom bar scroll-collapse squash and icon landing motion.</string>
+</resources>

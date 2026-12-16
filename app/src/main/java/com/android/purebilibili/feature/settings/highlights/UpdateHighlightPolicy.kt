@@ -1498,7 +1498,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0130Highlights(663) + release0130Highlights(664) +
     release0131Highlights(665) + release0132Highlights(666) + release0133Highlights(667) +
     release0134Highlights(669) + release0136Highlights(672) + release0137Highlights(675) +
-    release0138Highlights(676)
+    release0138Highlights(676) + release0139Highlights(677)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1547,6 +1547,78 @@ private fun release0132Highlights(versionCode: Int): List<UpdateHighlight> = lis
     ),
 )
 
+private fun release0139Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "dynamic_up_red_dot_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release677_hl_dynamic_up_red_dot_t, "动态页新增「UP更新红点」开关"),
+        description = localizedString(
+            R.string.release677_hl_dynamic_up_red_dot_d,
+            "可在首页与动态设置中单独隐藏 UP 主头像右上角未读红点，不影响排序与通知，重新开启即时恢复。",
+        ),
+        action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_home_title, "首页与动态"),
+        icon = UpdateHighlightIcon.NOTIFICATIONS,
+    ),
+    UpdateHighlight(
+        id = "liquid_indicator_perf_drag_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release677_hl_liquid_indicator_perf_drag_t, "液态玻璃指示器拖动性能与手感优化"),
+        description = localizedString(
+            R.string.release677_hl_liquid_indicator_perf_drag_d,
+            "消除拖动期整栏逐帧重组，恢复按住胶囊向下拉扯弹性放大，并统一接入「全局拖拽反馈」开关。",
+        ),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_appearance_title, "外观与主题"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    UpdateHighlight(
+        id = "live_bangumi_free_drag_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release677_hl_live_bangumi_free_drag_t, "直播与番剧页支持自由跟手返回"),
+        description = localizedString(
+            R.string.release677_hl_live_bangumi_free_drag_d,
+            "直播间与番剧详情页同步接入自由跟手返回手势，并优化直播卡片共享转场与播控体验。",
+        ),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_appearance_title, "外观与主题"),
+        icon = UpdateHighlightIcon.PALETTE,
+    ),
+    UpdateHighlight(
+        id = "dynamic_charging_card_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release677_hl_dynamic_charging_card_t, "充电专属动态与评论边界完善"),
+        description = localizedString(
+            R.string.release677_hl_dynamic_charging_card_d,
+            "完善充电专属动态卡片与富文本展示，并对不支持评论的动态提供清晰提示与静默处理。",
+        ),
+        icon = UpdateHighlightIcon.CREATOR_PROFILE,
+    ),
+    UpdateHighlight(
+        id = "tabletop_player_danmaku_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release677_hl_tabletop_player_danmaku_t, "大屏悬停播控与弹幕回放优化"),
+        description = localizedString(
+            R.string.release677_hl_tabletop_player_danmaku_d,
+            "优化平板及折叠屏悬停播控布局与单行倍速提示胶囊，修复弹幕替换时间线时的本地缓存回放。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_playback_title, "播放与解码"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "home_card_compact_dock_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release677_hl_home_card_compact_dock_t, "首页卡片预热与底栏滚动收缩打磨"),
+        description = localizedString(
+            R.string.release677_hl_home_card_compact_dock_d,
+            "优化首页卡片共享转场与返回封面预热，打磨底栏滚动收缩形变及图标落槽动效。",
+        ),
+        icon = UpdateHighlightIcon.HOME,
+    ),
+)
+
 private fun release0138Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
     supportAuthorHighlight(versionCode),
     UpdateHighlight(
@@ -1583,7 +1655,7 @@ private fun release0138Highlights(versionCode: Int): List<UpdateHighlight> = lis
         ),
         action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
         actionLabel = localizedString(R.string.settings_category_home_title, "首页与动态"),
-        icon = UpdateHighlightIcon.TUNE,
+        icon = UpdateHighlightIcon.NOTIFICATIONS,
     ),
     UpdateHighlight(
         id = "mobile_heartbeat_$versionCode",

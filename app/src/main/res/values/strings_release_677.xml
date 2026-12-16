@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release677_hl_dynamic_up_red_dot_t">动态页新增「UP更新红点」开关</string>
+    <string name="release677_hl_dynamic_up_red_dot_d">可在首页与动态设置中单独隐藏 UP 主头像右上角未读红点，不影响排序与通知，重新开启即时恢复。</string>
+    <string name="release677_hl_liquid_indicator_perf_drag_t">液态玻璃指示器拖动性能与手感优化</string>
+    <string name="release677_hl_liquid_indicator_perf_drag_d">消除拖动期整栏逐帧重组，恢复按住胶囊向下拉扯弹性放大，并统一接入「全局拖拽反馈」开关。</string>
+    <string name="release677_hl_live_bangumi_free_drag_t">直播与番剧页支持自由跟手返回</string>
+    <string name="release677_hl_live_bangumi_free_drag_d">直播间与番剧详情页同步接入自由跟手返回手势，并优化直播卡片共享转场与播控体验。</string>
+    <string name="release677_hl_dynamic_charging_card_t">充电专属动态与评论边界完善</string>
+    <string name="release677_hl_dynamic_charging_card_d">完善充电专属动态卡片与富文本展示，并对不支持评论的动态提供清晰提示与静默处理。</string>
+    <string name="release677_hl_tabletop_player_danmaku_t">大屏悬停播控与弹幕回放优化</string>
+    <string name="release677_hl_tabletop_player_danmaku_d">优化平板及折叠屏悬停播控布局与单行倍速提示胶囊，修复弹幕替换时间线时的本地缓存回放。</string>
+    <string name="release677_hl_home_card_compact_dock_t">首页卡片预热与底栏滚动收缩打磨</string>
+    <string name="release677_hl_home_card_compact_dock_d">优化首页卡片共享转场与返回封面预热，打磨底栏滚动收缩形变及图标落槽动效。</string>
+</resources>
