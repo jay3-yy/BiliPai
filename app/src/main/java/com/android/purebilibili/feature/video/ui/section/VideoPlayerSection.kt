@@ -1704,12 +1704,18 @@ private fun VideoPlayerSectionContent(
         showPlayerFeedback = showPlayerFeedback,
     )
 
+    val recordOverlayDrawerHaze = isFullscreen ||
+        showEndDrawer ||
+        twoFingerSpeedFeedbackVisible ||
+        playerInsightMode != com.android.purebilibili.core.store.player.PlayerSettingsStore.PlayerInsightMode.OFF ||
+        uiState is VideoPlaybackUiState.Error
+
     var rootModifier = Modifier
         .fillMaxSize()
         // Inline control docks may draw beyond the player viewport while being dragged.
         .then(if (isFullscreen) Modifier.clipToBounds() else Modifier)
         .background(Color.Black)
-        .hazeSourceCompat(overlayDrawerHazeState)
+        .then(if (recordOverlayDrawerHaze) Modifier.hazeSourceCompat(overlayDrawerHazeState) else Modifier)
     rootModifier = rememberVideoPlayerKeyboardModifier(
         rootModifier = rootModifier,
         context = context,

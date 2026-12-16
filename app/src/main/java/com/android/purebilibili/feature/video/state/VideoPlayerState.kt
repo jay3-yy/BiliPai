@@ -1436,6 +1436,8 @@ fun rememberVideoPlayerState(
         }
     }
 
+    val homeFeedScrollInProgress = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
+
     DisposableEffect(player, holder) {
         miniPlayerManager.retainPlayerForPage(player)
         holder.attachPlayerListeners()
@@ -1463,7 +1465,10 @@ fun rememberVideoPlayerState(
                 player.pause()
                 val appContext = context.applicationContext
                 val windowView = context.findActivity()?.window?.decorView
-                schedulePlaybackRelease(windowView) {
+                schedulePlaybackRelease(
+                    windowView = windowView,
+                    isInteractionBusy = { homeFeedScrollInProgress.value },
+                ) {
                     if (miniPlayerManager.hasDetailPlayerOwner(player)) return@schedulePlaybackRelease
                     com.android.purebilibili.core.ui.transition.VideoCardTransitionDiagnostics.measureWork(
                         "player_release",

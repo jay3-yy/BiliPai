@@ -133,9 +133,24 @@ internal fun navigationBlurRasterScale(radiusPx: Float, viewport: Size, preview:
     if (preview && radiusPx > 2f && radiusPx <= 6f) 0.5f
     else resolveVideoCardBlurRasterScale(radiusPx, viewport)
 
+/**  previews/clear transitions keep live source; opaque mid-flight covered blur reuses frozen source until tail reveal. */
+internal fun shouldRecordNavigationBlurSourceFrame(
+    hasSourceSnapshot: Boolean,
+    hasFullAlphaSnapshot: Boolean,
+    frameAlpha: Float,
+    viewportChanged: Boolean,
+    freezeOpaqueSource: Boolean,
+): Boolean {
+    if (!freezeOpaqueSource) return true
+    if (!hasSourceSnapshot || viewportChanged) return true
+    if (!frameAlpha.isFinite() || frameAlpha < 0.999f) return true
+    return !hasFullAlphaSnapshot
+}
+
 /** 清晰底图与降采样模糊层共用实时页面。模糊层完全覆盖后跳过清晰底图，避免文字重影。 */
 internal fun Modifier.navigationBlurBlend(
     isSettledCoveredProvider: () -> Boolean = { false },
+    freezeOpaqueSource: Boolean = false,
     frameProvider: () -> NavigationBlurBlendFrame,
 ): Modifier {
     return drawWithCache {
@@ -149,6 +164,8 @@ internal fun Modifier.navigationBlurBlend(
         var hasEffects = false
         var raster: NavigationBlurRaster? = null
         var lastRadius = 0f
+        var hasSourceSnapshot = false
+        var hasFullAlphaSnapshot = false
         onDrawWithContent {
             val frame = visualFrame.value
             val settledCovered = hidden.value
@@ -166,13 +183,27 @@ internal fun Modifier.navigationBlurBlend(
                     raster = null
                     lastRadius = 0f
                 }
+                hasSourceSnapshot = false
+                hasFullAlphaSnapshot = false
                 // 清晰区不保留页面图层。仅在手势存续时保留有界的效果缓存，供折返复用。
                 if (hasEffects && (!frame.fineRadiusSteps || settledCovered)) {
                     effects.clear()
                     hasEffects = false
                 }
             } else {
-                source.record { this@onDrawWithContent.drawContent() }
+                val viewportChanged = raster == null || raster?.viewport != size
+                if (shouldRecordNavigationBlurSourceFrame(
+                        hasSourceSnapshot = hasSourceSnapshot,
+                        hasFullAlphaSnapshot = hasFullAlphaSnapshot,
+                        frameAlpha = frame.alpha,
+                        viewportChanged = viewportChanged,
+                        freezeOpaqueSource = freezeOpaqueSource,
+                    )
+                ) {
+                    source.record { this@onDrawWithContent.drawContent() }
+                    hasSourceSnapshot = true
+                    hasFullAlphaSnapshot = frame.alpha.isFinite() && frame.alpha >= 0.999f
+                }
                 val radiusPx = if (frame.fineRadiusSteps) frame.radiusPx else frame.radiusPx.roundToInt().coerceAtLeast(1).toFloat()
                 val rasterScale = navigationBlurRasterScale(radiusPx, size, frame.fineRadiusSteps)
                 if (raster == null || raster?.scale != rasterScale || raster?.viewport != size) {
