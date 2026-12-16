@@ -45,6 +45,7 @@ internal fun VideoDetailPlaybackEventEffects(
     viewModel: VideoPlaybackViewModel,
     state: VideoDetailPlaybackEventState,
     isPageVisible: Boolean,
+    isPortraitFullscreen: Boolean,
 ) {
     val likeBulletinController by rememberUpdatedState(
         LocalAppBulletinController.current.takeIf { isPageVisible },
@@ -83,9 +84,29 @@ internal fun VideoDetailPlaybackEventEffects(
             state.popupMessage = null
         }
     }
-    LaunchedEffect(viewModel, state.danmakuManager) {
+    if (!isPortraitFullscreen) {
+        LocalDanmakuSentEffect(viewModel, state.danmakuManager) { viewModel.subjectSnapshot.value?.cid }
+    }
+    LaunchedEffect(viewModel, context.applicationContext) {
+        viewModel.initWithContext(context)
+        com.android.purebilibili.core.util.AnalyticsHelper.logScreenView("VideoDetailScreen")
+    }
+}
+
+// receiveAsFlow 会把每条回执交给一个收集者，只有当前播放宿主可以订阅。
+@Composable
+internal fun LocalDanmakuSentEffect(
+    viewModel: VideoPlaybackViewModel,
+    manager: DanmakuManager,
+    currentCid: () -> Long?,
+) {
+    val latestCid by rememberUpdatedState(currentCid)
+    LaunchedEffect(viewModel, manager) {
         viewModel.danmakuSentEvent.collect { danmakuData ->
-            state.danmakuManager.addLocalDanmaku(
+            if (danmakuData.cid != latestCid() ||
+                danmakuData.account != com.android.purebilibili.core.store.TokenManager.accountIdentity.value
+            ) return@collect
+            manager.addLocalDanmaku(
                 text = danmakuData.text,
                 color = danmakuData.color,
                 mode = danmakuData.mode,
@@ -93,9 +114,5 @@ internal fun VideoDetailPlaybackEventEffects(
                 isVipGradualColor = danmakuData.isVipGradualColor,
             )
         }
-    }
-    LaunchedEffect(viewModel, context.applicationContext) {
-        viewModel.initWithContext(context)
-        com.android.purebilibili.core.util.AnalyticsHelper.logScreenView("VideoDetailScreen")
     }
 }

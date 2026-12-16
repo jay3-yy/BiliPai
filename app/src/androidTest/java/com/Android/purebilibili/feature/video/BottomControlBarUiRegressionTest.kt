@@ -19,6 +19,8 @@ import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.AppThemeConfig
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.feature.video.ui.overlay.BindTabletopDetailControls
+import com.android.purebilibili.feature.video.ui.overlay.TabletopDetailControls
 import com.android.purebilibili.feature.video.ui.overlay.BottomControlBar
 import com.android.purebilibili.feature.video.ui.overlay.PlayerProgress
 import com.android.purebilibili.feature.video.screen.ContinuousPlayerOrientationRequest
@@ -35,6 +37,39 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @RunWith(AndroidJUnit4::class)
 class BottomControlBarUiRegressionTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test
+    fun tabletopControlsFollowTheCurrentEpisodeAndDetachWhenLeavingThePane() {
+        val host = TabletopDetailControls()
+        val episode = mutableStateOf(1)
+        val attached = mutableStateOf(true)
+        val clicks = mutableListOf<Int>()
+        rule.setContent {
+            MaterialTheme { MiuixTheme {
+                if (attached.value) {
+                    val current = episode.value
+                    BindTabletopDetailControls(host) {
+                        BottomControlBar(
+                            isFullscreen = false,
+                            showPlayPauseButton = true,
+                            onPlayPauseClick = { clicks.add(current) },
+                            onSeek = {},
+                            onToggleFullscreen = {},
+                        )
+                    }
+                }
+                host.Render()
+            } }
+        }
+        rule.onNodeWithTag("player_play_pause").assertIsDisplayed().performClick()
+        rule.runOnIdle { episode.value = 2 }
+        rule.onNodeWithTag("player_play_pause").assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertEquals(listOf(1, 2), clicks)
+            attached.value = false
+        }
+        rule.onNodeWithTag("player_play_pause").assertDoesNotExist()
+    }
 
     @Test
     fun replacementPlaybackButtonTogglesAndDisappearsWhenCenterControlIsRestored() {

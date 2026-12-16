@@ -1195,6 +1195,17 @@ class VideoPlayerOverlayPolicyTest {
     }
 
     @Test
+    fun tabletopScrubSurvivesUpperControlsAutoHide() {
+        assertFalse(
+            shouldCancelSeekScrubWhenControlsHidden(
+                controlsVisible = false,
+                isSeekScrubbing = true,
+                tabletopControlsVisible = true,
+            )
+        )
+    }
+
+    @Test
     fun hiddenInlineControls_cancelActiveSeekScrub() {
         assertTrue(
             shouldCancelSeekScrubWhenControlsHidden(

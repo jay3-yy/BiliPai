@@ -1,6 +1,8 @@
 // 文件路径: feature/video/screen/TabletVideoLayout.kt
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.feature.video.ui.overlay.shouldDockTabletopDetailControls
+
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.app.rememberStatusBarLazyListState
@@ -32,6 +34,9 @@ import com.android.purebilibili.core.ui.common.verticalPriorityHorizontalPagerSw
 import com.android.purebilibili.core.ui.components.AppHorizontalPager as HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.platform.LocalDensity
+import com.android.purebilibili.feature.video.ui.overlay.LocalTabletopDetailControls
+import com.android.purebilibili.feature.video.ui.overlay.TabletopDetailControls
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -433,7 +438,21 @@ internal fun TabletVideoLayout(
             ?: (context as? android.content.ContextWrapper)?.baseContext as? android.app.Activity
     }
 
-    CompositionLocalProvider(LocalTabletTheaterModeController provides theaterController) {
+    // 直接测量铰链避让后的可用高度，分屏和系统栏变化时不按整窗高度猜测。
+    val density = LocalDensity.current
+    var lowerPaneHeightPx by remember { mutableIntStateOf(0) }
+    val controls = if (shouldDockTabletopDetailControls(
+            posture = adaptiveInfo.posture,
+            lowerHeightDp = (lowerPaneHeightPx / density.density).toInt(),
+            companionPane = companionPane,
+        )
+    ) {
+        remember(bvid) { TabletopDetailControls() }
+    } else null
+    CompositionLocalProvider(
+        LocalTabletTheaterModeController provides theaterController,
+        LocalTabletopDetailControls provides controls,
+    ) {
     AppSplitLayout(
         secondaryPaneVisible = !effectiveSecondaryPaneHidden,
         allowCompactHeightTwoPane = true,
@@ -444,8 +463,9 @@ internal fun TabletVideoLayout(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(if (controls != null) Modifier.background(Color.Black) else Modifier)
                         .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Top)))
-                        .videoDetailBacking(MaterialTheme.colorScheme.background, wallpaperCardBackingAlpha)
+                        .videoDetailBacking(if (controls != null) Color.Black else MaterialTheme.colorScheme.background, wallpaperCardBackingAlpha)
                 ) {
                 // 视频播放器（固定高度，不参与滚动）
 
@@ -507,6 +527,7 @@ internal fun TabletVideoLayout(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(if (controls != null) Modifier.fillMaxHeight() else Modifier)
                         .then(
                             if (isTheaterMode) {
                                 Modifier.videoDetailTransitionSurface(Color.Black, transitionChromeAlphaProvider)
@@ -784,8 +805,18 @@ internal fun TabletVideoLayout(
         }
     },
         secondaryContent = {
-            Box(Modifier.fillMaxSize().focusGroup().videoDetailTransitionChrome(transitionChromeAlphaProvider)) {
-                // 📝 右侧：评论 / 相关推荐
+            Column(
+                Modifier.fillMaxSize()
+                    .then(
+                        if (layoutPolicy.useTabletopLayout) {
+                            Modifier.onSizeChanged { lowerPaneHeightPx = it.height }
+                        } else Modifier
+                    )
+                    .focusGroup()
+                    .videoDetailTransitionChrome(transitionChromeAlphaProvider)
+            ) {
+                controls?.Render()
+                // 右侧或悬停下屏：简介、评论与相关推荐
                 val showRelatedFirstSkeleton = !useThreePaneLayout && detailRelatedVisible &&
                     secondaryDefaultTab == com.android.purebilibili.core.store.TabletSecondaryDefaultTab.RELATED
                 VideoDetailSkeletonHandoff(
@@ -817,6 +848,7 @@ internal fun TabletVideoLayout(
                                 commentActions = commentActions,
                                 playerState = playerState,
                                 onUpClick = onUpClick,
+                                applyStatusBarPadding = !layoutPolicy.useTabletopLayout,
                                 paneMode = secondaryPaneMode,
                                 onPaneModeChange = { secondaryPaneModeName = it.name },
                                 onRelatedVideoClick = onRelatedVideoClick,

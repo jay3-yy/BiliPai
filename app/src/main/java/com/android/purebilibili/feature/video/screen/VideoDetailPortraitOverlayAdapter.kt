@@ -173,6 +173,7 @@ internal fun VideoDetailPortraitOverlayAdapter(
                 onlyVerticalRecommendations = portraitOnlyVerticalRecommendations == true,
                 isInPipMode = isInPipMode,
                 ownsSystemBars = false,
+                collectDanmakuReceipts = showPortraitFullscreen,
                 onBack = onExitFullscreen,
                 onHomeClick = onHomeClick,
                 onVideoChange = onVideoChange,

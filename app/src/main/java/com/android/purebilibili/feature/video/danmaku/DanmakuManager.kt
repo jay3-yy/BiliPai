@@ -3204,13 +3204,9 @@ class DanmakuManager private constructor(
             return
         }
         
-        Log.d(TAG, "📝 addLocalDanmaku: text=$text, color=$color, mode=$mode, fontSize=$fontSize, position=${currentPosition}ms")
-        
         val danmakuData = DanmakuItem().apply {
-            //  [修复] 设置显示时间为当前播放位置 + 100ms 偏移
-            // 这确保弹幕不会因为"已经过去"而被跳过
-            showAtTime = currentPosition + 100L
-            
+            showAtTime = applyDanmakuTimeOffsetMs(currentPosition, timeOffsetMs)
+
             // 设置弹幕内容 - [修改] 使用『』包裹作为标记，更美观
             this.text = "『 $text 』"
             
@@ -3228,20 +3224,17 @@ class DanmakuManager private constructor(
         }
 
         // 添加到有序缓存列表（二分查找插入点，避免发送本地弹幕时在主线程重排全量弹幕表）
-        val visibleLocalDanmaku = applyDanmakuTypeFilters(listOf(danmakuData), emptyList()).first
-        if (visibleLocalDanmaku.isNotEmpty()) {
-            cachedDanmakuList = insertDanmakuSorted(cachedDanmakuList, visibleLocalDanmaku.first())
-        }
         sourceDanmakuList = insertDanmakuSorted(sourceDanmakuList, danmakuData)
-        Log.d(TAG, "📝 Added to cache and sorted, total: ${cachedDanmakuList?.size} danmakus")
-        
+        val visibleItem = applyDanmakuTypeFilters(listOf(danmakuData), emptyList()).first
+            .firstOrNull() ?: return
+        cachedDanmakuList = insertDanmakuSorted(cachedDanmakuList, visibleItem)
+
         val ctrl = controller
         if (isSeekScrubbing) {
             pendingTimelineResync = true
         } else if (ctrl != null && timelineSyncedController === ctrl && !pendingTimelineResync) {
-            // Append only this new item to the sorted timeline. Keep active render
-            // layers, playback state and clock intact for ordinary/send-same comments.
-            ctrl.append(visibleLocalDanmaku)
+            // 输入框暂停期间也能排队，恢复后的首帧消费。回看由上方缓存负责，避免重复投递。
+            ctrl.addImmediate(visibleItem)
             ctrl.invalidate()
         } else cachedDanmakuList?.let { list ->
             // First data/late attachment still needs an initial timeline installation.
@@ -3253,8 +3246,6 @@ class DanmakuManager private constructor(
                 reason = "initialize_local"
             )
         }
-        
-        Log.d(TAG, "📝 Local danmaku added and displayed")
     }
     
     /**

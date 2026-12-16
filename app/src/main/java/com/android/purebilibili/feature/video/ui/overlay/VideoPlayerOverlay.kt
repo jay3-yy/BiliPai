@@ -464,9 +464,10 @@ internal fun shouldAutoHideInlineControlsAfterDelay(
 
 internal fun shouldCancelSeekScrubWhenControlsHidden(
     controlsVisible: Boolean,
-    isSeekScrubbing: Boolean
+    isSeekScrubbing: Boolean,
+    tabletopControlsVisible: Boolean = false,
 ): Boolean {
-    return !controlsVisible && isSeekScrubbing
+    return !controlsVisible && !tabletopControlsVisible && isSeekScrubbing
 }
 
 internal fun resolveDisplayedOnlineCount(
@@ -1152,8 +1153,11 @@ private fun VideoPlayerOverlayContent(
     val progressSamplingActive = com.android.purebilibili.feature.video.ui.overlay
         .rememberPlayerProgressSamplingActive()
     // 无任何可见进度消费者（控条隐藏且底条/常驻章节/缓冲/诊断均关闭）时停止周期轮询，仅待交互唤起。
+    val detailControls = LocalTabletopDetailControls.current?.takeIf {
+        !isFullscreen && !isScreenLocked && !danmakuComposerVisible && !state.suppressTransientOverlaysForTransition
+    }
     val hasVisibleProgressConsumer =
-        (isVisible && !isScreenLocked && !danmakuComposerVisible) ||
+        detailControls != null || (isVisible && !isScreenLocked && !danmakuComposerVisible) ||
             (!danmakuComposerVisible && shouldShowPersistentBottomProgressBar(
                 controlsVisible = isVisible,
                 isFullscreen = isFullscreen,
@@ -1173,7 +1177,7 @@ private fun VideoPlayerOverlayContent(
         bvid = bvid,
         cid = cid,
         videoDuration = videoDuration,
-        controlsVisible = isVisible,
+        controlsVisible = isVisible || detailControls != null,
         samplingActive = progressSamplingActive && progressInViewport &&
             state.progressSamplingActive && hasVisibleProgressConsumer,
         hasPendingSeekResume = hasPendingSeekResume,
@@ -1273,10 +1277,11 @@ private fun VideoPlayerOverlayContent(
         }
     }
 
-    LaunchedEffect(isVisible, isSeekScrubbing) {
+    LaunchedEffect(isVisible, isSeekScrubbing, detailControls) {
         if (
             shouldCancelSeekScrubWhenControlsHidden(
                 controlsVisible = isVisible,
+                tabletopControlsVisible = detailControls != null,
                 isSeekScrubbing = isSeekScrubbing
             )
         ) {
@@ -1395,6 +1400,107 @@ private fun VideoPlayerOverlayContent(
         }
     }
 
+    val openEpisodeSelection: () -> Unit = {
+        showCollectionOnly = false
+        if (hasExternalPlaylist && pages.size > 1) {
+            showEpisodeSourceMenu = true
+        } else if (hasExternalPlaylist) {
+            onExternalPlaylistClick()
+        } else if (hasEpisodeEntry) {
+            onDismissEndDrawer()
+            if (landscapeCommentPanelVisible) onLandscapeCommentClick?.invoke()
+            showVideoSettings = false
+            showEpisodeMenu = true
+        }
+    }
+    val bottomControls: @Composable () -> Unit = {
+        CompositionLocalProvider(
+            LocalVideoProgressScrubbingConfig provides VideoProgressScrubbingConfig(
+                fineScrubbingEnabled = overlaySettings.progressFineScrubbingEnabled,
+                snapAndOriginCancelEnabled = overlaySettings.progressSnapAndOriginCancelEnabled,
+                relativeDragEnabled = overlaySettings.progressRelativeDragEnabled,
+            )
+        ) {
+            key(player, bvid, cid) {
+                BottomControlBar(
+                    showPlayPauseButton = detailControls != null || hideCenterPlayback || portraitFullscreenChrome,
+                    isPlaying = effectiveIsPlaying,
+                    onPlayPauseClick = { togglePlayPause() },
+                    simplifiedPortrait = simplifiedPortraitChrome,
+                    portraitFullscreenChrome = portraitFullscreenChrome,
+                    danmakuEnabled = danmakuEnabled,
+                    onDanmakuToggle = onDanmakuToggle,
+                    onSendDanmakuClick = onDanmakuInputClick,
+                    menuRequest = portraitControlMenuRequest,
+                    onMenuRequestConsumed = { portraitControlMenuRequest = null },
+                    onActionBoundsChanged = { action, bounds -> actionAnchorBounds[action] = bounds },
+                    onActionSourceChanged = { action, source -> actionSources[action] = source },
+                    viewportWidthDpOverride = viewportWidthDpOverride,
+                    viewportIsLandscape = viewportIsLandscape,
+                    progressProvider = progressProvider,
+                    isFullscreen = isFullscreen,
+                    currentSpeed = currentSpeed,
+                    currentRatio = currentAspectRatio,
+                    onSeek = commitSeek,
+                    onChapterSeek = commitChapterSeek,
+                    onSeekStart = onSeekStart,
+                    onSeekDragStart = onSeekDragStart,
+                    onSeekDragUpdate = onSeekDragUpdate,
+                    onSeekDragCancel = onSeekDragCancel,
+                    seekPositionProvider = seekPositionProvider,
+                    isSeekScrubbing = isSeekScrubbing,
+                    onSpeedClick = openSpeedMenu,
+                    showFullscreenSpeedAction = !speedOnlyInMore,
+                    onPortraitFullscreen = onPortraitFullscreen,
+                    onRatioClick = { showRatioMenu = true },
+                    onPreviousEpisodeClick = { navigateEpisode(forward = false) },
+                    onNextEpisodeClick = { navigateEpisode(forward = true) },
+                    onEpisodeClick = openEpisodeSelection,
+                    hasEpisodeEntry = hasEpisodeEntry,
+                    onToggleFullscreen = onToggleFullscreen,
+                    subtitleControlState = subtitleControlState,
+                    subtitleControlCallbacks = subtitleControlCallbacks,
+                    aiAudioInfo = aiAudioInfo,
+                    currentAudioLang = currentAudioLang,
+                    onAudioLangChange = onAudioLangChange,
+                    anime4kEnabled = anime4kEnabled,
+                    // This detail/pager entry hosts UGC. PiliPlus reserves the footer
+                    // shader shortcut for animated PGC (types 1/4); UGC keeps it in More.
+                    anime4kAvailable = false,
+                    videoEnhancementAlgorithm = videoEnhancementAlgorithm,
+                    anime4kPreset = anime4kPreset,
+                    onAnime4kToggle = onAnime4kToggle,
+                    onVideoEnhancementAlgorithmChange = onVideoEnhancementAlgorithmChange,
+                    onAnime4kPresetChange = onAnime4kPresetChange,
+                    currentQualityLabel = currentQualityLabel,
+                    onQualityClick = openQualityMenu,
+                    showFullscreenQualityAction = !qualityOnlyInMore,
+                    onBottomActionOverflow = if (customizeFullscreenMoreMenu) ({ overflow ->
+                        // 原生侧面板可能临时压缩播放器，保留打开菜单前的可用入口。
+                        if (!showVideoSettings) bottomActionOverflow = overflow
+                    }) else null,
+                    videoshotData = videoshotData,
+                    viewPoints = viewPoints,
+                    sponsorMarkers = sponsorMarkers,
+                    pbpRidgeSamples = pbpRidgeSamples,
+                    abLoopPointAMs = state.abLoopState.pointAMs,
+                    abLoopPointBMs = state.abLoopState.pointBMs,
+                    heatmapEnabled = showHeatmap,
+                    onHeatmapToggle = { showHeatmap = !showHeatmap },
+                    showViewPoints = showViewPointMarkers,
+                    showChapterSegmentBar = detailControls == null,
+                    onViewPointsToggle = { onChapterVisibilityChange(!showViewPointMarkers) },
+                    onChapterClick = { showChapterList = true },
+                    onToggleChapterBarPosition = null,
+                    onFloatingPanelVisibilityChange = { bottomControlFloatingPanelVisible = it },
+                )
+            }
+        }
+    }
+    if (detailControls != null) {
+        BindTabletopDetailControls(detailControls, bottomControls)
+        LaunchedEffect(detailControls) { onBottomControlsSizeChanged(0) }
+    }
     Box(
         modifier = Modifier
             .then(autoHide?.focusModifier ?: Modifier)
@@ -1402,7 +1508,7 @@ private fun VideoPlayerOverlayContent(
             .onVisibilityChanged(minFractionVisible = 0f) { progressInViewport = it }
             .playerActionBounds { playerBoundsInWindow = it },
     ) {
-        val subtitleChromeHeightSeed = with(androidx.compose.ui.platform.LocalDensity.current) {
+        val subtitleChromeHeightSeed = if (detailControls != null) 0 else with(androidx.compose.ui.platform.LocalDensity.current) {
             piliPlayerBottomControlsHeightDp(
                 hasChapters = showViewPointMarkers && viewPoints.isNotEmpty(),
                 compactInline = !isFullscreen && configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT,
@@ -1475,7 +1581,7 @@ private fun VideoPlayerOverlayContent(
 
         // --- 2. 底部渐变遮罩 ---
         AnimatedVisibility(
-            visible = isVisible && !tabletopDeckActive,
+            visible = isVisible && !tabletopDeckActive && detailControls == null,
             enter = fadeIn(OverlayChromeFadeSpec),
             exit = fadeOut(OverlayChromeFadeSpec),
             modifier = Modifier
@@ -1499,7 +1605,7 @@ private fun VideoPlayerOverlayContent(
         }
 
         // 控件隐藏时保留底部细进度条，便于持续感知当前播放进度
-        if (!danmakuComposerVisible &&
+        if (detailControls == null && !danmakuComposerVisible &&
             shouldShowPersistentBottomProgressBar(
                 controlsVisible = isVisible || showLowerPlayerChrome,
                 isFullscreen = isFullscreen,
@@ -1703,20 +1809,7 @@ private fun VideoPlayerOverlayContent(
                         }
                     }
                 }
-                val openEpisodeSelection: () -> Unit = {
-                    showCollectionOnly = false
-                    if (hasExternalPlaylist && pages.size > 1) {
-                        showEpisodeSourceMenu = true
-                    } else if (hasExternalPlaylist) {
-                        onExternalPlaylistClick()
-                    } else if (hasEpisodeEntry) {
-                        onDismissEndDrawer()
-                        if (landscapeCommentPanelVisible) onLandscapeCommentClick?.invoke()
-                        showVideoSettings = false
-                        showEpisodeMenu = true
-                    }
-                }
-                Column(
+                if (detailControls == null) Column(
                     modifier = Modifier.align(Alignment.BottomStart)
                         .onSizeChanged {
                             subtitleChromeHeightPx = it.height
@@ -1766,88 +1859,7 @@ private fun VideoPlayerOverlayContent(
                     Box(
                         modifier = Modifier.onSizeChanged { bottomControlBarHeightPx = it.height },
                     ) {
-                        CompositionLocalProvider(
-                            LocalVideoProgressScrubbingConfig provides VideoProgressScrubbingConfig(
-                                fineScrubbingEnabled = overlaySettings.progressFineScrubbingEnabled,
-                                snapAndOriginCancelEnabled = overlaySettings.progressSnapAndOriginCancelEnabled,
-                                relativeDragEnabled = overlaySettings.progressRelativeDragEnabled,
-                            )
-                        ) {
-                        key(player, bvid, cid) {
-                            BottomControlBar(
-                            showPlayPauseButton = hideCenterPlayback || portraitFullscreenChrome,
-                            isPlaying = effectiveIsPlaying,
-                            onPlayPauseClick = { togglePlayPause() },
-                            simplifiedPortrait = simplifiedPortraitChrome,
-                            portraitFullscreenChrome = portraitFullscreenChrome,
-                            danmakuEnabled = danmakuEnabled,
-                            onDanmakuToggle = onDanmakuToggle,
-                            onSendDanmakuClick = onDanmakuInputClick,
-                            menuRequest = portraitControlMenuRequest,
-                            onMenuRequestConsumed = { portraitControlMenuRequest = null },
-                            onActionBoundsChanged = { action, bounds -> actionAnchorBounds[action] = bounds },
-                            onActionSourceChanged = { action, source -> actionSources[action] = source },
-                            viewportWidthDpOverride = viewportWidthDpOverride,
-                            viewportIsLandscape = viewportIsLandscape,
-                            progressProvider = progressProvider,
-                            isFullscreen = isFullscreen,
-                            currentSpeed = currentSpeed,
-                            currentRatio = currentAspectRatio,
-                            onSeek = commitSeek,
-                            onChapterSeek = commitChapterSeek,
-                            onSeekStart = onSeekStart,
-                            onSeekDragStart = onSeekDragStart,
-                            onSeekDragUpdate = onSeekDragUpdate,
-                            onSeekDragCancel = onSeekDragCancel,
-                            seekPositionProvider = seekPositionProvider,
-                            isSeekScrubbing = isSeekScrubbing,
-                            onSpeedClick = openSpeedMenu,
-                            showFullscreenSpeedAction = !speedOnlyInMore,
-                            onPortraitFullscreen = onPortraitFullscreen,
-                            onRatioClick = { showRatioMenu = true },
-                            onPreviousEpisodeClick = { navigateEpisode(forward = false) },
-                            onNextEpisodeClick = { navigateEpisode(forward = true) },
-                            onEpisodeClick = openEpisodeSelection,
-                            hasEpisodeEntry = hasEpisodeEntry,
-                            onToggleFullscreen = onToggleFullscreen,
-                            subtitleControlState = subtitleControlState,
-                            subtitleControlCallbacks = subtitleControlCallbacks,
-                            aiAudioInfo = aiAudioInfo,
-                            currentAudioLang = currentAudioLang,
-                            onAudioLangChange = onAudioLangChange,
-                            anime4kEnabled = anime4kEnabled,
-                            // This detail/pager entry hosts UGC. PiliPlus reserves the footer
-                            // shader shortcut for animated PGC (types 1/4); UGC keeps it in More.
-                            anime4kAvailable = false,
-                            videoEnhancementAlgorithm = videoEnhancementAlgorithm,
-                            anime4kPreset = anime4kPreset,
-                            onAnime4kToggle = onAnime4kToggle,
-                            onVideoEnhancementAlgorithmChange = onVideoEnhancementAlgorithmChange,
-                            onAnime4kPresetChange = onAnime4kPresetChange,
-                            currentQualityLabel = currentQualityLabel,
-                            onQualityClick = openQualityMenu,
-                            showFullscreenQualityAction = !qualityOnlyInMore,
-                            onBottomActionOverflow = if (customizeFullscreenMoreMenu) ({ overflow ->
-                                // 原生侧面板可能临时压缩播放器，保留打开菜单前的可用入口。
-                                if (!showVideoSettings) bottomActionOverflow = overflow
-                            }) else null,
-                            videoshotData = videoshotData,
-                            viewPoints = viewPoints,
-                            sponsorMarkers = sponsorMarkers,
-                            pbpRidgeSamples = pbpRidgeSamples,
-                            abLoopPointAMs = state.abLoopState.pointAMs,
-                            abLoopPointBMs = state.abLoopState.pointBMs,
-                            heatmapEnabled = showHeatmap,
-                            onHeatmapToggle = { showHeatmap = !showHeatmap },
-                            showViewPoints = showViewPointMarkers,
-                            showChapterSegmentBar = true,
-                            onViewPointsToggle = { onChapterVisibilityChange(!showViewPointMarkers) },
-                            onChapterClick = { showChapterList = true },
-                            onToggleChapterBarPosition = null,
-                            onFloatingPanelVisibilityChange = { bottomControlFloatingPanelVisible = it },
-                        )
-                        }
-                        }
+                        bottomControls()
                     }
                 }
             }

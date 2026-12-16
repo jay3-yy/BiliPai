@@ -342,6 +342,7 @@ fun PortraitVideoPager(
     onLoadMoreRecommendations: () -> Unit = {},
     onlyVerticalRecommendations: Boolean = true,
     isActive: Boolean = true,
+    collectDanmakuReceipts: Boolean = true,
     entryTransitionInProgress: Boolean = false,
     ownsSystemBars: Boolean = true,
     onBack: () -> Unit,
@@ -1886,15 +1887,9 @@ fun PortraitVideoPager(
         }
     }
 
-    LaunchedEffect(viewModel, danmakuManager) {
-        viewModel.danmakuSentEvent.collect { danmakuData ->
-            danmakuManager.addLocalDanmaku(
-                text = danmakuData.text,
-                color = danmakuData.color,
-                mode = danmakuData.mode,
-                fontSize = danmakuData.fontSize,
-                isVipGradualColor = danmakuData.isVipGradualColor,
-            )
+    if (isActive && collectDanmakuReceipts) {
+        com.android.purebilibili.feature.video.screen.LocalDanmakuSentEffect(viewModel, danmakuManager) {
+            currentPlayingCid
         }
     }
 
@@ -3158,6 +3153,7 @@ private fun VideoPageItem(
         itemAid = itemAid,
         currentPlayingAid = currentPlayingAid
     )
+    val currentComposerCid by rememberUpdatedState(snapshotCid.takeIf { isCurrentPage })
     var portraitComposerVisible by rememberSaveable(bvid, snapshotCid) { mutableStateOf(false) }
     var portraitComposerSending by remember(bvid, snapshotCid) { mutableStateOf(false) }
     var portraitComposerText by rememberSaveable(bvid, snapshotCid) { mutableStateOf("") }
@@ -4964,6 +4960,7 @@ private fun VideoPageItem(
                 },
                 onSendDanmakuComposer = { message, color, mode, fontSize, attention ->
                     if (!portraitComposerSending && isCurrentPage && snapshotCid > 0L) {
+                        val sendAccount = TokenManager.accountIdentity.value
                         val requestCid = snapshotCid
                         val requestAid = activeAid
                         val positionMs = exoPlayer.currentPosition
@@ -4989,11 +4986,15 @@ private fun VideoPageItem(
                                         colorful = gradual,
                                     ).map { Unit }
                                 }
+                                if (sendAccount != TokenManager.accountIdentity.value ||
+                                    currentComposerCid != requestCid ||
+                                    exoPlayer.currentMediaItem?.mediaId != requestMediaId
+                                ) return@launch
                                 result.onSuccess {
                                     portraitComposerText = ""
                                     portraitComposerAttention = false
                                     portraitComposerVisible = false
-                                    if (!attention && exoPlayer.currentMediaItem?.mediaId == requestMediaId) {
+                                    if (!attention) {
                                         danmakuManager.addLocalDanmaku(
                                             text = message, color = actualColor, mode = mode,
                                             fontSize = fontSize, isVipGradualColor = gradual,

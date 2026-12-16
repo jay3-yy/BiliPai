@@ -1,6 +1,9 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.feature.video.ui.overlay.shouldDockTabletopDetailControls
+
 import java.io.File
+import com.android.purebilibili.core.util.AppFoldPosture
 import com.android.purebilibili.core.store.TabletSecondaryDefaultTab
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -8,6 +11,15 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TabletVideoLayoutPolicyTest {
+
+    @Test
+    fun tabletopControlsLeaveRoomForTheDetailTabsAndComments() {
+        assertTrue(shouldDockTabletopDetailControls(AppFoldPosture.Tabletop, 360, false))
+        assertFalse(shouldDockTabletopDetailControls(AppFoldPosture.Tabletop, 200, false))
+        assertFalse(shouldDockTabletopDetailControls(AppFoldPosture.Tabletop, 360, true))
+        assertFalse(shouldDockTabletopDetailControls(AppFoldPosture.Book, 600, false))
+        assertFalse(shouldDockTabletopDetailControls(AppFoldPosture.Flat, 600, false))
+    }
 
     @Test
     fun secondaryPaneDefaultFindsTheRequestedTabInEitherOrder() {

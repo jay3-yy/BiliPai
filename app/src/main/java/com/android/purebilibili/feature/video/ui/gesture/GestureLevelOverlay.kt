@@ -513,6 +513,15 @@ private fun BoxScope.GlassGestureBackground(
     }
 }
 
+internal fun resolveGlassLevelEmptyPlaces(value: Int): Int {
+    val normalized = value.coerceIn(0, 100)
+    return when {
+        normalized >= 100 -> 0
+        normalized >= 10 -> 1
+        else -> 2
+    }
+}
+
 @Composable
 private fun GlassGestureContent(
     kind: GestureLevelKind,
@@ -522,6 +531,23 @@ private fun GlassGestureContent(
     contentColor: Color,
     liveProgressState: State<Float>,
 ) {
+    val numberFontSize = if (compact) 13.sp else 14.sp
+    val slotWidth = with(LocalDensity.current) { numberFontSize.toDp() * 0.62f }
+    val slotWidthPx = with(LocalDensity.current) { slotWidth.toPx() }
+    val motionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current && !reduceMotion
+    val emptyPlaces = resolveGlassLevelEmptyPlaces(percentInt).toFloat()
+    val animatedEmptyPlaces = if (motionEnabled) {
+        animateFloatAsState(
+            targetValue = emptyPlaces,
+            animationSpec = tween(GLASS_DIGIT_ROLL_DURATION_MS, easing = AppMotionEasing.EmphasizedEnter),
+            label = "glass-level-centering",
+        ).value
+    } else {
+        emptyPlaces
+    }
+    // 图标与数字各自向中线补偿半个空位宽：胶囊内视觉始终居中，且图标到首位数间距恒定。
+    val halfEmptyShiftPx = 0.5f * animatedEmptyPlaces * slotWidthPx
+
     Column(
         modifier = Modifier.padding(
             horizontal = if (compact) 14.dp else 18.dp,
@@ -532,29 +558,35 @@ private fun GlassGestureContent(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (kind == GestureLevelKind.Volume) {
-                GlassVolumeSpeakerIcon(
-                    percentInt = percentInt,
-                    reduceMotion = reduceMotion,
-                    tint = contentColor,
-                    modifier = Modifier.size(if (compact) 14.dp else 15.dp),
-                )
-            } else {
-                GlassBrightnessSunIcon(
-                    progress = percentInt / 100f,
-                    reduceMotion = reduceMotion,
-                    tint = contentColor,
-                    modifier = Modifier.size(if (compact) 14.dp else 15.dp),
-                )
+            Box(
+                modifier = Modifier.graphicsLayer { translationX = halfEmptyShiftPx }
+            ) {
+                if (kind == GestureLevelKind.Volume) {
+                    GlassVolumeSpeakerIcon(
+                        percentInt = percentInt,
+                        reduceMotion = reduceMotion,
+                        tint = contentColor,
+                        modifier = Modifier.size(if (compact) 14.dp else 15.dp),
+                    )
+                } else {
+                    GlassBrightnessSunIcon(
+                        progress = percentInt / 100f,
+                        reduceMotion = reduceMotion,
+                        tint = contentColor,
+                        modifier = Modifier.size(if (compact) 14.dp else 15.dp),
+                    )
+                }
             }
             key(kind) {
                 GlassRollingLevelNumber(
                     value = percentInt,
                     color = contentColor,
-                    fontSize = if (compact) 13.sp else 14.sp,
-                    reduceMotion = reduceMotion,
+                    fontSize = numberFontSize,
+                    slotWidth = slotWidth,
+                    translationXPx = -halfEmptyShiftPx,
+                    motionEnabled = motionEnabled,
                 )
             }
         }
@@ -587,10 +619,11 @@ private fun GlassRollingLevelNumber(
     value: Int,
     color: Color,
     fontSize: TextUnit,
-    reduceMotion: Boolean,
+    slotWidth: androidx.compose.ui.unit.Dp,
+    translationXPx: Float,
+    motionEnabled: Boolean,
 ) {
     val normalized = value.coerceIn(0, 100)
-    val motionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current && !reduceMotion
     val lastDecision = rememberFeedbackDigitRoll(normalized.toLong(), motionEnabled)
 
     val textStyle = remember(fontSize) {
@@ -600,28 +633,13 @@ private fun GlassRollingLevelNumber(
             fontFeatureSettings = "tnum",
         )
     }
-    // 三个位共用固定宽度。只移动数字的绘制位置，进退位不改变图标和胶囊的布局。
-    val slotWidth = with(LocalDensity.current) { fontSize.toDp() * 0.72f }
-    val emptyPlaces = when {
-        normalized >= 100 -> 0
-        normalized >= 10 -> 1
-        else -> 2
-    }
-    // 每个空位向左补偿半个字宽，数字始终按百、十、个排列。
-    val targetShift = -emptyPlaces / 6f
-    val shift = if (motionEnabled) {
-        animateFloatAsState(
-            targetValue = targetShift,
-            animationSpec = tween(GLASS_DIGIT_ROLL_DURATION_MS, easing = AppMotionEasing.EmphasizedEnter),
-            label = "glass-level-centering",
-        )
-    } else null
+    val emptyPlaces = resolveGlassLevelEmptyPlaces(normalized)
 
     key(motionEnabled) {
         Row(
             modifier = Modifier
                 .clearAndSetSemantics { }
-                .graphicsLayer { translationX = size.width * (shift?.value ?: targetShift) },
+                .graphicsLayer { translationX = translationXPx },
             horizontalArrangement = Arrangement.Absolute.Left,
             verticalAlignment = Alignment.CenterVertically,
         ) {

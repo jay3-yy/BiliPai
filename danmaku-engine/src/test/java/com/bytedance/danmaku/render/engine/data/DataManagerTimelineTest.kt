@@ -19,6 +19,34 @@ class DataManagerTimelineTest {
     }
 
     @Test
+    fun `local send survives composer pause and a forward clock correction once`() {
+        val data = DataManager(DanmakuConfig(), clockMs = { 0L })
+        val next = text(2_000)
+        val local = text(1_000)
+        data.setData(listOf(next))
+        data.onPlay(1_000)
+        data.onPause()
+        data.addFakeData(local)
+        assertTrue(data.queryDanmaku().isEmpty())
+        data.synchronizePlayTime(1_200)
+        data.onPlay(1_200)
+        assertEquals(listOf(local), data.queryDanmaku().toList())
+        assertTrue(data.queryDanmaku().isEmpty())
+        assertEquals(800L, data.nextDanmakuShowAfter(false))
+    }
+
+    @Test
+    fun `timeline rebuilt before first frame delivers cached send without queued duplicate`() {
+        val data = DataManager(DanmakuConfig(), clockMs = { 0L })
+        val local = text(1_000)
+        data.addFakeData(local)
+        data.setData(listOf(local))
+        data.onPlay(1_000)
+        assertEquals(listOf(local), data.queryDanmaku().toList())
+        assertTrue(data.queryDanmaku().isEmpty())
+    }
+
+    @Test
     fun `mask refresh neither replays text nor changes its next due time`() {
         var clock = 0L
         val data = DataManager(DanmakuConfig(), clockMs = { clock })
