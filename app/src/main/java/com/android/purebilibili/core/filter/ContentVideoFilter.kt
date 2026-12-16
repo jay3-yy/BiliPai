@@ -35,7 +35,12 @@ internal fun ContentFilterSnapshot.keepsVideo(
     return false
 }
 
-internal fun recordFilteredVideo(item: VideoItem, reason: ContentFilterReason, pluginName: String = "") {
+internal fun recordFilteredVideo(
+    item: VideoItem,
+    reason: ContentFilterReason,
+    pluginName: String = "",
+    matchedRule: String = "",
+) {
     recordFilteredVideo(
         bvid = item.bvid,
         aid = item.aid.takeIf { it > 0L } ?: item.id,
@@ -44,6 +49,7 @@ internal fun recordFilteredVideo(item: VideoItem, reason: ContentFilterReason, p
         reason = reason,
         pluginName = pluginName,
         authorMid = item.owner.mid,
+        matchedRule = matchedRule,
     )
 }
 

@@ -148,7 +148,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             popularCategoryStates = PopularSubCategory.entries.associateWith { CategoryContent() }.toImmutableMap()
         )
     )
-    val uiState = _uiState.filteredHomeContent(viewModelScope)
+    val uiState = _uiState.filteredHomeContent(application, viewModelScope)
     private val _pendingMemoryRecovery = MutableStateFlow<HomeFeedMemorySnapshot?>(null)
     internal val pendingMemoryRecovery = _pendingMemoryRecovery.asStateFlow()
     private val _foregroundAutoRefreshDeadlineElapsedMs = MutableStateFlow<Long?>(null)

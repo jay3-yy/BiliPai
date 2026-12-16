@@ -4,6 +4,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.android.purebilibili.core.store.RecommendationBlockField
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -18,7 +20,6 @@ import com.android.purebilibili.feature.video.share.VideoSharePayload
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.Backdrop
-import com.android.purebilibili.core.ui.AppDialogAction
 
 /** 预览、分享和封面保存的动作留在独立宿主，导航只通过视频点击回调上交。 */
 @Composable
@@ -37,6 +38,8 @@ internal fun HomeVideoPreviewHost(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val overlayMotionSpec = remember { resolveHomeOverlayMotionSpec() }
+    var editingField by rememberSaveable { mutableStateOf<RecommendationBlockField?>(null) }
+    var editingValue by rememberSaveable { mutableStateOf("") }
     var pendingBlockVideo by remember { mutableStateOf<VideoItem?>(null) }
     com.android.purebilibili.feature.video.share.VideoShareSheetHost(
         payload = pendingVideoShare.value,
@@ -113,6 +116,12 @@ internal fun HomeVideoPreviewHost(
                     targetVideoItemState.value = null
                 },
                 onNotInterested = { onDismissVideoCallback(item) },
+                onRecommendationBlock = if (currentCategory == HomeCategory.RECOMMEND) {
+                    { field ->
+                        editingValue = field.prefill(item)
+                        editingField = field
+                    }
+                } else null,
                 onBlockCreator = {
                     pendingBlockVideo = item
                     targetVideoItemState.value = null
@@ -126,13 +135,20 @@ internal fun HomeVideoPreviewHost(
         }
     }
 
+    editingField?.let { field ->
+        RecommendationBlockEditor(field, editingValue, quick = true) {
+            editingField = null
+            editingValue = ""
+        }
+    }
+
     pendingBlockVideo?.let { video ->
         AppAlertDialog(
             onDismissRequest = { pendingBlockVideo = null },
             title = { AppText(stringResource(R.string.w8h_block_up_title)) },
             text = { AppText(stringResource(R.string.w8h_block_up_confirm, video.owner.name)) },
             confirmButton = {
-                AppDialogAction(
+                AppTextButton(
                     onClick = {
                         pendingBlockVideo = null
                         viewModel.blockCreator(video)
@@ -142,7 +158,7 @@ internal fun HomeVideoPreviewHost(
                 }
             },
             dismissButton = {
-                AppDialogAction(onClick = { pendingBlockVideo = null }) {
+                AppTextButton(onClick = { pendingBlockVideo = null }) {
                     AppText(stringResource(R.string.w8h_cancel))
                 }
             }

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rec_block_title">屏蔽标题</string>
+    <string name="rec_block_up">屏蔽 UP 主名</string>
+    <string name="rec_block_uid">屏蔽该 UP 主账号</string>
+    <string name="rec_block_title_rules">推荐视频标题屏蔽</string>
+    <string name="rec_block_up_rules">推荐视频 UP 主名屏蔽</string>
+    <string name="rec_block_manage_hint">仅过滤首页推荐，可编辑或删除关键词</string>
+    <string name="rec_block_count">%1$d 条</string>
+    <string name="rec_block_title_contains">标题包含</string>
+    <string name="rec_block_up_contains">UP 主名包含</string>
+    <string name="rec_block_lines">每行一个关键词，删除对应行即可取消屏蔽。</string>
+    <string name="rec_block_up_hint">可删改昵称。只在首页推荐隐藏昵称包含此词的 UP 主视频，不拉黑账号。</string>
+    <string name="rec_block_title_hint">可删改标题。只在首页推荐隐藏标题包含此词的视频。</string>
+    <string name="rec_block_confirm">确认屏蔽</string>
+    <string name="rec_block_unchanged">屏蔽规则未变化</string>
+    <string name="rec_block_added">已添加首页推荐屏蔽词</string>
+    <string name="rec_block_saved">已更新首页推荐屏蔽词</string>
+    <string name="rec_block_undone">已撤销本次屏蔽</string>
+</resources>

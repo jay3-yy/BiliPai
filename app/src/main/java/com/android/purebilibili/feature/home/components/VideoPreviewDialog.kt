@@ -3,6 +3,9 @@ package com.android.purebilibili.feature.home.components
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
+import com.android.purebilibili.core.store.RecommendationBlockField
+import com.android.purebilibili.feature.home.actionLabel
+import com.android.purebilibili.feature.home.prefill
 import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
 import com.android.purebilibili.core.player.withAppVideoDecoderPreference
 import com.android.purebilibili.core.player.withDynamicScheduling
@@ -127,6 +130,7 @@ fun VideoPreviewDialog(
     miuixBackdrop: Backdrop? = null,
     backgroundBlurEnabled: Boolean = true,
     modifier: Modifier = Modifier,
+    onRecommendationBlock: ((RecommendationBlockField) -> Unit)? = null,
 ) {
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.VIDEO_ACTIONS)
@@ -463,6 +467,32 @@ fun VideoPreviewDialog(
                                     Unit
                                 }
                             }
+                            if (onRecommendationBlock != null) {
+                                val fields = remember(video.title, video.owner.name) {
+                                    RecommendationBlockField.entries.filter { it.prefill(video).isNotBlank() }
+                                }
+                                if (fields.isNotEmpty()) {
+                                    Row(Modifier.fillMaxWidth()) {
+                                        fields.forEach { field ->
+                                            val id = "recommend_block_" + field.name
+                                            PreviewMenuItem(
+                                                itemId = id,
+                                                text = stringResource(field.actionLabel),
+                                                modifier = Modifier.weight(1f),
+                                                icon = null,
+                                                isHovered = hoveredMenuId == id,
+                                                onRegisterAnchor = registerMenuAnchor,
+                                                onClick = {
+                                                    haptic(HapticType.LIGHT)
+                                                    onDismiss()
+                                                    onRecommendationBlock(field)
+                                                },
+                                            )
+                                        }
+                                    }
+                                    MenuDivider()
+                                }
+                            }
                             PreviewMenuItem(
                                 itemId = "play",
                                 text = stringResource(
@@ -557,7 +587,9 @@ fun VideoPreviewDialog(
                                 MenuDivider()
                                 PreviewMenuItem(
                                     itemId = "block_creator",
-                                    text = stringResource(R.string.space_block_user),
+                                    text = stringResource(
+                                        if (onRecommendationBlock != null) R.string.rec_block_uid else R.string.space_block_user,
+                                    ),
                                     icon = blockCreatorIcon,
                                     isDestructive = true,
                                     isHovered = hoveredMenuId == "block_creator",
@@ -683,7 +715,8 @@ private class PreviewMenuAnchor(
 private fun PreviewMenuItem(
     itemId: String,
     text: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    modifier: Modifier = Modifier,
     isDestructive: Boolean = false,
     isHovered: Boolean = false,
     onRegisterAnchor: (id: String, coordinates: LayoutCoordinates?, onTrigger: () -> Unit) -> Unit = { _, _, _ -> },
@@ -705,7 +738,7 @@ private fun PreviewMenuItem(
         label = "preview_menu_hover_$itemId",
     )
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = AppChromeSizeTokens.MinimumTouchTarget)
             .onGloballyPositioned { coords ->
@@ -716,7 +749,7 @@ private fun PreviewMenuItem(
             .background(hoverBgColor)
             .clickable(onClick = onClick)
             .padding(
-                horizontal = AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall,
+                horizontal = if (icon == null) AppSpacingTokens.Small else AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall,
                 vertical = AppSpacingTokens.ExtraSmall,
             ),
         verticalAlignment = Alignment.CenterVertically,
@@ -725,11 +758,16 @@ private fun PreviewMenuItem(
         AppText(
             text = text,
             modifier = Modifier.weight(1f),
-            fontSize = MaterialTheme.typography.titleMedium.fontSize,
-            fontWeight = FontWeight.Normal,
-            color = if (isDestructive) AppContentColors.error() else AppContentColors.primaryText()
+            fontSize = if (icon == null) MaterialTheme.typography.labelLarge.fontSize else MaterialTheme.typography.titleMedium.fontSize,
+            fontWeight = if (icon == null) FontWeight.SemiBold else FontWeight.Normal,
+            textAlign = if (icon == null) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+            color = when {
+                isDestructive -> AppContentColors.error()
+                icon == null -> AppContentColors.accent()
+                else -> AppContentColors.primaryText()
+            },
         )
-        AppIcon(
+        if (icon != null) AppIcon(
             imageVector = icon,
             contentDescription = null,
             tint = if (isDestructive) AppContentColors.error() else AppContentColors.accent(),

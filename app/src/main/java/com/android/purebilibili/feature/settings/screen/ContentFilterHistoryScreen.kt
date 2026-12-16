@@ -33,6 +33,7 @@ import com.android.purebilibili.core.store.CONTENT_FILTER_HISTORY_LIMIT
 import com.android.purebilibili.core.store.ContentFilterHistory
 import com.android.purebilibili.core.store.ContentFilterHit
 import com.android.purebilibili.core.store.ContentFilterReason
+import com.android.purebilibili.core.store.RecommendationBlockField
 import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.store.FilteredContentKind
 import com.android.purebilibili.core.store.TokenManager
@@ -84,7 +85,12 @@ internal fun ContentFilterHistoryScreen(
             val rule = hit.matchedRule
             if (rule.isNotBlank()) {
                 scope.launch {
-                    val removed = ContentFilterRules.removeKeyword(context, rule)
+                    val field = RecommendationBlockField.entries.firstOrNull { it.reason == hit.reason }
+                    val removed = if (field != null) {
+                        ContentFilterRules.updateRecommendationBlocks(context, field, removed = setOf(rule))
+                    } else {
+                        ContentFilterRules.removeKeyword(context, rule)
+                    }
                     ContentFilterHistory.remove(kind, hit.id)
                     val msg = if (removed) {
                         context.getString(R.string.filtered_content_action_keyword_allowed, rule)
@@ -223,7 +229,9 @@ private fun FilteredContentRow(
 ) {
     val baseReason = if (hit.reason == ContentFilterReason.PLUGIN) hit.pluginName
     else stringResource(hit.reason.labelResource())
-    val reason = if (hit.reason == ContentFilterReason.KEYWORD && hit.matchedRule.isNotBlank()) {
+    val canAllowRule = hit.matchedRule.isNotBlank() &&
+        (hit.reason == ContentFilterReason.KEYWORD || RecommendationBlockField.entries.any { it.reason == hit.reason })
+    val reason = if (canAllowRule) {
         "$baseReason · ${hit.matchedRule}"
     } else {
         baseReason
@@ -244,7 +252,7 @@ private fun FilteredContentRow(
                 color = AppContentColors.accent(),
                 modifier = Modifier.weight(1f),
             )
-            if (hit.reason == ContentFilterReason.KEYWORD && hit.matchedRule.isNotBlank()) {
+            if (canAllowRule) {
                 AppTextButton(onClick = onAllowKeyword) {
                     AppText(stringResource(R.string.filtered_content_action_allow_keyword))
                 }
@@ -268,6 +276,8 @@ private fun ContentFilterReason.labelResource(): Int = when (this) {
     ContentFilterReason.AI_BOT -> R.string.ai_reply_filter_title
     ContentFilterReason.REPEATED_REPLY -> R.string.repeated_reply_filter_title
     ContentFilterReason.LOCAL_COMMENT_RULE -> R.string.comment_block_title
+    ContentFilterReason.RECOMMEND_TITLE -> R.string.rec_block_title_contains
+    ContentFilterReason.RECOMMEND_UP_NAME -> R.string.rec_block_up_contains
     ContentFilterReason.DURATION -> R.string.filtered_content_reason_duration
     ContentFilterReason.PLAY_COUNT -> R.string.filtered_content_reason_plays
     ContentFilterReason.LIKE_RATIO -> R.string.filtered_content_reason_likes
