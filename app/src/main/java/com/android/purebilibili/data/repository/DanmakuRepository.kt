@@ -797,6 +797,28 @@ object DanmakuRepository {
     suspend fun startLiveDanmaku(
         scope: kotlinx.coroutines.CoroutineScope,
         roomId: Long
+    ): Result<com.android.purebilibili.core.network.socket.LiveDanmakuClient> {
+        val account = com.android.purebilibili.core.store.TokenManager.accountIdentity.value
+        var opening: com.android.purebilibili.core.network.socket.LiveDanmakuClient? = null
+        try {
+            val result = openLiveDanmaku(scope, roomId) { client ->
+                opening = client
+                if (account != com.android.purebilibili.core.store.TokenManager.accountIdentity.value) {
+                    throw CancellationException("Live account changed")
+                }
+            }
+            if (result.isSuccess) opening = null
+            return result
+        } finally {
+            // IO 已创建连接而调用方在接收结果前取消时，所有权仍在这里。
+            opening?.disconnect()
+        }
+    }
+
+    private suspend fun openLiveDanmaku(
+        scope: kotlinx.coroutines.CoroutineScope,
+        roomId: Long,
+        onOpening: (com.android.purebilibili.core.network.socket.LiveDanmakuClient) -> Unit,
     ): Result<com.android.purebilibili.core.network.socket.LiveDanmakuClient> = withContext(Dispatchers.IO) {
         try {
             com.android.purebilibili.core.util.Logger.d("DanmakuRepo", "📡 Getting live danmaku info for room=$roomId...")
@@ -867,24 +889,31 @@ object DanmakuRepository {
             )
 
             if (webSocketUrls.isNotEmpty()) {
-            val client = com.android.purebilibili.core.network.socket.LiveDanmakuClient(scope) // Removed onMessage and onPopularity as they are not defined in the original context
-            
-            // uid 与 token 必须同一账号；账号状态不完整时退回游客 uid=0，避免认证后强制断连
-            val hasSess = !com.android.purebilibili.core.store.TokenManager.sessDataCache.isNullOrEmpty()
-            val uid = if (hasSess) (com.android.purebilibili.core.store.TokenManager.midCache ?: 0L) else 0L
-            com.android.purebilibili.core.util.Logger.d("DanmakuRepo", "🔌 Connecting with UID: $uid")
-            
-            client.connect(webSocketUrls, token, realRoomId, uid)
-            // liveDanmakuClient = client // liveDanmakuClient is not defined in the original context
-            Result.success(client)
-        } else {
-            Result.failure(Exception(localizedString(R.string.w17_live_dm_no_ws, "未找到有效的 WebSocket 地址")))
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        android.util.Log.e("DanmakuRepo", "❌ Start live danmaku failed: ${e.message}", e)
-        Result.failure(e)
+                val client = com.android.purebilibili.core.network.socket.LiveDanmakuClient(
+                    scope,
+                    networkAvailable = {
+                        val context = com.android.purebilibili.core.network.NetworkModule.appContext
+                        context == null || com.android.purebilibili.core.util.NetworkUtils.isNetworkAvailable(context)
+                    },
+                )
+
+                // uid 与 token 必须同一账号；账号状态不完整时退回游客 uid=0，避免认证后强制断连
+                val hasSess = !com.android.purebilibili.core.store.TokenManager.sessDataCache.isNullOrEmpty()
+                val uid = if (hasSess) (com.android.purebilibili.core.store.TokenManager.midCache ?: 0L) else 0L
+                com.android.purebilibili.core.util.Logger.d("DanmakuRepo", "🔌 Connecting with UID: $uid")
+
+                currentCoroutineContext().ensureActive()
+                onOpening(client)
+                client.connect(webSocketUrls, token, realRoomId, uid)
+                Result.success(client)
+            } else {
+                Result.failure(Exception(localizedString(R.string.w17_live_dm_no_ws, "未找到有效的 WebSocket 地址")))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.e("DanmakuRepo", "❌ Start live danmaku failed: ${e.message}", e)
+            Result.failure(e)
         }
     }
 }

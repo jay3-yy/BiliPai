@@ -38,14 +38,32 @@ fun compileLiveMessageEmotePattern(keys: Set<String>): Regex? {
     return if (valid.isEmpty()) null else Regex(valid.joinToString("|") { Regex.escape(it) })
 }
 
-fun splitLiveMessageEmotes(text: String, keys: Set<String>): List<Pair<String, Boolean>> {
-    val pattern = compileLiveMessageEmotePattern(keys) ?: return listOf(text to false)
+fun splitLiveMessageEmotes(text: String, keys: Set<String>): List<Pair<String, Boolean>> =
+    splitLiveMessageEmotes(text, compileLiveMessageEmotePattern(keys), emptySet())
+
+fun splitLiveMessageEmotes(text: String, shared: Regex?, inlineKeys: Set<String>): List<Pair<String, Boolean>> {
+    val local = compileLiveMessageEmotePattern(inlineKeys)
+    if (shared == null && local == null) return listOf(text to false)
     return buildList {
         var offset = 0
-        pattern.findAll(text).forEach { match ->
+        var first = shared?.find(text)
+        var second = local?.find(text)
+        while (first != null || second != null) {
+            val a = first
+            val b = second
+            val match = when {
+                a == null -> checkNotNull(b)
+                b == null -> a
+                a.range.first < b.range.first -> a
+                b.range.first < a.range.first -> b
+                a.value.length > b.value.length -> a
+                else -> b
+            }
             if (match.range.first > offset) add(text.substring(offset, match.range.first) to false)
             add(match.value to true)
             offset = match.range.last + 1
+            if (a != null && a.range.first < offset) first = shared?.find(text, offset)
+            if (b != null && b.range.first < offset) second = local?.find(text, offset)
         }
         if (offset < text.length) add(text.substring(offset) to false)
     }

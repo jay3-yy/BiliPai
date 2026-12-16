@@ -806,7 +806,8 @@ interface BilibiliApi {
         @retrofit2.http.Field("emoticonOptions") emoticonOptions: String? = null,
         @retrofit2.http.Field("rnd") rnd: Long = System.currentTimeMillis() / 1000,
         @retrofit2.http.Field("csrf") csrf: String,
-        @retrofit2.http.Field("csrf_token") csrfToken: String
+        @retrofit2.http.Field("csrf_token") csrfToken: String,
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
     ): SimpleApiResponse
 
 
@@ -825,7 +826,8 @@ interface BilibiliApi {
         @retrofit2.http.Field("room_id") roomId: Long,
         @retrofit2.http.Field("platform") platform: String = "pc",
         @retrofit2.http.Field("csrf") csrf: String,
-        @retrofit2.http.Field("csrf_token") csrfToken: String
+        @retrofit2.http.Field("csrf_token") csrfToken: String,
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
     ): SimpleApiResponse
 
     //  [新增] 获取直播弹幕表情
@@ -842,7 +844,8 @@ interface BilibiliApi {
         @retrofit2.http.Field("roomid") roomId: Long,
         @retrofit2.http.Field("type") type: Int,
         @retrofit2.http.Field("csrf") csrf: String,
-        @retrofit2.http.Field("csrf_token") csrfToken: String
+        @retrofit2.http.Field("csrf_token") csrfToken: String,
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
     ): SimpleApiResponse
 
     @GET("https://api.live.bilibili.com/xlive/web-room/v1/index/getInfoByUser")
@@ -865,18 +868,27 @@ interface BilibiliApi {
 
     @FormUrlEncoded
     @POST("https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/wear")
-    suspend fun wearLiveMedal(@FieldMap fields: Map<String, String>): SimpleApiResponse
+    suspend fun wearLiveMedal(
+        @FieldMap fields: Map<String, String>,
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
+    ): SimpleApiResponse
 
     @FormUrlEncoded
     @POST("https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/take_off")
-    suspend fun takeOffLiveMedal(@FieldMap fields: Map<String, String>): SimpleApiResponse
+    suspend fun takeOffLiveMedal(
+        @FieldMap fields: Map<String, String>,
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
+    ): SimpleApiResponse
 
     @GET("https://api.live.bilibili.com/xlive/web-ucenter/v1/labs/ConfigPlugs")
     suspend fun getLiveMedalVisibility(): ResponseBody
 
     @FormUrlEncoded
     @POST("https://api.live.bilibili.com/xlive/web-ucenter/v1/labs/EditPlugs")
-    suspend fun updateLiveMedalVisibility(@FieldMap fields: Map<String, String>): SimpleApiResponse
+    suspend fun updateLiveMedalVisibility(
+        @FieldMap fields: Map<String, String>,
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
+    ): SimpleApiResponse
 
     @retrofit2.http.FormUrlEncoded
     @retrofit2.http.POST("https://api.live.bilibili.com/liveact/user_silent")
@@ -893,7 +905,8 @@ interface BilibiliApi {
     suspend fun addLiveShieldKeyword(
         @retrofit2.http.Field("keyword") keyword: String,
         @retrofit2.http.Field("csrf") csrf: String,
-        @retrofit2.http.Field("csrf_token") csrfToken: String
+        @retrofit2.http.Field("csrf_token") csrfToken: String,
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
     ): SimpleApiResponse
 
     @retrofit2.http.FormUrlEncoded
@@ -901,7 +914,8 @@ interface BilibiliApi {
     suspend fun deleteLiveShieldKeyword(
         @retrofit2.http.Field("keyword") keyword: String,
         @retrofit2.http.Field("csrf") csrf: String,
-        @retrofit2.http.Field("csrf_token") csrfToken: String
+        @retrofit2.http.Field("csrf_token") csrfToken: String,
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
     ): SimpleApiResponse
 
     @retrofit2.http.FormUrlEncoded
@@ -920,7 +934,8 @@ interface BilibiliApi {
         @retrofit2.http.Field("id_str") idStr: String,
         @retrofit2.http.Field("csrf") csrf: String,
         @retrofit2.http.Field("csrf_token") csrfToken: String,
-        @retrofit2.http.Field("visit_id") visitId: String = ""
+        @retrofit2.http.Field("visit_id") visitId: String = "",
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
     ): SimpleApiResponse
 
     @retrofit2.http.FormUrlEncoded
@@ -938,7 +953,8 @@ interface BilibiliApi {
         @retrofit2.http.Field("id_str") idStr: String,
         @retrofit2.http.Field("csrf") csrf: String,
         @retrofit2.http.Field("csrf_token") csrfToken: String,
-        @retrofit2.http.Field("visit_id") visitId: String = ""
+        @retrofit2.http.Field("visit_id") visitId: String = "",
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
     ): SimpleApiResponse
 
     @GET("https://api.live.bilibili.com/av/v1/SuperChat/getMessageList")
