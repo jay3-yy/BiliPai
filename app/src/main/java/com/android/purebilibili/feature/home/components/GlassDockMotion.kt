@@ -33,10 +33,12 @@ internal fun <T> glassDockHorizontalMorphSpring(
     glassEnabled: Boolean,
     style: GlassMotionStyle,
     expanding: Boolean,
+    visibilityThreshold: T? = null,
 ): SpringSpec<T> = if (!glassEnabled) {
-    bottomBarSearchMorphSpring()
+    bottomBarSearchMorphSpring(visibilityThreshold)
 } else {
-    (if (expanding) GlassMorphSprings.DockExpandX else GlassMorphSprings.DockCollapseX).asComposeSpring()
+    (if (expanding) GlassMorphSprings.DockExpandX else GlassMorphSprings.DockCollapseX)
+        .asComposeSpring(visibilityThreshold)
 }
 
 /** 液态玻璃底栏垂直轴（播放条上浮/落槽）默认弹簧；收起略慢于水平轴，展开略快于水平轴以形成自然弧线。 */
@@ -44,10 +46,12 @@ internal fun <T> glassDockVerticalMorphSpring(
     glassEnabled: Boolean,
     style: GlassMotionStyle,
     expanding: Boolean,
+    visibilityThreshold: T? = null,
 ): SpringSpec<T> = if (!glassEnabled) {
-    bottomBarSearchMorphSpring()
+    bottomBarSearchMorphSpring(visibilityThreshold)
 } else {
-    (if (expanding) GlassMorphSprings.DockExpandY else GlassMorphSprings.DockCollapseY).asComposeSpring()
+    (if (expanding) GlassMorphSprings.DockExpandY else GlassMorphSprings.DockCollapseY)
+        .asComposeSpring(visibilityThreshold)
 }
 
 /** 两行收为一行时先按外壳方向选节奏；同一行内再由搜索框展开方向决定。 */

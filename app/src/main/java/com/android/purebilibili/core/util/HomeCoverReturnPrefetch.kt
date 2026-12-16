@@ -1,16 +1,20 @@
 package com.android.purebilibili.core.util
 
 import android.content.Context
+import coil3.BitmapImage
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 首页封面「返回预热」注册表。
@@ -139,12 +143,13 @@ internal suspend fun prefetchHomeCoverImages(
     cacheOnly: Boolean = false,
 ) {
     if (entries.isEmpty()) return
-    val loader = imageLoader ?: SingletonImageLoader.get(context)
-    // 入口再次校验，避免直接调用绕过尺寸和批次预算。
-    val boundedEntries = resolveHomeCoverReturnPrefetchCandidates(entries, sourceBvid = null)
-    prefetchHomeCoversWithBudget(boundedEntries) { entry ->
-        loader.execute(
-            ImageRequest.Builder(context.applicationContext)
+    val app = context.applicationContext
+    val loader = imageLoader ?: SingletonImageLoader.get(app)
+    // 返回手势只提交任务；候选筛选、请求构造和缓存查找不占用 UI 帧。
+    withContext(returnCoverPreparationDispatcher) {
+        val boundedEntries = resolveHomeCoverReturnPrefetchCandidates(entries, sourceBvid = null)
+        prefetchHomeCoversWithBudget(boundedEntries) { entry ->
+            val request = ImageRequest.Builder(app)
                 .data(entry.url)
                 .size(entry.decodeWidthPx, entry.decodeHeightPx)
                 .homeCoverDecodePolicy()
@@ -155,10 +160,19 @@ internal suspend fun prefetchHomeCoverImages(
                     if (cacheOnly) networkCachePolicy(CachePolicy.DISABLED)
                 }
                 .build()
-        )
+                .withBiliImageQuality(targetWidthPx = entry.decodeWidthPx)
+            // 使用与显示路径一致的画质和宽度桶。小图是否为原尺寸、动图能否复用仍由 Coil 判断。
+            val key = MemoryCache.Key(entry.cacheKey, request.memoryCacheKeyExtras)
+            val cached = loader.memoryCache?.get(key)?.image as? BitmapImage
+            if (cached == null || cached.width < entry.decodeWidthPx || cached.height < entry.decodeHeightPx) {
+                loader.execute(request)
+            }
+        }
     }
 }
 
+// 保持源卡先提交。首个请求挂起后，另一条协程仍可继续准备相邻封面。
+private val returnCoverPreparationDispatcher = Dispatchers.Default.limitedParallelism(1)
 internal const val HOME_COVER_RETURN_PREFETCH_PARALLELISM = 2
 
 internal suspend fun prefetchHomeCoversWithBudget(

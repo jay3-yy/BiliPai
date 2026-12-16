@@ -562,6 +562,16 @@ class VideoCardScrollLiteVisualPolicyTest {
     }
 
     @Test
+    fun returnSourceRequiresFullIdentityWithinTheOriginalCategory() {
+        val route = "home?category=RECOMMEND"
+        val source = resolveVideoCardSharedReturnTargetKey("BV123", route)
+        assertTrue(isVideoCardSharedReturnTarget(" BV123 ", route, source))
+        assertFalse(isVideoCardSharedReturnTarget("123", route, source))
+        assertFalse(isVideoCardSharedReturnTarget("BV123", "home?category=POPULAR", source))
+        assertFalse(isVideoCardSharedReturnTarget("BV123", route, null))
+    }
+
+    @Test
     fun duplicateLargeScreenCards_onlyClickedInstanceOwnsSharedReturn() {
         assertTrue(isVideoCardSharedSourceInstanceOwner(12L, null))
         assertTrue(isVideoCardSharedSourceInstanceOwner(12L, 12L))

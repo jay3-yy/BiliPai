@@ -60,4 +60,26 @@ class ScrollCompactNavigationPolicyTest {
             }
         }
     }
+
+    @Test
+    fun squashScaleIsGlassOnlyAndNeutralAtRest() {
+        assertEquals(1f to 1f, resolveScrollCompactSquashScale(0f, glassEnabled = true))
+        assertEquals(1f to 1f, resolveScrollCompactSquashScale(1f, glassEnabled = true))
+        assertEquals(1f to 1f, resolveScrollCompactSquashScale(1.04f, glassEnabled = false))
+        assertEquals(1f to 1f, resolveScrollCompactSquashScale(-0.03f, glassEnabled = false))
+
+        val (collapseSx, collapseSy) = resolveScrollCompactSquashScale(1.04f, glassEnabled = true)
+        assertTrue(collapseSx < 1f && collapseSy > 1f)
+
+        val (expandSx, expandSy) = resolveScrollCompactSquashScale(-0.03f, glassEnabled = true)
+        assertTrue(expandSx > 1f && expandSy < 1f)
+    }
+
+    @Test
+    fun compactIconScaleSettlesToUnityAndOvershootsOnlyInGlass() {
+        assertEquals(0.80f, resolveScrollCompactIconScale(0f, glassEnabled = true), 0.0001f)
+        assertEquals(1.0f, resolveScrollCompactIconScale(1f, glassEnabled = true), 0.0001f)
+        assertEquals(1.0f, resolveScrollCompactIconScale(1.04f, glassEnabled = false), 0.0001f)
+        assertTrue(resolveScrollCompactIconScale(1.04f, glassEnabled = true) > 1.0f)
+    }
 }

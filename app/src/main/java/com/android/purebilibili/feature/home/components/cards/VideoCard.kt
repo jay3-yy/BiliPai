@@ -164,19 +164,13 @@ import com.android.purebilibili.core.ui.transition.LocalMiuixVideoCardTransition
 import kotlinx.coroutines.launch
 import com.android.purebilibili.core.ui.transition.recordNativeVideoCardLayer
 import com.android.purebilibili.core.ui.transition.videoCardSourceAnchor
-import com.android.purebilibili.core.ui.transition.LocalClickToPlayEnabled
 import com.android.purebilibili.core.ui.transition.LocalVideoSharedTransitionSpeedSettings
-import com.android.purebilibili.core.ui.transition.VideoSharedTransitionMotionSpec
-import com.android.purebilibili.core.ui.transition.VideoSharedTransitionVisualSpec
 import com.android.purebilibili.core.ui.transition.resolveVideoCardSharedTransitionMotionSpec
 import com.android.purebilibili.core.ui.transition.resolveVideoSharedCoverCacheKey
 import com.android.purebilibili.core.ui.transition.resolveVideoSharedTransitionOwnership
-import com.android.purebilibili.core.ui.transition.resolveVideoSharedTransitionPlaybackIntent
-import com.android.purebilibili.core.ui.transition.resolveVideoSharedTransitionVisualSpec
 import com.android.purebilibili.core.store.SettingsManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.transition.resolveVideoCardSharedBoundsResizeMode
-import com.android.purebilibili.core.ui.transition.shouldEnableVideoCoverSharedTransition
 import com.android.purebilibili.core.ui.transition.videoCoverSharedElementKey
 import com.android.purebilibili.core.ui.transition.videoSharedElementBoundsTransformSpec
 import com.android.purebilibili.feature.home.resolveHomeCardEnterAnimationEnabledAtMount
@@ -265,11 +259,6 @@ private data class VideoCardPillColors(
     val cover: HomeGlassResolvedColors,
     val emphasizedCover: HomeGlassResolvedColors,
     val inline: HomeGlassResolvedColors
-)
-
-private data class VideoCardSharedTransitionSpecs(
-    val motion: VideoSharedTransitionMotionSpec,
-    val visual: VideoSharedTransitionVisualSpec
 )
 
 private data class VideoCardScreenMetrics(
@@ -979,15 +968,15 @@ internal fun ElegantVideoCard(
     val canPrepareSourceTransition = remember(homeCardScrolling, imageWorkAllowed) {
         { sourceBaseAllowed && imageWorkAllowed.value && homeCardScrolling?.value != true }
     }
+    val matchesReturnSource = isVideoCardSharedReturnTarget(
+        video.bvid, effectiveSharedElementSourceRoute, CardPositionManager.lastClickedVideoSourceKey,
+    )
+    val ownsSourceInstance = isVideoCardSharedSourceInstanceOwner(
+        sharedSourceInstanceId, CardPositionManager.lastClickedVideoSourceInstanceId,
+    )
     val prepareCardTransition = sourceEnabled && (
         (sourceInteraction.preparing && canPrepareSourceTransition()) ||
-            isVideoCardSharedReturnTarget(
-                bvid = video.bvid,
-                sourceRoute = effectiveSharedElementSourceRoute,
-                lastClickedVideoSourceKey = CardPositionManager.lastClickedVideoSourceKey,
-            ) && isVideoCardSharedSourceInstanceOwner(
-                sharedSourceInstanceId, CardPositionManager.lastClickedVideoSourceInstanceId,
-            )
+            (matchesReturnSource && ownsSourceInstance)
     )
     val captureState = if (prepareCardTransition) rememberVideoCardCaptureState(video.bvid) else null
     val wholeCardCaptureScope = if (prepareCardTransition) rememberCoroutineScope() else null
@@ -1094,23 +1083,18 @@ internal fun ElegantVideoCard(
     ) {
         val effectiveTransitionEnabled = prepareCardTransition
         val sharedTransitionState = rememberVideoCardSharedTransitionState(
-            videoBvid = video.bvid,
             effectiveSharedElementSourceRoute = effectiveSharedElementSourceRoute,
             effectiveTransitionEnabled = effectiveTransitionEnabled,
-            cardCornerRadius = cardCornerRadius,
+            matchesReturnSource = matchesReturnSource,
+            sharedSourceOwnershipAllowed = (sourceEnabled && sourceInteraction.preparing) || ownsSourceInstance,
             isReturningFromVideoDetail = styleConfig.isReturningFromVideoDetail,
             isQuickReturningFromVideoDetail = styleConfig.isQuickReturningFromVideoDetail,
-            sourceEnabled = sourceEnabled,
-            sourcePreparing = sourceInteraction.preparing,
             sharedSourceInstanceId = sharedSourceInstanceId,
             coverUrl = coverUrl,
             coverCacheKey = coverCacheKey,
             coverRequestSpec = styleConfig.coverRequestSpec,
         )
-        // sharedBounds 与卡片底色拆开：
-        // - 外层 Box 量尺寸 + 画 surface（只在源布局层，不进 overlay）
-        // - 内层 Column 挂 sharedBounds（封面/标题等，无 solid fill）
-        // 若把 cardContainer 画进 sharedBounds，预测返回时会盖住详情壳实时视频 → 大黑块。
+        // 整卡快照保留底色，独立飞行的封面只录制封面内容。
         Box(
             propagateMinConstraints = true,
             modifier = Modifier
@@ -1128,27 +1112,15 @@ internal fun ElegantVideoCard(
                 )
                 .onPlaced { coordsRefs.nativeCard = it },
         ) {
-            val cardShellBaseColor = if (visualEnv.useCardEffectSurface) {
-                Color.Transparent
-            } else {
-                AppSurfaceTokens.videoCardContainer()
-            }
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(adaptiveHoverShape)
-                    .background(cardShellBaseColor)
-                    .videoCardShellReturnCoverAlpha(
-                        enabled = sharedTransitionState.useCardShellSharedBounds,
-                        bvid = video.bvid,
-                        sourceRoute = effectiveSharedElementSourceRoute,
-                        isReturningFromDetail = styleConfig.isReturningFromVideoDetail,
-                    )
-            )
+            // 底色与内容共用同一圆角裁剪。封面和信息区各自处理返回透明度。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(adaptiveHoverShape)
+                    .then(
+                        if (visualEnv.useCardEffectSurface) Modifier
+                        else Modifier.background(AppSurfaceTokens.videoCardContainer())
+                    )
             ) {
                 VideoCardCoverSection(
                     video = video,
@@ -1713,9 +1685,8 @@ private fun rememberVideoCardSurfaceTints(
     )
 }
 
-private class VideoCardSharedTransitionState(
+private data class VideoCardSharedTransitionState(
     val coverSharedBoundsEnabled: Boolean,
-    val homeSharedTransitionMotionSpec: com.android.purebilibili.core.ui.transition.VideoSharedTransitionMotionSpec,
     val useCardShellSharedBounds: Boolean,
     val coverCrossfadeEnabled: Boolean,
     val requestCoverUrl: String,
@@ -1726,85 +1697,30 @@ private class VideoCardSharedTransitionState(
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun rememberVideoCardSharedTransitionState(
-    videoBvid: String,
     effectiveSharedElementSourceRoute: String?,
     effectiveTransitionEnabled: Boolean,
-    cardCornerRadius: Dp,
+    matchesReturnSource: Boolean,
+    sharedSourceOwnershipAllowed: Boolean,
     isReturningFromVideoDetail: Boolean,
     isQuickReturningFromVideoDetail: Boolean,
-    sourceEnabled: Boolean,
-    sourcePreparing: Boolean,
     sharedSourceInstanceId: Long,
     coverUrl: String,
     coverCacheKey: String,
     coverRequestSpec: HomeCoverRequestSpec?,
 ): VideoCardSharedTransitionState {
-    // 尝试获取共享元素作用域。首页点击视频时，由卡片主容器承载整体放大/回收。
-    val sharedTransitionScope = LocalSharedTransitionScope.current
-    val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-    val sharedTransitionSpeedSettings = LocalVideoSharedTransitionSpeedSettings.current
-    val transitionAdaptiveInfo = com.android.purebilibili.core.ui.transition
-        .LocalVideoTransitionAdaptiveInfo.current
-    val coverSharedEnabled = shouldEnableVideoCoverSharedTransition(
-        transitionEnabled = effectiveTransitionEnabled && LocalSharedTransitionEnabled.current,
-        hasSharedTransitionScope = sharedTransitionScope != null,
-        hasAnimatedVisibilityScope = animatedVisibilityScope != null
-    )
-    val isQuickReturnLimited = isReturningFromVideoDetail && isQuickReturningFromVideoDetail
-    val sharedTransitionOwnership = resolveVideoSharedTransitionOwnership(
-        sourceRoute = effectiveSharedElementSourceRoute,
-        coverSharedEnabled = coverSharedEnabled,
-        isQuickReturnLimited = isQuickReturnLimited
-    )
-    val autoPlayOnOpenEnabled = LocalClickToPlayEnabled.current
-    val videoSharedPlaybackIntent = remember(autoPlayOnOpenEnabled) {
-        resolveVideoSharedTransitionPlaybackIntent(
-            clickToPlayEnabled = autoPlayOnOpenEnabled
-        )
-    }
-    val homeSharedTransitionSpecs = remember(
-        effectiveSharedElementSourceRoute,
-        effectiveTransitionEnabled,
-        cardCornerRadius,
-        sharedTransitionSpeedSettings,
-        videoSharedPlaybackIntent,
-        transitionAdaptiveInfo,
+    val ownership = if (effectiveTransitionEnabled && sharedSourceOwnershipAllowed &&
+        LocalSharedTransitionEnabled.current && LocalSharedTransitionScope.current != null &&
+        LocalAnimatedVisibilityScope.current != null
     ) {
-        VideoCardSharedTransitionSpecs(
-            motion = resolveVideoCardSharedTransitionMotionSpec(
-                sourceRoute = effectiveSharedElementSourceRoute,
-                transitionEnabled = effectiveTransitionEnabled,
-                speedSettings = sharedTransitionSpeedSettings,
-                adaptiveInfo = transitionAdaptiveInfo,
-            ),
-            visual = resolveVideoSharedTransitionVisualSpec(
-                sourceRoute = effectiveSharedElementSourceRoute,
-                sourceCornerDp = cardCornerRadius.value.roundToInt(),
-                playbackIntent = videoSharedPlaybackIntent,
-                adaptiveInfo = transitionAdaptiveInfo,
-            )
-        )
-    }
-    val routeMatchesSharedReturnTarget = remember(
-        videoBvid,
-        effectiveSharedElementSourceRoute,
-        CardPositionManager.lastClickedVideoSourceKey,
-    ) {
-        isVideoCardSharedReturnTarget(
-            bvid = videoBvid,
+        resolveVideoSharedTransitionOwnership(
             sourceRoute = effectiveSharedElementSourceRoute,
-            lastClickedVideoSourceKey = CardPositionManager.lastClickedVideoSourceKey,
+            coverSharedEnabled = true,
+            isQuickReturnLimited = isReturningFromVideoDetail && isQuickReturningFromVideoDetail,
         )
-    }
-    val sharedSourceOwnershipAllowed = (sourceEnabled && sourcePreparing) || isVideoCardSharedSourceInstanceOwner(
-        sourceInstanceId = sharedSourceInstanceId,
-        lastClickedSourceInstanceId = CardPositionManager.lastClickedVideoSourceInstanceId,
-    )
-    val isCoverSharedReturnTarget = routeMatchesSharedReturnTarget && sharedSourceOwnershipAllowed
-    val useCardShellSharedBounds = sharedTransitionOwnership.useCardContainerSharedBounds &&
-        sharedSourceOwnershipAllowed
-    val miuixCardPixelOwnership =
-        LocalMiuixVideoCardTransitionState.current.enabled && isCoverSharedReturnTarget
+    } else null
+    val isCoverSharedReturnTarget = matchesReturnSource && sharedSourceOwnershipAllowed
+    val useCardShellSharedBounds = ownership?.useCardContainerSharedBounds == true
+    val miuixCardPixelOwnership = isCoverSharedReturnTarget && LocalMiuixVideoCardTransitionState.current.enabled
     val coverCrossfadeEnabled = shouldEnableVideoCardCoverCrossfade(
         isScrollInProgress = false,
         isReturningFromDetail = isReturningFromVideoDetail,
@@ -1814,14 +1730,8 @@ private fun rememberVideoCardSharedTransitionState(
     val pinnedSharedReturnCover = rememberPinnedVideoCardCover(
         isCoverSharedReturnTarget, sharedSourceInstanceId, coverUrl, coverCacheKey, coverRequestSpec,
     )
-    val coverSharedBoundsEnabled = shouldEnableVideoCoverSharedTransition(
-        transitionEnabled = sharedTransitionOwnership.useCoverSharedBounds,
-        hasSharedTransitionScope = sharedTransitionScope != null,
-        hasAnimatedVisibilityScope = animatedVisibilityScope != null,
-    ) && !useCardShellSharedBounds && sharedSourceOwnershipAllowed
     return VideoCardSharedTransitionState(
-        coverSharedBoundsEnabled = coverSharedBoundsEnabled,
-        homeSharedTransitionMotionSpec = homeSharedTransitionSpecs.motion,
+        coverSharedBoundsEnabled = ownership?.useCoverSharedBounds == true && !useCardShellSharedBounds,
         useCardShellSharedBounds = useCardShellSharedBounds,
         coverCrossfadeEnabled = coverCrossfadeEnabled,
         requestCoverUrl = pinnedSharedReturnCover?.url ?: coverUrl,
@@ -2029,9 +1939,19 @@ private fun VideoCardCoverSection(
     val coverShape = remember(cardCornerRadius) {
         AppShapes.topRounded(cardCornerRadius)
     }
-    val sharedTransitionScope = LocalSharedTransitionScope.current
-    val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-    val coverSharedBoundsModifier = if (sharedTransitionState.coverSharedBoundsEnabled && sharedTransitionScope != null && animatedVisibilityScope != null) {
+    val sharedTransitionScope = if (sharedTransitionState.coverSharedBoundsEnabled) LocalSharedTransitionScope.current else null
+    val animatedVisibilityScope = if (sharedTransitionState.coverSharedBoundsEnabled) LocalAnimatedVisibilityScope.current else null
+    val coverSharedBoundsModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+        val speed = LocalVideoSharedTransitionSpeedSettings.current
+        val adaptiveInfo = com.android.purebilibili.core.ui.transition.LocalVideoTransitionAdaptiveInfo.current
+        val motion = remember(effectiveSharedElementSourceRoute, speed, adaptiveInfo) {
+            resolveVideoCardSharedTransitionMotionSpec(
+                sourceRoute = effectiveSharedElementSourceRoute,
+                transitionEnabled = true,
+                speedSettings = speed,
+                adaptiveInfo = adaptiveInfo,
+            )
+        }
         with(sharedTransitionScope) {
             Modifier.sharedBounds(
                 sharedContentState = rememberSharedContentState(
@@ -2043,7 +1963,7 @@ private fun VideoCardCoverSection(
                 animatedVisibilityScope = animatedVisibilityScope,
                 boundsTransform = { initialBounds, targetBounds ->
                     videoSharedElementBoundsTransformSpec(
-                        motion = sharedTransitionState.homeSharedTransitionMotionSpec,
+                        motion = motion,
                         initialBounds = initialBounds,
                         targetBounds = targetBounds,
                     )

@@ -1336,7 +1336,7 @@ internal fun HomeScreen(
         videoCardTransitionBackgroundState = videoCardTransitionBackgroundState,
         reuseJustRecordedSourceForHandoff =
             (homeWallpaperUri.isBlank() || homeWallpaperIsStatic) &&
-                !homeSettings.homeHeroCarouselAutoplayEnabled,
+                !(homeSettings.homeHeroCarouselEnabled && homeSettings.homeHeroCarouselAutoplayEnabled),
     )
     val videoCardClock = LocalVideoCardTransitionClock.current
     val videoCardSettleState = videoCardClock?.settleState
