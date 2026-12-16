@@ -1795,6 +1795,49 @@ private fun BoxScope.FloatingBottomBarShellLayer(
     dockDragTranslationY: () -> Float,
     shellOverlay: (@Composable BoxScope.() -> Unit)?,
 ) {
+    val shapeBlock = remember(pillShape) { { pillShape } }
+    val homeFeedScrolling = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
+    val shellEffects = remember(
+        liquidGlassTuning,
+        materialBlur,
+        glassQualityTier,
+        homeFeedScrolling,
+        hasParentGlass,
+        shellEffectPaddingPx,
+        shellRefractionHeightPx,
+        shellRefractionAmountPx,
+    ) {
+        val block: top.yukonga.miuix.kmp.blur.BackdropEffectScope.() -> Unit = {
+            padding = maxOf(
+                padding,
+                shellEffectPaddingPx,
+            )
+            if (!hasParentGlass) {
+                val qualityTier = glassQualityTier?.value
+                val isScrolling = homeFeedScrolling.value
+                val blurRadiusPx = liquidGlassTuning.backdropBlurRadius.dp.toPx()
+                vibrancy(liquidGlassTuning.saturation)
+                materialBlur(blurRadiusPx)
+                val targetDownscale = resolveLiquidGlassScrollDownscaleFactor(
+                    blurRadiusPx = blurRadiusPx,
+                    isScrolling = isScrolling,
+                    qualityTier = qualityTier,
+                )
+                if (targetDownscale > downscaleFactor) {
+                    downscaleFactor = targetDownscale
+                }
+                lens(
+                    refractionHeight = shellRefractionHeightPx,
+                    refractionAmount = shellRefractionAmountPx,
+                    chromaticAberration =
+                        liquidGlassTuning.shellChromaticAberrationAmount,
+                    qualityTier = qualityTier,
+                    preferFastDispersion = isScrolling,
+                )
+            }
+        }
+        block
+    }
     val shellModifier = Modifier
         .dropShadow(
             shape = pillShape,
@@ -1814,24 +1857,8 @@ private fun BoxScope.FloatingBottomBarShellLayer(
                 isLiquidGlassMode && materialBackdrop != null -> {
                     Modifier.drawBackdrop(
                         backdrop = materialBackdrop,
-                        shape = { pillShape },
-                        effects = {
-                            padding = maxOf(
-                                padding,
-                                shellEffectPaddingPx,
-                            )
-                            if (!hasParentGlass) {
-                                vibrancy(liquidGlassTuning.saturation)
-                                materialBlur(liquidGlassTuning.backdropBlurRadius.dp.toPx())
-                                lens(
-                                    refractionHeight = shellRefractionHeightPx,
-                                    refractionAmount = shellRefractionAmountPx,
-                                    chromaticAberration =
-                                        liquidGlassTuning.shellChromaticAberrationAmount,
-                                    qualityTier = glassQualityTier?.value,
-                                )
-                            }
-                        },
+                        shape = shapeBlock,
+                        effects = shellEffects,
                         onDrawFront = {
                             if (!hasParentGlass) baseHighlight?.value?.let {
                                 drawEdgeStroke(pillShape, it, 0.75f)
@@ -1976,6 +2003,7 @@ private fun BoxScope.FloatingBottomBarGlassCaptureLayer(
         // 背景材质的轮廓只裁剪背景，不裁剪越过图标上沿的提醒徽标。
         // 扩大隐藏纹理的上下采样范围，但保持槽位高度、文字基线和命中区域不变。
         val captureOverflow = 16.dp
+        val homeFeedScrolling = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
         Box(
             Modifier
                 .clearAndSetSemantics {}
@@ -2016,14 +2044,26 @@ private fun BoxScope.FloatingBottomBarGlassCaptureLayer(
                                     ) {
                                         padding = maxOf(padding, shellRefractionAmountPx)
                                     }
+                                    val qualityTier = glassQualityTier?.value
+                                    val isScrolling = homeFeedScrolling.value
+                                    val blurRadiusPx = liquidGlassTuning.backdropBlurRadius.dp.toPx()
                                     vibrancy(liquidGlassTuning.saturation)
-                                    materialBlur(liquidGlassTuning.backdropBlurRadius.dp.toPx())
+                                    materialBlur(blurRadiusPx)
+                                    val targetDownscale = resolveLiquidGlassScrollDownscaleFactor(
+                                        blurRadiusPx = blurRadiusPx,
+                                        isScrolling = isScrolling,
+                                        qualityTier = qualityTier,
+                                    )
+                                    if (targetDownscale > downscaleFactor) {
+                                        downscaleFactor = targetDownscale
+                                    }
                                     lens(
                                         refractionHeight = shellRefractionHeightPx,
                                         refractionAmount = shellRefractionAmountPx,
                                         chromaticAberration =
                                             liquidGlassTuning.shellChromaticAberrationAmount,
-                                        qualityTier = glassQualityTier?.value,
+                                        qualityTier = qualityTier,
+                                        preferFastDispersion = isScrolling,
                                     )
                                 }
                             },

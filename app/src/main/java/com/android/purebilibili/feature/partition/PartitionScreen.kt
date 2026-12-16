@@ -647,6 +647,18 @@ fun PartitionContent(
     }
     val activeListState = if (state.selectedPartition.id == 0) listState
         else rankingListStates.getValue(state.selectedPartition.id)
+    val feedScrollInProgress = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
+    LaunchedEffect(activeListState, pageWorkActive, feedScrollInProgress) {
+        if (!pageWorkActive) return@LaunchedEffect
+        snapshotFlow { activeListState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { scrolling -> feedScrollInProgress.value = scrolling }
+    }
+    DisposableEffect(pageWorkActive, feedScrollInProgress) {
+        onDispose {
+            if (pageWorkActive) feedScrollInProgress.value = false
+        }
+    }
 
     LaunchedEffect(scrollToTopRequestId) {
         if (scrollToTopRequestId <= 0) return@LaunchedEffect
@@ -1254,11 +1266,24 @@ internal fun PartitionSideRail(
             val recordGlass = liquidGlassIndicatorEnabled &&
                 com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
                 !com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
+            val sideRailIndicatorActive by remember(dampedDragAnimation, animate, visualWorkActive) {
+                derivedStateOf(structuralEqualityPolicy()) {
+                    animate && visualWorkActive && (
+                        dampedDragAnimation.isDragging ||
+                            dampedDragAnimation.pressProgress > 0.001f ||
+                            abs(dampedDragAnimation.velocity) > 0.01f ||
+                            abs(dampedDragAnimation.value - dampedDragAnimation.targetValue) > 0.01f
+                        )
+                }
+            }
             val glassPageSource = if (recordGlass) {
                 rememberChromeBackdropSource(drawContentToScreen = false)
             } else null
             val glassContentSource = if (recordGlass) {
-                rememberChromeBackdropSource(drawContentToScreen = false)
+                rememberChromeBackdropSource(
+                    drawContentToScreen = false,
+                    recordingEnabled = sideRailIndicatorActive,
+                )
             } else null
             val globalWallpaperSource = LocalGlobalWallpaperBackdropSource.current
             val globalWallpaperVisible = LocalGlobalWallpaperBackdropVisible.current
@@ -1270,7 +1295,7 @@ internal fun PartitionSideRail(
             // Only wallpaper/background siblings are safe sources: the enclosing page records
             // this indicator too. Keep the original native capture path when glass is disabled.
             val sampledPageBackdrop = wallpaperBackdrop ?: glassPageSource?.backdrop
-            val sampledContentBackdrop = glassContentSource?.backdrop
+            val sampledContentBackdrop = if (sideRailIndicatorActive) glassContentSource?.backdrop else null
             val combinedBackdrop = if (sampledPageBackdrop != null && sampledContentBackdrop != null) {
                 rememberCombinedBackdrop(sampledPageBackdrop, sampledContentBackdrop)
             } else null
@@ -1324,7 +1349,7 @@ internal fun PartitionSideRail(
                 // 与顶部标签栏保持一致：隐藏采样带按完整侧栏宽度录制玻璃、文字与高光，
                 // 避免指示器横向缩放时在左右边沿采到壳外暗缝；条目内边距与可见列表 1:1 对齐。
                 // 此层不显示到屏幕，也不回采可见外壳或移动指示器。
-                if (glassContentSource != null && sampledPageBackdrop != null) Column(
+                if (glassContentSource != null && sampledPageBackdrop != null && sideRailIndicatorActive) Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .wrapContentHeight(align = Alignment.Top, unbounded = true)

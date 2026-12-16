@@ -333,4 +333,34 @@ class LiquidGlassTuningTest {
         }
     }
 
+    @Test
+    fun `near anchor chromatic slider snaps invisible shell dispersion to zero while higher sliders keep it`() {
+        val nearAnchor = resolveLiquidGlassTuning(
+            progress = 0f,
+            advancedSettings = LiquidGlassAdvancedSettings(chromaticAberration = 0.56173533f),
+        )
+        val elevated = resolveLiquidGlassTuning(
+            progress = 0f,
+            advancedSettings = LiquidGlassAdvancedSettings(chromaticAberration = 0.70f),
+        )
+
+        assertEquals(0f, nearAnchor.shellChromaticAberrationAmount, 0.0001f)
+        assertTrue(elevated.shellChromaticAberrationAmount > LIQUID_GLASS_CHROMATIC_ABERRATION_DEADZONE)
+    }
+
+    @Test
+    fun `clear glass downsamples only during active scroll and returns to full resolution at rest`() {
+        val t3 = com.android.purebilibili.core.ui.liquidglass.policy.GlassQualityTier.T3_FULL
+        val t1 = com.android.purebilibili.core.ui.liquidglass.policy.GlassQualityTier.T1_LIGHT
+
+        assertEquals(1f, resolveLiquidGlassScrollDownscaleFactor(blurRadiusPx = 0f, isScrolling = false, qualityTier = t3), 0.0001f)
+        assertEquals(
+            LIQUID_GLASS_CLEAR_SCROLL_DOWNSCALE_FACTOR,
+            resolveLiquidGlassScrollDownscaleFactor(blurRadiusPx = 0f, isScrolling = true, qualityTier = t3),
+            0.0001f,
+        )
+        assertEquals(1f, resolveLiquidGlassScrollDownscaleFactor(blurRadiusPx = 12f, isScrolling = true, qualityTier = t3), 0.0001f)
+        assertEquals(4f, resolveLiquidGlassScrollDownscaleFactor(blurRadiusPx = 0f, isScrolling = false, qualityTier = t1), 0.0001f)
+    }
+
 }

@@ -7,7 +7,8 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
+import android.os.Process
 import android.os.SystemClock
 import android.view.PixelCopy
 import androidx.compose.animation.animateColorAsState
@@ -43,6 +44,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -51,8 +53,11 @@ private const val ADAPTIVE_READABILITY_SAMPLE_WIDTH = 24
 private const val ADAPTIVE_READABILITY_SAMPLE_HEIGHT = 8
 private const val ADAPTIVE_READABILITY_LIGHT_TO_DARK_THRESHOLD = 0.58f
 private const val ADAPTIVE_READABILITY_DARK_TO_LIGHT_THRESHOLD = 0.42f
-private val adaptiveReadabilityPixelCopyHandler by lazy(LazyThreadSafetyMode.NONE) {
-    Handler(Looper.getMainLooper())
+private val adaptiveReadabilityPixelCopyThread by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    HandlerThread("LiquidGlassReadability", Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
+}
+private val adaptiveReadabilityPixelCopyHandler by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    Handler(adaptiveReadabilityPixelCopyThread.looper)
 }
 private val adaptiveReadabilityPixelCopyMutex = Mutex()
 
@@ -135,20 +140,25 @@ internal fun rememberLiquidGlassAdaptiveReadabilityState(
     val context = LocalContext.current
     val activity = remember(context) { context.findLiquidGlassHostActivity() } ?: return state
     val tier = LocalGlassQualityTier.current
+    val feedScrolling = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    androidx.compose.runtime.LaunchedEffect(activity, lifecycle, state, tier) {
+    androidx.compose.runtime.LaunchedEffect(activity, lifecycle, state, tier, feedScrolling) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
                 tier.value.allowsRealtimeBackdrop && state.inViewport && state.sampleBounds != null
             }.collectLatest { active ->
-                if (active) sampleVisibleChrome(activity, state)
+                if (active) sampleVisibleChrome(activity, state) { feedScrolling.value }
             }
         }
     }
     return state
 }
 
-private suspend fun sampleVisibleChrome(activity: Activity, state: LiquidGlassAdaptiveReadabilityState) {
+private suspend fun sampleVisibleChrome(
+    activity: Activity,
+    state: LiquidGlassAdaptiveReadabilityState,
+    isScrolling: () -> Boolean,
+) {
     val decorView = activity.window.decorView
     val bitmap = Bitmap.createBitmap(
         ADAPTIVE_READABILITY_SAMPLE_WIDTH,
@@ -168,6 +178,9 @@ private suspend fun sampleVisibleChrome(activity: Activity, state: LiquidGlassAd
     }
     try {
         sampleLiquidGlassReadabilityOnDraw(draws, SystemClock::uptimeMillis) {
+            if (isScrolling()) {
+                androidx.compose.runtime.snapshotFlow { isScrolling() }.first { !it }
+            }
             adaptiveReadabilityPixelCopyMutex.withLock {
                 pending = false
                 val region = state.sampleBounds ?: return@withLock

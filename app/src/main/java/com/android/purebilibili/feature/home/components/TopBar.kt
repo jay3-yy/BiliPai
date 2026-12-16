@@ -1797,12 +1797,12 @@ private fun LightweightHomeTopTabs(
             hasBackdrop = miuixBackdrop != null,
             indicatorVisualPolicy = topTabIndicatorVisualPolicy
         )
-        // Match the bottom bar's two-source topology. The local source first records the
-        // already-frosted dock material and tinted labels, so the indicator never falls
-        // back to a raw-page-only frame during idle/gesture transitions.
+        val captureTopTabShellBackdrop = topTabIndicatorVisualPolicy.shouldRefract
+        // Match the bottom bar's two-source topology. Only compose the raw-page + capture
+        // layers together while the capsule is actively refracting; idle rests reuse capture.
         val effectiveTopTabMiuixContentBackdrop = when {
             !topTabIndicatorBackdropPolicy.useIndicatorBackdrop || topTabMiuixContentBackdrop == null -> null
-            topTabIndicatorBackdropPolicy.useCombinedBackdrop && miuixBackdrop != null ->
+            captureTopTabShellBackdrop && topTabIndicatorBackdropPolicy.useCombinedBackdrop && miuixBackdrop != null ->
                 rememberMiuixCombinedBackdrop(miuixBackdrop, topTabMiuixContentBackdrop)
             else -> topTabMiuixContentBackdrop
         }
@@ -2038,6 +2038,7 @@ private fun LightweightHomeTopTabs(
                     LightweightTopTabGlassCaptureLayer(
                         topTabCaptureHeight = topTabCaptureHeight,
                         topTabCaptureSource = topTabCaptureSource,
+                        captureShellBackdrop = captureTopTabShellBackdrop,
                         miuixBackdrop = miuixBackdrop,
                         topTabHorizontalPaddingPx = topTabHorizontalPaddingPx,
                         topTabListScrollOffsetPxProvider = topTabListScrollOffsetPxProvider,
@@ -2377,6 +2378,7 @@ private fun LightweightTopTabFloatingDockBranch(
 private fun androidx.compose.foundation.layout.BoxScope.LightweightTopTabGlassCaptureLayer(
     topTabCaptureHeight: Dp,
     topTabCaptureSource: com.android.purebilibili.core.ui.blur.ChromeBackdropSource?,
+    captureShellBackdrop: Boolean,
     miuixBackdrop: MiuixBackdrop?,
     topTabHorizontalPaddingPx: Float,
     topTabListScrollOffsetPxProvider: () -> Float,
@@ -2407,7 +2409,7 @@ private fun androidx.compose.foundation.layout.BoxScope.LightweightTopTabGlassCa
             .zIndex(0f)
             .then(topTabCaptureSource?.modifier ?: Modifier)
             .run {
-                if (miuixBackdrop != null) {
+                if (miuixBackdrop != null && captureShellBackdrop) {
                     graphicsLayer {
                         // Only mirror LazyRow content origin (padding - scroll).
                         translationX =
@@ -2424,6 +2426,13 @@ private fun androidx.compose.foundation.layout.BoxScope.LightweightTopTabGlassCa
                             ),
                             liquidGlassTuning = resolvedLiquidGlassTuning,
                         )
+                } else if (miuixBackdrop != null) {
+                    // 静止态指示器未处于折射运动时跳过隐藏层二次全壳模糊/折射，由外层可见玻璃壳承托。
+                    graphicsLayer {
+                        translationX =
+                            topTabHorizontalPaddingPx -
+                                topTabListScrollOffsetPxProvider()
+                    }
                 } else {
                     // No page backdrop: still record local tint layer for indicator.
                     graphicsLayer {

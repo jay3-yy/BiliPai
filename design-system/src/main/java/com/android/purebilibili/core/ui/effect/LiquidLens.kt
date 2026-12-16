@@ -25,10 +25,17 @@ internal fun shouldRunLiquidLens(
 ): Boolean = refractionHeight > 0f && refractionAmount > 0f &&
     (qualityTier == null || qualityTier.allowsRefraction)
 
+internal const val LIQUID_LENS_DISPERSION_DEADZONE = 0.01f
+
+internal fun isLiquidLensDispersionEnabled(chromaticAberration: Float): Boolean =
+    chromaticAberration.isFinite() && chromaticAberration > LIQUID_LENS_DISPERSION_DEADZONE
+
 internal fun shouldUseFastLiquidLensDispersion(
     qualityTier: GlassQualityTier?,
     thermalTier: DeviceThermalTier,
-): Boolean = qualityTier?.usesFastDispersion == true ||
+    preferFastDispersion: Boolean = false,
+): Boolean = preferFastDispersion ||
+    qualityTier?.usesFastDispersion == true ||
     (qualityTier == null && thermalTier != DeviceThermalTier.NORMAL)
 
 /**
@@ -52,6 +59,8 @@ fun BackdropEffectScope.lens(
     /** 纵向 dock 显式切到左右外溢带；默认仍沿用横向 dock 的上下外溢带。 */
     chromaticBandHorizontal: Boolean = false,
     qualityTier: GlassQualityTier? = null,
+    /** 内容列表活跃滚动时优先切换 3-tap 快速色散，停手后无缝恢复 7-tap 光谱色散。 */
+    preferFastDispersion: Boolean = false,
 ) {
     if (!isRuntimeShaderSupported()) return
     if (!shouldRunLiquidLens(refractionHeight, refractionAmount, qualityTier)) return
@@ -96,10 +105,15 @@ fun BackdropEffectScope.lens(
     // A moving overflow band can cross zero on every spring/velocity reversal.
     // Keep the same shader and let its mask reach zero continuously instead of
     // replacing the whole effect chain at the track boundary.
-    // 设备温热或省电态下自动将 7-tap 光谱色散降阶为 3-tap RGB 色散，纹理带宽直降 57%。
-    val dispersionEnabled = chromaticAberration > 0f
+    // 设备温热、省电或背景高速滚动期自动将 7-tap 光谱色散降阶为 3-tap RGB 色散，纹理带宽直降 57%。
+    // 微小浮点误差（<= 0.01）肉眼不可见，避免静默把外壳从 1-tap 折射推入 7-tap 色散。
+    val dispersionEnabled = isLiquidLensDispersionEnabled(chromaticAberration)
     val useFastDispersion = dispersionEnabled &&
-        shouldUseFastLiquidLensDispersion(qualityTier, DeviceThermalBudgetState.tier)
+        shouldUseFastLiquidLensDispersion(
+            qualityTier = qualityTier,
+            thermalTier = DeviceThermalBudgetState.tier,
+            preferFastDispersion = preferFastDispersion,
+        )
     val shaderString = when {
         !dispersionEnabled -> ROUNDED_RECT_REFRACTION_SHADER
         useFastDispersion -> ROUNDED_RECT_REFRACTION_WITH_FAST_DISPERSION_SHADER
