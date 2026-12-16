@@ -129,6 +129,7 @@ internal fun HomeVideoPreviewHost(
                     pendingBlockCreatorMode = mode
                     targetVideoItemState.value = null
                 },
+                onGetPreviewUrl = { bvid, cid -> viewModel.getPreviewVideoUrl(bvid, cid) },
                 hazeState = hazeState,
                 miuixBackdrop = miuixBackdrop,
                 backgroundBlurEnabled = backgroundBlurEnabled,
