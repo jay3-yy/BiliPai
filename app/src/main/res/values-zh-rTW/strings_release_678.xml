@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release678_hl_live_route_probe_t">直播間新增線路測速</string>
+    <string name="release678_hl_live_route_probe_d">可探測並一鍵切換至實測最快的直播線路，連線失敗與冷卻狀態也有明確提示。</string>
+    <string name="release678_hl_live_room_refactor_t">直播間互動全面打磨</string>
+    <string name="release678_hl_live_room_refactor_d">重構直播間頁面，優化醒目留言、粉絲勳章面板、控制層與新訊息回到底部的體驗。</string>
+    <string name="release678_hl_live_follow_search_danmaku_t">關注直播、搜尋與彈幕更穩</string>
+    <string name="release678_hl_live_follow_search_danmaku_d">完善關注直播分頁、直播搜尋與表情資料，並改進直播彈幕連線的穩定性。</string>
+    <string name="release678_hl_shared_transition_polish_t">共享轉場與跟手返回打磨</string>
+    <string name="release678_hl_shared_transition_polish_d">優化共享容器轉場落點、自由跟手返回物理與懸浮底欄表現，直播卡片轉場更連貫。</string>
+</resources>

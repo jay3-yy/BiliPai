@@ -1498,7 +1498,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0130Highlights(663) + release0130Highlights(664) +
     release0131Highlights(665) + release0132Highlights(666) + release0133Highlights(667) +
     release0134Highlights(669) + release0136Highlights(672) + release0137Highlights(675) +
-    release0138Highlights(676) + release0139Highlights(677)
+    release0138Highlights(676) + release0139Highlights(677) + release0140Highlights(678)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1544,6 +1544,50 @@ private fun release0132Highlights(versionCode: Int): List<UpdateHighlight> = lis
         title = localizedString(R.string.release666_hl_comment_network_t, "评论层级、网络与动效细节优化"),
         description = localizedString(R.string.release666_hl_comment_network_d, "增强评论楼中楼预览层级背景区分，优化代理、DoH、CDN 预取竞速、封面预加载与卡片动效。"),
         icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+)
+
+private fun release0140Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "live_route_probe_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release678_hl_live_route_probe_t, "直播间新增线路测速"),
+        description = localizedString(
+            R.string.release678_hl_live_route_probe_d,
+            "可探测并一键切换至实测最快的直播线路，连接失败与冷却状态也有明确提示。",
+        ),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    UpdateHighlight(
+        id = "live_room_refactor_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release678_hl_live_room_refactor_t, "直播间交互全面打磨"),
+        description = localizedString(
+            R.string.release678_hl_live_room_refactor_d,
+            "重构直播间页面，优化醒目留言、粉丝勋章面板、控制层与新消息回到底部的体验。",
+        ),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "live_follow_search_danmaku_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release678_hl_live_follow_search_danmaku_t, "关注直播、搜索与弹幕更稳"),
+        description = localizedString(
+            R.string.release678_hl_live_follow_search_danmaku_d,
+            "完善关注直播分页、直播搜索与表情数据，并改进直播弹幕连接的稳定性。",
+        ),
+        icon = UpdateHighlightIcon.NOTIFICATIONS,
+    ),
+    UpdateHighlight(
+        id = "shared_transition_polish_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release678_hl_shared_transition_polish_t, "共享转场与跟手返回打磨"),
+        description = localizedString(
+            R.string.release678_hl_shared_transition_polish_d,
+            "优化共享容器转场落点、自由跟手返回物理与悬浮底栏表现，直播卡片转场更连贯。",
+        ),
+        icon = UpdateHighlightIcon.TRANSITION_CURVE,
     ),
 )
 

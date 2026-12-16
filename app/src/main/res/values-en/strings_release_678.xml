@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release678_hl_live_route_probe_t">Live Route Speed Test</string>
+    <string name="release678_hl_live_route_probe_d">Probe live routes and switch to the fastest one in a tap, with clear feedback for connection failures and cooldown.</string>
+    <string name="release678_hl_live_room_refactor_t">Live Room Interaction Polish</string>
+    <string name="release678_hl_live_room_refactor_d">Rebuilt the live room with smoother Super Chat, medal panel, controls and a jump-to-latest message pill.</string>
+    <string name="release678_hl_live_follow_search_danmaku_t">Steadier Live Following, Search &amp; Danmaku</string>
+    <string name="release678_hl_live_follow_search_danmaku_d">Improved followed-live pagination, live search and emotes, plus more stable live danmaku connections.</string>
+    <string name="release678_hl_shared_transition_polish_t">Shared Transition &amp; Drag-Back Polish</string>
+    <string name="release678_hl_shared_transition_polish_d">Refined shared-container landing, free-drag back physics and floating dock behavior for smoother live card transitions.</string>
+</resources>
