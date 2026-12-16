@@ -1167,6 +1167,13 @@ class DynamicScreenStatePolicyTest {
         )
         assertEquals(setOf(22L), visible)
     }
+
+    @Test
+    fun `disabling up update red dot hides all badges while keeping updates intact for re-enabling`() {
+        val updates = setOf(11L, 22L, 33L)
+        assertEquals(emptySet(), resolveDisplayedDynamicUplistUpdateMids(updates, redDotVisible = false))
+        assertEquals(updates, resolveDisplayedDynamicUplistUpdateMids(updates, redDotVisible = true))
+    }
 }
 
 private fun buildDynamicItem(
