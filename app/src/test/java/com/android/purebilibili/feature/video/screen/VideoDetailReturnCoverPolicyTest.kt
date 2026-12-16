@@ -408,11 +408,20 @@ class VideoDetailReturnCoverPolicyTest {
                 isReturnGestureInProgress = false,
             )
         )
+        assertFalse(
+            shouldConsumeMiuixTransitionVisualAssets(
+                entryOwnsMiuixCardTransition = true,
+                phase = VideoCardTransitionBackgroundPhase.IDLE,
+                isReturnGestureInProgress = true,
+                isCommittedCardReturn = false,
+            )
+        )
         assertTrue(
             shouldConsumeMiuixTransitionVisualAssets(
                 entryOwnsMiuixCardTransition = true,
                 phase = VideoCardTransitionBackgroundPhase.IDLE,
                 isReturnGestureInProgress = true,
+                isCommittedCardReturn = true,
             )
         )
         assertTrue(
@@ -427,6 +436,7 @@ class VideoDetailReturnCoverPolicyTest {
                 entryOwnsMiuixCardTransition = true,
                 phase = VideoCardTransitionBackgroundPhase.RETURNING,
                 isReturnGestureInProgress = false,
+                isCommittedCardReturn = true,
             )
         )
         assertFalse(

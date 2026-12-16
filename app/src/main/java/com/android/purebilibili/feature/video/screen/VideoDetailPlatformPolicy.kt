@@ -234,11 +234,12 @@ internal fun shouldApplyStatusBarPaddingToVideoPlayerChrome(
 
 internal fun shouldRestoreSystemBarsDuringVideoDetailExitTransition(
     isExitTransitionInProgress: Boolean,
-    isActuallyLeaving: Boolean
+    isActuallyLeaving: Boolean,
+    isCommittedCardReturn: Boolean = false,
 ): Boolean {
     if (!isExitTransitionInProgress) return false
     if (isActuallyLeaving) return false
-    return true
+    return isCommittedCardReturn
 }
 
 /**

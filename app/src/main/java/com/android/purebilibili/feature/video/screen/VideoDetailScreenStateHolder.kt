@@ -1699,6 +1699,7 @@ internal fun VideoDetailScreenStateHolder(
             videoCardDepthBackgroundState.isReturnGestureInProgressProvider(),
         isGestureRestoreInProgress = isCommittedCardReturn &&
             videoCardDepthBackgroundState.isGestureRestoreInProgressProvider(),
+        isCommittedCardReturn = isCommittedCardReturn,
     )
     val miuixCoverSnapshot =
         com.android.purebilibili.core.ui.transition.LocalMiuixVideoCardTransitionState.current
@@ -1840,10 +1841,11 @@ internal fun VideoDetailScreenStateHolder(
         }
     }
 
-    LaunchedEffect(isExitTransitionInProgress, isActuallyLeaving) {
+    LaunchedEffect(isExitTransitionInProgress, isActuallyLeaving, isCommittedCardReturn) {
         if (shouldRestoreSystemBarsDuringVideoDetailExitTransition(
                 isExitTransitionInProgress = isExitTransitionInProgress,
-                isActuallyLeaving = isActuallyLeaving
+                isActuallyLeaving = isActuallyLeaving,
+                isCommittedCardReturn = isCommittedCardReturn,
             )
         ) {
             isScreenActive = false

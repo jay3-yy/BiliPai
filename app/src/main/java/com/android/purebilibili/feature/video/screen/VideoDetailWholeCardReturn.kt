@@ -111,9 +111,7 @@ internal fun rememberVideoDetailWholeCardReturn(
     if (!compatible) return VideoDetailWholeCardReturn(Modifier)
     val active: () -> Boolean = {
         !keepLoadedContentForBackPreview &&
-            (ownsTransition || committedReturn) &&
-            (committedReturn || gestureProvider() ||
-                phaseProvider() == VideoCardTransitionBackgroundPhase.RETURNING)
+            committedReturn
     }
     val modifier = Modifier.videoDetailWholeCardReturnLayer({ retained.bitmap }) {
         if (!active()) 0f else resolveVideoDetailWholeCardReturnAlpha(

@@ -889,6 +889,7 @@ private fun VideoDetailPhonePlayerAmbientHost(
             miuixLandingState = miuixLandingState,
             videoCardDepthBackgroundState = params.videoCardDepthBackgroundState,
             phoneReturnGeometry = phoneReturnGeometry,
+            isCommittedCardReturn = params.isCommittedCardReturn,
             modifier = Modifier.fillMaxSize(),
         )
         if (toolbarStage != CollapsedToolbarStage.Hidden) {

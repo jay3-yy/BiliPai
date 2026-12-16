@@ -85,9 +85,10 @@ internal fun rememberVideoDetailTransitionState(
     val scopedVideoCardPhase = videoCardClock?.phase?.takeIf {
         !miuixCardTransition.enabled || entryOwnsMiuixCardTransition
     }
+    val animatedVisibilityTargetIsPostExit =
+        animatedVisibilityScope?.transition?.targetState == EnterExitState.PostExit
     val isExitTransitionInProgress = shouldTreatVideoDetailExitTransitionInProgress(
-        animatedVisibilityTargetIsPostExit =
-            animatedVisibilityScope?.transition?.targetState == EnterExitState.PostExit,
+        animatedVisibilityTargetIsPostExit = animatedVisibilityTargetIsPostExit,
         videoCardBackgroundPhase = scopedVideoCardPhase,
     ) || (entryMiuixTransitionEnabled && (
         miuixCardTransition.isGestureInProgressProvider() ||
@@ -172,7 +173,9 @@ internal fun rememberVideoDetailTransitionState(
     )
     val routeSheetFrameProvider = rememberVideoDetailRouteSheetFrameProvider(
         motion = routeSheetMotion,
-        isExitTransitionInProgress = isExitTransitionInProgress,
+        isExitTransitionInProgress =
+            animatedVisibilityTargetIsPostExit ||
+                scopedVideoCardPhase == VideoCardTransitionBackgroundPhase.RETURNING,
         sharedBoundsActive = sharedBoundsActive,
     )
     return VideoDetailTransitionState(
