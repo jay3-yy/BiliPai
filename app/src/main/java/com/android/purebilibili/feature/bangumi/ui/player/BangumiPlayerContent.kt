@@ -51,8 +51,6 @@ import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.AppAlertDialog
-import com.android.purebilibili.core.ui.rememberAppCheckCircleIcon
-import com.android.purebilibili.core.ui.rememberAppProfileAddIcon
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppOutlinedTextField
 import com.android.purebilibili.core.ui.components.AppSurface
@@ -182,8 +180,6 @@ fun BangumiPlayerContent(
     val isCourse = detail.seasonType == 10
     val usePortraitIntroduction = !isCourse && !isLargeScreenLayout
     val isFollowing = isBangumiFollowed(detail.userStatus)
-    val followedIcon = rememberAppCheckCircleIcon()
-    val followIcon = rememberAppProfileAddIcon()
     var showFollowStatusDialog by remember { mutableStateOf(false) }
     var showEpisodeSheet by rememberSaveable(detail.seasonId) { mutableStateOf(false) }
     var showDetailPanel by rememberSaveable(detail.seasonId) { mutableStateOf(false) }
@@ -309,6 +305,11 @@ fun BangumiPlayerContent(
 
     val isCinemaSeason = detail.seasonType in listOf(2, 3, 5, 7)
     val pgcFollowLabel = stringResource(if (isCinemaSeason) R.string.w12_pgm_follow_cinema else R.string.w12_pgm_follow_anime)
+    val compactFollowButtonHeight = if (contentDensity.fontScale <= 1.5f) {
+        Modifier.height(32.dp)
+    } else {
+        Modifier
+    }
     val followButton: @Composable () -> Unit = {
         AppButton(
             onClick = {
@@ -326,7 +327,10 @@ fun BangumiPlayerContent(
                     }
                 }
             },
-            modifier = Modifier.widthIn(max = 140.dp),
+            modifier = Modifier
+                .widthIn(max = 140.dp)
+                .then(compactFollowButtonHeight),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
             colors = if (isFollowing) {
                 ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -339,12 +343,6 @@ fun BangumiPlayerContent(
                 )
             }
         ) {
-            AppIcon(
-                if (isFollowing) followedIcon else followIcon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
             val followLabel = if (isCourse) {
                 if (isFollowing) stringResource(R.string.w12_pgm_followed_prefix_fmt, stringResource(R.string.w12_favorite)) else stringResource(R.string.w12_favorite)
             } else {

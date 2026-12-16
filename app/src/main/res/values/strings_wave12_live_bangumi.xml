@@ -664,7 +664,7 @@
     <string name="w12_followers_fmt">%1$s粉丝</string>
     <string name="w12_views_stat_fmt">%1$s播放</string>
     <string name="w12_favorites_dot_stat_fmt"> · %1$s收藏</string>
-    <string name="w12_watchlater_action">再看</string>
+    <string name="w12_watchlater_action">稍后看</string>
     <string name="w12_cached">已缓存</string>
     <string name="w12_cache">缓存</string>
     <string name="w12_share">分享</string>
