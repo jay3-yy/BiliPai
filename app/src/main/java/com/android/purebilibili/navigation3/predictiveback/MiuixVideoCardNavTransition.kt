@@ -172,6 +172,12 @@ internal fun resolveMiuixVideoCardGestureCornerPx(
 internal fun resolveMiuixVideoCardDepthProgress(relativeDepth: Float): Float =
     topProgress(relativeDepth)
 
+internal fun shouldUseScaleFreePredictiveBackPreview(
+    gestureActive: Boolean,
+    settlePhase: NavSettlePhase?,
+): Boolean = settlePhase == NavSettlePhase.Cancel ||
+    (gestureActive && settlePhase == null)
+
 internal fun resolveMiuixVideoCardOuterScale(sourceScale: Float, depth: Float, landingScale: Float): Float {
     val source = sourceScale.coerceIn(0.05f, 1f)
     return source + (1f - source) * depth.coerceIn(0f, 1f) - source * (1f - landingScale)
@@ -769,6 +775,10 @@ internal fun miuixVideoCardNavTransition(
                     val height = scope.layoutSize.height.toFloat().coerceAtLeast(1f)
                     val depth = scope.relativeDepth
                     if (depth <= 0f) {
+                        val previewOnly = shouldUseScaleFreePredictiveBackPreview(
+                            gestureActive = scope.gesture != null,
+                            settlePhase = scope.settle?.phase,
+                        )
                         // 帧内记忆：同一帧多层 graphicsLayer 只推进一次状态机。
                         val frame = progress.spatialFrame(scope)
                         val morph = frame.size
@@ -783,20 +793,21 @@ internal fun miuixVideoCardNavTransition(
                         val outer = resolveMiuixVideoCardOuterScales(
                             sourceScaleX, sourceScaleY, morph, landingScale, contentScale,
                         )
-                        val outerScaleX = outer.x
-                        val outerScaleY = outer.y
+                        val outerScaleX = if (previewOnly) 1f else outer.x
+                        val outerScaleY = if (previewOnly) 1f else outer.y
                         scaleX = outerScaleX
                         scaleY = outerScaleY
                         transformOrigin = TransformOrigin(0f, 0f)
-                        val centerX = bounds.center.x + (width / 2f - bounds.center.x) * frame.position
-                        val centerY = bounds.center.y + (height / 2f - bounds.center.y) * frame.position
+                        val position = if (previewOnly) frame.position * 0.12f else frame.position
+                        val centerX = width / 2f + (bounds.center.x - width / 2f) * position
+                        val centerY = height / 2f + (bounds.center.y - height / 2f) * position
                         translationX = centerX - width * outerScaleX / 2f
                         translationY = centerY - height * outerScaleY / 2f
                         // Keep the complete flying entry opaque. The source card and the detail entry
                         // already share the same geometry driver; an entry-level alpha handoff would
                         // expose the player's black Surface frame at landing.
                         alpha = 1f
-                        val needsClip = morph < 0.999f
+                        val needsClip = !previewOnly && morph < 0.999f
                         clip = needsClip
                         // 圆角终点是窗口实际贴合的四角半径（分屏/侧栏贴边角归零，屏幕贴边角保留物理圆角）。
                         val sourceRadiusPx = resolveVideoCardSourceClipRadiusPx(
@@ -863,6 +874,10 @@ internal fun miuixVideoCardNavTransition(
                 }.graphicsLayer {
                     val depth = scope.relativeDepth
                     if (depth <= 0f) {
+                        val previewOnly = shouldUseScaleFreePredictiveBackPreview(
+                            gestureActive = scope.gesture != null,
+                            settlePhase = scope.settle?.phase,
+                        )
                         val width = scope.layoutSize.width.toFloat().coerceAtLeast(1f)
                         val height = scope.layoutSize.height.toFloat().coerceAtLeast(1f)
                         // 帧内记忆：同一帧多层 graphicsLayer 只推进一次状态机。
@@ -877,8 +892,8 @@ internal fun miuixVideoCardNavTransition(
                         val outer = resolveMiuixVideoCardOuterScales(
                             bounds.width / width, bounds.height / height, morph, landingScale, contentScale,
                         )
-                        val outerScaleX = outer.x
-                        val outerScaleY = outer.y
+                        val outerScaleX = if (previewOnly) 1f else outer.x
+                        val outerScaleY = if (previewOnly) 1f else outer.y
                         val safeOuterScaleX = outerScaleX.coerceAtLeast(0.01f)
                         val safeOuterScaleY = outerScaleY.coerceAtLeast(0.01f)
                         val uniformScale = when (contentScale) {

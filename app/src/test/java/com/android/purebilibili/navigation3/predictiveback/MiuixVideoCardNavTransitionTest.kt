@@ -14,6 +14,7 @@ import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import com.android.purebilibili.core.ui.transition.resolveVideoHeroMotionSpec
 import com.android.purebilibili.core.ui.transition.resolveVideoHeroLandingScale
@@ -31,6 +32,40 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 
 class MiuixVideoCardNavTransitionTest {
+    @Test
+    fun predictiveBackPreviewDoesNotScaleUntilReturnCommits() {
+        assertTrue(
+            shouldUseScaleFreePredictiveBackPreview(
+                gestureActive = true,
+                settlePhase = null,
+            )
+        )
+        assertTrue(
+            shouldUseScaleFreePredictiveBackPreview(
+                gestureActive = true,
+                settlePhase = NavSettlePhase.Cancel,
+            )
+        )
+        assertTrue(
+            shouldUseScaleFreePredictiveBackPreview(
+                gestureActive = false,
+                settlePhase = NavSettlePhase.Cancel,
+            )
+        )
+        assertFalse(
+            shouldUseScaleFreePredictiveBackPreview(
+                gestureActive = true,
+                settlePhase = NavSettlePhase.Commit,
+            )
+        )
+        assertFalse(
+            shouldUseScaleFreePredictiveBackPreview(
+                gestureActive = false,
+                settlePhase = null,
+            )
+        )
+    }
+
 
     @Test
     fun wholeCardScalesPreserveSourceEndpointsAcrossNarrowAndWideCards() {
