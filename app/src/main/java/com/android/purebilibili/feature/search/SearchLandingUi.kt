@@ -1,6 +1,9 @@
 package com.android.purebilibili.feature.search
 
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.AppChromeSizeTokens
+import com.android.purebilibili.core.ui.rememberPlatformIcon
+import com.android.purebilibili.core.ui.rememberAppHistoryIcon
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -70,6 +73,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -1183,6 +1187,12 @@ private fun SearchHistoryHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
+            val recording = shouldRecordSearchHistory(recordSearchHistory, globalPrivacyMode)
+            val recordingColor = when {
+                globalPrivacyMode -> AppContentColors.secondaryText().copy(alpha = 0.5f)
+                recording -> AppContentColors.primaryText()
+                else -> AppContentColors.secondaryText().copy(alpha = 0.65f)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppText(
                     text = stringResource(R.string.w8h_search_history_title),
@@ -1190,10 +1200,31 @@ private fun SearchHistoryHeader(
                         fontWeight = FontWeight.SemiBold
                     )
                 )
-                AppIconButton(onClick = onTransfer) {
+                AppIconButton(
+                    onClick = onToggleHistoryRecording,
+                    enabled = !globalPrivacyMode,
+                    modifier = Modifier.size(width = 40.dp, height = 48.dp),
+                ) {
                     AppIcon(
-                        imageVector = Icons.Outlined.SwapVert,
+                        imageVector = rememberAppHistoryIcon(),
+                        contentDescription = stringResource(
+                            if (recording) R.string.w8h_search_history_off_desc
+                            else R.string.w8h_search_history_on_desc
+                        ),
+                        modifier = Modifier.size(20.dp),
+                        tint = recordingColor,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(width = 40.dp, height = 48.dp)
+                        .appActionClickable(role = Role.Button, onClick = onTransfer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppIcon(
+                        imageVector = rememberPlatformIcon(Icons.Outlined.SwapVert),
                         contentDescription = stringResource(R.string.search_history_transfer),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
@@ -1202,36 +1233,29 @@ private fun SearchHistoryHeader(
                 verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                AppTextButton(
-                    onClick = onToggleHistoryRecording,
-                    enabled = !globalPrivacyMode,
-                ) {
-                    val recording = shouldRecordSearchHistory(recordSearchHistory, globalPrivacyMode)
-                    AppIcon(
-                        imageVector = if (recording) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
-                        contentDescription = stringResource(if (recording) R.string.w8h_search_history_off_desc else R.string.w8h_search_history_on_desc),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    AppText(
-                        text = stringResource(when {
-                            globalPrivacyMode -> R.string.w8h_search_privacy_global
-                            recording -> R.string.w8h_search_privacy_recording
-                            else -> R.string.w8h_search_privacy_paused
-                        }),
-                        style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
-                    )
-                }
                 if (hasHistory) {
-                    AppTextButton(onClick = onClear) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = AppChromeSizeTokens.MinimumTouchTarget)
+                            .appActionClickable(role = Role.Button, onClick = onClear)
+                            .padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         AppIcon(
-                            imageVector = Icons.Outlined.ClearAll,
+                            imageVector = rememberPlatformIcon(Icons.Outlined.ClearAll),
                             contentDescription = stringResource(R.string.w8h_clear),
                             modifier = Modifier.size(18.dp),
+                            tint = AppContentColors.primaryText(),
                         )
                         Spacer(modifier = Modifier.width(2.dp))
-                        AppText(text = stringResource(R.string.w8h_clear), style = MaterialTheme.typography.labelLarge)
+                        AppText(
+                            text = stringResource(R.string.w8h_clear),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AppContentColors.primaryText(),
+                        )
                     }
+                }
+                if (hasHistory) {
                     AppIconButton(onClick = onToggleExpanded) {
                         AppIcon(
                             imageVector = Icons.Rounded.KeyboardArrowUp,

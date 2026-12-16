@@ -112,6 +112,9 @@ fun SearchTopBar(
         HomeTopChromeRenderMode.PLAIN
     }
     val backElasticState = com.android.purebilibili.core.ui.components.rememberAppElasticPressState()
+    val inputElasticState = com.android.purebilibili.core.ui.components.rememberAppElasticPressState(
+        feedbackStrength = com.android.purebilibili.core.ui.components.APP_SEARCH_ELASTIC_FEEDBACK_STRENGTH,
+    )
     @Composable
     fun Modifier.searchTopChromeGlass(
         shape: androidx.compose.ui.graphics.Shape,
@@ -260,8 +263,12 @@ fun SearchTopBar(
                         .weight(1f)
                         .fillMaxWidth()
                         .height(inputHeightDp.dp)
-                        // 编辑区保持固定坐标，点按定位光标不触发整框回弹和按压叠光。
-                        .searchTopChromeGlass(inputShape, inputHeightDp)
+                        .searchTopChromeGlass(inputShape, inputHeightDp, inputElasticState)
+                        .appElasticPress(
+                            state = inputElasticState,
+                            transformInBackdrop = glassActive,
+                            highlightShape = inputShape,
+                        )
                         .onFocusChanged { onFocusChanged(it.isFocused) }
                         // 联想框以输入框为锚点定位到其下方，与视频卡片更多弹窗共用宿主。
                         .onGloballyPositioned { coordinates ->
