@@ -5,11 +5,15 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,6 +26,14 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
+
+private fun resolveSpaceWebSortIcon(order: String): ImageVector = when (order) {
+    "pubdate", "desc" -> Icons.Outlined.Schedule
+    "asc" -> Icons.Outlined.History
+    "click" -> Icons.Outlined.PlayCircleOutline
+    "stow" -> Icons.Outlined.StarBorder
+    else -> Icons.Outlined.Schedule
+}
 
 @Composable
 internal fun SpaceWebVideosScreen(
@@ -69,8 +81,18 @@ internal fun SpaceWebVideosScreen(
                 },
                 actions = {
                     AppWindowActionMenu(groups = listOf(orders.map { (order, label) ->
-                        AppWindowAction(label = label, selected = state.order == order, onClick = { viewModel.sort(order) })
-                    })) { AppIcon(Icons.Outlined.Sort, stringResource(R.string.w14_sort)) }
+                        AppWindowAction(
+                            label = label,
+                            icon = resolveSpaceWebSortIcon(order),
+                            selected = state.order == order,
+                            onClick = { viewModel.sort(order) },
+                        )
+                    })) {
+                        AppIcon(
+                            rememberPlatformIcon(resolveSpaceWebSortIcon(state.order)),
+                            stringResource(R.string.w14_sort),
+                        )
+                    }
                 },
             )
         },

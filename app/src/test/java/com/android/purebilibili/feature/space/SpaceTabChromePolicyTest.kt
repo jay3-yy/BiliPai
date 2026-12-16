@@ -23,7 +23,7 @@ class SpaceTabChromePolicyTest {
         )
 
         assertEquals(1, spec.selectedIndex)
-        assertFalse(spec.scrollable)
+        assertTrue(spec.scrollable)
         assertEquals(40, spec.heightDp)
         assertTrue(spec.indicatorHeightDp < spec.heightDp)
         assertFalse(spec.liquidGlassEffectsEnabled)
@@ -159,7 +159,7 @@ class SpaceTabChromePolicyTest {
     }
 
     @Test
-    fun `secondary switch caps longest title to three visible slots`() {
+    fun `secondary switch uses compact content sized tabs`() {
         val items = listOf(
             SpaceSecondarySwitchItem("video", "视频", SpaceMainTab.CONTRIBUTION),
             SpaceSecondarySwitchItem(
@@ -174,38 +174,23 @@ class SpaceTabChromePolicyTest {
         assertEquals(1, spec.selectedIndex)
         assertEquals(48, spec.heightDp)
         assertEquals(30, spec.indicatorHeightDp)
-        assertEquals(315, spec.itemWidthDp)
-        // A single outlier title must not propagate its estimated width to every
-        // item in the rail. The viewport cap keeps three compact slots visible.
-        assertEquals(
-            122,
-            resolveSpaceSecondarySwitchAdaptiveItemWidthDp(
-                preferredItemWidthDp = spec.itemWidthDp ?: 0,
-                itemCount = 5,
-                viewportWidthDp = 375,
-                containerHorizontalPaddingDp = 4
-            )
-        )
-        assertTrue(spec.liquidGlassEffectsEnabled)
-        assertFalse(shouldScrollSpaceSecondarySwitch(2, 104, 360, 4))
-        assertTrue(shouldScrollSpaceSecondarySwitch(3, 176, 328, 4))
-        assertTrue(shouldScrollSpaceSecondarySwitch(4, 104, 360, 4))
-        assertEquals(48, resolveSpaceSecondarySwitchNonGlassMinTabWidthDp())
-        assertTrue(shouldScrollSpaceSecondarySwitchForNonGlass(itemCount = 1))
-        assertTrue(shouldScrollSpaceSecondarySwitchForNonGlass(itemCount = 2))
-        assertTrue(shouldScrollSpaceSecondarySwitchForNonGlass(itemCount = 6))
+        assertEquals(16, spec.horizontalPaddingDp)
+        assertEquals(null, spec.itemWidthDp)
+        assertFalse(spec.liquidGlassEffectsEnabled)
+        assertFalse(spec.scrollable)
+        assertFalse(spec.dragSelectionEnabled)
     }
 
     @Test
-    fun `secondary contribution switch uses page padding without narrowing either native viewport`() {
+    fun `secondary contribution switch keeps compact tabs aligned to page padding`() {
         val items = listOf(
             SpaceSecondarySwitchItem("video", "视频", SpaceMainTab.CONTRIBUTION),
             SpaceSecondarySwitchItem("article", "图文", SpaceMainTab.CONTRIBUTION),
         )
         val m3Spec = resolveSpaceSecondarySwitchChromeSpec(items, "video", uiStyle = AppUiStyle.MATERIAL3)
-        assertEquals(0, m3Spec.horizontalPaddingDp)
+        assertEquals(16, m3Spec.horizontalPaddingDp)
         val miuixSpec = resolveSpaceSecondarySwitchChromeSpec(items, "video", uiStyle = AppUiStyle.MIUIX)
-        assertEquals(0, miuixSpec.horizontalPaddingDp)
+        assertEquals(16, miuixSpec.horizontalPaddingDp)
     }
 
     @Test

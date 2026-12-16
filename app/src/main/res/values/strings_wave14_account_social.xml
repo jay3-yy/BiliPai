@@ -659,6 +659,7 @@
     <string name="w14_load_group_members_err">加载分组成员失败</string>
     <string name="w14_interaction_acc_changed">交互账号已变更</string>
     <string name="w14_my_following">我的关注</string>
+    <string name="w14_user_following_fmt">%1$s的关注</string>
     <string name="w14_fans_list">粉丝列表</string>
     <string name="w14_follow_manage_cd">关注管理</string>
     <string name="w14_load_all">加载全部</string>
@@ -784,4 +785,13 @@
     <string name="w14_gacha_another"> 换一张</string>
     <string name="w14_gacha_watch_this"> 就看这个！</string>
     <string name="w14_selected">已选择</string>
+    <string name="w14_space_real_name_loading">正在查询实名信息</string>
+    <string name="w14_space_real_name_loading_body">请稍候</string>
+    <string name="w14_space_real_name_title">实名信息</string>
+    <string name="w14_space_real_name_failed">无法查看实名信息</string>
+    <string name="w14_space_real_name_retry">重试</string>
+    <string name="w14_space_real_name_no_token">当前登录未包含 App 登录凭证，请使用 App 登录方式重新登录后再试</string>
+    <string name="w14_space_real_name_request_failed">查询失败，请稍后重试</string>
+    <string name="w14_space_real_name_open_bilibili">在哔哩哔哩打开</string>
+    <string name="w14_space_real_name_open_failed">无法打开哔哩哔哩，请确认已安装后重试</string>
 </resources>

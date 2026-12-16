@@ -659,6 +659,7 @@
     <string name="w14_load_group_members_err">載入分組成員失敗</string>
     <string name="w14_interaction_acc_changed">互動帳號已變更</string>
     <string name="w14_my_following">我的關注</string>
+    <string name="w14_user_following_fmt">%1$s的關注</string>
     <string name="w14_fans_list">粉絲列表</string>
     <string name="w14_follow_manage_cd">關注管理</string>
     <string name="w14_load_all">載入全部</string>
@@ -784,4 +785,13 @@
     <string name="w14_gacha_another"> 換一張</string>
     <string name="w14_gacha_watch_this"> 就看這個！</string>
     <string name="w14_selected">已選擇</string>
+    <string name="w14_space_real_name_loading">正在查詢實名資訊</string>
+    <string name="w14_space_real_name_loading_body">請稍候</string>
+    <string name="w14_space_real_name_title">實名資訊</string>
+    <string name="w14_space_real_name_failed">無法查看實名資訊</string>
+    <string name="w14_space_real_name_retry">重試</string>
+    <string name="w14_space_real_name_no_token">目前登入未包含 App 登入憑證，請使用 App 登入方式重新登入後再試</string>
+    <string name="w14_space_real_name_request_failed">查詢失敗，請稍後重試</string>
+    <string name="w14_space_real_name_open_bilibili">在嗶哩嗶哩開啟</string>
+    <string name="w14_space_real_name_open_failed">無法開啟嗶哩嗶哩，請確認已安裝後重試</string>
 </resources>

@@ -10,8 +10,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 
 internal const val MOBILE_USER_AGENT =
-    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
-        "Version/4.0 Chrome/124.0.0.0 Mobile Safari/537.36"
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
+        "Chrome/124.0.0.0 Mobile Safari/537.36"
 
 /** WebView 从原生主题的 isLightTheme 读取 prefers-color-scheme，必须与应用选择保持一致。 */
 internal fun browserThemeContext(context: Context, darkTheme: Boolean): Context =

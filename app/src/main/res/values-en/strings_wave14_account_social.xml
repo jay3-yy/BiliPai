@@ -659,6 +659,7 @@ Showing previously loaded entries below</string>
     <string name="w14_load_group_members_err">Failed to load group members</string>
     <string name="w14_interaction_acc_changed">Active account changed</string>
     <string name="w14_my_following">Following</string>
+    <string name="w14_user_following_fmt">%1$s\'s following</string>
     <string name="w14_fans_list">Followers</string>
     <string name="w14_follow_manage_cd">Manage following</string>
     <string name="w14_load_all">Load All</string>
@@ -784,4 +785,13 @@ Showing previously loaded entries below</string>
     <string name="w14_gacha_another"> Another</string>
     <string name="w14_gacha_watch_this"> Watch This!</string>
     <string name="w14_selected">Selected</string>
+    <string name="w14_space_real_name_loading">Checking verified identity</string>
+    <string name="w14_space_real_name_loading_body">Please wait</string>
+    <string name="w14_space_real_name_title">Verified identity</string>
+    <string name="w14_space_real_name_failed">Unable to show verified identity</string>
+    <string name="w14_space_real_name_retry">Retry</string>
+    <string name="w14_space_real_name_no_token">This sign-in has no app credential. Sign in with the app method and try again.</string>
+    <string name="w14_space_real_name_request_failed">Could not load verified identity. Try again later.</string>
+    <string name="w14_space_real_name_open_bilibili">Open in Bilibili</string>
+    <string name="w14_space_real_name_open_failed">Could not open Bilibili. Make sure it is installed and try again.</string>
 </resources>

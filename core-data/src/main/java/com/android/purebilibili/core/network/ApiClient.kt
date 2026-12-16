@@ -227,6 +227,9 @@ interface BilibiliApi {
     @GET("x/member/web/account")
     suspend fun getMemberAccount(): MemberAccountResponse
 
+    @GET("x/member/app/up/realname")
+    suspend fun getUpRealName(@QueryMap params: Map<String, String>): UpRealNameResponse
+
     @retrofit2.http.FormUrlEncoded
     @POST("x/member/web/sign/update")
     suspend fun updateMemberSign(
@@ -995,8 +998,11 @@ interface BilibiliApi {
     @GET("x/player/pagelist")
     suspend fun getPageList(@Query("bvid") bvid: String): PageListResponse
     
-    @GET("x/tag/archive/tags")
-    suspend fun getVideoTags(@Query("bvid") bvid: String): VideoTagResponse
+    @GET("x/web-interface/view/detail/tag")
+    suspend fun getVideoTags(
+        @Query("bvid") bvid: String,
+        @Query("cid") cid: Long? = null,
+    ): VideoTagResponse
 
     // [新增] 获取 AI 视频总结 (WBI 签名)
     @GET("x/web-interface/view/conclusion/get")
