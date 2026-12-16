@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.search
 
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
+import com.android.purebilibili.core.ui.components.asyncListItemMotion
+import com.android.purebilibili.core.ui.components.rememberAsyncListMotionPhase
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.app.StatusBarScrollableContent
 
@@ -176,6 +178,11 @@ fun TopicDetailScreen(
         ) {
             // 骨架与真实内容共用同一个 LazyColumn 与同一个 contentType：数据到达时
             // LazyList 在原地替换 item（配合 animateItem 交叉淡入），不再整棵子树重建。
+            val listMotionPhase = rememberAsyncListMotionPhase(
+                scopeKey = topicId,
+                showSkeleton = showInitialSkeleton,
+                contentAvailable = state.details != null || state.items.isNotEmpty(),
+            )
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
@@ -195,7 +202,7 @@ fun TopicDetailScreen(
                 when {
                     showInitialSkeleton -> {
                         item(key = "topic_header_skeleton") {
-                            TopicHeaderCardSkeleton(modifier = Modifier.animateItem())
+                            TopicHeaderCardSkeleton(modifier = asyncListItemMotion(listMotionPhase))
                         }
                         items(
                             count = TOPIC_DETAIL_SKELETON_ITEM_COUNT,
@@ -203,7 +210,7 @@ fun TopicDetailScreen(
                             contentType = { TOPIC_DYNAMIC_CARD_CONTENT_TYPE }
                         ) { _ ->
                             DynamicFeedSkeletonCard(
-                                modifier = Modifier.animateItem(),
+                                modifier = asyncListItemMotion(listMotionPhase),
                                 blockColor = skeletonBlockColor,
                             )
                         }
@@ -277,7 +284,7 @@ fun TopicDetailScreen(
                             key = { _, item -> item.id_str },
                             contentType = { _, _ -> TOPIC_DYNAMIC_CARD_CONTENT_TYPE }
                         ) { index, item ->
-                            Box(modifier = Modifier.animateItem()) {
+                            Box(modifier = asyncListItemMotion(listMotionPhase)) {
                                 DynamicCardV2(
                                     item = item,
                                     gifImageLoader = context.imageLoader,

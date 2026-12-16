@@ -2546,7 +2546,7 @@ fun SearchFilterBar(
             .then(filterRowPadding)
     ) {
             FlowRow(
-                modifier = if (centerWideFilters) Modifier.fillMaxWidth() else Modifier,
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(
                     chipSpacing,
                     if (centerWideFilters) Alignment.CenterHorizontally else Alignment.Start,
@@ -2858,7 +2858,8 @@ private fun FilterMenuChip(
             AppText(
                 text = text,
                 style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
+                maxLines = 2,
+                softWrap = true,
                 overflow = TextOverflow.Ellipsis
             )
         },
