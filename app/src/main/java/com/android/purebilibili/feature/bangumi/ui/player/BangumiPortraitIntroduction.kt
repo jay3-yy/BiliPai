@@ -54,7 +54,12 @@ internal fun BangumiPortraitIntroduction(
                 )
             }
             detail.newEp?.desc?.takeIf { it.isNotBlank() }?.let {
-                AppText(it, style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
+                AppText(
+                    it,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = AppContentColors.secondaryText(),
+                )
             }
             AppText(
                 listOf(

@@ -13,6 +13,24 @@ internal data class BangumiResumeTarget(
 internal fun bangumiAllEpisodes(detail: BangumiDetail): List<BangumiEpisode> =
     detail.episodes.orEmpty() + detail.section.orEmpty().flatMap { it.episodes.orEmpty() }
 
+/** 详情页优先使用入口集，其次使用观看记录，最后才定位到首集。 */
+internal fun resolveBangumiCurrentEpisodeId(
+    detail: BangumiDetail,
+    routeEpisodeId: Long,
+): Long {
+    val episodes = bangumiAllEpisodes(detail)
+    if (routeEpisodeId > 0L && episodes.any { it.id == routeEpisodeId }) {
+        return routeEpisodeId
+    }
+    val lastEpisodeId = detail.userStatus?.progress?.lastEpId ?: 0L
+    if (lastEpisodeId > 0L && episodes.any { it.id == lastEpisodeId }) {
+        return lastEpisodeId
+    }
+    return detail.episodes.orEmpty().firstOrNull()?.id
+        ?: episodes.firstOrNull()?.id
+        ?: 0L
+}
+
 /** 上下集与连续播放只在当前分区中进行。 */
 internal fun resolveBangumiPlaybackEpisodes(detail: BangumiDetail, episodeId: Long): List<BangumiEpisode> {
     val main = detail.episodes.orEmpty()

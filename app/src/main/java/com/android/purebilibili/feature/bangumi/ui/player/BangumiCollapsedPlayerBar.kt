@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
+import com.android.purebilibili.core.ui.components.AppMorphingPlayPauseIcon
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
@@ -115,8 +115,8 @@ fun BangumiCollapsedPlayerBar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppIcon(
-                        imageVector = Icons.Filled.PlayArrow,
+                    AppMorphingPlayPauseIcon(
+                        isPlaying = isPlaying && !isCompleted,
                         contentDescription = null,
                         tint = AppContentColors.accent(),
                         modifier = Modifier.size(22.dp)

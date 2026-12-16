@@ -79,21 +79,21 @@ fun BangumiDetailHeader(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(320.dp)
+            .heightIn(min = 320.dp)
     ) {
         // 封面背景（模糊）
         PageAwareAsyncImage(
             colorFilter = rememberContentImageDimFilter(),
             model = FormatUtils.fixImageUrl(detail.cover),
             contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.matchParentSize(),
             contentScale = ContentScale.Crop
         )
 
         // 渐变遮罩
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .matchParentSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
@@ -107,7 +107,8 @@ fun BangumiDetailHeader(
         // 信息区域
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = 320.dp)
                 .padding(paddingValues)
                 .padding(16.dp),
             verticalAlignment = Alignment.Bottom
@@ -133,7 +134,6 @@ fun BangumiDetailHeader(
                     color = Color.White,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 2
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))

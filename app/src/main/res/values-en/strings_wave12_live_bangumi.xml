@@ -654,6 +654,7 @@
     <string name="w12_quality_select">Select quality</string>
     <string name="w12_pgm_followed_prefix_fmt">%1$s ✓</string>
     <string name="w12_pgm_now_playing_fmt">Now playing: %1$s</string>
+    <string name="w12_pgm_now_playing_label">Now playing:</string>
     <string name="w12_pgm_can_preview">Preview</string>
     <string name="w12_pgm_purchased">Purchased</string>
     <string name="w12_pgm_buy_to_watch">Purchase required</string>

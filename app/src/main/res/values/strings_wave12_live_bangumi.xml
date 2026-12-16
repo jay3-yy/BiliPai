@@ -654,6 +654,7 @@
     <string name="w12_quality_select">画质选择</string>
     <string name="w12_pgm_followed_prefix_fmt">已%1$s</string>
     <string name="w12_pgm_now_playing_fmt">正在播放：%1$s</string>
+    <string name="w12_pgm_now_playing_label">正在播放：</string>
     <string name="w12_pgm_can_preview">可试看</string>
     <string name="w12_pgm_purchased">已购买</string>
     <string name="w12_pgm_buy_to_watch">购买后观看</string>

@@ -141,7 +141,11 @@ internal fun BangumiPlayerOverlayHost(
     val settingsScope = rememberCoroutineScope()
     val danmakuSettingsScope = resolveDanmakuSettingsScope(isFullscreen)
     val settings by SettingsManager.getDanmakuSettings(context, danmakuSettingsScope)
-        .collectAsStateWithLifecycle(initialValue = DanmakuSettings())
+        .collectAsStateWithLifecycle(
+            initialValue = com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+                .getCachedDanmakuSettings(danmakuSettingsScope)
+                ?: DanmakuSettings()
+        )
     val currentQualityLabel = resolveBangumiOverlayQualityLabel(
         currentQuality = currentQuality,
         acceptQuality = acceptQuality,

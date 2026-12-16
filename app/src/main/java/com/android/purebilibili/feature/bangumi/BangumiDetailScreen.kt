@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import com.android.purebilibili.core.ui.components.AppLazyVerticalGrid as LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +79,8 @@ import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.data.model.response.BangumiDetail
 import com.android.purebilibili.data.model.response.BangumiEpisode
 import com.android.purebilibili.core.util.LocalWindowSizeClass
+import com.android.purebilibili.feature.dynamic.components.ImagePreviewDialog
+import com.android.purebilibili.feature.dynamic.components.ImagePreviewTextContent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import com.android.purebilibili.core.util.responsiveContentWidth
@@ -85,6 +89,9 @@ import com.android.purebilibili.feature.bangumi.ui.detail.RatingRow
 import com.android.purebilibili.feature.bangumi.ui.detail.rememberBangumiEpisodeProgressLookup
 import com.android.purebilibili.feature.bangumi.ui.detail.FollowButton
 import com.android.purebilibili.feature.bangumi.ui.detail.SeasonSelector
+import com.android.purebilibili.feature.bangumi.ui.detail.BangumiEpisodePanel
+import com.android.purebilibili.feature.bangumi.ui.detail.BangumiSectionPanel
+import com.android.purebilibili.feature.bangumi.ui.detail.BangumiSeasonStrip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -117,11 +124,13 @@ fun BangumiDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // Keep the entering container stable while bounds animate. Never replace loaded content on return.
     val detailState = if (contentTransitionReady) uiState.detailState else BangumiDetailState.Loading
+    val trackedPlayback by BangumiCurrentPlaybackTracker.current.collectAsStateWithLifecycle()
     val contentRevealAlpha = com.android.purebilibili.core.ui.transition.rememberSharedCardDetailRevealAlpha(
         entryKey = seasonId,
         contentTransitionReady = contentTransitionReady,
         contentLoaded = detailState !is BangumiDetailState.Loading,
     )
+    var coverPreview by remember(seasonId) { mutableStateOf<Pair<String, String>?>(null) }
 
     // 加载详情
     LaunchedEffect(seasonId, epId, mediaId) {
@@ -192,9 +201,18 @@ fun BangumiDetailScreen(
                         routeSeasonId = seasonId,
                         detailSeasonId = state.detail.seasonId
                     )
+                    val currentEpisodeId = resolveBangumiCurrentEpisodeId(
+                        detail = state.detail,
+                        routeEpisodeId = epId.takeIf { it > 0L }
+                            ?: trackedPlayback
+                                ?.takeIf { it.seasonId == state.detail.seasonId }
+                                ?.episodeId
+                                ?: 0L,
+                    )
                     if (LocalWindowSizeClass.current.shouldUseSplitLayout) {
                         TabletBangumiDetailContent(
                             detail = state.detail,
+                            currentEpisodeId = currentEpisodeId,
                             paddingValues = paddingValues,
                             onEpisodeClick = { episode -> onEpisodeClick(actionSeasonId, episode) },
                             onSeasonClick = onSeasonClick,
@@ -202,11 +220,13 @@ fun BangumiDetailScreen(
                                 viewModel.updateFollowStatus(actionSeasonId, status)
                             },
                             onReviewsClick = onReviewsClick,
-                            onUserClick = onUserClick
+                            onUserClick = onUserClick,
+                            onPreviewCover = { url, title -> coverPreview = url to title },
                         )
                     } else {
                         MobileBangumiDetailContent(
                             detail = state.detail,
+                            currentEpisodeId = currentEpisodeId,
                             paddingValues = paddingValues,
                             onEpisodeClick = { episode -> onEpisodeClick(actionSeasonId, episode) },
                             onSeasonClick = onSeasonClick,
@@ -214,12 +234,22 @@ fun BangumiDetailScreen(
                                 viewModel.updateFollowStatus(actionSeasonId, status)
                             },
                             onReviewsClick = onReviewsClick,
-                            onUserClick = onUserClick
+                            onUserClick = onUserClick,
+                            onPreviewCover = { url, title -> coverPreview = url to title },
                         )
                     }
                 }
             }
         }
+    }
+    coverPreview?.let { (url, title) ->
+        ImagePreviewDialog(
+            images = listOf(url),
+            initialIndex = 0,
+            textContent = ImagePreviewTextContent(headline = title),
+            publicContent = true,
+            onDismiss = { coverPreview = null },
+        )
     }
 }
 
@@ -268,12 +298,14 @@ private fun BangumiDetailActionRow(
 @Composable
 private fun TabletBangumiDetailContent(
     detail: BangumiDetail,
+    currentEpisodeId: Long,
     paddingValues: PaddingValues,
     onEpisodeClick: (BangumiEpisode) -> Unit,
     onSeasonClick: (Long) -> Unit,
     onFollowStatusSelect: (Int) -> Unit,
     onReviewsClick: (Long, String) -> Unit,
-    onUserClick: (Long) -> Unit = {}
+    onUserClick: (Long) -> Unit = {},
+    onPreviewCover: (String, String) -> Unit = { _, _ -> },
 ) {
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     // 状态管理
@@ -287,28 +319,7 @@ private fun TabletBangumiDetailContent(
     var showFollowStatusDialog by remember { mutableStateOf(false) }
 
     // 选集相关状态
-    var showJumpDialog by remember { mutableStateOf(false) }
-    var jumpInputText by remember { mutableStateOf("") }
-    var jumpErrorMessage by remember { mutableStateOf<String?>(null) }
-    var episodesDescending by remember(detail.seasonId) { mutableStateOf(false) }
-    var selectedEpisodePage by remember(detail.seasonId, detail.episodes?.size) {
-        mutableIntStateOf(0)
-    }
-    val allEpisodes = detail.episodes.orEmpty()
-    val orderedEpisodes = remember(allEpisodes, episodesDescending) {
-        orderBangumiEpisodes(allEpisodes, episodesDescending)
-    }
-    val episodesPerPage = 50
-    val episodePageCount = resolveBangumiEpisodePageCount(orderedEpisodes.size, episodesPerPage)
-    val displayedEpisodes = remember(orderedEpisodes, selectedEpisodePage) {
-        if (episodePageCount <= 1) {
-            orderedEpisodes
-        } else {
-            val safePage = selectedEpisodePage.coerceIn(0, episodePageCount - 1)
-            val start = safePage * episodesPerPage
-            orderedEpisodes.subList(start, minOf(start + episodesPerPage, orderedEpisodes.size))
-        }
-    }
+    var showEpisodeSheet by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier
@@ -332,7 +343,7 @@ private fun TabletBangumiDetailContent(
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Top
                     ) {
                         // Cover
                         PageAwareAsyncImage(
@@ -342,21 +353,25 @@ private fun TabletBangumiDetailContent(
                             modifier = Modifier
                                 .width(140.dp)
                                 .aspectRatio(0.75f)
-                                .clip(AppShapes.container(ContainerLevel.Card)),
+                                .clip(AppShapes.container(ContainerLevel.Card))
+                                .clickable(enabled = coverUrl.isNotBlank()) {
+                                    onPreviewCover(coverUrl, detail.title)
+                                },
                             contentScale = ContentScale.Crop
                         )
 
                         Spacer(modifier = Modifier.width(16.dp))
 
                         // Title & Stats
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             AppText(
                                 text = detail.title,
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = AppContentColors.primaryText(),
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
                             )
 
                             // Rating
@@ -607,187 +622,51 @@ private fun TabletBangumiDetailContent(
                 .fillMaxHeight()
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.3f)) // Distinct background
         ) {
-            // Re-implementing correctly using a single LazyVerticalGrid
-            LazyVerticalGrid(
-                state = rememberStatusBarLazyGridState(),
-                columns = GridCells.Adaptive(160.dp),
-                contentPadding = PaddingValues(24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize()
+            val progressLookup = rememberBangumiEpisodeProgressLookup()
+            LazyColumn(
+                state = rememberLazyListState(),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(vertical = 12.dp),
             ) {
-                 // Header: Episodes Title
-                 if (allEpisodes.isNotEmpty()) {
-                     item(key = "episode_header", contentType = "episode_header", span = { GridItemSpan(maxLineSpan) }) {
-                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(bottom=8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppText(
-                                text = stringResource(R.string.sm_bgm_episodes_count, allEpisodes.size),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                AppTextButton(onClick = {
-                                    episodesDescending = !episodesDescending
-                                    selectedEpisodePage = 0
-                                }) { AppText(stringResource(if (episodesDescending) R.string.sm_bgm_order_desc else R.string.sm_bgm_order_asc)) }
-                                AppTextButton(onClick = {
-                                    jumpInputText = ""
-                                    jumpErrorMessage = null
-                                    showJumpDialog = true
-                                }) { AppText(stringResource(R.string.sm_bgm_jump)) }
-                            }
-                        }
-                     }
-
-                     if (episodePageCount > 1) {
-                         item(key = "episode_pages", contentType = "episode_pages", span = { GridItemSpan(maxLineSpan) }) {
-                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                 items(episodePageCount, key = { it }, contentType = { "bangumi_episode_page_chip" }) { page ->
-                                     val selected = page == selectedEpisodePage
-                                     AppSurface(
-                                         onClick = { selectedEpisodePage = page },
-                                         color = if (selected) AppContentColors.accent() else MaterialTheme.colorScheme.surfaceVariant,
-                                         shape = AppShapes.container(ContainerLevel.Card)
-                                     ) {
-                                         AppText(
-                                             text = resolveBangumiEpisodePageLabel(
-                                                 episodeCount = allEpisodes.size,
-                                                 page = page,
-                                                 episodesPerPage = episodesPerPage,
-                                                 descending = episodesDescending
-                                             ),
-                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                             style = MaterialTheme.typography.bodySmall,
-                                             color = if (selected) AppContentColors.onAccent() else AppContentColors.secondaryText()
-                                         )
-                                     }
-                                 }
-                             }
-                         }
-                     }
-
-                     items(displayedEpisodes, key = { "episode_${it.id}" }, contentType = { "episode_chip" }) { episode ->
-                         EpisodeChip(
-                             seasonId = detail.seasonId,
-                             episode = episode,
-                             alignGridTitles = true,
-                             progressFraction = rememberBangumiEpisodeProgressLookup()(episode),
-                             onClick = { onEpisodeClick(episode) }
-                         )
-                     }
-                 }
-
-                 detail.section.orEmpty()
-                     .filter { !it.episodes.isNullOrEmpty() }
-                     .forEachIndexed { index, section ->
-                         val sectionKey = section.id.takeIf { it > 0L }?.toString() ?: "position_$index"
-                         item(key = "section_header_$sectionKey", contentType = "section_header", span = { GridItemSpan(maxLineSpan) }) {
-                             AppText(
-                                 text = resolveBangumiSectionTitle(section, index),
-                                 modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
-                                 style = MaterialTheme.typography.titleLarge,
-                                 fontWeight = FontWeight.Bold
-                             )
-                         }
-
-                         items(section.episodes.orEmpty(), key = { "section_${sectionKey}_episode_${it.id}" }, contentType = { "episode_chip" }) { episode ->
-                             EpisodeChip(
-                                 seasonId = detail.seasonId,
-                                 episode = episode,
-                                 alignGridTitles = true,
-                                 progressFraction = rememberBangumiEpisodeProgressLookup()(episode),
-                                 onClick = { onEpisodeClick(episode) }
-                             )
-                         }
-                     }
-
-                 // Related Seasons
-                 if (!detail.seasons.isNullOrEmpty() && detail.seasons.orEmpty().size > 1) {
-                     item(key = "related_seasons_header", contentType = "section_header", span = { GridItemSpan(maxLineSpan) }) {
-                         AppText(
-                            text = stringResource(R.string.sm_bgm_related_seasons),
-                            modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                     }
-
-                     items(detail.seasons.orEmpty(), key = { "related_season_${it.seasonId}" }, contentType = { "related_season" }) { season ->
-                         val isCurrentSeason = season.seasonId == detail.seasonId
-                         AppSurface(
-                            onClick = { if (!isCurrentSeason) onSeasonClick(season.seasonId) },
-                            shape = AppShapes.container(ContainerLevel.Chip),
-                            color = if (isCurrentSeason) AppContentColors.accent() else MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.height(48.dp) // Fixed height for consistency
-                         ) {
-                             Box(contentAlignment = Alignment.Center) {
-                                 AppText(
-                                    text = season.seasonTitle.ifEmpty { season.title },
-                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (isCurrentSeason) AppContentColors.onAccent() else AppContentColors.primaryText(),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                             }
-                         }
-                     }
-                 }
+                item(key = "related_seasons", contentType = "related_seasons") {
+                    BangumiSeasonStrip(
+                        seasons = detail.seasons.orEmpty(),
+                        currentSeasonId = detail.seasonId,
+                        onSeasonClick = onSeasonClick,
+                    )
+                }
+                item(key = "episodes", contentType = "episodes") {
+                    BangumiEpisodePanel(
+                        episodes = detail.episodes.orEmpty(),
+                        currentEpisodeId = currentEpisodeId,
+                        progressLookup = progressLookup,
+                        updateDescription = detail.newEp?.desc.orEmpty(),
+                        onEpisodeClick = onEpisodeClick,
+                        onShowAll = { showEpisodeSheet = true },
+                    )
+                }
+                item(key = "sections", contentType = "sections") {
+                    BangumiSectionPanel(
+                        sections = detail.section.orEmpty(),
+                        currentEpisodeId = currentEpisodeId,
+                        progressLookup = progressLookup,
+                        onEpisodeClick = onEpisodeClick,
+                    )
+                }
             }
         }
     }
 
-    // Dialogs (Shared logic)
-    if (showJumpDialog && !detail.episodes.isNullOrEmpty()) {
-         AppAlertDialog(
-            onDismissRequest = { showJumpDialog = false },
-            title = { AppText(stringResource(R.string.sm_bgm_jump_dialog_title)) },
-            text = {
-                Column {
-                    AppOutlinedTextField(
-                        value = jumpInputText,
-                        onValueChange = {
-                            jumpInputText = it.filter { char -> char.isDigit() }
-                            jumpErrorMessage = null
-                        },
-                        label = { AppText(stringResource(R.string.sm_bgm_jump_field_label, detail.episodes.orEmpty().size)) },
-                        singleLine = true,
-                        isError = jumpErrorMessage != null,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (jumpErrorMessage != null) {
-                        AppText(
-                            text = jumpErrorMessage!!,
-                            color = AppContentColors.error(),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-                }
+    if (showEpisodeSheet && !detail.episodes.isNullOrEmpty()) {
+        EpisodeSelectionSheet(
+            detail = detail,
+            currentEpisodeId = currentEpisodeId,
+            onDismiss = { showEpisodeSheet = false },
+            onEpisodeClick = { episode ->
+                onEpisodeClick(episode)
+                showEpisodeSheet = false
             },
-            confirmButton = {
-                AppDialogAction(
-                    onClick = {
-                        val epNumber = jumpInputText.toIntOrNull()
-                        if (epNumber == null || epNumber < 1 || epNumber > detail.episodes.orEmpty().size) {
-                            jumpErrorMessage = context.getString(R.string.sm_bgm_jump_range_err, detail.episodes.orEmpty().size)
-                        } else {
-                            val targetEpisode = detail.episodes.orEmpty().getOrNull(epNumber - 1)
-                            if (targetEpisode != null) {
-                                onEpisodeClick(targetEpisode)
-                            }
-                            showJumpDialog = false
-                        }
-                    }
-                ) { AppText(stringResource(R.string.sm_bgm_jump)) }
-            },
-            dismissButton = {
-                AppDialogAction(onClick = { showJumpDialog = false }) { AppText(stringResource(R.string.common_cancel)) }
-            }
+            onSeasonClick = onSeasonClick,
         )
     }
     if (showFollowStatusDialog) {
@@ -808,12 +687,14 @@ private fun TabletBangumiDetailContent(
 @Composable
 private fun MobileBangumiDetailContent(
     detail: BangumiDetail,
+    currentEpisodeId: Long,
     paddingValues: PaddingValues,
     onEpisodeClick: (BangumiEpisode) -> Unit,
     onSeasonClick: (Long) -> Unit,
     onFollowStatusSelect: (Int) -> Unit,
     onReviewsClick: (Long, String) -> Unit,
-    onUserClick: (Long) -> Unit = {}
+    onUserClick: (Long) -> Unit = {},
+    onPreviewCover: (String, String) -> Unit = { _, _ -> },
 ) {
     val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     //  [修复] 使用 detail 本身作为 key，这样当 ViewModel 更新 detail 时，状态会正确同步
@@ -831,20 +712,12 @@ private fun MobileBangumiDetailContent(
 
     //  选集相关状态（必须在函数顶层定义）
     var showEpisodeSheet by remember { mutableStateOf(false) }
-    var showJumpDialog by remember { mutableStateOf(false) }
-    var jumpInputText by remember { mutableStateOf("") }
-    var jumpErrorMessage by remember { mutableStateOf<String?>(null) }
-    var selectedPreviewPage by remember(detail.seasonId, detail.episodes?.size) {
-        mutableIntStateOf(0)
-    }
-    var episodesDescending by remember(detail.seasonId) { mutableStateOf(false) }
-    val orderedEpisodes = remember(detail.episodes, episodesDescending) {
-        orderBangumiEpisodes(detail.episodes.orEmpty(), episodesDescending)
-    }
+    val episodeProgressLookup = rememberBangumiEpisodeProgressLookup()
 
     val detailListState = androidx.compose.foundation.lazy.rememberLazyListState()
     StatusBarScrollableContent(detailListState)
-    val heroHeight = 320.dp
+    val density = LocalDensity.current
+    var heroHeight by remember { mutableStateOf(320.dp) }
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = detailListState,
@@ -856,13 +729,16 @@ private fun MobileBangumiDetailContent(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(heroHeight)
+                        .heightIn(min = 320.dp)
+                        .onSizeChanged { size ->
+                            heroHeight = with(density) { size.height.toDp() }
+                        }
                 ) {
                     BangumiDetailHeroBackdrop(
                         listState = detailListState,
                         height = heroHeight,
                         topInset = paddingValues.calculateTopPadding(),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.matchParentSize(),
                     ) {
                         // 封面背景（模糊）
                         PageAwareAsyncImage(
@@ -891,7 +767,8 @@ private fun MobileBangumiDetailContent(
                     // 信息区域
                     Row(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
+                            .heightIn(min = 320.dp)
                             .padding(paddingValues)
                             .padding(16.dp),
                         verticalAlignment = Alignment.Bottom
@@ -904,7 +781,10 @@ private fun MobileBangumiDetailContent(
                             modifier = Modifier
                                 .width(120.dp)
                                 .aspectRatio(0.75f)
-                                .clip(AppShapes.container(ContainerLevel.Chip)),
+                                .clip(AppShapes.container(ContainerLevel.Chip))
+                                .clickable(enabled = coverUrl.isNotBlank()) {
+                                    onPreviewCover(coverUrl, detail.title)
+                                },
                             contentScale = ContentScale.Crop
                         )
 
@@ -919,7 +799,6 @@ private fun MobileBangumiDetailContent(
                                 color = Color.White,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 2
                             )
 
                             Spacer(modifier = Modifier.height(8.dp))
@@ -1150,6 +1029,41 @@ private fun MobileBangumiDetailContent(
                 )
             }
 
+            if (!detail.seasons.isNullOrEmpty() && detail.seasons.orEmpty().size > 1) {
+                item(key = "related_seasons", contentType = "related_seasons") {
+                    BangumiSeasonStrip(
+                        seasons = detail.seasons.orEmpty(),
+                        currentSeasonId = detail.seasonId,
+                        onSeasonClick = onSeasonClick,
+                    )
+                }
+            }
+
+            if (!detail.episodes.isNullOrEmpty()) {
+                item(key = "episode_panel", contentType = "episode_panel") {
+                    BangumiEpisodePanel(
+                        episodes = detail.episodes.orEmpty(),
+                        currentEpisodeId = currentEpisodeId,
+                        progressLookup = episodeProgressLookup,
+                        updateDescription = detail.newEp?.desc.orEmpty(),
+                        onEpisodeClick = onEpisodeClick,
+                        onShowAll = { showEpisodeSheet = true },
+                    )
+                }
+            }
+
+            if (detail.section.orEmpty().any { !it.episodes.isNullOrEmpty() }) {
+                item(key = "section_panel", contentType = "section_panel") {
+                    BangumiSectionPanel(
+                        sections = detail.section.orEmpty(),
+                        currentEpisodeId = currentEpisodeId,
+                        progressLookup = episodeProgressLookup,
+                        onEpisodeClick = onEpisodeClick,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+
             // 简介（折叠：默认 3 行省略，点击展开/收起）
             if (detail.evaluate.isNotEmpty()) {
                 item {
@@ -1231,311 +1145,13 @@ private fun MobileBangumiDetailContent(
                 }
             }
 
-            // 剧集列表
-            if (!detail.episodes.isNullOrEmpty()) {
-                item {
-                    val previewHaptic = rememberHapticFeedback(AppHapticScene.MENUS)
-                    val allEpisodes = detail.episodes.orEmpty()
-                    //  选集标题和快速跳转
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        AppText(
-                            text = stringResource(R.string.sm_bgm_episodes_count, allEpisodes.size),
-                            modifier = Modifier
-                                .clip(AppShapes.container(ContainerLevel.Pill))
-                                .clickable {
-                                    previewHaptic(HapticType.LIGHT)
-                                    showEpisodeSheet = true
-                                }
-                                .padding(vertical = 2.dp),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AppTextButton(onClick = {
-                                previewHaptic(HapticType.LIGHT)
-                                episodesDescending = !episodesDescending
-                                selectedPreviewPage = 0
-                            }) {
-                                AppText(stringResource(if (episodesDescending) R.string.sm_bgm_order_desc else R.string.sm_bgm_order_asc))
-                            }
-                            if (allEpisodes.size > 12) {
-                                AppSurface(
-                                    onClick = {
-                                        previewHaptic(HapticType.LIGHT)
-                                        jumpInputText = ""
-                                        jumpErrorMessage = null
-                                        showJumpDialog = true
-                                    },
-                                    color = Color.Transparent
-                                ) {
-                                    AppText(
-                                        text = stringResource(R.string.sm_bgm_jump),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
-                                        color = AppContentColors.secondaryText()
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                //  分页选择器（超过50集时显示）
-                if (detail.episodes.orEmpty().size > 50) {
-                    item(key = "episode_preview_pages", contentType = "episode_pages") {
-                        val pageHaptic = rememberHapticFeedback(AppHapticScene.MENUS)
-                        val episodesPerPage = 50
-                        val allEpisodes = detail.episodes.orEmpty()
-                        val totalPages = (allEpisodes.size + episodesPerPage - 1) / episodesPerPage
-                        val pageSelection = AppInteractionColors.miuixContentSelection()
-
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        ) {
-                            items(totalPages, key = { it }) { page ->
-                                val isCurrentPage = page == selectedPreviewPage
-
-                                AppSurface(
-                                    onClick = {
-                                        if (page != selectedPreviewPage) {
-                                            pageHaptic(HapticType.LIGHT)
-                                            selectedPreviewPage = page
-                                        }
-                                    },
-                                    color = if (isCurrentPage) {
-                                        pageSelection?.backgroundColor ?: AppContentColors.accent()
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                    shape = AppShapes.container(ContainerLevel.Card)
-                                ) {
-                                    AppText(
-                                        text = resolveBangumiEpisodePageLabel(
-                                            episodeCount = allEpisodes.size,
-                                            page = page,
-                                            episodesPerPage = episodesPerPage,
-                                            descending = episodesDescending
-                                        ),
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (isCurrentPage) {
-                                            pageSelection?.contentColor ?: AppContentColors.onAccent()
-                                        } else {
-                                            AppContentColors.secondaryText()
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                //  剧集预览（只显示前6个，点击展开完整列表）
-                item(key = "episode_preview", contentType = "episode_preview") {
-                    val previewHaptic = rememberHapticFeedback(AppHapticScene.MENUS)
-                    val progressLookup = rememberBangumiEpisodeProgressLookup()
-                    val previewEpisodes = if (detail.episodes.orEmpty().size > 50) {
-                        val window = resolveBangumiEpisodePreviewWindow(
-                            episodeCount = detail.episodes.orEmpty().size,
-                            selectedPage = selectedPreviewPage,
-                            episodesPerPage = 50,
-                            previewCount = 6
-                        )
-                        orderedEpisodes.subList(window.startIndex, window.endExclusive)
-                    } else {
-                        orderedEpisodes.take(6)
-                    }
-
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(previewEpisodes, key = { it.id }, contentType = { "bangumi_episode_chip" }) { episode ->
-                            EpisodeChip(
-                                seasonId = detail.seasonId,
-                                episode = episode,
-                                progressFraction = progressLookup(episode),
-                                onClick = {
-                                    previewHaptic(HapticType.LIGHT)
-                                    onEpisodeClick(episode)
-                                }
-                            )
-                        }
-
-                        // 更多按钮
-                        if (detail.episodes.orEmpty().size > 6) {
-                            item {
-                                AppSurface(
-                                    onClick = { showEpisodeSheet = true },
-                                    modifier = Modifier
-                                        .width(80.dp)
-                                        .aspectRatio(16f / 9f),
-                                    shape = AppShapes.container(ContainerLevel.Chip),
-                                    color = MaterialTheme.colorScheme.surfaceVariant
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            AppIcon(
-                                                Icons.Outlined.MoreHoriz,
-                                                contentDescription = stringResource(R.string.common_more),
-                                                tint = AppContentColors.secondaryText()
-                                            )
-                                            AppText(
-                                                text = stringResource(R.string.sm_bgm_all_episodes, detail.episodes.orEmpty().size),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = AppContentColors.secondaryText()
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            detail.section.orEmpty()
-                .filter { !it.episodes.isNullOrEmpty() }
-                .forEachIndexed { index, section ->
-                    val sectionKey = section.id.takeIf { it > 0L }?.toString() ?: "position_$index"
-                    item(key = "section_preview_$sectionKey", contentType = "section_preview") {
-                        BangumiSectionPreview(
-                            seasonId = detail.seasonId,
-                            title = resolveBangumiSectionTitle(section, index),
-                            episodes = section.episodes.orEmpty(),
-                            onEpisodeClick = onEpisodeClick,
-                            modifier = Modifier.padding(top = 10.dp)
-                        )
-                    }
-                }
-
-            // 相关季度
-            if (!detail.seasons.isNullOrEmpty() && detail.seasons.orEmpty().size > 1) {
-                item(key = "related_seasons_header", contentType = "section_header") {
-                    AppText(
-                        text = stringResource(R.string.sm_bgm_related_seasons),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(detail.seasons.orEmpty(), key = { it.seasonId }) { season ->
-                            val isCurrentSeason = season.seasonId == detail.seasonId
-                            AppSurface(
-                                modifier = Modifier.clickable {
-                                    if (!isCurrentSeason) {
-                                        onSeasonClick(season.seasonId)
-                                    }
-                                },
-                                shape = AppShapes.container(ContainerLevel.Chip),
-                                color = if (isCurrentSeason) {
-                                    AppContentColors.accent()
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                }
-                            ) {
-                                AppText(
-                                    text = season.seasonTitle.ifEmpty { season.title },
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (isCurrentSeason) {
-                                        AppContentColors.onAccent()
-                                    } else {
-                                        AppContentColors.primaryText()
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        //  快速跳转对话框（在 LazyColumn 外部）
-        if (showJumpDialog && !detail.episodes.isNullOrEmpty()) {
-            val totalEpisodes = detail.episodes.orEmpty().size
-            val submitJump: () -> Unit = {
-                val epNumber = jumpInputText.toIntOrNull()
-                if (epNumber == null || epNumber < 1 || epNumber > totalEpisodes) {
-                    jumpErrorMessage = context.getString(R.string.sm_bgm_jump_range_err, totalEpisodes)
-                } else {
-                    val targetEpisode = detail.episodes.orEmpty().getOrNull(epNumber - 1)
-                    if (targetEpisode != null) {
-                        onEpisodeClick(targetEpisode)
-                    }
-                    showJumpDialog = false
-                }
-            }
-            com.android.purebilibili.core.ui.AppAlertDialog(
-                onDismissRequest = { showJumpDialog = false },
-                title = { AppText(stringResource(R.string.sm_bgm_jump_dialog_title)) },
-                text = {
-                    Column {
-                        AppOutlinedTextField(
-                            value = jumpInputText,
-                            onValueChange = {
-                                jumpInputText = it.filter { char -> char.isDigit() }
-                                jumpErrorMessage = null
-                            },
-                            label = { AppText(stringResource(R.string.sm_bgm_jump_field_label, totalEpisodes)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Number,
-                                imeAction = ImeAction.Go,
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onGo = { submitJump() },
-                                onDone = { submitJump() },
-                            ),
-                            isError = jumpErrorMessage != null,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (jumpErrorMessage != null) {
-                            AppText(
-                                text = jumpErrorMessage!!,
-                                color = AppContentColors.error(),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    com.android.purebilibili.core.ui.AppDialogAction(onClick = submitJump) {
-                        AppText(stringResource(R.string.sm_bgm_jump))
-                    }
-                },
-                dismissButton = {
-                    com.android.purebilibili.core.ui.AppDialogAction(onClick = { showJumpDialog = false }) {
-                        AppText(stringResource(R.string.common_cancel))
-                    }
-                }
-            )
         }
 
         //  官方风格：底部弹出选集面板（在 LazyColumn 外部）
         if (showEpisodeSheet && !detail.episodes.isNullOrEmpty()) {
             EpisodeSelectionSheet(
                 detail = detail,
+                currentEpisodeId = currentEpisodeId,
                 onDismiss = { showEpisodeSheet = false },
                 onEpisodeClick = { episode ->
                     onEpisodeClick(episode)
@@ -1658,38 +1274,6 @@ private fun BangumiCreditRow(
 }
 
 @Composable
-private fun BangumiSectionPreview(
-    seasonId: Long,
-    title: String,
-    episodes: List<BangumiEpisode>,
-    onEpisodeClick: (BangumiEpisode) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (episodes.isEmpty()) return
-    Column(modifier = modifier.fillMaxWidth()) {
-        AppText(
-            text = title,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(episodes.take(20), key = { it.id }) { episode ->
-                EpisodeChip(
-                    seasonId = seasonId,
-                    episode = episode,
-                    progressFraction = rememberBangumiEpisodeProgressLookup()(episode),
-                    onClick = { onEpisodeClick(episode) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun BangumiFollowStatusDialog(
     currentStatus: Int,
     isCourse: Boolean = false,
@@ -1736,112 +1320,6 @@ private fun BangumiFollowStatusDialog(
     )
 }
 
-@Composable
-private fun EpisodeChip(
-    seasonId: Long,
-    episode: BangumiEpisode,
-    progressFraction: Float? = null,
-    alignGridTitles: Boolean = false,
-    onClick: () -> Unit
-) {
-    val transition = rememberBangumiEpisodeCardTransition(seasonId, episode, onClick)
-    val titleMaxLines = if (alignGridTitles) {
-        com.android.purebilibili.core.ui.videoCardTitleMaxLines(1)
-    } else Int.MAX_VALUE
-    val titleOverflow = if (alignGridTitles) {
-        com.android.purebilibili.core.ui.videoCardTitleOverflow()
-    } else TextOverflow.Clip
-    //  带封面图的设计，集数和标题在同一行
-    Column(
-        modifier = Modifier
-            .width(120.dp)
-            .then(transition.modifier)
-            .clickable(
-                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                indication = if (transition.enabled) null else androidx.compose.foundation.LocalIndication.current,
-                onClick = transition.onClick,
-            )
-    ) {
-        // 缩略图
-        AppSurface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f),
-            shape = AppShapes.container(ContainerLevel.Chip),
-            color = MaterialTheme.colorScheme.surfaceVariant
-        ) {
-            Box {
-                PageAwareAsyncImage(
-                    colorFilter = rememberContentImageDimFilter(),
-                    model = FormatUtils.fixImageUrl(episode.cover),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-
-                // 角标（如：会员）
-                if (episode.badge.isNotEmpty()) {
-                    com.android.purebilibili.feature.bangumi.ui.list.BangumiBadge(
-                        text = episode.badge,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp),
-                    )
-                }
-
-                // 单集观看进度条
-                if (progressFraction != null && progressFraction > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
-                                .fillMaxHeight()
-                                .background(AppContentColors.accent())
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        //  集数和标题在同一行：数字在左，标题在右
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            // 集数数字
-            AppText(
-                text = episode.title.ifEmpty { episode.id.toString() },
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = AppContentColors.primaryText(),
-                maxLines = titleMaxLines,
-                overflow = titleOverflow,
-            )
-
-            // 标题
-            if (episode.longTitle.isNotEmpty()) {
-                Spacer(modifier = Modifier.width(6.dp))
-                AppText(
-                    text = episode.longTitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AppContentColors.secondaryText(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
 /**
  *  官方风格：底部弹出选集面板
  */
@@ -1856,12 +1334,42 @@ internal fun EpisodeSelectionSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val selectionHaptic = rememberHapticFeedback(AppHapticScene.MENUS)
-    val sourceEpisodes = detail.episodes.orEmpty()
-    var episodesDescending by remember(detail.seasonId) { mutableStateOf(false) }
+    val sections = remember(detail.section) {
+        detail.section.orEmpty().filter { !it.episodes.isNullOrEmpty() }
+    }
+    val sectionKeys = remember(sections) {
+        sections.mapIndexed { index, section -> section.id.takeIf { it > 0L } ?: -(index + 1L) }
+    }
+    var selectedSectionIndex by remember(detail.seasonId, currentEpisodeId, sectionKeys) {
+        mutableIntStateOf(
+            sections.indexOfFirst { section ->
+                section.episodes.orEmpty().any { it.id == currentEpisodeId }
+            }
+        )
+    }
+    val safeSelectedSectionIndex = selectedSectionIndex.takeIf { it in sections.indices } ?: -1
+    val groupListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (safeSelectedSectionIndex + 1).coerceAtLeast(0)
+    )
+    LaunchedEffect(sections, safeSelectedSectionIndex) {
+        if (sections.isNotEmpty()) {
+            groupListState.animateScrollToItem((safeSelectedSectionIndex + 1).coerceAtLeast(0))
+        }
+    }
+    val sourceEpisodes = sections.getOrNull(safeSelectedSectionIndex)?.episodes.orEmpty()
+        .ifEmpty { detail.episodes.orEmpty() }
+    var episodesDescending by remember(detail.seasonId, safeSelectedSectionIndex) {
+        mutableStateOf(false)
+    }
     val episodesPerPage = 50
     val currentSourceIndex = sourceEpisodes.indexOfFirst { it.id == currentEpisodeId }
     val initialIndex = currentSourceIndex.coerceAtLeast(0)
-    var selectedPage by remember(detail.seasonId, currentEpisodeId, sourceEpisodes.size) {
+    var selectedPage by remember(
+        detail.seasonId,
+        safeSelectedSectionIndex,
+        currentEpisodeId,
+        sourceEpisodes.size,
+    ) {
         mutableIntStateOf(initialIndex / episodesPerPage)
     }
     val episodes = remember(sourceEpisodes, episodesDescending) {
@@ -1900,7 +1408,7 @@ internal fun EpisodeSelectionSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 AppText(
-                    text = stringResource(R.string.sm_bgm_episodes_count, detail.episodes?.size ?: 0),
+                    text = stringResource(R.string.sm_bgm_episodes_count, sourceEpisodes.size),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -1983,6 +1491,65 @@ internal fun EpisodeSelectionSheet(
                 }
             }
 
+            if (sections.isNotEmpty()) {
+                val groupSelection = AppInteractionColors.miuixContentSelection()
+                LazyRow(
+                    state = groupListState,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 8.dp),
+                ) {
+                    item(key = "main_episodes") {
+                        val isSelected = safeSelectedSectionIndex == -1
+                        AppSurface(
+                            onClick = { selectedSectionIndex = -1 },
+                            shape = AppShapes.container(ContainerLevel.Card),
+                            color = if (isSelected) {
+                                groupSelection?.backgroundColor ?: AppContentColors.accent()
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                        ) {
+                            AppText(
+                                text = stringResource(R.string.sm_bgm_main_episodes),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) {
+                                    groupSelection?.contentColor ?: AppContentColors.onAccent()
+                                } else {
+                                    AppContentColors.primaryText()
+                                },
+                            )
+                        }
+                    }
+                    itemsIndexed(sections, key = { index, _ -> "section_${sectionKeys[index]}" }) { index, section ->
+                        val isSelected = safeSelectedSectionIndex == index
+                        AppSurface(
+                            onClick = { selectedSectionIndex = index },
+                            shape = AppShapes.container(ContainerLevel.Card),
+                            color = if (isSelected) {
+                                groupSelection?.backgroundColor ?: AppContentColors.accent()
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                        ) {
+                            AppText(
+                                text = section.title.ifBlank { (index + 1).toString() },
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) {
+                                    groupSelection?.contentColor ?: AppContentColors.onAccent()
+                                } else {
+                                    AppContentColors.primaryText()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
             //  更新信息
             detail.newEp?.desc?.let { desc ->
                 AppText(
@@ -2059,7 +1626,11 @@ internal fun EpisodeSelectionSheet(
             }
             val progressLookup = rememberBangumiEpisodeProgressLookup()
 
-            val episodeGridState = androidx.compose.runtime.key(selectedPage, episodesDescending) {
+            val episodeGridState = androidx.compose.runtime.key(
+                safeSelectedSectionIndex,
+                selectedPage,
+                episodesDescending,
+            ) {
                 androidx.compose.foundation.lazy.grid.rememberLazyGridState(
                     initialFirstVisibleItemIndex = displayEpisodes.indexOfFirst { it.id == currentEpisodeId }.coerceAtLeast(0),
                 )
@@ -2109,8 +1680,7 @@ private fun EpisodeListItem(
     val selectedColors = AppInteractionColors.miuixContentSelection()
         ?: resolveAdaptivePrimaryAccentColors(MaterialTheme.colorScheme)
     AppSurface(
-        onClick = onClick,
-        enabled = !isPlaying,
+        onClick = { if (!isPlaying) onClick() },
         modifier = Modifier
             .fillMaxWidth()
             .semantics { selected = isPlaying },
@@ -2183,8 +1753,6 @@ private fun EpisodeListItem(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Medium,
                         color = if (isPlaying) selectedColors.contentColor else AppContentColors.primaryText(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isPlaying) {
@@ -2208,7 +1776,6 @@ private fun EpisodeListItem(
                     }
                 }
 
-                // 标题区预留一行，使同排剧集在大字号下仍然等高。
                 AppText(
                     text = episode.longTitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -2217,9 +1784,6 @@ private fun EpisodeListItem(
                     } else {
                         AppContentColors.secondaryText()
                     },
-                    minLines = 1,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

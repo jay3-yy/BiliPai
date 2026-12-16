@@ -1502,6 +1502,7 @@ private fun BangumiDanmakuLayer(
             viewport = viewport,
             useFullscreenTextSize = isFullscreen,
             renderingPaused = renderingPaused,
+            preserveFrameOnPause = surfaceVisible,
             useIndependentSurface = useIndependentSurface,
             surfaceVisible = surfaceVisible,
             targetFrameRateHz = targetFrameRateHz,
