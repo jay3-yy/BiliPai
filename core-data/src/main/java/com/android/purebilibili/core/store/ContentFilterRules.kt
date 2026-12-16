@@ -41,6 +41,7 @@ data class ContentFilterSnapshot(
     val aiReplyAllowedMids: Set<Long> = emptySet(),
     val aiReplyConfirmedMids: Set<Long> = emptySet(),
     val commentBlockRules: CommentBlockRules = CommentBlockRules(),
+    val upNameTerms: Set<String> = emptySet(),
     val recommendationBlocks: RecommendationBlockRules = RecommendationBlockRules(),
 ) {
     private val titleRegex by lazy { compileContentTitlePattern(videoTitlePattern) }
@@ -116,6 +117,7 @@ object ContentFilterRules {
     private val aiReplyConfirmedMids = stringSetPreferencesKey("content.ai_reply_confirmed_mids")
     private val goods = booleanPreferencesKey(ContentDisplaySettings.BLOCK_GOODS_REPLY)
     private val videoPattern = stringPreferencesKey("content.video_title_pattern")
+    private val upNameKey = stringSetPreferencesKey("content.recommend_up_name_terms")
     private val adWords = stringPreferencesKey("content.ad_video_keywords")
     private val danmakuWords = stringPreferencesKey("content.legacy_danmaku_keywords")
     private fun store(context: Context) = MultiProcessPreferences.get(context, "content_display_prefs")
@@ -143,6 +145,7 @@ object ContentFilterRules {
                 ?: setOf(ContentFilterScope.COMMENT),
             blockGoodsReplies = prefs[goods] ?: false,
             commentBlockRules = prefs.readCommentBlockRules(),
+            upNameTerms = prefs[upNameKey].orEmpty(),
             recommendationBlocks = RecommendationBlockRules.read(prefs),
             hideAiReplies = prefs[hideAiReplies] ?: DEFAULT_HIDE_AI_REPLIES,
             filterRepeatedReplies = prefs[repeatedReplies] ?: false,
@@ -213,6 +216,39 @@ object ContentFilterRules {
     }
 
 
+    /** 以最新偏好为准增量追加视频标题词，返回本次是否新增。 */
+    suspend fun addVideoTitlePatternWord(context: Context, word: String): Boolean {
+        val target = word.trim()
+        if (target.isEmpty()) return false
+        var changed = false
+        store(context).edit { prefs ->
+            val current = prefs[videoPattern].orEmpty()
+            val items = current.split('\n').map(String::trim).filter(String::isNotEmpty).toMutableList()
+            if (items.none { it.equals(target, ignoreCase = true) }) {
+                val normalized = if (target.contains('|') && !target.startsWith("(")) "($target)" else target
+                items.add(normalized)
+                prefs[videoPattern] = items.joinToString("\n")
+                changed = true
+            }
+        }
+        return changed
+    }
+
+    suspend fun removeVideoTitlePatternWord(context: Context, word: String): Boolean {
+        val target = word.trim()
+        if (target.isEmpty()) return false
+        var removed = false
+        store(context).edit { prefs ->
+            val current = prefs[videoPattern].orEmpty()
+            val items = current.split('\n').map(String::trim).filter(String::isNotEmpty)
+            val remaining = items.filterNot { it.equals(target, ignoreCase = true) || it == "($target)" }
+            if (remaining.size != items.size) {
+                prefs[videoPattern] = remaining.joinToString("\n")
+                removed = true
+            }
+        }
+        return removed
+    }
     suspend fun updateRecommendationBlocks(
         context: Context,
         field: RecommendationBlockField,

@@ -6,6 +6,7 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.store.RecommendationBlockField
 import com.android.purebilibili.feature.home.actionLabel
 import com.android.purebilibili.feature.home.prefill
+import com.android.purebilibili.feature.home.components.BlockCreatorMode
 import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
 import com.android.purebilibili.core.player.withAppVideoDecoderPreference
 import com.android.purebilibili.core.player.withDynamicScheduling
@@ -107,6 +108,9 @@ internal fun shouldEnableSaveCoverAction(coverUrl: String): Boolean = coverUrl.i
 
 internal fun shouldShowBlockCreatorAction(creatorMid: Long): Boolean = creatorMid > 0L
 
+/** 屏蔽账号动作模式：仅本地生效，或本地保存并同时调用 B 站拉黑。 */
+enum class BlockCreatorMode { LOCAL_ONLY, LOCAL_AND_REMOTE }
+
 /**
  * iOS 3D Touch style Preview Dialog
  */
@@ -124,7 +128,7 @@ fun VideoPreviewDialog(
     isNotInterestedDissolving: Boolean = false,
     onNotInterestedDissolveComplete: () -> Unit = {},
     keepOpenDuringNotInterestedDissolve: Boolean = false,
-    onBlockCreator: (() -> Unit)? = null,
+    onBlockCreator: ((BlockCreatorMode) -> Unit)? = null,
     onGetPreviewUrl: suspend (String, Long) -> String? = { _, _ -> null }, // [New] Fetch Url
     hazeState: dev.chrisbanes.haze.HazeState? = null,
     miuixBackdrop: Backdrop? = null,
@@ -596,7 +600,7 @@ fun VideoPreviewDialog(
                                     onRegisterAnchor = registerMenuAnchor,
                                     onClick = {
                                         haptic(HapticType.HEAVY)
-                                        onBlockCreator()
+                                        onBlockCreator(BlockCreatorMode.LOCAL_AND_REMOTE)
                                         onDismiss()
                                     }
                                 )

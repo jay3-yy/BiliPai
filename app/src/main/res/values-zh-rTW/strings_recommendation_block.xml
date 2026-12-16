@@ -5,7 +5,7 @@
     <string name="rec_block_uid">封鎖此 UP 主帳號</string>
     <string name="rec_block_title_rules">推薦影片標題封鎖</string>
     <string name="rec_block_up_rules">推薦影片 UP 主名稱封鎖</string>
-    <string name="rec_block_manage_hint">僅篩選首頁推薦，可編輯或刪除關鍵字</string>
+    <string name="rec_block_manage_hint">跟隨內容過濾插件生效，可編輯或刪除關鍵字</string>
     <string name="rec_block_count">%1$d 條</string>
     <string name="rec_block_title_contains">標題包含</string>
     <string name="rec_block_up_contains">UP 主名稱包含</string>
@@ -17,4 +17,7 @@
     <string name="rec_block_added">已新增首頁推薦封鎖詞</string>
     <string name="rec_block_saved">已更新首頁推薦封鎖詞</string>
     <string name="rec_block_undone">已復原本次封鎖</string>
+    <string name="rec_block_local_only">封鎖帳號 (僅本地)</string>
+    <string name="rec_block_local_and_remote">封鎖帳號 (本地+拉黑)</string>
+    <string name="rec_block_local_only_done">已僅本地封鎖該 UP 主</string>
 </resources>

@@ -5,6 +5,7 @@ import com.android.purebilibili.core.filter.contentFiltered
 import com.android.purebilibili.core.filter.keepsVideo
 import android.content.Context
 import com.android.purebilibili.core.filter.recordFilteredVideo
+import com.android.purebilibili.core.store.ContentFilterReason
 import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.store.ContentFilterSnapshot
 import kotlinx.coroutines.flow.Flow
@@ -12,25 +13,34 @@ import com.android.purebilibili.data.model.response.VideoItem
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
 
 internal fun StateFlow<HomeUiState>.filteredHomeContent(
-    context: Context,
     scope: CoroutineScope,
-    snapshots: Flow<ContentFilterSnapshot> = ContentFilterRules.observeSettings(context),
+    context: Context? = null,
+    snapshots: Flow<ContentFilterSnapshot>? = null,
 ): StateFlow<HomeUiState> {
+    val rules = snapshots ?: context?.let(ContentFilterRules::observeSettings)
+        ?: ContentFilterRules.current.filterNotNull()
     val videos = mutableMapOf<Pair<HomeCategory, PopularSubCategory?>, ContentListProjection<VideoItem>>()
     val todayQueue = ContentListProjection<VideoItem>()
-    return contentFiltered(scope, snapshots) { state, rules ->
+    return contentFiltered(scope, rules) { state, rules ->
         val projected = state.mapHomeCategoryContent { category, popular, content ->
             val cache = videos.getOrPut(category to popular) { ContentListProjection() }
             content.copy(
                 videos = cache.filter(content.videos, rules) { video ->
-                    // 仅过滤推荐页的展示列表，原始分页保留，撤销后可直接恢复。
-                    val match = if (category == HomeCategory.RECOMMEND) {
-                        rules.recommendationBlocks.firstMatch(video.title, video.owner.name)
+                    // UP 名名单由内容过滤插件消费；标题词走公共标题正则规则。
+                    val upNameMatch = if (category == HomeCategory.RECOMMEND) {
+                        rules.upNameTerms.firstOrNull { term ->
+                            term.isNotBlank() && video.owner.name.contains(term.trim(), ignoreCase = true)
+                        }
                     } else null
-                    if (match != null) {
-                        recordFilteredVideo(video, match.first.reason, matchedRule = match.second)
+                    if (upNameMatch != null) {
+                        recordFilteredVideo(
+                            video,
+                            ContentFilterReason.RECOMMEND_UP_NAME,
+                            matchedRule = upNameMatch,
+                        )
                         false
                     } else {
                         rules.keepsVideo(video, category.toFeedKind(popular))

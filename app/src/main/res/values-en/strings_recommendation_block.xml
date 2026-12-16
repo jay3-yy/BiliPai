@@ -5,7 +5,7 @@
     <string name="rec_block_uid">Block this account</string>
     <string name="rec_block_title_rules">Blocked titles in recommendations</string>
     <string name="rec_block_up_rules">Blocked creator names in recommendations</string>
-    <string name="rec_block_manage_hint">Edit or remove keywords for Home recommendations only</string>
+    <string name="rec_block_manage_hint">Edit keywords; they follow the content-filter plugin</string>
     <string name="rec_block_count">%1$d</string>
     <string name="rec_block_title_contains">Title contains</string>
     <string name="rec_block_up_contains">Creator name contains</string>
@@ -17,4 +17,7 @@
     <string name="rec_block_added">Keyword blocked in Home recommendations</string>
     <string name="rec_block_saved">Home filters updated</string>
     <string name="rec_block_undone">Keyword unblocked</string>
+    <string name="rec_block_local_only">Block account (local only)</string>
+    <string name="rec_block_local_and_remote">Block account (local + Bilibili)</string>
+    <string name="rec_block_local_only_done">Creator blocked locally</string>
 </resources>

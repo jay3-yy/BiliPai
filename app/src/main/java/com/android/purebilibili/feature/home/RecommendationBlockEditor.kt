@@ -50,7 +50,7 @@ internal fun RecommendationBlockPreference(field: RecommendationBlockField) {
     val context = LocalContext.current
     val snapshot by remember(context) { ContentFilterRules.observeSettings(context) }
         .collectAsStateWithLifecycle(initialValue = null)
-    val rules = snapshot?.recommendationBlocks?.entries(field)
+    val rules = snapshot?.let { if (field == RecommendationBlockField.UP_NAME) it.upNameTerms else emptySet() }
     var initial by rememberSaveable(field) { mutableStateOf<String?>(null) }
     AppPreference(
         title = stringResource(field.settingsLabel),
@@ -111,9 +111,13 @@ internal fun RecommendationBlockEditor(
                 saving = true
                 scope.launch {
                     try {
-                        val changed = ContentFilterRules.updateRecommendationBlocks(
-                            context, field, added = desired - original, removed = original - desired,
-                        )
+                        val changed = if (quick && field == RecommendationBlockField.TITLE) {
+                            ContentFilterRules.addVideoTitlePatternWord(context, desired.single())
+                        } else {
+                            ContentFilterRules.updateRecommendationBlocks(
+                                context, field, added = desired - original, removed = original - desired,
+                            )
+                        }
                         val action = if (quick && changed) {
                             undoRecommendationBlock(context.applicationContext, field, desired.single())
                         } else null
@@ -147,7 +151,11 @@ private fun undoRecommendationBlock(context: Context, field: RecommendationBlock
     AppStatusPillAction(context.getString(R.string.w10b_undo)) {
         AppScope.mainScope.launch {
             try {
-                ContentFilterRules.updateRecommendationBlocks(context, field, removed = setOf(word))
+                if (field == RecommendationBlockField.TITLE) {
+                    ContentFilterRules.removeVideoTitlePatternWord(context, word)
+                } else {
+                    ContentFilterRules.updateRecommendationBlocks(context, field, removed = setOf(word))
+                }
                 AppStatusPillBus.showOrToast(context, R.string.rec_block_undone)
             } catch (e: CancellationException) {
                 throw e

@@ -148,7 +148,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             popularCategoryStates = PopularSubCategory.entries.associateWith { CategoryContent() }.toImmutableMap()
         )
     )
-    val uiState = _uiState.filteredHomeContent(application, viewModelScope)
+    val uiState = _uiState.filteredHomeContent(scope = viewModelScope)
     private val _pendingMemoryRecovery = MutableStateFlow<HomeFeedMemorySnapshot?>(null)
     internal val pendingMemoryRecovery = _pendingMemoryRecovery.asStateFlow()
     private val _foregroundAutoRefreshDeadlineElapsedMs = MutableStateFlow<Long?>(null)
@@ -1420,6 +1420,32 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 _feedbackEvents.send(w11HomeStr(R.string.w11_feedback_local_blocked_unsynced, "已在本地屏蔽所选内容，未同步推荐偏好"))
             }
             Logger.d("HomeVM", "已记录不感兴趣: ${video.bvid}, reason=${reason.name}")
+        }
+    }
+
+    fun blockCreatorLocally(video: VideoItem) {
+        val action = resolveHomeNotInterestedAction(
+            video = video,
+            reason = RecommendationFeedbackReason(
+                name = w11HomeStr(R.string.w11_block_up_title, "屏蔽 UP 主"),
+                localAction = RecommendationFeedbackLocalAction.CREATOR
+            )
+        )
+        if (!action.shouldBlockCreator) {
+            AppStatusPillBus.showOrToast(getApplication(), w11HomeStr(R.string.w11_cannot_get_up_info, "无法获取 UP 主信息"))
+            return
+        }
+        accountRequests.launch {
+            val identity = accountRequests.identity
+            blockedUpRepository.blockUp(
+                mid = action.creatorMid,
+                name = action.creatorName,
+                face = action.creatorFace
+            )
+            ensureAccountCurrent(identity)
+            blockedMids = blockedMids + action.creatorMid
+            reFilterAllContent()
+            AppStatusPillBus.showOrToast(getApplication(), w11HomeStr(R.string.rec_block_local_only_done, "已仅本地屏蔽该 UP 主"))
         }
     }
 

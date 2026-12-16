@@ -5,7 +5,7 @@
     <string name="rec_block_uid">屏蔽该 UP 主账号</string>
     <string name="rec_block_title_rules">推荐视频标题屏蔽</string>
     <string name="rec_block_up_rules">推荐视频 UP 主名屏蔽</string>
-    <string name="rec_block_manage_hint">仅过滤首页推荐，可编辑或删除关键词</string>
+    <string name="rec_block_manage_hint">跟随内容过滤插件生效，可编辑或删除关键词</string>
     <string name="rec_block_count">%1$d 条</string>
     <string name="rec_block_title_contains">标题包含</string>
     <string name="rec_block_up_contains">UP 主名包含</string>
@@ -17,4 +17,7 @@
     <string name="rec_block_added">已添加首页推荐屏蔽词</string>
     <string name="rec_block_saved">已更新首页推荐屏蔽词</string>
     <string name="rec_block_undone">已撤销本次屏蔽</string>
+    <string name="rec_block_local_only">屏蔽账号 (仅本地)</string>
+    <string name="rec_block_local_and_remote">屏蔽账号 (本地+拉黑)</string>
+    <string name="rec_block_local_only_done">已仅本地屏蔽该 UP 主</string>
 </resources>
