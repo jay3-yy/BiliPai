@@ -1699,7 +1699,6 @@ internal fun VideoDetailScreenStateHolder(
             videoCardDepthBackgroundState.isReturnGestureInProgressProvider(),
         isGestureRestoreInProgress = isCommittedCardReturn &&
             videoCardDepthBackgroundState.isGestureRestoreInProgressProvider(),
-        isCommittedCardReturn = isCommittedCardReturn,
     )
     val miuixCoverSnapshot =
         com.android.purebilibili.core.ui.transition.LocalMiuixVideoCardTransitionState.current

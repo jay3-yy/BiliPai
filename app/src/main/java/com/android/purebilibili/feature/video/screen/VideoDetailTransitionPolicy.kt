@@ -52,14 +52,12 @@ internal fun shouldConsumeMiuixTransitionVisualAssets(
     phase: VideoCardTransitionBackgroundPhase,
     isReturnGestureInProgress: Boolean,
     isGestureRestoreInProgress: Boolean = false,
-    isCommittedCardReturn: Boolean = false,
 ): Boolean {
-    if (!entryOwnsMiuixCardTransition) return false
-    if (phase == VideoCardTransitionBackgroundPhase.OPENING) return true
-    if (!isCommittedCardReturn) return false
-    return phase != VideoCardTransitionBackgroundPhase.IDLE ||
-        isReturnGestureInProgress ||
-        isGestureRestoreInProgress
+    return entryOwnsMiuixCardTransition && (
+        phase != VideoCardTransitionBackgroundPhase.IDLE ||
+            isReturnGestureInProgress ||
+            isGestureRestoreInProgress
+        )
 }
 
 /**
