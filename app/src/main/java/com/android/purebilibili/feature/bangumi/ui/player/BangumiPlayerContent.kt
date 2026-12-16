@@ -367,8 +367,14 @@ fun BangumiPlayerContent(
             AppText(
                 text = detail.title,
                 modifier = Modifier.weight(1f).clickable(enabled = !isCourse) { showDetailPanel = true },
-                style = MaterialTheme.typography.titleLarge,
+                style = if (usePortraitIntroduction) {
+                    MaterialTheme.typography.titleMedium
+                } else {
+                    MaterialTheme.typography.titleLarge
+                },
                 fontWeight = FontWeight.Bold,
+                maxLines = if (usePortraitIntroduction) 1 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
             )
             followButton()
         }
