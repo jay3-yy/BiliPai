@@ -4,7 +4,7 @@ import com.android.purebilibili.core.store.DanmakuSettings
 import kotlin.math.roundToInt
 
 internal enum class LiveDanmakuStyleOption {
-    NormalFontScale, FullscreenFontScale, Opacity, Speed,
+    NormalFontScale, FullscreenFontScale, Opacity, Speed, DisplayArea,
     FontWeight, StrokeWidth, LineHeight, ScrollDuration, StaticDuration,
     SuperChatWidth, SuperChatOpacity, SuperChatScale,
 }
@@ -28,6 +28,7 @@ internal fun applyLiveDanmakuStylePreview(
     preview: Map<LiveDanmakuStyleOption, Float>,
 ): DanmakuSettings = saved.copy(
     fontScale = preview[if (isFullscreen) LiveDanmakuStyleOption.FullscreenFontScale else LiveDanmakuStyleOption.NormalFontScale] ?: saved.fontScale,
+    displayArea = preview[LiveDanmakuStyleOption.DisplayArea] ?: saved.displayArea,
     opacity = preview[LiveDanmakuStyleOption.Opacity] ?: saved.opacity,
     speed = preview[LiveDanmakuStyleOption.Speed] ?: saved.speed,
     fontWeight = preview[LiveDanmakuStyleOption.FontWeight]?.roundToInt() ?: saved.fontWeight,
@@ -50,6 +51,7 @@ internal fun savedLiveDanmakuStyleValue(
     return when (option) {
         LiveDanmakuStyleOption.NormalFontScale -> normal.fontScale
         LiveDanmakuStyleOption.FullscreenFontScale -> fullscreen.fontScale
+        LiveDanmakuStyleOption.DisplayArea -> window.displayArea
         LiveDanmakuStyleOption.Opacity -> window.opacity
         LiveDanmakuStyleOption.Speed -> window.speed
         LiveDanmakuStyleOption.FontWeight -> window.fontWeight.toFloat()

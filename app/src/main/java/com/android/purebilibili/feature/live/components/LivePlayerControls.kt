@@ -98,6 +98,8 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.android.purebilibili.feature.live.rememberLiveChromePalette
 import com.android.purebilibili.feature.live.resolveLivePlayerControlVisualSpec
@@ -200,13 +202,23 @@ private enum class LiveGestureZone {
     Volume,
     FullscreenToggle
 }
+
+@Immutable
+data class LivePlayerSubtitle(
+    val leading: String = "",
+    val duration: String = "",
+    val rank: String = "",
+) {
+    val hasContent: Boolean get() = leading.isNotBlank() || duration.isNotBlank() || rank.isNotBlank()
+}
+
 @Composable
 fun LivePlayerControls(
     isPlaying: Boolean,
     isFullscreen: Boolean,
     showTopBar: Boolean = true,
     title: String,
-    subtitle: String = "",
+    subtitleContent: @Composable () -> LivePlayerSubtitle = { LivePlayerSubtitle() },
     onPlayPause: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onBack: () -> Unit,
@@ -242,8 +254,9 @@ fun LivePlayerControls(
     qualityOptions: List<AppWindowAction> = emptyList(),
     // [新增] 手动线路切换
     onSourceClick: () -> Unit = {},
-    videoScale: Float = 1f,
+    videoScale: () -> Float = { 1f },
     onScale: (Float) -> Unit = {},
+    onPan: (androidx.compose.ui.geometry.Offset, androidx.compose.ui.unit.IntSize) -> Unit = { _, _ -> },
     onResetScale: () -> Unit = {},
     showPipButton: Boolean = false,
     canEnterPip: Boolean = true,
@@ -264,6 +277,8 @@ fun LivePlayerControls(
     onDanmakuInteractionEnabledChange: (Boolean) -> Unit = {},
     // 玻璃调用方显式开启，横竖屏共用材质；原生路径沿用既有尺寸和背景。
     glassEnabled: Boolean = false,
+    onControlsVisibilityChange: (Boolean) -> Unit = {},
+    onControlMenuChange: (Boolean) -> Unit = {},
     onBackdropRequiredChange: (Boolean) -> Unit = {},
     gestureGlassVisible: MutableState<Boolean>? = null,
     // 手势按请求意图判定方向，旋转尚未完成时重复上滑不会反向取消全屏。
@@ -273,6 +288,11 @@ fun LivePlayerControls(
     val latestCaptureDanmakuTap by rememberUpdatedState(captureDanmakuTap)
     var isControlsVisible by remember { mutableStateOf(true) }
     var menuExpanded by remember { mutableStateOf(false) }
+    DisposableEffect(menuExpanded, onControlMenuChange) {
+        val open = menuExpanded
+        if (open) onControlMenuChange(true)
+        onDispose { if (open) onControlMenuChange(false) }
+    }
     // 全屏锁屏状态（仅 showLockButton 场景生效）
     var isLocked by rememberSaveable { mutableStateOf(false) }
     fun unlockControls() {
@@ -329,6 +349,8 @@ fun LivePlayerControls(
     val latestFullscreenGestureReverse by rememberUpdatedState(fullscreenGestureReverse)
     val latestSlideVolumeBrightnessEnabled by rememberUpdatedState(slideVolumeBrightnessEnabled)
     val latestOnScale by rememberUpdatedState(onScale)
+    val latestOnPan by rememberUpdatedState(onPan)
+    val latestScale by rememberUpdatedState(videoScale)
     val liveScope = rememberCoroutineScope()
     val liveGestureSensitivity by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getGestureSensitivity(context)
@@ -345,6 +367,7 @@ fun LivePlayerControls(
     val effectiveControlsVisible = (isControlsVisible || interactionWindowVisible) && !isLocked
     // 将需求交给页面控制录制周期；锁定时解锁按钮仍消费玻璃背景。
     SideEffect {
+        onControlsVisibilityChange(effectiveControlsVisible)
         onBackdropRequiredChange(effectiveControlsVisible || isLocked || isGestureVisible || menuExpanded || danmakuSettingsVisible)
     }
 
@@ -368,41 +391,34 @@ fun LivePlayerControls(
                                     requireUnconsumed = false,
                                     pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial,
                                 )
-                                var observedMultiTouch = false
-                                var multiTouchEnded = false
-                                var blockedByThreeOrMorePointers = false
+                                var transforming = false
+                                var zoom = 1f
+                                var pan = androidx.compose.ui.geometry.Offset.Zero
                                 while (true) {
-                                    val event = awaitPointerEvent(
-                                        androidx.compose.ui.input.pointer.PointerEventPass.Initial
-                                    )
-                                    val pressedCount = event.changes.count { it.pressed }
-                                    if (pressedCount >= 3 && !observedMultiTouch) {
-                                        blockedByThreeOrMorePointers = true
+                                    val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                    val count = event.changes.count { it.pressed }
+                                    if (count == 0 || count > 2) break
+                                    if (count != 2) {
+                                        if (transforming) event.changes.forEach { it.consume() }
+                                        zoom = 1f
+                                        pan = androidx.compose.ui.geometry.Offset.Zero
                                         continue
                                     }
-                                    if (blockedByThreeOrMorePointers) {
-                                        if (pressedCount == 0) break
-                                        continue
-                                    }
-                                    if (pressedCount == 2 || observedMultiTouch) {
-                                        event.changes.forEach { it.consume() }
-                                    }
-                                    if (pressedCount == 0) break
-                                    if (pressedCount != 2) {
-                                        multiTouchEnded = observedMultiTouch
-                                        continue
-                                    }
-                                    if (multiTouchEnded) continue
-                                    if (!observedMultiTouch) {
-                                        observedMultiTouch = true
+                                    zoom *= event.calculateZoom()
+                                    pan += event.calculatePan()
+                                    if (!transforming) {
+                                        val distance = kotlin.math.abs(zoom - 1f) * event.calculateCentroidSize(useCurrent = false)
+                                        val canPan = latestScale() > 1f && pan.getDistance() > viewConfiguration.touchSlop
+                                        if (distance <= viewConfiguration.touchSlop && !canPan) continue
+                                        transforming = true
                                         isGestureVisible = false
                                         gestureZone = LiveGestureZone.None
-                                        continue
                                     }
-                                    val zoom = event.calculateZoom()
-                                    if (zoom != 1f) {
-                                        latestOnScale(zoom)
-                                    }
+                                    event.changes.forEach { it.consume() }
+                                    if (zoom != 1f) latestOnScale(zoom)
+                                    latestOnPan(pan, size)
+                                    zoom = 1f
+                                    pan = androidx.compose.ui.geometry.Offset.Zero
                                 }
                             }
                         }
@@ -625,7 +641,8 @@ fun LivePlayerControls(
         ) {
             BoxWithConstraints {
                 val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-                val compactTop = maxWidth < (600 * fontScale).dp
+                val subtitle = if (isFullscreen) subtitleContent() else LivePlayerSubtitle()
+                val compactTop = maxWidth < (600 * fontScale.coerceAtLeast(1f)).dp
                 val showShareButton = maxWidth >= (720 * fontScale).dp
                 Row(
                     modifier = Modifier
@@ -637,10 +654,63 @@ fun LivePlayerControls(
                     horizontalArrangement = Arrangement.spacedBy(if (glass) 6.dp else 0.dp),
                 ) {
                     if (isFullscreen) LivePlayerIconButton(backIcon, stringResource(R.string.w12_back), false, true, onBack, glassShape = CircleShape)
-                    Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                        AppText(title, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (isFullscreen && subtitle.isNotBlank()) {
-                            AppText(subtitle, color = Color.White, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.appActionClickable(onClick = onOpenRank))
+                    Column(
+                        Modifier.weight(1f).padding(end = 10.dp).then(
+                            if (isFullscreen && subtitle.hasContent) Modifier.appActionClickable(onClick = onOpenRank).heightIn(min = 48.dp)
+                            else Modifier
+                        ),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppText(
+                                title,
+                                modifier = Modifier.weight(1f, fill = false),
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (isFullscreen && subtitle.rank.isNotBlank()) {
+                                AppText(
+                                    subtitle.rank,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                        if (isFullscreen && subtitle.hasContent) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (subtitle.leading.isNotBlank()) {
+                                    AppText(
+                                        subtitle.leading,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (subtitle.duration.isNotBlank()) {
+                                    AppText(
+                                        subtitle.duration,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                     if (isFullscreen && !compactTop) {
@@ -688,7 +758,7 @@ fun LivePlayerControls(
                         compact = true,
                         glassShape = CircleShape,
                         onExpandedChange = { menuExpanded = it },
-                        anchorModifier = if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.size(30.dp),
+                        anchorModifier = if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.size(48.dp),
                         groups = listOf(buildList {
                             if (compactTop) {
                                 if (isFullscreen) add(AppWindowAction(menuSendDm, onClick = onOpenSend))
@@ -752,7 +822,8 @@ fun LivePlayerControls(
             LivePlayerIconButton(Icons.Outlined.LockOpen, stringResource(R.string.w12_live_ctrl_lock), false, true, { isLocked = true }, hapticType = HapticType.MEDIUM, hapticScene = com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES, glassShape = CircleShape, modifier = Modifier.align(Alignment.CenterStart).padding(start = AppSpacingTokens.Small))
             LivePlayerIconButton(Icons.Outlined.PhotoCamera, stringResource(R.string.w12_live_ctrl_screenshot), false, true, onCaptureScreenshot, glassShape = CircleShape, modifier = Modifier.align(Alignment.CenterEnd).padding(end = AppSpacingTokens.Small))
         }
-        if (effectiveControlsVisible && videoScale != 1f) {
+        val zoomed by remember(videoScale) { androidx.compose.runtime.derivedStateOf { videoScale() != 1f } }
+        if (effectiveControlsVisible && zoomed) {
             LivePlayerGlassDock(
                 enabled = glass,
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 56.dp),
@@ -810,10 +881,10 @@ private fun LiveBottomControls(
     val refreshIcon = rememberAppRefreshIcon()
     BoxWithConstraints {
         val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-        val compact = maxWidth < ((if (glass) 520 else 360) * fontScale).dp
+        val compact = maxWidth < (520 * fontScale.coerceAtLeast(1f)).dp
         val twoRows = isFullscreen && compact
-        val collapseTools = !twoRows && glass && maxWidth < (400 * fontScale).dp
-        val collapseRefresh = !twoRows && glass && maxWidth < (320 * fontScale).dp
+        val collapseTools = !twoRows && maxWidth < (400 * fontScale.coerceAtLeast(1f)).dp
+        val collapseRefresh = !twoRows && maxWidth < (320 * fontScale.coerceAtLeast(1f)).dp
         val buttonSpacing = if (glass) 6.dp else 0.dp
         val bottomBarModifier = Modifier
             .fillMaxWidth()
@@ -842,7 +913,7 @@ private fun LiveBottomControls(
             )
         }
         val pictureMenus: @Composable () -> Unit = {
-            val anchorSize = Modifier.height(if (glass) 34.dp else 30.dp).widthIn(min = 50.dp, max = 90.dp)
+            val anchorSize = Modifier.height(if (glass) 34.dp else 48.dp).widthIn(min = 50.dp, max = 90.dp)
             val aspectRatioCd = stringResource(R.string.w12_live_ctrl_aspect_ratio)
             LivePlayerActionMenu(
                 compact = true,
@@ -907,7 +978,7 @@ private fun LiveBottomControls(
                         sourceOverride = danmakuSettingsSource.takeIf { collapseTools },
                         compact = true,
                         onExpandedChange = onMenuExpandedChange,
-                        anchorModifier = if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.size(30.dp),
+                        anchorModifier = if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.size(48.dp),
                         groups = listOf(buildList {
                             if (collapseRefresh) add(AppWindowAction(actRefresh, onClick = onRefresh))
                             if (collapseTools) {

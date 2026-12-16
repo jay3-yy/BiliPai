@@ -112,23 +112,23 @@ internal fun LiveStreamSourceSheet(
                         onClick = onProbeSources,
                         enabled = !isProbing,
                     ) {
-                        AppText(if (isProbing) "测速中..." else "线路测速")
+                        AppText(if (isProbing) stringResource(R.string.live_probing) else stringResource(R.string.live_probe))
                     }
                     if (!isProbing && fastestTarget != null && onApplyFastest != null) {
                         if (isAlreadyFastest) {
                             AppText(
-                                text = "当前已是最快 (${fastestTarget.latencyMs}ms)",
+                                text = stringResource(R.string.live_fastest, fastestTarget.latencyMs),
                                 color = AppContentColors.secondaryText(),
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         } else {
                             AppTextButton(onClick = onApplyFastest) {
-                                AppText("切到最快 (${fastestTarget.latencyMs}ms)")
+                                AppText(stringResource(R.string.live_switch_fastest, fastestTarget.latencyMs))
                             }
                         }
                     } else if (!isProbing && probeResults.isNotEmpty() && fastestTarget == null) {
                         AppText(
-                            text = "暂未探测到可用线路",
+                            text = stringResource(R.string.live_no_route),
                             color = AppContentColors.secondaryText(),
                             style = MaterialTheme.typography.labelSmall,
                         )
@@ -172,8 +172,8 @@ internal fun LiveStreamSourceSheet(
                                                     val cooling = LiveCdnHealthStore.isHostCooling(null, host)
                                                     val statusLabel = when {
                                                         probe != null && probe.reachable && probe.latencyMs != null -> "${probe.latencyMs}ms"
-                                                        probe != null && !probe.reachable -> "连接失败"
-                                                        cooling -> "冷却中"
+                                                        probe != null && !probe.reachable -> stringResource(R.string.live_connect_failed)
+                                                        cooling -> stringResource(R.string.live_cooling)
                                                         else -> null
                                                     }
                                                     LiveSourceRow(

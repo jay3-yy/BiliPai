@@ -1780,4 +1780,19 @@
     <string name="nav_back_label_article">专栏</string>
     <string name="nav_back_label_dynamic">动态</string>
     <string name="nav_back_label_web">网页</string>
+    <string name="live_open_room_number">直达直播间 %1$d</string>
+    <string name="live_quality_failed">画质切换失败，请重试</string>
+    <string name="live_follow_failed">关注状态更新失败，请重试</string>
+    <string name="live_discard_tags">放弃常用标签的修改并退出？</string>
+    <string name="live_discard_exit">放弃并退出</string>
+    <string name="live_unread_count">%1$d 条新消息，回到底部</string>
+    <string name="live_probing">测速中…</string>
+    <string name="live_probe">线路测速</string>
+    <string name="live_fastest">当前已是最快 (%1$dms)</string>
+    <string name="live_switch_fastest">切到最快 (%1$dms)</string>
+    <string name="live_no_route">暂未探测到可用线路</string>
+    <string name="live_connect_failed">连接失败</string>
+    <string name="live_cooling">冷却中</string>
+    <string name="live_switched_route">已切换至实测最快直播线路</string>
+    <string name="live_already_fastest">当前已是实测最快线路</string>
 </resources>

@@ -61,16 +61,19 @@ import com.android.purebilibili.core.ui.AppStatusPillBus
 internal fun rememberLiveRoomMedalControl(
     userId: Long,
     anchorId: Long,
+    panelVisibleState: androidx.compose.runtime.MutableState<Boolean>,
     onUserClick: (Long) -> Unit,
-): (@Composable () -> Unit)? {
+): @Composable () -> Unit {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<LiveRoomMedalStatus?>(null) }
-    var panelVisible by remember { mutableStateOf(false) }
-    var updating by remember { mutableStateOf(false) }
+    var panelVisible by panelVisibleState
+    val identity = com.android.purebilibili.core.store.TokenManager.accountIdentity
+    val account = remember { identity.value }
+    androidx.compose.runtime.DisposableEffect(panelVisibleState) { onDispose { panelVisible = false } }
     LaunchedEffect(userId, anchorId) {
         val autoWear = SettingsManager.getLiveAutoWearMedal(context).first()
         LiveRepository.getLiveRoomMedal(userId, anchorId).onSuccess { current ->
+            if (identity.value != account || account.mid != userId) return@onSuccess
             val medalId = current.roomMedalId
             status = if (autoWear && medalId != null && medalId != current.wearingMedalId &&
                 LiveRepository.updateLiveMedalWearing(medalId).isSuccess
@@ -81,37 +84,14 @@ internal fun rememberLiveRoomMedalControl(
             }
         }
     }
-    if (panelVisible) {
-        LiveRoomMedalPanel(
-            updating = updating,
-            onDismiss = { panelVisible = false },
-            onUserClick = {
-                panelVisible = false
-                onUserClick(it)
-            },
-            onSelect = { wearingId, onApplied ->
-                if (!updating) {
-                    updating = true
-                    scope.launch {
-                        LiveRepository.updateLiveMedalWearing(wearingId)
-                            .onSuccess {
-                                onApplied()
-                                LiveRepository.getLiveRoomMedal(userId, anchorId).onSuccess { status = it }
-                            }
-                            .onFailure { AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage(context.getString(R.string.w12_live_medal_wear_update_failed))) }
-                        updating = false
-                    }
-                }
-            },
-        )
-    }
-    val current = status ?: return null
-    if (current.displayed == null && !current.hasRoomMedal) return null
-    return {
+    LiveRoomMedalDialog(panelVisibleState, userId, anchorId, onUserClick, onStatus = { status = it })
+    return medalButton@{
+        val current = status ?: return@medalButton
+        if (current.displayed == null && !current.hasRoomMedal) return@medalButton
         Box(
             modifier = Modifier
-                .widthIn(max = 82.dp)
-                .height(34.dp)
+                .widthIn(min = 48.dp, max = 82.dp)
+                .height(48.dp)
                 .clickable(onClickLabel = stringResource(R.string.w12_live_my_medals)) { panelVisible = true },
             contentAlignment = Alignment.Center,
         ) {
@@ -357,5 +337,49 @@ private fun LiveMedalVisibilitySettings(onBack: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun LiveRoomMedalDialog(
+    panelVisibleState: androidx.compose.runtime.MutableState<Boolean>,
+    userId: Long,
+    anchorId: Long,
+    onUserClick: (Long) -> Unit,
+    onStatus: (LiveRoomMedalStatus) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var panelVisible by panelVisibleState
+    var updating by remember { mutableStateOf(false) }
+    if (panelVisible) {
+        LiveRoomMedalPanel(
+            updating = updating,
+            onDismiss = { panelVisible = false },
+            onUserClick = {
+                panelVisible = false
+                onUserClick(it)
+            },
+            onSelect = { wearingId, onApplied ->
+                if (!updating) {
+                    updating = true
+                    scope.launch {
+                        try {
+                            LiveRepository.updateLiveMedalWearing(wearingId)
+                                .onSuccess {
+                                    onApplied()
+                                    LiveRepository.getLiveRoomMedal(userId, anchorId).onSuccess(onStatus)
+                                }
+                                .onFailure { error ->
+                                    val fallback = context.getString(R.string.w12_live_medal_wear_update_failed)
+                                    AppStatusPillBus.showOrToast(context, error.toUserFriendlyMessage(fallback))
+                                }
+                        } finally {
+                            updating = false
+                        }
+                    }
+                }
+            },
+        )
     }
 }

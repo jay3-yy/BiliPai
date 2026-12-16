@@ -180,7 +180,7 @@ fun LiveEmoticonPanel(
             // Glass indicator fills the measured slot; native geometry keeps its defaults.
             liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
             role = com.android.purebilibili.core.ui.components.AppTabRowRole.SECONDARY,
-            options = packages.mapIndexed { index, pkg -> AppSegmentOption(index, pkg.name) },
+            options = remember(packages) { packages.mapIndexed { index, pkg -> AppSegmentOption(index, pkg.name) } },
             selectedValue = pager.tabSelectedPage,
             onSelectionChange = { scope.launch { com.android.purebilibili.navigation.animatePagerSelection(pager, it) } },
             scrollable = true,

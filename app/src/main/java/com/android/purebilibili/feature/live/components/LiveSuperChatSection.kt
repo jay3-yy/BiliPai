@@ -42,7 +42,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LongState
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -76,15 +77,17 @@ internal val LocalLiveSuperChatSelectionActions =
 @Composable
 fun LiveSuperChatSection(
     items: List<LiveDanmakuItem>,
+    active: Boolean = true,
     persistent: Boolean = false,
     listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
     modifier: Modifier = Modifier,
-    onExpired: (LiveDanmakuItem) -> Unit = {},
+    remainingSeconds: (LiveDanmakuItem, Long) -> Int,
     onUserClick: (Long) -> Unit = {},
     onReport: (LiveDanmakuItem) -> Unit = {},
     onCountdownPauseChange: (LiveDanmakuItem, Boolean) -> Unit = { _, _ -> },
 ) {
     val palette = rememberLiveChromePalette()
+    val clock = rememberLiveSuperChatClock(!persistent && items.isNotEmpty() && active)
     LazyColumn(
         state = listState,
         modifier = modifier,
@@ -99,8 +102,10 @@ fun LiveSuperChatSection(
             LiveSuperChatCard(
                 item = item,
                 persistent = persistent,
+                countdownClock = clock,
                 onCountdownPauseChange = { paused -> onCountdownPauseChange(item, paused) },
-                onExpired = { onExpired(item) },
+                remainingSeconds = remainingSeconds,
+                onExpired = {},
                 onUserClick = { onUserClick(item.uid) },
                 onReport = { onReport(item) },
             )
@@ -128,16 +133,23 @@ internal fun LiveSuperChatCard(
     onMenuVisibilityChange: (Boolean) -> Unit = {},
     onCountdownPauseChange: (Boolean) -> Unit = {},
     interactive: Boolean = true,
+    countdownClock: LongState? = null,
+    remainingSeconds: (LiveDanmakuItem, Long) -> Int = { message, now ->
+        remainingLiveSuperChatSeconds(message.superChatEndTime, now)
+    },
     onMenuWindowChanged: ((WindowInfo, Boolean) -> Unit)? = null,
 ) {
     val palette = rememberLiveChromePalette()
-    val scope = rememberCoroutineScope()
+    val scope = androidx.compose.runtime.key(item.superChatId) { rememberCoroutineScope() }
     val graphicsContext = LocalGraphicsContext.current
     var cardLayer by remember(item.superChatId, graphicsContext) { mutableStateOf<GraphicsLayer?>(null) }
-    var saving by remember { mutableStateOf(false) }
+    var captureRequest by remember(item.superChatId) {
+        mutableStateOf<kotlinx.coroutines.CompletableDeferred<GraphicsLayer>?>(null)
+    }
+    val saving = captureRequest != null
     val context = LocalContext.current
     var menuExpanded by remember(item.superChatId) { mutableStateOf(false) }
-    val needsCaptureLayer = menuExpanded || saving
+    val needsCaptureLayer = saving
     androidx.compose.runtime.DisposableEffect(needsCaptureLayer, item.superChatId, graphicsContext) {
         if (needsCaptureLayer) {
             val layer = graphicsContext.createGraphicsLayer()
@@ -175,28 +187,13 @@ internal fun LiveSuperChatCard(
         latestOnMenuVisibilityChange(menuExpanded)
         onDispose { if (menuExpanded) latestOnMenuVisibilityChange(false) }
     }
-    androidx.compose.runtime.DisposableEffect(item.superChatId, menuExpanded, persistent, previewFiles.isNotEmpty()) {
-        val holdsCountdown = (menuExpanded || previewFiles.isNotEmpty()) && !persistent
+    androidx.compose.runtime.DisposableEffect(item.superChatId, menuExpanded || saving || previewFiles.isNotEmpty(), persistent) {
+        val holdsCountdown = (menuExpanded || saving || previewFiles.isNotEmpty()) && !persistent
         val notifyPause = onCountdownPauseChange
         if (holdsCountdown) notifyPause(true)
         onDispose { if (holdsCountdown) notifyPause(false) }
     }
-    val endTime = item.superChatEndTime
-    val currentOnExpired by rememberUpdatedState(onExpired)
-    var remainingSec by remember(item.superChatId, endTime, item.text) {
-        mutableIntStateOf(remainingLiveSuperChatSeconds(endTime, System.currentTimeMillis() / 1_000L))
-    }
-
-    LaunchedEffect(item.superChatId, endTime, item.text, persistent, menuExpanded, previewFiles.isNotEmpty()) {
-        if (persistent || menuExpanded || previewFiles.isNotEmpty()) return@LaunchedEffect
-        while (remainingSec > 0) {
-            delay(1_000)
-            remainingSec -= 1
-        }
-        currentOnExpired()
-    }
-    if (!persistent && remainingSec <= 0) return
-
+    val paused = menuExpanded || saving || previewFiles.isNotEmpty()
     Box {
       val bottom = resolveLiveSuperChatColor(item.superChatBackgroundColor)
       val header = if (item.superChatHeaderColor != 0) Color(item.superChatHeaderColor) else Color.White
@@ -207,10 +204,12 @@ internal fun LiveSuperChatCard(
           color = bottom,
           border = BorderStroke(1.dp, bottom),
           modifier = Modifier.fillMaxWidth().drawWithContent {
+              val captured = captureRequest
               val activeLayer = cardLayer
-              if (activeLayer != null && !activeLayer.isReleased) {
+              if (captured != null && activeLayer != null && !activeLayer.isReleased && !captured.isCompleted) {
                   activeLayer.record { this@drawWithContent.drawContent() }
                   drawLayer(activeLayer)
+                  captured.complete(activeLayer)
               } else {
                   drawContent()
               }
@@ -267,7 +266,7 @@ internal fun LiveSuperChatCard(
                           )
                       }
                   }
-                  if (!persistent) AppText(remainingSec.toString(), color = Color.Gray, style = MaterialTheme.typography.bodyMedium)
+                  if (!persistent) LiveSuperChatCountdown(item, paused, countdownClock, remainingSeconds, onExpired)
               }
               }
               val message: @Composable () -> Unit = {
@@ -304,10 +303,14 @@ internal fun LiveSuperChatCard(
               enabled = !saving,
               onClick = {
                   menuExpanded = false
-                  saving = true
+                  val request = kotlinx.coroutines.CompletableDeferred<GraphicsLayer>()
+                  captureRequest = request
                   scope.launch {
                       try {
-                          val activeLayer = cardLayer ?: throw IllegalStateException("Capture layer unavailable")
+                          val activeLayer = kotlinx.coroutines.withTimeoutOrNull(2_000L) {
+                              request.await()
+                          } ?: error("Capture layer unavailable")
+                          kotlinx.coroutines.yield()
                           val bitmap = activeLayer.toImageBitmap().asAndroidBitmap()
                           val saved = com.android.purebilibili.feature.screenshot.saveAppScreenshotBitmapToGallery(
                               context, bitmap, "SC_${item.superChatId}_${System.currentTimeMillis()}.png",
@@ -317,7 +320,7 @@ internal fun LiveSuperChatCard(
                           throw cancelled
                       } catch (_: Exception) {
                           AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_save_failed))
-                      } finally { saving = false }
+                      } finally { captureRequest = null }
                   }
               },
           )
@@ -325,14 +328,18 @@ internal fun LiveSuperChatCard(
               text = { AppText(stringResource(if (saving) R.string.w12_generating else R.string.w12_preview_share_image)) },
               enabled = !saving,
               onClick = {
-                  saving = true
+                  val request = kotlinx.coroutines.CompletableDeferred<GraphicsLayer>()
+                  captureRequest = request
                   scope.launch {
                       try {
-                          val activeLayer = cardLayer ?: throw IllegalStateException("Capture layer unavailable")
+                          val activeLayer = kotlinx.coroutines.withTimeoutOrNull(2_000L) {
+                              request.await()
+                          } ?: error("Capture layer unavailable")
+                          kotlinx.coroutines.yield()
                           val bitmap = activeLayer.toImageBitmap().asAndroidBitmap()
                           previewFiles = listOf(com.android.purebilibili.feature.share.cacheCapturedShareImage(context, bitmap))
                           menuExpanded = false
-                      } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_generate_image_failed_retry)) } finally { saving = false }
+                      } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_generate_image_failed_retry)) } finally { captureRequest = null }
                   }
               },
           )
@@ -342,4 +349,41 @@ internal fun LiveSuperChatCard(
           )
       }
     }
+}
+
+@Composable
+private fun rememberLiveSuperChatClock(enabled: Boolean): LongState {
+    val ticking = enabled && com.android.purebilibili.core.ui.rememberVisualWorkActive()
+    val now = remember(ticking) { mutableLongStateOf(System.currentTimeMillis() / 1_000L) }
+    LaunchedEffect(ticking) {
+        if (!ticking) return@LaunchedEffect
+        while (true) {
+            val millis = System.currentTimeMillis()
+            now.longValue = millis / 1_000L
+            delay(1_000L - millis % 1_000L)
+        }
+    }
+    return now
+}
+
+@Composable
+private fun LiveSuperChatCountdown(
+    item: LiveDanmakuItem,
+    paused: Boolean,
+    sharedClock: LongState?,
+    remainingSeconds: (LiveDanmakuItem, Long) -> Int,
+    onExpired: () -> Unit,
+) {
+    val end = item.superChatEndTime
+    val now = if (paused) {
+        remember(item.superChatId, end) { System.currentTimeMillis() / 1_000L }
+    } else {
+        val clock = sharedClock ?: rememberLiveSuperChatClock(enabled = true)
+        clock.longValue
+    }
+    val seconds = remainingSeconds(item, now)
+    if (!paused && seconds == 0) {
+        LaunchedEffect(item.superChatId, end) { onExpired() }
+    }
+    AppText(seconds.toString(), color = Color.Gray, style = MaterialTheme.typography.bodyMedium)
 }

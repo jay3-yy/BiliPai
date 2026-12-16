@@ -13,7 +13,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,12 +35,13 @@ private fun liveMedalTextStyle() =
     MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 10.sp)
 
 @Composable
-internal fun rememberLiveMedalSize(medal: LiveMessageMedal): IntSize {
-    val measurer = rememberTextMeasurer()
+internal fun rememberLiveMedalSize(medal: LiveMessageMedal, measurer: androidx.compose.ui.text.TextMeasurer): IntSize {
     val density = LocalDensity.current
     val text = remember(medal.name, medal.level) { liveMedalLabel(medal) }
     val style = liveMedalTextStyle()
-    val measured = measurer.measure(text, style = style, softWrap = false, maxLines = 1)
+    val measured = remember(measurer, text, style, density) {
+        measurer.measure(text, style = style, softWrap = false, maxLines = 1)
+    }
     return with(density) {
         IntSize(
             width = measured.size.width + 2 * medalHorizontalPadding.roundToPx(),

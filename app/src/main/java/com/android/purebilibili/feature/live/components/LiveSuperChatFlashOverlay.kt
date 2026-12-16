@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,9 +52,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.feature.live.LiveDanmakuItem
 import com.android.purebilibili.feature.live.formatLiveSuperChatCountdown
 import com.android.purebilibili.feature.live.resolveLiveSuperChatColor
-import com.android.purebilibili.feature.live.remainingLiveSuperChatSeconds
 import com.android.purebilibili.feature.live.resolveLiveSuperChatFlashEndTime
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
@@ -81,27 +77,14 @@ fun LiveSuperChatFlashOverlay(
     cardScale: Float = 1f,
 ) {
     var current by remember { mutableStateOf<LiveDanmakuItem?>(null) }
-    var remainingSec by remember { mutableIntStateOf(0) }
-    var flashEndTime by remember { mutableLongStateOf(0L) }
-    var menuPaused by remember { mutableStateOf(false) }
+    var pausedAt by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(flashFlow) {
         flashFlow.collect { item ->
             val now = System.currentTimeMillis() / 1_000L
-            flashEndTime = resolveLiveSuperChatFlashEndTime(item.superChatEndTime, now)
-            remainingSec = remainingLiveSuperChatSeconds(flashEndTime, now)
-            current = item
+            pausedAt = 0L
+            current = item.copy(superChatEndTime = resolveLiveSuperChatFlashEndTime(item.superChatEndTime, now))
         }
-    }
-
-    // 倒计时与自动消失
-    LaunchedEffect(current, flashEndTime, persistUntilDismiss, menuPaused) {
-        if (current == null || persistUntilDismiss || menuPaused) return@LaunchedEffect
-        while (remainingSec > 0) {
-            delay(1_000L)
-            remainingSec -= 1
-        }
-        current = null
     }
 
     Box(
@@ -109,7 +92,7 @@ fun LiveSuperChatFlashOverlay(
         contentAlignment = Alignment.BottomStart
     ) {
         AnimatedVisibility(
-            visible = current != null && (persistUntilDismiss || remainingSec > 0),
+            visible = current != null,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier
@@ -119,18 +102,26 @@ fun LiveSuperChatFlashOverlay(
             val item = current ?: return@AnimatedVisibility
             Box(Modifier.liveSuperChatAppearance(opacity, cardScale)) {
                 LiveSuperChatCard(
-                    item = item.copy(superChatEndTime = flashEndTime),
+                    item = item,
                     onExpired = { current = null },
                     onUserClick = { onUserClick(item.uid) },
                     onReport = { onReport(item) },
                     persistent = persistUntilDismiss,
-                    onMenuVisibilityChange = { menuPaused = it },
-                    onCountdownPauseChange = { paused -> onCountdownPauseChange(item, paused) },
+                    onCountdownPauseChange = { paused ->
+                        onCountdownPauseChange(item, paused)
+                        if (current?.superChatId == item.superChatId) {
+                            val now = System.currentTimeMillis() / 1_000L
+                            if (paused) pausedAt = now
+                            else if (pausedAt > 0L) {
+                                current = item.copy(superChatEndTime = item.superChatEndTime + (now - pausedAt).coerceAtLeast(0))
+                                pausedAt = 0L
+                            }
+                        }
+                    },
                 )
                 Box(
-                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp)
-                        .size(24.dp).clip(CircleShape).background(Color.White)
-                        .clickable { current = null },
+                    modifier = Modifier.align(Alignment.TopEnd).size(48.dp)
+                        .clickable { current = null }.padding(12.dp).clip(CircleShape).background(Color.White),
                     contentAlignment = Alignment.Center,
                 ) {
                     AppIcon(Icons.Filled.Close, stringResource(R.string.w12_close), tint = Color.Black, modifier = Modifier.size(14.dp))

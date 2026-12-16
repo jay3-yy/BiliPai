@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.lifecycle.viewModelScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,14 @@ import kotlinx.coroutines.launch
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 
+internal class LiveSearchViewModel : androidx.lifecycle.ViewModel() {
+    val rooms = LiveSearchResults<LiveAppSearchRoom>()
+    val users = LiveSearchResults<LiveAppSearchUser>()
+    var submittedKeyword = ""
+}
+
+private val LiveAppSearchUser.searchKey: Long get() = uid.takeIf { it > 0 } ?: -roomid
+
 @Composable
 fun LiveSearchScreen(
     onBack: () -> Unit,
@@ -79,24 +88,26 @@ fun LiveSearchScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var keyword by rememberSaveable { mutableStateOf("") }
     val submitted = keyword.isNotEmpty()
-    val roomResults = remember { LiveSearchResults<LiveAppSearchRoom>() }
-    val userResults = remember { LiveSearchResults<LiveAppSearchUser>() }
+    val model = androidx.lifecycle.viewmodel.compose.viewModel<LiveSearchViewModel>()
+    val roomResults = model.rooms
+    val userResults = model.users
 
-    fun loadRooms(reset: Boolean) = roomResults.load(scope, keyword, reset, LiveAppSearchRoom::roomid) { term, page ->
+    fun loadRooms(reset: Boolean) = roomResults.load(model.viewModelScope, keyword, reset, LiveAppSearchRoom::roomid) { term, page ->
         LiveRepository.searchLive(term, page, LiveSearchType.ROOM).map {
             it.room?.list.orEmpty() to it.room?.total
         }
     }
 
-    fun loadUsers(reset: Boolean) = userResults.load(scope, keyword, reset, LiveAppSearchUser::roomid) { term, page ->
+    fun loadUsers(reset: Boolean) = userResults.load(model.viewModelScope, keyword, reset, LiveAppSearchUser::searchKey) { term, page ->
         LiveRepository.searchLive(term, page, LiveSearchType.USER).map {
-            it.user?.list.orEmpty() to it.user?.total
+            it.user?.list.orEmpty().filter { user -> user.uid > 0 || user.roomid > 0 } to it.user?.total
         }
     }
 
     fun clear() {
         query = ""
         keyword = ""
+        model.submittedKeyword = ""
         roomResults.clear()
         userResults.clear()
     }
@@ -106,10 +117,7 @@ fun LiveSearchScreen(
         if (value.isEmpty()) return
         keyboard?.hide()
         focusManager.clearFocus(force = true)
-        value.takeIf { it.all(Char::isDigit) }?.toLongOrNull()?.takeIf { it > 0 }?.let {
-            onLiveClick(it, "", "")
-            return
-        }
+        model.submittedKeyword = value
         roomResults.clear()
         userResults.clear()
         keyword = value
@@ -119,10 +127,11 @@ fun LiveSearchScreen(
         scope.launch { userList.scrollToItem(0) }
     }
     LaunchedEffect(Unit) {
-        if (submitted) {
+        if (submitted && model.submittedKeyword != keyword) {
+            model.submittedKeyword = keyword
             loadRooms(true)
             loadUsers(true)
-        } else {
+        } else if (!submitted) {
             focusRequester.requestFocus()
         }
     }
@@ -184,6 +193,11 @@ fun LiveSearchScreen(
                     }
                 }
                 if (submitted) {
+                    keyword.takeIf { it.all(Char::isDigit) }?.toLongOrNull()?.takeIf { it > 0L }?.let { id ->
+                        AppTextButton(onClick = { onLiveClick(id, "", "") }) {
+                            AppText(stringResource(R.string.live_open_room_number, id))
+                        }
+                    }
                     AppThemeAdaptiveTabRow(
                         // 固定槽位保证加载前、实际为零和长计数下的指示器几何一致。
                         scrollable = glass,
@@ -258,16 +272,18 @@ fun LiveSearchScreen(
                             verticalArrangement = Arrangement.spacedBy(if (page == 0) spec.homeMetrics.cardSpaceDp.dp else 0.dp),
                         ) {
                             if (page == 0) {
-                                gridItems(roomResults.items, key = { it.roomid }) { room ->
-                                    val card = LiveRoomCardUiModel(
-                                        roomId = room.roomid,
-                                        title = cleanSearchText(room.title),
-                                        coverUrl = normalizeSearchImageUrl(room.cover.ifBlank { room.face }),
-                                        hostName = cleanSearchText(room.name),
-                                        viewerCount = null,
-                                        areaName = "",
-                                        viewerText = room.watchedShow?.textLarge.orEmpty(),
-                                    )
+                                gridItems(roomResults.items, key = { it.roomid }, contentType = { "room" }) { room ->
+                                    val card = remember(room) {
+                                        LiveRoomCardUiModel(
+                                            roomId = room.roomid,
+                                            title = cleanSearchText(room.title),
+                                            coverUrl = normalizeSearchImageUrl(room.cover.ifBlank { room.face }),
+                                            hostName = cleanSearchText(room.name),
+                                            viewerCount = null,
+                                            areaName = "",
+                                            viewerText = room.watchedShow?.textLarge.orEmpty(),
+                                        )
+                                    }
                                     LiveRoomCard(
                                         model = card,
                                         enableSharedCoverTransition = true,
@@ -277,14 +293,19 @@ fun LiveSearchScreen(
                                     )
                                 }
                             } else {
-                                gridItems(userResults.items, key = { it.roomid }) { user ->
-                                    LiveSearchUserCard(user, pageActive = active) {
-                                        onLiveClick(user.roomid, "", cleanSearchText(user.name))
-                                    }
+                                gridItems(userResults.items, key = { it.searchKey }, contentType = { "host" }) { user ->
+                                    LiveSearchUserCard(
+                                        user, pageActive = active,
+                                        onClick = {
+                                            if (user.uid > 0) onUserClick(user.uid)
+                                            else onLiveClick(user.roomid, "", cleanSearchText(user.name))
+                                        },
+                                        onLiveClick = { onLiveClick(user.roomid, "", cleanSearchText(user.name)) },
+                                    )
                                 }
                             }
                             if (results.hasMore || results.moreError != null) {
-                                item(key = LIVE_GRID_LOAD_MORE_KEY, span = { GridItemSpan(maxLineSpan) }) {
+                                item(key = LIVE_GRID_LOAD_MORE_KEY, contentType = "live_grid_footer", span = { GridItemSpan(maxLineSpan) }) {
                                     LiveHomeLoadMoreFooter(results.loadingMore, results.items.size, results.hasMore, results.moreError, autoLoad = false, onLoadMore = loadMore)
                                 }
                             }
@@ -313,8 +334,8 @@ private fun LiveSearchState(message: String, modifier: Modifier = Modifier.fillM
 }
 
 @Composable
-private fun LiveSearchUserCard(item: LiveAppSearchUser, pageActive: Boolean, onClick: () -> Unit) {
-    AppSurface(onClick = onClick, enabled = item.roomid > 0, color = MaterialTheme.colorScheme.background) {
+private fun LiveSearchUserCard(item: LiveAppSearchUser, pageActive: Boolean, onClick: () -> Unit, onLiveClick: () -> Unit) {
+    AppSurface(onClick = onClick, enabled = item.uid > 0 || item.roomid > 0, color = MaterialTheme.colorScheme.background) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
             PageAwareAsyncImage(
                 model = normalizeSearchImageUrl(item.face),
@@ -326,7 +347,8 @@ private fun LiveSearchUserCard(item: LiveAppSearchUser, pageActive: Boolean, onC
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppText(cleanSearchText(item.name), modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (item.liveStatus == 1) {
+                    if (item.liveStatus == 1 && item.roomid > 0) {
+                        AppTextButton(onClick = onLiveClick) { AppText(stringResource(R.string.w12_live_status_on_air)) }
                         PlaybackBarsIndicator(
                             isPlaying = pageActive,
                             contentDescription = stringResource(R.string.w12_live_status_on_air),

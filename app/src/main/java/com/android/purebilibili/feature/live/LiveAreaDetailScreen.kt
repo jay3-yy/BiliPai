@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.live
 
+import com.android.purebilibili.core.util.toUserFriendlyMessage
+
 import com.android.purebilibili.app.StatusBarScrollToTopHandler
 
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
@@ -105,7 +107,9 @@ fun LiveAreaDetailScreen(
             pageCount = { tabs.size.coerceAtLeast(1) },
         )
     }
-    val pageStates = remember(parentAreaId) { mutableMapOf<Int, LiveAreaRoomPageState>() }
+    val pageStates = remember(parentAreaId) { object : LinkedHashMap<Int, LiveAreaRoomPageState>(12, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, LiveAreaRoomPageState>?): Boolean = size > 8
+    } }
     suspend fun scrollAreaToTop(areaId: Int) {
         val grid = pageStates[areaId]?.grid ?: return
         if (grid.canScrollBackward) grid.animateScrollToTop()
@@ -144,10 +148,9 @@ fun LiveAreaDetailScreen(
                 if (hasTabs) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         AppThemeAdaptiveTabRow(
-                            // Glass indicator fills the measured slot; native geometry keeps its defaults.
-                            liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
+                            liquidGlassAdaptIndicatorToLabel = true,
                             role = AppTabRowRole.SECONDARY,
-                            options = tabs.mapIndexed { index, tab -> AppSegmentOption(index, tab.title) },
+                            options = remember(tabs) { tabs.mapIndexed { index, tab -> AppSegmentOption(index, tab.title) } },
                             selectedValue = pager.tabSelectedPage,
                             scrollable = true,
                             centerContent = false,
@@ -193,13 +196,19 @@ fun LiveAreaDetailScreen(
                     )
                 }
             }
-        } else if (navigation != null) {
+        } else if (navigation == null) {
+            val window = LocalWindowSizeClass.current
+            ContentVideoGridSkeletonFixedColumns(
+                columns = resolveLiveBiliPaiGridColumns(window.widthDp.value.toInt(), window.isTablet),
+                modifier = Modifier.fillMaxSize().padding(padding),
+            )
+        } else {
             Column(
                 modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                AppText(navigation?.exceptionOrNull()?.message ?: stringResource(R.string.w12_live_area_no_tags))
+                AppText(navigation?.exceptionOrNull()?.toUserFriendlyMessage(stringResource(R.string.w12_load_failed)) ?: stringResource(R.string.w12_live_area_no_tags))
                 AppTextButton(onClick = {
                     navigation = null
                     reload++
@@ -262,7 +271,7 @@ private fun LiveAreaMenuSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                itemsIndexed(tabs, key = { _, tab -> tab.id }) { index, tab ->
+                itemsIndexed(tabs, key = { _, tab -> tab.id }, contentType = { _, _ -> "area_tab" }) { index, tab ->
                     Column(
                         modifier = Modifier.fillMaxWidth().height(80.dp)
                             .semantics { selected = index == selectedIndex }
@@ -299,7 +308,7 @@ private fun LiveAreaRoomPage(
     val columns = resolveLiveBiliPaiGridColumns(window.widthDp.value.toInt(), window.isTablet)
     var saveCover by remember { mutableStateOf<LiveRoomCardUiModel?>(null) }
     fun load(reset: Boolean) {
-        val request = if (reset) state.requests.refresh() else state.requests.loadMore(state.hasMore)
+        val request = if (reset) state.requests.refresh(replace = true) else state.requests.loadMore(state.hasMore)
         if (request == null) return
         state.loading = reset
         state.loadingMore = !reset
@@ -320,7 +329,7 @@ private fun LiveAreaRoomPage(
                         state.initialized = true
                     }.onFailure {
                         if (!state.requests.fail(request)) return@onFailure
-                        if (reset) state.error = it.message ?: localizedString(R.string.w12_load_failed, "加载失败") else state.moreError = it.message ?: localizedString(R.string.w12_load_more_failed, "加载更多失败")
+                        if (reset) state.error = it.toUserFriendlyMessage(localizedString(R.string.w12_load_failed, "加载失败")) else state.moreError = it.toUserFriendlyMessage(localizedString(R.string.w12_load_more_failed, "加载更多失败"))
                         state.loading = false
                         state.loadingMore = false
                     }
@@ -364,11 +373,17 @@ private fun LiveAreaRoomPage(
         ) {
             if (state.tags.isNotEmpty()) {
                 stickyHeader(key = "area_sort_tags") {
-                    Box(Modifier.fillMaxWidth().background(rememberLiveChromePalette().backgroundTop)) {
+                    val background = rememberLiveChromePalette().backgroundTop
+                    val surface = if (com.android.purebilibili.core.ui.LocalGlobalWallpaperBackdropVisible.current) {
+                        com.android.purebilibili.core.ui.resolveGlobalWallpaperProtectiveColor(background, lightAlpha = 0.82f, darkAlpha = 0.86f)
+                    } else background
+                    Box(Modifier.fillMaxWidth().background(surface)) {
                         LiveSortTagChipRow(state.tags, state.sortType) { sort ->
-                            if (!state.loading) {
+                            if (sort != state.sortType) {
                                 state.sortType = sort
                                 state.rooms = emptyList()
+                                state.initialized = false
+                                state.hasMore = false
                                 load(true)
                                 grid.requestScrollToItem(0)
                             }
@@ -387,7 +402,9 @@ private fun LiveAreaRoomPage(
                     }
                 }
                 else -> items(state.rooms, key = { it.roomid }, contentType = { "live_room" }) { room ->
-                    val card = LiveRoomCardUiModel(room.roomid, room.title, room.displayCover(showFirstFrame), room.uname, room.viewerCount(), room.areaName, room.watchedShow?.textLarge.orEmpty())
+                    val card = remember(room, showFirstFrame) {
+                        LiveRoomCardUiModel(room.roomid, room.title, room.displayCover(showFirstFrame), room.uname, room.viewerCount(), room.areaName, room.watchedShow?.textLarge.orEmpty())
+                    }
                     LiveRoomCard(
                         model = card,
                         enableSharedCoverTransition = true,

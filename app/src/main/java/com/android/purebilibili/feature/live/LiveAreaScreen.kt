@@ -63,6 +63,7 @@ import com.android.purebilibili.navigation3.rememberSystemWindowNavigationContro
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
@@ -97,14 +98,16 @@ internal fun LiveAreaScreen(
         loading = true
         error = null
         favoritesError = null
+        val areaRequest = async { LiveRepository.getLiveAreaIndex() }
         favorites = SettingsManager.getLiveFavoriteTags(context, owner.mid).first()
         if (canSync) {
             LiveRepository.getLiveFavoriteTags().onSuccess {
+                if (owner != TokenManager.accountIdentity.value) return@LaunchedEffect
                 favorites = it
                 SettingsManager.setLiveFavoriteTags(context, it, owner.mid)
-            }.onFailure { favoritesError = it.message ?: context.getString(R.string.w12_live_fav_tags_sync_failed) }
+            }.onFailure { favoritesError = it.toUserFriendlyMessage(context.getString(R.string.w12_live_fav_tags_sync_failed)) }
         }
-        LiveRepository.getLiveAreaIndex().onSuccess { areas = it }.onFailure { error = it.message ?: context.getString(R.string.w12_live_tags_load_failed) }
+        areaRequest.await().onSuccess { areas = it }.onFailure { error = it.toUserFriendlyMessage(context.getString(R.string.w12_live_tags_load_failed)) }
         loading = false
     }
     fun finishEditing() {
@@ -124,13 +127,33 @@ internal fun LiveAreaScreen(
             } finally { if (owner == TokenManager.accountIdentity.value) saving = false }
         }
     }
+    val favoriteIds = remember(favorites) { favorites.mapTo(hashSetOf()) { it.parentAreaId to it.areaId } }
+    var confirmExit by remember(accountIdentity) { mutableStateOf(false) }
+    val requestBack: () -> Unit = {
+        if (!editing) onBack() else if (!saving) confirmExit = true
+    }
+    com.android.purebilibili.core.ui.LocalNavigationBackHandler(enabled = editing) { requestBack() }
+    if (confirmExit) com.android.purebilibili.core.ui.AppAlertDialog(
+        onDismissRequest = { confirmExit = false },
+        title = { AppText(stringResource(R.string.live_discard_tags)) },
+        confirmButton = {
+            com.android.purebilibili.core.ui.AppDialogAction(onClick = { confirmExit = false; onBack() }) {
+                AppText(stringResource(R.string.live_discard_exit))
+            }
+        },
+        dismissButton = {
+            com.android.purebilibili.core.ui.AppDialogAction(onClick = { confirmExit = false }) {
+                AppText(stringResource(R.string.common_cancel))
+            }
+        },
+    )
     AppScaffold(
         blurContentReady = !loading,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             AppTopBar(
                 title = stringResource(R.string.w12_live_all_tags),
-                navigationIcon = { AppIconButton(onClick = onBack) { AppIcon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.w12_back)) } },
+                navigationIcon = { AppIconButton(onClick = requestBack) { AppIcon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.w12_back)) } },
                 actions = {
                     AppTextButton(enabled = !loading && !saving && favoritesError == null, onClick = { if (editing) finishEditing() else editing = true }) {
                         AppText(stringResource(if (saving) R.string.w12_saving else if (editing) R.string.w12_done else R.string.w12_edit))
@@ -168,7 +191,7 @@ internal fun LiveAreaScreen(
                     liquidGlassAdaptIndicatorToLabel = true,
                     liquidGlassAnimateLabelWidthChanges = true,
                     role = AppTabRowRole.SECONDARY,
-                    options = areas.mapIndexed { index, parent -> AppSegmentOption(index, parent.name) },
+                    options = remember(areas) { areas.mapIndexed { index, parent -> AppSegmentOption(index, parent.name) } },
                     selectedValue = pager.tabSelectedPage,
                     onSelectionChange = { target -> scope.launch { animatePagerSelection(pager, target) } },
                     scrollable = true,
@@ -201,12 +224,12 @@ internal fun LiveAreaScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            items(parent.list.orEmpty(), key = { it.id }) { child ->
+                            items(parent.list.orEmpty(), key = { it.id }, contentType = { "live_area" }) { child ->
                                 val tag = child.toLiveFavoriteTagEntry(parent)
                                 LiveAreaGridItem(
                                     child = child,
                                     isEditing = editing,
-                                    isFavorite = favorites.any { it.areaId == tag.areaId && it.parentAreaId == tag.parentAreaId },
+                                    isFavorite = (tag.parentAreaId to tag.areaId) in favoriteIds,
                                     parentAreaId = tag.parentAreaId,
                                     onAreaContainerClick = onAreaContainerClick,
                                     onClick = {
@@ -239,7 +262,7 @@ private fun LiveFavoriteTagsPanel(
     val latestTags by rememberUpdatedState(favoriteTags)
     val latestMove by rememberUpdatedState(onMove)
     val latestStart by rememberUpdatedState(onStartEditing)
-    val positions = remember { mutableStateMapOf<Int, Rect>() }
+    val positions = remember { HashMap<Int, Rect>() }
     var draggedId by remember { mutableStateOf<Int?>(null) }
     var dragPosition by remember { mutableStateOf(Offset.Zero) }
     val tagShape = RoundedCornerShape(4.dp)
@@ -259,8 +282,8 @@ private fun LiveFavoriteTagsPanel(
                             onClick = { onTagClick(tag) },
                         )
                     } else null
-                    val bounds = positions[tag.areaId]
-                    val offset = if (draggedId == tag.areaId && bounds != null) dragPosition - bounds.center else Offset.Zero
+
+
                     Box(
                         Modifier
                             .zIndex(if (draggedId == tag.areaId) 1f else 0f)
@@ -295,7 +318,12 @@ private fun LiveFavoriteTagsPanel(
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             color = MaterialTheme.colorScheme.surface,
                             modifier = Modifier
-                                .graphicsLayer(translationX = offset.x, translationY = offset.y)
+                                .graphicsLayer {
+                                    val bounds = positions[tag.areaId]
+                                    val offset = if (draggedId == tag.areaId && bounds != null) dragPosition - bounds.center else Offset.Zero
+                                    translationX = offset.x
+                                    translationY = offset.y
+                                }
                                 .then(openTag?.modifier ?: Modifier),
                         ) {
                             AppText(tag.title + if (isEditing) " −" else "", modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))

@@ -1,8 +1,5 @@
 package com.android.purebilibili.feature.live
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -21,9 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalGraphicsContext
@@ -35,7 +30,6 @@ import com.android.purebilibili.feature.settings.SettingsContainerAnchor
 import com.android.purebilibili.feature.settings.SettingsContainerCompanion
 import com.android.purebilibili.feature.settings.SettingsContainerSources
 import com.android.purebilibili.navigation3.BiliPaiNavKey
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -118,7 +112,7 @@ private fun LiveAvatarCompanionCapture.sourceModifier(
             return@drawWithContent
         }
         val targetLayer = ensureLayer()
-        // 快照仅在尚未录制或非隐藏的按压预热态录制，避免转场/静止列表逐帧重录。
+        // 点击后录制头像的附属内容，飞行中复用。
         if (!hide && !anchor.recorded) {
             targetLayer.record { this@drawWithContent.drawContent() }
             anchor.recorded = true
@@ -158,7 +152,9 @@ internal fun rememberLiveCardContainerTransition(
         val disabledLayerState = remember(disabledSystemSource, disabledGraphicsContext) {
             mutableStateOf<GraphicsLayer?>(null)
         }
-        var disabledRecording by remember(disabledSystemSource) { mutableStateOf(false) }
+        var disabledCapture by remember(disabledSystemSource) {
+            mutableStateOf<kotlinx.coroutines.CompletableDeferred<Unit>?>(null)
+        }
         val disabledCaptureScope = rememberCoroutineScope()
         fun releaseDisabledLayerIfIdle() {
             val current = disabledLayerState.value ?: return
@@ -168,7 +164,7 @@ internal fun rememberLiveCardContainerTransition(
             clearLiveTransitionLayer(current)
             if (!current.isReleased) disabledGraphicsContext.releaseGraphicsLayer(current)
             disabledLayerState.value = null
-            disabledRecording = false
+            disabledCapture = null
         }
         DisposableEffect(disabledSystemSource, disabledGraphicsContext) {
             onDispose { releaseDisabledLayerIfIdle() }
@@ -184,29 +180,13 @@ internal fun rememberLiveCardContainerTransition(
                 .then(
                     if (captureNativeLayer) {
                         Modifier
-                            .pointerInput(disabledSystemSource, disabledGraphicsContext) {
-                                awaitEachGesture {
-                                    awaitFirstDown(requireUnconsumed = false)
-                                    if (disabledLayerState.value?.takeUnless { it.isReleased } == null) {
-                                        disabledLayerState.value = disabledGraphicsContext.createGraphicsLayer()
-                                    }
-                                    disabledRecording = true
-                                    val up = waitForUpOrCancellation()
-                                    if (up == null) {
-                                        releaseDisabledLayerIfIdle()
-                                    } else {
-                                        disabledCaptureScope.launch {
-                                            delay(180L)
-                                            releaseDisabledLayerIfIdle()
-                                        }
-                                    }
-                                }
-                            }
                             .drawWithContent {
                                 val layer = disabledLayerState.value?.takeUnless { it.isReleased }
-                                if (layer != null && disabledRecording) {
+                                val pending = disabledCapture
+                                if (layer != null && pending != null && !pending.isCompleted) {
                                     layer.record { this@drawWithContent.drawContent() }
                                     drawLayer(layer)
+                                    pending.complete(Unit)
                                 } else {
                                     drawContent()
                                 }
@@ -216,11 +196,25 @@ internal fun rememberLiveCardContainerTransition(
                     }
                 ),
             onClick = {
-                disabledSystemSource.record(
-                    disabledRadiusPx,
-                    disabledLayerState.value?.takeUnless { it.isReleased },
-                )
-                onClick()
+                if (!captureNativeLayer) {
+                    disabledSystemSource.record(disabledRadiusPx, null)
+                    onClick()
+                } else if (disabledCapture == null) {
+                    val pending = kotlinx.coroutines.CompletableDeferred<Unit>()
+                    disabledLayerState.value = disabledGraphicsContext.createGraphicsLayer()
+                    disabledCapture = pending
+                    disabledCaptureScope.launch {
+                        try {
+                            val ready = withTimeoutOrNull(180L) { pending.await() } != null
+                            kotlinx.coroutines.yield()
+                            disabledSystemSource.record(disabledRadiusPx, disabledLayerState.value?.takeIf { ready })
+                            onClick()
+                        } finally {
+                            disabledCapture = null
+                            releaseDisabledLayerIfIdle()
+                        }
+                    }
+                }
             },
         )
     }
@@ -234,7 +228,8 @@ internal fun rememberLiveCardContainerTransition(
     val badgeCapture = if (includeAvatarCompanions) rememberLiveAvatarCompanionCapture() else null
     val graphicsContext = LocalGraphicsContext.current
     val layerState = remember(anchor, graphicsContext) { mutableStateOf<GraphicsLayer?>(null) }
-    var recording by remember(anchor) { mutableStateOf(false) }
+    var captureRequest by remember(anchor) { mutableStateOf<kotlinx.coroutines.CompletableDeferred<Unit>?>(null) }
+    val recording: () -> Boolean = { captureRequest != null }
     val captureScope = rememberCoroutineScope()
     val radiusPx = with(LocalDensity.current) { cornerRadius.toPx() }
     fun releaseLiveLayerIfIdle() {
@@ -251,7 +246,7 @@ internal fun rememberLiveCardContainerTransition(
         if (!current.isReleased) graphicsContext.releaseGraphicsLayer(current)
         layerState.value = null
         anchor.recorded = false
-        recording = false
+        captureRequest = null
     }
     LaunchedEffect(selected, anchor) {
         if (!selected) return@LaunchedEffect
@@ -264,7 +259,7 @@ internal fun rememberLiveCardContainerTransition(
             snapshotFlow { navigationScope?.let { it.relativeDepth <= 0f && !it.isRunning } ?: true }.first { it }
         }
         selected = false
-        recording = false
+        captureRequest = null
         releaseLiveLayerIfIdle()
     }
     SideEffect {
@@ -288,7 +283,7 @@ internal fun rememberLiveCardContainerTransition(
                 }
                 layerState.value = null
             }
-            recording = false
+            captureRequest = null
         }
     }
     return LiveCardContainerTransition(
@@ -306,27 +301,6 @@ internal fun rememberLiveCardContainerTransition(
                     )
                 } else Modifier
             )
-            .pointerInput(anchor, graphicsContext) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    if (layerState.value?.takeUnless { it.isReleased } == null) {
-                        layerState.value = graphicsContext.createGraphicsLayer()
-                        anchor.recorded = false
-                    }
-                    recording = true
-                    val up = waitForUpOrCancellation()
-                    if (up == null) {
-                        recording = false
-                        releaseLiveLayerIfIdle()
-                    } else {
-                        captureScope.launch {
-                            delay(180L)
-                            recording = false
-                            releaseLiveLayerIfIdle()
-                        }
-                    }
-                }
-            }
             .drawWithContent {
                 val currentLayer = layerState.value?.takeUnless { it.isReleased }
                 val activeSource = sources.sources[target]?.takeIf { it.anchor === anchor }
@@ -335,49 +309,65 @@ internal fun rememberLiveCardContainerTransition(
                 // 封面卡片继续使用原来的绘制策略；静止列表中不分配也不录制离屏图层。
                 val hideAvatar = includeAvatarCompanions && selected &&
                     navigationScope?.let { it.relativeDepth > 0f || it.isRunning } == true
-                val shouldRecord = currentLayer != null && (recording || selected || activeSource != null)
+                val shouldRecord = currentLayer != null && (recording() || selected || activeSource != null)
                 if (!shouldRecord) {
                     if (!hideAvatar && !inFlightReturn) {
                         drawContent()
                     }
                     return@drawWithContent
                 }
-                // 仅在按压预热阶段或尚未录制时执行离屏录制；转场飞行中直接复用既有快照，避免主线程逐帧重录。
-                if (!anchor.recorded || (recording && !hideAvatar && !inFlightReturn)) {
+                // 点击后仅录制一次，转场飞行中复用快照。
+                if (!anchor.recorded) {
                     currentLayer.record { this@drawWithContent.drawContent() }
                     anchor.recorded = true
+                    captureRequest?.complete(Unit)
                 }
                 if (!hideAvatar && !inFlightReturn) {
                     drawLayer(currentLayer)
                 }
             },
         onClick = {
-            val currentLayer = layerState.value?.takeUnless { it.isReleased }
-            // 系统一镜到底来源先于容器捕获登记；未登记成功时保持纯容器路径。
-            systemWindowSource?.record(radiusPx, currentLayer)
-            // 捕获失败时清除旧落点；未录制或已卸载的来源保持普通导航。
-            sources.sources.remove(target)
-            if (currentLayer != null && anchor.recorded) {
-                sources.capture(
-                    target, owner, anchor, currentLayer, color, radiusPx, radiusPx,
-                    avatarSource = avatarSource,
-                )
+            if (captureRequest == null && !selected) {
+                val pending = kotlinx.coroutines.CompletableDeferred<Unit>()
+                anchor.recorded = false
+                layerState.value = graphicsContext.createGraphicsLayer()
+                captureRequest = pending
+                captureScope.launch {
+                    try {
+                        withTimeoutOrNull(180L) { pending.await() }
+                        kotlinx.coroutines.yield()
+                        val currentLayer = layerState.value?.takeIf { anchor.recorded && !it.isReleased }
+                        // 系统一镜到底来源先于容器捕获登记；未登记成功时保持纯容器路径。
+                        systemWindowSource?.record(radiusPx, currentLayer)
+                        // 捕获失败时清除旧落点；未录制或已卸载的来源保持普通导航。
+                        sources.sources.remove(target)
+                        if (currentLayer != null && anchor.recorded) {
+                            sources.capture(
+                                target, owner, anchor, currentLayer, color, radiusPx, radiusPx,
+                                avatarSource = avatarSource,
+                            )
+                        }
+                        selected = sources.sources[target]?.anchor === anchor
+                        sources.sources[target]?.takeIf { selected }?.companions = listOfNotNull(
+                            nameCapture?.snapshot(sources.hostOrigin),
+                            badgeCapture?.snapshot(sources.hostOrigin),
+                        )
+                        onClick()
+                    } finally {
+                        captureRequest = null
+                        releaseLiveLayerIfIdle()
+                    }
+                }
             }
-            selected = sources.sources[target]?.anchor === anchor
-            sources.sources[target]?.takeIf { selected }?.companions = listOfNotNull(
-                nameCapture?.snapshot(sources.hostOrigin),
-                badgeCapture?.snapshot(sources.hostOrigin),
-            )
-            onClick()
         },
         enabled = true,
         // 昵称与标记由导航飞行层重放，原位内容只在来源重新呈现时接回；静止列表不分配离屏层。
         companionModifier = nameCapture?.sourceModifier(
-            active = { recording || selected || sources.sources[target]?.anchor === anchor },
+            active = { recording() || selected || sources.sources[target]?.anchor === anchor },
             hidden = { selected && navigationScope?.let { it.relativeDepth > 0f || it.isRunning } == true },
         ) ?: Modifier,
         badgeModifier = badgeCapture?.sourceModifier(
-            active = { recording || selected || sources.sources[target]?.anchor === anchor },
+            active = { recording() || selected || sources.sources[target]?.anchor === anchor },
             hidden = { selected && navigationScope?.let { it.relativeDepth > 0f || it.isRunning } == true },
         ) ?: Modifier,
     )
