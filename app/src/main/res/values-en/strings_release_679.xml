@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release679_hl_predictive_freeze_t">Freeze Video &amp; Bangumi Details During Back Gestures</string>
+    <string name="release679_hl_predictive_freeze_d">Keeps the current frame, comment position and player collapse state during predictive back. Cancelling resumes from the same content with less layout jump, and the Bangumi collapsed bar now shows the real playback state.</string>
+    <string name="release679_hl_video_detail_settings_t">Faster Video Detail First Frame &amp; Playback Polish</string>
+    <string name="release679_hl_video_detail_settings_d">Caches detail display settings earlier for steadier first-frame layout across player, body and danmaku, while polishing player panels, related videos and return transitions.</string>
+    <string name="release679_hl_space_compact_t">More Compact Creator Space Info &amp; Uploads</string>
+    <string name="release679_hl_space_compact_d">Adds verified identity and following views, and makes video/opus category chips content-sized with horizontal scrolling for long labels.</string>
+    <string name="release679_hl_data_network_t">Data Saver Covers &amp; Network Boundaries</string>
+    <string name="release679_hl_data_network_d">Data Saver can lower cover resolution globally. WebView cookies are isolated more safely, and plugin tag filtering gains request coalescing, backoff and list backfill.</string>
+    <string name="release679_hl_search_motion_t">Search &amp; List Interaction Polish</string>
+    <string name="release679_hl_search_motion_d">Search history now uses a history icon across icon families, the top search field supports global drag feedback, and async list motion and pill tab layouts are smoother.</string>
+</resources>

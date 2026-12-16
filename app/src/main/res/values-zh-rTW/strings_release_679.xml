@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release679_hl_predictive_freeze_t">預測返回時凍結影片與番劇詳情</string>
+    <string name="release679_hl_predictive_freeze_d">手勢期間保留目前畫面、留言位置與播放器折疊狀態；取消返回後從原內容繼續，減少頁面跳動，並修正番劇折疊列的播放狀態。</string>
+    <string name="release679_hl_video_detail_settings_t">影片詳情首幀與播放體驗最佳化</string>
+    <string name="release679_hl_video_detail_settings_d">提前快取詳情顯示設定，穩定播放器、正文與彈幕的首幀版面，完善播放面板、相關推薦與返回轉場。</string>
+    <string name="release679_hl_space_compact_t">UP 主空間資訊與投稿更緊湊</string>
+    <string name="release679_hl_space_compact_d">新增實名資訊與關注清單檢視，影片與圖文二級標籤改為緊湊寬度，長標籤支援橫向捲動。</string>
+    <string name="release679_hl_data_network_t">省流量封面與網路邊界最佳化</string>
+    <string name="release679_hl_data_network_d">省流量模式可進一步降低全域封面清晰度；加固 WebView Cookie 邊界，並完善外掛標籤過濾的並行、退避與清單回填。</string>
+    <string name="release679_hl_search_motion_t">搜尋與清單互動細節打磨</string>
+    <string name="release679_hl_search_motion_d">搜尋歷史改用歷史記錄圖示並適配多種圖示族，頂部搜尋框接入全域拖曳回饋；最佳化非同步清單動效與膠囊標籤版面。</string>
+</resources>

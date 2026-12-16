@@ -1498,7 +1498,8 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0130Highlights(663) + release0130Highlights(664) +
     release0131Highlights(665) + release0132Highlights(666) + release0133Highlights(667) +
     release0134Highlights(669) + release0136Highlights(672) + release0137Highlights(675) +
-    release0138Highlights(676) + release0139Highlights(677) + release0140Highlights(678)
+    release0138Highlights(676) + release0139Highlights(677) + release0140Highlights(678) +
+    release0141Highlights(679)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1544,6 +1545,62 @@ private fun release0132Highlights(versionCode: Int): List<UpdateHighlight> = lis
         title = localizedString(R.string.release666_hl_comment_network_t, "评论层级、网络与动效细节优化"),
         description = localizedString(R.string.release666_hl_comment_network_d, "增强评论楼中楼预览层级背景区分，优化代理、DoH、CDN 预取竞速、封面预加载与卡片动效。"),
         icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+)
+
+private fun release0141Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "predictive_freeze_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release679_hl_predictive_freeze_t, "预测返回时冻结视频与番剧详情"),
+        description = localizedString(
+            R.string.release679_hl_predictive_freeze_d,
+            "手势期间保留当前画面、评论位置和播放器折叠状态；取消返回后从原内容继续，减少页面跳动，并修正番剧折叠栏播放状态。",
+        ),
+        icon = UpdateHighlightIcon.PREDICTIVE_BACK_GESTURE,
+    ),
+    UpdateHighlight(
+        id = "video_detail_settings_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release679_hl_video_detail_settings_t, "视频详情首帧与播放体验优化"),
+        description = localizedString(
+            R.string.release679_hl_video_detail_settings_d,
+            "提前缓存详情显示设置，稳定播放器、正文和弹幕的首帧布局，完善播放面板、相关推荐与返回过渡。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "space_compact_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release679_hl_space_compact_t, "UP 主空间信息与投稿更紧凑"),
+        description = localizedString(
+            R.string.release679_hl_space_compact_d,
+            "新增实名信息和关注列表查看，视频与图文二级标签改为紧凑宽度，长标签支持横向滚动。",
+        ),
+        icon = UpdateHighlightIcon.CREATOR_PROFILE,
+    ),
+    UpdateHighlight(
+        id = "data_network_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release679_hl_data_network_t, "省流量封面与网络边界优化"),
+        description = localizedString(
+            R.string.release679_hl_data_network_d,
+            "省流量模式可进一步降低全局封面清晰度；加固 WebView Cookie 边界，并完善插件标签过滤的并发、退避与列表回填。",
+        ),
+        icon = UpdateHighlightIcon.NETWORK_SHIELD,
+    ),
+    UpdateHighlight(
+        id = "search_motion_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release679_hl_search_motion_t, "搜索与列表交互细节打磨"),
+        description = localizedString(
+            R.string.release679_hl_search_motion_d,
+            "搜索历史改用历史记录图标并适配多种图标族，顶部搜索框接入全局拖拽反馈；优化异步列表动效和胶囊标签布局。",
+        ),
+        icon = UpdateHighlightIcon.SEARCH,
     ),
 )
 

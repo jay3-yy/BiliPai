@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · [English](README_EN.md)
 
-<img src="https://img.shields.io/badge/Source-0.14.0%20%28678%29-007AFF?style=flat-square" alt="Source 0.14.0 (678)" />
+<img src="https://img.shields.io/badge/Source-0.14.1%20%28679%29-007AFF?style=flat-square" alt="Source 0.14.1 (679)" />
 <img src="https://img.shields.io/badge/Android-8.0%2B-34C759?style=flat-square" alt="Android 8.0+" />
 <img src="https://img.shields.io/badge/License-GPLv3-FF3B30?style=flat-square" alt="GPLv3" />
 
@@ -70,7 +70,7 @@
 - `.bpskin` 皮肤包：导入背景、颜色与部分动效资源，不执行代码。
 - `.bpplugin` Kotlin 插件包：目前支持包预览与能力授权，尚不执行外部 Dex。
 
-在插件中心启用“去广告增强”，可在“视频标签屏蔽词”中添加、删除关键词，按视频实际标签过滤首页推荐、搜索结果和详情相关推荐。修改规则后刷新对应列表生效；未配置标签词时不增加标签请求，查询失败或超时时保留未确认命中的视频。
+在插件中心启用“去广告增强”，可在“视频标签屏蔽词”中添加、删除关键词，按视频实际标签过滤首页推荐、搜索结果和详情相关推荐。修改规则后刷新对应列表生效；未配置标签词时不增加标签请求。标签查询会合并同视频请求并限制并发，遇到失败或限流时退避；查询完成后会自动回填当前首页和相关推荐列表，失败或超时时保留未确认命中的视频。
 
 导入第三方插件前，请检查来源与权限声明。开发说明见 [插件开发指南](docs/PLUGIN_DEVELOPMENT.md)、[Kotlin 插件 SDK](plugins/sdk/README.md) 与 [JS 插件示例](examples/plugins/README.md)。
 
@@ -134,6 +134,6 @@ Miuix 依赖从 GitHub Packages 获取，需在本机 `~/.gradle/gradle.properti
 
 <div align="center">
 
-<sub>源码版本 0.14.0（678） · 更新于 2026-12-16 · Made by [YangY](https://x.com/YangY_0x00)</sub>
+<sub>源码版本 0.14.1（679） · 更新于 2026-12-17 · Made by [YangY](https://x.com/YangY_0x00)</sub>
 
 </div>
