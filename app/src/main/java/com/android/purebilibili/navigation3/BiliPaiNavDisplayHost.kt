@@ -341,7 +341,10 @@ internal fun BiliPaiNavDisplayHost(
                     realtimeBlurEnabled = videoTransitionRealtimeBlurEnabled,
                     blurMotionTier = navBlurMotionTierProvider,
                     navigationControlFallback = true,
-                    freeDragPreview = target is BiliPaiNavKey.VideoDetail && videoFreeDragReturnEnabled && !reduceMotion,
+                    freeDragPreview = (target is BiliPaiNavKey.VideoDetail ||
+                        target is BiliPaiNavKey.Live ||
+                        target is BiliPaiNavKey.BangumiPlayer) &&
+                        videoFreeDragReturnEnabled && !reduceMotion,
                     cardTiming = cardTiming,
                     videoHeroMotionSpec = heroMotion,
                     returning = { target !in latestBackStack },
@@ -428,6 +431,7 @@ internal fun BiliPaiNavDisplayHost(
         liveContainerSnapshot, videoSharedTransitionDurationMillis,
         videoTransitionRealtimeBlurEnabled, navBlurMotionTierProvider,
         videoTransitionAdaptiveInfo, hostBounds, density, cardTiming,
+        videoFreeDragReturnEnabled, reduceMotion,
     ) {
         liveContainerSnapshot.mapValues { (target, source) ->
             val articleTarget = target is BiliPaiNavKey.ArticleDetail || target is BiliPaiNavKey.DynamicDetail
@@ -464,6 +468,8 @@ internal fun BiliPaiNavDisplayHost(
                 motionConfig = speedSettings.motionConfig,
                 windowCornerRadiiProvider = { hostWindowCornerRadii ?: WindowCornerRadii() },
                 adaptiveInfo = videoTransitionAdaptiveInfo,
+                freeDragEnabled = (target is BiliPaiNavKey.Live || target is BiliPaiNavKey.BangumiPlayer) &&
+                    videoFreeDragReturnEnabled && !reduceMotion,
             )
         }
     }
@@ -1502,8 +1508,16 @@ internal fun BiliPaiNavDisplayHost(
                             val sharedLiveTextureState = remember(key) { NavigationSharedLiveTextureState() }
                             val videoFreeDragRegionState = remember(key) { VideoFreeDragRegionState() }
                             val freeDragDriver = top.yukonga.miuix.kmp.nav.gesture.LocalNavFreeDragDriver.current
-                            val videoFreeDragEligible = key is BiliPaiNavKey.VideoDetail &&
-                                navigationOwnsSharedContainer &&
+                            val liveContainerTransition = LocalNavEntryTransition.current as? SettingsContainerTransition
+                            val liveOrBangumiContainerOwns =
+                                (key is BiliPaiNavKey.Live || key is BiliPaiNavKey.BangumiPlayer) &&
+                                    (liveContainerTransition != null || key in liveContainerTransitions)
+                            val videoFreeDragEligible = (
+                                ((key is BiliPaiNavKey.VideoDetail ||
+                                    key is BiliPaiNavKey.Live ||
+                                    key is BiliPaiNavKey.BangumiPlayer) && navigationOwnsSharedContainer) ||
+                                    liveOrBangumiContainerOwns
+                                ) &&
                                 videoFreeDragReturnEnabledState.value &&
                                 !reducedMotionState.value
                             val containerBounds = if (chatSpace != null) {
@@ -1540,7 +1554,11 @@ internal fun BiliPaiNavDisplayHost(
                                     morphSprings = settingsTransition.morphSprings,
                                     liveVideoTextureActive = { sharedLiveTextureState.active },
                                     freeDragReturnEnabled = {
-                                        videoFreeDragReturnEnabledState.value && key is BiliPaiNavKey.VideoDetail
+                                        videoFreeDragReturnEnabledState.value && (
+                                            key is BiliPaiNavKey.VideoDetail ||
+                                                key is BiliPaiNavKey.Live ||
+                                                key is BiliPaiNavKey.BangumiPlayer
+                                            )
                                     },
                                     wallpaperBacking = if (replayWallpaperInsideContainer) {
                                         Modifier.sharedGlobalWallpaperBackground(settingsContainerPageColor.value)
@@ -1559,7 +1577,13 @@ internal fun BiliPaiNavDisplayHost(
                                         enabled = videoFreeDragEligible,
                                         driver = freeDragDriver,
                                         regionState = videoFreeDragRegionState,
-                                        hostOriginYProvider = { navigationSharedSources.hostOrigin.y },
+                                        hostOriginYProvider = {
+                                            if (liveOrBangumiContainerOwns) {
+                                                liveContainerSources.hostOrigin.y
+                                            } else {
+                                                navigationSharedSources.hostOrigin.y
+                                            }
+                                        },
                                     ),
                             ) {
                             Box(
@@ -1574,6 +1598,16 @@ internal fun BiliPaiNavDisplayHost(
                                 ),
                             ) {
                                 chatSpace?.Background(navScope, AppSurfaceTokens.chromeBackground())
+                                // 直播/番剧卡片容器飞行期间暂缓目标页玻璃/Haze 离屏录制，只在边界翻转时更新。
+                                val containerBackdropPaused by remember(navScope, liveOrBangumiContainerOwns) {
+                                    derivedStateOf(structuralEqualityPolicy()) {
+                                        liveOrBangumiContainerOwns && (
+                                            navScope.isRemoving ||
+                                                navScope.gesture != null ||
+                                                navScope.relativeDepth <= -0.02f
+                                            )
+                                    }
+                                }
                                 // 窗口首屏及共享容器的内容随各自的转场入场。
                                 CompositionLocalProvider(
                                     com.android.purebilibili.core.ui.animation.LocalNavigationOwnsContentEntrance
@@ -1585,6 +1619,9 @@ internal fun BiliPaiNavDisplayHost(
                                         if (navigationOwnsSharedContainer) sharedLiveTextureState else null,
                                     LocalVideoFreeDragRegionState provides
                                         if (videoFreeDragEligible) videoFreeDragRegionState else null,
+                                    com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
+                                        (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
+                                            !containerBackdropPaused),
                                     LocalNavBackButtonEntryRootRef provides entryRootRef,
                                     com.android.purebilibili.core.ui.LocalTopBarActionTransition provides
                                         navigationActionModifier(

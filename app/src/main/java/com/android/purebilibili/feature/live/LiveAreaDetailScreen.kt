@@ -388,7 +388,12 @@ private fun LiveAreaRoomPage(
                 }
                 else -> items(state.rooms, key = { it.roomid }, contentType = { "live_room" }) { room ->
                     val card = LiveRoomCardUiModel(room.roomid, room.title, room.displayCover(showFirstFrame), room.uname, room.viewerCount(), room.areaName, room.watchedShow?.textLarge.orEmpty())
-                    LiveRoomCard(card, onClick = { onLiveClick(room.roomid, room.title, room.uname) }, onLongPress = { saveCover = card })
+                    LiveRoomCard(
+                        model = card,
+                        enableSharedCoverTransition = true,
+                        onClick = { onLiveClick(room.roomid, room.title, room.uname) },
+                        onLongPress = { saveCover = card },
+                    )
                 }
             }
             if (state.error == null && (state.hasMore || state.moreError != null)) {

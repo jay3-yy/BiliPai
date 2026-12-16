@@ -53,12 +53,34 @@ internal data class LiveCardContainerTransition(
     val badgeModifier: Modifier = Modifier,
 )
 
-private class LiveAvatarCompanionCapture(val layer: GraphicsLayer) {
+private class LiveAvatarCompanionCapture(private val graphicsContext: GraphicsContext) {
     val anchor = SettingsContainerAnchor()
+    var layer: GraphicsLayer? = null
+        private set
 
-    fun snapshot(origin: Offset): SettingsContainerCompanion? =
-        anchor.boundsInRoot?.takeIf { anchor.coordinates?.isAttached == true && anchor.recorded }
-            ?.let { SettingsContainerCompanion(layer, it.translate(-origin)) }
+    fun ensureLayer(): GraphicsLayer {
+        val existing = layer?.takeUnless { it.isReleased }
+        if (existing != null) return existing
+        val created = graphicsContext.createGraphicsLayer()
+        layer = created
+        anchor.recorded = false
+        return created
+    }
+
+    fun releaseIfIdle(retained: Boolean) {
+        if (retained) return
+        val current = layer ?: return
+        clearLiveTransitionLayer(current)
+        if (!current.isReleased) graphicsContext.releaseGraphicsLayer(current)
+        layer = null
+        anchor.recorded = false
+    }
+
+    fun snapshot(origin: Offset): SettingsContainerCompanion? {
+        val current = layer?.takeUnless { it.isReleased } ?: return null
+        return anchor.boundsInRoot?.takeIf { anchor.coordinates?.isAttached == true && anchor.recorded }
+            ?.let { SettingsContainerCompanion(current, it.translate(-origin)) }
+    }
 }
 
 private fun clearLiveTransitionLayer(layer: GraphicsLayer) {
@@ -73,27 +95,37 @@ private fun clearLiveTransitionLayer(layer: GraphicsLayer) {
 
 @Composable
 private fun rememberLiveAvatarCompanionCapture(): LiveAvatarCompanionCapture {
-    val layer = rememberGraphicsLayer()
-    val capture = remember(layer) { LiveAvatarCompanionCapture(layer) }
+    val graphicsContext = LocalGraphicsContext.current
+    val capture = remember(graphicsContext) { LiveAvatarCompanionCapture(graphicsContext) }
     DisposableEffect(capture) {
         onDispose {
             capture.anchor.detach()
-            clearLiveTransitionLayer(capture.layer)
+            capture.releaseIfIdle(retained = false)
         }
     }
     return capture
 }
 
-private fun LiveAvatarCompanionCapture.sourceModifier(hidden: () -> Boolean): Modifier = Modifier
+private fun LiveAvatarCompanionCapture.sourceModifier(
+    active: () -> Boolean,
+    hidden: () -> Boolean,
+): Modifier = Modifier
     .onGloballyPositioned(anchor::update)
     .drawWithContent {
-        // 快照始终保留原始字形，显隐只作用于列表中的原位绘制。
         val hide = hidden()
-        if (!hide || !anchor.recorded) {
-            layer.record { this@drawWithContent.drawContent() }
+        if (!active()) {
+            if (!hide) drawContent()
+            return@drawWithContent
+        }
+        val targetLayer = ensureLayer()
+        // 快照仅在尚未录制或非隐藏的按压预热态录制，避免转场/静止列表逐帧重录。
+        if (!hide && !anchor.recorded) {
+            targetLayer.record { this@drawWithContent.drawContent() }
             anchor.recorded = true
         }
-        if (!hide) drawLayer(layer)
+        if (!hide) {
+            if (anchor.recorded) drawLayer(targetLayer) else drawContent()
+        }
     }
 
 /** 每个实际入口持有自己的快照；同一房间的头像与卡片不会共用落点。 */
@@ -206,11 +238,15 @@ internal fun rememberLiveCardContainerTransition(
     val captureScope = rememberCoroutineScope()
     val radiusPx = with(LocalDensity.current) { cornerRadius.toPx() }
     fun releaseLiveLayerIfIdle() {
-        val current = layerState.value ?: return
-        val retainedByContainer = sources.sources[target]?.let { it.anchor === anchor && it.layer === current } == true
-        val retainedByCardManager =
+        val current = layerState.value
+        val retainedByContainer = current != null &&
+            sources.sources[target]?.let { it.anchor === anchor && it.layer === current } == true
+        val retainedByCardManager = current != null &&
             com.android.purebilibili.core.util.CardPositionManager.isNativeVideoCardLayerCurrentOwner(current)
-        if (selected || retainedByContainer || retainedByCardManager) return
+        val retained = selected || retainedByContainer || retainedByCardManager
+        nameCapture?.releaseIfIdle(retained)
+        badgeCapture?.releaseIfIdle(retained)
+        if (current == null || retained) return
         clearLiveTransitionLayer(current)
         if (!current.isReleased) graphicsContext.releaseGraphicsLayer(current)
         layerState.value = null
@@ -306,7 +342,8 @@ internal fun rememberLiveCardContainerTransition(
                     }
                     return@drawWithContent
                 }
-                if (!hideAvatar || !anchor.recorded) {
+                // 仅在按压预热阶段或尚未录制时执行离屏录制；转场飞行中直接复用既有快照，避免主线程逐帧重录。
+                if (!anchor.recorded || (recording && !hideAvatar && !inFlightReturn)) {
                     currentLayer.record { this@drawWithContent.drawContent() }
                     anchor.recorded = true
                 }
@@ -334,12 +371,14 @@ internal fun rememberLiveCardContainerTransition(
             onClick()
         },
         enabled = true,
-        // 昵称与标记由导航飞行层重放，原位内容只在来源重新呈现时接回。
-        companionModifier = nameCapture?.sourceModifier {
-            selected && navigationScope?.let { it.relativeDepth > 0f || it.isRunning } == true
-        } ?: Modifier,
-        badgeModifier = badgeCapture?.sourceModifier {
-            selected && navigationScope?.let { it.relativeDepth > 0f || it.isRunning } == true
-        } ?: Modifier,
+        // 昵称与标记由导航飞行层重放，原位内容只在来源重新呈现时接回；静止列表不分配离屏层。
+        companionModifier = nameCapture?.sourceModifier(
+            active = { recording || selected || sources.sources[target]?.anchor === anchor },
+            hidden = { selected && navigationScope?.let { it.relativeDepth > 0f || it.isRunning } == true },
+        ) ?: Modifier,
+        badgeModifier = badgeCapture?.sourceModifier(
+            active = { recording || selected || sources.sources[target]?.anchor === anchor },
+            hidden = { selected && navigationScope?.let { it.relativeDepth > 0f || it.isRunning } == true },
+        ) ?: Modifier,
     )
 }

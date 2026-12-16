@@ -94,6 +94,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -876,6 +879,13 @@ private fun LiveRoomScreen(
             } == true
         }
     }
+    val liveFreeDragRegion = com.android.purebilibili.navigation3.LocalVideoFreeDragRegionState.current
+    val liveFreeDragNestedScrollObserver = remember(liveFreeDragRegion) {
+        liveFreeDragRegion?.let {
+            com.android.purebilibili.navigation3.createVideoFreeDragNestedScrollObserver(it)
+        }
+    }
+    var livePlayerBottomPx by remember { mutableIntStateOf(0) }
     val useTextureSurfaceForLivePlayer = com.android.purebilibili.feature.video.ui.section.shouldUsePlayerPageTexture(
         hdr = liveHdrSurfaceRequired,
         existingTextureRequest = shouldUseTextureSurfaceForLivePlayer(
@@ -883,7 +893,7 @@ private fun LiveRoomScreen(
             hasAnimatedVisibilityScope = animatedVisibilityScope != null,
             requiresHdrSurfaceOutput = liveHdrSurfaceRequired,
             hasContainerTransition = LocalLiveCardContainerActive.current,
-        ),
+        ) || (liveFreeDragRegion != null && !isFullscreen && !pipPresentation && !isLiveAudioOnly),
     )
     val livePlayerBackdrop = remember { PlayerPageBackdropCapture() }
     val hasLiveTextureView = playerViewRef?.videoSurfaceView is android.view.TextureView
@@ -1274,6 +1284,9 @@ private fun LiveRoomScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { coordinates ->
+                    livePlayerBottomPx = (coordinates.positionInRoot().y + coordinates.size.height).roundToInt()
+                }
                 .background(roomColorTokens.baseBackgroundColor)
                 .withBasicDesktopPlayerPointerInteractions(
                     pointerState = liveDesktopPointerState,
@@ -1479,7 +1492,7 @@ private fun LiveRoomScreen(
                     glassEnabled = livePageGlassSupported,
                     onBackdropRequiredChange = { liveBackdropRequired = it },
                     gestureGlassVisible = livePlayerBackdrop.gestureGlassVisible,
-                    isPlaying = exoPlayer.playWhenReady,
+                    isPlaying = livePlayWhenReady,
                     isFullscreen = isFullscreen,
                     gesturePolicy = playerGesturePolicy,
                     fullscreenRequested = fullscreenRequested,
@@ -1869,10 +1882,44 @@ private fun LiveRoomScreen(
         )
     }
 
+    val liveFreeDragPageAllowed = liveFreeDragRegion != null &&
+        !isFullscreen &&
+        !pipPresentation &&
+        !isLandscape &&
+        !isScreenLocked &&
+        !showDanmakuSettingsDialog &&
+        !showStreamSourceSheet &&
+        !showVolumeDialog &&
+        !showPlaybackPreferences &&
+        !showPlayerInfoDialog &&
+        !showShutdownTimerDialog &&
+        !showContributionRankSheet &&
+        !showBlockDialogState.value &&
+        reportTargetState.value == null &&
+        fansPanelUrl == null
+    val liveFreeDragInPanelMode = liveFreeDragPageAllowed &&
+        liveLayoutMode == LiveRoomLayoutMode.PortraitPanel
+    SideEffect {
+        liveFreeDragRegion?.let { region ->
+            region.enabled = liveFreeDragPageAllowed
+            region.playerBottomPx = livePlayerBottomPx
+            region.allowHorizontalSwipe = liveFreeDragInPanelMode
+            region.allowPullDown = liveFreeDragInPanelMode
+        }
+    }
+    DisposableEffect(liveFreeDragRegion) {
+        onDispose { liveFreeDragRegion?.clear() }
+    }
+
     // 统一容器承载直播布局和页面级浮层。
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .then(
+                if (liveFreeDragNestedScrollObserver != null) {
+                    Modifier.nestedScroll(liveFreeDragNestedScrollObserver)
+                } else Modifier
+            )
             .then(keyboardModifier)
 
     ) {

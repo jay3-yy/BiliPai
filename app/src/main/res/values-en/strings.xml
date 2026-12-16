@@ -632,7 +632,7 @@
     <string name="animation_exit_direction_summary">Only used with the Scale style</string>
     <string name="animation_fullscreen_swipe_back_on">Swipe right from the middle of lists and settings pages to go back</string>
     <string name="animation_fullscreen_swipe_back_off">Use the system back gesture from the screen edge</string>
-    <string name="animation_video_free_drag_return_on">Swipe sideways outside the player, pull down at the top, or use the system back gesture. Drag in any direction and release to return the video to its card.</string>
+    <string name="animation_video_free_drag_return_on">Swipe sideways outside the player, pull down at the top, or use the system back gesture. Drag video, live, or bangumi pages in any direction and release to return to the card.</string>
     <string name="animation_video_free_drag_return_off">Use the standard card zoom return path</string>
     <string name="animation_video_speed_summary">Transition speed when opening or leaving a detail page</string>
     <string name="animation_custom_duration_title">Custom duration</string>

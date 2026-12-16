@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -60,6 +61,7 @@ internal class SettingsContainerTransition(
     private val adaptiveInfo: VideoTransitionAdaptiveInfo = VideoTransitionAdaptiveInfo(),
     private val motionConfig: com.android.purebilibili.core.store.CardTransitionMotionConfig =
         com.android.purebilibili.core.store.CardTransitionMotionConfig.Standard,
+    private val freeDragEnabled: Boolean = false,
 ) : NavTransition {
     // 按页面 scope 持有，避免同一转场同时处理来源页与目标页时共享可变 Path。
     private class DrawingResources {
@@ -69,35 +71,61 @@ internal class SettingsContainerTransition(
     private val blurCache = BlurRenderEffectCache()
     private val cardFrameCache = VideoCardTransitionBackgroundFrameCache()
     private val coveredShapeCache = MiuixVideoCardCoveredShapeCache()
+    private val freeDragController = SharedContainerFreeDragController()
 
-    private fun cardBackgroundFrame(scope: NavTransitionScope) = cardFrameCache.resolve(
-        progress = scope.relativeDepth.coerceIn(0f, 1f),
-        blurProgress = containerEffectProgress(scope.relativeDepth, motionConfig.blurRhythm.effectsResponseScale),
-        maskProgress = containerEffectProgress(scope.relativeDepth, motionConfig.blurRhythm.maskResponseScale),
-        phase = when {
-            scope.relativeDepth >= 1f -> VideoCardTransitionBackgroundPhase.HELD
-            scope.change == NavChange.Pop || scope.change is NavChange.MultiPop || scope.gesture != null ->
-                VideoCardTransitionBackgroundPhase.RETURNING
-            else -> VideoCardTransitionBackgroundPhase.OPENING
-        },
-        motionTier = blurMotionTierProvider(),
-        isLightBackground = isLightBackground(),
-        isGestureRestoreInProgress = scope.settle?.phase == NavSettlePhase.Cancel,
-        density = scope.density.density,
-        deviceCornerRadiusPx = 0f,
-        scaleReduction = 0f, // 整页只在导航图层缩放一次。
-    )
+    private fun NavMotion.withFreeDragPreview(): NavMotion = if (freeDragEnabled) {
+        NavMotion(
+            commit = if (customTiming?.hasCustomTiming == true) commit else NavSettleSpec.Tween(
+                durationMillis = FREE_DRAG_RETURN_MS,
+                easing = androidx.compose.animation.core.CubicBezierEasing(0.28f, 0.33f, 0.48f, 1f),
+            ),
+            cancel = cancel,
+            programmatic = programmatic,
+            previewFraction = FREE_DRAG_PREVIEW_FRACTION,
+        )
+    } else this
+
+    private fun cardBackgroundFrame(scope: NavTransitionScope): com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundFrame {
+        val depth = scope.relativeDepth.coerceIn(0f, 1f)
+        val freeDragPreview = freeDragEnabled && (
+            scope.gesture != null ||
+                scope.settle?.phase == NavSettlePhase.Cancel ||
+                scope.settle?.phase == NavSettlePhase.Commit
+            )
+        val effectiveBlurProgress = if (freeDragPreview) {
+            containerEffectProgress(freeDragBlurProgress(depth), motionConfig.blurRhythm.effectsResponseScale)
+        } else {
+            containerEffectProgress(depth, motionConfig.blurRhythm.effectsResponseScale)
+        }
+        return cardFrameCache.resolve(
+            progress = depth,
+            blurProgress = effectiveBlurProgress,
+            maskProgress = containerEffectProgress(depth, motionConfig.blurRhythm.maskResponseScale),
+            phase = when {
+                scope.relativeDepth >= 1f -> VideoCardTransitionBackgroundPhase.HELD
+                scope.change == NavChange.Pop || scope.change is NavChange.MultiPop || scope.gesture != null ->
+                    VideoCardTransitionBackgroundPhase.RETURNING
+                else -> VideoCardTransitionBackgroundPhase.OPENING
+            },
+            motionTier = blurMotionTierProvider(),
+            isLightBackground = isLightBackground(),
+            isGestureRestoreInProgress = scope.settle?.phase == NavSettlePhase.Cancel,
+            density = scope.density.density,
+            deviceCornerRadiusPx = 0f,
+            scaleReduction = 0f, // 整页只在导航图层缩放一次。
+        )
+    }
     override val handlesOwnClipping = true
     override val preparesEnterFrame = !videoCardMotionEnabled
     override val retainsSpringOvershoot = !videoCardMotionEnabled && customTiming == null
     private val scaledCommitStiffness = resolveScaledContainerSpringStiffness(500f, springResponseScale)
     private val scaledCancelStiffness = resolveScaledContainerSpringStiffness(700f, springResponseScale)
-    private val enterMotion = customTiming?.let { sharedCardMotion(it, false) } ?: NavMotion(
+    private val enterMotion = (customTiming?.let { sharedCardMotion(it, false) } ?: NavMotion(
         programmatic = NavSettleSpec.Tween(durationMillis, LinearEasing),
         commit = NavSettleSpec.Spring(dampingRatio = 0.88f, stiffness = scaledCommitStiffness, clampOvershoot = false),
         cancel = NavSettleSpec.Spring(dampingRatio = 1f, stiffness = scaledCancelStiffness),
-    )
-    private val returnMotion = customTiming?.let { sharedCardMotion(it, true) } ?: NavMotion(
+    )).withFreeDragPreview()
+    private val returnMotion = (customTiming?.let { sharedCardMotion(it, true) } ?: NavMotion(
         // 点按返回临界阻尼单段平滑落位；预测返回甩手由单弹簧自然承接初速度并做极轻微过冲收敛。
         programmatic = NavSettleSpec.Spring(
             dampingRatio = 1f,
@@ -111,7 +139,7 @@ internal class SettingsContainerTransition(
             NavSettleSpec.Spring(it.dampingRatio, it.stiffness, clampOvershoot = false, visibilityThreshold = 0.0001f)
         },
         cancel = NavSettleSpec.Spring(dampingRatio = 1f, stiffness = scaledCancelStiffness),
-    )
+    )).withFreeDragPreview()
 
     private val videoMotionSpec = com.android.purebilibili.core.ui.transition
         .resolveVideoHeroMotionSpec(
@@ -131,10 +159,10 @@ internal class SettingsContainerTransition(
         }
     private val videoEnterMotion = com.android.purebilibili.navigation3.predictiveback.resolveVideoHeroNavMotion(
         videoMotionSpec, returning = false,
-    )
+    ).withFreeDragPreview()
     private val videoReturnMotion = com.android.purebilibili.navigation3.predictiveback.resolveVideoHeroNavMotion(
         videoMotionSpec, returning = true,
-    )
+    ).withFreeDragPreview()
 
     override val motion: NavMotion get() = if (videoCardMotionEnabled) {
         if (source.hasOpened) videoReturnMotion else videoEnterMotion
@@ -145,7 +173,8 @@ internal class SettingsContainerTransition(
     override fun Modifier.transformEntry(scope: NavTransitionScope): Modifier {
         val drawing = DrawingResources()
         val returnInFlight = {
-            scope.role == NavRole.Outgoing && scope.isRunning
+            (scope.role == NavRole.Outgoing && scope.isRunning) ||
+                (freeDragEnabled && freeDragController.hidesSourceCard(scope.gesture, scope.settle))
         }
         return this
             .then(if (cardBackgroundEffectsEnabled) Modifier.graphicsLayer {
@@ -207,6 +236,7 @@ internal class SettingsContainerTransition(
                     return@drawWithContent
                 }
                 if (scope.relativeDepth == 0f) {
+                    freeDragController.reset()
                     source.hasOpened = true
                     drawContent()
                     return@drawWithContent
@@ -216,7 +246,16 @@ internal class SettingsContainerTransition(
                     (1f + scope.relativeDepth).coerceIn(0f, 1f),
                     reducedMotion = blurMotionTierProvider() == MotionTier.Reduced,
                 ) else 1f
-                if (!source.isUsable(scope.layoutSize, expectedSourceScale)) {
+                val freeDragSessionActive = freeDragEnabled && source.hasOpened &&
+                    (scope.gesture != null || freeDragController.isActive)
+                val hasUsableSource = source.isUsable(scope.layoutSize, expectedSourceScale) || (
+                    freeDragSessionActive &&
+                        scope.layoutSize == source.hostSize &&
+                        source.bounds.width > 1f &&
+                        source.bounds.height > 1f
+                    )
+                if (!hasUsableSource) {
+                    freeDragController.reset()
                     // 窗口变化或来源已卸载时只淡化，不能收回旧窗口中的错误位置。
                     val alpha = (1f + scope.relativeDepth).coerceIn(0f, 1f)
                     drawContext.canvas.saveLayer(destination, drawing.alphaPaint.apply { this.alpha = alpha })
@@ -224,22 +263,60 @@ internal class SettingsContainerTransition(
                     drawContext.canvas.restore()
                     return@drawWithContent
                 }
-                val frame = resolveSettingsContainerFrame(
-                    source = source.bounds,
-                    destination = destination,
-                    scope = scope,
-                    hasOpened = source.hasOpened,
-                    videoCardMotionEnabled = videoCardMotionEnabled,
-                    driverEased = customTiming != null,
-                )
+                val openFraction = (1f + scope.relativeDepth).coerceIn(0f, 1f)
+                val freeDragSample = if (freeDragEnabled && source.hasOpened) {
+                    freeDragController.sample(
+                        gesture = scope.gesture,
+                        settle = scope.settle,
+                        openFraction = openFraction,
+                        sourceRect = source.bounds,
+                        hostWidthPx = size.width,
+                        hostHeightPx = size.height,
+                        scaleDestinationToWidth = true,
+                        freeDragEnabled = true,
+                        isVideoMediaCard = true,
+                        hasOpened = source.hasOpened,
+                        reducedMotion = blurMotionTierProvider() == MotionTier.Reduced,
+                        durationScale = 1f,
+                        frameNanos = System.nanoTime(),
+                    )
+                } else {
+                    freeDragController.reset()
+                    null
+                }
+                val frame = if (freeDragSample != null) {
+                    val g = freeDragSample.geometry
+                    SettingsContainerFrame(
+                        bounds = Rect(
+                            left = g.translationX,
+                            top = g.translationY,
+                            right = g.translationX + size.width * g.outerScaleX,
+                            bottom = g.translationY + size.height * g.outerScaleY,
+                        ),
+                        contentAlpha = freeDragSample.contentOpen,
+                        cornerFraction = freeDragSample.cornerProgress,
+                    )
+                } else {
+                    resolveSettingsContainerFrame(
+                        source = source.bounds,
+                        destination = destination,
+                        scope = scope,
+                        hasOpened = source.hasOpened,
+                        videoCardMotionEnabled = videoCardMotionEnabled,
+                        driverEased = customTiming != null,
+                    )
+                }
                 // 头像入口按自身尺寸提前交接，不能沿用设置行的整页内容放大。
                 // 两种材质共用此入口；直播封面卡片与设置容器保留原有时机和缩放。
-                val avatarFrame = if (source.avatarSource) {
+                val avatarFrame = if (source.avatarSource && freeDragSample == null) {
                     resolveLiveAvatarContainerContentFrame(frame.bounds.width / source.bounds.width)
                 } else null
                 val contentAlpha = avatarFrame?.contentAlpha ?: frame.contentAlpha
                 val sourceAlpha = avatarFrame?.sourceAlpha ?: (1f - frame.contentAlpha)
                 val sourceScale = avatarFrame?.sourceScale ?: (frame.bounds.width / source.bounds.width)
+                val contentScale = if (freeDragSample != null) {
+                    (frame.bounds.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.01f)
+                } else 1f
                 val corners = resolveSettingsContainerCornerRadii(
                     sourceTopRadius = source.topRadius,
                     sourceBottomRadius = source.bottomRadius,
@@ -260,18 +337,22 @@ internal class SettingsContainerTransition(
                         ),
                     )
                 }
+                val rotationDegrees = freeDragSample?.rotationZ ?: 0f
+                val needsRotation = kotlin.math.abs(rotationDegrees) > 0.01f
+                if (needsRotation) {
+                    drawContext.canvas.save()
+                    drawContext.transform.rotate(rotationDegrees, pivot = frame.bounds.center)
+                }
                 clipPath(path) {
                     drawRect(lerp(source.color, pageColor(), contentAlpha), frame.bounds.topLeft, frame.bounds.size)
-                    // 源行与目标页共用一个透明度时钟；目标页出现后不残留源文字和图标。
+                    // 源行与目标页共用一个透明度时钟；直接驱动 GraphicsLayer.alpha 避免额外 saveLayer 离屏分配。
                     if (sourceAlpha > 0f) {
-                        if (sourceAlpha < 1f) {
-                            drawContext.canvas.saveLayer(frame.bounds, drawing.alphaPaint.apply { alpha = sourceAlpha })
-                        }
-                        // 仅重放当前行自己的图层，避免递归采集整页或玻璃背景。
+                        val previousSourceAlpha = source.layer.alpha
+                        source.layer.alpha = sourceAlpha
                         translate(frame.bounds.left, frame.bounds.top) {
                             scale(sourceScale, sourceScale, pivot = Offset.Zero) { drawLayer(source.layer) }
                         }
-                        if (sourceAlpha < 1f) drawContext.canvas.restore()
+                        source.layer.alpha = previousSourceAlpha
                     }
                     if (contentAlpha > 0f) {
                         // 两种材质及模糊开关共用：仅淡入淡出需要整组 alpha 离屏合成，
@@ -280,25 +361,36 @@ internal class SettingsContainerTransition(
                         if (needsContentLayer) {
                             drawContext.canvas.saveLayer(frame.bounds, drawing.alphaPaint.apply { alpha = contentAlpha })
                         }
-                        // 页面按原始大小渲染，容器边界移动而不是反复测量页面。
-                        translate(frame.bounds.left, frame.bounds.top) { this@drawWithContent.drawContent() }
+                        // 页面按原始大小渲染，容器边界移动而不是反复测量页面；自由拖拽时按容器宽度等比缩放。
+                        translate(frame.bounds.left, frame.bounds.top) {
+                            if (contentScale != 1f) {
+                                scale(contentScale, contentScale, pivot = Offset.Zero) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            } else {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
                         if (needsContentLayer) drawContext.canvas.restore()
                     }
+                }
+                if (needsRotation) {
+                    drawContext.canvas.restore()
                 }
                 // 昵称与直播标记位于圆形主容器之外，在同一飞行层按主容器几何移动，避免被圆形裁掉。
                 val companionAlpha = sourceAlpha
                 if (companionAlpha > 0f && source.companions.isNotEmpty()) {
                     val factor = sourceScale
-                    if (companionAlpha < 1f) {
-                        drawContext.canvas.saveLayer(destination, drawing.alphaPaint.apply { alpha = companionAlpha })
-                    }
-                    source.companions.forEach { companion ->
+                    for (i in source.companions.indices) {
+                        val companion = source.companions[i]
                         val offset = frame.bounds.topLeft + (companion.bounds.topLeft - source.bounds.topLeft) * factor
+                        val previousCompanionAlpha = companion.layer.alpha
+                        companion.layer.alpha = companionAlpha
                         translate(offset.x, offset.y) {
                             scale(factor, factor, pivot = Offset.Zero) { drawLayer(companion.layer) }
                         }
+                        companion.layer.alpha = previousCompanionAlpha
                     }
-                    if (companionAlpha < 1f) drawContext.canvas.restore()
                 }
             }
             .then(if (useSharedSnapshotBlur) Modifier.videoCardTransitionSnapshotBlur(

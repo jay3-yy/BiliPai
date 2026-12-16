@@ -127,6 +127,7 @@ import com.android.purebilibili.feature.bangumi.ui.player.BangumiErrorContent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import com.android.purebilibili.core.util.FormatUtils
 import androidx.compose.material.icons.Icons
 import androidx.compose.animation.core.animateFloatAsState
@@ -145,6 +146,7 @@ import com.android.purebilibili.feature.video.policy.reduceVideoDetailPreScroll
 import com.android.purebilibili.feature.video.screen.rememberInlinePortraitPlayerCollapseState
 import com.android.purebilibili.feature.video.screen.PlayerCollapsePlaybackEffect
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppText
@@ -1743,7 +1745,7 @@ fun BangumiPlayerScreen(
                 movableContentOf { latestInlinePlayerContent.value() }
             }
             if (bangumiSplitPanes) {
-                com.android.purebilibili.core.ui.adaptive.AppHingePaneLayout(
+                com.android.purebilibili.feature.video.ui.overlay.PlayerHingePaneLayout(
                     modifier = Modifier.fillMaxSize(),
                     primaryContent = {
                         Box(
@@ -1799,10 +1801,40 @@ fun BangumiPlayerScreen(
                     supportingContent = supportingContent,
                 )
             } else {
-                // 竖屏：播放器 + 内容 (支持下滑收起播放器)
+                // 竖屏：播放器 + 内容 (支持下滑收起播放器 & 自由跟手返回)
+                val bangumiFreeDragRegion = com.android.purebilibili.navigation3.LocalVideoFreeDragRegionState.current
+                val bangumiFreeDragNestedScrollObserver = remember(bangumiFreeDragRegion) {
+                    bangumiFreeDragRegion?.let {
+                        com.android.purebilibili.navigation3.createVideoFreeDragNestedScrollObserver(it)
+                    }
+                }
+                var bangumiPlayerBottomPx by remember { mutableIntStateOf(0) }
+                val playerExpandedForFreeDrag by remember {
+                    derivedStateOf { collapseProgressProvider() <= 0.01f }
+                }
+                val bangumiFreeDragAllowed = bangumiFreeDragRegion != null &&
+                    !isFullscreen &&
+                    !isInPipMode &&
+                    !commentPanelVisible
+                SideEffect {
+                    bangumiFreeDragRegion?.let { region ->
+                        region.enabled = bangumiFreeDragAllowed
+                        region.playerBottomPx = bangumiPlayerBottomPx
+                        region.allowHorizontalSwipe = bangumiFreeDragAllowed
+                        region.allowPullDown = bangumiFreeDragAllowed && playerExpandedForFreeDrag
+                    }
+                }
+                DisposableEffect(bangumiFreeDragRegion) {
+                    onDispose { bangumiFreeDragRegion?.clear() }
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(
+                            if (bangumiFreeDragNestedScrollObserver != null) {
+                                Modifier.nestedScroll(bangumiFreeDragNestedScrollObserver)
+                            } else Modifier
+                        )
                         .nestedScroll(nestedScrollConnection)
                 ) {
                     // 状态栏区域：展开时跟随视频沉浸模糊，下滑折叠时在 draw 阶段平滑过渡到折叠顶栏底色并停用模糊，避免顶部残留模糊带
@@ -1844,6 +1876,9 @@ fun BangumiPlayerScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onGloballyPositioned { coordinates ->
+                                bangumiPlayerBottomPx = (coordinates.positionInRoot().y + coordinates.size.height).roundToInt()
+                            }
                             .layout { measurable, constraints ->
                                 val heightPx = lerp(
                                     playerHeight,

@@ -1,4 +1,6 @@
 package com.android.purebilibili.feature.live.components
+import com.android.purebilibili.feature.video.ui.overlay.BindTabletopDetailControls
+import com.android.purebilibili.feature.video.ui.overlay.LocalTabletopDetailControls
 import com.android.purebilibili.core.ui.components.appElasticPress
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
@@ -317,8 +319,6 @@ fun LivePlayerControls(
     val audioManager = remember { context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager }
     val backIcon = rememberAppBackIcon()
     val commentIcon = rememberAppCommentIcon()
-    val playIcon = rememberAppPlayIcon()
-    val refreshIcon = rememberAppRefreshIcon()
     var gestureKind by remember { mutableStateOf(GestureLevelKind.Volume) }
     var gesturePercent by remember { mutableFloatStateOf(0f) }
     // 中部手势按当前全屏状态决定进入或退出。
@@ -718,126 +718,35 @@ fun LivePlayerControls(
                 }
             }
         }
-        AnimatedVisibility(
-            visible = effectiveControlsVisible,
-            enter = fadeIn(), exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomControlsBottomPadding),
-        ) {
-            BoxWithConstraints {
-                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-                val compact = maxWidth < ((if (glass) 520 else 360) * fontScale).dp
-                val twoRows = isFullscreen && compact
-                val collapseTools = !twoRows && glass && maxWidth < (400 * fontScale).dp
-                val collapseRefresh = !twoRows && glass && maxWidth < (320 * fontScale).dp
-                val buttonSpacing = if (glass) 6.dp else 0.dp
-                val bottomBarModifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (!glass) Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))) else Modifier)
-                    .then(if (applyBottomSystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
-                    .padding(horizontal = 14.dp, vertical = 13.dp)
-                val playbackButtons: @Composable () -> Unit = {
-                    LivePlayerIconButton(if (isPlaying) Icons.Outlined.Pause else playIcon, stringResource(if (isPlaying) R.string.w12_live_ctrl_pause else R.string.w12_live_ctrl_play), false, true, onPlayPause)
-                    if (!collapseRefresh) LivePlayerIconButton(refreshIcon, stringResource(R.string.w12_refresh), false, true, onRefresh)
-                }
-                val danmakuButtons: @Composable () -> Unit = {
-                    if (!collapseTools) LivePlayerIconButton(Icons.Outlined.Block, stringResource(R.string.w12_live_ctrl_block), false, true, onOpenBlockSettings)
-                    LivePlayerDanmakuControls(
-                        enabled = isDanmakuEnabled,
-                        showSettings = isFullscreen || !collapseTools,
-                        onToggle = onToggleDanmaku,
-                        onOpenSettings = onOpenDanmakuSettings,
-                        source = danmakuSettingsSource,
-                    )
-                }
-                val fullscreenButton: @Composable () -> Unit = {
-                    LivePlayerIconButton(
-                        if (isFullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
-                        stringResource(if (isFullscreen) R.string.w12_live_ctrl_exit_fullscreen else R.string.w12_live_ctrl_fullscreen),
-                        false, true, onToggleFullscreen,
-                    )
-                }
-                val pictureMenus: @Composable () -> Unit = {
-                    val anchorSize = Modifier.height(if (glass) 34.dp else 30.dp).widthIn(min = 50.dp, max = 90.dp)
-                    val aspectRatioCd = stringResource(R.string.w12_live_ctrl_aspect_ratio)
-                    LivePlayerActionMenu(
-                        compact = true,
-                        onExpandedChange = { menuExpanded = it },
-                        anchorModifier = anchorSize.semantics { contentDescription = aspectRatioCd },
-                        groups = listOf(videoFitOptions),
-                    ) {
-                        AppText(videoFitDesc, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 10.dp), overflow = TextOverflow.Ellipsis)
-                    }
-                    if (qualityOptions.isNotEmpty()) {
-                        val qualityCd = stringResource(R.string.w12_live_ctrl_quality)
-                        LivePlayerActionMenu(
-                            compact = true,
-                            onExpandedChange = { menuExpanded = it },
-                            anchorModifier = anchorSize.semantics { contentDescription = qualityCd },
-                            groups = listOf(qualityOptions),
-                        ) {
-                            AppText(currentQualityDesc, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 10.dp), overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-                if (twoRows) {
-                    // 窄全屏换行，玻璃和原生控件各自使用已有的触控尺寸。
-                    Column(bottomBarModifier, verticalArrangement = Arrangement.spacedBy(buttonSpacing)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
-                        ) {
-                            playbackButtons()
-                            danmakuButtons()
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(buttonSpacing, Alignment.End),
-                        ) {
-                            pictureMenus()
-                            fullscreenButton()
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = bottomBarModifier,
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
-                    ) {
-                        playbackButtons()
-                        Spacer(Modifier.weight(1f))
-                        danmakuButtons()
-                        if (!compact) {
-                            pictureMenus()
-                        } else {
-                            val actRefresh = stringResource(R.string.w12_refresh)
-                            val actBlock = stringResource(R.string.w12_live_ctrl_block)
-                            val actDmSettings = stringResource(R.string.w12_live_ctrl_dm_settings)
-                            val actAspect = stringResource(R.string.w12_live_ctrl_aspect_fmt, videoFitDesc)
-                            val actQuality = stringResource(R.string.w12_live_ctrl_quality_fmt, currentQualityDesc)
-                            LivePlayerActionMenu(
-                                sourceOverride = danmakuSettingsSource.takeIf { collapseTools },
-                                compact = true,
-                                onExpandedChange = { menuExpanded = it },
-                                anchorModifier = if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.size(30.dp),
-                                groups = listOf(buildList {
-                                    if (collapseRefresh) add(AppWindowAction(actRefresh, onClick = onRefresh))
-                                    if (collapseTools) {
-                                        add(AppWindowAction(actBlock, onClick = onOpenBlockSettings))
-                                        add(AppWindowAction(actDmSettings, onClick = onOpenDanmakuSettings))
-                                    }
-                                    add(AppWindowAction(actAspect, children = videoFitOptions))
-                                    if (qualityOptions.isNotEmpty()) add(AppWindowAction(actQuality, children = qualityOptions))
-                                }),
-                            ) { AppIcon(Icons.Outlined.Tune, stringResource(if (collapseTools) R.string.w12_live_ctrl_player_tools else R.string.w12_live_ctrl_aspect_and_quality), tint = Color.White, modifier = Modifier.size(18.dp)) }
-                        }
-                        fullscreenButton()
-                    }
-                }
-            }
+        val dock = LocalTabletopDetailControls.current?.takeIf { !isFullscreen && !isLocked }
+        val bottomControls: @Composable () -> Unit = {
+            LiveBottomControls(
+                isPlaying = isPlaying,
+                isFullscreen = isFullscreen,
+                applyBottomSystemBarPadding = dock == null && applyBottomSystemBarPadding,
+                onPlayPause = onPlayPause,
+                onRefresh = onRefresh,
+                onToggleFullscreen = onToggleFullscreen,
+                isDanmakuEnabled = isDanmakuEnabled,
+                onToggleDanmaku = onToggleDanmaku,
+                onOpenDanmakuSettings = onOpenDanmakuSettings,
+                danmakuSettingsSource = danmakuSettingsSource,
+                onOpenBlockSettings = onOpenBlockSettings,
+                videoFitDesc = videoFitDesc,
+                videoFitOptions = videoFitOptions,
+                currentQualityDesc = currentQualityDesc,
+                qualityOptions = qualityOptions,
+                onMenuExpandedChange = { menuExpanded = it },
+            )
+        }
+        if (dock != null) {
+            BindTabletopDetailControls(dock, bottomControls)
+        } else {
+            AnimatedVisibility(
+                visible = effectiveControlsVisible,
+                enter = fadeIn(), exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomControlsBottomPadding),
+            ) { bottomControls() }
         }
         if (effectiveControlsVisible && showLockButton) {
             LivePlayerIconButton(Icons.Outlined.LockOpen, stringResource(R.string.w12_live_ctrl_lock), false, true, { isLocked = true }, hapticType = HapticType.MEDIUM, hapticScene = com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES, glassShape = CircleShape, modifier = Modifier.align(Alignment.CenterStart).padding(start = AppSpacingTokens.Small))
@@ -873,6 +782,145 @@ fun LivePlayerControls(
                     .align(Alignment.CenterStart)
                     .padding(start = AppSpacingTokens.Large)
             )
+        }
+    }
+}
+
+@Composable
+private fun LiveBottomControls(
+    isPlaying: Boolean,
+    isFullscreen: Boolean,
+    applyBottomSystemBarPadding: Boolean,
+    onPlayPause: () -> Unit,
+    onRefresh: () -> Unit,
+    onToggleFullscreen: () -> Unit,
+    isDanmakuEnabled: Boolean,
+    onToggleDanmaku: () -> Unit,
+    onOpenDanmakuSettings: () -> Unit,
+    danmakuSettingsSource: com.android.purebilibili.core.ui.components.AppGlassMenuSource?,
+    onOpenBlockSettings: () -> Unit,
+    videoFitDesc: String,
+    videoFitOptions: List<AppWindowAction>,
+    currentQualityDesc: String,
+    qualityOptions: List<AppWindowAction>,
+    onMenuExpandedChange: (Boolean) -> Unit,
+) {
+    val glass = LocalPlayerControlGlassEnabled.current
+    val playIcon = rememberAppPlayIcon()
+    val refreshIcon = rememberAppRefreshIcon()
+    BoxWithConstraints {
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val compact = maxWidth < ((if (glass) 520 else 360) * fontScale).dp
+        val twoRows = isFullscreen && compact
+        val collapseTools = !twoRows && glass && maxWidth < (400 * fontScale).dp
+        val collapseRefresh = !twoRows && glass && maxWidth < (320 * fontScale).dp
+        val buttonSpacing = if (glass) 6.dp else 0.dp
+        val bottomBarModifier = Modifier
+            .fillMaxWidth()
+            .then(if (!glass) Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))) else Modifier)
+            .then(if (applyBottomSystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
+            .padding(horizontal = 14.dp, vertical = 13.dp)
+        val playbackButtons: @Composable () -> Unit = {
+            LivePlayerIconButton(if (isPlaying) Icons.Outlined.Pause else playIcon, stringResource(if (isPlaying) R.string.w12_live_ctrl_pause else R.string.w12_live_ctrl_play), false, true, onPlayPause)
+            if (!collapseRefresh) LivePlayerIconButton(refreshIcon, stringResource(R.string.w12_refresh), false, true, onRefresh)
+        }
+        val danmakuButtons: @Composable () -> Unit = {
+            if (!collapseTools) LivePlayerIconButton(Icons.Outlined.Block, stringResource(R.string.w12_live_ctrl_block), false, true, onOpenBlockSettings)
+            LivePlayerDanmakuControls(
+                enabled = isDanmakuEnabled,
+                showSettings = isFullscreen || !collapseTools,
+                onToggle = onToggleDanmaku,
+                onOpenSettings = onOpenDanmakuSettings,
+                source = danmakuSettingsSource,
+            )
+        }
+        val fullscreenButton: @Composable () -> Unit = {
+            LivePlayerIconButton(
+                if (isFullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                stringResource(if (isFullscreen) R.string.w12_live_ctrl_exit_fullscreen else R.string.w12_live_ctrl_fullscreen),
+                false, true, onToggleFullscreen,
+            )
+        }
+        val pictureMenus: @Composable () -> Unit = {
+            val anchorSize = Modifier.height(if (glass) 34.dp else 30.dp).widthIn(min = 50.dp, max = 90.dp)
+            val aspectRatioCd = stringResource(R.string.w12_live_ctrl_aspect_ratio)
+            LivePlayerActionMenu(
+                compact = true,
+                onExpandedChange = onMenuExpandedChange,
+                anchorModifier = anchorSize.semantics { contentDescription = aspectRatioCd },
+                groups = listOf(videoFitOptions),
+            ) {
+                AppText(videoFitDesc, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp), overflow = TextOverflow.Ellipsis)
+            }
+            if (qualityOptions.isNotEmpty()) {
+                val qualityCd = stringResource(R.string.w12_live_ctrl_quality)
+                LivePlayerActionMenu(
+                    compact = true,
+                    onExpandedChange = onMenuExpandedChange,
+                    anchorModifier = anchorSize.semantics { contentDescription = qualityCd },
+                    groups = listOf(qualityOptions),
+                ) {
+                    AppText(currentQualityDesc, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp), overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (twoRows) {
+            // 窄全屏换行，玻璃和原生控件各自使用已有的触控尺寸。
+            Column(bottomBarModifier, verticalArrangement = Arrangement.spacedBy(buttonSpacing)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
+                ) {
+                    playbackButtons()
+                    danmakuButtons()
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(buttonSpacing, Alignment.End),
+                ) {
+                    pictureMenus()
+                    fullscreenButton()
+                }
+            }
+        } else {
+            Row(
+                modifier = bottomBarModifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
+            ) {
+                playbackButtons()
+                Spacer(Modifier.weight(1f))
+                danmakuButtons()
+                if (!compact) {
+                    pictureMenus()
+                } else {
+                    val actRefresh = stringResource(R.string.w12_refresh)
+                    val actBlock = stringResource(R.string.w12_live_ctrl_block)
+                    val actDmSettings = stringResource(R.string.w12_live_ctrl_dm_settings)
+                    val actAspect = stringResource(R.string.w12_live_ctrl_aspect_fmt, videoFitDesc)
+                    val actQuality = stringResource(R.string.w12_live_ctrl_quality_fmt, currentQualityDesc)
+                    LivePlayerActionMenu(
+                        sourceOverride = danmakuSettingsSource.takeIf { collapseTools },
+                        compact = true,
+                        onExpandedChange = onMenuExpandedChange,
+                        anchorModifier = if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.size(30.dp),
+                        groups = listOf(buildList {
+                            if (collapseRefresh) add(AppWindowAction(actRefresh, onClick = onRefresh))
+                            if (collapseTools) {
+                                add(AppWindowAction(actBlock, onClick = onOpenBlockSettings))
+                                add(AppWindowAction(actDmSettings, onClick = onOpenDanmakuSettings))
+                            }
+                            add(AppWindowAction(actAspect, children = videoFitOptions))
+                            if (qualityOptions.isNotEmpty()) add(AppWindowAction(actQuality, children = qualityOptions))
+                        }),
+                    ) { AppIcon(Icons.Outlined.Tune, stringResource(if (collapseTools) R.string.w12_live_ctrl_player_tools else R.string.w12_live_ctrl_aspect_and_quality), tint = Color.White, modifier = Modifier.size(18.dp)) }
+                }
+                fullscreenButton()
+            }
         }
     }
 }

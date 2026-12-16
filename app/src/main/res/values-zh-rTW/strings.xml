@@ -628,7 +628,7 @@
     <string name="animation_exit_direction_summary">僅縮放樣式使用</string>
     <string name="animation_fullscreen_swipe_back_on">列表和設定頁可從螢幕中間右滑返回</string>
     <string name="animation_fullscreen_swipe_back_off">使用螢幕邊緣的系統返回手勢</string>
-    <string name="animation_video_free_drag_return_on">在播放器外橫滑、滑到頂部後下拉或使用系統返回手勢，可向任意方向拖曳影片，放手確認返回時彈回原卡片</string>
+    <string name="animation_video_free_drag_return_on">在播放器外橫滑、滑到頂部後下拉或使用系統返回手勢，可向任意方向拖曳影片、直播或番劇頁，放手確認返回時彈回原卡片</string>
     <string name="animation_video_free_drag_return_off">僅使用標準卡片縮放返回路徑</string>
     <string name="animation_video_speed_summary">進出詳情頁的轉場速度</string>
     <string name="animation_custom_duration_title">自訂時長</string>
