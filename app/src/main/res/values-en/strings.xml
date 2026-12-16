@@ -1657,6 +1657,8 @@
     <string name="settings_full_disclaimer">Full notice</string>
     <string name="feed_incremental_timeline_summary">Pull-to-refresh only prepends new posts without reordering seen items</string>
     <string name="feed_dynamic_comment_preview_summary">Show top comment snippets inside dynamic feed cards</string>
+    <string name="feed_dynamic_up_update_red_dot_title">Creator update red dots</string>
+    <string name="feed_dynamic_up_update_red_dot_summary">Show unread update red dots on creator avatars in Dynamics; turning off hides dots only without changing sort order</string>
     <string name="feed_dynamic_image_preview_text_summary">Show caption text below images in viewer by default; toggle via top-right eye icon</string>
     <string name="feed_dynamic_detail_image_title">Dynamic detail image layout</string>
     <string name="feed_dynamic_detail_image_summary">Thumbnails show comments sooner; toggle temporarily from detail top-right</string>
