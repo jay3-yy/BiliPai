@@ -1204,6 +1204,8 @@ fun FeedApiSection(
         SettingsAdaptiveDivider()
         com.android.purebilibili.feature.settings.DynamicUpListVisibilityPreference()
         SettingsAdaptiveDivider()
+        com.android.purebilibili.feature.settings.DynamicUpUpdateRedDotPreference()
+        SettingsAdaptiveDivider()
         com.android.purebilibili.feature.settings.DynamicUpListSortModePreference()
         SettingsAdaptiveDivider()
         SettingsItemAnchor("home.dynamic_comment_preview_visible") {

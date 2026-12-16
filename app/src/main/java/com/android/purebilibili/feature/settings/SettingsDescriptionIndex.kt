@@ -81,6 +81,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String>
     "diagnostics.enhanced_diagnostic_logging_enabled" to localizedString(R.string.w16a_sdesc_verbose_log, "记录详细运行信息；关闭后清除，基础错误日志保留；记录更多排查信息，隐藏账号凭据与观看内容"),
     "help.easter_egg_enabled" to localizedString(R.string.about_easter_egg_summary, "刷新、点赞、投币、搜索时显示趣味提示"),
     "home.dynamic_comment_preview_visible" to localizedString(R.string.feed_dynamic_comment_preview_summary, "在动态卡片中显示相关评论摘要"),
+    "home.dynamic_up_update_red_dot_visible" to localizedString(R.string.feed_dynamic_up_update_red_dot_summary, "在动态页 UP 主头像右上角显示未读更新红点；关闭后仅隐藏红点，不影响排序"),
     "home.dynamic_image_preview_text_visible" to localizedString(R.string.feed_dynamic_image_preview_text_summary, "打开图文动态图片时默认显示下方文字，可用右上角眼睛临时切换"),
     "home.dynamic_top_bar_collapse_on_scroll" to localizedString(R.string.w16a_sdesc_dyn_header_col, "浏览下方动态时收起分类栏；UP 主栏独立收起；分类栏固定在顶部；UP 主栏独立收起"),
     "home.incremental_timeline_refresh_enabled" to localizedString(R.string.w16a_sdesc_dyn_keep_list, "下拉刷新只把新动态加到顶部，不重新排列已看到的内容"),

@@ -94,6 +94,23 @@ internal fun DynamicUpListVisibilityPreference() {
 }
 
 @Composable
+internal fun DynamicUpUpdateRedDotPreference() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val visible by remember(context) { DynamicSettingsStore.observeUpUpdateRedDotVisible(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    SettingsItemAnchor("home.dynamic_up_update_red_dot_visible") {
+        com.android.purebilibili.core.ui.components.AppSwitchPreference(
+            title = settingItemTitle("home.dynamic_up_update_red_dot_visible"),
+            subtitle = stringResource(R.string.feed_dynamic_up_update_red_dot_summary),
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.DYNAMIC_UP_UPDATE_RED_DOT),
+            checked = visible,
+            onCheckedChange = { value -> scope.launch { DynamicSettingsStore.setUpUpdateRedDotVisible(context, value) } },
+        )
+    }
+}
+
+@Composable
 internal fun DynamicUpListSortModePreference() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
