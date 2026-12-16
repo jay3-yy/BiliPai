@@ -905,3 +905,8 @@ internal fun reconcileDynamicUplistUpdateMids(
     if (selectedUserId != null) visible.remove(selectedUserId)
     return visible to retained
 }
+
+internal fun resolveDisplayedDynamicUplistUpdateMids(
+    updateMids: Set<Long>,
+    redDotVisible: Boolean,
+): Set<Long> = if (redDotVisible) updateMids else emptySet()

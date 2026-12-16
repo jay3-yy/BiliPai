@@ -273,6 +273,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     private var uplistUpdatesJob: Job? = null
     private var upListSortMode: com.android.purebilibili.core.store.home.DynamicUpListSortMode =
         com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST
+    private val upUpdateRedDotVisibleState = MutableStateFlow<Boolean?>(null)
 
     private val backgroundMemoryTrimListener =
         object : com.android.purebilibili.core.lifecycle.BackgroundManager.BackgroundStateListener {
@@ -324,6 +325,24 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     if (upListSortMode != mode) {
                         upListSortMode = mode
                         rebuildFollowedUsers()
+                    }
+                }
+        }
+        viewModelScope.launch {
+            DynamicSettingsStore
+                .observeUpUpdateRedDotVisible(appContext)
+                .collect { visible ->
+                    val changed = upUpdateRedDotVisibleState.value != visible
+                    upUpdateRedDotVisibleState.value = visible
+                    if (changed) {
+                        val displayedMids = resolveDisplayedDynamicUplistUpdateMids(
+                            updateMids = sortAnchorUpdateMids,
+                            redDotVisible = visible,
+                        ).toImmutableSet()
+                        _uiState.update { state ->
+                            if (state.uplistUpdateMids == displayedMids) state
+                            else state.copy(uplistUpdateMids = displayedMids)
+                        }
                     }
                 }
         }
@@ -1366,9 +1385,19 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     latestPosts = _uiState.value.latestDynamicPosts(seenUplistPosts.keys),
                     selectedUserId = _selectedUserId.value,
                 )
+                val redDotVisible = upUpdateRedDotVisibleState.value
+                    ?: upUpdateRedDotVisibleState.first { it != null }
+                    ?: true
                 dismissedUplistUpdateMids = retainedDismissed
                 sortAnchorUpdateMids = visibleMids
-                _uiState.update { it.copy(uplistUpdateMids = visibleMids.toImmutableSet()) }
+                _uiState.update {
+                    it.copy(
+                        uplistUpdateMids = resolveDisplayedDynamicUplistUpdateMids(
+                            updateMids = visibleMids,
+                            redDotVisible = redDotVisible,
+                        ).toImmutableSet()
+                    )
+                }
                 rebuildFollowedUsers()
             } catch (e: CancellationException) {
                 throw e
