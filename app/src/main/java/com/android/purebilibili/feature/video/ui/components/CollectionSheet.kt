@@ -293,7 +293,7 @@ fun CollectionSheet(
                             CollectionSortMode.DESCENDING -> Icons.Outlined.ArrowDownward
                             CollectionSortMode.RECENT -> Icons.Outlined.History
                         }
-                        Icon(
+                        AppIcon(
                             sortIcon,
                             contentDescription = stringResource(R.string.w10v_sort_mode_cd_fmt, mode.localizedLabel()),
                             tint = AppContentColors.secondaryText(),

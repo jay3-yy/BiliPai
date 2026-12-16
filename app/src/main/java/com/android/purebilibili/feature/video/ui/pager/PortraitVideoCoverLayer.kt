@@ -19,9 +19,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.media3.ui.AspectRatioFrameLayout
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
@@ -29,7 +31,7 @@ import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.motion.continuityTween
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
-import com.android.purebilibili.feature.video.ui.overlay.BiliTvAnimatedBufferingIndicator
+import com.android.purebilibili.feature.video.ui.overlay.PlayerLoadingIndicator
 import com.android.purebilibili.feature.video.ui.section.resolveVideoPlayerRevealMotionSpec
 import kotlin.math.roundToInt
 
@@ -59,6 +61,7 @@ internal fun PortraitVideoCoverLayer(
     videoWidth: Int,
     videoHeight: Int,
     showBuffering: Boolean,
+    networkSpeedBytesPerSecond: Long? = null,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -117,9 +120,11 @@ internal fun PortraitVideoCoverLayer(
                 }
             }
             if (showBuffering) {
-                BiliTvAnimatedBufferingIndicator(
+                PlayerLoadingIndicator(
+                    label = stringResource(R.string.w9v_loading_dots),
                     modifier = Modifier.align(Alignment.Center),
                     tint = AppContentColors.accent(),
+                    networkSpeedBytesPerSecond = networkSpeedBytesPerSecond,
                 )
             }
         }

@@ -5622,43 +5622,42 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     /** 单次映射横屏/全屏播放控制层全部 UI 开关，避免 VideoPlayerOverlay 挂载十余个独立 DataStore 订阅。 */
     fun getPlayerOverlaySettings(context: Context): Flow<PlayerOverlaySettings> =
-        context.settingsDataStore.data
-            .map { preferences ->
-                PlayerOverlaySettings(
-                    showFullscreenLockButton = preferences[KEY_SHOW_FULLSCREEN_LOCK_BUTTON] ?: true,
-                    showFullscreenScreenshotButton = preferences[KEY_SHOW_FULLSCREEN_SCREENSHOT_BUTTON] ?: true,
-                    showFullscreenBatteryLevel = preferences[KEY_SHOW_FULLSCREEN_BATTERY_LEVEL] ?: true,
-                    showFullscreenTime = preferences[KEY_SHOW_FULLSCREEN_TIME] ?: true,
-                    showFullscreenActionItems = preferences[KEY_SHOW_FULLSCREEN_ACTION_ITEMS] ?: true,
-                    showOnlineCount = preferences[KEY_SHOW_ONLINE_COUNT] ?: false,
-                    chapterDisplayMode = ChapterDisplayMode.fromValue(
-                        preferences[KEY_CHAPTER_DISPLAY_MODE] ?: ChapterDisplayMode.WITH_CONTROLS.value
-                    ),
-                    chapterBarPosition = ChapterBarPosition.fromValue(
-                        preferences[KEY_CHAPTER_BAR_POSITION] ?: ChapterBarPosition.BOTTOM.value
-                    ),
-                    bottomProgressBehavior = BottomProgressBehavior.fromValue(
-                        preferences[KEY_BOTTOM_PROGRESS_BEHAVIOR] ?: BottomProgressBehavior.ALWAYS_HIDE.value
-                    ),
-                    playerControlVisibility = PlayerControlVisibilitySettings(
-                        showCastButton = preferences[KEY_SHOW_PLAYER_CAST_BUTTON] ?: true,
-                        showFollowButton = preferences[KEY_SHOW_VIDEO_FOLLOW_BUTTON] ?: true,
-                        compactPlayerChrome = preferences[KEY_COMPACT_PLAYER_CHROME] ?: false,
-                    ),
-                    progressPlacement = PlayerProgressPlacement.fromValue(
-                        preferences[KEY_PLAYER_PROGRESS_PLACEMENT] ?: PlayerProgressPlacement.ABOVE_CONTROLS.value
-                    ),
-                    playbackCompletionBehavior = PlaybackCompletionBehavior.fromValue(
-                        preferences[KEY_PLAYBACK_COMPLETION_BEHAVIOR]
-                            ?: PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC.value
-                    ),
-                    immersiveVideoPageStatusBar = preferences[KEY_HIDE_VIDEO_PAGE_STATUS_BAR] ?: false,
-                    progressFineScrubbingEnabled = preferences[KEY_PROGRESS_FINE_SCRUBBING_ENABLED] ?: true,
-                    progressSnapAndOriginCancelEnabled = preferences[KEY_PROGRESS_SNAP_AND_ORIGIN_CANCEL_ENABLED] ?: true,
-                    progressRelativeDragEnabled = preferences[KEY_PROGRESS_RELATIVE_DRAG_ENABLED] ?: false,
-                )
-            }
-            .distinctUntilChanged()
+        context.settingsDataStore.data.map(::mapPlayerOverlaySettings).distinctUntilChanged()
+
+    internal fun mapPlayerOverlaySettings(preferences: Preferences): PlayerOverlaySettings =
+        PlayerOverlaySettings(
+            showFullscreenLockButton = preferences[KEY_SHOW_FULLSCREEN_LOCK_BUTTON] ?: true,
+            showFullscreenScreenshotButton = preferences[KEY_SHOW_FULLSCREEN_SCREENSHOT_BUTTON] ?: true,
+            showFullscreenBatteryLevel = preferences[KEY_SHOW_FULLSCREEN_BATTERY_LEVEL] ?: true,
+            showFullscreenTime = preferences[KEY_SHOW_FULLSCREEN_TIME] ?: true,
+            showFullscreenActionItems = preferences[KEY_SHOW_FULLSCREEN_ACTION_ITEMS] ?: true,
+            showOnlineCount = preferences[KEY_SHOW_ONLINE_COUNT] ?: false,
+            chapterDisplayMode = ChapterDisplayMode.fromValue(
+                preferences[KEY_CHAPTER_DISPLAY_MODE] ?: ChapterDisplayMode.WITH_CONTROLS.value
+            ),
+            chapterBarPosition = ChapterBarPosition.fromValue(
+                preferences[KEY_CHAPTER_BAR_POSITION] ?: ChapterBarPosition.BOTTOM.value
+            ),
+            bottomProgressBehavior = BottomProgressBehavior.fromValue(
+                preferences[KEY_BOTTOM_PROGRESS_BEHAVIOR] ?: BottomProgressBehavior.ALWAYS_HIDE.value
+            ),
+            playerControlVisibility = PlayerControlVisibilitySettings(
+                showCastButton = preferences[KEY_SHOW_PLAYER_CAST_BUTTON] ?: true,
+                showFollowButton = preferences[KEY_SHOW_VIDEO_FOLLOW_BUTTON] ?: true,
+                compactPlayerChrome = preferences[KEY_COMPACT_PLAYER_CHROME] ?: false,
+            ),
+            progressPlacement = PlayerProgressPlacement.fromValue(
+                preferences[KEY_PLAYER_PROGRESS_PLACEMENT] ?: PlayerProgressPlacement.ABOVE_CONTROLS.value
+            ),
+            playbackCompletionBehavior = PlaybackCompletionBehavior.fromValue(
+                preferences[KEY_PLAYBACK_COMPLETION_BEHAVIOR]
+                    ?: PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC.value
+            ),
+            immersiveVideoPageStatusBar = preferences[KEY_HIDE_VIDEO_PAGE_STATUS_BAR] ?: false,
+            progressFineScrubbingEnabled = preferences[KEY_PROGRESS_FINE_SCRUBBING_ENABLED] ?: true,
+            progressSnapAndOriginCancelEnabled = preferences[KEY_PROGRESS_SNAP_AND_ORIGIN_CANCEL_ENABLED] ?: true,
+            progressRelativeDragEnabled = preferences[KEY_PROGRESS_RELATIVE_DRAG_ENABLED] ?: false,
+        )
 
     data class PortraitPlayerSettings(
         val longPressSpeed: Float = DEFAULT_LONG_PRESS_SPEED,
@@ -7908,6 +7907,49 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             preferences[KEY_SHOW_CARD_ONLINE_COUNT] = enabled
         }
     }
+
+    internal data class VideoDetailHeaderSettings(
+        val showCommentCount: Boolean,
+        val showOnlineCount: Boolean,
+        val showAiSummary: Boolean,
+        val showNote: Boolean,
+        val showFollowButton: Boolean = true,
+        val showDeclaration: Boolean = true,
+        val showBgm: Boolean = true,
+        val defaultExpanded: Boolean = false,
+        val tagSize: AppTagChipSize = AppTagChipSize.STANDARD,
+        val hideChromeOnScroll: Boolean = true,
+        val phoneTheaterMode: Boolean = false,
+        val tabletTheaterMode: Boolean = false,
+        val secondaryDefaultTab: TabletSecondaryDefaultTab = TabletSecondaryDefaultTab.RELATED,
+        val secondaryDanmakuActions: Boolean = true,
+        val showRelatedVideos: Boolean = true,
+        val noteDefaultCollapsed: Boolean = true,
+        val danmakuEnabled: Boolean = true,
+    )
+
+    internal fun mapVideoDetailHeaderSettings(preferences: Preferences) = VideoDetailHeaderSettings(
+        showCommentCount = preferences[KEY_SHOW_VIDEO_DETAIL_COMMENT_COUNT] ?: true,
+        showOnlineCount = preferences[KEY_SHOW_ONLINE_COUNT] ?: false,
+        showAiSummary = preferences[KEY_VIDEO_AI_SUMMARY_ENTRY_ENABLED] ?: true,
+        showNote = preferences[KEY_VIDEO_NOTE_ENABLED] ?: true,
+        showFollowButton = preferences[KEY_SHOW_VIDEO_FOLLOW_BUTTON] ?: true,
+        showDeclaration = preferences[KEY_VIDEO_ARGUE_MSG_SHOWN] ?: true,
+        showBgm = preferences[KEY_VIDEO_DETAIL_BGM_VISIBLE] ?: true,
+        defaultExpanded = preferences[KEY_VIDEO_INFO_DEFAULT_EXPANDED] ?: false,
+        tagSize = AppTagChipSize.fromValue(preferences[KEY_VIDEO_TAG_SIZE_PRESET] ?: AppTagChipSize.STANDARD.value),
+        hideChromeOnScroll = preferences[KEY_VIDEO_DETAIL_CHROME_SCROLL_HIDE_ENABLED] ?: true,
+        phoneTheaterMode = preferences[KEY_PHONE_THEATER_MODE_ENABLED] ?: false,
+        tabletTheaterMode = preferences[KEY_TABLET_THEATER_MODE_ENABLED] ?: false,
+        secondaryDefaultTab = TabletSecondaryDefaultTab.fromValue(
+            preferences[KEY_TABLET_SECONDARY_DEFAULT_TAB] ?: TabletSecondaryDefaultTab.RELATED.value,
+        ),
+        secondaryDanmakuActions = preferences[KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED] ?: true,
+        showRelatedVideos = preferences[KEY_SHOW_DETAIL_RELATED_VIDEOS] ?: true,
+        noteDefaultCollapsed = preferences[KEY_VIDEO_NOTE_DEFAULT_COLLAPSED] ?: true,
+        danmakuEnabled = com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+            .readDanmakuEnabled(preferences, DanmakuSettingsScope.PORTRAIT),
+    )
 
     fun getShowOnlineCount(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_SHOW_ONLINE_COUNT] ?: false }.distinctUntilChanged()

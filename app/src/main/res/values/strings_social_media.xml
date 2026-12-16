@@ -187,6 +187,10 @@
     <string name="sm_bgm_status_followed">已追</string>
     <string name="sm_bgm_synopsis">简介</string>
     <string name="sm_bgm_course_overview">课程概述</string>
+    <string name="sm_bgm_collection">合集</string>
+    <string name="sm_bgm_now_playing">正在播放：%1$s</string>
+    <string name="sm_bgm_view_all">查看全部</string>
+    <string name="sm_bgm_main_episodes">正片</string>
     <string name="sm_bgm_episodes_count">选集 (%1$d)</string>
     <string name="sm_bgm_order_desc">倒序</string>
     <string name="sm_bgm_order_asc">正序</string>

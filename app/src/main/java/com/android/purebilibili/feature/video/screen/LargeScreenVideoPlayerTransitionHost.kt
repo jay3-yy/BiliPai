@@ -47,6 +47,7 @@ import com.android.purebilibili.core.ui.transition.MiuixVideoCardTransitionState
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundPhase
 import com.android.purebilibili.core.util.CardPositionManager
 import com.android.purebilibili.core.util.homeCoverDecodePolicy
+import com.android.purebilibili.navigation3.predictiveback.MiuixVideoCardInverseScale
 import com.android.purebilibili.navigation3.predictiveback.resolveMiuixVideoCardInverseScaleForDepth
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -254,7 +255,7 @@ internal fun LargeScreenVideoPlayerTransitionHost(
     val nativeBarBitmap = if (transition.enabled && isNowPlayingBar) {
         CardPositionManager.nativeVideoCardBitmapFor(transition.sourceChromeSnapshot)
     } else null
-    val isReturning = { isReturningProvider() }
+    val isReturning = { isReturningProvider() && isCommittedReturn }
     val sourceChromeAlpha: () -> Float = {
         if (landing == null) 0f else resolveVideoDetailFlyingSourceChromeAlpha(
             morphDepthProgress = transition.progressProvider(),
@@ -278,7 +279,10 @@ internal fun LargeScreenVideoPlayerTransitionHost(
             isNowPlayingBar = isNowPlayingBar,
         )
     }
-    val inverseScale = {
+    val inverseScale = provider@{
+        if (!isCommittedReturn && isReturningProvider()) {
+            return@provider MiuixVideoCardInverseScale(1f, 1f)
+        }
         val sourceHeight = transition.sourceBoundsProvider()?.height ?: 1f
         val viewportHeight = transition.layoutHeightProvider().takeIf { it > 1f } ?: fallbackHeightPx
         resolveMiuixVideoCardInverseScaleForDepth(
@@ -321,8 +325,10 @@ internal fun LargeScreenVideoPlayerTransitionHost(
             val baseWidth = constraints.maxWidth
             val windowWidth = transition.layoutWidthProvider().takeIf { it > 1f }?.roundToInt()
                 ?: baseWidth
-            val isReturning = isReturningProvider() ||
-                phaseProvider() == VideoCardTransitionBackgroundPhase.RETURNING
+            val isReturning = isCommittedReturn && (
+                isReturningProvider() ||
+                    phaseProvider() == VideoCardTransitionBackgroundPhase.RETURNING
+                )
             val revealProgress = if (followsRelatedSidebarDrag && isReturning) {
                 transition.progressProvider()
             } else {

@@ -81,6 +81,34 @@ class VideoPlaybackUserResumePolicyTest {
         verify(exactly = 1) { player.play() }
     }
 
+    @Test
+    fun `applyPlaybackButtonUserAction resumes when pause intent is newer than stale playing flag`() {
+        val player = mockk<Player>(relaxed = true)
+        every { player.playbackState } returns Player.STATE_READY
+        every { player.mediaItemCount } returns 1
+        every { player.isPlaying } returns true
+        every { player.playWhenReady } returns false
+
+        applyPlaybackButtonUserAction(player)
+
+        verify(exactly = 0) { player.pause() }
+        verify(exactly = 1) { player.playWhenReady = true }
+        verify(exactly = 1) { player.play() }
+    }
+
+    @Test
+    fun `applyPlaybackButtonUserAction pauses playback that is actively playing`() {
+        val player = mockk<Player>(relaxed = true)
+        every { player.playbackState } returns Player.STATE_READY
+        every { player.isPlaying } returns true
+        every { player.playWhenReady } returns true
+
+        applyPlaybackButtonUserAction(player)
+
+        verify(exactly = 1) { player.pause() }
+        verify(exactly = 0) { player.play() }
+    }
+
 
     @Test
     fun `applyPlaybackIntentAfterSourceChange replays source swaps when autoplay should continue`() {

@@ -227,7 +227,7 @@ internal fun PlayerSettingsRow(
         if (icon == null) {
             PiliPlusDanmakuSettingsIcon(size = 20.dp, tint = iconTint)
         } else {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = iconTint)
+            AppIcon(imageVector = icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = iconTint)
         }
     }
     val rowModifier = Modifier.fillMaxWidth()
@@ -282,7 +282,7 @@ internal fun PlayerSettingsPopupRow(
                 title = title,
                 subtitle = current,
                 trailing = {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Outlined.ExpandMore,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -362,7 +362,7 @@ internal fun PlayerSettingsSelectionRow(
     ListItem(
         headlineContent = { Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)) },
         supportingContent = if (subtitle != null) ({ Text(subtitle, style = MaterialTheme.typography.bodySmall) }) else null,
-        trailingContent = { if (selected) Icon(Icons.Outlined.Done, null, tint = MaterialTheme.colorScheme.primary) },
+        trailingContent = { if (selected) AppIcon(Icons.Outlined.Done, null, tint = MaterialTheme.colorScheme.primary) },
         modifier = rowModifier,
         // 玻璃容器接管时透出父容器；其他场景保留原生列表底色。
         colors = ListItemDefaults.colors(

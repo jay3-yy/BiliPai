@@ -268,14 +268,13 @@ internal fun pausePlayerFromUserAction(player: Player) {
 
 internal fun applyPlaybackButtonUserAction(
     player: Player,
-    isShowingPauseIcon: Boolean
 ) {
-    // Buffering stops frame output, not the user's intent to play; the icon may lag a player event.
-    val shouldPause = if (player.playbackState == Player.STATE_BUFFERING) {
-        player.playWhenReady
-    } else {
-        isShowingPauseIcon
-    }
+    // Resolve from the player's current state instead of a UI snapshot that can lag one event.
+    val shouldPause = shouldPauseForPlaybackToggle(
+        isPlaying = player.isPlaying,
+        playWhenReady = player.playWhenReady,
+        playbackState = player.playbackState,
+    )
     if (shouldPause && player.playbackState != Player.STATE_ENDED) {
         pausePlayerFromUserAction(player)
     } else {

@@ -353,6 +353,8 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         // 尽早在 IO 线程触发冷启及高频首帧必读 SP 文件的异步加载，让后续主线程读取命中内存缓存。
         AppScope.ioScope.launch {
             SettingsManager.prewarmSyncCachePrefs(this@PureApplication)
+            com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+                .startDanmakuSettingsCache(this@PureApplication)
             for (prefsName in STARTUP_PREWARM_PREFS_NAMES) {
                 getSharedPreferences(prefsName, Context.MODE_PRIVATE)
             }
@@ -456,6 +458,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
     }
 
     private fun initializeNormalRuntime() {
+        com.android.purebilibili.core.store.VideoDetailSettingsCache.get(this)
         fairMemoryTrimReceiver?.let { unregisterReceiver(it) }
         fairMemoryTrimReceiver = com.android.purebilibili.core.lifecycle.registerFairMemoryReceiver(
             context = this,

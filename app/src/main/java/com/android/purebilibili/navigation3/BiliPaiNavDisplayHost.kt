@@ -1656,7 +1656,14 @@ internal fun BiliPaiNavDisplayHost(
                                                 } else Modifier
                                             )
                                     ) {
-                                        stableNavEntryContent(key)
+                                        VideoDetailPredictiveBackFreezeHost(
+                                            enabled = shouldFreezeVideoDetailPredictiveBack(key),
+                                            scope = navScope,
+                                            modifier = Modifier
+                                                .fillMaxSize(),
+                                        ) {
+                                            stableNavEntryContent(key)
+                                        }
                                     }
                                 }
                                 if (chatSpace != null) ChatSpaceIdentity(chatSpace, navScope)

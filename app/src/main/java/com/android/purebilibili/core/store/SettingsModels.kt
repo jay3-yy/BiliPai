@@ -1273,7 +1273,7 @@ data class HomeSettings(
     // 影响面覆盖全 App 视觉，必须保留 kill switch——某机型 JankStats 读数异常时可关闭。
     val runtimeVisualGuardEnabled: Boolean = true,
     val compactVideoStatsOnCover: Boolean = false, // 播放/弹幕位于信息区，不叠加在封面上
-    val lowQualityHomeCoverInDataSaver: Boolean = false, // 省流量时首页封面使用低清晰度
+    val lowQualityHomeCoverInDataSaver: Boolean = false, // 省流量时全局封面使用低清晰度
     // 卡片标签 / 信息区玻璃效果已下线，保留字段仅为兼容旧数据结构。
     val showHomeCoverGlassBadges: Boolean = false,
     val showHomeInfoGlassBadges: Boolean = false,

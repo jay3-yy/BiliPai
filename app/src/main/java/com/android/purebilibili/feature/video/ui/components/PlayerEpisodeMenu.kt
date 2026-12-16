@@ -23,7 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.Icon
+import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton as IconButton
 import com.android.purebilibili.core.ui.components.appScrollBoundaryHaptics
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
@@ -351,7 +351,7 @@ internal fun PanelAction(
     onClick: () -> Unit,
 ) {
     IconButton(onClick = onClick, modifier = Modifier.size(35.dp)) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp).then(iconModifier))
+        AppIcon(icon, contentDescription = label, modifier = Modifier.size(22.dp).then(iconModifier))
     }
 }
 
@@ -516,7 +516,7 @@ internal fun PlayerPanelMediaRow(title: String, cover: String, durationSeconds: 
             )
         }
         if (cover.isBlank() && selected && episodePresentation) {
-            Icon(Icons.Default.Equalizer, contentDescription = stringResource(R.string.w9v_playing_now), tint = color, modifier = Modifier.size(16.dp))
+            AppIcon(Icons.Default.Equalizer, contentDescription = stringResource(R.string.w9v_playing_now), tint = color, modifier = Modifier.size(16.dp))
         }
         Column(
             modifier = Modifier.weight(1f).then(if (episodePresentation) Modifier.height(100.dp) else Modifier),

@@ -278,7 +278,11 @@ fun OfflineVideoPlayerScreen(
     }
     val danmakuSettings by SettingsManager
         .getDanmakuSettings(context, danmakuSettingsScope)
-        .collectAsStateWithLifecycle(initialValue = DanmakuSettings())
+        .collectAsStateWithLifecycle(
+            initialValue = com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+                .getCachedDanmakuSettings(danmakuSettingsScope)
+                ?: DanmakuSettings()
+        )
     val playerInteractionSettings by SettingsManager
         .getPlayerInteractionSettings(context)
         .collectAsStateWithLifecycle(

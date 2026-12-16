@@ -116,4 +116,23 @@ class BiliImageQualityPolicyTest {
         assertEquals("$image?sign=1", signed.url)
         assertEquals(null, signed.appliedWidthBucket)
     }
+
+    @Test
+    fun `cover data saver width cap replaces existing width and applies to raw covers`() {
+        val preSizedCover = BiliImageQualityPolicy.resolveUrlWithMetadata(
+            "$image@640w_400h_1c_100q.webp",
+            10,
+            maxWidthPx = BiliImageQualityPolicy.DATA_SAVER_COVER_MAX_WIDTH_PX,
+        )
+        assertEquals("$image@240w_400h_1c_10q.webp", preSizedCover.url)
+        assertEquals(240, preSizedCover.appliedWidthBucket)
+
+        val rawCover = BiliImageQualityPolicy.resolveUrlWithMetadata(
+            image,
+            10,
+            maxWidthPx = BiliImageQualityPolicy.DATA_SAVER_COVER_MAX_WIDTH_PX,
+        )
+        assertEquals("$image@240w_10q.webp", rawCover.url)
+        assertEquals(240, rawCover.appliedWidthBucket)
+    }
 }

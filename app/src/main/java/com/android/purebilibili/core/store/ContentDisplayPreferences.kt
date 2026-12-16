@@ -15,6 +15,7 @@ internal data class ContentImageSettings(
     val listQuality: Int = 0,
     val previewQuality: Int = 0,
     val darkDimPercent: Int = 0,
+    val preferLowQualityCoverInDataSaver: Boolean = false,
 )
 
 internal enum class ScrollFeedbackPreset(val value: Int, private val defaultLabel: String) {
@@ -34,6 +35,7 @@ internal object ContentDisplayPreferences {
     val listQualityKey = intPreferencesKey("content_list_image_quality")
     val previewQualityKey = intPreferencesKey("content_preview_image_quality")
     val darkDimKey = intPreferencesKey("content_dark_image_dim_percent")
+    val lowQualityCoverInDataSaverKey = booleanPreferencesKey("low_quality_home_cover_in_data_saver")
     val previewRotateButtonVisibleKey = booleanPreferencesKey("content_preview_rotate_button_visible")
     val profileSpacePullExpandFullImageKey = booleanPreferencesKey("profile_space_pull_expand_full_image")
     val springKey = intPreferencesKey("scroll_feedback_preset")
@@ -65,9 +67,10 @@ internal object ContentDisplayPreferences {
 
     fun images(context: Context) = context.settingsDataStore.data.map { prefs ->
         ContentImageSettings(
-            normalizeQuality(prefs[listQualityKey] ?: 0),
-            normalizeQuality(prefs[previewQualityKey] ?: 0),
-            normalizeDim(prefs[darkDimKey] ?: 0),
+            listQuality = normalizeQuality(prefs[listQualityKey] ?: 0),
+            previewQuality = normalizeQuality(prefs[previewQualityKey] ?: 0),
+            darkDimPercent = normalizeDim(prefs[darkDimKey] ?: 0),
+            preferLowQualityCoverInDataSaver = prefs[lowQualityCoverInDataSaverKey] ?: false,
         )
     }.distinctUntilChanged()
 

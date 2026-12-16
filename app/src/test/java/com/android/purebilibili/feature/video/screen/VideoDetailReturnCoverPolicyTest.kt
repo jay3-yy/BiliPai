@@ -541,6 +541,15 @@ class VideoDetailReturnCoverPolicyTest {
                 entryOwnsCardTransition = true,
             )
         )
+        assertFalse(
+            shouldTreatVideoDetailCardExitAsReturning(
+                isExitTransitionInProgress = true,
+                sharedBoundsActive = true,
+                keepLoadedContentForBackPreview = false,
+                entryOwnsCardTransition = true,
+                isCommittedCardReturn = false,
+            )
+        )
     }
 
     @Test
@@ -735,6 +744,33 @@ class VideoDetailReturnCoverPolicyTest {
                 expandForSharedReturn = false,
             ),
             0.0001f,
+        )
+    }
+
+    @Test
+    fun uncommittedPredictiveGestureKeepsCollapsedPlayerInPlace() {
+        assertFalse(
+            shouldExpandPlayerViewportForSharedReturn(
+                isExitTransitionInProgress = true,
+                isReturnGestureInProgress = true,
+                isPredictiveBackGestureInProgress = true,
+            )
+        )
+        assertFalse(
+            shouldExpandPlayerViewportForSharedReturn(
+                isExitTransitionInProgress = true,
+                isReturnGestureInProgress = false,
+                isGestureRestoreInProgress = true,
+                isPredictiveBackGestureInProgress = true,
+            )
+        )
+        assertTrue(
+            shouldExpandPlayerViewportForSharedReturn(
+                isExitTransitionInProgress = true,
+                isReturnGestureInProgress = false,
+                isCommittedCardReturn = true,
+                isPredictiveBackGestureInProgress = true,
+            )
         )
     }
 

@@ -4,21 +4,24 @@ import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.components.AppIcon
+import com.android.purebilibili.core.ui.rememberPlatformIcon
+import com.android.purebilibili.core.ui.components.appActionClickable
 import com.android.purebilibili.core.ui.components.AppSegmentOption
 import com.android.purebilibili.core.ui.components.AppText
-import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.AppThemeAdaptiveTabRow
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import com.android.purebilibili.core.ui.components.AppIconButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -182,14 +185,45 @@ fun CommentSortHeader(
                     modifier = Modifier.size(spec.heightDp.dp),
                 ) {
                     AppIcon(
-                        imageVector = Icons.Outlined.Search,
+                        imageVector = rememberPlatformIcon(Icons.Outlined.Search),
                         contentDescription = stringResource(R.string.w10v_search_comments),
                         modifier = Modifier.size(18.dp),
                         tint = AppContentColors.secondaryText(),
                     )
                 }
             }
-            if (uiStyle == AppUiStyle.MIUIX) {
+            if (!liquidGlassEnabled) {
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = AppChromeSizeTokens.MinimumTouchTarget)
+                        .appActionClickable(role = Role.Button) {
+                            onSortModeChange(
+                                if (sortMode == CommentSortMode.HOT) CommentSortMode.NEWEST else CommentSortMode.HOT
+                            )
+                        }
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppIcon(
+                        imageVector = rememberPlatformIcon(
+                            if (sortMode == CommentSortMode.HOT) {
+                                Icons.Rounded.Whatshot
+                            } else {
+                                Icons.Outlined.Schedule
+                            },
+                        ),
+                        contentDescription = stringResource(R.string.w10v_switch_comment_sort),
+                        modifier = Modifier.size(18.dp),
+                        tint = AppContentColors.primaryText(),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    AppText(
+                        text = sortMode.localizedLabel(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AppContentColors.primaryText(),
+                    )
+                }
+            } else {
                 val sortOptions = remember(sortModes) {
                     sortModes.map { AppSegmentOption(it, it.label) }
                 }
@@ -198,8 +232,7 @@ fun CommentSortHeader(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     AppThemeAdaptiveTabRow(
-                        // Glass indicator fills the measured slot; native geometry keeps its defaults.
-                        liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
+                        liquidGlassAdaptIndicatorToLabel = false,
                         role = com.android.purebilibili.core.ui.components.AppTabRowRole.FILTER,
                         options = sortOptions,
                         selectedValue = sortMode,
@@ -209,27 +242,10 @@ fun CommentSortHeader(
                         indicatorHeight = spec.indicatorHeightDp.dp,
                         labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(),
                         compactMiuixWhenTwoOptions = true,
-                        // 排序栏固定为两个槽位，玻璃指示器拖动放大时需要越过轨道边缘绘制。
-                        forceEqualWidth = liquidGlassEnabled,
+                        forceEqualWidth = true,
                         dragSelectionEnabled = true,
                         tapPressRefractionEnabled = false,
                     )
-                }
-            } else {
-                AppTextButton(
-                    onClick = {
-                        onSortModeChange(
-                            if (sortMode == CommentSortMode.HOT) CommentSortMode.NEWEST else CommentSortMode.HOT
-                        )
-                    },
-                ) {
-                    AppIcon(
-                        imageVector = Icons.AutoMirrored.Outlined.Sort,
-                        contentDescription = stringResource(R.string.w10v_switch_comment_sort),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    AppText(text = sortMode.localizedLabel(), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

@@ -91,7 +91,14 @@ internal fun rememberInlinePlayerCollapseMotion(
         isPortraitFullscreen, expandForSharedReturn, density, commentProgress, durationMillis,
     ) {
         derivedStateOf {
-            val offset = if (isPortraitFullscreen) 0f else collapseState.offsetPx
+            val offset = if (isPortraitFullscreen) {
+                0f
+            } else {
+                collapseState.offsetForLayout(
+                    collapseRangePx = collapseRangePx,
+                    expandedHeightPx = with(density) { expandedHeight.toPx() },
+                )
+            }
             InlinePlayerCollapseTarget(
                 progress = resolvePlayerCollapseProgressForLayout(
                     manualOrCompactCollapseProgress = resolveInlinePortraitPlayerCollapseProgress(

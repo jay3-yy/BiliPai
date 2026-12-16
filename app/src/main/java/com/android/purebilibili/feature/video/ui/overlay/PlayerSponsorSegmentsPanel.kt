@@ -9,6 +9,7 @@ import com.android.purebilibili.core.ui.components.appVerticalScroll as vertical
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material3.Icon
+import com.android.purebilibili.core.ui.components.AppIcon
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.components.AppText as Text
 import com.android.purebilibili.core.ui.components.AppText
@@ -172,7 +173,7 @@ fun PlayerSponsorSegmentsPanel(
                             if (marker.actionType == SponsorActionType.POI || marker.actionType == SponsorActionType.MUTE ||
                                 behavior == SponsorBlockSegmentBehavior.MARKER_ONLY
                             ) {
-                                Icon(Icons.Outlined.MyLocation, null, Modifier.size(18.dp), tint)
+                                AppIcon(Icons.Outlined.MyLocation, null, Modifier.size(18.dp), tint)
                             } else SponsorStepOverIcon(tint)
                         }
                     } else Spacer(Modifier.width(10.dp))

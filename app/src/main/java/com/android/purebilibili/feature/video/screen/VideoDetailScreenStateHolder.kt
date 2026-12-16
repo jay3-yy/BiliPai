@@ -4,6 +4,7 @@ package com.android.purebilibili.feature.video.screen
 import com.android.purebilibili.feature.comment.rememberCommentLikeAction
 import com.android.purebilibili.R
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.store.VideoDetailSettingsCache
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppDialogAction
@@ -217,6 +218,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.android.purebilibili.core.ui.LocalPredictiveBackGestureEnabled
 import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.LocalVideoDetailNavigationTransitionScope
+import com.android.purebilibili.navigation3.FreezeScrollableDuringPredictiveBack
 import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
 import com.android.purebilibili.core.ui.transition.LocalVideoCardTransitionBackgroundState
 import com.android.purebilibili.core.ui.transition.LocalVideoSharedTransitionSpeedSettings
@@ -850,8 +852,6 @@ internal fun VideoDetailScreenStateHolder(
     val detailContentState = remember(uiState, detailState, currentBvid, playbackTargetCid) {
         detailState.contentSnapshot(uiState, currentBvid, playbackTargetCid)
     }
-    // 提前在页面级收集相关推荐开关偏好，避免正文层首次挂载时因等待 DataStore 出现推荐区黑屏空档。
-    val detailRelatedVisibility = rememberDetailRelatedVisibility()
     VideoDetailDomainEffects(
         context = context,
         isVisible = isVisible,
@@ -881,8 +881,15 @@ internal fun VideoDetailScreenStateHolder(
         LazyListState()
     }
     val videoContentPagerState: PagerState = key(currentBvid) {
-        rememberPagerState(pageCount = { 2 })
+        rememberPagerState(
+            initialPage = resolveVideoContentInitialPage(selectedVideoContentTabIndex),
+            pageCount = { 2 },
+        )
     }
+    FreezeScrollableDuringPredictiveBack(introListState)
+    FreezeScrollableDuringPredictiveBack(commentListState)
+    FreezeScrollableDuringPredictiveBack(landscapeCommentListState)
+    FreezeScrollableDuringPredictiveBack(videoContentPagerState)
     var relatedParentUiSnapshot by remember(currentBvid) {
         mutableStateOf<VideoDetailParentUiSnapshot?>(null)
     }
@@ -1651,24 +1658,6 @@ internal fun VideoDetailScreenStateHolder(
     val coverTakeoverBeforeBackDelayMillis = remember {
         resolveCoverTakeoverDelayBeforeBackNavigationMillis()
     }
-    // 仅当详情页自身正在回收到来源卡片时进入离开态。详情页作为上层页面的
-    // 直接返回目标时必须保留已加载的播放器与内容，避免预测返回预览变成封面占位。
-    val isCardReturnExitInProgress = shouldTreatVideoDetailCardExitAsReturning(
-        isExitTransitionInProgress = isExitTransitionInProgress,
-        sharedBoundsActive = sharedBoundsActive,
-        keepLoadedContentForBackPreview = keepLoadedContentForBackPreview,
-        // Nested detail entries keep their own AnimatedVisibility scope. The retained parent can
-        // therefore still report PostExit for one frame after the child is popped; only the entry
-        // whose source route owns the active card session may interpret that as a card return.
-        entryOwnsCardTransition = entryOwnsMiuixCardTransition,
-    )
-    val forceCoverOnlyForReturn = resolveForceCoverOnlyForReturn(
-        forceCoverOnlyOnReturn = forceCoverOnlyOnReturn,
-        transitionEnabled = transitionEnabled,
-        isCardReturnExitInProgress = isCardReturnExitInProgress
-    )
-    // 离开态：次要内容淡出等。ImmediatePlayback live morph 时不把视觉交给常驻封面。
-    // 注意：预测 seek 中 isCardReturnExitInProgress 会为 true，但这不是「已提交」。
     val isSessionReturningToCard = shouldConsumeMiuixReturnSessionForVideoDetailEntry(
         entryOwnsMiuixCardTransition = entryOwnsMiuixCardTransition,
         isReturningFromDetail = isReturningFromDetail,
@@ -1677,23 +1666,38 @@ internal fun VideoDetailScreenStateHolder(
         keepLoadedContentForBackPreview = keepLoadedContentForBackPreview,
         hasCommittedRelatedVideoNavigation = hasCommittedRelatedVideoNavigation,
     )
+    val isCommittedCardReturn = shouldTreatVideoDetailCardReturnAsCommitted(
+        isActuallyLeaving = isActuallyLeaving,
+        isSessionReturningToCard = isSessionReturningToCard,
+    )
+    // 仅当详情页自身正在回收到来源卡片时进入离开态。预测手势尚未提交时保持正文完整，
+    // 由导航层冻结当前帧；取消返回后直接恢复原内容。
+    val isCardReturnExitInProgress = shouldTreatVideoDetailCardExitAsReturning(
+        isExitTransitionInProgress = isExitTransitionInProgress,
+        sharedBoundsActive = sharedBoundsActive,
+        keepLoadedContentForBackPreview = keepLoadedContentForBackPreview,
+        // Nested detail entries keep their own AnimatedVisibility scope. The retained parent can
+        // therefore still report PostExit for one frame after the child is popped; only the entry
+        // whose source route owns the active card session may interpret that as a card return.
+        entryOwnsCardTransition = entryOwnsMiuixCardTransition,
+        isCommittedCardReturn = isCommittedCardReturn,
+    )
+    val forceCoverOnlyForReturn = resolveForceCoverOnlyForReturn(
+        forceCoverOnlyOnReturn = forceCoverOnlyOnReturn,
+        transitionEnabled = transitionEnabled,
+        isCardReturnExitInProgress = isCardReturnExitInProgress
+    )
     val useReturningVideoDetailVisualState = shouldUseReturningVideoDetailVisualState(
         forceCoverOnlyForReturn = forceCoverOnlyForReturn,
         isCardReturnExitInProgress = isCardReturnExitInProgress,
         isSessionReturningToCard = isSessionReturningToCard,
     )
-    // 已提交信号继续驱动正文等次要内容；封面/播放器交接还会直接读取
-    // Miuix 预测返回手势，因此 seek 期间就能随进度切换到封面。
-    val isCommittedCardReturn = shouldTreatVideoDetailCardReturnAsCommitted(
-        isActuallyLeaving = isActuallyLeaving,
-        isSessionReturningToCard = isSessionReturningToCard,
-    )
     val miuixVisualAssetsActive = shouldConsumeMiuixTransitionVisualAssets(
         entryOwnsMiuixCardTransition = entryOwnsMiuixCardTransition,
         phase = videoCardDepthBackgroundState.phaseProvider(),
-        isReturnGestureInProgress =
+        isReturnGestureInProgress = isCommittedCardReturn &&
             videoCardDepthBackgroundState.isReturnGestureInProgressProvider(),
-        isGestureRestoreInProgress =
+        isGestureRestoreInProgress = isCommittedCardReturn &&
             videoCardDepthBackgroundState.isGestureRestoreInProgressProvider(),
     )
     val miuixCoverSnapshot =
@@ -2189,9 +2193,10 @@ internal fun VideoDetailScreenStateHolder(
                 resolveVideoCardDetailChromeAlpha(
                     morphDepthProgress = videoCardDepthBackgroundState.progressProvider(),
                     phase = videoCardDepthBackgroundState.phaseProvider(),
-                    isReturnGestureInProgress =
+                    isReturnGestureInProgress = isCommittedCardReturn && (
                         videoCardDepthBackgroundState.isReturnGestureInProgressProvider() ||
-                            videoCardDepthBackgroundState.isGestureRestoreInProgressProvider(),
+                            videoCardDepthBackgroundState.isGestureRestoreInProgressProvider()
+                        ),
                     isCommittedCardReturn = isCommittedCardReturn,
                     sourceLayout = scopedHeroDriver.sourceLayout.takeUnless {
                         scopedHeroDriver.sourceChromeSnapshot?.isNowPlayingBar == true
@@ -2211,9 +2216,11 @@ internal fun VideoDetailScreenStateHolder(
     val returnSessionPhase = resolveVideoDetailReturnSessionPhase(
         isCommittedCardReturn = isCommittedCardReturn,
         isExitTransitionInProgress = isCardReturnExitInProgress,
-        isReturnGestureInProgress = transitionState.entryOwnsMiuixCardTransition &&
+        isReturnGestureInProgress = isCommittedCardReturn &&
+            transitionState.entryOwnsMiuixCardTransition &&
             videoCardDepthBackgroundState.isReturnGestureInProgressProvider(),
-        isGestureRestoreInProgress = transitionState.entryOwnsMiuixCardTransition &&
+        isGestureRestoreInProgress = isCommittedCardReturn &&
+            transitionState.entryOwnsMiuixCardTransition &&
             videoCardDepthBackgroundState.isGestureRestoreInProgressProvider(),
         settleProgress = when {
             !isCommittedCardReturn -> 0f
@@ -3410,9 +3417,8 @@ internal fun VideoDetailScreenStateHolder(
                             primaryContentReady = entryMotionState.isTransitionFinished,
                             commentsContentReady = entryCommentsReady,
                             relatedContentReady = entryRelatedReady,
-                            videoAiSummaryEntryEnabled = detailSettingsState.videoAiSummaryEntryEnabledHandle.value,
-                            videoNoteEnabled = detailSettingsState.videoNoteEnabledHandle.value,
-                            videoNoteDefaultCollapsed = detailSettingsState.videoNoteDefaultCollapsedHandle.value,
+                            headerSettings = detailSettingsState.headerSettingsHandle.value,
+                            videoNoteDefaultCollapsed = detailSettingsState.headerSettingsHandle.value?.noteDefaultCollapsed ?: true,
                             externalQueueTitle = playerHandlesAndQueue.externalPlaylistQueueTitle,
                             externalQueueContent = if (playerHandlesAndQueue.shouldShowExternalPlaylistQueueBar) {
                                 {
@@ -3556,8 +3562,10 @@ internal fun VideoDetailScreenStateHolder(
                                 navigationOwnsEntryMotion = entryMotionState.navigationOwnsEntryMotion,
                                 isTransitionFinished = entryMotionState.isTransitionFinished,
                                 entryRelatedReady = entryRelatedReady,
-                                entryDanmakuEnabled = detailSettingsState.entryDanmakuEnabledHandle.value,
-                                detailRelatedVisibility = detailRelatedVisibility,
+                                headerSettings = detailSettingsState.headerSettingsHandle.value,
+                                detailRelatedVisibility = resolveDetailRelatedVisibility(
+                                    detailSettingsState.headerSettingsHandle.value?.showRelatedVideos,
+                                ),
                                 detachSecondaryContentForReturn = detachSecondaryContentForReturn,
                                 homeSettings = detailSettingsState.homeSettingsHandle.value,
                                 commentMemberDecorationsEnabled = detailSettingsState.commentMemberDecorationsEnabledHandle.value,
@@ -3569,7 +3577,7 @@ internal fun VideoDetailScreenStateHolder(
                                 showCommentInput = detailSettingsState.showCommentInputHandle.value,
                                 showFavoriteFolderDialog = detailSettingsState.showFavoriteFolderDialogHandle.value,
                                 downloadProgress = downloadProgress,
-                                effectiveDanmakuEnabledForDetail = (detailSettingsState.entryDanmakuEnabledHandle.value == true) &&
+                                effectiveDanmakuEnabledForDetail = (detailSettingsState.headerSettingsHandle.value?.danmakuEnabled == true) &&
                                     !shouldPauseHideDanmakuForReturnBudget(returnVisualBudget),
                                 sharedDanmakuManager = sharedDanmakuManager,
                                 onBgmClick = onBgmClick,
@@ -3853,9 +3861,7 @@ internal fun VideoDetailScreenStateHolder(
         LocalPlaybackResumeFeedback provides playbackEventState,
         com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
             (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
-                isTransitionFinished &&
-                !isReturnCoverOwnershipSessionActive &&
-                !keepLoadedContentForBackPreview),
+                isTransitionFinished),
         com.android.purebilibili.feature.video.ui.components.LocalDetailSweepAllowed provides
             (isVisible && isScreenActive && isTransitionFinished && !isImmersivePlayback &&
                 !isReturnCoverOwnershipSessionActive && !keepLoadedContentForBackPreview),
@@ -3882,8 +3888,10 @@ internal fun VideoDetailScreenStateHolder(
                 1f - resolveVideoDetailFlyingSourceChromeAlpha(
                     morphDepthProgress = rootCardTransition.progressProvider(),
                     phase = videoCardDepthBackgroundState.phaseProvider(),
-                    isReturnGestureInProgress = videoCardDepthBackgroundState.isReturnGestureInProgressProvider() ||
-                        videoCardDepthBackgroundState.isGestureRestoreInProgressProvider(),
+                    isReturnGestureInProgress = isCommittedCardReturn && (
+                        videoCardDepthBackgroundState.isReturnGestureInProgressProvider() ||
+                            videoCardDepthBackgroundState.isGestureRestoreInProgressProvider()
+                        ),
                     sourceLayout = rootCardTransition.sourceLayout,
                     isNowPlayingBar = true,
                     isCommittedCardReturn = isCommittedCardReturn,
@@ -5543,12 +5551,9 @@ private fun rememberVideoDetailEntryMotionState(
 private class VideoDetailSettingsAndOverlayState(
     val commentMemberDecorationsEnabledHandle: State<Boolean>,
     val homeSettingsHandle: State<com.android.purebilibili.core.store.HomeSettings>,
-    val videoAiSummaryEntryEnabledHandle: State<Boolean>,
-    val videoNoteEnabledHandle: State<Boolean>,
-    val videoNoteDefaultCollapsedHandle: State<Boolean>,
+    val headerSettingsHandle: State<SettingsManager.VideoDetailHeaderSettings?>,
     val preferredCommentSortModeHandle: State<CommentSortMode>,
     val sortPreferenceScope: kotlinx.coroutines.CoroutineScope,
-    val entryDanmakuEnabledHandle: State<Boolean?>,
     val showFavoriteFolderDialogHandle: State<Boolean>,
     val showCommentInputHandle: State<Boolean>,
     val hazeState: dev.chrisbanes.haze.HazeState,
@@ -5585,15 +5590,10 @@ private fun rememberVideoDetailSettingsAndOverlayState(
         },
         lifecycle = lifecycle,
     )
-    val videoAiSummaryEntryEnabledHandle = remember(context) {
-        com.android.purebilibili.core.store.SettingsManager.getVideoAiSummaryEntryEnabled(context)
-    }.collectAsStateWithLifecycle(initialValue = true, lifecycle = lifecycle)
-    val videoNoteEnabledHandle = remember(context) {
-        com.android.purebilibili.core.store.SettingsManager.getVideoNoteEnabled(context)
-    }.collectAsStateWithLifecycle(initialValue = true, lifecycle = lifecycle)
-    val videoNoteDefaultCollapsedHandle = remember(context) {
-        com.android.purebilibili.core.store.SettingsManager.getVideoNoteDefaultCollapsed(context)
-    }.collectAsStateWithLifecycle(initialValue = true, lifecycle = lifecycle)
+    // 缓存详情可能先于设置到达。手机和分栏共用同一份首帧布局设置。
+    val headerSettingsHandle = remember(context) {
+        VideoDetailSettingsCache.get(context).header
+    }.collectAsStateWithLifecycle(lifecycle = lifecycle)
     val preferredCommentSortModeHandle = remember(commentDefaultSortModeHandle) {
         derivedStateOf { CommentSortMode.fromApiMode(commentDefaultSortModeHandle.value) }
     }
@@ -5603,15 +5603,6 @@ private fun rememberVideoDetailSettingsAndOverlayState(
         aid = aid,
     )
     val sortPreferenceScope = rememberCoroutineScope()
-    val entryDanmakuEnabledHandle = remember(context) {
-        com.android.purebilibili.core.store.SettingsManager.getDanmakuEnabled(
-            context,
-            com.android.purebilibili.core.store.DanmakuSettingsScope.PORTRAIT,
-        )
-    }.collectAsStateWithLifecycle(
-        initialValue = null,
-        lifecycle = lifecycle,
-    )
     val showFavoriteFolderDialogHandle = viewModel.favoriteFolderDialogVisible.collectAsStateWithLifecycle()
     val showCommentInputHandle = viewModel.showCommentDialog.collectAsStateWithLifecycle()
     val hazeState = rememberRecoverableHazeState()
@@ -5621,12 +5612,9 @@ private fun rememberVideoDetailSettingsAndOverlayState(
     return remember(
         commentMemberDecorationsEnabledHandle,
         homeSettingsHandle,
-        videoAiSummaryEntryEnabledHandle,
-        videoNoteEnabledHandle,
-        videoNoteDefaultCollapsedHandle,
+        headerSettingsHandle,
         preferredCommentSortModeHandle,
         sortPreferenceScope,
-        entryDanmakuEnabledHandle,
         showFavoriteFolderDialogHandle,
         showCommentInputHandle,
         hazeState,
@@ -5637,12 +5625,9 @@ private fun rememberVideoDetailSettingsAndOverlayState(
         VideoDetailSettingsAndOverlayState(
             commentMemberDecorationsEnabledHandle = commentMemberDecorationsEnabledHandle,
             homeSettingsHandle = homeSettingsHandle,
-            videoAiSummaryEntryEnabledHandle = videoAiSummaryEntryEnabledHandle,
-            videoNoteEnabledHandle = videoNoteEnabledHandle,
-            videoNoteDefaultCollapsedHandle = videoNoteDefaultCollapsedHandle,
+            headerSettingsHandle = headerSettingsHandle,
             preferredCommentSortModeHandle = preferredCommentSortModeHandle,
             sortPreferenceScope = sortPreferenceScope,
-            entryDanmakuEnabledHandle = entryDanmakuEnabledHandle,
             showFavoriteFolderDialogHandle = showFavoriteFolderDialogHandle,
             showCommentInputHandle = showCommentInputHandle,
             hazeState = hazeState,

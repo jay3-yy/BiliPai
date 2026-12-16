@@ -139,16 +139,28 @@ class DanmakuManager private constructor(
         get() = renderPauseState.isRenderingEnabled(config.isEnabled, danmakuView)
 
     /** Pause a retained target without clearing its timeline or changing the user's setting. */
-    fun setRenderingPaused(view: DanmakuRenderView, paused: Boolean) {
+    fun setRenderingPaused(
+        view: DanmakuRenderView,
+        paused: Boolean,
+        preserveFrameOnPause: Boolean = false,
+    ) {
         val changed = renderPauseState.setPaused(view, paused)
-        if (!changed || danmakuView !== view) return
+        if (danmakuView !== view) return
         if (paused) {
-            clearTapSelection()
-            controller?.pause()
-            view.visibility = android.view.View.INVISIBLE
-            isPlaying = false
-            stopDriftSync()
-        } else if (isRenderingEnabled) {
+            if (changed) {
+                clearTapSelection()
+                controller?.pause()
+                isPlaying = false
+                stopDriftSync()
+            }
+            view.visibility = if (preserveFrameOnPause) {
+                android.view.View.VISIBLE
+            } else {
+                android.view.View.INVISIBLE
+            }
+            return
+        }
+        if (changed && isRenderingEnabled) {
             view.visibility = android.view.View.VISIBLE
             if (reloadReleasedDanmakuForForeground()) return
             requestWebMask()
@@ -307,6 +319,9 @@ class DanmakuManager private constructor(
     fun getLoadedDanmakuList(): List<DanmakuItem> {
         return sourceDanmakuList ?: cachedDanmakuList ?: emptyList()
     }
+
+    fun hasCachedDanmaku(cid: Long): Boolean =
+        cid > 0L && cachedCid == cid && cachedDanmakuList != null
     
     /** 悬浮条观察当前分 P 合并前的候选索引，暂停时也能收到新分段。 */
     internal fun getHotDanmakuIndex(expectedCid: Long): HotDanmakuIndex? =

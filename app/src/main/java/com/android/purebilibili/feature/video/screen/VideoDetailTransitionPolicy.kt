@@ -277,6 +277,7 @@ internal data class VideoDetailReturnMediaFrame(
  * and SurfaceView, including entry bootstrap before the player renders its first frame. The outer
  * navigation entry alpha is no longer responsible for hiding platform video surfaces.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun resolveVideoDetailReturnMediaFrame(
     transitionProgress: Float,
     isCommittedCardReturn: Boolean,
@@ -293,7 +294,8 @@ internal fun resolveVideoDetailReturnMediaFrame(
     if (showResidentCoverUntilFirstFrame) {
         return VideoDetailReturnMediaFrame(coverAlpha = 1f, playerAlpha = 0f)
     }
-    val returnActive = isCommittedCardReturn || isReturnGestureInProgress
+    // 未提交的预测手势只由导航层冻结整页绘制，媒体层保持当前帧与原布局。
+    val returnActive = isCommittedCardReturn
     if (!returnActive) {
         // First frame is already rendered: keep it opaque beneath the fading cover.
         // Return/seek ownership below deliberately ignores this entry-only effect.
@@ -486,11 +488,13 @@ internal fun shouldTreatVideoDetailCardExitAsReturning(
     sharedBoundsActive: Boolean,
     keepLoadedContentForBackPreview: Boolean = false,
     entryOwnsCardTransition: Boolean = true,
+    isCommittedCardReturn: Boolean = true,
 ): Boolean {
     return entryOwnsCardTransition &&
         isExitTransitionInProgress &&
         sharedBoundsActive &&
-        !keepLoadedContentForBackPreview
+        !keepLoadedContentForBackPreview &&
+        isCommittedCardReturn
 }
 
 /**
@@ -536,8 +540,12 @@ internal fun shouldExpandPlayerViewportForSharedReturn(
     isCommittedCardReturn: Boolean = false,
     keepLoadedContentForBackPreview: Boolean = false,
     navigationOwnsSharedContainer: Boolean = false,
+    isPredictiveBackGestureInProgress: Boolean = false,
 ): Boolean {
     if (navigationOwnsSharedContainer || !sharedReturnLikely || keepLoadedContentForBackPreview) {
+        return false
+    }
+    if (isPredictiveBackGestureInProgress && !isCommittedCardReturn) {
         return false
     }
     return isCommittedCardReturn || isExitTransitionInProgress ||

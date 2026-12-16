@@ -49,7 +49,7 @@
     <string name="pb_title_mobile_quality">Default cellular quality</string>
     <string name="pb_title_default_audio_quality">Default audio quality</string>
     <string name="pb_title_data_saver_mode">Data saver mode</string>
-    <string name="pb_title_low_quality_home_cover_in_data_saver">Lower home cover resolution in Data Saver</string>
+    <string name="pb_title_low_quality_home_cover_in_data_saver">Lower cover resolution in Data Saver</string>
     <string name="pb_title_subtitle_auto_preference">Auto-enable subtitles</string>
     <string name="pb_title_click_to_play_enabled">Auto-play on open</string>
     <string name="pb_title_resume_playback_prompt_enabled">Resume playback prompt</string>
@@ -272,7 +272,7 @@
     <string name="pb_data_saver_off">Off</string>
     <string name="pb_data_saver_mobile_only">Cellular Only</string>
     <string name="pb_data_saver_always">Always On</string>
-    <string name="pb_low_cover_on">Further reduce home cover resolution in Data Saver</string>
+    <string name="pb_low_cover_on">Further reduce cover resolution across the app in Data Saver</string>
     <string name="pb_low_cover_off">Keep HD cover dimensions; compression still follows Data Saver</string>
     <string name="pb_section_subtitles_autoplay">Subtitles &amp; Autoplay</string>
     <string name="pb_section_interaction_comments">Interaction &amp; Comments</string>

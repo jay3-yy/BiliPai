@@ -317,7 +317,7 @@
     <string name="w16a_sdesc_swipe_fix">开启后按设定秒数滑动调进度；关闭后跳转幅度随视频总时长变化</string>
     <string name="w16a_sdesc_dm_tap">点击画面中的弹幕可悬停并打开点赞、复制等操作；关闭后点按交给播放器，不影响弹幕显示和列表</string>
     <string name="w16a_sdesc_hide_cmd">隐藏画面内的关注、三连、UP 提示和投票；互动提示照常显示在画面中</string>
-    <string name="w16a_sdesc_lq_cover">省流量时进一步降低首页封面分辨率；关闭时保留高清尺寸，图片压缩质量仍遵循省流量模式</string>
+    <string name="w16a_sdesc_lq_cover">省流量时进一步降低全局封面分辨率；关闭时保留高清尺寸，图片压缩质量仍遵循省流量模式</string>
     <string name="w16a_sdesc_fs_swipe">列表和设置页可从屏幕中间右滑返回；使用屏幕边缘的系统返回手势</string>
     <string name="w16a_sdesc_video_free_drag">在播放器外横滑、滑到顶部后下拉或使用系统返回手势，可向任意方向拖动视频，松手确认返回时弹回原卡片</string>
     <string name="w16a_sdesc_img_3d">滑动图片时，使用立体翻页效果；普通图片浏览使用平面横滑</string>

@@ -52,6 +52,67 @@ class VideoDetailInlineCollapseStateTest {
     }
 
     @Test
+    fun restoredCollapseKeepsFractionWhenExpandedPlayerHeightChanges() {
+        val state = InlinePortraitPlayerCollapseState(initialOffsetPx = -120f)
+        state.reconcileLayout(
+            collapseEnabled = true,
+            collapseRangePx = 240f,
+            widthPx = 360f,
+            heightPx = 800f,
+            expandedHeightPx = 360f,
+        )
+        state.reconcileLayout(
+            collapseEnabled = true,
+            collapseRangePx = 180f,
+            widthPx = 360f,
+            heightPx = 800f,
+            expandedHeightPx = 300f,
+        )
+
+        assertEquals(-90f, state.offsetPx)
+        assertFalse(state.layoutReconciled)
+    }
+
+    @Test
+    fun layoutResolutionUsesTheNewRangeBeforeReconcileCommits() {
+        val state = InlinePortraitPlayerCollapseState(initialOffsetPx = -120f)
+        state.reconcileLayout(
+            collapseEnabled = true,
+            collapseRangePx = 240f,
+            widthPx = 360f,
+            heightPx = 800f,
+            expandedHeightPx = 360f,
+        )
+
+        assertEquals(-90f, state.offsetForLayout(180f, expandedHeightPx = 300f))
+        assertEquals(-120f, state.offsetPx)
+    }
+
+    @Test
+    fun restoredCollapseKeepsFractionWhenTheCollapsedEndpointChanges() {
+        val state = InlinePortraitPlayerCollapseState(
+            initialOffsetPx = -120f,
+            lastRangePx = 240f,
+            lastWidthPx = 360f,
+            lastHeightPx = 800f,
+            lastExpandedHeightPx = 360f,
+        )
+
+        assertEquals(-90f, state.offsetForLayout(180f, expandedHeightPx = 360f))
+        assertEquals(-120f, state.offsetPx)
+        state.reconcileLayout(
+            collapseEnabled = true,
+            collapseRangePx = 180f,
+            widthPx = 360f,
+            heightPx = 800f,
+            expandedHeightPx = 360f,
+        )
+
+        assertEquals(-90f, state.offsetPx)
+        assertFalse(state.layoutReconciled)
+    }
+
+    @Test
     fun switchingBetweenIntroAndCommentsKeepsPartialCollapseAndNextDragContinues() {
         val state = InlinePortraitPlayerCollapseState(initialOffsetPx = -120f)
         // Both tabs share one player. Their different list positions must not reset it.

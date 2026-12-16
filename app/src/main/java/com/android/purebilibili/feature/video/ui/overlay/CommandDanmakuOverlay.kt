@@ -127,9 +127,10 @@ internal fun CommandDanmakuOverlay(
     isFavorited: Boolean,
     isFollowSubmitting: Boolean,
     isTripleSubmitting: Boolean,
+    renderingPaused: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    if (!visible || items.isEmpty()) return
+    if (!visible || renderingPaused || items.isEmpty()) return
     val placementHeightPx = (viewport.heightPx - bottomInsetPx.coerceAtLeast(0)).coerceAtLeast(0)
     if (placementHeightPx == 0) return
     val position = key(player, state) {

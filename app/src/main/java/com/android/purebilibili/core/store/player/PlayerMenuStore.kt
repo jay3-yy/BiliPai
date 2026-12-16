@@ -1,6 +1,7 @@
 package com.android.purebilibili.core.store.player
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -47,7 +48,9 @@ internal enum class PlayerMenuStore(
     private val topShortcutKey = stringPreferencesKey("${prefix}_top_shortcut")
     private val bottomControlPlacementsKey = stringSetPreferencesKey("${prefix}_bottom_control_placements")
 
-    fun configuration(context: Context) = context.settingsDataStore.data.map { preferences ->
+    fun configuration(context: Context) = context.settingsDataStore.data.map(::readConfiguration)
+
+    internal fun readConfiguration(preferences: Preferences): PlayerMenuConfiguration =
         PlayerMenuConfiguration(
             order = preferences[orderKey]?.split(',').orEmpty(),
             hidden = preferences[hiddenKey] ?: defaultHidden,
@@ -58,7 +61,6 @@ internal enum class PlayerMenuStore(
                 PlayerBottomControlPlacement.entries.firstOrNull { it.storageValue == placement }?.let { id to it }
             }.toMap(),
         )
-    }
 
     suspend fun save(context: Context, configuration: PlayerMenuConfiguration) {
         context.settingsDataStore.edit { preferences ->

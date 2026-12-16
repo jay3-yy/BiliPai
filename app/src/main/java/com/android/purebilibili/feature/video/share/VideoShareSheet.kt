@@ -818,7 +818,7 @@ private fun VideoShareSheetItemView(
                 )
             } else if (item.iconVector != null) {
                 if (item.target == VideoShareTarget.BILIBILI_FRIENDS) {
-                    Icon(
+                    AppIcon(
                         imageVector = item.iconVector,
                         contentDescription = null,
                         modifier = Modifier.size(24.dp),

@@ -33,6 +33,7 @@ import coil3.imageLoader
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.store.DataSaverState
+import com.android.purebilibili.core.util.BiliImageQualityPolicy
 import com.android.purebilibili.core.util.withBiliImageQuality
 import com.android.purebilibili.feature.home.LocalHomeCardCoverLoadingAllowed
 import com.android.purebilibili.feature.home.components.cards.LocalHomeCardScrolling
@@ -103,20 +104,35 @@ private fun PageAwareAsyncImageContent(
     val context = LocalContext.current
     val resolvedImageLoader = imageLoader ?: context.imageLoader
     val imageSettings = LocalContentImageSettings.current
-    val imageFilter = colorFilter ?: rememberContentImageDimFilter(dimInDarkTheme)
+    val imageFilter = colorFilter ?: rememberContentImageDimFilter(enabled = true)
     // 请求和暂停时的缓存回放使用同一质量身份，避免返回列表时丢失封面占位。
     val dataSaver by remember(context) { DataSaverState.get(context).active }
+    val dataSaverCoverCap = dataSaver &&
+        imageSettings.preferLowQualityCoverInDataSaver &&
+        (dimInDarkTheme || colorFilter != null || contentScale == ContentScale.Crop)
     // 首页淡入由实际网络结果与可见性控制，不把滚动/动画许可作为请求 key。
     // 关闭 Coil 淡入，避免缓存回放重播；其他列表继续使用各自的淡入配置。
     val homeFeedImage = LocalHomeCardCoverLoadingAllowed.current != null
     val homeCardScrolling = if (homeFeedImage) LocalHomeCardScrolling.current else null
     val homeTransition = if (homeFeedImage) LocalHomeCardTransitionRunning.current else null
-    val request = remember(model, dataSaver, imageSettings.listQuality, homeFeedImage, context) {
+    val request = remember(
+        model,
+        dataSaver,
+        dataSaverCoverCap,
+        imageSettings.listQuality,
+        homeFeedImage,
+        context,
+    ) {
         val source = model as? ImageRequest
             ?: if (model != null) ImageRequest.Builder(context).data(model).build() else null
         source?.withBiliImageQuality(
             dataSaver = dataSaver,
             listQuality = imageSettings.listQuality,
+            maxWidthPx = if (dataSaverCoverCap) {
+                BiliImageQualityPolicy.DATA_SAVER_COVER_MAX_WIDTH_PX
+            } else {
+                null
+            },
             disableCrossfade = homeFeedImage,
         )
     }

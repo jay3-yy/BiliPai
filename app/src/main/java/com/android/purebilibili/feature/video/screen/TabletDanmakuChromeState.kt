@@ -33,7 +33,11 @@ internal fun rememberTabletDanmakuChromeState(
     val scope = rememberCoroutineScope()
     val danmakuSettings by SettingsManager
         .getDanmakuSettings(context, DanmakuSettingsScope.LANDSCAPE)
-        .collectAsStateWithLifecycle(initialValue = DanmakuSettings())
+        .collectAsStateWithLifecycle(
+            initialValue = com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+                .getCachedDanmakuSettings(DanmakuSettingsScope.LANDSCAPE)
+                ?: DanmakuSettings()
+        )
     val latestEnabled = rememberUpdatedState(danmakuSettings.enabled)
     val onToggle = remember(danmakuManager, context, scope) {
         {

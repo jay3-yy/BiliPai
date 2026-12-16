@@ -24,7 +24,7 @@ enum class OnboardingSettingsProfile(
     ),
     DATA_SAVER(
         title = localizedString(R.string.w15_ob_preset_saver, "省流量"),
-        subtitle = localizedString(R.string.w15_ob_preset_saver_sub, "移动网络自动省流量，首页封面更克制")
+        subtitle = localizedString(R.string.w15_ob_preset_saver_sub, "移动网络自动省流量，封面更克制")
     )
 }
 
@@ -107,7 +107,7 @@ fun resolveOnboardingSettingsGuidePreset(
             dataSaverMode = SettingsManager.DataSaverMode.MOBILE_ONLY,
             lowQualityHomeCoverInDataSaver = true,
             cardTransitionEnabled = DEFAULT_CARD_TRANSITION_ENABLED,
-            summaryLines = sharedSummary + localizedString(R.string.w15_ob_s_lowres, "省流量时首页封面使用低清晰度")
+            summaryLines = sharedSummary + localizedString(R.string.w15_ob_s_lowres, "省流量时封面使用低清晰度")
         )
     }
 }

@@ -72,7 +72,6 @@ import com.android.purebilibili.feature.video.viewmodel.VideoEngagementUiState
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
 import com.android.purebilibili.feature.video.viewmodel.withEngagementUiState
 import com.android.purebilibili.feature.video.viewmodel.toEngagementSeed
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.feature.video.player.PlaylistItem
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -83,6 +82,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
+import com.android.purebilibili.core.store.SettingsManager
 
 @Composable
 internal fun VideoDetailPhoneBody(
@@ -97,7 +97,7 @@ internal fun VideoDetailPhoneBody(
     isLeaving: Boolean,
     deferVideoDetailEntryContent: Boolean,
     entryRelatedReady: Boolean,
-    danmakuSettingReady: Boolean,
+    headerSettings: SettingsManager.VideoDetailHeaderSettings?,
     detailRelatedVisibility: DetailRelatedVisibility,
     suppressPhoneDetailBodyForDirectPortrait: Boolean,
     detachSecondaryContentForReturn: Boolean,
@@ -105,16 +105,8 @@ internal fun VideoDetailPhoneBody(
     phoneTheaterController: TabletTheaterModeController?,
     onRetry: () -> Unit,
     modifier: Modifier,
-    successContent: @Composable (VideoPlaybackUiState.Success, Boolean, Boolean, State<Float>, VideoDetailPhoneEntrySettings) -> Unit,
+    successContent: @Composable (VideoPlaybackUiState.Success, Boolean, Boolean, State<Float>, SettingsManager.VideoDetailHeaderSettings) -> Unit,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val showVideoDetailCommentCount by remember(context) {
-        com.android.purebilibili.core.store.SettingsManager.getShowVideoDetailCommentCount(context)
-    }.collectAsStateWithLifecycle(initialValue = null)
-    val showOnlineCount by remember(context) {
-        com.android.purebilibili.core.store.SettingsManager.getShowOnlineCount(context)
-    }.collectAsStateWithLifecycle(initialValue = null)
-    val entrySettingsReady = showVideoDetailCommentCount != null && showOnlineCount != null && danmakuSettingReady
     // 「竖屏直达」morph 期间不绘制详情 body，避免先露出简介/评论再跳竖全屏。
     // 错误态仍展示，避免黑屏无法重试。
     key(currentBvid) {
@@ -131,7 +123,7 @@ internal fun VideoDetailPhoneBody(
         )
         val readyForSkeletonReveal = shouldRevealPhoneDetailContentFromSkeleton(
             hasDetailContent = detailContentState != null,
-            detailContentVisible = detailContentVisible && entrySettingsReady,
+            detailContentVisible = detailContentVisible && headerSettings != null,
             entryRelatedReady = entryRelatedReady,
             relatedAlreadyLoaded = detailContentState?.relatedLoadState ==
                 VideoPlaybackUiState.RelatedLoadState.READY,
@@ -220,15 +212,12 @@ internal fun VideoDetailPhoneBody(
                         }
                     }
 
-                    detailContentState != null -> successContent(
+                    detailContentState != null && headerSettings != null -> successContent(
                         detailContentState,
                         detailContentVisible,
                         navigationOwnsContentVisibility,
                         skeletonHandoffReveal,
-                        VideoDetailPhoneEntrySettings(
-                            showCommentCount = showVideoDetailCommentCount == true,
-                            showOnlineCount = showOnlineCount == true,
-                        ),
+                        headerSettings,
                     )
 
                     uiState is VideoPlaybackUiState.Error -> {
@@ -242,11 +231,6 @@ internal fun VideoDetailPhoneBody(
         }
     }
 }
-
-internal data class VideoDetailPhoneEntrySettings(
-    val showCommentCount: Boolean,
-    val showOnlineCount: Boolean,
-)
 
 @Composable
 internal fun VideoDetailPhoneSuccessContentLayer(
@@ -307,7 +291,7 @@ internal fun VideoDetailPhoneSuccessContentLayer(
     commentThreadCoveredBlurProgressProvider: () -> Float = { 0f },
     commentPullToRefreshEnabled: Boolean = true,
     contentReveal: androidx.compose.runtime.State<Float>,
-    entrySettings: VideoDetailPhoneEntrySettings,
+    entrySettings: SettingsManager.VideoDetailHeaderSettings,
     onBodyPlaced: () -> Unit,
     detailRelatedVisibility: DetailRelatedVisibility = rememberDetailRelatedVisibility(),
 ) {
@@ -499,8 +483,7 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                                         sourceRouteForSharedElement = sourceRouteForSharedElement,
                                         isPlayerCollapsed = isPlayerCollapsed,
                                         onlineCount = success.onlineCount,
-                                        showOnlineCount = entrySettings.showOnlineCount,
-                                        showVideoDetailCommentCount = entrySettings.showCommentCount,
+                                        headerSettings = entrySettings,
                                         ownerFollowerCount = success.ownerFollowerCount,
                                         ownerVideoCount = success.ownerVideoCount,
                                         showUpBadge = homeUpBadgesVisible,

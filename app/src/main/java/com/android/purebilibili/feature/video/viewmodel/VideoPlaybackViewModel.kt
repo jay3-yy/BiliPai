@@ -6008,7 +6008,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             try {
                 val response = visibleVideoUiWork(requestToken, media) {
-                    com.android.purebilibili.core.network.NetworkModule.api.getVideoTags(bvid)
+                    com.android.purebilibili.core.network.NetworkModule.api.getVideoTags(
+                        bvid = bvid,
+                        cid = currentCid.takeIf { it > 0L },
+                    )
                 }
                 if (response.code == 0 && response.data != null) {
                     val checkedResponseData = requireNotNull(response.data)
@@ -10617,6 +10620,50 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 samplePlaybackAnalytics()
                 pollQualitySwitchTelemetry()
                 playbackSamplingChanges.trySend(Unit)
+            }
+        }
+        viewModelScope.launch {
+            PluginManager.awaitPluginReady(com.android.purebilibili.core.plugin.BuiltinPluginIds.AD_FILTER)
+            val plugin = PluginManager.getPlugin(
+                com.android.purebilibili.feature.plugin.AdFilterPlugin::class
+            ) ?: return@launch
+            plugin.tagLookupUpdates.collectLatest {
+                reFilterResolvedRelatedVideos()
+            }
+        }
+    }
+
+    private suspend fun reFilterResolvedRelatedVideos() {
+        val plugin = PluginManager.getEnabledPlugin(
+            com.android.purebilibili.feature.plugin.AdFilterPlugin::class
+        ) ?: return
+        if (!plugin.hasVideoTagRules()) return
+        val current = _detailState.value.related
+        if (current.isEmpty()) return
+        val candidates = current.distinctBy { it.bvid }
+        val visible = withContext(Dispatchers.Default) {
+            filterRelatedVideoRecommendationsFromCache(candidates)
+        }
+        if (visible.size == candidates.size) return
+        val allowed = visible.mapTo(hashSetOf()) { it.bvid }
+        val blocked: Set<String> = candidates.asSequence()
+            .filter { it.bvid !in allowed }
+            .mapTo(hashSetOf()) { it.bvid }
+        if (blocked.isEmpty()) return
+        _detailState.update { state ->
+            val filtered = state.related.filterNot { it.bvid in blocked }
+            if (filtered.size == state.related.size) {
+                state
+            } else {
+                state.copy(related = filtered.toImmutableList())
+            }
+        }
+        _uiState.update { state ->
+            if (state is VideoPlaybackUiState.Success) {
+                val filtered = state.related.filterNot { it.bvid in blocked }
+                if (filtered.size == state.related.size) state else state.copy(related = filtered)
+            } else {
+                state
             }
         }
     }

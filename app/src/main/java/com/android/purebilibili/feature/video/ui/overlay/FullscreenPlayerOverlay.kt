@@ -110,6 +110,10 @@ import com.android.purebilibili.feature.video.ui.section.FULLSCREEN_PLAYER_BOTTO
 import com.android.purebilibili.feature.video.ui.section.FULLSCREEN_PLAYER_EDGE_GESTURE_EXCLUSION_DP
 import com.android.purebilibili.feature.video.ui.section.VideoGestureMode
 import com.android.purebilibili.feature.video.ui.section.shouldIgnoreVideoPlayerHorizontalEdgeDragStart
+import com.android.purebilibili.feature.video.ui.section.DANMAKU_DURATION_READY_WAIT_INTERVAL_MS
+import com.android.purebilibili.feature.video.ui.section.DANMAKU_DURATION_READY_WAIT_MAX_MS
+import com.android.purebilibili.feature.video.ui.section.resolveDanmakuDurationHintMs
+import com.android.purebilibili.feature.video.ui.section.shouldWaitForDanmakuDuration
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
 import com.android.purebilibili.core.util.FormatUtils
@@ -328,7 +332,10 @@ private fun FullscreenPlayerOverlayContent(
     val danmakuScope = com.android.purebilibili.core.store.DanmakuSettingsScope.LANDSCAPE
     val loadedDanmakuSettings by remember(context, danmakuScope) {
         SettingsManager.getDanmakuSettings(context, danmakuScope)
-    }.collectAsStateWithLifecycle<DanmakuSettings?>(initialValue = null)
+    }.collectAsStateWithLifecycle<DanmakuSettings?>(
+        initialValue = com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+            .getCachedDanmakuSettings(danmakuScope)
+    )
     val danmakuSettings = loadedDanmakuSettings ?: DanmakuSettings()
     val danmakuSettingsLoaded = loadedDanmakuSettings != null
     val danmakuEnabled = loadedDanmakuSettings?.enabled == true
@@ -1222,13 +1229,31 @@ private fun FullscreenPlayerOverlayContent(
                     miniPlayerManager.cachedUiState?.info?.owner?.mid ?: 0L
                 )
 
-                // 等待播放器 duration 可用后再加载弹幕，启用 Protobuf API
-                var durationMs = player?.duration ?: 0L
-                var retries = 0
-                while (durationMs <= 0 && retries < 50) {
-                    delay(100)
-                    durationMs = player?.duration ?: 0L
-                    retries++
+                val metadataDurationMs = miniPlayerManager.cachedUiState
+                    ?.info
+                    ?.pages
+                    ?.firstOrNull { it.cid == currentCid }
+                    ?.duration
+                    ?.times(1_000L)
+                    ?: 0L
+                var durationMs = resolveDanmakuDurationHintMs(
+                    playerDurationMs = player?.duration ?: 0L,
+                    metadataDurationMs = metadataDurationMs,
+                )
+                if (shouldWaitForDanmakuDuration(
+                        cid = currentCid,
+                        danmakuEnabled = danmakuEnabled,
+                        hasCachedData = danmakuManager.hasCachedDanmaku(currentCid),
+                        durationHintMs = durationMs,
+                    )
+                ) {
+                    var waitedMs = 0L
+                    while (waitedMs < DANMAKU_DURATION_READY_WAIT_MAX_MS) {
+                        delay(DANMAKU_DURATION_READY_WAIT_INTERVAL_MS)
+                        waitedMs += DANMAKU_DURATION_READY_WAIT_INTERVAL_MS
+                        durationMs = player?.duration?.takeIf { it > 0L } ?: 0L
+                        if (durationMs > 0L) break
+                    }
                 }
 
                 danmakuManager.loadDanmaku(
@@ -1547,9 +1572,11 @@ private fun FullscreenPlayerOverlayContent(
                                 onClick = {
                                     lastInteractionTime = System.currentTimeMillis()
                                     player?.let {
-                                        applyPlaybackButtonUserAction(
-                                            player = it,
-                                            isShowingPauseIcon = isPlaying
+                                        applyPlaybackButtonUserAction(player = it)
+                                        isPlaying = resolveOverlayPlaybackButtonPlayingState(
+                                            isPlaying = it.isPlaying,
+                                            playWhenReady = it.playWhenReady,
+                                            playbackState = it.playbackState,
                                         )
                                     }
                                 },

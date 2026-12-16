@@ -592,11 +592,13 @@ internal fun PortraitPlayerAuthorRow(
     authorKey: String,
     authorName: String,
     authorFace: String,
+    authorMid: Long = 0L,
     isFollowing: Boolean,
     followStatusKnown: Boolean,
     onFollowClick: () -> Unit,
     modifier: Modifier = Modifier,
     onAuthorClick: (() -> Unit)? = null,
+    onOpenLiveRoom: ((String) -> Unit)? = null,
 ) {
     val followAction = rememberFollowActionWithConfirmation(
         targetKey = authorKey,
@@ -645,6 +647,13 @@ internal fun PortraitPlayerAuthorRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
                 tapToCopyEnabled = false,
+            )
+        }
+        if (authorMid > 0L) {
+            com.android.purebilibili.feature.video.ui.section.VideoOwnerLiveBadge(
+                ownerMid = authorMid,
+                modifier = Modifier.padding(start = 2.dp),
+                onOpenLiveRoom = onOpenLiveRoom,
             )
         }
         PlayerControlTextAction(

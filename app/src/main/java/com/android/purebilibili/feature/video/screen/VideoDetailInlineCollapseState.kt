@@ -33,6 +33,7 @@ import com.android.purebilibili.feature.video.policy.reduceVideoDetailPostScroll
 import com.android.purebilibili.feature.video.policy.reduceVideoDetailPreScroll
 import com.android.purebilibili.feature.video.policy.shouldSkipGesturePlayerCollapseForLayout
 import com.android.purebilibili.feature.video.policy.shouldTrackVideoDetailCollapseMotion
+import com.android.purebilibili.navigation3.LocalVideoDetailPredictiveBackFrozen
 import kotlinx.coroutines.flow.collectLatest
 
 @Stable
@@ -42,6 +43,7 @@ internal class InlinePortraitPlayerCollapseState(
     private var lastRangePx: Float = 0f,
     private var lastWidthPx: Float = 0f,
     private var lastHeightPx: Float = 0f,
+    private var lastExpandedHeightPx: Float = 0f,
 ) {
     var offsetPx by mutableFloatStateOf(initialOffsetPx)
         private set
@@ -85,6 +87,22 @@ internal class InlinePortraitPlayerCollapseState(
     fun dragStartOffset(): Float =
         if (restoreRequested || layoutReconciled) visibleOffset?.invoke() ?: offsetPx else offsetPx
 
+    fun offsetForLayout(collapseRangePx: Float, expandedHeightPx: Float = 0f): Float {
+        val effectiveExpandedHeightPx = expandedHeightPx.takeIf { it > 0f } ?: lastExpandedHeightPx
+        val restoredLayout = lastEnabled == null && lastRangePx > 0f
+        val expandedLayoutChanged = lastExpandedHeightPx > 0f && effectiveExpandedHeightPx > 0f &&
+            effectiveExpandedHeightPx != lastExpandedHeightPx
+        val resolved = if (restoredLayout || expandedLayoutChanged || pendingFraction != null) {
+            val fraction = pendingFraction ?: if (lastRangePx > 0f) {
+                (-offsetPx / lastRangePx).coerceIn(0f, 1f)
+            } else 0f
+            -fraction * collapseRangePx
+        } else {
+            offsetPx
+        }
+        return resolved.coerceIn(-collapseRangePx.coerceAtLeast(0f), 0f)
+    }
+
     fun updateOffset(value: Float) {
         offsetPx = value
     }
@@ -107,18 +125,25 @@ internal class InlinePortraitPlayerCollapseState(
         collapseRangePx: Float,
         widthPx: Float = 0f,
         heightPx: Float = 0f,
+        expandedHeightPx: Float = 0f,
     ) {
+        val effectiveExpandedHeightPx = expandedHeightPx.takeIf { it > 0f } ?: lastExpandedHeightPx
         if (lastEnabled == collapseEnabled && lastRangePx == collapseRangePx &&
-            lastWidthPx == widthPx && lastHeightPx == heightPx
+            lastWidthPx == widthPx && lastHeightPx == heightPx &&
+            lastExpandedHeightPx == effectiveExpandedHeightPx
         ) return
+        // 重进详情时视频比例或暂停工具栏可能先给出不同范围，恢复态按比例保留收起位置。
+        val restoredLayout = lastEnabled == null && lastRangePx > 0f
         gestureGeneration++
         lastEnabled = collapseEnabled
         val windowChanged = lastWidthPx > 0f && widthPx > 0f &&
             (widthPx != lastWidthPx || heightPx != lastHeightPx)
+        val expandedLayoutChanged = lastExpandedHeightPx > 0f && effectiveExpandedHeightPx > 0f &&
+            effectiveExpandedHeightPx != lastExpandedHeightPx
         // 折叠屏切换中间可能出现零行程，保留上一个有效窗口的比例。
         if (!collapseEnabled) {
             pendingFraction = null
-        } else if (windowChanged || pendingFraction != null) {
+        } else if (restoredLayout || windowChanged || expandedLayoutChanged || pendingFraction != null) {
             val fraction = pendingFraction ?: if (lastRangePx > 0f) {
                 (-offsetPx / lastRangePx).coerceIn(0f, 1f)
             } else 0f
@@ -130,6 +155,7 @@ internal class InlinePortraitPlayerCollapseState(
         lastRangePx = collapseRangePx
         lastWidthPx = widthPx
         lastHeightPx = heightPx
+        lastExpandedHeightPx = effectiveExpandedHeightPx
         if (offsetPx >= 0f) return
         if (!collapseEnabled) {
             restore()
@@ -170,6 +196,7 @@ internal class InlinePortraitPlayerCollapseState(
                 listOf(
                     it.offsetPx, it.restoreRequested, it.lastRangePx, it.lastWidthPx, it.lastHeightPx,
                     it.boundCid, it.pendingFraction ?: -1f, it.lastMode?.value ?: -1,
+                    it.lastExpandedHeightPx,
                 )
             },
             restore = {
@@ -179,6 +206,7 @@ internal class InlinePortraitPlayerCollapseState(
                     lastRangePx = it.getOrNull(2) as? Float ?: 0f,
                     lastWidthPx = it.getOrNull(3) as? Float ?: 0f,
                     lastHeightPx = it.getOrNull(4) as? Float ?: 0f,
+                    lastExpandedHeightPx = it.getOrNull(8) as? Float ?: 0f,
                 ).also { state ->
                     state.boundCid = it.getOrNull(5) as? Long ?: 0L
                     state.pendingFraction = (it.getOrNull(6) as? Float)?.takeIf { fraction -> fraction >= 0f }
@@ -326,12 +354,14 @@ internal fun rememberVideoDetailPhonePlayerCollapse(
     // 由高度动画过渡，不再整段还原成展开态。
     val widthPx = with(LocalDensity.current) { effectiveLayoutWidthDp.dp.toPx() }
     val heightPx = with(LocalDensity.current) { effectiveLayoutHeightDp.dp.toPx() }
+    val expandedHeightPx = with(LocalDensity.current) { expandedViewportHeight.toPx() }
     androidx.compose.runtime.SideEffect {
         if (!isPortraitFullscreen && (portraitPlayerCollapseMode != null || inlinePlayerCollapseState.lastMode != null)) {
             inlinePlayerCollapseState.lastMode = mode
             inlinePlayerCollapseState.reconcileLayout(
                 widthPx = widthPx,
                 heightPx = heightPx,
+                expandedHeightPx = expandedHeightPx,
                 collapseEnabled = inlinePortraitScrollEnabled,
                 collapseRangePx = collapseRangePx,
             )
@@ -420,7 +450,9 @@ internal fun rememberVideoDetailPhoneNestedScrollConnection(
     switchingTabs: Boolean = false,
 ): NestedScrollConnection {
     val isPortraitFullscreen by isPortraitFullscreenState
-    val inlinePortraitScrollEnabled = collapse.inlinePortraitScrollEnabled && !switchingTabs
+    val predictiveBackFrozen = LocalVideoDetailPredictiveBackFrozen.current
+    val inlinePortraitScrollEnabled =
+        collapse.inlinePortraitScrollEnabled && !switchingTabs && !predictiveBackFrozen
     val inlinePlayerCollapseState = collapse.inlinePlayerCollapseState
     val skipGesturePlayerCollapse = collapse.skipGesturePlayerCollapse
     val keepCommentRefreshHostDuringScroll = collapse.keepCommentRefreshHostDuringScroll

@@ -231,6 +231,7 @@ import com.android.purebilibili.feature.video.ui.overlay.PortraitSubtitleHost
 import com.android.purebilibili.feature.video.ui.overlay.nextFullscreenSeekFeedbackEvent
 import com.android.purebilibili.feature.video.ui.overlay.resolveFullscreenDoubleTapAction
 import com.android.purebilibili.feature.video.ui.overlay.resolvePortraitLetterboxBarHeightPx
+import com.android.purebilibili.feature.video.ui.overlay.rememberPlaybackNetworkSpeed
 import com.android.purebilibili.feature.video.subtitle.SubtitleAutoPreference
 import com.android.purebilibili.feature.video.subtitle.isSubtitleFeatureEnabledForUser
 import com.android.purebilibili.feature.video.player.resolveHandleAudioFocusByPolicy
@@ -240,6 +241,10 @@ import com.android.purebilibili.feature.video.ui.section.rebindPlayerSurfaceIfNe
 import com.android.purebilibili.feature.video.ui.section.recoverPausedVideoOutput
 import com.android.purebilibili.feature.video.ui.section.resolveRelativeSeekTargetPosition
 import com.android.purebilibili.feature.video.ui.section.shouldKickPlaybackAfterSurfaceRecovery
+import com.android.purebilibili.feature.video.ui.section.DANMAKU_DURATION_READY_WAIT_INTERVAL_MS
+import com.android.purebilibili.feature.video.ui.section.DANMAKU_DURATION_READY_WAIT_MAX_MS
+import com.android.purebilibili.feature.video.ui.section.resolveDanmakuDurationHintMs
+import com.android.purebilibili.feature.video.ui.section.shouldWaitForDanmakuDuration
 import com.android.purebilibili.feature.video.viewmodel.PlaybackEndAction
 import com.android.purebilibili.feature.video.viewmodel.CommentSubjectKey
 import com.android.purebilibili.feature.video.viewmodel.resolveReplyCount
@@ -510,7 +515,8 @@ fun PortraitVideoPager(
     }
 
     val loadedDanmakuSettings by produceState<DanmakuSettings?>(
-        initialValue = null,
+        initialValue = com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+            .getCachedDanmakuSettings(danmakuScope),
         context,
         danmakuScope
     ) {
@@ -880,6 +886,7 @@ fun PortraitVideoPager(
 
     // [重构] 优先复用主播放器；仅在未传入 sharedPlayer 时才创建页内播放器
     val exoPlayer = rememberPortraitExoPlayer(context = context, sharedPlayer = sharedPlayer)
+    val playbackNetworkSpeedBytesPerSecond = rememberPlaybackNetworkSpeed(exoPlayer)
     LaunchedEffect(exoPlayer, playbackCompletionBehavior) {
         exoPlayer.repeatMode = resolvePlaybackCompletionRepeatMode(playbackCompletionBehavior)
     }
@@ -1869,12 +1876,24 @@ fun PortraitVideoPager(
         if (shouldLoadPortraitDanmaku(danmakuSettingsLoaded, currentPlayingCid, danmakuEnabled)) {
             danmakuManager.updateSettings(danmakuSettings)
             danmakuManager.isEnabled = true
-            var durationMs = exoPlayer.duration
-            var retries = 0
-            while (durationMs <= 0 && retries < 50) {
-                delay(100)
-                durationMs = exoPlayer.duration
-                retries++
+            var durationMs = resolveDanmakuDurationHintMs(
+                playerDurationMs = exoPlayer.duration,
+                metadataDurationMs = 0L,
+            )
+            if (shouldWaitForDanmakuDuration(
+                    cid = currentPlayingCid,
+                    danmakuEnabled = danmakuEnabled,
+                    hasCachedData = danmakuManager.hasCachedDanmaku(currentPlayingCid),
+                    durationHintMs = durationMs,
+                )
+            ) {
+                var waitedMs = 0L
+                while (waitedMs < DANMAKU_DURATION_READY_WAIT_MAX_MS) {
+                    delay(DANMAKU_DURATION_READY_WAIT_INTERVAL_MS)
+                    waitedMs += DANMAKU_DURATION_READY_WAIT_INTERVAL_MS
+                    durationMs = exoPlayer.duration.takeIf { it > 0L } ?: 0L
+                    if (durationMs > 0L) break
+                }
             }
             danmakuManager.loadDanmaku(
                 currentPlayingCid,
@@ -2105,6 +2124,7 @@ fun PortraitVideoPager(
                 exoPlayer = exoPlayer, // [核心] 传递共享播放器
                 useTextureSurfaceForNavigation = useTextureSurfaceForNavigation,
                 isPlayerSurfaceReady = isPlayerSurfaceReady,
+                playbackNetworkSpeedBytesPerSecond = playbackNetworkSpeedBytesPerSecond,
                 isInPipMode = isInPipMode,
                 entryTransitionInProgress = entryTransitionInProgress,
                 currentPlayingBvid = currentPlayingBvid, // [修复] 传递当前播放的 BVID 用于校验
@@ -2843,6 +2863,7 @@ private fun VideoPageItem(
     exoPlayer: ExoPlayer,
     useTextureSurfaceForNavigation: Boolean,
     isPlayerSurfaceReady: Boolean,
+    playbackNetworkSpeedBytesPerSecond: Long?,
     /** 系统小窗：只保留播放面与弹幕（受「小窗和画中画中不显示弹幕」约束）。 */
     isInPipMode: Boolean = false,
     entryTransitionInProgress: Boolean = false,
@@ -3008,7 +3029,11 @@ private fun VideoPageItem(
     val portraitDanmakuScope = DanmakuSettingsScope.LANDSCAPE
     val portraitDanmakuSettings by remember(context, portraitDanmakuScope) {
         SettingsManager.getDanmakuSettings(context, portraitDanmakuScope)
-    }.collectAsStateWithLifecycle(initialValue = DanmakuSettings())
+    }.collectAsStateWithLifecycle(
+        initialValue = com.android.purebilibili.core.store.danmaku.DanmakuSettingsStore
+            .getCachedDanmakuSettings(portraitDanmakuScope)
+            ?: DanmakuSettings()
+    )
     val portraitCodec by viewModel.videoCodecPreference.collectAsStateWithLifecycle()
     val portraitSecondCodec by viewModel.videoSecondCodecPreference.collectAsStateWithLifecycle()
     val portraitPlayMode by PlaylistManager.playMode.collectAsStateWithLifecycle()
@@ -4368,6 +4393,7 @@ private fun VideoPageItem(
             videoWidth = displayedVideoSize.first,
             videoHeight = displayedVideoSize.second,
             showBuffering = showCover && isLoading && isCurrentPage && !portraitOverlayVisible,
+            networkSpeedBytesPerSecond = playbackNetworkSpeedBytesPerSecond,
             modifier = mediaLayerModifier,
         )
 
@@ -4635,6 +4661,7 @@ private fun VideoPageItem(
                 currentAid = activeAid,
                 videoOwnerName = authorName,
                 videoOwnerFace = authorFace,
+                videoOwnerMid = authorMid,
                 videoTitle = title,
                 videoDuration = progressDuration,
                 coverUrl = cover,
@@ -4752,6 +4779,7 @@ private fun VideoPageItem(
                 onOpenAuthorPreview = portraitDetailInfo?.takeIf { it.owner.mid > 0L }?.let {
                     { showUpPreview = true }
                 },
+                onOpenLiveRoom = onOpenBilibiliLink,
                 onQualitySelected = { index -> availableQualityIds.getOrNull(index)?.let(onQualitySelected) },
                 onQualityChange = onQualitySelected,
                 onAudioQualityChange = onAudioQualitySelected,
@@ -5372,6 +5400,7 @@ private fun VideoPageItem(
                 onExitSnapshot(bvid, exoPlayer.currentPosition, snapshotCid, cover)
                 onUserClick(mid)
             },
+            onOpenLiveRoom = onOpenBilibiliLink,
             danmakuEnabled = danmakuEnabled,
             onDanmakuToggle = toggleDanmaku
         )
@@ -5524,6 +5553,7 @@ private fun PortraitDanmakuOverlay(
             viewport = viewport,
             useFullscreenTextSize = false,
             renderingPaused = renderingPaused,
+            preserveFrameOnPause = surfaceVisible,
             useIndependentSurface = useIndependentSurface,
             surfaceVisible = surfaceVisible,
             targetFrameRateHz = targetFrameRateHz,

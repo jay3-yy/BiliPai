@@ -152,7 +152,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String>
     "playback.fullscreen_swipe_seek_enabled" to localizedString(R.string.w16a_sdesc_swipe_fix, "开启后按设定秒数滑动调进度；关闭后跳转幅度随视频总时长变化"),
     "playback.danmaku_tap_interaction_enabled" to localizedString(R.string.w16a_sdesc_dm_tap, "点击画面中的弹幕可悬停并打开点赞、复制等操作；关闭后点按交给播放器，不影响弹幕显示和列表"),
     "playback.hide_interactive_command_danmaku" to localizedString(R.string.w16a_sdesc_hide_cmd, "隐藏画面内的关注、三连、UP 提示和投票；互动提示照常显示在画面中"),
-    "playback.home_settings.low_quality_home_cover_in_data_saver" to localizedString(R.string.w16a_sdesc_lq_cover, "省流量时进一步降低首页封面分辨率；关闭时保留高清尺寸，图片压缩质量仍遵循省流量模式"),
+    "playback.home_settings.low_quality_home_cover_in_data_saver" to localizedString(R.string.w16a_sdesc_lq_cover, "省流量时进一步降低全局封面分辨率；关闭时保留高清尺寸，图片压缩质量仍遵循省流量模式"),
     "playback.hw_decode" to localizedString(R.string.pb_hw_decode_subtitle, "开启优先硬解，遇到绿屏可尝试关闭以优先系统软解；不可用时尝试其他解码器。软解可能更耗电，下次创建播放器时生效"),
     "playback.image_preview3d_page_enabled" to localizedString(R.string.w16a_sdesc_img_3d, "滑动图片时，使用立体翻页效果；普通图片浏览使用平面横滑"),
     "playback.image_preview_long_press_save_enabled" to localizedString(R.string.w16a_sdesc_img_lp, "查看图片时长按可分享、复制链接或保存；关闭后不响应图片长按操作"),

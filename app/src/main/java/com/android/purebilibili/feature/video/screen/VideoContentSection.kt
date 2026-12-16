@@ -565,8 +565,7 @@ internal class VideoContentPresentationState(
     val sourceRouteForSharedElement: String?,
     val isPlayerCollapsed: Boolean,
     val onlineCount: String,
-    val showOnlineCount: Boolean,
-    val showVideoDetailCommentCount: Boolean,
+    val headerSettings: SettingsManager.VideoDetailHeaderSettings,
     val ownerFollowerCount: Int?,
     val ownerVideoCount: Int?,
     val showUpBadge: Boolean,
@@ -697,7 +696,6 @@ internal fun VideoContentSection(
     val commentPullToRefreshEnabled = presentationState.commentPullToRefreshEnabled
     val sponsorVideoLabel = presentationState.sponsorVideoLabel
     val onlineCount = presentationState.onlineCount
-    val showOnlineCount = presentationState.showOnlineCount
     val ownerFollowerCount = presentationState.ownerFollowerCount
     val ownerVideoCount = presentationState.ownerVideoCount
     val showUpBadge = presentationState.showUpBadge
@@ -753,14 +751,14 @@ internal fun VideoContentSection(
     val context = LocalContext.current
     val themeConfig = LocalAppThemeConfig.current
     val liquidGlassEnabled = themeConfig.liquidGlassEnabled
-    val progressiveCommentHeaderEnabled = themeConfig.progressiveTopBlurEnabled &&
+    val progressiveCommentHeaderEnabled = liquidGlassEnabled && themeConfig.progressiveTopBlurEnabled &&
         !themeConfig.headerBlurEnabled
-    val solidProgressiveCommentHeaderEnabled = themeConfig.progressiveTopFadeEnabled &&
+    val solidProgressiveCommentHeaderEnabled = liquidGlassEnabled && themeConfig.progressiveTopFadeEnabled &&
         !themeConfig.headerBlurEnabled
     val immersiveVideoContentChromeEnabled = progressiveCommentHeaderEnabled ||
         solidProgressiveCommentHeaderEnabled
     val showFloatingCommentHeader = liquidGlassEnabled || immersiveVideoContentChromeEnabled
-    val showVideoDetailCommentCount = presentationState.showVideoDetailCommentCount
+    val showVideoDetailCommentCount = presentationState.headerSettings.showCommentCount
     val introTabLabel = stringResource(R.string.w10v_intro)
     val commentTabLabel = stringResource(R.string.w10v_comments)
     val commentCountPattern = stringResource(R.string.w10v_comments_count_fmt, "8888")
@@ -953,9 +951,7 @@ internal fun VideoContentSection(
         }
     }
     val backToTopButtonEnabled = rememberBackToTopButtonEnabled()
-    val tabBarScrollHideEnabled by SettingsManager
-        .getVideoDetailChromeScrollHideEnabled(context)
-        .collectAsStateWithLifecycle(initialValue = true)
+    val tabBarScrollHideEnabled = presentationState.headerSettings.hideChromeOnScroll
     val commentHeaderCollapseEnabled by remember(pagerState, showFloatingCommentHeader, tabBarScrollHideEnabled) {
         derivedStateOf {
             shouldKeepVideoContentTabBarCollapse(
@@ -1128,7 +1124,7 @@ internal fun VideoContentSection(
                             onShowAiSummarySheet = { showAiSummarySheet = true },
                             onShowNoteListSheet = { showNoteListSheet = true },
                             onlineCount = onlineCount,
-                            showOnlineCount = showOnlineCount,
+                            headerSettings = presentationState.headerSettings,
                             onTimestampClick = onTimestampClick,
                             onBgmClick = onBgmClick,
                             onDescriptionUrlClick = onDescriptionUrlClick,
@@ -1538,7 +1534,7 @@ private fun VideoIntroTab(
     onBgmClick: (BgmInfo) -> Unit = {},
     sponsorVideoLabel: String = "",
     onlineCount: String = "",
-    showOnlineCount: Boolean = true,
+    headerSettings: SettingsManager.VideoDetailHeaderSettings,
     showInteractionActions: Boolean = true,
     animateVideoDetailLayout: Boolean = true,
 ) {
@@ -1612,7 +1608,7 @@ private fun VideoIntroTab(
                 bgmInfoList = bgmInfoList,
                 relatedVideos = relatedVideos,
                 onlineCount = onlineCount,
-                showOnlineCount = showOnlineCount,
+                headerSettings = headerSettings,
                 onTimestampClick = onTimestampClick,
                 onBgmClick = onBgmClick,
                 onDescriptionUrlClick = onDescriptionUrlClick,
@@ -2336,19 +2332,10 @@ private fun VideoHeaderContent(
     onSearchKeywordClick: (String) -> Unit = {},
     sponsorVideoLabel: String = "",
     onlineCount: String = "",
-    showOnlineCount: Boolean = true,
+    headerSettings: SettingsManager.VideoDetailHeaderSettings,
     showInteractionActions: Boolean = true,
     animateVideoDetailLayout: Boolean = true
 ) {
-    val context = LocalContext.current
-    val videoAiSummaryEntryEnabled by com.android.purebilibili.core.store.SettingsManager
-        .getVideoAiSummaryEntryEnabled(context)
-        .collectAsStateWithLifecycle(initialValue = true
-        )
-    val videoNoteEnabled by com.android.purebilibili.core.store.SettingsManager
-        .getVideoNoteEnabled(context)
-        .collectAsStateWithLifecycle(initialValue = true
-        )
     val uiStyle = LocalAppUiStyle.current
     val sectionSpacing = 4.dp
     Column(
@@ -2361,6 +2348,7 @@ private fun VideoHeaderContent(
         verticalArrangement = Arrangement.spacedBy(sectionSpacing)
     ) {
         UpInfoSection(
+            showFollowButton = headerSettings.showFollowButton,
             info = info,
             onOpenLiveRoom = onDescriptionUrlClick,
             isFollowing = isFollowing,
@@ -2377,6 +2365,7 @@ private fun VideoHeaderContent(
         )
 
         VideoTitleWithDesc(
+            headerSettings = headerSettings,
             info = info,
             videoTags = videoTags,
             bgmList = com.android.purebilibili.feature.video.ui.section.resolveDisplayBgmList(
@@ -2391,14 +2380,14 @@ private fun VideoHeaderContent(
             trailingStatsContent = {
                 // PiliPlus 式：信息行右端的 AI 总结 / 视频笔记小图标，内容在底部抽屉展示
                 VideoSupplementStatsActions(
-                    showAiSummary = videoAiSummaryEntryEnabled,
-                    showNote = videoNoteEnabled,
+                    showAiSummary = headerSettings.showAiSummary,
+                    showNote = headerSettings.showNote,
                     onAiSummaryClick = onShowAiSummarySheet,
                     onNoteClick = onShowNoteListSheet,
                 )
             },
             onlineCount = onlineCount,
-            showOnlineCount = showOnlineCount,
+            showOnlineCount = headerSettings.showOnlineCount,
             onBgmClick = onBgmClick,
             onDescriptionUrlClick = onDescriptionUrlClick,
             animateLayout = animateVideoDetailLayout,

@@ -5,9 +5,11 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.android.purebilibili.core.coroutines.AppScope
 import com.android.purebilibili.core.store.DanmakuPanelWidthMode
 import com.android.purebilibili.core.store.DanmakuSettings
 import com.android.purebilibili.core.store.DanmakuSettingsScope
@@ -17,14 +19,20 @@ import com.android.purebilibili.core.store.normalizeDanmakuDisplayArea
 import com.android.purebilibili.core.store.normalizeDanmakuFontScale
 import com.android.purebilibili.core.store.normalizeDanmakuFullscreenPanelWidthMode
 import com.android.purebilibili.core.store.settingsDataStore
+import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_OPACITY
 import com.android.purebilibili.feature.video.danmaku.normalizeDanmakuOpacity
 import com.android.purebilibili.feature.video.danmaku.parseDanmakuBlockRules
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 /**
@@ -33,6 +41,30 @@ import kotlinx.coroutines.launch
  */
 object DanmakuSettingsStore {
     // ==========  弹幕设置 ==========
+    private val cachedSettings = ConcurrentHashMap<DanmakuSettingsScope, DanmakuSettings>()
+    private var cacheObserver: Job? = null
+
+    fun getCachedDanmakuSettings(scope: DanmakuSettingsScope): DanmakuSettings? =
+        cachedSettings[scope]
+
+    @Synchronized
+    fun startDanmakuSettingsCache(context: Context) {
+        if (cacheObserver?.isActive == true) return
+        val appContext = context.applicationContext
+        cacheObserver = AppScope.ioScope.launch {
+            appContext.settingsDataStore.data
+                .catch { error ->
+                    if (error !is IOException) throw error
+                    Logger.w("DanmakuSettingsCache", "读取弹幕设置失败，继续使用可用配置", error)
+                    emit(emptyPreferences())
+                }
+                .collect { preferences ->
+                    DanmakuSettingsScope.entries.forEach { scope ->
+                        cachedSettings[scope] = mapDanmakuSettingsFromPreferences(preferences, scope)
+                    }
+                }
+        }
+    }
     
     private const val DANMAKU_DEFAULTS_VERSION = 6
     private const val DEFAULT_DANMAKU_OPACITY = DANMAKU_DEFAULT_OPACITY
@@ -288,13 +320,7 @@ object DanmakuSettingsStore {
             defaultValue = ""
         )
         return DanmakuSettings(
-            enabled = readSharedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuEnabled(scope),
-                legacyPortraitKey = keyDanmakuLegacyPortraitEnabled(),
-                legacyKey = KEY_DANMAKU_ENABLED,
-                defaultValue = true
-            ),
+            enabled = readDanmakuEnabled(preferences, scope),
             opacity = readDanmakuOpacity(preferences, scope),
             fontScale = readDanmakuFontScale(preferences, scope),
             speed = readScopedDanmakuPreference(
@@ -461,6 +487,7 @@ object DanmakuSettingsStore {
         return context.settingsDataStore.data
             .map { preferences -> mapDanmakuSettingsFromPreferences(preferences, scope) }
             .distinctUntilChanged()
+            .onEach { settings -> cachedSettings[scope] = settings }
     }
     
     // --- 弹幕开关 ---
@@ -468,15 +495,16 @@ object DanmakuSettingsStore {
         context: Context,
         scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
     ): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences ->
-            readSharedDanmakuPreference(
-                preferences = preferences,
-                scopeKey = keyDanmakuEnabled(scope),
-                legacyPortraitKey = keyDanmakuLegacyPortraitEnabled(),
-                legacyKey = KEY_DANMAKU_ENABLED,
-                defaultValue = true
-            )
-        }.distinctUntilChanged()
+        .map { readDanmakuEnabled(it, scope) }.distinctUntilChanged()
+
+    internal fun readDanmakuEnabled(preferences: Preferences, scope: DanmakuSettingsScope): Boolean =
+        readSharedDanmakuPreference(
+            preferences = preferences,
+            scopeKey = keyDanmakuEnabled(scope),
+            legacyPortraitKey = keyDanmakuLegacyPortraitEnabled(),
+            legacyKey = KEY_DANMAKU_ENABLED,
+            defaultValue = true,
+        )
 
     suspend fun setDanmakuEnabled(
         context: Context,

@@ -1,5 +1,6 @@
 package com.Android.purebilibili.feature.video
 
+import com.android.purebilibili.core.store.SettingsManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,6 +59,13 @@ class VideoStatsActionsLayoutUiTest {
                     MaterialTheme { MiuixTheme {
                         Box(Modifier.width(width.value.dp)) {
                             VideoTitleWithDesc(
+                                headerSettings = SettingsManager.VideoDetailHeaderSettings(
+                                    showCommentCount = true,
+                                    showOnlineCount = true,
+                                    showAiSummary = showAi.value,
+                                    showNote = showNote.value,
+                                ),
+                                showOnlineCount = true,
                                 info = ViewInfo(
                                     bvid = "stats-actions", title = "统计与操作入口",
                                     pubdate = 1_793_588_400L,
@@ -86,6 +94,7 @@ class VideoStatsActionsLayoutUiTest {
                 for ((widthDp, scale, count) in listOf(
                     Triple(280, 1f, "3000+人正在看"),
                     Triple(360, 1.5f, "99.9万人正在看"),
+                    Triple(380, 1f, "1人正在看"),
                     Triple(840, 1f, "0人正在看"),
                 )) {
                     for ((ai, note) in listOf(true to true, true to false, false to true)) {
@@ -99,12 +108,17 @@ class VideoStatsActionsLayoutUiTest {
                         val beforeCountArrives = labels.associateWith { label ->
                             rule.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot
                         }
+                        val publishText = FormatUtils.formatPrecisePublishTime(timestampSeconds = 1_793_588_400L)
+                        val publishBefore = rule.onNodeWithText(publishText, useUnmergedTree = true)
+                            .fetchSemanticsNode().boundsInRoot
                         rule.runOnIdle { online.value = count }
                         val countBounds = rule.onNodeWithText(count, useUnmergedTree = true)
                             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-                        val publishText = FormatUtils.formatPrecisePublishTime(timestampSeconds = 1_793_588_400L)
                         val publishBounds = rule.onNodeWithText(publishText, useUnmergedTree = true)
                             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                        if (count == "1人正在看") {
+                            assertEquals("Short count must not move the date", publishBefore, publishBounds)
+                        }
                         for (label in labels) {
                             val action = rule.onNodeWithContentDescription(label).assertIsDisplayed()
                             val actionBounds = action.fetchSemanticsNode().boundsInRoot

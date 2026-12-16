@@ -48,6 +48,14 @@ internal class VideoActionCountRequests {
     }
 }
 
+internal fun shouldAnimateVideoActionActivation(
+    wasActive: Boolean,
+    isActive: Boolean,
+    request: Int,
+    consumedRequest: Int,
+    reducedMotion: Boolean,
+): Boolean = !wasActive && isActive && !reducedMotion && request != 0 && request != consumedRequest
+
 internal fun shouldAnimateVideoActionCountChange(
     before: String,
     after: String,

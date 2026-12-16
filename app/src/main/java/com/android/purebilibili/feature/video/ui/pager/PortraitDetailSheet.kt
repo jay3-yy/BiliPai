@@ -74,6 +74,7 @@ fun PortraitDetailSheet(
     /** Select multi-P by cid (same bvid) or season episode by bvid+cid. */
     onCollectionItemClick: (bvid: String, cid: Long) -> Unit = { _, _ -> },
     onAuthorClick: (Long) -> Unit = {},
+    onOpenLiveRoom: ((String) -> Unit)? = null,
     danmakuEnabled: Boolean = true,
     onDanmakuToggle: () -> Unit = {},
     onActiveChange: (Boolean) -> Unit = {},
@@ -89,7 +90,10 @@ fun PortraitDetailSheet(
         if (!visible || bvid.isBlank() || tags.isNotEmpty() || fetchedTags.isNotEmpty()) return@LaunchedEffect
         val loaded = try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.android.purebilibili.core.network.NetworkModule.api.getVideoTags(bvid).data.orEmpty()
+                com.android.purebilibili.core.network.NetworkModule.api
+                    .getVideoTags(bvid, currentCid.takeIf { it > 0L })
+                    .data
+                    .orEmpty()
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -348,12 +352,21 @@ fun PortraitDetailSheet(
                                 Column(
                                     verticalArrangement = Arrangement.Center
                                 ) {
-                                    AppText(
-                                        text = info.owner.name,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                                        color = if (isBlocked) AppContentColors.neutralAction() else AppContentColors.error(),
-                                        modifier = Modifier.clickable { showBlockConfirmDialog = true }
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        AppText(
+                                            text = info.owner.name,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                                            color = if (isBlocked) AppContentColors.neutralAction() else AppContentColors.error(),
+                                            modifier = Modifier.clickable { showBlockConfirmDialog = true }
+                                        )
+                                        if (info.owner.mid > 0L) {
+                                            com.android.purebilibili.feature.video.ui.section.VideoOwnerLiveBadge(
+                                                ownerMid = info.owner.mid,
+                                                modifier = Modifier.padding(start = 6.dp),
+                                                onOpenLiveRoom = onOpenLiveRoom,
+                                            )
+                                        }
+                                    }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     AppText(
                                         text = stringResource(R.string.w10v_portrait_stats_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.view.toLong()), com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.danmaku.toLong())),

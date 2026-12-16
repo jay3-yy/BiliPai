@@ -1392,12 +1392,12 @@ Source: Aicu (not real-time, may be incomplete)</string>
     <string name="w15_ob_preset_smooth">Smoothness First</string>
     <string name="w15_ob_preset_smooth_sub">Native surfaces and bottom bar with continuous transitions and no skeleton animations</string>
     <string name="w15_ob_preset_saver">Data Saver</string>
-    <string name="w15_ob_preset_saver_sub">Reduces thumbnail quality on cellular networks</string>
+    <string name="w15_ob_preset_saver_sub">Reduces cover quality on cellular networks</string>
     <string name="w15_ob_s_md3">Uses MD3 / Material 3 by default</string>
     <string name="w15_ob_s_native">Native bar &amp; surfaces (Liquid Glass optional)</string>
     <string name="w15_ob_s_tabs">5 text-only top tabs on Home</string>
     <string name="w15_ob_s_nomotion">Enable continuous transitions and disable live previews and skeleton animations</string>
-    <string name="w15_ob_s_lowres">Uses lower-res covers in Data Saver mode</string>
+    <string name="w15_ob_s_lowres">Uses lower-resolution covers in Data Saver mode</string>
     <string name="w15_ua_title1">Open-Source &amp; Free</string>
     <string name="w15_ua_body1">Free open-source project for learning only. No commercial services; unaffiliated with Bilibili.</string>
     <string name="w15_ua_title2">No Promotion on Mainland Platforms</string>

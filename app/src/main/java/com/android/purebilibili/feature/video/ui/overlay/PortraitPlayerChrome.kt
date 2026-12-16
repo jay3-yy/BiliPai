@@ -42,6 +42,7 @@ internal fun PortraitPlayerMetadata(
     title: String,
     authorName: String,
     authorFace: String,
+    authorMid: Long = 0L,
     isFollowing: Boolean,
     followStatusKnown: Boolean,
     onFollowClick: () -> Unit,
@@ -51,6 +52,7 @@ internal fun PortraitPlayerMetadata(
     onCollectionClick: () -> Unit,
     modifier: Modifier = Modifier,
     onAuthorClick: (() -> Unit)? = null,
+    onOpenLiveRoom: ((String) -> Unit)? = null,
     onOpenDetails: (() -> Unit)? = null,
 ) {
     var expanded by remember(bvid, title) { mutableStateOf(false) }
@@ -61,11 +63,13 @@ internal fun PortraitPlayerMetadata(
                 authorKey = bvid,
                 authorName = authorName,
                 authorFace = authorFace,
+                authorMid = authorMid,
                 isFollowing = isFollowing,
                 followStatusKnown = followStatusKnown,
                 onFollowClick = onFollowClick,
                 modifier = Modifier.fillMaxWidth(),
                 onAuthorClick = onAuthorClick,
+                onOpenLiveRoom = onOpenLiveRoom,
             )
         }
         if (title.isNotBlank()) {

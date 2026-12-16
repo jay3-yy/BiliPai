@@ -49,7 +49,7 @@
     <string name="pb_title_mobile_quality">移动网络默认画质</string>
     <string name="pb_title_default_audio_quality">默认音质</string>
     <string name="pb_title_data_saver_mode">省流量模式</string>
-    <string name="pb_title_low_quality_home_cover_in_data_saver">省流量时降低首页封面清晰度</string>
+    <string name="pb_title_low_quality_home_cover_in_data_saver">省流量时降低封面清晰度</string>
     <string name="pb_title_subtitle_auto_preference">自动启用字幕</string>
     <string name="pb_title_click_to_play_enabled">进入视频自动播放</string>
     <string name="pb_title_resume_playback_prompt_enabled">继续播放提示</string>
@@ -272,7 +272,7 @@
     <string name="pb_data_saver_off">关闭</string>
     <string name="pb_data_saver_mobile_only">仅移动数据</string>
     <string name="pb_data_saver_always">始终开启</string>
-    <string name="pb_low_cover_on">省流量时进一步降低首页封面分辨率</string>
+    <string name="pb_low_cover_on">省流量时进一步降低全局封面分辨率</string>
     <string name="pb_low_cover_off">保留高清尺寸，图片压缩质量仍遵循省流量模式</string>
     <string name="pb_section_subtitles_autoplay">字幕与连播</string>
     <string name="pb_section_interaction_comments">互动与评论</string>

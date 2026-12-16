@@ -628,7 +628,13 @@ internal fun resolveVideoDetailPhoneReturnGeometry(
         0.dp
     } else miuixLandingState.sourceChromeSnapshot?.coverPresentation
         ?.cornerRadiusDp?.dp ?: AppShapes.mediaCoverCornerDp()
-    val returnMediaInverseScaleProvider: () -> MiuixVideoCardInverseScale = {
+    val returnMediaInverseScaleProvider: () -> MiuixVideoCardInverseScale = provider@{
+        if (!isCommittedCardReturn &&
+            (videoCardDepthBackgroundState.isReturnGestureInProgressProvider() ||
+                videoCardDepthBackgroundState.isGestureRestoreInProgressProvider())
+        ) {
+            return@provider MiuixVideoCardInverseScale(1f, 1f)
+        }
         val landing = landingLayoutForMedia
         val frozenX = landing?.sourceScale ?: 1f
         if (!entryOwnsMiuixCardTransition || !miuixLandingState.enabled) {
@@ -659,7 +665,13 @@ internal fun resolveVideoDetailPhoneReturnGeometry(
                 )
         }
     }
-    val flyingSourceChromeAlphaProvider: () -> Float = {
+    val flyingSourceChromeAlphaProvider: () -> Float = provider@{
+        if (!isCommittedCardReturn &&
+            (videoCardDepthBackgroundState.isReturnGestureInProgressProvider() ||
+                videoCardDepthBackgroundState.isGestureRestoreInProgressProvider())
+        ) {
+            return@provider 0f
+        }
         resolveVideoDetailFlyingSourceChromeAlpha(
             morphDepthProgress = miuixLandingState.progressProvider(),
             phase = videoCardDepthBackgroundState.phaseProvider(),
@@ -679,7 +691,13 @@ internal fun resolveVideoDetailPhoneReturnGeometry(
                     com.android.purebilibili.core.ui.adaptive.MotionTier.Reduced,
         )
     }
-    val returnMediaHandoffProgressProvider: () -> Float = {
+    val returnMediaHandoffProgressProvider: () -> Float = provider@{
+        if (!isCommittedCardReturn &&
+            (videoCardDepthBackgroundState.isReturnGestureInProgressProvider() ||
+                videoCardDepthBackgroundState.isGestureRestoreInProgressProvider())
+        ) {
+            return@provider 0f
+        }
         if (!entryOwnsMiuixCardTransition || !miuixLandingState.enabled) {
             0f
         } else if (isCommittedCardReturn &&

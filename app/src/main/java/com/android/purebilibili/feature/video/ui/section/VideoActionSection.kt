@@ -8,7 +8,6 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.appActionWithFeedback
 import com.android.purebilibili.core.ui.components.AppText
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -64,6 +63,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import com.android.purebilibili.feature.video.ui.feedback.VideoActionCountRequests
 import com.android.purebilibili.feature.video.ui.feedback.VideoActionCountText
+import com.android.purebilibili.feature.video.ui.feedback.shouldAnimateVideoActionActivation
 import kotlinx.coroutines.launch
 import com.android.purebilibili.feature.video.ui.feedback.rememberVideoTriplePressState
 import com.android.purebilibili.feature.video.ui.feedback.downloadActionAnchor
@@ -160,6 +160,7 @@ fun ActionButtonsRow(
     }
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.VIDEO_ACTIONS)
     val countRequests = remember(info.bvid) { VideoActionCountRequests() }
+    var dislikeRequest by remember(info.bvid) { mutableIntStateOf(0) }
     val latestOnLikeClick by rememberUpdatedState(onLikeClick)
     val triplePress = rememberVideoTriplePressState(info.bvid, likeStatusKnown) {
         countRequests.requestTriple()
@@ -195,7 +196,6 @@ fun ActionButtonsRow(
                 contentAlignment = Alignment.Center
             ) {
                 // 点赞状态未确认时不再渲染空图标占位：直接按“未点赞”的默认样式渲染，
-                // 图标/文案使用主题未激活色，状态回填后由 Crossfade 平滑切换。
                 // 这样首帧就是一个完整可读的按钮，避免空白→图标 pop-in 造成的闪烁。
                 val hideActionNumbers = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.focusViewingHideStatsEnabled
                 TripleProgressActionButton(
@@ -254,7 +254,12 @@ fun ActionButtonsRow(
                     isActive = isDisliked,
                     activeColor = activeColors.primaryAction,
                     progress = 0f,
-                    onClick = onDislikeClick,
+                    countIdentity = info.bvid,
+                    countAnimationRequest = dislikeRequest,
+                    onClick = {
+                        dislikeRequest++
+                        onDislikeClick()
+                    },
                     horizontalPadding = buttonHorizontalPadding
                 )
             }
@@ -467,15 +472,18 @@ private fun TripleProgressActionButton(
         ) {
             val reducedMotion = com.android.purebilibili.core.ui.LocalSystemReduceMotion.current ||
                 !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
-            val popScale = remember { androidx.compose.animation.core.Animatable(1f) }
-            val burstProgress = remember { androidx.compose.animation.core.Animatable(0f) }
-            var hadActiveBaseline by remember { mutableStateOf(false) }
-            var lastActiveState by remember { mutableStateOf(isActive) }
-            LaunchedEffect(isActive, reducedMotion) {
-                val becameActive = hadActiveBaseline && !lastActiveState && isActive
-                hadActiveBaseline = true
-                lastActiveState = isActive
-                if (becameActive && !reducedMotion) {
+            val popScale = remember(countIdentity) { androidx.compose.animation.core.Animatable(1f) }
+            val burstProgress = remember(countIdentity) { androidx.compose.animation.core.Animatable(0f) }
+            var wasActive by remember(countIdentity) { mutableStateOf(isActive) }
+            var consumedRequest by remember(countIdentity) { mutableIntStateOf(countAnimationRequest) }
+            LaunchedEffect(countIdentity, isActive, reducedMotion) {
+                // 状态回填不代表用户点击。取消激活时也消费请求，避免下次刷新误播。
+                val animateActivation = shouldAnimateVideoActionActivation(
+                    wasActive, isActive, countAnimationRequest, consumedRequest, reducedMotion,
+                )
+                wasActive = isActive
+                consumedRequest = countAnimationRequest
+                if (animateActivation) {
                     launch {
                         popScale.snapTo(0.84f)
                         popScale.animateTo(
@@ -496,7 +504,7 @@ private fun TripleProgressActionButton(
                         )
                         burstProgress.snapTo(0f)
                     }
-                } else if (!isActive) {
+                } else {
                     popScale.snapTo(1f)
                     burstProgress.snapTo(0f)
                 }
@@ -563,25 +571,16 @@ private fun TripleProgressActionButton(
                     },
             )
 
-            // 图标按主题色渲染；状态回填导致图标变化(如点赞/点踩/收藏)时用 Crossfade 过渡，
-            // 激活瞬间通过 graphicsLayer 叠加弹簧微过冲。
-            Crossfade(
-                targetState = icon,
-                animationSpec = tween(durationMillis = 180, easing = AppMotionEasing.M1Standard),
-                modifier = Modifier.graphicsLayer {
-                    val s = popScale.value
-                    scaleX = s
-                    scaleY = s
+            // 只绘制当前图标，操作反馈由缩放和粒子承担。
+            AppIcon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(24.dp).graphicsLayer {
+                    scaleX = popScale.value
+                    scaleY = popScale.value
                 },
-                label = "videoActionIcon"
-            ) { targetIcon ->
-                AppIcon(
-                    imageVector = targetIcon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+            )
         }
         Spacer(modifier = Modifier.height(2.dp))
         VideoActionCountText(

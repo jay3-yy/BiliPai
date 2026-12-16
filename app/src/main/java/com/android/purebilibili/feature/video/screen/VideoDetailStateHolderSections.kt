@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.store.AccountSessionStore
 import com.android.purebilibili.core.store.FullscreenMode
+import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
@@ -297,8 +298,7 @@ internal fun VideoDetailTabletLayoutHost(
     primaryContentReady: Boolean,
     commentsContentReady: Boolean,
     relatedContentReady: Boolean,
-    videoAiSummaryEntryEnabled: Boolean,
-    videoNoteEnabled: Boolean,
+    headerSettings: SettingsManager.VideoDetailHeaderSettings?,
     videoNoteDefaultCollapsed: Boolean,
     externalQueueTitle: String,
     externalQueueContent: (@Composable () -> Unit)?,
@@ -459,8 +459,7 @@ internal fun VideoDetailTabletLayoutHost(
                     primaryContentReady = primaryContentReady,
                     commentsContentReady = commentsContentReady,
                     relatedContentReady = relatedContentReady,
-                    videoAiSummaryEntryEnabled = videoAiSummaryEntryEnabled,
-                    videoNoteEnabled = videoNoteEnabled,
+                    headerSettings = headerSettings,
                     videoNoteDefaultCollapsed = videoNoteDefaultCollapsed,
                     externalQueueTitle = externalQueueTitle,
                     externalQueueContent = externalQueueContent,
@@ -523,8 +522,7 @@ internal fun VideoDetailTabletLayoutHost(
                     primaryContentReady = primaryContentReady,
                     commentsContentReady = commentsContentReady,
                     relatedContentReady = relatedContentReady,
-                    videoAiSummaryEntryEnabled = videoAiSummaryEntryEnabled,
-                    videoNoteEnabled = videoNoteEnabled,
+                    headerSettings = headerSettings,
                     videoNoteDefaultCollapsed = videoNoteDefaultCollapsed,
                     externalQueueTitle = externalQueueTitle,
                     externalQueueContent = externalQueueContent,

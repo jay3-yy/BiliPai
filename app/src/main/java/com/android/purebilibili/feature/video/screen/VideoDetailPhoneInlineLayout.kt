@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.HomeSettings
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.AppSurfaceTokens
@@ -207,7 +206,7 @@ internal class VideoDetailPhoneInlineLayoutParams(
     val navigationOwnsEntryMotion: Boolean,
     val isTransitionFinished: Boolean,
     val entryRelatedReady: Boolean,
-    val entryDanmakuEnabled: Boolean?,
+    val headerSettings: SettingsManager.VideoDetailHeaderSettings?,
     val detailRelatedVisibility: DetailRelatedVisibility,
     val detachSecondaryContentForReturn: Boolean,
     val homeSettings: HomeSettings,
@@ -371,6 +370,16 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
                 } else {
                     VideoCardTransitionBackgroundPhase.IDLE
                 }
+                val returnGestureInProgress =
+                    params.entryOwnsMiuixCardTransition &&
+                        params.videoCardDepthBackgroundState
+                            .isReturnGestureInProgressProvider()
+                val gestureRestoreInProgress =
+                    params.entryOwnsMiuixCardTransition &&
+                        params.videoCardDepthBackgroundState
+                            .isGestureRestoreInProgressProvider()
+                val predictiveBackGestureInProgress =
+                    miuixGesture || returnGestureInProgress || gestureRestoreInProgress
                 shouldExpandPlayerViewportForSharedReturn(
                     navigationOwnsSharedContainer = navigationOwnsSharedContainer,
                     isCommittedCardReturn = params.isCommittedCardReturn,
@@ -380,20 +389,13 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
                         (ownsExitTransition && params.isExitTransitionInProgress) ||
                             miuixGesture ||
                             phase == VideoCardTransitionBackgroundPhase.RETURNING,
-                    isReturnGestureInProgress =
-                        (
-                            params.entryOwnsMiuixCardTransition &&
-                                params.videoCardDepthBackgroundState
-                                    .isReturnGestureInProgressProvider()
-                            ) || miuixGesture,
-                    isGestureRestoreInProgress =
-                        params.entryOwnsMiuixCardTransition &&
-                            params.videoCardDepthBackgroundState
-                                .isGestureRestoreInProgressProvider(),
+                    isReturnGestureInProgress = returnGestureInProgress || miuixGesture,
+                    isGestureRestoreInProgress = gestureRestoreInProgress,
                     sharedReturnLikely = params.detailShellSharedBoundsEnabled ||
                         params.sharedBoundsActive ||
                         params.liveReturnMorph ||
                         (params.entryOwnsMiuixCardTransition && miuixReturnState.enabled),
+                    isPredictiveBackGestureInProgress = predictiveBackGestureInProgress,
                 )
             }
         }
@@ -470,9 +472,7 @@ internal fun BoxScope.VideoDetailPhoneInlineLayout(
             onDispose { videoFreeDragRegion?.clear() }
         }
 
-        val phoneTheaterModePreferred by SettingsManager
-            .getPhoneTheaterModeEnabled(params.context)
-            .collectAsStateWithLifecycle(initialValue = false)
+        val phoneTheaterModePreferred = params.headerSettings?.phoneTheaterMode == true
         val isPhoneTheaterActive = resolvePhoneTheaterModeActive(
             requested = phoneTheaterModePreferred,
             useTabletLayout = params.useTabletLayout,
@@ -933,7 +933,11 @@ private fun VideoDetailPhoneBodyRevealContainer(
                 params.wallpaperCardBackingAlpha,
             )
             .drawWithContent {
-                val reveal = if (params.entryHeroDriver != null &&
+                val freezePredictiveBackContent =
+                    !params.isCommittedCardReturn && params.isExitTransitionInProgress
+                val reveal = if (freezePredictiveBackContent) {
+                    1f
+                } else if (params.entryHeroDriver != null &&
                     params.videoCardDepthBackgroundState.phaseProvider() == VideoCardTransitionBackgroundPhase.OPENING
                 ) resolveVideoCardDetailChromeAlpha(
                     params.entryHeroDriver.progressProvider(),
@@ -953,13 +957,21 @@ private fun VideoDetailPhoneBodyRevealContainer(
                 }
             }
             .graphicsLayer {
+                val freezePredictiveBackContent =
+                    !params.isCommittedCardReturn && params.isExitTransitionInProgress
                 val holdFullyOpaque =
                     params.suppressEnterFadeAfterBackPreview && !params.useReturningVideoDetailVisualState
                 val useMorphSecondaryYield =
                     (if (params.scopedHeroDriver.enabled) params.entryOwnsMiuixCardTransition
                     else params.liveReturnMorph || params.detailShellSharedBoundsEnabled) &&
                         !holdFullyOpaque
-                if (useMorphSecondaryYield) {
+                if (freezePredictiveBackContent) {
+                    alpha = 1f
+                    scaleX = 1f
+                    scaleY = 1f
+                    clip = false
+                    translationY = 0f
+                } else if (useMorphSecondaryYield) {
                     val frame = resolveVideoCardSecondaryContentVisualFrame(
                         morphDepthProgress = params.videoCardDepthBackgroundState.progressProvider(),
                         phase = params.videoCardDepthBackgroundState.phaseProvider(),
@@ -1003,7 +1015,7 @@ private fun VideoDetailPhoneBodyRevealContainer(
             isLeaving = isLeaving,
             deferVideoDetailEntryContent = params.deferVideoDetailEntryContent,
             entryRelatedReady = params.entryRelatedReady,
-            danmakuSettingReady = params.entryDanmakuEnabled != null,
+            headerSettings = params.headerSettings,
             detailRelatedVisibility = params.detailRelatedVisibility,
             suppressPhoneDetailBodyForDirectPortrait = params.suppressPhoneDetailBodyForDirectPortrait,
             detachSecondaryContentForReturn = params.detachSecondaryContentForReturn,

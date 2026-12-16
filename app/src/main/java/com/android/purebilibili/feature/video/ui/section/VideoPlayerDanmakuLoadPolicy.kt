@@ -1,5 +1,8 @@
 package com.android.purebilibili.feature.video.ui.section
 
+internal const val DANMAKU_DURATION_READY_WAIT_MAX_MS = 600L
+internal const val DANMAKU_DURATION_READY_WAIT_INTERVAL_MS = 100L
+
 data class VideoPlayerDanmakuLoadPolicy(
     val shouldEnable: Boolean,
     val shouldLoadImmediately: Boolean,
@@ -20,6 +23,19 @@ fun resolveVideoPlayerDanmakuLoadPolicy(
         durationHintMs = durationHintMs.coerceAtLeast(0L)
     )
 }
+
+internal fun resolveDanmakuDurationHintMs(
+    playerDurationMs: Long,
+    metadataDurationMs: Long,
+): Long = playerDurationMs.takeIf { it > 0L }
+    ?: metadataDurationMs.coerceAtLeast(0L)
+
+internal fun shouldWaitForDanmakuDuration(
+    cid: Long,
+    danmakuEnabled: Boolean,
+    hasCachedData: Boolean,
+    durationHintMs: Long,
+): Boolean = cid > 0L && danmakuEnabled && !hasCachedData && durationHintMs <= 0L
 
 enum class VideoPlayerDanmakuEngineSyncAction {
     Enable,
