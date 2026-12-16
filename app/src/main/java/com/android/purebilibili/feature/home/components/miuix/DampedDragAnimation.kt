@@ -48,6 +48,7 @@ internal fun resolveDockDragStartDecision(
     totalDelta: Offset,
     touchSlop: Float,
     verticalAxisOnly: Boolean,
+    cancelOnCrossAxis: Boolean = true,
 ): DockDragStartDecision {
     val safeSlop = touchSlop.coerceAtLeast(0f)
     val primaryDistance = if (verticalAxisOnly) abs(totalDelta.y) else abs(totalDelta.x)
@@ -55,7 +56,7 @@ internal fun resolveDockDragStartDecision(
     if (maxOf(primaryDistance, crossDistance) <= safeSlop) {
         return DockDragStartDecision.WAIT
     }
-    return if (crossDistance > primaryDistance) {
+    return if (cancelOnCrossAxis && crossDistance > primaryDistance) {
         DockDragStartDecision.CANCEL
     } else {
         DockDragStartDecision.START
@@ -84,6 +85,8 @@ class DampedDragAnimation(
     val onDragCancelled: DampedDragAnimation.() -> Unit = onDragStopped,
     private val animateGestureFeedback: Boolean = true,
     private val dampDragReleaseScale: Boolean = false,
+    // 液态玻璃横向指示器支持按住后纵向/斜向拉出橡皮筋弹性放大；竖向侧栏始终允许横滑取消以避让返回/翻页。
+    private val cancelOnCrossAxis: Boolean = true,
 ) {
 
     private val valueAnimationSpec =
@@ -145,6 +148,7 @@ class DampedDragAnimation(
         var gestureAccepted = false
         var dragStarted = false
         var downPosition = Offset.Zero
+        var activePointerId: androidx.compose.ui.input.pointer.PointerId? = null
         try {
             inspectDragGestures(
                 onDragStart = { down ->
@@ -152,6 +156,7 @@ class DampedDragAnimation(
                     // A predictive-back swipe may enter the dock after starting in the system edge
                     // band; it must never be adopted halfway through by the liquid indicator.
                     downPosition = down.position
+                    activePointerId = down.id
                     dragStarted = false
                     gestureAccepted = canDrag(down.position)
                     if (gestureAccepted) {
@@ -164,6 +169,7 @@ class DampedDragAnimation(
                     }
                     gestureAccepted = false
                     dragStarted = false
+                    activePointerId = null
                 },
                 onDragCancel = {
                     if (gestureAccepted && isDragging) {
@@ -171,18 +177,26 @@ class DampedDragAnimation(
                     }
                     gestureAccepted = false
                     dragStarted = false
+                    activePointerId = null
                 },
             ) { change, dragAmount ->
                 if (!gestureAccepted || !isDragging) return@inspectDragGestures
                 // Require primary-axis movement past system touchSlop before consuming pointer
                 // deltas so slight tap jitter or perpendicular scroll does not cancel sibling clickable.
                 if (!dragStarted) {
+                    if (activePointerId != null && change.id != activePointerId) {
+                        // 首指未起拖前抬起并交接给第二指时，以新指针当前位置作为起算点，避免跨指跳变。
+                        activePointerId = change.id
+                        downPosition = change.position
+                        return@inspectDragGestures
+                    }
                     val totalDelta = change.position - downPosition
                     when (
                         resolveDockDragStartDecision(
                             totalDelta = totalDelta,
                             touchSlop = viewConfiguration.touchSlop,
                             verticalAxisOnly = verticalAxisOnly,
+                            cancelOnCrossAxis = verticalAxisOnly || cancelOnCrossAxis,
                         )
                     ) {
                         DockDragStartDecision.WAIT -> return@inspectDragGestures
@@ -416,6 +430,14 @@ class DampedDragAnimation(
         animatePress: Boolean = true,
     ) {
         val targetValue = value.coerceIn(valueRange)
+        if (!animateGestureFeedback) {
+            requestedValue = targetValue
+            launchValueTracking {
+                valueAnimation.snapTo(targetValue)
+                if (velocity != 0f) velocityAnimation.snapTo(0f)
+            }
+            return
+        }
         val initialVelocity = if (useMiuixIndicatorMotion) valueAnimation.velocity else 0f
         requestedValue = targetValue
         launchValueTracking {

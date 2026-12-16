@@ -492,10 +492,16 @@ internal fun VerticalPhoneDock(
         targetValue = if (expanded) 0f else 1f,
         animationSpec = when {
             !animate -> snap()
-            glassMorph -> glassDockHorizontalMorphSpring(true, dockMotionStyle, expanding = expanded)
+            glassMorph -> glassDockHorizontalMorphSpring(
+                true,
+                dockMotionStyle,
+                expanding = expanded,
+                visibilityThreshold = SCROLL_COMPACT_VISIBILITY_THRESHOLD,
+            )
             expanded -> expandCollapseSpec
             else -> shrinkCollapseSpec
         },
+        visibilityThreshold = SCROLL_COMPACT_VISIBILITY_THRESHOLD,
         label = "vertical-dock-collapse",
     )
     val playbackPresence = rememberLinkedDockPlaybackPresence(
@@ -513,8 +519,14 @@ internal fun VerticalPhoneDock(
     val searchWidthProgress = animateFloatAsState(
         targetValue = if (expandSearchField) 1f else 0f,
         animationSpec = if (animate) {
-            glassDockHorizontalMorphSpring(glassMorph, dockMotionStyle, expanding = expandSearchField)
+            glassDockHorizontalMorphSpring(
+                glassMorph,
+                dockMotionStyle,
+                expanding = expandSearchField,
+                visibilityThreshold = SCROLL_COMPACT_VISIBILITY_THRESHOLD,
+            )
         } else snap(),
+        visibilityThreshold = SCROLL_COMPACT_VISIBILITY_THRESHOLD,
         label = "vertical-dock-search-width",
     )
     val searchFieldProgress = remember(searchWidthProgress) { { searchWidthProgress.value.coerceIn(0f, 1f) } }
@@ -530,10 +542,11 @@ internal fun VerticalPhoneDock(
     val expandLabel = stringResource(R.string.vertical_dock_expand)
     val shellPressProgress = remember { mutableStateOf<(() -> Float)?>(null) }
     val dockScope = rememberCoroutineScope()
+    val globalDragFeedbackEnabled = LocalAppThemeConfig.current.globalDragFeedbackEnabled
     val dragHighlight = if (glassBackdrop != null && animate) {
         remember(dockScope) { InteractiveHighlight(dockScope, pressProgressProvider = { 0f }) }
     } else null
-    val dragShift = if (dragHighlight != null) {
+    val dragShift = if (dragHighlight != null && globalDragFeedbackEnabled) {
         Modifier.graphicsLayer {
             translationX = resolveDockDragTranslationPx(
                 crossAxisExtentPx = dockWidth.toPx(),
@@ -1215,7 +1228,8 @@ private fun VerticalDockEntries(
         respectComponentMotion = false,
         respectSystemReduceMotion = false,
     )
-    val dragActive = interactive && gravityGate.active && selectedIndex >= 0 && entryCount > 1
+    // 功能拖动在可见且页面活跃时保持可用，不因分屏失焦失效；装饰性分页跟随仍遵守窗口焦点。
+    val dragActive = interactive && gravityGate.interactiveVisible && selectedIndex >= 0 && entryCount > 1
     val indicatorDrag = if (dragActive) {
         indicator.verticalModifier
     } else {
@@ -1245,7 +1259,7 @@ private fun VerticalDockEntries(
         }
     }
 
-    val pagerEffectsEnabled = isLiquidGlassMode && animate && dragActive
+    val pagerEffectsEnabled = isLiquidGlassMode && animate && interactive && gravityGate.active && selectedIndex >= 0 && entryCount > 1
     LaunchedEffect(indicator, lastIndex, pagerEffectsEnabled) {
         var previousPagerPosition: Float? = null
         var pagerBloomActive = false

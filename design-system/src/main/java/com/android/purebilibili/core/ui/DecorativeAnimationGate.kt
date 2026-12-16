@@ -17,8 +17,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 class DecorativeAnimationGate {
     var inViewport by mutableStateOf(false)
     var resumed by mutableStateOf(false)
+    var pageActive by mutableStateOf(true)
     var allowed by mutableStateOf(false)
     val active: Boolean get() = inViewport && resumed && allowed
+
+    /** 功能交互（如指示器拖动）在可见、活跃且页面未隐藏时可用，不受减弱动态效果或分屏失焦阻断。 */
+    val interactiveVisible: Boolean get() = inViewport && resumed && pageActive
 
     val modifier = Modifier.onVisibilityChanged(minFractionVisible = 0f) { visible ->
         inViewport = visible
@@ -34,10 +38,14 @@ fun rememberDecorativeAnimationGate(
 ): DecorativeAnimationGate {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val gate = remember(lifecycle) { DecorativeAnimationGate() }
+    val pageActive = LocalVisualWorkAllowed.current
     val allowed = (!respectComponentMotion || LocalComponentMotionEnabled.current) &&
         (!respectSystemReduceMotion || !LocalSystemReduceMotion.current) &&
         LocalWindowInfo.current.isWindowFocused && rememberVisualWorkActive()
-    androidx.compose.runtime.SideEffect { gate.allowed = allowed }
+    androidx.compose.runtime.SideEffect {
+        gate.pageActive = pageActive
+        gate.allowed = allowed
+    }
     DisposableEffect(lifecycle, gate) {
         gate.resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         val observer = LifecycleEventObserver { _, _ ->

@@ -7,6 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -239,6 +240,7 @@ class DampedDragAnimationTargetTest {
             repeat(90) { frame ->
                 testScheduler.runCurrent()
                 clock.sendFrame((frame + 90) * 16_000_000L)
+                Snapshot.sendApplyNotifications()
                 testScheduler.runCurrent()
                 assertTrue(animation.scaleX >= 1f)
                 assertTrue(animation.scaleY >= 1f)
@@ -259,6 +261,7 @@ class DampedDragAnimationTargetTest {
             repeat(240) { frame ->
                 testScheduler.runCurrent()
                 clock.sendFrame(frame * 16_000_000L)
+                Snapshot.sendApplyNotifications()
                 testScheduler.runCurrent()
                 peak = maxOf(peak, animation.scaleX)
             }
@@ -288,6 +291,7 @@ class DampedDragAnimationTargetTest {
                 }
                 testScheduler.runCurrent()
                 clock.sendFrame(frame * 16_000_000L)
+                Snapshot.sendApplyNotifications()
                 testScheduler.runCurrent()
             }
             assertEquals(1f, animation.value, 0.001f)
@@ -307,6 +311,7 @@ class DampedDragAnimationTargetTest {
             repeat(240) { frame ->
                 testScheduler.runCurrent()
                 clock.sendFrame(frame * 16_000_000L)
+                Snapshot.sendApplyNotifications()
                 testScheduler.runCurrent()
                 peak = maxOf(peak, animation.scaleX)
             }
@@ -440,6 +445,25 @@ class DampedDragAnimationTargetTest {
             DockDragStartDecision.CANCEL,
             resolveDockDragStartDecision(Offset(6f, 22f), touchSlop = 16f, verticalAxisOnly = false),
         )
+        // 液态玻璃横向指示器关闭正交取消，允许按住后向下拖拽拉出弹性放大，且微抖仍留在 WAIT 保护点击。
+        assertEquals(
+            DockDragStartDecision.WAIT,
+            resolveDockDragStartDecision(
+                Offset(6f, 12f),
+                touchSlop = 16f,
+                verticalAxisOnly = false,
+                cancelOnCrossAxis = false,
+            ),
+        )
+        assertEquals(
+            DockDragStartDecision.START,
+            resolveDockDragStartDecision(
+                Offset(4f, 24f),
+                touchSlop = 16f,
+                verticalAxisOnly = false,
+                cancelOnCrossAxis = false,
+            ),
+        )
     }
 
     @Test
@@ -456,5 +480,47 @@ class DampedDragAnimationTargetTest {
             DockDragStartDecision.CANCEL,
             resolveDockDragStartDecision(Offset(22f, 8f), touchSlop = 16f, verticalAxisOnly = true),
         )
+    }
+
+    @Test
+    fun `animateToValue snaps without bloom or pending frames when gesture feedback motion is disabled`() = runTest {
+        val clock = BroadcastFrameClock()
+        withContext(clock) {
+            val animation = DampedDragAnimation(
+                animationScope = this,
+                initialValue = 0f,
+                valueRange = 0f..2f,
+                visibilityThreshold = 0.001f,
+                initialScale = 1f,
+                pressedScale = 1.2f,
+                useMiuixIndicatorMotion = false,
+                animateGestureFeedback = false,
+                onDragStarted = {},
+                onDragStopped = {},
+                onDrag = { _, _ -> },
+            )
+
+            animation.animateToValue(2f, animatePress = true)
+
+            assertEquals(2f, animation.value, 0.0001f)
+            assertEquals(2f, animation.targetValue, 0.0001f)
+            assertEquals(1f, animation.scaleX, 0.0001f)
+            assertEquals(1f, animation.scaleY, 0.0001f)
+            assertEquals(0f, animation.pressProgress, 0.0001f)
+            assertEquals(0f, animation.velocity, 0.0001f)
+            assertFalse(clock.hasAwaiters)
+        }
+    }
+
+    @Test
+    fun `interactive highlight position updates before dispatcher advances during high-frequency drags`() {
+        val dispatcher = StandardTestDispatcher()
+        val highlight = InteractiveHighlight(animationScope = TestScope(dispatcher))
+
+        highlight.start(Offset(10f, 20f))
+        highlight.updatePosition(Offset(42f, 26f))
+
+        assertEquals(Offset(32f, 6f), highlight.offset)
+        assertEquals(Offset(42f, 26f), highlight.currentPosition)
     }
 }
