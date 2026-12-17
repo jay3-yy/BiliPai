@@ -41,9 +41,9 @@ import com.android.purebilibili.core.ui.components.AppFilterChip
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.components.AppOutlinedTextField
+import com.android.purebilibili.core.ui.components.AppSlider
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
@@ -398,9 +398,7 @@ private fun LiveRuleSection(
             )
         }
         AppText(stringResource(R.string.w12_live_user_level_below_fmt, level.roundToInt()))
-        // 专用 Material3 滑杆：Liquid 控件的手势需要先过水平 touch-slop，
-        // 在这个可垂直滚动的规则页里容易被滚动抢占，表现为等级滑条很难拖动。
-        Slider(
+        AppSlider(
             value = level,
             onValueChange = { level = it },
             valueRange = 0f..60f,

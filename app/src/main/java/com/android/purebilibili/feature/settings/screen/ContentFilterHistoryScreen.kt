@@ -90,7 +90,9 @@ internal fun ContentFilterHistoryScreen(
                     val liveField = LiveBlockField.entries.firstOrNull { it.reason == hit.reason }
                     val removed = when {
                         hit.reason == ContentFilterReason.RECOMMEND_TITLE ->
-                            ContentFilterRules.removeVideoTitlePatternWord(context, rule)
+                            ContentFilterRules.updateRecommendationBlocks(
+                                context, RecommendationBlockField.TITLE, removed = setOf(rule)
+                            )
                         hit.reason == ContentFilterReason.RECOMMEND_UP_NAME ->
                             ContentFilterRules.updateRecommendationBlocks(
                                 context, RecommendationBlockField.UP_NAME, removed = setOf(rule)

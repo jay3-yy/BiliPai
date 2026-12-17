@@ -5,7 +5,6 @@ import com.android.purebilibili.core.filter.contentFiltered
 import com.android.purebilibili.core.filter.keepsVideo
 import android.content.Context
 import com.android.purebilibili.core.filter.recordFilteredVideo
-import com.android.purebilibili.core.store.ContentFilterReason
 import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.store.ContentFilterSnapshot
 import kotlinx.coroutines.flow.Flow
@@ -29,17 +28,15 @@ internal fun StateFlow<HomeUiState>.filteredHomeContent(
             val cache = videos.getOrPut(category to popular) { ContentListProjection() }
             content.copy(
                 videos = cache.filter(content.videos, rules) { video ->
-                    // UP 名快捷名单跟随内容过滤插件开关；标题词走公共标题正则规则。
-                    val upNameMatch = if (category == HomeCategory.RECOMMEND && rules.keywordFilteringEnabled) {
-                        rules.upNameTerms.firstOrNull { term ->
-                            term.isNotBlank() && video.owner.name.contains(term.trim(), ignoreCase = true)
-                        }
+                    // 标题与 UP 名快捷名单都按字面量匹配，并跟随内容过滤插件开关。
+                    val recommendationMatch = if (category == HomeCategory.RECOMMEND && rules.keywordFilteringEnabled) {
+                        rules.recommendationBlocks.firstMatch(video.title, video.owner.name)
                     } else null
-                    if (upNameMatch != null) {
+                    if (recommendationMatch != null) {
                         recordFilteredVideo(
                             video,
-                            ContentFilterReason.RECOMMEND_UP_NAME,
-                            matchedRule = upNameMatch,
+                            recommendationMatch.first.reason,
+                            matchedRule = recommendationMatch.second,
                         )
                         false
                     } else {

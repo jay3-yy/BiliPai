@@ -2,9 +2,7 @@ package com.android.purebilibili.feature.home
 
 import com.android.purebilibili.core.store.ContentFilterHistory
 import com.android.purebilibili.core.store.ContentFilterReason
-import com.android.purebilibili.core.store.ContentFilterScope
 import com.android.purebilibili.core.store.ContentFilterSnapshot
-import com.android.purebilibili.core.store.ContentVideoKeywordPolicy
 import com.android.purebilibili.core.store.FilteredContentKind
 import com.android.purebilibili.core.store.RecommendationBlockField
 import com.android.purebilibili.core.store.RecommendationBlockRules
@@ -26,7 +24,7 @@ import kotlin.test.assertEquals
 class RecommendationBlockProjectionTest {
     private val target = VideoItem(bvid = "BVname1", title = "游戏测评", owner = Owner(mid = 1, name = "神奇的宝贝"))
     private val other = VideoItem(bvid = "BVname2", title = "开箱", owner = Owner(mid = 2, name = "宝贝小屋"))
-    private val control = VideoItem(bvid = "BVtitle", title = "神奇的宝贝", owner = Owner(mid = 3, name = "小明"))
+    private val control = VideoItem(bvid = "BVtitle", title = "[官方] 神奇的宝贝", owner = Owner(mid = 3, name = "小明"))
 
     @Test
     fun prefillComesFromTheSelectedField() {
@@ -51,11 +49,14 @@ class RecommendationBlockProjectionTest {
                 ui.first { state -> state.videos.map { it.bvid } == ids.toList() }
             }
             waitFor("BVname1", "BVname2", "BVtitle")
-            snapshots.value = ContentFilterSnapshot(upNameTerms = setOf("宝贝"))
+            snapshots.value = ContentFilterSnapshot(
+                recommendationBlocks = RecommendationBlockRules(upNames = setOf("宝贝")),
+            )
             // 插件未启用(keywordFilteringEnabled=false)时 UP 名快捷名单不生效。
             assertEquals(original, waitFor("BVname1", "BVname2", "BVtitle").videos)
             snapshots.value = ContentFilterSnapshot(
-                keywordFilteringEnabled = true, upNameTerms = setOf("宝贝"),
+                keywordFilteringEnabled = true,
+                recommendationBlocks = RecommendationBlockRules(upNames = setOf("宝贝")),
             )
             val hidden = waitFor("BVtitle")
             assertEquals(original, hidden.categoryStates[HomeCategory.FOLLOW]?.videos)
@@ -65,9 +66,7 @@ class RecommendationBlockProjectionTest {
             assertEquals("宝贝", hit.matchedRule)
             snapshots.value = ContentFilterSnapshot(
                 keywordFilteringEnabled = true,
-                scopes = setOf(ContentFilterScope.VIDEO),
-                videoPolicy = ContentVideoKeywordPolicy(applyToPopular = true),
-                videoTitlePattern = "宝贝",
+                recommendationBlocks = RecommendationBlockRules(titles = setOf("[官方] 神奇的宝贝")),
             )
             waitFor("BVname1", "BVname2")
             snapshots.value = ContentFilterSnapshot()

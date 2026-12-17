@@ -18,13 +18,23 @@ internal fun StateFlow<LiveListUiState>.filteredLiveContent(
     scope: CoroutineScope,
     snapshots: Flow<ContentFilterSnapshot> = ContentFilterRules.observeSettings(context),
 ): StateFlow<LiveListUiState> {
-    val rooms = ContentListProjection<LiveRoomItem>()
+    val contentRooms = ContentListProjection<LiveRoomItem>()
+    val followedRooms = ContentListProjection<LiveRoomItem>()
     return contentFiltered(scope, snapshots) { state, rules ->
         state.copy(
             // 仅过滤展示列表；原始分页保留，撤销或删除规则后可直接恢复。
-            contentItems = rooms.filter(state.contentItems, rules) { room ->
+            contentItems = contentRooms.filter(state.contentItems, rules) { room ->
                 // 直播标题/主播名名单在内容过滤插件中管理，也必须随插件开关生效。
-                val match = if (rules.keywordFilteringEnabled) rules.liveBlocks.firstMatch(room.title, room.uname) else null
+                val match = rules.liveBlockMatch(room.title, room.uname)
+                if (match != null) {
+                    recordFilteredLiveRoom(room, match.first.reason, match.second)
+                    false
+                } else {
+                    true
+                }
+            }.toImmutableList(),
+            followItems = followedRooms.filter(state.followItems, rules) { room ->
+                val match = rules.liveBlockMatch(room.title, room.uname)
                 if (match != null) {
                     recordFilteredLiveRoom(room, match.first.reason, match.second)
                     false
@@ -36,7 +46,13 @@ internal fun StateFlow<LiveListUiState>.filteredLiveContent(
     }
 }
 
-private fun recordFilteredLiveRoom(
+internal fun ContentFilterSnapshot.liveBlockMatch(
+    title: String,
+    upName: String,
+): Pair<com.android.purebilibili.core.store.LiveBlockField, String>? =
+    if (keywordFilteringEnabled) liveBlocks.firstMatch(title, upName) else null
+
+internal fun recordFilteredLiveRoom(
     room: LiveRoomItem,
     reason: com.android.purebilibili.core.store.ContentFilterReason,
     matchedRule: String,
@@ -46,6 +62,25 @@ private fun recordFilteredLiveRoom(
         FilteredContentKind.LIVE,
         ContentFilterHit(
             id = if (room.roomId > 0L) room.roomId.toString() else room.title,
+            text = room.title,
+            author = room.uname,
+            reason = reason,
+            authorMid = room.uid,
+            matchedRule = matchedRule,
+        ),
+    )
+}
+
+internal fun recordFilteredLiveRoom(
+    room: com.android.purebilibili.data.model.response.LiveRoom,
+    reason: com.android.purebilibili.core.store.ContentFilterReason,
+    matchedRule: String,
+) {
+    if (room.roomid <= 0L && room.title.isBlank()) return
+    ContentFilterHistory.record(
+        FilteredContentKind.LIVE,
+        ContentFilterHit(
+            id = if (room.roomid > 0L) room.roomid.toString() else room.title,
             text = room.title,
             author = room.uname,
             reason = reason,

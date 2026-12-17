@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +45,7 @@ import com.android.purebilibili.data.model.response.LiveRoom
 import com.android.purebilibili.data.model.response.LiveAreaNavigationTab
 import com.android.purebilibili.data.model.response.LiveSecondSortTag
 import com.android.purebilibili.core.store.LiveBlockField
+import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.data.repository.LiveRepository
 import com.android.purebilibili.navigation.animatePagerSelection
 import com.android.purebilibili.navigation3.BiliPaiNavKey
@@ -54,6 +56,7 @@ import kotlinx.coroutines.launch
 import com.android.purebilibili.R
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.localizedString
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private data class LiveAreaTab(val id: Int, val parentId: Int, val title: String, val cover: String = "")
 
@@ -304,6 +307,21 @@ private fun LiveAreaRoomPage(
 ) {
     val scope = rememberCoroutineScope()
     val grid = state.grid
+    val context = LocalContext.current
+    val filterSnapshot by remember(context) { ContentFilterRules.observeSettings(context) }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val visibleRooms = remember(state.rooms, filterSnapshot) {
+        val rules = filterSnapshot
+        if (rules == null) state.rooms
+        else state.rooms.filter { rules.liveBlockMatch(it.title, it.uname) == null }
+    }
+    LaunchedEffect(state.rooms, filterSnapshot) {
+        val rules = filterSnapshot ?: return@LaunchedEffect
+        state.rooms.forEach { room ->
+            val match = rules.liveBlockMatch(room.title, room.uname) ?: return@forEach
+            recordFilteredLiveRoom(room, match.first.reason, match.second)
+        }
+    }
     val spec = resolveLiveVisualSpec(rememberAppTopChromePolicy().tabPresentation)
     val window = LocalWindowSizeClass.current
     val columns = resolveLiveBiliPaiGridColumns(window.widthDp.value.toInt(), window.isTablet)
@@ -400,13 +418,13 @@ private fun LiveAreaRoomPage(
                 state.loading && state.rooms.isEmpty() -> item(key = "live_area_loading", contentType = "live_area_loading", span = { GridItemSpan(maxLineSpan) }) {
                     ContentVideoGridSkeletonFixedColumns(columns, modifier = Modifier.fillMaxWidth().height(560.dp))
                 }
-                state.error != null || state.rooms.isEmpty() -> item(key = "live_area_status", contentType = "live_area_status", span = { GridItemSpan(maxLineSpan) }) {
+                state.error != null || visibleRooms.isEmpty() -> item(key = "live_area_status", contentType = "live_area_status", span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         AppText(state.error ?: stringResource(R.string.w12_live_area_no_streams), color = AppContentColors.secondaryText())
                         AppTextButton(onClick = { load(true) }) { AppText(stringResource(R.string.w12_reload)) }
                     }
                 }
-                else -> items(state.rooms, key = { it.roomid }, contentType = { "live_room" }) { room ->
+                else -> items(visibleRooms, key = { it.roomid }, contentType = { "live_room" }) { room ->
                     val card = remember(room, showFirstFrame) {
                         LiveRoomCardUiModel(room.roomid, room.title, room.displayCover(showFirstFrame), room.uname, room.viewerCount(), room.areaName, room.watchedShow?.textLarge.orEmpty())
                     }
@@ -426,7 +444,7 @@ private fun LiveAreaRoomPage(
             }
             if (state.error == null && (state.hasMore || state.moreError != null)) {
                 item(key = LIVE_GRID_LOAD_MORE_KEY, contentType = "live_grid_footer", span = { GridItemSpan(maxLineSpan) }) {
-                    LiveHomeLoadMoreFooter(state.loadingMore, state.rooms.size, state.hasMore, state.moreError, autoLoad = false) { load(false) }
+                    LiveHomeLoadMoreFooter(state.loadingMore, visibleRooms.size, state.hasMore, state.moreError, autoLoad = false) { load(false) }
                 }
             }
         }

@@ -752,6 +752,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
         launchAccount {
             pageActivity.first { it }
             refreshData(showRefreshIndicator = false)
+            loadUplistUpdates()
             scheduleStartupFollowingsHydration(startupPlan)
         }
     }

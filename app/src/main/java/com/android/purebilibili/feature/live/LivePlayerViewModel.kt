@@ -190,6 +190,23 @@ sealed interface LivePlayerEvent {
     data object EmoticonSent : LivePlayerEvent
 }
 
+internal data class LiveShieldLocalFlags(
+    val rank: Boolean?,
+    val verify: Boolean?,
+)
+
+internal fun LiveShieldLocalFlags?.resolveRank(cloudRank: Int): Int = when {
+    this == null -> cloudRank
+    rank == false -> 0
+    else -> maxOf(cloudRank, 1)
+}
+
+internal fun LiveShieldLocalFlags?.resolveVerify(cloudVerify: Int): Int = when {
+    this == null -> cloudVerify
+    verify == false -> 0
+    else -> maxOf(cloudVerify, 1)
+}
+
 /**
  * 直播播放器 ViewModel - 增强版
  */
@@ -1562,15 +1579,15 @@ class LivePlayerViewModel : ViewModel() {
         val generation = shieldRoomGeneration
         shieldInfoMutex.withLock {
             val localLevel = readLiveShieldLevel(account.mid)
-            val (localRank, localVerify) = readLiveShieldLocalFlags(account.mid)
+            val localFlags = readLiveShieldLocalFlags(account.mid)
             if (!isCurrentShieldTarget(roomId, generation, account)) return@withLock
-            if (localLevel != null || localRank || localVerify) {
+            if (localLevel != null || localFlags != null) {
                 val previous = _shieldInfo.value.takeIf { shieldAccount == account } ?: LiveShieldInfo()
                 applyLiveShieldInfo(
                     previous.copy(
                         level = localLevel ?: previous.level,
-                        rank = if (localRank) maxOf(previous.rank, 1) else 0,
-                        verify = if (localVerify) maxOf(previous.verify, 1) else 0,
+                        rank = localFlags.resolveRank(previous.rank),
+                        verify = localFlags.resolveVerify(previous.verify),
                     ),
                     account,
                 )
@@ -1582,8 +1599,8 @@ class LivePlayerViewModel : ViewModel() {
                         info.copy(
                             level = localLevel ?: info.level,
                             // user_silent 已不再可靠回读 rank/verify；本地开关优先。
-                            rank = if (localRank) maxOf(info.rank, 1) else info.rank,
-                            verify = if (localVerify) maxOf(info.verify, 1) else info.verify,
+                            rank = localFlags.resolveRank(info.rank),
+                            verify = localFlags.resolveVerify(info.verify),
                         ),
                         account,
                     )
@@ -1600,12 +1617,14 @@ class LivePlayerViewModel : ViewModel() {
         return mid?.takeIf { it > 0L }?.let { SettingsManager.getLiveDanmakuBlockLevel(context, it).first() }
     }
 
-    private suspend fun readLiveShieldLocalFlags(mid: Long?): Pair<Boolean, Boolean> {
-        val context = NetworkModule.appContext ?: return false to false
-        if (mid == null || mid <= 0L) return false to false
+    private suspend fun readLiveShieldLocalFlags(mid: Long?): LiveShieldLocalFlags? {
+        val context = NetworkModule.appContext ?: return null
+        if (mid == null || mid <= 0L) return null
         // 云端已不再可靠保存 rank/verify；本地未设置时都默认开启。
-        return (SettingsManager.getLiveDanmakuBlockRank(context, mid).first() ?: true) to
-            (SettingsManager.getLiveDanmakuBlockVerify(context, mid).first() ?: true)
+        return LiveShieldLocalFlags(
+            rank = SettingsManager.getLiveDanmakuBlockRank(context, mid).first(),
+            verify = SettingsManager.getLiveDanmakuBlockVerify(context, mid).first(),
+        )
     }
 
     private suspend fun writeLiveShieldLocalFlag(
@@ -1735,13 +1754,13 @@ class LivePlayerViewModel : ViewModel() {
                         read = {
                             if (!isCurrentShieldTarget(roomId, generation, account)) throw CancellationException()
                             val localLevel = readLiveShieldLevel(account.mid)
-                            val (localRank, localVerify) = readLiveShieldLocalFlags(account.mid)
+                            val localFlags = readLiveShieldLocalFlags(account.mid)
                             if (!isCurrentShieldTarget(roomId, generation, account)) throw CancellationException()
                             LiveRepository.getLiveShieldInfo(roomId, account).map { info ->
                                 info.copy(
                                     level = localLevel ?: info.level,
-                                    rank = if (localRank) maxOf(info.rank, 1) else info.rank,
-                                    verify = if (localVerify) maxOf(info.verify, 1) else info.verify,
+                                    rank = localFlags.resolveRank(info.rank),
+                                    verify = localFlags.resolveVerify(info.verify),
                                 )
                             }
                         },

@@ -101,4 +101,21 @@ class LiveShieldRulesTest {
         assertTrue(update.saved.isEmpty())
         assertEquals(failure, update.firstFailure)
     }
+
+    @Test
+    fun `explicit local off overrides cloud rank and verify`() {
+        val flags = LiveShieldLocalFlags(rank = false, verify = false)
+
+        assertEquals(0, flags.resolveRank(cloudRank = 1))
+        assertEquals(0, flags.resolveVerify(cloudVerify = 1))
+    }
+
+    @Test
+    fun `unset local flags default on while unreadable flags keep cloud values`() {
+        val unset = LiveShieldLocalFlags(rank = null, verify = null)
+        assertEquals(1, unset.resolveRank(cloudRank = 0))
+        assertEquals(1, unset.resolveVerify(cloudVerify = 0))
+        assertEquals(3, (null as LiveShieldLocalFlags?).resolveRank(cloudRank = 3))
+        assertEquals(2, (null as LiveShieldLocalFlags?).resolveVerify(cloudVerify = 2))
+    }
 }

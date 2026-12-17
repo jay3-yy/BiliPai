@@ -930,12 +930,16 @@ internal fun reconcileDynamicUplistUpdateMids(
     visible.removeAll(retained)
     for ((mid, seen) in seenPosts) {
         val latest = latestPosts[mid]
-        if (latest != null && latest.isNewerThan(seen)) {
+        if (latest == null) {
+            // 本地还没有该作者的最新帖时，不能把“未知”当成“没有更新”；
+            // 保留服务端提示，待时间线恢复后再由下方严格比较决定是否熄灭。
+            continue
+        }
+        if (latest.isNewerThan(seen)) {
             visible.add(mid)
             retained.remove(mid)
         } else {
-            // 本地已读就是权威已读：重启或冷启动时 latestPosts 可能来自旧缓存/尚未恢复，
-            // 服务端 has_update=true 不足以覆盖已读；只有本地观察到严格更新的帖子才重新亮。
+            // 本地已读就是权威已读：只有本地观察到严格更新的帖子才重新亮。
             visible.remove(mid)
         }
     }

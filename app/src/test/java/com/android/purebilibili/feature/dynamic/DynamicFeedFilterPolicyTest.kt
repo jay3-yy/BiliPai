@@ -55,4 +55,20 @@ class DynamicFeedFilterPolicyTest {
             resolveDynamicTypeFilterReason(forward, DynamicFeedFilterState(hideChargingExclusive = true)),
         )
     }
+
+    @Test
+    fun filterStateRoundTripsPersistedPreferences() {
+        val state = DynamicFeedFilterState(
+            selectedFollowGroupTagId = 9L,
+            hideForward = true,
+            hideLottery = true,
+            hideGoods = true,
+            hideReserve = true,
+            hideArticle = true,
+            hideLiveRcmd = true,
+            hideChargingExclusive = true,
+        )
+
+        assertEquals(state, state.toPreferences().toFilterState(state.selectedFollowGroupTagId))
+    }
 }

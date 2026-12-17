@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.dynamic
 
 import com.android.purebilibili.core.store.ContentFilterReason
+import com.android.purebilibili.core.store.home.DynamicFeedTypeFilterPreferences
 import com.android.purebilibili.data.model.response.DynamicItem
 import com.android.purebilibili.data.repository.recordFilteredDynamic
 
@@ -26,6 +27,30 @@ data class DynamicFeedFilterState(
     val isActive: Boolean
         get() = selectedFollowGroupTagId != null || hasTypeFilter
 }
+
+internal fun DynamicFeedTypeFilterPreferences.toFilterState(
+    selectedFollowGroupTagId: Long?,
+): DynamicFeedFilterState = DynamicFeedFilterState(
+    selectedFollowGroupTagId = selectedFollowGroupTagId,
+    hideForward = hideForward,
+    hideLottery = hideLottery,
+    hideGoods = hideGoods,
+    hideReserve = hideReserve,
+    hideArticle = hideArticle,
+    hideLiveRcmd = hideLiveRcmd,
+    hideChargingExclusive = hideChargingExclusive,
+)
+
+internal fun DynamicFeedFilterState.toPreferences(): DynamicFeedTypeFilterPreferences =
+    DynamicFeedTypeFilterPreferences(
+        hideForward = hideForward,
+        hideLottery = hideLottery,
+        hideGoods = hideGoods,
+        hideReserve = hideReserve,
+        hideArticle = hideArticle,
+        hideLiveRcmd = hideLiveRcmd,
+        hideChargingExclusive = hideChargingExclusive,
+    )
 
 internal fun filterDynamicFeedItems(
     items: List<DynamicItem>,

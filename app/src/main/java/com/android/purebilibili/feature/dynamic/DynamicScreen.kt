@@ -335,16 +335,7 @@ fun DynamicScreen(
     )
     var selectedFollowGroupTagId by remember(selfUid) { mutableStateOf<Long?>(null) }
     val feedFilterState = remember(selectedFollowGroupTagId, persistedFeedTypeFilters) {
-        DynamicFeedFilterState(
-            selectedFollowGroupTagId = selectedFollowGroupTagId,
-            hideForward = persistedFeedTypeFilters.hideForward,
-            hideLottery = persistedFeedTypeFilters.hideLottery,
-            hideGoods = persistedFeedTypeFilters.hideGoods,
-            hideReserve = persistedFeedTypeFilters.hideReserve,
-            hideArticle = persistedFeedTypeFilters.hideArticle,
-            hideLiveRcmd = persistedFeedTypeFilters.hideLiveRcmd,
-            hideChargingExclusive = persistedFeedTypeFilters.hideChargingExclusive,
-        )
+        persistedFeedTypeFilters.toFilterState(selectedFollowGroupTagId)
     }
     var followGroups by remember(selfUid) { mutableStateOf<List<com.android.purebilibili.data.model.response.RelationTagItem>>(emptyList()) }
     var followGroupMembersCache by remember(selfUid) { mutableStateOf<Map<Long, Set<Long>>>(emptyMap()) }
@@ -392,15 +383,7 @@ fun DynamicScreen(
         dynamicMenuScope.launch {
             com.android.purebilibili.core.store.home.DynamicSettingsStore.setFeedTypeFilters(
                 context = context,
-                filters = com.android.purebilibili.core.store.home.DynamicFeedTypeFilterPreferences(
-                    hideForward = next.hideForward,
-                    hideLottery = next.hideLottery,
-                    hideGoods = next.hideGoods,
-                    hideReserve = next.hideReserve,
-                    hideArticle = next.hideArticle,
-                    hideLiveRcmd = next.hideLiveRcmd,
-                    hideChargingExclusive = next.hideChargingExclusive,
-                ),
+                filters = next.toPreferences(),
             )
         }
     }

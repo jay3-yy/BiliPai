@@ -30,7 +30,9 @@ class LiveContentFilterProjectionTest {
     @Test
     fun liveBlocksFollowTheContentFilterPluginSwitch() = runBlocking {
         val original = listOf(target, control)
-        val raw = MutableStateFlow(LiveListUiState(contentItems = original))
+        val raw = MutableStateFlow(
+            LiveListUiState(contentItems = original, followItems = original),
+        )
         val snapshots = MutableStateFlow(ContentFilterSnapshot())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -40,7 +42,10 @@ class LiveContentFilterProjectionTest {
                 snapshots = snapshots,
             )
             suspend fun waitFor(vararg ids: Long): LiveListUiState = withTimeout(5000L) {
-                ui.first { state -> state.contentItems.map { it.roomId } == ids.toList() }
+                ui.first { state ->
+                    state.contentItems.map { it.roomId } == ids.toList() &&
+                        state.followItems.map { it.roomId } == ids.toList()
+                }
             }
 
             waitFor(1L, 2L)

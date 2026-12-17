@@ -1234,16 +1234,15 @@ class DynamicScreenStatePolicyTest {
     }
 
     @Test
-    fun `missing latest post cannot revive a persisted seen mark on cold start`() {
-        // 冷启动时时间线/作者页尚未恢复：latestPosts 为空，服务端 has_update=true 不应重新亮已读红点。
+    fun `missing latest post keeps the server flag until the timeline is restored`() {
+        // 冷启动时时间线/作者页尚未恢复，最新帖是未知而不是“没有更新”，不能直接吞掉服务端提示。
         val (visible, retained) = reconcileDynamicUplistUpdateMids(
             serverUpdates = mapOf(11L to true, 22L to true),
             dismissedMids = emptySet(),
             seenPosts = mapOf(11L to DynamicPostMark("100", 100L)),
             latestPosts = emptyMap(),
         )
-        // 11 已读且无本地 latest → 压住；22 未读（不在 seenPosts）→ 保留红点。
-        assertEquals(setOf(22L), visible)
+        assertEquals(setOf(11L, 22L), visible)
         assertTrue(retained.isEmpty())
     }
 
