@@ -32,21 +32,21 @@ class HomeFeedGridPolicyTest {
     fun sideDockInsetReducesCardWidthSoEdgeActionsStayClear() {
         val withoutDock = resolveHomeFeedCardWidthDp(
             contentWidthDp = 1000f,
-            outerPaddingDp = 16f,
-            itemSpacingDp = 12f,
+            outerPaddingDp = 16,
+            itemSpacingDp = 12,
             columns = 4,
         )
         val rightDock = resolveHomeFeedCardWidthDp(
             contentWidthDp = 1000f,
-            outerPaddingDp = 16f,
-            itemSpacingDp = 12f,
+            outerPaddingDp = 16,
+            itemSpacingDp = 12,
             columns = 4,
             endInsetDp = 80f,
         )
         val leftDock = resolveHomeFeedCardWidthDp(
             contentWidthDp = 1000f,
-            outerPaddingDp = 16f,
-            itemSpacingDp = 12f,
+            outerPaddingDp = 16,
+            itemSpacingDp = 12,
             columns = 4,
             startInsetDp = 80f,
         )
