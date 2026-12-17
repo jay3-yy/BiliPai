@@ -52,6 +52,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.material.icons.Icons
@@ -159,6 +160,7 @@ import com.android.purebilibili.feature.home.components.cards.HomeStyleSingleCol
 import com.android.purebilibili.feature.home.components.cards.resolvePlainHorizontalVideoCoverWidthDp
 import com.android.purebilibili.feature.home.components.biliPaiFloatingDockCaptureSurface
 import com.android.purebilibili.feature.home.components.biliPaiFloatingDockShell
+import com.android.purebilibili.feature.home.components.drawHomeIndicatorSurface
 import com.android.purebilibili.feature.home.components.resolveAndroidNativeBottomBarTuning
 import com.android.purebilibili.feature.home.components.resolveAndroidNativeFloatingBottomBarContainerColor
 import com.android.purebilibili.feature.home.components.BottomBarIndicatorLayerTransform
@@ -1534,9 +1536,8 @@ private fun PartitionSideRailMovingIndicator(
     val indicatorHeightPx = with(density) { indicatorHeight.toPx() }
     val centeringOffsetPx = ((itemHeightPx - indicatorHeightPx) / 2f).coerceAtLeast(0f)
     val idleColor = resolveAndroidNativeIdleIndicatorSurfaceColor(darkTheme = isDarkTheme)
-    if (!liquidGlassIndicatorEnabled || opticalBackdrop == null || !qualityTier.allowsRealtimeBackdrop) {
-        val color = if (liquidGlassIndicatorEnabled) idleColor else AppInteractionColors.miuixNavigationBarIndicatorColor()
-        Box(modifier = modifier) {
+    Box(modifier = modifier) {
+        if (!liquidGlassIndicatorEnabled || opticalBackdrop == null || !qualityTier.allowsRealtimeBackdrop) {
             Box(
                 modifier = Modifier
                     .graphicsLayer {
@@ -1544,73 +1545,92 @@ private fun PartitionSideRailMovingIndicator(
                         translationY = indicatorOffsetPxProvider() + centeringOffsetPx
                     }
                     .size(indicatorWidth, indicatorHeight)
-                    .then(interactionModifier)
-                    .background(color, shape),
+                    .then(
+                        if (liquidGlassIndicatorEnabled) {
+                            Modifier
+                                .clip(shape)
+                                .drawBehind {
+                                    drawHomeIndicatorSurface(
+                                        progress = 0f,
+                                        darkTheme = isDarkTheme,
+                                        idleColor = idleColor,
+                                    )
+                                }
+                        } else {
+                            Modifier.background(AppInteractionColors.miuixNavigationBarIndicatorColor(), shape)
+                        }
+                    ),
             )
-        }
-        return
-    }
-    val effectiveIndicatorEffectsEnabled = indicatorEffectsEnabled && qualityTier.allowsRefraction
-    val motionSpec = remember { resolveSegmentedControlMotionSpec() }
-    val pressProgress = dragAnimation.pressProgress
-    val refractionMotionProfile = resolveBottomBarRefractionMotionProfile(
-        position = dragAnimation.value,
-        velocity = dragAnimation.velocity,
-        isDragging = dragAnimation.isDragging,
-        motionSpec = motionSpec
-    )
-    val motionProgress = resolveSegmentedControlMotionProgress(
-        pressProgress = pressProgress,
-        refractionProgress = refractionMotionProfile.progress,
-        tapPressRefractionEnabled = true
-    )
-    val indicatorLensSpec = resolveBottomBarBackdropPresetIndicatorLens(
-        progress = pressProgress
-    )
-
-    Box(modifier = modifier) {
-        Box(
-            modifier = Modifier.graphicsLayer {
-                translationY = indicatorOffsetPxProvider() + centeringOffsetPx
-            }
-        ) {
-            BottomBarMatchedLiquidIndicator(
-                visible = true,
-                dockContentAlpha = 1f,
-                indicatorTranslationXPx = with(density) { horizontalPadding.start.toPx() },
-                indicatorPanelOffsetPx = 0f,
-                indicatorWidth = indicatorWidth,
-                indicatorHeight = indicatorHeight,
-                shellShape = shape,
-                liquidGlassPreset = liquidGlassPreset,
-                contentBackdrop = contentBackdrop,
-                backdrop = backdrop,
-                indicatorLensSpec = indicatorLensSpec,
-                liquidGlassTuning = liquidGlassTuning,
-                effectivePressProgress = pressProgress,
-                indicatorIdleSurfaceColor = idleColor,
-                glassEnabled = true,
-                indicatorEffectsEnabled = effectiveIndicatorEffectsEnabled,
-                motionProgress = motionProgress,
-                velocityItemsPerSecond = dragAnimation.velocity,
+        } else {
+            val effectiveIndicatorEffectsEnabled = indicatorEffectsEnabled && qualityTier.allowsRefraction
+            val motionSpec = remember { resolveSegmentedControlMotionSpec() }
+            val pressProgress = dragAnimation.pressProgress
+            val refractionMotionProfile = resolveBottomBarRefractionMotionProfile(
+                position = dragAnimation.value,
+                velocity = dragAnimation.velocity,
                 isDragging = dragAnimation.isDragging,
-                indicatorLayerScaleProgress = 0f,
-                dragScaleTarget = dragScaleTarget,
-                bottomBarMotionSpec = motionSpec,
-                isDarkTheme = isDarkTheme,
-                orientation = BottomBarLiquidOrientation.VERTICAL,
-                opticalShellExtentDp = dockWidth.value,
-                indicatorScaleTransformProvider = {
-                    BottomBarIndicatorLayerTransform(scaleX = dragAnimation.scaleX, scaleY = dragAnimation.scaleY)
-                },
-                wobblePosition = { dragAnimation.value },
-                wobbleSelection = { dragAnimation.targetValue.roundToInt() },
-                wobbleReady = { dragAnimation.isReadyForRecoil },
-                wobbleLastIndex = dragAnimation.valueRange.endInclusive.roundToInt(),
-                indicatorAlignment = Alignment.TopStart,
-                interactionModifier = interactionModifier,
+                motionSpec = motionSpec
             )
+            val motionProgress = resolveSegmentedControlMotionProgress(
+                pressProgress = pressProgress,
+                refractionProgress = refractionMotionProfile.progress,
+                tapPressRefractionEnabled = true
+            )
+            val indicatorLensSpec = resolveBottomBarBackdropPresetIndicatorLens(
+                progress = pressProgress
+            )
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    translationY = indicatorOffsetPxProvider() + centeringOffsetPx
+                }
+            ) {
+                BottomBarMatchedLiquidIndicator(
+                    visible = true,
+                    dockContentAlpha = 1f,
+                    indicatorTranslationXPx = with(density) { horizontalPadding.start.toPx() },
+                    indicatorPanelOffsetPx = 0f,
+                    indicatorWidth = indicatorWidth,
+                    indicatorHeight = indicatorHeight,
+                    shellShape = shape,
+                    liquidGlassPreset = liquidGlassPreset,
+                    contentBackdrop = contentBackdrop,
+                    backdrop = backdrop,
+                    indicatorLensSpec = indicatorLensSpec,
+                    liquidGlassTuning = liquidGlassTuning,
+                    effectivePressProgress = pressProgress,
+                    indicatorIdleSurfaceColor = idleColor,
+                    glassEnabled = true,
+                    indicatorEffectsEnabled = effectiveIndicatorEffectsEnabled,
+                    motionProgress = motionProgress,
+                    velocityItemsPerSecond = dragAnimation.velocity,
+                    isDragging = dragAnimation.isDragging,
+                    indicatorLayerScaleProgress = 0f,
+                    dragScaleTarget = dragScaleTarget,
+                    bottomBarMotionSpec = motionSpec,
+                    isDarkTheme = isDarkTheme,
+                    orientation = BottomBarLiquidOrientation.VERTICAL,
+                    opticalShellExtentDp = dockWidth.value,
+                    indicatorScaleTransformProvider = {
+                        BottomBarIndicatorLayerTransform(scaleX = dragAnimation.scaleX, scaleY = dragAnimation.scaleY)
+                    },
+                    wobblePosition = { dragAnimation.value },
+                    wobbleSelection = { dragAnimation.targetValue.roundToInt() },
+                    wobbleReady = { dragAnimation.isReadyForRecoil },
+                    wobbleLastIndex = dragAnimation.valueRange.endInclusive.roundToInt(),
+                    indicatorAlignment = Alignment.TopStart,
+                    interactionModifier = Modifier,
+                )
+            }
         }
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    translationX = horizontalPadding.start.toPx()
+                    translationY = indicatorOffsetPxProvider() + centeringOffsetPx
+                }
+                .size(indicatorWidth, indicatorHeight)
+                .then(interactionModifier)
+        )
     }
 }
 
