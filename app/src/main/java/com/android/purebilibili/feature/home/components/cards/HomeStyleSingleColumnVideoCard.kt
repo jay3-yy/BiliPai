@@ -16,6 +16,7 @@ import com.android.purebilibili.core.ui.MediaContrastPalette
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.systemGestureExclusion
 import com.android.purebilibili.core.ui.components.appActionClickable
 import com.android.purebilibili.core.ui.components.appActionWithFeedback
 import com.android.purebilibili.core.ui.components.appCombinedClickable
@@ -543,6 +544,7 @@ internal fun HomeStyleSingleColumnVideoCard(
                     Box(
                         modifier = Modifier
                             .size(29.dp)
+                            .systemGestureExclusion()
                             .clip(CircleShape)
                             .let { mod ->
                                 val moreActionsDesc = stringResource(R.string.w8h_more_actions)

@@ -1643,10 +1643,10 @@ private fun release0142Highlights(versionCode: Int): List<UpdateHighlight> = lis
     UpdateHighlight(
         id = "side_dock_actions_$versionCode",
         introducedVersionCode = versionCode,
-        title = localizedString(R.string.release682_hl_side_dock_actions_t, "侧边 Dock 不再遮挡卡片操作"),
+        title = localizedString(R.string.release682_hl_side_dock_actions_t, "侧边 Dock 悬浮与卡片操作修复"),
         description = localizedString(
             R.string.release682_hl_side_dock_actions_d,
-            "竖向 Dock 位于左右边缘时，首页网格会预留同侧宽度，最右列视频的三点菜单可以正常点击。",
+            "侧边 Dock 继续悬浮在视频流上方，最右列视频的三点菜单可以正常点击。",
         ),
         action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),

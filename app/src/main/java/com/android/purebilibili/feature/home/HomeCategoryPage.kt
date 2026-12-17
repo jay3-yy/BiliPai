@@ -33,6 +33,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.*
@@ -2248,7 +2249,9 @@ private fun TodayWatchQueueVideoRow(
                 AppGlassMenuAnchor(onOpen = { menuExpanded = true }) {
                     AppIconButton(
                         onClick = { menuExpanded = true },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier
+                            .size(28.dp)
+                            .systemGestureExclusion(),
                     ) {
                         AppIcon(
                             imageVector = Icons.Rounded.MoreVert,

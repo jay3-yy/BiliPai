@@ -29,34 +29,6 @@ class HomeFeedGridPolicyTest {
     }
 
     @Test
-    fun sideDockInsetReducesCardWidthSoEdgeActionsStayClear() {
-        val withoutDock = resolveHomeFeedCardWidthDp(
-            contentWidthDp = 1000f,
-            outerPaddingDp = 16,
-            itemSpacingDp = 12,
-            columns = 4,
-        )
-        val rightDock = resolveHomeFeedCardWidthDp(
-            contentWidthDp = 1000f,
-            outerPaddingDp = 16,
-            itemSpacingDp = 12,
-            columns = 4,
-            endInsetDp = 80f,
-        )
-        val leftDock = resolveHomeFeedCardWidthDp(
-            contentWidthDp = 1000f,
-            outerPaddingDp = 16,
-            itemSpacingDp = 12,
-            columns = 4,
-            startInsetDp = 80f,
-        )
-
-        assertEquals(withoutDock - 20f, rightDock, 0.001f)
-        assertEquals(rightDock, leftDock, 0.001f)
-        assertTrue(rightDock * 4f + 12f * 3f + 16f * 2f + 80f <= 1000f + 0.001f)
-    }
-
-    @Test
     fun autoPresetKeepsExistingAutomaticColumns() {
         assertEquals(
             2,

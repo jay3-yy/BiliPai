@@ -1558,15 +1558,11 @@ internal fun HomeScreen(
                                 widthSizeClass = windowSizeClass.widthSizeClass,
                                 nativeMiuix = nativeMiuixFeed,
                             )
-                            // 竖向 Dock 覆盖内容区边缘；网格为它留出同侧安全宽度，避免最右列卡片的操作入口被挡住。
-                            val cardWidthDp = resolveHomeFeedCardWidthDp(
-                                contentWidthDp = maxWidth.value,
-                                outerPaddingDp = homeFeedCardLayout.outerPaddingDp,
-                                itemSpacingDp = homeFeedCardLayout.itemSpacingDp,
-                                columns = effectiveGridColumns,
-                                startInsetDp = verticalDockStartInset.value,
-                                endInsetDp = verticalDockEndInset.value,
-                            )
+                            // 竖向 Dock 悬浮在视频流上方，网格沿用内容区的完整宽度。
+                            val gridContentWidthDp = maxWidth.value - homeFeedCardLayout.outerPaddingDp * 2f
+                            val gridGapsDp = homeFeedCardLayout.itemSpacingDp * (effectiveGridColumns - 1)
+                            val cardWidthDp = ((gridContentWidthDp - gridGapsDp) / effectiveGridColumns)
+                                .coerceAtLeast(0f)
                             val useLowQualityCover =
                                 isDataSaverActive && homeSettings.lowQualityHomeCoverInDataSaver
                             val homeFeedCoverAspectRatio = homeFeedCardLayout.coverAspectRatio
@@ -2069,8 +2065,6 @@ internal fun HomeScreen(
                                          listTopPadding = listTopPadding,
                                          homeFeedCardLayout = homeFeedCardLayout,
                                          cardWidthDp = cardWidthDp,
-                                         verticalDockStartInset = verticalDockStartInset,
-                                         verticalDockEndInset = verticalDockEndInset,
                                          effectiveGridColumns = effectiveGridColumns,
                                          downloadSelection = downloadSelection,
                                          benchmarkNativePagerActive = benchmarkNativePager != null,
@@ -2727,8 +2721,6 @@ private fun HomeScreenCategoryPageHost(
     listTopPadding: Dp,
     homeFeedCardLayout: HomeFeedCardLayout,
     cardWidthDp: Float,
-    verticalDockStartInset: Dp,
-    verticalDockEndInset: Dp,
     effectiveGridColumns: Int,
     downloadSelection: HomeDownloadSelection,
     benchmarkNativePagerActive: Boolean,
@@ -2797,8 +2789,8 @@ private fun HomeScreenCategoryPageHost(
     )
     val pageContentPadding = PaddingValues(
         bottom = homeListBottomPadding + if (category == currentCategory && downloadSelection.active) 64.dp else 0.dp,
-        start = homeFeedCardLayout.outerPaddingDp.dp + verticalDockStartInset,
-        end = homeFeedCardLayout.outerPaddingDp.dp + verticalDockEndInset,
+        start = homeFeedCardLayout.outerPaddingDp.dp,
+        end = homeFeedCardLayout.outerPaddingDp.dp,
         top = resolveHomeFeedTopPaddingDp(
             reservedTopPaddingDp = listTopPadding.value,
             showHeroCarousel = pageShowsHeroCarousel,

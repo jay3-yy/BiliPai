@@ -41,6 +41,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -2236,7 +2237,9 @@ private fun ColumnScope.VideoCardInfoSection(
         if (hasOverflowMenu) {
             AppIconButton(
                 onClick = { openDismissMenu(coordsRefs.menuButton, null) },
-                modifier = Modifier.onPlaced { coordsRefs.menuButton = it },
+                modifier = Modifier
+                    .systemGestureExclusion()
+                    .onPlaced { coordsRefs.menuButton = it },
             ) {
                 AppIcon(
                     imageVector = Icons.Outlined.MoreVert,
@@ -2418,6 +2421,7 @@ private fun ColumnScope.VideoCardInfoSection(
                         Box(
                             modifier = Modifier
                                 .size(cornerActionSize)
+                                .systemGestureExclusion()
                                 .let { mod ->
                                     val moreDesc = stringResource(R.string.w8h_more_actions)
                                     mod.semantics { contentDescription = moreDesc }

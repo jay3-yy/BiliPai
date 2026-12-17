@@ -6,8 +6,8 @@
     <string name="release682_hl_fullscreen_comments_d">大螢幕或近平螢幕進入全螢幕後仍可開啟留言面板；播放器使用真實宿主尺寸版面，並改善留言區玻璃背景和全螢幕進出時的畫面銜接。</string>
     <string name="release682_hl_filter_backfill_t">標籤封鎖先顯示後回填</string>
     <string name="release682_hl_filter_backfill_d">首頁、搜尋與相關推薦會先顯示內容，標籤規則解析完成後再移除命中影片並保留目前順序；搜尋重新整理或切換帳號不會帶入舊工作階段結果。</string>
-    <string name="release682_hl_side_dock_actions_t">側邊 Dock 不再遮擋卡片操作</string>
-    <string name="release682_hl_side_dock_actions_d">直向 Dock 位於左右邊緣時，首頁網格會預留同側寬度，最右欄影片的三點選單可以正常點擊。</string>
+    <string name="release682_hl_side_dock_actions_t">側邊 Dock 懸浮與卡片操作修正</string>
+    <string name="release682_hl_side_dock_actions_d">側邊 Dock 繼續懸浮在影片流上方，最右欄影片的三點選單可以正常點擊。</string>
     <string name="release682_hl_indicator_media_controls_t">底欄、分區與媒體按鍵修正</string>
     <string name="release682_hl_indicator_media_controls_d">恢復分區側欄液態玻璃指示器的完整點擊區域，修正底欄指示高光，並讓耳機與媒體按鍵在抬起時觸發，減少重複控制。</string>
 </resources>

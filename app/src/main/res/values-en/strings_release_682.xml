@@ -6,8 +6,8 @@
     <string name="release682_hl_fullscreen_comments_d">Large and near-square fullscreen views can still open the comment panel. The player now uses its real host size for layout, with steadier comment glass backgrounds and fullscreen transitions.</string>
     <string name="release682_hl_filter_backfill_t">Tag Blocking Backfills Without Delaying the Feed</string>
     <string name="release682_hl_filter_backfill_d">Home, search and related recommendations show content first, then remove matched videos after tag rules resolve while preserving order. Refreshes and account switches no longer leak results from the previous session.</string>
-    <string name="release682_hl_side_dock_actions_t">Side Dock No Longer Covers Card Actions</string>
-    <string name="release682_hl_side_dock_actions_d">When the vertical dock sits on either edge, the home grid reserves matching space so the three-dot menu on the rightmost video card remains clickable.</string>
+    <string name="release682_hl_side_dock_actions_t">Side Dock Floating &amp; Card Action Fix</string>
+    <string name="release682_hl_side_dock_actions_d">The side dock keeps floating above the feed, while the three-dot menu on the rightmost video card remains clickable.</string>
     <string name="release682_hl_indicator_media_controls_t">Dock, Partition &amp; Media Button Fixes</string>
     <string name="release682_hl_indicator_media_controls_d">Restores the full hit area of the partition side rail liquid-glass indicator, fixes dock highlight state, and triggers headset/media controls on key-up to reduce duplicate actions.</string>
 </resources>

@@ -7,20 +7,6 @@ import androidx.compose.ui.unit.dp
 
 internal fun resolveHomeFeedMaxContentWidth(): Dp = 1280.dp
 
-internal fun resolveHomeFeedCardWidthDp(
-    contentWidthDp: Float,
-    outerPaddingDp: Int,
-    itemSpacingDp: Int,
-    columns: Int,
-    startInsetDp: Float = 0f,
-    endInsetDp: Float = 0f,
-): Float {
-    if (columns <= 0) return 0f
-    val horizontalReservedDp = outerPaddingDp.toFloat() * 2f + startInsetDp + endInsetDp
-    val totalGapDp = itemSpacingDp.toFloat() * (columns - 1).toFloat()
-    return ((contentWidthDp - horizontalReservedDp - totalGapDp) / columns).coerceAtLeast(0f)
-}
-
 /** 临时收窄的列表面板限制卡片密度，不覆盖用户保存的整窗列数。 */
 internal fun resolveHomeFeedPaneColumns(
     requestedColumns: Int,
