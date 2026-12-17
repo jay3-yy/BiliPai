@@ -29,8 +29,8 @@ internal fun StateFlow<HomeUiState>.filteredHomeContent(
             val cache = videos.getOrPut(category to popular) { ContentListProjection() }
             content.copy(
                 videos = cache.filter(content.videos, rules) { video ->
-                    // UP 名名单由内容过滤插件消费；标题词走公共标题正则规则。
-                    val upNameMatch = if (category == HomeCategory.RECOMMEND) {
+                    // UP 名快捷名单跟随内容过滤插件开关；标题词走公共标题正则规则。
+                    val upNameMatch = if (category == HomeCategory.RECOMMEND && rules.keywordFilteringEnabled) {
                         rules.upNameTerms.firstOrNull { term ->
                             term.isNotBlank() && video.owner.name.contains(term.trim(), ignoreCase = true)
                         }

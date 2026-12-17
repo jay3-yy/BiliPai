@@ -87,12 +87,14 @@ internal fun ContentFilterHistoryScreen(
             val rule = hit.matchedRule
             if (rule.isNotBlank()) {
                 scope.launch {
-                    val recommendationField = RecommendationBlockField.entries.firstOrNull { it.reason == hit.reason }
                     val liveField = LiveBlockField.entries.firstOrNull { it.reason == hit.reason }
                     val removed = when {
-                        recommendationField != null -> ContentFilterRules.updateRecommendationBlocks(
-                            context, recommendationField, removed = setOf(rule)
-                        )
+                        hit.reason == ContentFilterReason.RECOMMEND_TITLE ->
+                            ContentFilterRules.removeVideoTitlePatternWord(context, rule)
+                        hit.reason == ContentFilterReason.RECOMMEND_UP_NAME ->
+                            ContentFilterRules.updateRecommendationBlocks(
+                                context, RecommendationBlockField.UP_NAME, removed = setOf(rule)
+                            )
                         liveField != null -> ContentFilterRules.updateLiveBlocks(
                             context, liveField, removed = setOf(rule)
                         )

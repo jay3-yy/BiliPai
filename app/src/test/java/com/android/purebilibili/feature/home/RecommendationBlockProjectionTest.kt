@@ -52,6 +52,11 @@ class RecommendationBlockProjectionTest {
             }
             waitFor("BVname1", "BVname2", "BVtitle")
             snapshots.value = ContentFilterSnapshot(upNameTerms = setOf("宝贝"))
+            // 插件未启用(keywordFilteringEnabled=false)时 UP 名快捷名单不生效。
+            assertEquals(original, waitFor("BVname1", "BVname2", "BVtitle").videos)
+            snapshots.value = ContentFilterSnapshot(
+                keywordFilteringEnabled = true, upNameTerms = setOf("宝贝"),
+            )
             val hidden = waitFor("BVtitle")
             assertEquals(original, hidden.categoryStates[HomeCategory.FOLLOW]?.videos)
             assertEquals(original, raw.value.categoryStates[HomeCategory.RECOMMEND]?.videos)

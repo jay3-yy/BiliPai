@@ -72,12 +72,10 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
     // 编译期组装的正则(配置变更时重建)
     private var rcmdRegExp: Regex? = null       // 标题关键词
     private var zoneRegExp: Regex? = null       // 分区关键词(tname)
-    internal var sharedUpNameTerms: Set<String> = emptySet() // 快捷添加的 UP 主名关键词
 
     override suspend fun onEnable() {
         loadConfig(PluginManager.getContext())
         rebuildRegexes()
-        refreshSharedUpNameTerms()
         com.android.purebilibili.core.store.ContentFilterRules.setKeywordFilteringEnabled(true)
         Log.d(TAG, "推荐流过滤已启用")
     }
@@ -90,17 +88,11 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
     // ==================== 过滤规则(还原 BiliPai RecommendFilter) ====================
 
     override fun shouldShowItem(item: VideoItem, feedKind: FeedKind): Boolean {
-        val reason = feedItemFilterReason(config, item, feedKind, rcmdRegExp, zoneRegExp)
-            ?: sharedUpNameFilterReason(item.owner.name)
-            ?: return true
+        val reason = feedItemFilterReason(config, item, feedKind, rcmdRegExp, zoneRegExp) ?: return true
         recordFilteredVideo(item, reason)
         return false
     }
 
-    private suspend fun refreshSharedUpNameTerms() {
-        sharedUpNameTerms = com.android.purebilibili.core.store.ContentFilterRules
-            .snapshot(PluginManager.getContext()).upNameTerms
-    }
     // ==================== 配置持久化 ====================
 
     private suspend fun loadConfig(context: android.content.Context) {
@@ -454,14 +446,6 @@ internal fun shouldShowFeedItem(
     zoneRegExp: Regex?
 ): Boolean = feedItemFilterReason(config, item, feedKind, rcmdRegExp, zoneRegExp) == null
 
-internal fun BiliPaiFeedFilterPlugin.sharedUpNameFilterReason(ownerName: String): ContentFilterReason? {
-    if (sharedUpNameTerms.isEmpty()) return null
-    val name = ownerName.trim()
-    if (name.isEmpty()) return null
-    return sharedUpNameTerms.firstOrNull { term ->
-        term.isNotBlank() && name.contains(term.trim(), ignoreCase = true)
-    }?.let { ContentFilterReason.RECOMMEND_UP_NAME }
-}
 private fun feedItemFilterReason(
     config: BiliPaiFeedFilterConfig,
     item: VideoItem,

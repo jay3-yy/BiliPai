@@ -13,8 +13,10 @@ import com.android.purebilibili.core.store.ContentFilterScope
 import com.android.purebilibili.core.store.ContentFilterSnapshot
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.*
-import com.android.purebilibili.feature.home.RecommendationBlockPreference
+import com.android.purebilibili.core.store.LiveBlockField
 import com.android.purebilibili.core.store.RecommendationBlockField
+import com.android.purebilibili.feature.home.RecommendationBlockPreference
+import com.android.purebilibili.feature.live.LiveBlockPreference
 import com.android.purebilibili.feature.settings.SettingsIconRole
 import com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon
 import kotlinx.coroutines.launch
@@ -81,6 +83,8 @@ internal fun SharedContentFilterPreferences() {
         },
     )
     RecommendationBlockPreference(RecommendationBlockField.UP_NAME)
+    LiveBlockPreference(LiveBlockField.TITLE)
+    LiveBlockPreference(LiveBlockField.UP_NAME)
     LegacyContentKeywordEditorDialog(
         editor = editor,
         text = text,
