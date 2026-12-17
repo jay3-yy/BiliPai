@@ -1192,6 +1192,11 @@ private fun ProfileScreenContent(
                             progressiveTopChrome = profileProgressiveChrome,
                             tabletRailScrollState = tabletRailScrollState,
                             tabletFeedListState = tabletFeedListState,
+                            onTabletFeedTabsHeightChanged = { height ->
+                                if (tabletFeedTabsHeightPx != height) {
+                                    tabletFeedTabsHeightPx = height
+                                }
+                            },
                             captureBackground = {
                                 if (!windowSizeClass.shouldUseSplitLayout) {
                                     ProfileBackground(
@@ -1492,6 +1497,7 @@ private fun ProfileSpaceContent(
     progressiveTopChrome: ProfileProgressiveTopChrome = ProfileProgressiveTopChrome(null, false),
     tabletRailScrollState: androidx.compose.foundation.ScrollState = rememberScrollState(),
     tabletFeedListState: LazyListState = rememberLazyListState(),
+    onTabletFeedTabsHeightChanged: (Int) -> Unit = {},
     captureBackground: @Composable BoxScope.() -> Unit = {},
 ) {
     var showEditDialog by rememberSaveable(user.mid) { mutableStateOf(initialEditAccount) }
@@ -2014,11 +2020,7 @@ private fun ProfileSpaceContent(
                     ),
                     listState = tabletFeedListState,
                     pagerState = pagerState,
-                    onTabsHeightChanged = { height ->
-                        if (tabletFeedTabsHeightPx != height) {
-                            tabletFeedTabsHeightPx = height
-                        }
-                    },
+                    onTabsHeightChanged = onTabletFeedTabsHeightChanged,
                 )
             }
 

@@ -157,7 +157,7 @@ internal fun resolveProfileTabletFeedScrollOffsetPx(
     if (bodyItemOffsetPx == null || stickyHeaderHeightPx < 0) {
         return 0f
     }
-    return (stickyHeaderHeightPx - bodyItemOffsetPx).coerceAtLeast(0f)
+    return (stickyHeaderHeightPx - bodyItemOffsetPx).coerceAtLeast(0).toFloat()
 }
 
 internal fun resolveProfileTabletTopChromeProgress(
