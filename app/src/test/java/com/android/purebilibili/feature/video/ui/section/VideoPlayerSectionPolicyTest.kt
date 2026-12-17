@@ -37,6 +37,28 @@ class VideoPlayerSectionPolicyTest {
         assertTrue(output.needsRebind(true, true, 52))
     }
 
+    @Test
+    fun danmakuPausesForTransitionOnlyWhenTheLiveSurfaceIsNotVisible() {
+        assertFalse(
+            shouldPauseDanmakuForTransition(
+                suppressOverlayControlsForTransition = true,
+                effectiveSharedSurfaceVisible = true,
+            )
+        )
+        assertTrue(
+            shouldPauseDanmakuForTransition(
+                suppressOverlayControlsForTransition = true,
+                effectiveSharedSurfaceVisible = false,
+            )
+        )
+        assertFalse(
+            shouldPauseDanmakuForTransition(
+                suppressOverlayControlsForTransition = false,
+                effectiveSharedSurfaceVisible = false,
+            )
+        )
+    }
+
 
     @Test
     fun `paused video recovers after stop or output replacement even with known dimensions`() {

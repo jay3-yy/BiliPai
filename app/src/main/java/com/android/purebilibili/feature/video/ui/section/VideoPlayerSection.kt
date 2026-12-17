@@ -217,6 +217,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.purebilibili.core.player.rememberPlaybackWindowMinimumLifecycle
 import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
+import com.android.purebilibili.core.ui.shouldKeepPlayerDanmakuWorkForReturn
 import coil3.BitmapImage
 import com.android.purebilibili.feature.video.ui.overlay.InlineStatusBarImage
 import com.android.purebilibili.feature.video.ui.overlay.rememberVideoDetailOpeningCoverImage
@@ -1767,6 +1768,7 @@ private fun VideoPlayerSectionContent(
     )
     val adaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
     var playerTopInWindowPx by remember { mutableIntStateOf(0) }
+    var playerHostSizePx by remember { mutableStateOf(IntSize.Zero) }
     // Tabletop 的媒体层共用上屏视口；控制栏仍在整窗底部，玻璃、MD3、Miuix 使用同一边界。
     // 位置只在测量阶段读取，铰链窗口坐标需扣除播放器实际起点。
     val tabletopPlayback = isFullscreen && !isInPipMode &&
@@ -1856,6 +1858,10 @@ private fun VideoPlayerSectionContent(
                 danmakuTapCoordinates.value = it
                 val bounds = it.boundsInWindow()
                 playerTopInWindowPx = bounds.top.roundToInt()
+                val hostSize = IntSize(bounds.width.roundToInt(), bounds.height.roundToInt())
+                if (hostSize != playerHostSizePx) {
+                    playerHostSizePx = hostSize
+                }
                 val rootBounds = it.findRootCoordinates().boundsInWindow()
                 playerInViewport = it.isAttached && bounds.width > 0f && bounds.height > 0f && bounds.overlaps(rootBounds)
                 playerRightInWindow = it.boundsInWindow().right.roundToInt()
@@ -2263,6 +2269,7 @@ private fun VideoPlayerSectionContent(
                     adaptiveInfo = adaptiveInfo,
                     playerInsightMode = playerInsightMode,
                     measuredPlayerViewportSize = measuredPlayerViewportSize,
+                    playerHostSizePx = playerHostSizePx,
                     uiLayoutWidthDp = uiLayoutWidthDp,
                     showControls = showControls,
                     onShowControlsChange = { showControls = it },
@@ -2977,6 +2984,7 @@ private fun BoxScope.VideoPlayerOutputAndCoverStage(
         hostLifecycleStarted = hostLifecycleStarted,
         playerInViewport = playerInViewport,
         forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
+        effectiveSharedSurfaceVisible = revealState.effectiveSharedSurfaceVisible,
         requiresHdrSurface = revealState.requiresHdrSurface,
         controlsVisible = showControlsState,
         observedIsPlaying = observedIsPlaying,
@@ -4514,6 +4522,7 @@ private fun VideoPlayerDanmakuOverlay(
     hostLifecycleStarted: Boolean,
     playerInViewport: Boolean,
     forceCoverDuringReturnAnimation: Boolean,
+    effectiveSharedSurfaceVisible: Boolean,
     requiresHdrSurface: Boolean,
     controlsVisible: State<Boolean>,
     observedIsPlaying: Boolean,
@@ -4533,7 +4542,13 @@ private fun VideoPlayerDanmakuOverlay(
     val playerState = state.playerState
     // 不能复用 playerVisualWorkActive：它含窗口焦点，小窗/分屏失焦会让弹幕整层消失。
     val covered = LocalInlinePlayerCovered.current
-    val danmakuRenderWorkActive = rememberDanmakuRenderWorkActive(state.isInPipMode) && playerInViewport && !covered
+    val navigationTransitionScope = LocalVideoDetailNavigationTransitionScope.current
+    val keepDanmakuForReturn = navigationTransitionScope?.let {
+        shouldKeepPlayerDanmakuWorkForReturn(it.gestureActive, it.isRemoving)
+    } == true
+    val danmakuRenderWorkActive =
+        (rememberDanmakuRenderWorkActive(state.isInPipMode) || keepDanmakuForReturn) &&
+            playerInViewport && !covered
     val shouldShowDanmakuLayer = !covered && state.danmakuHostActive &&
         !forceCoverDuringReturnAnimation && shouldShowDanmakuLayers(
             isInPipMode = state.isInPipMode,
@@ -4542,6 +4557,10 @@ private fun VideoPlayerDanmakuOverlay(
             pipNoDanmakuEnabled = pipNoDanmakuEnabled,
             hostLifecycleStarted = hostLifecycleStarted,
         )
+    val pauseDanmakuForTransition = shouldPauseDanmakuForTransition(
+        suppressOverlayControlsForTransition = state.suppressTransientOverlaysForTransition,
+        effectiveSharedSurfaceVisible = effectiveSharedSurfaceVisible,
+    )
     val hdrPresentation = rememberVideoHdrPresentationEffect(
         requiresHdrSurface = requiresHdrSurface,
         controlsVisible = controlsVisible,
@@ -4583,7 +4602,7 @@ private fun VideoPlayerDanmakuOverlay(
             pageBackdropCapture = pageBackdropCapture,
             shouldShowDanmakuLayer = shouldShowDanmakuLayer,
             danmakuRenderWorkActive = danmakuRenderWorkActive,
-            pauseDanmakuForTransition = state.suppressTransientOverlaysForTransition,
+            pauseDanmakuForTransition = pauseDanmakuForTransition,
             hdrPresentation = hdrPresentation,
             danmakuHotBarEnabled = danmakuHotBarEnabled,
             danmakuFontScale = danmakuSettings.fontScale,

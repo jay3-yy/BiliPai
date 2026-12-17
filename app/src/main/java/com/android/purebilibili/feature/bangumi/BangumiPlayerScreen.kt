@@ -1842,7 +1842,10 @@ fun BangumiPlayerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .largeScreenFullscreenEnterLayer(bangumiInWindowFullscreenMotion),
+                        .largeScreenFullscreenEnterLayer(
+                            state = bangumiInWindowFullscreenMotion,
+                            inlineBoundsProvider = { bangumiLargeScreenGeometry.playerBoundsInRoot },
+                        ),
                 ) {
                     playerContentView(true)
                 }
@@ -1854,7 +1857,11 @@ fun BangumiPlayerScreen(
                     modifier = Modifier.fillMaxSize(),
                     playerSlotModifier = Modifier
                         .onGloballyPositioned(bangumiLargeScreenGeometry::recordPlayer)
-                        .largeScreenFullscreenExitLayer(bangumiInWindowFullscreenMotion),
+                        .largeScreenFullscreenExitLayer(
+                            state = bangumiInWindowFullscreenMotion,
+                            inlineBoundsProvider = { bangumiLargeScreenGeometry.playerBoundsInRoot },
+                            windowSizeProvider = { bangumiLargeScreenGeometry.rootSize },
+                        ),
                     transitionChromeAlphaProvider = { bangumiInWindowFullscreenMotion.exitChromeAlpha() },
                     playerContent = inlinePlayer,
                     supportingContent = supportingContent,

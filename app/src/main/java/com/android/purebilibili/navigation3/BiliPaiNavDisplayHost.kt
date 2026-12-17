@@ -1625,7 +1625,11 @@ internal fun BiliPaiNavDisplayHost(
                                     LocalNavigationSharedSurfaceVisible provides !sharedSurfaceBlocked,
                                     LocalNavigationSharedTextureSurfaceVisible provides sharedTextureSurfaceVisible,
                                     LocalNavigationSharedLiveTextureState provides
-                                        if (navigationOwnsSharedContainer) sharedLiveTextureState else null,
+                                        if (navigationOwnsSharedContainer || liveOrBangumiContainerOwns) {
+                                            sharedLiveTextureState
+                                        } else {
+                                            null
+                                        },
                                     LocalVideoFreeDragRegionState provides
                                         if (videoFreeDragEligible) videoFreeDragRegionState else null,
                                     com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
@@ -1758,11 +1762,15 @@ private fun ProvideBiliPaiMotionEntry(
     ObserveNavEntryPerformance()
     val exposed = top.yukonga.miuix.kmp.nav.core.LocalNavEntryContentVisible.current
     val transitionScope = LocalNavTransitionScope.current
-    val entryTransition = remember(transitionScope) {
+    val gestureActiveState = remember(transitionScope) {
+        derivedStateOf(structuralEqualityPolicy()) { transitionScope.gesture != null }
+    }
+    val entryTransition = remember(transitionScope, gestureActiveState) {
         object : NavigationEntryTransition {
             override val isTop: Boolean get() = transitionScope.role == NavRole.Top
             override val isRunning: Boolean get() = transitionScope.isRunning
             override val isRemoving: Boolean get() = transitionScope.isRemoving
+            override val gestureActive: Boolean get() = gestureActiveState.value
             override val relativeDepth: Float get() = transitionScope.relativeDepth
         }
     }

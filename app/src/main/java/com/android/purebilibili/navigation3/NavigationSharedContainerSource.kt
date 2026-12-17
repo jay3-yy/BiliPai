@@ -51,6 +51,21 @@ internal class NavigationSharedLiveTextureState {
 internal val LocalNavigationSharedLiveTextureState =
     staticCompositionLocalOf<NavigationSharedLiveTextureState?> { null }
 
+internal fun resolveEffectiveSharedSurfaceVisible(
+    sharedSurfaceVisible: Boolean,
+    sharedTextureSurfaceVisible: Boolean,
+    useTextureSurface: Boolean,
+    anime4kActive: Boolean,
+    firstFrameReady: Boolean,
+): Boolean {
+    return sharedSurfaceVisible || (
+        sharedTextureSurfaceVisible &&
+            useTextureSurface &&
+            !anime4kActive &&
+            firstFrameReady
+        )
+}
+
 internal fun supportsNavigationSharedContainer(
     target: BiliPaiNavKey,
     owner: BiliPaiNavKey? = null,

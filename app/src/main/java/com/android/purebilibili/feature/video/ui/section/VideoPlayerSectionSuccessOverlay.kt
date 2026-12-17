@@ -88,6 +88,7 @@ internal class VideoPlayerSuccessOverlayRuntime(
     val adaptiveInfo: AppWindowAdaptiveInfo,
     val playerInsightMode: PlayerSettingsStore.PlayerInsightMode,
     val measuredPlayerViewportSize: MutableState<IntSize>,
+    val playerHostSizePx: IntSize,
     val uiLayoutWidthDp: Int,
     val showControls: Boolean,
     val onShowControlsChange: (Boolean) -> Unit,
@@ -177,9 +178,9 @@ internal fun BoxScope.VideoPlayerSectionSuccessOverlay(
     )
 
     val tabletopPolicy = if (runtime.tabletopPlayback) {
-        val hostWidthPx = runtime.measuredPlayerViewportSize.value.width.takeIf { it > 0 }
+        val hostWidthPx = runtime.playerHostSizePx.width.takeIf { it > 0 }
             ?: with(runtime.localDensity) { runtime.configuration.screenWidthDp.dp.roundToPx() }
-        val hostHeightPx = runtime.measuredPlayerViewportSize.value.height.takeIf { it > 0 }
+        val hostHeightPx = runtime.playerHostSizePx.height.takeIf { it > 0 }
             ?: with(runtime.localDensity) { runtime.configuration.screenHeightDp.dp.roundToPx() }
         resolvePlayerTabletopLayoutPolicy(
             foldPosture = runtime.adaptiveInfo.posture,

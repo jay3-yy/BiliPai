@@ -188,6 +188,8 @@ internal fun rememberVideoDetailTabletPlayerContent(
                 detailContentLoading = uiState is VideoPlaybackUiState.Loading,
                 modifier = playerModifier.largeScreenFullscreenExitLayer(
                     largeScreenInWindowFullscreenMotion,
+                    inlineBoundsProvider = { largeScreenGeometry.playerBoundsInRoot },
+                    windowSizeProvider = { largeScreenGeometry.rootSize },
                 ),
             ) { viewportWidth ->
                 CompositionLocalProvider(

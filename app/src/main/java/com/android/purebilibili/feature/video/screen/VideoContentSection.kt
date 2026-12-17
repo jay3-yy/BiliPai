@@ -1023,7 +1023,7 @@ internal fun VideoContentSection(
             enabled = progressiveCommentHeaderEnabled, hasBackdrop = true,
         ))
     val videoContentBackdropSource = com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
-        isolateContentDrawing = true,
+        drawScreenContentDirectly = true,
         recordingEnabled = needsRecordedBackdrop &&
             com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
             !com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced(),
@@ -1213,7 +1213,7 @@ internal fun VideoContentSection(
                     glass = liquidGlassEnabled,
                     blur = progressiveCommentHeaderEnabled,
                     fade = solidProgressiveCommentHeaderEnabled,
-                    sourceReady = liquidGlassEnabled || officialProgressiveTopBlurActive || videoContentBackdropSource.isReady,
+                    sourceReady = officialProgressiveTopBlurActive || videoContentBackdropSource.isReady,
                 )
             }
 
@@ -2457,9 +2457,10 @@ private fun VideoContentProgressiveBackground(
     sourceReady: Boolean,
 ) {
     val surface = MaterialTheme.colorScheme.surface
+    val activeBackdrop = backdrop.takeIf { sourceReady }
     if (!glass) {
         BiliPaiImmersiveTopBar(
-            backdrop = backdrop.takeIf { sourceReady },
+            backdrop = activeBackdrop,
             enabled = blur,
             surfaceColor = surface,
             fadeEnabled = fade,
@@ -2471,8 +2472,8 @@ private fun VideoContentProgressiveBackground(
     Box(
         modifier
             .biliPaiProgressiveTopBlur(
-                backdrop = backdrop,
-                enabled = blur,
+                backdrop = activeBackdrop,
+                enabled = blur && activeBackdrop != null,
                 surfaceColor = Color.Transparent,
                 progressiveCompositeEnabled = false,
             )

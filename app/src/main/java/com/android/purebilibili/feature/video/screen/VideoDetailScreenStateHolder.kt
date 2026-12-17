@@ -1421,7 +1421,11 @@ internal fun VideoDetailScreenStateHolder(
     )
 
     val landscapeCommentContent = (uiState as? VideoPlaybackUiState.Success)?.takeIf {
-        isFullscreenMode && isLandscape && !isPipMode && !isPortraitFullscreen
+        shouldProvideFullscreenCommentPanel(
+            isFullscreenMode = isFullscreenMode,
+            isPipMode = isPipMode,
+            isPortraitFullscreen = isPortraitFullscreen,
+        )
     }
     val canShowLandscapeComments = landscapeCommentContent != null
     LaunchedEffect(canShowLandscapeComments) {
@@ -3230,7 +3234,10 @@ internal fun VideoDetailScreenStateHolder(
                                             fullscreenViewportWidth = with(fullscreenDensity) { size.width.toDp() }
                                         }
                                     }
-                                    .largeScreenFullscreenEnterLayer(largeScreenInWindowFullscreenMotion),
+                                    .largeScreenFullscreenEnterLayer(
+                                        state = largeScreenInWindowFullscreenMotion,
+                                        inlineBoundsProvider = { largeScreenGeometry.playerBoundsInRoot },
+                                    ),
                             ) {
                                 CompositionLocalProvider(
                                     LocalLargeScreenInWindowFullscreenMotion provides fullscreenMotion,
@@ -3258,7 +3265,10 @@ internal fun VideoDetailScreenStateHolder(
                                     fullscreenViewportWidth = with(fullscreenDensity) { size.width.toDp() }
                                 }
                             }
-                            .largeScreenFullscreenEnterLayer(largeScreenInWindowFullscreenMotion),
+                            .largeScreenFullscreenEnterLayer(
+                                state = largeScreenInWindowFullscreenMotion,
+                                inlineBoundsProvider = { largeScreenGeometry.playerBoundsInRoot },
+                            ),
                     ) {
                         CompositionLocalProvider(
                             LocalLargeScreenInWindowFullscreenMotion provides fullscreenMotion,

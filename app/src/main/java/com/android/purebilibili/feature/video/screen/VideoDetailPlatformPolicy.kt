@@ -601,6 +601,12 @@ internal fun resolveVideoDetailFullscreenMode(
     return isLandscape
 }
 
+internal fun shouldProvideFullscreenCommentPanel(
+    isFullscreenMode: Boolean,
+    isPipMode: Boolean,
+    isPortraitFullscreen: Boolean,
+): Boolean = isFullscreenMode && !isPipMode && !isPortraitFullscreen
+
 internal fun resolvePhoneFullscreenEnterOrientation(
     fullscreenMode: com.android.purebilibili.core.store.FullscreenMode,
     isVerticalVideo: Boolean,

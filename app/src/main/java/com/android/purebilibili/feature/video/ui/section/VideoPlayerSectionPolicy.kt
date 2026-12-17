@@ -625,6 +625,11 @@ internal fun shouldRunDanmakuRenderWork(
     playbackWindowMinimumLifecycle(inMultiWindowPlayback, isInPipMode)
 )
 
+internal fun shouldPauseDanmakuForTransition(
+    suppressOverlayControlsForTransition: Boolean,
+    effectiveSharedSurfaceVisible: Boolean,
+): Boolean = suppressOverlayControlsForTransition && !effectiveSharedSurfaceVisible
+
 internal fun shouldPollVideoPlayerProgress(
     controlsVisible: Boolean,
     gestureVisible: Boolean,

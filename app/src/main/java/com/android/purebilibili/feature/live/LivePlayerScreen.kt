@@ -94,6 +94,7 @@ import androidx.media3.common.TrackSelectionParameters
 import com.android.purebilibili.feature.video.danmaku.rememberPlayerDanmakuTargetFrameRateHz
 import com.android.purebilibili.feature.video.danmaku.shouldUseIndependentDanmakuSurface
 import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
+import com.android.purebilibili.core.ui.shouldKeepPlayerDanmakuWorkForReturn
 import com.android.purebilibili.core.ui.shouldRunVisualWork
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -254,6 +255,8 @@ private fun LiveRoomScreen(
     onOpenWeb: ((String) -> Unit)?,
 ) {
     val sharedSurfaceVisible = com.android.purebilibili.navigation3.LocalNavigationSharedSurfaceVisible.current
+    val sharedTextureSurfaceVisible =
+        com.android.purebilibili.navigation3.LocalNavigationSharedTextureSurfaceVisible.current
     val bilibiliRoomId = roomId.toLongOrNull() ?: 0L
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -613,6 +616,9 @@ private fun LiveRoomScreen(
         controls.danmakuInteractive
     LocalNavigationBackHandler(enabled = landscapeInteractionVisible) { controls.interactionRequested = false }
     val liveNavigationScope = com.android.purebilibili.core.ui.LocalVideoDetailNavigationTransitionScope.current
+    val keepLiveDanmakuForReturn = liveNavigationScope?.let {
+        shouldKeepPlayerDanmakuWorkForReturn(it.gestureActive, it.isRemoving)
+    } == true
     val liveTransitionCapturePaused by remember(liveNavigationScope) {
         derivedStateOf {
             liveNavigationScope?.let {
@@ -627,8 +633,16 @@ private fun LiveRoomScreen(
         }
     }
     val hasContainerTransition = LocalLiveCardContainerActive.current
-    val sessionTextureRequest = remember(roomId, siteId) {
-        liveFreeDragRegion != null || shouldUseTextureSurfaceForLivePlayer(
+    val hasFreeDragDestination = liveFreeDragRegion != null
+    val sessionTextureRequest = remember(
+        roomId,
+        siteId,
+        hasFreeDragDestination,
+        sharedTransitionScope != null,
+        animatedVisibilityScope != null,
+        hasContainerTransition,
+    ) {
+        hasFreeDragDestination || shouldUseTextureSurfaceForLivePlayer(
             hasSharedTransitionScope = sharedTransitionScope != null,
             hasAnimatedVisibilityScope = animatedVisibilityScope != null,
             hasContainerTransition = hasContainerTransition,
@@ -638,6 +652,30 @@ private fun LiveRoomScreen(
         hdr = liveHdrSurfaceRequired,
         existingTextureRequest = sessionTextureRequest && !liveHdrSurfaceRequired,
     )
+    val effectiveSharedSurfaceVisible =
+        com.android.purebilibili.navigation3.resolveEffectiveSharedSurfaceVisible(
+            sharedSurfaceVisible = sharedSurfaceVisible,
+            sharedTextureSurfaceVisible = sharedTextureSurfaceVisible,
+            useTextureSurface = useTextureSurfaceForLivePlayer && !isLiveAudioOnly,
+            anime4kActive = false,
+            firstFrameReady = playback.firstFrameReady,
+        )
+    val sharedLiveTextureState =
+        com.android.purebilibili.navigation3.LocalNavigationSharedLiveTextureState.current
+    val liveTextureMorphReady = !isFullscreen &&
+        !pipPresentation &&
+        !isLiveAudioOnly &&
+        useTextureSurfaceForLivePlayer &&
+        effectiveSharedSurfaceVisible &&
+        playback.firstFrameReady
+    SideEffect {
+        sharedLiveTextureState?.active = liveTextureMorphReady
+    }
+    DisposableEffect(sharedLiveTextureState) {
+        onDispose {
+            sharedLiveTextureState?.active = false
+        }
+    }
     val livePlayerBackdrop = remember { PlayerPageBackdropCapture() }
     val glassMenuActive = com.android.purebilibili.core.ui.components.LocalAppGlassMenuActive.current
     PlayerPageBackdropCaptureEffect(
@@ -645,7 +683,7 @@ private fun LiveRoomScreen(
         glassSupported = liveBackdropSupported,
         visualWorkActive = liveVisualWorkActive,
         miniMode = miniPlayerManager.isMiniMode,
-        overlaysSuppressed = liveTransitionCapturePaused || !sharedSurfaceVisible ||
+        overlaysSuppressed = liveTransitionCapturePaused || !effectiveSharedSurfaceVisible ||
             com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced(),
         requestCapture = { controls.backdropRequired || landscapeInteractionVisible || glassMenuActive },
         hasTextureView = { playerViewRef?.videoSurfaceView is android.view.TextureView },
@@ -742,7 +780,7 @@ private fun LiveRoomScreen(
     }
     // 房间内的原生菜单和醒目留言窗口可以接管焦点，画面仍在可见的直播页面内。
     val liveDanmakuVisualWorkActive = {
-        liveChatWorkActive || shouldRunVisualWork(
+        keepLiveDanmakuForReturn || liveChatWorkActive || shouldRunVisualWork(
             pageActive = livePageActive,
             resumed = liveHostLifecycleState.isAtLeast(Lifecycle.State.RESUMED),
             focused = panels.chatWindowFocused,
@@ -796,14 +834,14 @@ private fun LiveRoomScreen(
         ) {
             LiveRoomViewport(
                 controls, playback, livePlayerBackdrop, exoPlayer, playerViewRefState,
-                useTextureSurfaceForLivePlayer, isLiveAudioOnly, sharedSurfaceVisible,
+                useTextureSurfaceForLivePlayer, isLiveAudioOnly, effectiveSharedSurfaceVisible,
                 isFullscreen, pipPresentation, liveLayoutMode, liveCover,
             )
 
             LiveRoomDanmakuLayer(
                 preferences, controls, playback, viewModel, exoPlayer, playerViewRefState,
                 livePlayerBackdrop, "$siteId:$roomId", successState?.isDanmakuEnabled == true,
-                isLiveAudioOnly, sharedSurfaceVisible, liveLayoutMode, isFullscreen, pipPresentation,
+                isLiveAudioOnly, effectiveSharedSurfaceVisible, liveLayoutMode, isFullscreen, pipPresentation,
                 liveDanmakuVisualWorkActive, liveVisualWorkActive, miniPlayerManager,
                 useTextureSurfaceForLivePlayer, onUserClick,
                 onReport = { item ->
@@ -2621,6 +2659,7 @@ internal class LivePlaybackSignals {
     var playing by mutableStateOf(false)
     var playWhenReady by mutableStateOf(true)
     var videoSize by mutableStateOf(androidx.media3.common.VideoSize.UNKNOWN)
+    var firstFrameReady by mutableStateOf(false)
 }
 
 @OptIn(UnstableApi::class)
@@ -2738,6 +2777,7 @@ private fun LiveRoomPlaybackEffects(
             }
 
             override fun onRenderedFirstFrame() {
+                playback.firstFrameReady = true
                 currentPlayUrlState?.takeIf { it.isNotEmpty() }?.let { activeUrl ->
                     liveReadySourceKey = activeUrl to currentPlaybackRevisionState
                 }
@@ -2747,6 +2787,7 @@ private fun LiveRoomPlaybackEffects(
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                playback.firstFrameReady = false
                 val httpResponseCode = generateSequence<Throwable>(error) { it.cause }
                     .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()
@@ -2874,6 +2915,7 @@ private fun LiveRoomPlaybackEffects(
     }
     // 刷新地址即使返回相同 URL，也需要重新 prepare 已失败的播放源。
     LaunchedEffect(exoPlayer, playUrl, successState?.playbackRevision) {
+        playback.firstFrameReady = false
         if (!playUrl.isNullOrEmpty()) {
             CrashReporter.markLivePlaybackStage("prepare_media_source")
             try {
