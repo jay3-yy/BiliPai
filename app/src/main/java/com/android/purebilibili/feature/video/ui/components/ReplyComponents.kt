@@ -676,6 +676,21 @@ internal fun shouldOpenReplyThreadFromRootClick(item: ReplyItem): Boolean {
     return resolveReplyThreadCount(item) > 0
 }
 
+internal enum class ReplyPrimaryTapTarget {
+    Reply,
+    Thread,
+    Default,
+}
+
+internal fun resolveReplyPrimaryTapTarget(
+    hasReplyAction: Boolean,
+    hasThread: Boolean,
+): ReplyPrimaryTapTarget = when {
+    hasReplyAction -> ReplyPrimaryTapTarget.Reply
+    hasThread -> ReplyPrimaryTapTarget.Thread
+    else -> ReplyPrimaryTapTarget.Default
+}
+
 internal fun resolveSubReplyPreviewSummaryLabel(
     replyCount: Int,
     hasUpReply: Boolean,
@@ -795,13 +810,14 @@ internal enum class ReplyActionSheetAction {
 
 /**
  * 长按评论正文只保留与评论内容本身直接相关的操作。
- * 查询作者历史 / 时间样式 / 隐藏回复按钮 / 分享 / 回复仅从右上角三点入口提供。
+ * 查询作者历史 / 时间样式 / 隐藏回复按钮 / 分享仅从右上角三点入口提供。
  */
-private val LONG_PRESS_MENU_ACTIONS: Set<ReplyActionSheetAction> = setOf(
+internal val LONG_PRESS_MENU_ACTIONS: Set<ReplyActionSheetAction> = setOf(
     ReplyActionSheetAction.COPY_ALL,
     ReplyActionSheetAction.FREE_COPY,
     ReplyActionSheetAction.COPY_USERNAME,
     ReplyActionSheetAction.SAVE,
+    ReplyActionSheetAction.REPLY,
     ReplyActionSheetAction.AI_FEEDBACK,
     ReplyActionSheetAction.BLOCK_USER,
     ReplyActionSheetAction.BLOCK_COMMENT_KEYWORD,
@@ -1846,6 +1862,17 @@ fun ReplyItemView(
     val openThreadFromRootClick = remember(hideSubPreview, previewRoot) {
         !hideSubPreview && shouldOpenReplyThreadFromRootClick(previewRoot)
     }
+    val primaryTapTarget = resolveReplyPrimaryTapTarget(
+        hasReplyAction = onReplyClick != null,
+        hasThread = openThreadFromRootClick,
+    )
+    val primaryTap = appActionWithFeedback {
+        when (primaryTapTarget) {
+            ReplyPrimaryTapTarget.Reply -> onReplyClick?.invoke()
+            ReplyPrimaryTapTarget.Thread -> onSubClick(previewRoot, 0L)
+            ReplyPrimaryTapTarget.Default -> onClick()
+        }
+    }
     val copyToClipboard = rememberClipboardCopyHandler()
     val blockedUpRepository = remember { BlockedUpRepository.getInstance(context) }
     var showActionSheet by remember(item.rpid) { mutableStateOf(false) }
@@ -1876,15 +1903,6 @@ fun ReplyItemView(
         actionAnchor = point?.let { Rect(it, androidx.compose.ui.geometry.Size(1f, 1f)) }
         showActionSheet = true
     })
-    // 正文单击（AI 标记模式）与长按一样不属于三点入口，只弹出精简菜单。
-    val openBodyTapActions = {
-        actionSheetFromLongPress = true
-        actionCarriedPress = null
-        actionSource = null
-        actionAnchor = null
-        showActionSheet = true
-    }
-
     var showFreeCopyDialog by remember(item.rpid) { mutableStateOf(false) }
     var showReportDialog by remember(item.rpid) { mutableStateOf(false) }
     // [新增] 评论翻译状态：结果由会话级 ReplyTranslationViewModel 缓存，开关只切换显示不重复请求。
@@ -2161,17 +2179,7 @@ fun ReplyItemView(
                 else Modifier
             )
             .appCombinedClickable(
-                onClick = appActionWithFeedback {
-                    if (enableAiFeedback) {
-                        openBodyTapActions()
-                    } else if (onReplyClick != null && !hideSubPreview) {
-                        onReplyClick()
-                    } else if (openThreadFromRootClick) {
-                        onSubClick(previewRoot, 0L)
-                    } else {
-                        onClick()
-                    }
-                },
+                onClick = primaryTap,
                 onLongClick = openLongPressActions
             )
     ) {
@@ -2388,12 +2396,7 @@ fun ReplyItemView(
                         onVoteClick = openVote,
                         noteCvidStr = item.noteCvidStr,
                         prefix = contentPrefix,
-                        onLongPress = openLongPressActions,
-                        onPlainTextClick = when {
-                            enableAiFeedback -> appActionWithFeedback(openBodyTapActions)
-                            openThreadFromRootClick -> { { onSubClick(previewRoot, 0L) } }
-                            else -> null
-                        }
+                        onLongPress = openLongPressActions
                     )
 
                     // Images

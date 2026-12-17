@@ -24,6 +24,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.media3.common.Player
 import com.android.purebilibili.core.ui.rememberVisualWorkActive
 import com.android.purebilibili.core.ui.adaptive.CustomKeyBinding
@@ -171,8 +172,12 @@ internal fun calculateSeekTargetPositionMs(
 @Composable
 internal fun rememberPlayerKeyboardFocusRequester(shouldRequestFocus: Boolean): FocusRequester {
     val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(focusRequester, shouldRequestFocus) {
-        if (shouldRequestFocus) focusRequester.requestFocus()
+        if (!shouldRequestFocus) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        focusRequester.requestFocus()
+        keyboardController?.hide()
     }
     return focusRequester
 }

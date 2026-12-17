@@ -409,6 +409,38 @@ class ReplyComponentsPolicyTest {
     }
 
     @Test
+    fun `primary tap replies before opening a thread when reply action exists`() {
+        assertEquals(
+            ReplyPrimaryTapTarget.Reply,
+            resolveReplyPrimaryTapTarget(
+                hasReplyAction = true,
+                hasThread = true,
+            )
+        )
+        assertEquals(
+            ReplyPrimaryTapTarget.Reply,
+            resolveReplyPrimaryTapTarget(
+                hasReplyAction = true,
+                hasThread = false,
+            )
+        )
+        assertEquals(
+            ReplyPrimaryTapTarget.Thread,
+            resolveReplyPrimaryTapTarget(
+                hasReplyAction = false,
+                hasThread = true,
+            )
+        )
+        assertEquals(
+            ReplyPrimaryTapTarget.Default,
+            resolveReplyPrimaryTapTarget(
+                hasReplyAction = false,
+                hasThread = false,
+            )
+        )
+    }
+
+    @Test
     fun `buildReplyCommentShareText includes author message and comment url`() {
         val text = buildReplyCommentShareText(
             ReplyItem(
@@ -478,6 +510,11 @@ class ReplyComponentsPolicyTest {
         assertTrue(ReplyActionSheetAction.BLOCK_COMMENT_KEYWORD in actions)
         assertTrue(ReplyActionSheetAction.BLOCK_COMMENT_NICKNAME in actions)
         assertFalse(ReplyActionSheetAction.BLOCK_USER in actions)
+    }
+
+    @Test
+    fun `long press menu keeps reply available`() {
+        assertTrue(ReplyActionSheetAction.REPLY in LONG_PRESS_MENU_ACTIONS)
     }
 
     @Test

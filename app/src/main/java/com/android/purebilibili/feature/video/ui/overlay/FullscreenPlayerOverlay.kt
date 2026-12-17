@@ -12,6 +12,7 @@ import com.android.purebilibili.feature.video.danmaku.rememberDanmakuManager
 import com.android.purebilibili.feature.video.danmaku.configureAsPassiveDanmakuOverlay
 import com.android.purebilibili.feature.video.playback.policy.shouldHoldPlaybackTransitionPosition
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
+import com.android.purebilibili.feature.video.player.rememberPlayerKeyboardFocusRequester
 import com.android.purebilibili.feature.video.ui.section.isInSeekCancelEscapeZone
 import com.android.purebilibili.feature.video.ui.section.resolveHorizontalSeekDeltaMs
 import com.android.purebilibili.feature.video.ui.section.rebindPlayerSurfaceIfNeeded
@@ -63,7 +64,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -297,10 +297,6 @@ private fun FullscreenPlayerOverlayContent(
     var showQualityMenu by remember { mutableStateOf(false) }
     var showContextMenu by remember { mutableStateOf(false) }
     var contextMenuOffset by remember { mutableStateOf(DpOffset.Zero) }
-    val rootFocusRequester = remember { FocusRequester() }
-    val inputDevicePolicy = com.android.purebilibili.core.ui.adaptive.resolveInputDevicePolicy(
-        com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current,
-    )
     // Tabletop 姿态：画面限在铰链上屏，控制条自然落在下屏；非 tabletop 返回 null 走整窗布局。
     val appWindowAdaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
     val latestDisplayContext by rememberUpdatedState(appWindowAdaptiveInfo.displayContext)
@@ -309,6 +305,10 @@ private fun FullscreenPlayerOverlayContent(
         ?.takeIf { it.frame.player === player }
     val waitingForLandscape = fullscreenExpansion != null &&
         configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+    val visualWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
+    val rootFocusRequester = rememberPlayerKeyboardFocusRequester(
+        shouldRequestFocus = visualWorkActive && !waitingForLandscape,
+    )
     val tabletopLayoutPolicy = fullscreenTabletopLayout(appWindowAdaptiveInfo, configuration, density.density)
     val scope = rememberCoroutineScope()
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
@@ -653,11 +653,6 @@ private fun FullscreenPlayerOverlayContent(
         },
         onBackCompleted = closeTopLayerOrExit,
     )
-    LaunchedEffect(rootFocusRequester, inputDevicePolicy.enableKeyboardNavigation, waitingForLandscape) {
-        if (inputDevicePolicy.enableKeyboardNavigation && !waitingForLandscape) {
-            runCatching { rootFocusRequester.requestFocus() }
-        }
-    }
     // 横屏布局就绪前让点击时的小窗画面承接系统旋转。
     if (waitingForLandscape) return
 
@@ -813,8 +808,7 @@ private fun FullscreenPlayerOverlayContent(
                     ),
                     isKeyDown = event.type == KeyEventType.KeyDown,
                     hasCommandModifier = event.isCtrlPressed || event.isAltPressed || event.isMetaPressed,
-                    shortcutsEnabled = inputDevicePolicy.enableKeyboardNavigation &&
-                        (gesturesEnabled || event.key == Key.Escape),
+                    shortcutsEnabled = gesturesEnabled || event.key == Key.Escape,
                 )
                 when (action) {
                     FullscreenKeyboardAction.PlayPause -> {
@@ -867,7 +861,7 @@ private fun FullscreenPlayerOverlayContent(
                     FullscreenKeyboardAction.None -> false
                 }
             }
-            .focusable(enabled = inputDevicePolicy.enableKeyboardNavigation)
+            .focusable()
             .semantics {
                 contentDescription = context.getString(R.string.vp_ov_fs_player_desc)
                 stateDescription = context.getString(if (isPlaying) R.string.vp_ov_state_playing else R.string.vp_ov_state_paused)
