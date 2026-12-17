@@ -924,9 +924,23 @@ private fun ProfileScreenContent(
                     useSplitLayout = windowSizeClass.shouldUseSplitLayout,
                     hasWallpaper = hasTabletBanner,
                 )
+                var tabletFeedTabsHeightPx by remember { mutableIntStateOf(0) }
+                val tabletFeedScrollPxState = remember(
+                    tabletFeedListState,
+                    tabletFeedTabsHeightPx,
+                ) {
+                    derivedStateOf {
+                        val bodyItem = tabletFeedListState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.index == 1 }
+                        resolveProfileTabletFeedScrollOffsetPx(
+                            bodyItemOffsetPx = bodyItem?.offset,
+                            stickyHeaderHeightPx = tabletFeedTabsHeightPx,
+                        )
+                    }
+                }
                 val tabletTopBarScrimProgress by remember(
                     tabletRailScrollState,
-                    tabletFeedListState,
+                    tabletFeedScrollPxState,
                     windowSizeClass.shouldUseSplitLayout,
                 ) {
                     derivedStateOf {
@@ -936,8 +950,7 @@ private fun ProfileScreenContent(
                             resolveProfileTabletTopChromeProgress(
                                 scrollOffsetPx = resolveProfileTabletScrollOffsetPx(
                                     railScrollPx = tabletRailScrollState.value,
-                                    feedFirstVisibleItemIndex = tabletFeedListState.firstVisibleItemIndex,
-                                    feedFirstVisibleItemScrollOffset = tabletFeedListState.firstVisibleItemScrollOffset,
+                                    feedScrollPx = tabletFeedScrollPxState.value,
                                 ),
                             )
                         }
@@ -1064,13 +1077,16 @@ private fun ProfileScreenContent(
                     }
                     val density = LocalDensity.current
                     val tabletBannerHeightPx = with(density) { (tabletBannerHeight ?: 0.dp).toPx() }
-                    val tabletBackgroundMotion = remember(tabletRailScrollState, tabletFeedListState, tabletBannerHeightPx) {
+                    val tabletBackgroundMotion = remember(
+                        tabletRailScrollState,
+                        tabletFeedScrollPxState,
+                        tabletBannerHeightPx,
+                    ) {
                         ProfileBackgroundMotion(
                             scrollOffsetPx = {
                                 resolveProfileTabletScrollOffsetPx(
                                     railScrollPx = tabletRailScrollState.value,
-                                    feedFirstVisibleItemIndex = tabletFeedListState.firstVisibleItemIndex,
-                                    feedFirstVisibleItemScrollOffset = tabletFeedListState.firstVisibleItemScrollOffset,
+                                    feedScrollPx = tabletFeedScrollPxState.value,
                                 )
                             },
                             pullOffsetPx = { 0f },
@@ -1078,8 +1094,7 @@ private fun ProfileScreenContent(
                                 resolveProfileTabletBannerParallaxShiftPx(
                                     scrollOffsetPx = resolveProfileTabletScrollOffsetPx(
                                         railScrollPx = tabletRailScrollState.value,
-                                        feedFirstVisibleItemIndex = tabletFeedListState.firstVisibleItemIndex,
-                                        feedFirstVisibleItemScrollOffset = tabletFeedListState.firstVisibleItemScrollOffset,
+                                        feedScrollPx = tabletFeedScrollPxState.value,
                                     ),
                                     bannerHeightPx = tabletBannerHeightPx,
                                 )
@@ -1999,6 +2014,11 @@ private fun ProfileSpaceContent(
                     ),
                     listState = tabletFeedListState,
                     pagerState = pagerState,
+                    onTabsHeightChanged = { height ->
+                        if (tabletFeedTabsHeightPx != height) {
+                            tabletFeedTabsHeightPx = height
+                        }
+                    },
                 )
             }
 
@@ -2441,6 +2461,7 @@ private fun ProfileSpaceFeedColumn(
     contentPadding: PaddingValues,
     listState: LazyListState,
     pagerState: PagerState,
+    onTabsHeightChanged: (Int) -> Unit = {},
 ) {
     var feedRootTopPx by remember { mutableStateOf(0f) }
     var tabsRootBottomPx by remember { mutableStateOf(Float.POSITIVE_INFINITY) }
@@ -2477,11 +2498,12 @@ private fun ProfileSpaceFeedColumn(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onSizeChanged { onTabsHeightChanged(it.height) }
                         .then(
                             if (isTabsPinned) Modifier.background(pinnedTabsBackdrop)
                             else Modifier
                         )
-                        .padding(vertical = if (isTabsPinned) 4.dp else 0.dp),
+                        .padding(vertical = 4.dp),
                 ) {
                     ProfileSpaceTabs(
                         selectedTab = space.selectedTab,

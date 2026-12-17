@@ -142,19 +142,22 @@ internal fun resolveProfileTabletBannerParallaxShiftPx(
 
 internal fun resolveProfileTabletScrollOffsetPx(
     railScrollPx: Int,
-    feedFirstVisibleItemIndex: Int,
-    feedFirstVisibleItemScrollOffset: Int,
-    approximateRowHeightPx: Float = 180f,
+    feedScrollPx: Float,
 ): Float {
-    val feedScrollPx = if (feedFirstVisibleItemIndex > 0) {
-        maxOf(
-            approximateRowHeightPx * feedFirstVisibleItemIndex + feedFirstVisibleItemScrollOffset,
-            PROFILE_PINNED_TOP_CHROME_FADE_RANGE_PX.toFloat() * 3f,
-        )
-    } else {
-        feedFirstVisibleItemScrollOffset.toFloat().coerceAtLeast(0f)
+    return maxOf(
+        railScrollPx.toFloat().coerceAtLeast(0f),
+        feedScrollPx.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f,
+    )
+}
+
+internal fun resolveProfileTabletFeedScrollOffsetPx(
+    bodyItemOffsetPx: Int?,
+    stickyHeaderHeightPx: Int,
+): Float {
+    if (bodyItemOffsetPx == null || stickyHeaderHeightPx < 0) {
+        return 0f
     }
-    return maxOf(railScrollPx.toFloat().coerceAtLeast(0f), feedScrollPx)
+    return (stickyHeaderHeightPx - bodyItemOffsetPx).coerceAtLeast(0f)
 }
 
 internal fun resolveProfileTabletTopChromeProgress(

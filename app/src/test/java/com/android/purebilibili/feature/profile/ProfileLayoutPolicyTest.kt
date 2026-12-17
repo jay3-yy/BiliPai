@@ -115,6 +115,34 @@ class ProfileLayoutPolicyTest {
         assertEquals(0f, resolveProfileTabletBannerParallaxShiftPx(scrollOffsetPx = 0f, bannerHeightPx = 300f))
         assertEquals(-35f, resolveProfileTabletBannerParallaxShiftPx(scrollOffsetPx = 100f, bannerHeightPx = 300f))
         assertEquals(-135f, resolveProfileTabletBannerParallaxShiftPx(scrollOffsetPx = 1000f, bannerHeightPx = 300f))
+        assertEquals(
+            0f,
+            resolveProfileTabletFeedScrollOffsetPx(
+                bodyItemOffsetPx = 96,
+                stickyHeaderHeightPx = 96,
+            ),
+        )
+        assertEquals(
+            120f,
+            resolveProfileTabletFeedScrollOffsetPx(
+                bodyItemOffsetPx = -24,
+                stickyHeaderHeightPx = 96,
+            ),
+        )
+        assertEquals(
+            120f,
+            resolveProfileTabletScrollOffsetPx(
+                railScrollPx = 40,
+                feedScrollPx = 120f,
+            ),
+        )
+        assertEquals(
+            180f,
+            resolveProfileTabletScrollOffsetPx(
+                railScrollPx = 180,
+                feedScrollPx = 120f,
+            ),
+        )
         assertEquals(0f, resolveProfileTabletTopChromeProgress(scrollOffsetPx = 0f, fadeRangePx = 120f))
         assertEquals(0.5f, resolveProfileTabletTopChromeProgress(scrollOffsetPx = 60f, fadeRangePx = 120f))
         assertEquals(1f, resolveProfileTabletTopChromeProgress(scrollOffsetPx = 240f, fadeRangePx = 120f))
