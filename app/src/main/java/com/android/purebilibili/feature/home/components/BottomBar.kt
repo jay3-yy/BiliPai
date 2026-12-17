@@ -5311,14 +5311,18 @@ internal fun BoxScope.BiliPaiMiuixBottomBarIndicatorLayer(
     } else null
     val latestOpticalProgress = rememberUpdatedState(opticalProgressProvider)
     val highlightActive = if (glassEnabled) {
-        remember {
-            derivedStateOf { latestOpticalProgress.value() > 0.001f }
-        }.value
+        if (swapMotionAxes) {
+            effectivePressProgress > 0.001f
+        } else {
+            remember {
+                derivedStateOf { latestOpticalProgress.value() > 0.001f }
+            }.value
+        }
     } else false
     val pillHighlight = if (glassEnabled) {
         rememberBiliPaiGravityHighlight(
             iosIndicatorSpecular,
-            extraDegrees = if (swapMotionAxes) 0f else 90f,
+            extraDegrees = 90f,
             width = resolveDockPillHighlightWidthDp(
                 indicatorWidthDp = if (swapMotionAxes) indicatorHeight.value else indicatorWidth.value,
                 indicatorHeightDp = if (swapMotionAxes) indicatorWidth.value else indicatorHeight.value,
@@ -5373,7 +5377,12 @@ internal fun BoxScope.BiliPaiMiuixBottomBarIndicatorLayer(
                         gapOnlyDispersion = !glassEnabled,
                         highlightProvider = { pillHighlight?.value },
                         highlightAlphaProvider = {
-                            if (glassEnabled) opticalProgressProvider() else if (isDragging) opticalProgress else 0f
+                            when {
+                                swapMotionAxes -> effectivePressProgress.coerceIn(0f, 1f)
+                                glassEnabled -> opticalProgressProvider()
+                                isDragging -> opticalProgress
+                                else -> 0f
+                            }
                         },
                         idleColor = indicatorIdleSurfaceColor,
                     )
