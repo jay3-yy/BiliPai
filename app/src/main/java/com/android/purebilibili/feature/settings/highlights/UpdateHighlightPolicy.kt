@@ -1499,7 +1499,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0131Highlights(665) + release0132Highlights(666) + release0133Highlights(667) +
     release0134Highlights(669) + release0136Highlights(672) + release0137Highlights(675) +
     release0138Highlights(676) + release0139Highlights(677) + release0140Highlights(678) +
-    release0141Highlights(679)
+    release0141Highlights(679) + release0142Highlights(682)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1601,6 +1601,68 @@ private fun release0141Highlights(versionCode: Int): List<UpdateHighlight> = lis
             "搜索历史改用历史记录图标并适配多种图标族，顶部搜索框接入全局拖拽反馈；优化异步列表动效和胶囊标签布局。",
         ),
         icon = UpdateHighlightIcon.SEARCH,
+    ),
+)
+
+private fun release0142Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "return_surface_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release682_hl_return_surface_t, "共享转场与返回播放更稳定"),
+        description = localizedString(
+            R.string.release682_hl_return_surface_d,
+            "视频、番剧与直播返回时保留当前画面与弹幕，取消返回可继续原内容；快速切换全屏时按实际窗口尺寸过渡，减少黑帧、拉伸和重复缩放。",
+        ),
+        icon = UpdateHighlightIcon.PREDICTIVE_BACK_GESTURE,
+    ),
+    UpdateHighlight(
+        id = "fullscreen_comments_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release682_hl_fullscreen_comments_t, "大屏全屏评论与播放器衔接"),
+        description = localizedString(
+            R.string.release682_hl_fullscreen_comments_d,
+            "大屏或近平屏进入全屏后仍可打开评论面板；播放器使用真实宿主尺寸布局，并改善评论区玻璃背景和全屏进出时的画面衔接。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "filter_backfill_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release682_hl_filter_backfill_t, "标签屏蔽先展示后回填"),
+        description = localizedString(
+            R.string.release682_hl_filter_backfill_d,
+            "首页、搜索和相关推荐会先显示内容，标签规则解析完成后再移除命中视频并保留当前顺序；搜索刷新或切换账号不会带入旧会话结果。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.CONTENT_CUT,
+    ),
+    UpdateHighlight(
+        id = "side_dock_actions_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release682_hl_side_dock_actions_t, "侧边 Dock 不再遮挡卡片操作"),
+        description = localizedString(
+            R.string.release682_hl_side_dock_actions_d,
+            "竖向 Dock 位于左右边缘时，首页网格会预留同侧宽度，最右列视频的三点菜单可以正常点击。",
+        ),
+        action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
+        actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        icon = UpdateHighlightIcon.HOME,
+    ),
+    UpdateHighlight(
+        id = "indicator_media_controls_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release682_hl_indicator_media_controls_t, "底栏、分区与媒体按键修复"),
+        description = localizedString(
+            R.string.release682_hl_indicator_media_controls_d,
+            "恢复分区侧栏液态玻璃指示器的完整点击区域，修正底栏指示高光，并让耳机与媒体按键在抬起时触发，减少重复控制。",
+        ),
+        action = UpdateHighlightAction.OPEN_BOTTOM_BAR_SETTINGS,
+        actionLabel = localizedString(R.string.w16a_hl_bar_settings_btn, "底栏设置"),
+        icon = UpdateHighlightIcon.TUNE,
     ),
 )
 
