@@ -98,7 +98,6 @@ import com.android.purebilibili.core.ui.transition.navigationBlurBlend
 import com.android.purebilibili.core.ui.transition.resolveQuantizedNavigationBlurBlendFrame
 import com.android.purebilibili.core.ui.transition.resolveNavigationLandingDominantAxis
 import com.android.purebilibili.navigation3.predictiveback.resolveVideoHeroNavMotion
-import com.android.purebilibili.navigation3.predictiveback.shouldUseScaleFreePredictiveBackPreview
 import com.android.purebilibili.feature.settings.LocalSettingsContainerSharedScope
 import com.android.purebilibili.feature.settings.SettingsSharedContainerOrigin
 import com.android.purebilibili.feature.settings.resolveSourceBiasedDepthPivot
@@ -134,6 +133,24 @@ internal fun resolveSharedContainerBackgroundZoom(
         else -> SHARED_CONTAINER_BACKGROUND_ZOOM
     }
 }
+
+internal fun resolveSharedContainerBackgroundContentScale(
+    covered: Float,
+    zoom: Float,
+    freeDragPreview: Boolean,
+    reducedMotion: Boolean,
+): Float {
+    if (reducedMotion) return 1f
+    val safeCovered = if (covered.isFinite()) covered.coerceIn(0f, 1f) else 0f
+    val safeZoom = if (zoom.isFinite()) zoom.coerceAtLeast(0f) else 0f
+    val progress = if (freeDragPreview) {
+        freeDragBlurProgress(safeCovered)
+    } else {
+        safeCovered
+    }
+    return 1f + safeZoom * progress
+}
+
 private const val SHARED_CONTAINER_VISIBLE_START = 0.001f
 private const val SHARED_CONTAINER_FULLY_OPEN = 0.999f
 private const val RETURN_OVERLAY_START = 0.48f
@@ -263,9 +280,12 @@ internal class SettingsSharedContainerTransition(
                     } else resolveSettingsContainerBlurProgress(depth)
                 } else 0f
                 val zoom = resolveSharedContainerBackgroundZoom(scope.layoutSize.width, density)
-                val contentScale = if (!preview && tier != MotionTier.Reduced) {
-                    1f + zoom * covered
-                } else 1f
+                val contentScale = resolveSharedContainerBackgroundContentScale(
+                    covered = covered,
+                    zoom = zoom,
+                    freeDragPreview = preview,
+                    reducedMotion = tier == MotionTier.Reduced,
+                )
                 val pivotFraction = if (tier != MotionTier.Reduced) {
                     resolveSourceBiasedDepthPivot(origin.capturedRectInHost, scope.layoutSize)
                 } else {
@@ -317,31 +337,6 @@ internal data class DeterministicSharedContainerGeometry(
     val innerScaleY: Float,
     val innerTransformOrigin: TransformOrigin,
 )
-
-internal data class SharedContainerContentTransform(
-    val scaleX: Float,
-    val scaleY: Float,
-    val transformOrigin: TransformOrigin,
-)
-
-internal fun resolveSharedContainerContentTransform(
-    geometry: DeterministicSharedContainerGeometry,
-    scaleFreePreview: Boolean,
-    lift: Float = 1f,
-): SharedContainerContentTransform {
-    if (scaleFreePreview) {
-        return SharedContainerContentTransform(
-            scaleX = 1f / geometry.outerScaleX.coerceAtLeast(0.01f),
-            scaleY = 1f / geometry.outerScaleY.coerceAtLeast(0.01f),
-            transformOrigin = TransformOrigin(0f, 0f),
-        )
-    }
-    return SharedContainerContentTransform(
-        scaleX = geometry.innerScaleX * lift,
-        scaleY = geometry.innerScaleY * lift,
-        transformOrigin = geometry.innerTransformOrigin,
-    )
-}
 
 internal data class DeterministicSharedContainerAlpha(
     val containerAlpha: Float,
@@ -2175,23 +2170,14 @@ internal fun settingsSharedContainerDestination(
                     alpha = 1f
                     return@graphicsLayer
                 }
-                val scaleFreePreview = shouldUseScaleFreePredictiveBackPreview(
-                    gestureActive = scope.gesture != null,
-                    settlePhase = scope.settle?.phase,
-                )
-                val lift = if (frame.freeDragActive || scaleFreePreview) {
+                transformOrigin = geometry.innerTransformOrigin
+                val lift = if (frame.freeDragActive) {
                     1f
                 } else {
                     cardTiming?.let { cardMotionInnerScale(it.config, frame.openFraction) } ?: 1f
                 }
-                val contentTransform = resolveSharedContainerContentTransform(
-                    geometry = geometry,
-                    scaleFreePreview = scaleFreePreview,
-                    lift = lift,
-                )
-                transformOrigin = contentTransform.transformOrigin
-                scaleX = contentTransform.scaleX
-                scaleY = contentTransform.scaleY
+                scaleX = geometry.innerScaleX * lift
+                scaleY = geometry.innerScaleY * lift
                 alpha = frame.alphas.contentAlpha
             }
 }

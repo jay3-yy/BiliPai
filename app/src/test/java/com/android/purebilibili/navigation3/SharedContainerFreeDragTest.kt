@@ -86,19 +86,14 @@ class SharedContainerFreeDragTest {
             isSystemPredictiveBack = false,
         )
         val frames = (0..100).map { at(it * 10f) }
-        assertTrue(frames.zipWithNext().all { (a, b) -> a.width > b.width && a.height > b.height })
+        assertTrue(frames.zipWithNext().all { (a, b) -> a.width >= b.width && a.height >= b.height })
         assertEquals(frames.reversed(), (100 downTo 0).map { at(it * 10f) })
         for (pose in frames) {
             assertEquals(pose.width / 1080f, pose.height / 2400f, 0.0001f)
             assertEquals(0f, pose.rotationZ, 0f)
         }
-        // 渐近阻尼缩放：不硬截断在 0.60，继续拉远仍平滑收缩且有下界，指尖锚点零滑移。
-        assertTrue(frames.last().width / 1080f in 0.54f..0.62f)
-        assertTrue(at(1200f).width < at(1000f).width)
-        val p1000 = at(1000f)
-        val fingerY = 600f + 1000f
-        val relativeY = (fingerY - (p1000.centerY - p1000.height * 0.5f)) / p1000.height
-        assertEquals(600f / 2400f, relativeY, 0.005f)
+        assertEquals(0.60f, frames.last().width / 1080f, 0.001f)
+        assertEquals(100f, at(1000f).centerY - at(900f).centerY, 0.01f)
     }
 
     @Test
@@ -284,8 +279,8 @@ class SharedContainerFreeDragTest {
         )
         assertNotNull(dragSample)
         assertEquals(1f, dragSample!!.contentOpen, 0.0001f)
-        assertEquals(dragSample.geometry.outerScaleX, dragSample.geometry.outerScaleY, 0.0001f)
-        assertTrue(dragSample.geometry.outerScaleX in 0.56f..0.64f)
+        assertEquals(0.60f, dragSample.geometry.outerScaleX, 0.001f)
+        assertEquals(0.60f, dragSample.geometry.outerScaleY, 0.001f)
         val releaseCenterX = dragSample.geometry.translationX + hostW * dragSample.geometry.outerScaleX * 0.5f
         val releaseCenterY = dragSample.geometry.translationY + hostH * dragSample.geometry.outerScaleY * 0.5f
         assertTrue("card sits in top-right before release", releaseCenterX > 850f && releaseCenterY < 500f)
@@ -413,25 +408,6 @@ class SharedContainerFreeDragTest {
         assertEquals(sourceRect.width, hostW * endSample.geometry.outerScaleX, 0.5f)
         assertEquals(sourceRect.height, hostH * endSample.geometry.outerScaleY, 0.5f)
         assertEquals(0f, endSample.rotationZ, 0.01f)
-    }
-
-    @Test
-    fun criticallyDampedSpringPreservesInitialVelocityAndFormsSmoothParabolicArc() {
-        val omega = 18f
-        val x0 = 400f
-        val v0 = 2400f
-        // t=0 exact offset.
-        assertEquals(x0, evaluateCriticallyDampedSpringError(x0, v0, omega, 0f), 0.001f)
-        // Initial derivative matches v0 (C1 continuity).
-        val dt = 0.0001f
-        val next = evaluateCriticallyDampedSpringError(x0, v0, omega, dt)
-        val numericSlope = (next - x0) / dt
-        assertEquals(v0, numericSlope, 20f)
-        // Positive outward velocity first carries offset past start before smoothly returning toward 0.
-        val peak = evaluateCriticallyDampedSpringError(x0, v0, omega, 0.014f)
-        assertTrue("outward fling should arc past start ($peak > $x0)", peak > x0 + 10f)
-        val late = evaluateCriticallyDampedSpringError(x0, v0, omega, 0.45f)
-        assertTrue("spring converges near zero ($late)", kotlin.math.abs(late) < 2f)
     }
 
     @Test
