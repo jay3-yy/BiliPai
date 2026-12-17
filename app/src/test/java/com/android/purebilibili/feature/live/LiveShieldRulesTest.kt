@@ -83,7 +83,10 @@ class LiveShieldRulesTest {
                 calls += "${rule.localLabel}=$value"
                 Result.success(Unit)
             },
-            read = { Result.success(LiveShieldInfo(level = 12, rank = 0, verify = 0)) },
+            read = {
+                calls += "read"
+                Result.success(LiveShieldInfo(level = 12, rank = 0, verify = 0))
+            },
         )
 
         assertEquals(listOf("rank=0", "verify=0", "read"), calls)

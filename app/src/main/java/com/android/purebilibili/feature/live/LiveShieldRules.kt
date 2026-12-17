@@ -48,6 +48,7 @@ internal suspend fun saveLiveShieldRules(
             onFailure = { if (firstFailure == null) firstFailure = it },
         )
     }
-    val refreshed = if (saved.isNotEmpty()) read().getOrNull() else null
+    // 等级阈值完全本地化；rank/verify 变更后仍读取一次云端以刷新关键词和屏蔽用户列表。
+    val refreshed = if (saved.keys.any { it != LiveShieldRule.LEVEL }) read().getOrNull() else null
     return LiveShieldRuleUpdate(saved, firstFailure, refreshed)
 }
