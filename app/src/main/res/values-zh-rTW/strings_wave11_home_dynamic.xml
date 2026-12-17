@@ -184,6 +184,7 @@
     <string name="w11_hide_reserve">隱藏預約</string>
     <string name="w11_hide_article">隱藏專欄</string>
     <string name="w11_hide_live_rcmd">隱藏直播推薦</string>
+    <string name="w11_hide_charging_exclusive">隱藏充電專屬動態</string>
     <string name="w11_filter_keyword_tip">關鍵詞封鎖已併入「外掛中心 → 內容過濾 → 共用屏蔽詞」，勾選「動態內容」即可跨頁面生效。</string>
     <string name="w11_img_load_failed_retry">圖片載入失敗，請重試</string>
     <string name="w11_crop_image">裁切圖片</string>

@@ -244,11 +244,15 @@ private fun FilteredContentRow(
 ) {
     val baseReason = if (hit.reason == ContentFilterReason.PLUGIN) hit.pluginName
     else stringResource(hit.reason.labelResource())
+    // 直播弹幕命中原因本身已含规则语义，只展示“原因 · 规则”，不给放行按钮。
     val canAllowRule = hit.matchedRule.isNotBlank() &&
         (hit.reason == ContentFilterReason.KEYWORD ||
             RecommendationBlockField.entries.any { it.reason == hit.reason } ||
             LiveBlockField.entries.any { it.reason == hit.reason })
-    val reason = if (canAllowRule) {
+    val showMatchedRule = hit.matchedRule.isNotBlank() &&
+        (canAllowRule || hit.reason == ContentFilterReason.LIVE_DANMAKU_KEYWORD ||
+            hit.reason == ContentFilterReason.LIVE_DANMAKU_USER)
+    val reason = if (showMatchedRule) {
         "$baseReason · ${hit.matchedRule}"
     } else {
         baseReason
@@ -297,6 +301,8 @@ private fun ContentFilterReason.labelResource(): Int = when (this) {
     ContentFilterReason.RECOMMEND_UP_NAME -> R.string.rec_block_up_contains
     ContentFilterReason.LIVE_TITLE -> R.string.live_block_title_contains
     ContentFilterReason.LIVE_UP_NAME -> R.string.live_block_up_contains
+    ContentFilterReason.LIVE_DANMAKU_KEYWORD -> R.string.filtered_content_reason_live_danmaku_keyword
+    ContentFilterReason.LIVE_DANMAKU_USER -> R.string.filtered_content_reason_live_danmaku_user
     ContentFilterReason.DURATION -> R.string.filtered_content_reason_duration
     ContentFilterReason.PLAY_COUNT -> R.string.filtered_content_reason_plays
     ContentFilterReason.LIKE_RATIO -> R.string.filtered_content_reason_likes
@@ -310,4 +316,5 @@ private fun ContentFilterReason.labelResource(): Int = when (this) {
     ContentFilterReason.DYNAMIC_RESERVE -> R.string.filtered_content_reason_dynamic_reserve
     ContentFilterReason.DYNAMIC_ARTICLE -> R.string.filtered_content_reason_dynamic_article
     ContentFilterReason.DYNAMIC_LIVE -> R.string.filtered_content_reason_dynamic_live
+    ContentFilterReason.DYNAMIC_CHARGING_EXCLUSIVE -> R.string.filtered_content_reason_dynamic_charging_exclusive
 }

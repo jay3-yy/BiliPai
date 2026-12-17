@@ -50,6 +50,7 @@ data class DynamicFeedTypeFilterPreferences(
     val hideReserve: Boolean = false,
     val hideArticle: Boolean = false,
     val hideLiveRcmd: Boolean = false,
+    val hideChargingExclusive: Boolean = false,
 )
 
 object DynamicSettingsStore {
@@ -66,6 +67,7 @@ object DynamicSettingsStore {
     private val filterHideReserveKey = booleanPreferencesKey("dynamic_filter_hide_reserve")
     private val filterHideArticleKey = booleanPreferencesKey("dynamic_filter_hide_article")
     private val filterHideLiveRcmdKey = booleanPreferencesKey("dynamic_filter_hide_live_rcmd")
+    private val filterHideChargingExclusiveKey = booleanPreferencesKey("dynamic_filter_hide_charging_exclusive")
 
     fun observeSidebarLiveUsersVisible(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
@@ -159,6 +161,7 @@ object DynamicSettingsStore {
                     hideReserve = prefs[filterHideReserveKey] ?: false,
                     hideArticle = prefs[filterHideArticleKey] ?: false,
                     hideLiveRcmd = prefs[filterHideLiveRcmdKey] ?: false,
+                    hideChargingExclusive = prefs[filterHideChargingExclusiveKey] ?: false,
                 )
             }
             .distinctUntilChanged()
@@ -171,6 +174,7 @@ object DynamicSettingsStore {
             prefs[filterHideReserveKey] = filters.hideReserve
             prefs[filterHideArticleKey] = filters.hideArticle
             prefs[filterHideLiveRcmdKey] = filters.hideLiveRcmd
+            prefs[filterHideChargingExclusiveKey] = filters.hideChargingExclusive
         }
     }
 }

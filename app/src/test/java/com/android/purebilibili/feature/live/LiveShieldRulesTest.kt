@@ -4,7 +4,6 @@ import com.android.purebilibili.data.repository.LiveShieldInfo
 import com.android.purebilibili.data.repository.LiveShieldKeyword
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,7 +15,7 @@ class LiveShieldRulesTest {
         val update = saveLiveShieldRules(
             linkedMapOf(LiveShieldRule.RANK to 1, LiveShieldRule.VERIFY to 1),
             write = { rule, value ->
-                calls += "${rule.apiType}=$value"
+                calls += "${rule.localLabel}=$value"
                 Result.success(Unit)
             },
             read = {
@@ -27,7 +26,7 @@ class LiveShieldRulesTest {
 
         assertEquals(listOf("rank=1", "verify=1", "read"), calls)
         assertNull(update.firstFailure)
-        assertFalse(update.confirmed)
+        assertTrue(update.confirmed)
         assertEquals(
             LiveShieldInfo(rank = 1, verify = 1, keywords = listOf(LiveShieldKeyword(keyword = "广告"))),
             update.mergeWith(null),
@@ -46,16 +45,16 @@ class LiveShieldRulesTest {
         )
 
         assertEquals(failure, update.firstFailure)
-        assertFalse(update.confirmed)
+        assertTrue(update.confirmed)
         assertEquals(LiveShieldInfo(level = 12, verify = 1), update.mergeWith(LiveShieldInfo(level = 12, rank = 1, verify = 1)))
     }
 
     @Test
-    fun `matched readback confirms the successful changes`() = runBlocking {
+    fun `local persistence treats successful writes as confirmed`() = runBlocking {
         val update = saveLiveShieldRules(
             mapOf(LiveShieldRule.RANK to 1),
             write = { _, _ -> Result.success(Unit) },
-            read = { Result.success(LiveShieldInfo(rank = 1)) },
+            read = { Result.success(LiveShieldInfo(rank = 0)) },
         )
 
         assertTrue(update.confirmed)
@@ -75,6 +74,21 @@ class LiveShieldRulesTest {
         }
     }
 
+    @Test
+    fun `turning global shield off keeps independent user level threshold`() = runBlocking {
+        val calls = mutableListOf<String>()
+        val update = saveLiveShieldRules(
+            linkedMapOf(LiveShieldRule.RANK to 0, LiveShieldRule.VERIFY to 0),
+            write = { rule, value ->
+                calls += "${rule.localLabel}=$value"
+                Result.success(Unit)
+            },
+            read = { Result.success(LiveShieldInfo(level = 12, rank = 0, verify = 0)) },
+        )
+
+        assertEquals(listOf("rank=0", "verify=0", "read"), calls)
+        assertEquals(12, update.mergeWith(LiveShieldInfo(level = 12, rank = 1, verify = 1)).level)
+    }
     @Test
     fun `a failed batch does not read back or change any rules`() = runBlocking {
         val failure = IllegalStateException("write failed")

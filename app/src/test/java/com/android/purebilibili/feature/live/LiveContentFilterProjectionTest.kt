@@ -1,0 +1,67 @@
+package com.android.purebilibili.feature.live
+
+import com.android.purebilibili.core.store.ContentFilterReason
+import com.android.purebilibili.core.store.ContentFilterSnapshot
+import com.android.purebilibili.core.store.FilteredContentKind
+import com.android.purebilibili.core.store.LiveBlockRules
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import io.mockk.mockk
+import org.junit.Test
+import kotlin.test.assertEquals
+
+class LiveContentFilterProjectionTest {
+    private val target = LiveRoomItem(
+        roomId = 1L, title = "游戏直播", cover = "cover1", uname = "宝贝小屋",
+        face = "face1", online = 10, areaName = "游戏",
+    )
+    private val control = LiveRoomItem(
+        roomId = 2L, title = "开箱", cover = "cover2", uname = "小明",
+        face = "face2", online = 11, areaName = "生活",
+    )
+
+    @Test
+    fun liveBlocksFollowTheContentFilterPluginSwitch() = runBlocking {
+        val original = listOf(target, control)
+        val raw = MutableStateFlow(LiveListUiState(contentItems = original))
+        val snapshots = MutableStateFlow(ContentFilterSnapshot())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val ui = raw.filteredLiveContent(
+                context = applicationContextForTest(),
+                scope = scope,
+                snapshots = snapshots,
+            )
+            suspend fun waitFor(vararg ids: Long): LiveListUiState = withTimeout(5000L) {
+                ui.first { state -> state.contentItems.map { it.roomId } == ids.toList() }
+            }
+
+            waitFor(1L, 2L)
+            snapshots.value = ContentFilterSnapshot(
+                liveBlocks = LiveBlockRules(upNames = setOf("宝贝")),
+            )
+            // 插件未启用时，直播标题/主播名名单不生效。
+            assertEquals(original, waitFor(1L, 2L).contentItems)
+
+            snapshots.value = ContentFilterSnapshot(
+                keywordFilteringEnabled = true,
+                liveBlocks = LiveBlockRules(upNames = setOf("宝贝")),
+            )
+            waitFor(2L)
+            val hit = ContentFilterHistory.snapshot(FilteredContentKind.LIVE).first { it.id == target.roomId.toString() }
+            assertEquals(ContentFilterReason.LIVE_UP_NAME, hit.reason)
+            assertEquals("宝贝", hit.matchedRule)
+        } finally {
+            scope.cancel()
+            ContentFilterHistory.clear(FilteredContentKind.LIVE)
+        }
+    }
+
+    private fun applicationContextForTest(): android.content.Context = mockk()
+}

@@ -23,10 +23,18 @@ import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.android.purebilibili.core.ui.adaptive.onSecondaryClick
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -75,7 +83,8 @@ internal data class LiveRoomCardUiModel(
 internal fun LiveRoomCard(
     model: LiveRoomCardUiModel,
     onClick: () -> Unit,
-    onLongPress: (() -> Unit)? = null,
+    onLongPress: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    onBoundsChanged: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     enableSharedCoverTransition: Boolean = false,
     modifier: Modifier = Modifier,
     onFeedback: ((com.android.purebilibili.core.ui.components.AppGlassMenuSource) -> Unit)? = null,
@@ -105,14 +114,23 @@ internal fun LiveRoomCard(
         enabled = enableSharedCoverTransition,
     )
 
+    val boundsCallback by rememberUpdatedState(onBoundsChanged)
+    val cardBounds = remember { mutableStateOf<Rect?>(null) }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .then(containerTransition.modifier)
-            .onSecondaryClick(onLongPress?.let { callback -> { _: Offset -> callback() } })
+            .onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInWindow()
+                cardBounds.value = bounds
+                boundsCallback?.invoke(bounds)
+            }
+            .onSecondaryClick(onLongPress?.let { callback -> { _: Offset ->
+                cardBounds.value?.let(callback)
+            } })
             .appCombinedClickable(
                 onClick = containerTransition.onClick,
-                onLongClick = onLongPress,
+                onLongClick = { cardBounds.value?.let { bounds -> onLongPress?.invoke(bounds) } },
                 role = Role.Button
             )
     ) {

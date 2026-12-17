@@ -1350,6 +1350,9 @@
     <string name="filtered_content_reason_dynamic_reserve">隱藏預約動態</string>
     <string name="filtered_content_reason_dynamic_article">隱藏專欄動態</string>
     <string name="filtered_content_reason_dynamic_live">隱藏直播動態</string>
+    <string name="filtered_content_reason_dynamic_charging_exclusive">隱藏充電專屬動態</string>
+    <string name="filtered_content_reason_live_danmaku_keyword">直播彈幕封鎖詞</string>
+    <string name="filtered_content_reason_live_danmaku_user">直播封鎖使用者</string>
     <string name="hot_danmaku_send_plus_one">加一，傳送同款彈幕</string>
     <string name="hot_danmaku_send_error">傳送失敗，請重試</string>
     <string name="message_select_conversation">選擇一個對話</string>

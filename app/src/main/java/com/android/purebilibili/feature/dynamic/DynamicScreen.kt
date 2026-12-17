@@ -343,6 +343,7 @@ fun DynamicScreen(
             hideReserve = persistedFeedTypeFilters.hideReserve,
             hideArticle = persistedFeedTypeFilters.hideArticle,
             hideLiveRcmd = persistedFeedTypeFilters.hideLiveRcmd,
+            hideChargingExclusive = persistedFeedTypeFilters.hideChargingExclusive,
         )
     }
     var followGroups by remember(selfUid) { mutableStateOf<List<com.android.purebilibili.data.model.response.RelationTagItem>>(emptyList()) }
@@ -398,6 +399,7 @@ fun DynamicScreen(
                     hideReserve = next.hideReserve,
                     hideArticle = next.hideArticle,
                     hideLiveRcmd = next.hideLiveRcmd,
+                    hideChargingExclusive = next.hideChargingExclusive,
                 ),
             )
         }

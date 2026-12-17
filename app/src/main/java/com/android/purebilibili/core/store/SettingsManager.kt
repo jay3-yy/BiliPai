@@ -2800,6 +2800,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     private fun liveDanmakuBlockLevelKey(mid: Long) = intPreferencesKey("live_danmaku_block_level_$mid")
+    private fun liveDanmakuBlockRankKey(mid: Long) = booleanPreferencesKey("live_danmaku_block_rank_$mid")
+    private fun liveDanmakuBlockVerifyKey(mid: Long) = booleanPreferencesKey("live_danmaku_block_verify_$mid")
 
     internal fun getLiveDanmakuBlockLevel(context: Context, mid: Long): Flow<Int?> {
         val key = liveDanmakuBlockLevelKey(mid)
@@ -2810,6 +2812,28 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     internal suspend fun setLiveDanmakuBlockLevel(context: Context, mid: Long, level: Int) {
         context.settingsDataStore.edit { it[liveDanmakuBlockLevelKey(mid)] = level.coerceIn(0, 60) }
+    }
+
+    internal fun getLiveDanmakuBlockRank(context: Context, mid: Long): Flow<Boolean?> {
+        val key = liveDanmakuBlockRankKey(mid)
+        return context.settingsDataStore.data
+            .map { it[key] }
+            .catch { if (it is IOException) emit(null) else throw it }
+    }
+
+    internal suspend fun setLiveDanmakuBlockRank(context: Context, mid: Long, enabled: Boolean) {
+        context.settingsDataStore.edit { it[liveDanmakuBlockRankKey(mid)] = enabled }
+    }
+
+    internal fun getLiveDanmakuBlockVerify(context: Context, mid: Long): Flow<Boolean?> {
+        val key = liveDanmakuBlockVerifyKey(mid)
+        return context.settingsDataStore.data
+            .map { it[key] }
+            .catch { if (it is IOException) emit(null) else throw it }
+    }
+
+    internal suspend fun setLiveDanmakuBlockVerify(context: Context, mid: Long, enabled: Boolean) {
+        context.settingsDataStore.edit { it[liveDanmakuBlockVerifyKey(mid)] = enabled }
     }
 
     fun getLiveAutoWearMedal(context: Context): Flow<Boolean> =

@@ -288,7 +288,7 @@ fun LiveSearchScreen(
                                         model = card,
                                         enableSharedCoverTransition = true,
                                         onClick = { onLiveClick(card.roomId, card.title, card.hostName) },
-                                        onLongPress = { coverToSave = card },
+                                        onLongPress = { _ -> coverToSave = card },
                                         searchResult = true,
                                     )
                                 }

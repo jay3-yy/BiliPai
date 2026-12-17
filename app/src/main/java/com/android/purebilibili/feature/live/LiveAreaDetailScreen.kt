@@ -308,6 +308,7 @@ private fun LiveAreaRoomPage(
     val window = LocalWindowSizeClass.current
     val columns = resolveLiveBiliPaiGridColumns(window.widthDp.value.toInt(), window.isTablet)
     var actionCard by remember { mutableStateOf<LiveRoomCardUiModel?>(null) }
+    var actionCardBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var editingBlockField by remember { mutableStateOf<LiveBlockField?>(null) }
     var editingBlockValue by remember { mutableStateOf("") }
     var saveCover by remember { mutableStateOf<LiveRoomCardUiModel?>(null) }
@@ -409,11 +410,17 @@ private fun LiveAreaRoomPage(
                     val card = remember(room, showFirstFrame) {
                         LiveRoomCardUiModel(room.roomid, room.title, room.displayCover(showFirstFrame), room.uname, room.viewerCount(), room.areaName, room.watchedShow?.textLarge.orEmpty())
                     }
+                    val cardBounds = remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
                     LiveRoomCard(
                         model = card,
                         enableSharedCoverTransition = true,
                         onClick = { onLiveClick(room.roomid, room.title, room.uname) },
-                        onLongPress = { actionCard = card },
+                        onLongPress = { bounds ->
+                            cardBounds.value = bounds
+                            actionCardBounds = bounds
+                            actionCard = card
+                        },
+                        onBoundsChanged = { cardBounds.value = it },
                     )
                 }
             }
@@ -427,6 +434,7 @@ private fun LiveAreaRoomPage(
     actionCard?.let { card ->
         LiveCardActionMenu(
             card = card,
+            anchorBounds = actionCardBounds,
             onDismiss = { actionCard = null },
             onBlock = { field ->
                 actionCard = null

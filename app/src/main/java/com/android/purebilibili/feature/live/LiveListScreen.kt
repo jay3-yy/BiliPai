@@ -640,6 +640,7 @@ internal fun LiveListScreen(
     val palette = rememberLiveChromePalette()
     val coroutineScope = rememberCoroutineScope()
     var actionCard by remember { mutableStateOf<LiveRoomCardUiModel?>(null) }
+    var actionCardBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var editingBlockField by remember { mutableStateOf<LiveBlockField?>(null) }
     var editingBlockValue by remember { mutableStateOf("") }
     var coverToSave by remember { mutableStateOf<LiveRoomCardUiModel?>(null) }
@@ -791,7 +792,10 @@ internal fun LiveListScreen(
                 onLoadMore = viewModel::loadMore,
                 onAreaDetailClick = onAreaDetailClick,
                 onFollowingClick = onFollowingClick,
-                onLongPressCard = { actionCard = it },
+                onLongPressCard = { card, bounds ->
+                    actionCardBounds = bounds
+                    actionCard = card
+                },
                 onFeedback = { card, source -> feedbackSource = source; feedbackCard = card },
             )
         }
@@ -866,6 +870,7 @@ internal fun LiveListScreen(
     actionCard?.let { card ->
         LiveCardActionMenu(
             card = card,
+            anchorBounds = actionCardBounds,
             onDismiss = { actionCard = null },
             onBlock = { field ->
                 actionCard = null
@@ -888,13 +893,17 @@ internal fun LiveListScreen(
 @Composable
 internal fun LiveCardActionMenu(
     card: LiveRoomCardUiModel,
+    anchorBounds: androidx.compose.ui.geometry.Rect?,
     onDismiss: () -> Unit,
     onBlock: (LiveBlockField) -> Unit,
     onSaveCover: () -> Unit,
 ) {
+    // 玻璃菜单必须有真实卡片锚点；页面根部组合的隐藏锚点会落到右上角。
     AppDropdownMenu(
         expanded = true,
         onDismissRequest = onDismiss,
+        glassSource = null,
+        glassAnchorBounds = anchorBounds,
     ) {
         LiveBlockField.entries
             .filter { it.prefill(card).isNotBlank() }
@@ -952,7 +961,7 @@ internal fun LiveHomeContent(
     onLoadMore: () -> Unit,
     onAreaDetailClick: (Int, Int, String) -> Unit,
     onFollowingClick: () -> Unit,
-    onLongPressCard: (LiveRoomCardUiModel) -> Unit = {},
+    onLongPressCard: (LiveRoomCardUiModel, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
     onFeedback: (LiveRoomCardUiModel, com.android.purebilibili.core.ui.components.AppGlassMenuSource) -> Unit = { _, _ -> },
 ) {
     val skeletonAnimationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate(
@@ -1076,11 +1085,15 @@ internal fun LiveHomeContent(
                         val model = remember(item, showFirstFrame) {
                             item.toLiveRoomCardUiModel(showFirstFrame)
                         }
+                        val cardBounds = remember { androidx.compose.runtime.mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
                         LiveRoomCard(
                             model = model,
                             enableSharedCoverTransition = true,
                             onClick = { onLiveClick(item.roomId, item.title, item.uname) },
-                            onLongPress = { onLongPressCard(model) },
+                            onLongPress = { bounds ->
+                                onLongPressCard(model, bounds)
+                            },
+                            onBoundsChanged = { cardBounds.value = it },
                             onFeedback = { source -> onFeedback(model, source) },
                         )
                     }

@@ -1309,7 +1309,8 @@ object LiveRepository {
                 )
             )
             check(TokenManager.accountIdentity.value == account) { "Live account changed" }
-            parseLiveShieldInfo(api.getLiveInfoByUser(params, session).string())
+            val rawShieldJson = api.getLiveInfoByUser(params, session).string()
+            parseLiveShieldInfo(rawShieldJson)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Result.failure(e)
