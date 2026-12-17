@@ -626,7 +626,7 @@ internal fun resolveMediaControlType(controlType: Int): MediaControlType? {
 }
 
 internal fun resolveMediaButtonControlType(keyCode: Int, action: Int): MediaControlType? {
-    if (action != KeyEvent.ACTION_DOWN) return null
+    if (action != KeyEvent.ACTION_UP) return null
     return when (keyCode) {
         KeyEvent.KEYCODE_MEDIA_PREVIOUS -> MediaControlType.PREVIOUS
         KeyEvent.KEYCODE_MEDIA_NEXT -> MediaControlType.NEXT
@@ -638,6 +638,22 @@ internal fun resolveMediaButtonControlType(keyCode: Int, action: Int): MediaCont
         KeyEvent.KEYCODE_MEDIA_STOP -> MediaControlType.PAUSE
         else -> null
     }
+}
+
+internal fun isMediaButtonKeyCode(keyCode: Int): Boolean {
+    return resolveMediaButtonControlType(keyCode, KeyEvent.ACTION_UP) != null
+}
+
+internal fun shouldTriggerMediaButtonControl(
+    keyCode: Int,
+    action: Int,
+    downTime: Long,
+    pendingKeyCode: Int?,
+    pendingDownTime: Long?
+): Boolean {
+    return action == KeyEvent.ACTION_UP &&
+        pendingKeyCode == keyCode &&
+        pendingDownTime == downTime
 }
 
 internal fun resolvePipPlaybackControlType(
@@ -2736,6 +2752,8 @@ class MiniPlayerManager private constructor(private val context: Context) :
     // --- MediaSession ---
     var mediaSession: MediaSession? = null
     private var mediaSessionNavigationAvailability: QueueNavigationAvailability? = null
+    private var pendingMediaButtonKeyCode: Int? = null
+    private var pendingMediaButtonDownTime: Long? = null
 
     private inner class QueueAwareSessionPlayer(
         private val delegatePlayer: Player
@@ -2884,10 +2902,34 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT) as? KeyEvent
             }
             Logger.d(TAG, " onMediaButtonEvent: action=${intent.action} keyCode=${keyEvent?.keyCode} keyAction=${keyEvent?.action}")
-            val controlType = keyEvent?.let { resolveMediaButtonControlType(it.keyCode, it.action) }
-            if (controlType != null) {
-                Logger.d(TAG, "🎮 媒体按键控制: $controlType")
-                performMediaControl(controlType, fromHardwareMediaButton = true)
+            if (keyEvent != null && isMediaButtonKeyCode(keyEvent.keyCode)) {
+                when (keyEvent.action) {
+                    KeyEvent.ACTION_DOWN -> {
+                        if (keyEvent.repeatCount == 0) {
+                            pendingMediaButtonKeyCode = keyEvent.keyCode
+                            pendingMediaButtonDownTime = keyEvent.downTime
+                        }
+                    }
+                    KeyEvent.ACTION_UP -> {
+                        val shouldControl = shouldTriggerMediaButtonControl(
+                            keyCode = keyEvent.keyCode,
+                            action = keyEvent.action,
+                            downTime = keyEvent.downTime,
+                            pendingKeyCode = pendingMediaButtonKeyCode,
+                            pendingDownTime = pendingMediaButtonDownTime
+                        )
+                        pendingMediaButtonKeyCode = null
+                        pendingMediaButtonDownTime = null
+                        val controlType = resolveMediaButtonControlType(
+                            keyCode = keyEvent.keyCode,
+                            action = keyEvent.action
+                        )
+                        if (shouldControl && controlType != null) {
+                            Logger.d(TAG, "🎮 媒体按键控制: $controlType")
+                            performMediaControl(controlType, fromHardwareMediaButton = true)
+                        }
+                    }
+                }
                 return true
             }
             return super.onMediaButtonEvent(session, controllerInfo, intent)
@@ -3346,6 +3388,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 context, 0, sessionIntent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
+            clearPendingMediaButtonPress()
             mediaSession = MediaSession.Builder(context, QueueAwareSessionPlayer(_player!!))
                 .setSessionActivity(pendingIntent)
                 .setCallback(mediaSessionCallback)  //  支持系统媒体控件
@@ -3705,6 +3748,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
     }
 
     private fun releaseMediaSession() {
+        clearPendingMediaButtonPress()
         mediaSession?.release()
         mediaSession = null
         mediaSessionNavigationAvailability = null
@@ -3718,6 +3762,11 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 Logger.w(TAG, "Failed to request playback widget update", e)
             }
         }
+    }
+
+    private fun clearPendingMediaButtonPress() {
+        pendingMediaButtonKeyCode = null
+        pendingMediaButtonDownTime = null
     }
 
     private fun clearPlaybackNotificationArtifacts(stopServiceDirectly: Boolean = false) {
@@ -3936,6 +3985,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
             shouldRebindMediaSessionPlayer(mediaSession?.player, newPlayer) ||
             mediaSessionNavigationAvailability != navigationAvailability
         ) {
+            clearPendingMediaButtonPress()
             Logger.d(
                 TAG,
                 "🎯 Updating MediaSession player: ${mediaSession?.player.hashCode()} -> ${newPlayer.hashCode()}, navigation=$navigationAvailability"

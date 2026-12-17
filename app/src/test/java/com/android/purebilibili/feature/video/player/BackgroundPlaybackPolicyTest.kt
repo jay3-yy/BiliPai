@@ -1204,41 +1204,77 @@ class BackgroundPlaybackPolicyTest {
             MediaControlType.PREVIOUS,
             resolveMediaButtonControlType(
                 keyCode = android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS,
-                action = android.view.KeyEvent.ACTION_DOWN
+                action = android.view.KeyEvent.ACTION_UP
             )
         )
         assertEquals(
             MediaControlType.PLAY_PAUSE,
             resolveMediaButtonControlType(
                 keyCode = android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                action = android.view.KeyEvent.ACTION_DOWN
+                action = android.view.KeyEvent.ACTION_UP
             )
         )
         assertEquals(
             MediaControlType.PLAY_PAUSE,
             resolveMediaButtonControlType(
                 keyCode = android.view.KeyEvent.KEYCODE_HEADSETHOOK,
-                action = android.view.KeyEvent.ACTION_DOWN
+                action = android.view.KeyEvent.ACTION_UP
             )
         )
         assertEquals(
             MediaControlType.PAUSE,
             resolveMediaButtonControlType(
                 keyCode = android.view.KeyEvent.KEYCODE_MEDIA_STOP,
-                action = android.view.KeyEvent.ACTION_DOWN
+                action = android.view.KeyEvent.ACTION_UP
             )
         )
         assertEquals(
             MediaControlType.NEXT,
             resolveMediaButtonControlType(
                 keyCode = android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
-                action = android.view.KeyEvent.ACTION_DOWN
+                action = android.view.KeyEvent.ACTION_UP
             )
         )
         assertNull(
             resolveMediaButtonControlType(
                 keyCode = android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
-                action = android.view.KeyEvent.ACTION_UP
+                action = android.view.KeyEvent.ACTION_DOWN
+            )
+        )
+    }
+
+    @Test
+    fun mediaButtonOnlyControlsAfterMatchingKeyUp() {
+        val keyCode = android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+        val downTime = 42L
+
+        assertTrue(isMediaButtonKeyCode(keyCode))
+        assertFalse(isMediaButtonKeyCode(android.view.KeyEvent.KEYCODE_VOLUME_UP))
+        assertFalse(
+            shouldTriggerMediaButtonControl(
+                keyCode = keyCode,
+                action = android.view.KeyEvent.ACTION_DOWN,
+                downTime = downTime,
+                pendingKeyCode = keyCode,
+                pendingDownTime = downTime
+            )
+        )
+        assertFalse(
+            shouldTriggerMediaButtonControl(
+                keyCode = keyCode,
+                action = android.view.KeyEvent.ACTION_UP,
+                downTime = downTime,
+                pendingKeyCode = null,
+                pendingDownTime = null
+            )
+        )
+        assertTrue(
+            shouldTriggerMediaButtonControl(
+                keyCode = keyCode,
+                action = android.view.KeyEvent.ACTION_UP,
+                downTime = downTime,
+                pendingKeyCode = keyCode,
+                pendingDownTime = downTime
             )
         )
     }
