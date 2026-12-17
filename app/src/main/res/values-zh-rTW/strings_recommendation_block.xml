@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rec_block_title">封鎖標題</string>
+    <string name="rec_block_up">封鎖 UP 主名稱</string>
+    <string name="rec_block_uid">封鎖此 UP 主帳號</string>
+    <string name="rec_block_title_rules">推薦影片標題封鎖</string>
+    <string name="rec_block_up_rules">推薦影片 UP 主名稱封鎖</string>
+    <string name="rec_block_manage_hint">跟隨內容過濾插件生效，可編輯或刪除關鍵字</string>
+    <string name="rec_block_count">%1$d 條</string>
+    <string name="rec_block_title_contains">標題包含</string>
+    <string name="rec_block_up_contains">UP 主名稱包含</string>
+    <string name="rec_block_lines">每行一個關鍵字，刪除對應行即可取消封鎖。</string>
+    <string name="rec_block_up_hint">可刪改暱稱。僅在首頁推薦隱藏暱稱含此詞的 UP 主影片，不封鎖帳號。</string>
+    <string name="rec_block_title_hint">可刪改標題。僅在首頁推薦隱藏標題含此詞的影片。</string>
+    <string name="rec_block_confirm">確認封鎖</string>
+    <string name="rec_block_unchanged">封鎖規則未變更</string>
+    <string name="rec_block_added">已新增首頁推薦封鎖詞</string>
+    <string name="rec_block_saved">已更新首頁推薦封鎖詞</string>
+    <string name="rec_block_undone">已復原本次封鎖</string>
+    <string name="rec_block_local_only">封鎖帳號 (僅本地)</string>
+    <string name="rec_block_local_and_remote">封鎖帳號 (本地+拉黑)</string>
+    <string name="rec_block_local_only_done">已僅本地封鎖該 UP 主</string>
+</resources>

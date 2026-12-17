@@ -16,18 +16,37 @@ internal class LiveDanmakuFilterPolicy(
     private val blockImageOnlyDanmaku = blockImageOnlyDanmaku
     private val blockNonFormalMembers = info.rank > 0
 
-    fun blocks(item: LiveDanmakuItem): Boolean {
-        if (item.isSelf || item.isSystem || item.isSuperChat) return false
-        if (blockImageOnlyDanmaku && isImageOnlyLiveDanmaku(item)) return true
-        if (item.uid in userIds) return true
-        if (keywords.any { item.text.contains(it) }) return true
+    /** 返回命中的规则；null 表示放行。用于过滤历史只记录关键词/用户命中。 */
+    fun matchedRule(item: LiveDanmakuItem): LiveDanmakuMatchedRule? {
+        if (item.isSelf || item.isSystem || item.isSuperChat) return null
+        if (blockImageOnlyDanmaku && isImageOnlyLiveDanmaku(item)) {
+            return LiveDanmakuMatchedRule.ImageOnly
+        }
+        if (item.uid in userIds) return LiveDanmakuMatchedRule.User(item.uid)
+        keywords.firstOrNull { item.text.contains(it) }
+            ?.let { return LiveDanmakuMatchedRule.Keyword(it) }
         val privileged = item.isAdmin || item.guardLevel > 0
-        if (!privileged && level > 0 && item.userLevelKnown && item.userLevel < level) return true
+        if (!privileged && level > 0 && item.userLevelKnown && item.userLevel < level) {
+            return LiveDanmakuMatchedRule.Level(level)
+        }
         if (!privileged && blockNonFormalMembers &&
             item.userRankKnown && item.userRank < FORMAL_MEMBER_RANK
-        ) return true
-        return false
+        ) {
+            return LiveDanmakuMatchedRule.Rank
+        }
+        return null
     }
+
+    fun blocks(item: LiveDanmakuItem): Boolean = matchedRule(item) != null
+}
+
+/** 直播弹幕命中类型；过滤历史当前只展示关键词和屏蔽用户。 */
+internal sealed interface LiveDanmakuMatchedRule {
+    data class Keyword(val word: String) : LiveDanmakuMatchedRule
+    data class User(val uid: Long) : LiveDanmakuMatchedRule
+    data class Level(val threshold: Int) : LiveDanmakuMatchedRule
+    data object Rank : LiveDanmakuMatchedRule
+    data object ImageOnly : LiveDanmakuMatchedRule
 }
 
 /** 整条弹幕都是表情图片或表情占位，没有真实文字。 */

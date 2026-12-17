@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.dynamic
 
 import com.android.purebilibili.core.store.ContentFilterReason
+import com.android.purebilibili.core.store.home.DynamicFeedTypeFilterPreferences
 import com.android.purebilibili.data.model.response.DynamicItem
 import com.android.purebilibili.data.repository.recordFilteredDynamic
 
@@ -12,6 +13,7 @@ data class DynamicFeedFilterState(
     val hideReserve: Boolean = false,
     val hideArticle: Boolean = false,
     val hideLiveRcmd: Boolean = false,
+    val hideChargingExclusive: Boolean = false,
 ) {
     val hasTypeFilter: Boolean
         get() = hideForward ||
@@ -19,11 +21,36 @@ data class DynamicFeedFilterState(
             hideGoods ||
             hideReserve ||
             hideArticle ||
-            hideLiveRcmd
+            hideLiveRcmd ||
+            hideChargingExclusive
 
     val isActive: Boolean
         get() = selectedFollowGroupTagId != null || hasTypeFilter
 }
+
+internal fun DynamicFeedTypeFilterPreferences.toFilterState(
+    selectedFollowGroupTagId: Long?,
+): DynamicFeedFilterState = DynamicFeedFilterState(
+    selectedFollowGroupTagId = selectedFollowGroupTagId,
+    hideForward = hideForward,
+    hideLottery = hideLottery,
+    hideGoods = hideGoods,
+    hideReserve = hideReserve,
+    hideArticle = hideArticle,
+    hideLiveRcmd = hideLiveRcmd,
+    hideChargingExclusive = hideChargingExclusive,
+)
+
+internal fun DynamicFeedFilterState.toPreferences(): DynamicFeedTypeFilterPreferences =
+    DynamicFeedTypeFilterPreferences(
+        hideForward = hideForward,
+        hideLottery = hideLottery,
+        hideGoods = hideGoods,
+        hideReserve = hideReserve,
+        hideArticle = hideArticle,
+        hideLiveRcmd = hideLiveRcmd,
+        hideChargingExclusive = hideChargingExclusive,
+    )
 
 internal fun filterDynamicFeedItems(
     items: List<DynamicItem>,
@@ -50,6 +77,9 @@ internal fun resolveDynamicTypeFilterReason(
     }
     if (filter.hideLiveRcmd && (item.type == "DYNAMIC_TYPE_LIVE_RCMD" || item.orig?.type == "DYNAMIC_TYPE_LIVE_RCMD")) {
         return ContentFilterReason.DYNAMIC_LIVE
+    }
+    if (filter.hideChargingExclusive && (isChargingExclusiveDynamic(item) || item.orig?.let(::isChargingExclusiveDynamic) == true)) {
+        return ContentFilterReason.DYNAMIC_CHARGING_EXCLUSIVE
     }
     if (filter.hideGoods && (isGoodsDynamic(item) || item.orig?.let(::isGoodsDynamic) == true)) {
         return ContentFilterReason.GOODS_DYNAMIC
@@ -92,6 +122,15 @@ internal fun extractDynamicFilterText(item: DynamicItem): String = buildString {
         if (isNotEmpty()) append('\n')
         appendDynamicOwnText(orig)
     }
+}
+
+private fun isChargingExclusiveDynamic(item: DynamicItem): Boolean {
+    // 视频/合集卡上的结构化标记，聚合 is_charging_arc / is_upower_exclusive / ugc_pay / badge。
+    val major = item.modules.module_dynamic?.major
+    if (major?.archive?.isChargingExclusive == true) return true
+    if (major?.ugc_season?.archive?.isChargingExclusive == true) return true
+    // 充电专属图文动态的 basic.is_only_fans 标记。
+    return item.basic?.is_only_fans == true
 }
 
 private fun isGoodsDynamic(item: DynamicItem): Boolean {

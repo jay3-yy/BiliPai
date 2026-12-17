@@ -251,7 +251,7 @@ fun LiveFollowingScreen(
                             model = card,
                             enableSharedCoverTransition = true,
                             onClick = { onLiveClick(item.roomid, item.title, item.uname) },
-                            onLongPress = { coverToSave = card },
+                            onLongPress = { _ -> coverToSave = card },
                         )
                     }
                     item(key = LIVE_GRID_LOAD_MORE_KEY, contentType = "live_grid_footer", span = { GridItemSpan(maxLineSpan) }) {

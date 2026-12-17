@@ -1365,6 +1365,7 @@
     <string name="filtered_content_history_comments">Comments</string>
     <string name="filtered_content_history_videos">Videos</string>
     <string name="filtered_content_history_dynamics">Dynamics</string>
+    <string name="filtered_content_history_lives">Live</string>
     <string name="filtered_content_history_empty">No entries this session</string>
     <string name="filtered_content_history_no_text">No text</string>
     <string name="filtered_content_reason_user">Blocked user</string>
@@ -1392,6 +1393,9 @@
     <string name="filtered_content_reason_dynamic_reserve">Hidden reserve dynamic</string>
     <string name="filtered_content_reason_dynamic_article">Hidden article dynamic</string>
     <string name="filtered_content_reason_dynamic_live">Hidden live dynamic</string>
+    <string name="filtered_content_reason_dynamic_charging_exclusive">Hidden charging-exclusive dynamic</string>
+    <string name="filtered_content_reason_live_danmaku_keyword">Live danmaku blocked keyword</string>
+    <string name="filtered_content_reason_live_danmaku_user">Live blocked user</string>
     <string name="hot_danmaku_send_plus_one">Plus one, send the same danmaku</string>
     <string name="hot_danmaku_send_error">Could not send. Try again.</string>
     <string name="message_select_conversation">Select a conversation</string>

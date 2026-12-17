@@ -1366,6 +1366,7 @@
     <string name="filtered_content_history_comments">评论</string>
     <string name="filtered_content_history_videos">视频</string>
     <string name="filtered_content_history_dynamics">动态</string>
+    <string name="filtered_content_history_lives">直播</string>
     <string name="filtered_content_history_empty">本次会话暂无记录</string>
     <string name="filtered_content_history_no_text">无文字内容</string>
     <string name="filtered_content_reason_user">用户黑名单</string>
@@ -1393,6 +1394,9 @@
     <string name="filtered_content_reason_dynamic_reserve">隐藏预约动态</string>
     <string name="filtered_content_reason_dynamic_article">隐藏专栏动态</string>
     <string name="filtered_content_reason_dynamic_live">隐藏直播动态</string>
+    <string name="filtered_content_reason_dynamic_charging_exclusive">隐藏充电专属动态</string>
+    <string name="filtered_content_reason_live_danmaku_keyword">直播弹幕屏蔽词</string>
+    <string name="filtered_content_reason_live_danmaku_user">直播屏蔽用户</string>
     <string name="hot_danmaku_send_plus_one">加一，发送同款弹幕</string>
     <string name="hot_danmaku_send_error">发送失败，请重试</string>
     <string name="message_select_conversation">选择一个会话</string>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rec_block_title">Block by title</string>
+    <string name="rec_block_up">Block by name</string>
+    <string name="rec_block_uid">Block this account</string>
+    <string name="rec_block_title_rules">Blocked titles in recommendations</string>
+    <string name="rec_block_up_rules">Blocked creator names in recommendations</string>
+    <string name="rec_block_manage_hint">Edit keywords; they follow the content-filter plugin</string>
+    <string name="rec_block_count">%1$d</string>
+    <string name="rec_block_title_contains">Title contains</string>
+    <string name="rec_block_up_contains">Creator name contains</string>
+    <string name="rec_block_lines">One keyword per line. Delete a line to unblock it.</string>
+    <string name="rec_block_up_hint">Edit the name to hide videos from any matching creator on Home. Accounts remain unblocked.</string>
+    <string name="rec_block_title_hint">Edit the text to hide videos with matching titles in Home recommendations only.</string>
+    <string name="rec_block_confirm">Hide matches</string>
+    <string name="rec_block_unchanged">No changes to blocked keywords</string>
+    <string name="rec_block_added">Keyword blocked in Home recommendations</string>
+    <string name="rec_block_saved">Home filters updated</string>
+    <string name="rec_block_undone">Keyword unblocked</string>
+    <string name="rec_block_local_only">Block account (local only)</string>
+    <string name="rec_block_local_and_remote">Block account (local + Bilibili)</string>
+    <string name="rec_block_local_only_done">Creator blocked locally</string>
+</resources>

@@ -43,6 +43,7 @@ import com.android.purebilibili.core.ui.components.AppIconButton
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.components.AppOutlinedTextField
+import com.android.purebilibili.core.ui.components.AppSlider
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
@@ -384,7 +385,8 @@ private fun LiveRuleSection(
     LaunchedEffect(enabled, savedLevel) {
         if (enabled) level = savedLevel.toFloat()
     }
-    val active = savedLevel > 0 || (shieldInfo?.rank ?: 0) > 0 || (shieldInfo?.verify ?: 0) > 0
+    // 开关只聚合“非正式会员/未绑定用户”；用户等级是独立阈值，不参与全局开关显示。
+    val active = (shieldInfo?.rank ?: 0) > 0 || (shieldInfo?.verify ?: 0) > 0
     Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
         AppText(stringResource(R.string.w12_live_global_block), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -396,7 +398,7 @@ private fun LiveRuleSection(
             )
         }
         AppText(stringResource(R.string.w12_live_user_level_below_fmt, level.roundToInt()))
-        com.android.purebilibili.core.ui.components.AppSlider(
+        AppSlider(
             value = level,
             onValueChange = { level = it },
             valueRange = 0f..60f,

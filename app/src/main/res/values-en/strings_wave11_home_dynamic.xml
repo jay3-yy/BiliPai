@@ -184,6 +184,7 @@
     <string name="w11_hide_reserve">Hide Reminders</string>
     <string name="w11_hide_article">Hide Articles</string>
     <string name="w11_hide_live_rcmd">Hide Live Picks</string>
+    <string name="w11_hide_charging_exclusive">Hide charging-exclusive dynamics</string>
     <string name="w11_filter_keyword_tip">Keyword filters moved to Plugin Center → Content Filter → Shared Blocked Words (check Feed Content).</string>
     <string name="w11_img_load_failed_retry">Failed to load image. Please try again.</string>
     <string name="w11_crop_image">Crop Image</string>

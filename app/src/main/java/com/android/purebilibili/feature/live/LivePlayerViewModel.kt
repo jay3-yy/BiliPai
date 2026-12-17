@@ -43,6 +43,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -187,6 +188,23 @@ sealed interface LivePlayerEvent {
     data class LikeFeedback(val message: String) : LivePlayerEvent
     data class DanmakuSent(val message: String) : LivePlayerEvent
     data object EmoticonSent : LivePlayerEvent
+}
+
+internal data class LiveShieldLocalFlags(
+    val rank: Boolean?,
+    val verify: Boolean?,
+)
+
+internal fun LiveShieldLocalFlags?.resolveRank(cloudRank: Int): Int = when {
+    this == null -> cloudRank
+    rank == false -> 0
+    else -> maxOf(cloudRank, 1)
+}
+
+internal fun LiveShieldLocalFlags?.resolveVerify(cloudVerify: Int): Int = when {
+    this == null -> cloudVerify
+    verify == false -> 0
+    else -> maxOf(cloudVerify, 1)
 }
 
 /**
@@ -1211,7 +1229,10 @@ class LivePlayerViewModel : ViewModel() {
                     reportTs = seed.reportTs,
                     reportSign = seed.reportSign
                 )
-                if (danmakuFilter.blocks(item)) return@forEach
+                if (danmakuFilter.blocks(item)) {
+                    recordLiveDanmakuFilterHit(item, danmakuFilter.matchedRule(item), account)
+                    return@forEach
+                }
                 recordChatHistory(item)
             }
             publishChatHistory()
@@ -1558,15 +1579,31 @@ class LivePlayerViewModel : ViewModel() {
         val generation = shieldRoomGeneration
         shieldInfoMutex.withLock {
             val localLevel = readLiveShieldLevel(account.mid)
+            val localFlags = readLiveShieldLocalFlags(account.mid)
             if (!isCurrentShieldTarget(roomId, generation, account)) return@withLock
-            if (localLevel != null) {
+            if (localLevel != null || localFlags != null) {
                 val previous = _shieldInfo.value.takeIf { shieldAccount == account } ?: LiveShieldInfo()
-                applyLiveShieldInfo(previous.copy(level = localLevel), account)
+                applyLiveShieldInfo(
+                    previous.copy(
+                        level = localLevel ?: previous.level,
+                        rank = localFlags.resolveRank(previous.rank),
+                        verify = localFlags.resolveVerify(previous.verify),
+                    ),
+                    account,
+                )
             }
             LiveRepository.getLiveShieldInfo(roomId, account).onSuccess { info ->
                 currentCoroutineContext().ensureActive()
                 if (isCurrentShieldTarget(roomId, generation, account)) {
-                    applyLiveShieldInfo(info.copy(level = localLevel ?: info.level), account)
+                    applyLiveShieldInfo(
+                        info.copy(
+                            level = localLevel ?: info.level,
+                            // user_silent 已不再可靠回读 rank/verify；本地开关优先。
+                            rank = localFlags.resolveRank(info.rank),
+                            verify = localFlags.resolveVerify(info.verify),
+                        ),
+                        account,
+                    )
                 }
             }
         }
@@ -1580,13 +1617,39 @@ class LivePlayerViewModel : ViewModel() {
         return mid?.takeIf { it > 0L }?.let { SettingsManager.getLiveDanmakuBlockLevel(context, it).first() }
     }
 
-    private suspend fun writeLiveShieldLevel(mid: Long?, level: Int): Result<Unit> {
+    private suspend fun readLiveShieldLocalFlags(mid: Long?): LiveShieldLocalFlags? {
+        val context = NetworkModule.appContext ?: return null
+        if (mid == null || mid <= 0L) return null
+        // 云端已不再可靠保存 rank/verify；本地未设置时都默认开启。
+        return LiveShieldLocalFlags(
+            rank = SettingsManager.getLiveDanmakuBlockRank(context, mid).first(),
+            verify = SettingsManager.getLiveDanmakuBlockVerify(context, mid).first(),
+        )
+    }
+
+    private suspend fun writeLiveShieldLocalFlag(
+        mid: Long?,
+        rule: LiveShieldRule,
+        value: Int,
+    ): Result<Unit> {
         val context = NetworkModule.appContext
         if (context == null || mid == null || mid <= 0L) {
             return Result.failure(IllegalStateException(localizedString(R.string.w12_live_block_rules_failed, "屏蔽规则设置失败")))
         }
+        val enabled = value > 0
         return try {
-            SettingsManager.setLiveDanmakuBlockLevel(context, mid, level)
+            // rank/verify 云端接口已经不可靠回读；两个开关改为本地持久化，避免重启被云端 0 覆盖。
+            withContext(NonCancellable) {
+                when (rule) {
+                    LiveShieldRule.LEVEL -> {
+                        // 等级阈值是用户主动提交的本地偏好；退出播放页可能触发 ViewModel 清理，
+                        // DataStore 写入必须脱离取消链，否则“拖到 0/60 后立刻退出”会丢保存。
+                        SettingsManager.setLiveDanmakuBlockLevel(context, mid, value.coerceIn(0, 60))
+                    }
+                    LiveShieldRule.RANK -> SettingsManager.setLiveDanmakuBlockRank(context, mid, enabled)
+                    LiveShieldRule.VERIFY -> SettingsManager.setLiveDanmakuBlockVerify(context, mid, enabled)
+                }
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -1598,8 +1661,43 @@ class LivePlayerViewModel : ViewModel() {
         shieldAccount = account
         _shieldInfo.value = info
         danmakuFilter = LiveDanmakuFilterPolicy(info, blockImageOnlyDanmaku)
-        val removed = recentChatMessages.removeAll { danmakuFilter.blocks(it.item) }
+        val removed = recentChatMessages.removeAll { message ->
+            val item = message.item
+            val blocked = danmakuFilter.blocks(item)
+            if (blocked) recordLiveDanmakuFilterHit(item, danmakuFilter.matchedRule(item), account)
+            blocked
+        }
         if (removed) publishChatHistory()
+    }
+
+    /** 只把云端关键词/屏蔽用户命中写入过滤历史；同一条命中由历史按 id 去重。 */
+    private fun recordLiveDanmakuFilterHit(
+        item: LiveDanmakuItem,
+        matched: LiveDanmakuMatchedRule?,
+        account: AccountSessionIdentity,
+    ) {
+        val (reason, rule) = when (matched) {
+            is LiveDanmakuMatchedRule.Keyword ->
+                com.android.purebilibili.core.store.ContentFilterReason.LIVE_DANMAKU_KEYWORD to matched.word
+            is LiveDanmakuMatchedRule.User ->
+                com.android.purebilibili.core.store.ContentFilterReason.LIVE_DANMAKU_USER to matched.uid.toString()
+            else -> return
+        }
+        com.android.purebilibili.core.store.ContentFilterHistory.record(
+            com.android.purebilibili.core.store.FilteredContentKind.LIVE,
+            com.android.purebilibili.core.store.ContentFilterHit(
+                id = buildString {
+                    append("danmaku:")
+                    append(item.idStr.ifBlank { "${item.uid}:${item.text.hashCode()}" })
+                },
+                text = item.text,
+                author = item.uname,
+                reason = reason,
+                authorMid = item.uid,
+                matchedRule = rule,
+            ),
+            session = account,
+        )
     }
 
     fun addShieldKeyword(keyword: String) {
@@ -1629,10 +1727,11 @@ class LivePlayerViewModel : ViewModel() {
     }
 
     fun setGlobalShieldEnabled(enabled: Boolean) {
+        // 全局开关聚合“非正式会员/未绑定用户”两个本地规则；等级阈值保持独立。
         val changes = if (enabled) {
             mapOf(LiveShieldRule.RANK to 1, LiveShieldRule.VERIFY to 1)
         } else {
-            LiveShieldRule.entries.associateWith { 0 }
+            mapOf(LiveShieldRule.RANK to 0, LiveShieldRule.VERIFY to 0)
         }
         updateSilentRules(changes)
     }
@@ -1649,18 +1748,20 @@ class LivePlayerViewModel : ViewModel() {
                         changes,
                         write = { rule, value ->
                             if (!isCurrentShieldTarget(roomId, generation, account)) throw CancellationException()
-                            if (rule.isCloudSynced) {
-                                LiveRepository.setLiveSilentRule(rule.apiType, value, account)
-                            } else {
-                                writeLiveShieldLevel(account.mid, value)
-                            }
+                            // rank/verify 不再交给不可靠云端；全部规则本地持久化。
+                            writeLiveShieldLocalFlag(account.mid, rule, value)
                         },
                         read = {
                             if (!isCurrentShieldTarget(roomId, generation, account)) throw CancellationException()
                             val localLevel = readLiveShieldLevel(account.mid)
+                            val localFlags = readLiveShieldLocalFlags(account.mid)
                             if (!isCurrentShieldTarget(roomId, generation, account)) throw CancellationException()
                             LiveRepository.getLiveShieldInfo(roomId, account).map { info ->
-                                info.copy(level = localLevel ?: info.level)
+                                info.copy(
+                                    level = localLevel ?: info.level,
+                                    rank = localFlags.resolveRank(info.rank),
+                                    verify = localFlags.resolveVerify(info.verify),
+                                )
                             }
                         },
                     )
@@ -1678,10 +1779,6 @@ class LivePlayerViewModel : ViewModel() {
                             R.string.w12_live_block_rules_partial,
                             "部分屏蔽规则已更新：%1\$s",
                             failure.toUserFriendlyMessage(localizedString(R.string.w12_live_block_rules_failed, "屏蔽规则设置失败")),
-                        )
-                        !update.confirmed -> localizedString(
-                            R.string.w12_live_block_rules_unconfirmed,
-                            "屏蔽规则已提交，暂未确认云端状态",
                         )
                         else -> localizedString(R.string.w12_live_block_rules_updated, "屏蔽规则已更新")
                     }
@@ -1869,17 +1966,23 @@ class LivePlayerViewModel : ViewModel() {
     }
 
     private fun emitLiveChatItem(item: LiveDanmakuItem) {
-        if (danmakuFilter.blocks(item)) return
+        // 先补齐房间表情资源，再执行过滤；否则房间全局表情尚未异步加载完成时，
+        // 纯表情和带表情的弹幕会以不同状态进入过滤器，甚至被误判成普通文字。
+        val resolved = messageEmoteResolver.resolve(item).copy(originRoomId = currentRoomId)
+        val account = TokenManager.accountIdentity.value
+        if (danmakuFilter.blocks(resolved)) {
+            recordLiveDanmakuFilterHit(resolved, danmakuFilter.matchedRule(resolved), account)
+            return
+        }
         val myMid = com.android.purebilibili.core.store.TokenManager.midCache ?: 0L
-        val isRecentlyMySent = item.uid == myMid
-            && item.text == recentSentDanmaku
+        val isRecentlyMySent = resolved.uid == myMid
+            && resolved.text == recentSentDanmaku
             && (System.currentTimeMillis() - recentSentTime) < 10_000L
         if (isRecentlyMySent) {
             recentSentDanmaku = null
-            android.util.Log.d("LivePlayer", "🔄 Skipped duplicate self-sent danmaku: ${item.text}")
+            android.util.Log.d("LivePlayer", "🔄 Skipped duplicate self-sent danmaku: ${resolved.text}")
             return
         }
-        val resolved = messageEmoteResolver.resolve(item).copy(originRoomId = currentRoomId)
         appendChatHistory(resolved)
         if (!resolved.isSuperChat) _danmakuFlow.tryEmit(resolved)
     }

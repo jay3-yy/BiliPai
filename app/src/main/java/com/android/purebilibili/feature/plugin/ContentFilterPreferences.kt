@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.plugin
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -12,6 +13,10 @@ import com.android.purebilibili.core.store.ContentFilterScope
 import com.android.purebilibili.core.store.ContentFilterSnapshot
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.*
+import com.android.purebilibili.core.store.LiveBlockField
+import com.android.purebilibili.core.store.RecommendationBlockField
+import com.android.purebilibili.feature.home.RecommendationBlockPreference
+import com.android.purebilibili.feature.live.LiveBlockPreference
 import com.android.purebilibili.feature.settings.SettingsIconRole
 import com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon
 import kotlinx.coroutines.launch
@@ -29,6 +34,7 @@ internal fun SharedContentFilterPreferences() {
     var comment by rememberSaveable { mutableStateOf(true) }
     var danmaku by rememberSaveable { mutableStateOf(false) }
     var dynamic by rememberSaveable { mutableStateOf(false) }
+    var editor by rememberSaveable { mutableStateOf<String?>(null) }
     AppPreference(
         title = stringResource(R.string.w15_cf_shared_kw),
         subtitle = stringResource(R.string.w15_cf_shared_kw_sub),
@@ -43,7 +49,48 @@ internal fun SharedContentFilterPreferences() {
             editing = true
         } },
     )
-    LegacyContentKeywordEditors(rules)
+    LegacyPreferenceEntry(
+        title = stringResource(R.string.w15_cf_legacy_ad_kw),
+        subtitle = stringResource(R.string.w15_cf_legacy_ad_desc),
+        value = rules?.adVideoKeywords?.count { it.isNotBlank() },
+        icon = rememberSettingsSemanticIcon(SettingsIconRole.BUILD_SOURCE),
+        enabled = rules != null,
+        onClick = {
+            text = rules!!.adVideoKeywords.joinToString("\n")
+            editor = "ad"
+        },
+    )
+    LegacyPreferenceEntry(
+        title = stringResource(R.string.w15_cf_legacy_dm_kw),
+        subtitle = stringResource(R.string.w15_cf_legacy_dm_desc),
+        value = rules?.legacyDanmakuKeywords?.count { it.isNotBlank() },
+        icon = rememberSettingsSemanticIcon(SettingsIconRole.PIP_DANMAKU),
+        enabled = rules != null,
+        onClick = {
+            text = rules!!.legacyDanmakuKeywords.joinToString("\n")
+            editor = "danmaku"
+        },
+    )
+    LegacyPreferenceEntry(
+        title = stringResource(R.string.w15_cf_legacy_video_regex),
+        subtitle = stringResource(R.string.w15_cf_legacy_video_desc),
+        value = rules?.videoTitlePattern?.lineSequence()?.map(String::trim)?.filter(String::isNotEmpty)?.count(),
+        icon = rememberSettingsSemanticIcon(SettingsIconRole.BUILD_SOURCE),
+        enabled = rules != null,
+        onClick = {
+            text = rules!!.videoTitlePattern
+            editor = "video"
+        },
+    )
+    RecommendationBlockPreference(RecommendationBlockField.UP_NAME)
+    LiveBlockPreference(LiveBlockField.TITLE)
+    LiveBlockPreference(LiveBlockField.UP_NAME)
+    LegacyContentKeywordEditorDialog(
+        editor = editor,
+        text = text,
+        onTextChange = { text = it },
+        onDismiss = { editor = null },
+    )
     if (editing) AppAlertDialog(
         onDismissRequest = { editing = false },
         title = { AppText(stringResource(R.string.w15_cf_shared_kw)) },
@@ -135,31 +182,41 @@ internal fun SharedBlockedUsersPreference() {
 }
 
 @Composable
-private fun LegacyContentKeywordEditors(rules: ContentFilterSnapshot?) {
+private fun LegacyPreferenceEntry(
+    title: String,
+    subtitle: String,
+    value: Int?,
+    icon: ImageVector,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    AppPreference(
+        title = title,
+        subtitle = subtitle,
+        value = value?.let { stringResource(R.string.w15_ad_count_items_fmt, it) }
+            ?: stringResource(R.string.w15_loading),
+        icon = icon,
+        onClick = onClick.takeIf { enabled },
+    )
+}
+
+@Composable
+private fun LegacyContentKeywordEditorDialog(
+    editor: String?,
+    text: String,
+    onTextChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var editor by rememberSaveable { mutableStateOf<String?>(null) }
-    var text by rememberSaveable { mutableStateOf("") }
     val regexError = remember(text, editor) {
         if (editor != "video") null else try {
             com.android.purebilibili.core.store.compileContentTitlePattern(text)
             null
         } catch (_: IllegalArgumentException) { context.getString(R.string.w15_bad_regex_fix) }
     }
-    AppTextButton(enabled = rules != null, onClick = {
-        text = rules!!.videoTitlePattern
-        editor = "video"
-    }) { AppText(stringResource(R.string.w15_cf_legacy_video_regex)) }
-    AppTextButton(enabled = rules != null, onClick = {
-        text = rules!!.adVideoKeywords.joinToString("\n")
-        editor = "ad"
-    }) { AppText(stringResource(R.string.w15_cf_legacy_ad_kw)) }
-    AppTextButton(enabled = rules != null, onClick = {
-        text = rules!!.legacyDanmakuKeywords.joinToString("\n")
-        editor = "danmaku"
-    }) { AppText(stringResource(R.string.w15_cf_legacy_dm_kw)) }
     if (editor != null) AppAlertDialog(
-        onDismissRequest = { editor = null },
+        onDismissRequest = onDismiss,
         title = { AppText(when (editor) {
             "video" -> stringResource(R.string.w15_cf_legacy_video_regex)
             "danmaku" -> stringResource(R.string.w15_cf_legacy_dm_kw)
@@ -168,7 +225,7 @@ private fun LegacyContentKeywordEditors(rules: ContentFilterSnapshot?) {
         text = {
             Column {
                 AppText(stringResource(if (editor == "video") R.string.w15_cf_legacy_video_desc else if (editor == "danmaku") R.string.w15_cf_legacy_dm_desc else R.string.w15_cf_legacy_ad_desc))
-                AppTextField(value = text, onValueChange = { text = it }, singleLine = false,
+                AppTextField(value = text, onValueChange = onTextChange, singleLine = false,
                     minLines = 3, maxLines = 8, isError = regexError != null,
                     supportingText = { regexError?.let { AppText(it) } })
             }
@@ -178,9 +235,9 @@ private fun LegacyContentKeywordEditors(rules: ContentFilterSnapshot?) {
                 if (editor == "video") ContentFilterRules.saveVideoPattern(context, text)
                 else if (editor == "danmaku") ContentFilterRules.saveDanmakuKeywords(context, text)
                 else ContentFilterRules.saveAdKeywords(context, text)
-                editor = null
+                onDismiss()
             }
         }) { AppText(stringResource(R.string.w15_save)) } },
-        dismissButton = { AppDialogAction(onClick = { editor = null }) { AppText(stringResource(R.string.w15_cancel)) } },
+        dismissButton = { AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w15_cancel)) } },
     )
 }

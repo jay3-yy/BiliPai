@@ -6,10 +6,13 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class ContentFilterReason {
     BLOCKED_USER, KEYWORD, TITLE_PATTERN, AD_TITLE, GOODS, GOODS_DYNAMIC, AI_BOT, REPEATED_REPLY,
     DURATION, PLAY_COUNT, LIKE_RATIO, CATEGORY, SPONSORED, CLICKBAIT, TAG, PLUGIN,
-    DYNAMIC_FORWARD, DYNAMIC_LOTTERY, DYNAMIC_RESERVE, DYNAMIC_ARTICLE, DYNAMIC_LIVE, LOCAL_COMMENT_RULE,
+    DYNAMIC_FORWARD, DYNAMIC_LOTTERY, DYNAMIC_RESERVE, DYNAMIC_ARTICLE, DYNAMIC_LIVE,
+    DYNAMIC_CHARGING_EXCLUSIVE, LOCAL_COMMENT_RULE,
+    LIVE_DANMAKU_KEYWORD, LIVE_DANMAKU_USER,
+    RECOMMEND_TITLE, RECOMMEND_UP_NAME, LIVE_TITLE, LIVE_UP_NAME,
 }
 
-enum class FilteredContentKind { COMMENT, VIDEO, DYNAMIC }
+enum class FilteredContentKind { COMMENT, VIDEO, DYNAMIC, LIVE }
 
 data class ContentFilterHit(
     val id: String,
@@ -28,6 +31,7 @@ object ContentFilterHistory {
     private val comments = LinkedHashMap<String, ContentFilterHit>()
     private val videos = LinkedHashMap<String, ContentFilterHit>()
     private val dynamics = LinkedHashMap<String, ContentFilterHit>()
+    private val lives = LinkedHashMap<String, ContentFilterHit>()
     private val mutableRevision = MutableStateFlow(0L)
     val revision = mutableRevision.asStateFlow()
     private var account = TokenManager.accountIdentity.value
@@ -44,6 +48,7 @@ object ContentFilterHistory {
             comments.clear()
             videos.clear()
             dynamics.clear()
+            lives.clear()
         }
         val entries = entries(kind)
         if (entries[hit.id] == hit) return
@@ -78,5 +83,6 @@ object ContentFilterHistory {
         FilteredContentKind.COMMENT -> comments
         FilteredContentKind.VIDEO -> videos
         FilteredContentKind.DYNAMIC -> dynamics
+        FilteredContentKind.LIVE -> lives
     }
 }

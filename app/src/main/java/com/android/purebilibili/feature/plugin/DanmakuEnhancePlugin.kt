@@ -11,10 +11,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.MaterialTheme
-import com.android.purebilibili.core.ui.components.AppOutlinedTextField
-import com.android.purebilibili.core.ui.components.AppSwitch
+import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.AppDialogAction
+import com.android.purebilibili.core.ui.components.AppPreference
+import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.AppTextField
+import com.android.purebilibili.feature.settings.SettingsIconRole
+import com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -175,6 +181,8 @@ class DanmakuEnhancePlugin : BuiltinPlugin, DanmakuPluginApi {
         var enableHighlight by remember { mutableStateOf(config.enableHighlight) }
         var blockedUserIds by remember { mutableStateOf(config.blockedUserIds) }
         var highlightKeywords by remember { mutableStateOf(config.highlightKeywords) }
+        var blockedUserIdsDraft by rememberSaveable { mutableStateOf<String?>(null) }
+        var highlightKeywordsDraft by rememberSaveable { mutableStateOf<String?>(null) }
 
         // 加载配置
         LaunchedEffect(Unit) {
@@ -192,87 +200,113 @@ class DanmakuEnhancePlugin : BuiltinPlugin, DanmakuPluginApi {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 启用屏蔽
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    AppText(stringResource(R.string.w15_dm_enable_kw_block), style = MaterialTheme.typography.bodyLarge)
-                }
-                AppSwitch(
-                    checked = enableFilter,
-                    onCheckedChange = { newValue ->
-                        enableFilter = newValue
-                        scope.launch {
-                            persistConfig(context, config.copy(enableFilter = newValue))
-                        }
-                    },
-                )
-            }
+            AppSwitchPreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_BLOCKED_KEYWORDS),
+                title = stringResource(R.string.w15_dm_enable_kw_block),
+                checked = enableFilter,
+                onCheckedChange = { newValue ->
+                    enableFilter = newValue
+                    scope.launch {
+                        persistConfig(context, config.copy(enableFilter = newValue))
+                    }
+                },
+            )
 
             // 屏蔽关键词输入
             if (enableFilter) {
                 SharedContentFilterPreferences()
                 Spacer(modifier = Modifier.height(8.dp))
 
-                AppOutlinedTextField(
-                    value = blockedUserIds,
-                    onValueChange = { newValue ->
-                        blockedUserIds = newValue
-                        scope.launch {
-                            persistConfig(context, config.copy(blockedUserIds = newValue))
-                        }
-                    },
-                    label = { AppText(stringResource(R.string.w15_dm_block_uids_label)) },
-                    placeholder = { AppText(stringResource(R.string.w15_dm_block_uids_hint)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = false,
-                    maxLines = 3
+                AppPreference(
+                    icon = rememberSettingsSemanticIcon(SettingsIconRole.BLOCKED_LIST),
+                    title = stringResource(R.string.w15_dm_block_uids_label),
+                    subtitle = stringResource(R.string.w15_dm_block_uids_hint),
+                    value = blockedUserIds.split(',').map(String::trim).filter(String::isNotEmpty).distinct().size
+                        .let { stringResource(R.string.w15_ad_count_items_fmt, it) },
+                    onClick = { blockedUserIdsDraft = blockedUserIds },
                 )
+                blockedUserIdsDraft?.let { draft ->
+                    AppAlertDialog(
+                        onDismissRequest = { blockedUserIdsDraft = null },
+                        title = { AppText(stringResource(R.string.w15_dm_block_uids_label)) },
+                        text = {
+                            AppTextField(
+                                value = draft,
+                                onValueChange = { blockedUserIdsDraft = it },
+                                label = stringResource(R.string.w15_dm_block_uids_label),
+                                singleLine = false,
+                                minLines = 3,
+                                maxLines = 8,
+                            )
+                        },
+                        confirmButton = {
+                            AppDialogAction(onClick = {
+                                val next = blockedUserIdsDraft.orEmpty()
+                                blockedUserIdsDraft = null
+                                blockedUserIds = next
+                                scope.launch { persistConfig(context, config.copy(blockedUserIds = next)) }
+                            }) { AppText(stringResource(R.string.w15_save)) }
+                        },
+                        dismissButton = {
+                            AppDialogAction(onClick = { blockedUserIdsDraft = null }) { AppText(stringResource(R.string.w15_cancel)) }
+                        },
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
             // 启用高亮
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    AppText(stringResource(R.string.w15_dm_enable_translator_hl), style = MaterialTheme.typography.bodyLarge)
-                    AppText(
-                        stringResource(R.string.w15_dm_enable_translator_hl_sub),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppContentColors.secondaryText()
-                    )
-                }
-                AppSwitch(
-                    checked = enableHighlight,
-                    onCheckedChange = { newValue ->
-                        enableHighlight = newValue
-                        scope.launch {
-                            persistConfig(context, config.copy(enableHighlight = newValue))
-                        }
-                    },
-                )
-            }
+            AppSwitchPreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.DYNAMIC_PREVIEW_TEXT),
+                title = stringResource(R.string.w15_dm_enable_translator_hl),
+                subtitle = stringResource(R.string.w15_dm_enable_translator_hl_sub),
+                checked = enableHighlight,
+                onCheckedChange = { newValue ->
+                    enableHighlight = newValue
+                    scope.launch {
+                        persistConfig(context, config.copy(enableHighlight = newValue))
+                    }
+                },
+            )
 
             // 高亮关键词输入
             if (enableHighlight) {
-                AppOutlinedTextField(
-                    value = highlightKeywords,
-                    onValueChange = { newValue ->
-                        highlightKeywords = newValue
-                        scope.launch {
-                            persistConfig(context, config.copy(highlightKeywords = newValue))
-                        }
-                    },
-                    label = { AppText(stringResource(R.string.w15_dm_hl_kw_label)) },
-                    placeholder = { AppText(stringResource(R.string.w15_dm_hl_kw_hint)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = false,
-                    maxLines = 3
+                AppPreference(
+                    icon = rememberSettingsSemanticIcon(SettingsIconRole.BUILD_SOURCE),
+                    title = stringResource(R.string.w15_dm_hl_kw_label),
+                    subtitle = stringResource(R.string.w15_dm_hl_kw_hint),
+                    value = highlightKeywords.split(',').map(String::trim).filter(String::isNotEmpty).distinct().size
+                        .let { stringResource(R.string.w15_ad_count_items_fmt, it) },
+                    onClick = { highlightKeywordsDraft = highlightKeywords },
                 )
+                highlightKeywordsDraft?.let { draft ->
+                    AppAlertDialog(
+                        onDismissRequest = { highlightKeywordsDraft = null },
+                        title = { AppText(stringResource(R.string.w15_dm_hl_kw_label)) },
+                        text = {
+                            AppTextField(
+                                value = draft,
+                                onValueChange = { highlightKeywordsDraft = it },
+                                label = stringResource(R.string.w15_dm_hl_kw_label),
+                                singleLine = false,
+                                minLines = 3,
+                                maxLines = 8,
+                            )
+                        },
+                        confirmButton = {
+                            AppDialogAction(onClick = {
+                                val next = highlightKeywordsDraft.orEmpty()
+                                highlightKeywordsDraft = null
+                                highlightKeywords = next
+                                scope.launch { persistConfig(context, config.copy(highlightKeywords = next)) }
+                            }) { AppText(stringResource(R.string.w15_save)) }
+                        },
+                        dismissButton = {
+                            AppDialogAction(onClick = { highlightKeywordsDraft = null }) { AppText(stringResource(R.string.w15_cancel)) }
+                        },
+                    )
+                }
             }
         }
     }

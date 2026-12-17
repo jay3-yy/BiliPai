@@ -172,7 +172,9 @@ import com.android.purebilibili.core.ui.components.AppWindowActionMenu
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppSwitch
 import com.android.purebilibili.core.ui.components.AppTextButton
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -1091,7 +1093,12 @@ private fun LiveRoomScreen(
         blockImageOnlyDanmaku = preferences.blockImages,
         onBlockImageOnlyDanmakuChange = { enabled ->
             viewModel.setBlockImageOnlyDanmaku(enabled)
-            coroutineScope.launch { SettingsManager.setBlockLiveImageOnlyDanmaku(context, enabled) }
+            // 用户可能切换开关后立刻退出播放页；保存必须脱离 Compose scope 的取消链。
+            coroutineScope.launch {
+                withContext(NonCancellable) {
+                    SettingsManager.setBlockLiveImageOnlyDanmaku(context, enabled)
+                }
+            }
         },
     )
     LiveRoomSheetDialogs(

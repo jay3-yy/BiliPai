@@ -184,6 +184,7 @@
     <string name="w11_hide_reserve">隐藏预约</string>
     <string name="w11_hide_article">隐藏专栏</string>
     <string name="w11_hide_live_rcmd">隐藏直播推荐</string>
+    <string name="w11_hide_charging_exclusive">隐藏充电专属动态</string>
     <string name="w11_filter_keyword_tip">关键词屏蔽已并入「插件中心 → 内容过滤 → 共享屏蔽词」，勾选「动态内容」即可跨页面生效。</string>
     <string name="w11_img_load_failed_retry">图片加载失败，请重试</string>
     <string name="w11_crop_image">裁剪图片</string>
