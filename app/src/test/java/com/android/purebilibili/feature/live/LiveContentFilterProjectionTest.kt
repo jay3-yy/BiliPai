@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.live
 
+import com.android.purebilibili.core.store.ContentFilterHistory
 import com.android.purebilibili.core.store.ContentFilterReason
 import com.android.purebilibili.core.store.ContentFilterSnapshot
 import com.android.purebilibili.core.store.FilteredContentKind
