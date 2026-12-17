@@ -141,6 +141,17 @@ internal suspend fun <T> filterVideoTagMatchesFromCache(
         ?.filterVideoTagsFromCache(items, bvid, asVideoItem) ?: items
 }
 
+internal suspend fun <T> filterVideoTagMatchesCachedAndPrefetch(
+    items: List<T>,
+    bvid: (T) -> String,
+    asVideoItem: (T) -> VideoItem,
+): List<T> {
+    if (items.isEmpty()) return items
+    PluginManager.awaitPluginReady(BuiltinPluginIds.AD_FILTER)
+    return PluginManager.getEnabledPlugin(AdFilterPlugin::class)
+        ?.filterVideoTagsCachedAndPrefetch(items, bvid, asVideoItem) ?: items
+}
+
 /**
  * 🚫 去广告增强插件 v2.0
  *
@@ -221,6 +232,19 @@ class AdFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
         bvid: (T) -> String,
         asVideoItem: (T) -> VideoItem,
     ): List<T> = videoTagFilter.filterCached(items, config.blockedTagKeywords, bvid) { item, keyword ->
+        filteredCount.incrementAndGet()
+        recordFilteredItem(asVideoItem(item), AdFilterReasonType.TAG_KEYWORD, keyword)
+    }
+
+    internal suspend fun <T> filterVideoTagsCachedAndPrefetch(
+        items: List<T>,
+        bvid: (T) -> String,
+        asVideoItem: (T) -> VideoItem,
+    ): List<T> = videoTagFilter.filterCachedAndPrefetch(
+        items,
+        config.blockedTagKeywords,
+        bvid,
+    ) { item, keyword ->
         filteredCount.incrementAndGet()
         recordFilteredItem(asVideoItem(item), AdFilterReasonType.TAG_KEYWORD, keyword)
     }

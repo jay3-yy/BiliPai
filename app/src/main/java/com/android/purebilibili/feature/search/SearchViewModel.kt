@@ -6,6 +6,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.android.purebilibili.core.database.AppDatabase
 import com.android.purebilibili.core.database.entity.SearchHistory
+import com.android.purebilibili.core.plugin.BuiltinPluginIds
+import com.android.purebilibili.core.plugin.PluginManager
+import com.android.purebilibili.feature.plugin.AdFilterPlugin
+import com.android.purebilibili.feature.plugin.filterVideoTagMatchesCachedAndPrefetch
+import com.android.purebilibili.feature.plugin.filterVideoTagMatchesFromCache
 import com.android.purebilibili.data.model.response.SearchArticleItem
 import com.android.purebilibili.data.model.response.SearchLiveUserItem
 import com.android.purebilibili.data.model.response.SearchPhotoItem
@@ -42,6 +47,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -252,6 +258,8 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     private val pagingSessions = mutableMapOf<SearchType, SearchPagingSession>()
     private val pagingGenerations = mutableMapOf<SearchType, Long>()
     private val pagingJobs = mutableMapOf<SearchType, Job>()
+    @Volatile
+    private var resolvedBlockedVideoBvids: Set<String> = emptySet()
     private var activeSearchSessionId: Long = 0L
     private var landingBootstrapStarted = false
 
@@ -299,6 +307,13 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                         _uiState.update { it.copy(suggestions = emptyList()) }
                     }
                 }
+        }
+        viewModelScope.launch {
+            PluginManager.awaitPluginReady(BuiltinPluginIds.AD_FILTER)
+            val plugin = PluginManager.getPlugin(AdFilterPlugin::class) ?: return@launch
+            plugin.tagLookupUpdates.collectLatest {
+                reFilterResolvedSearchTagContent()
+            }
         }
     }
 
@@ -576,6 +591,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         val searchSessionId = activeSearchSessionId + 1L
         activeSearchSessionId = searchSessionId
         if (shouldClearCachedPages) {
+            resolvedBlockedVideoBvids = emptySet()
             pagingJobs.values.forEach { it.cancel() }
             pagingJobs.clear()
             pagingSessions.clear()
@@ -641,12 +657,13 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                         error = if (refresh is androidx.paging.LoadState.Error) refresh.error.message ?: "搜索失败" else null,
                         loadMoreError = if (append is androidx.paging.LoadState.Error) append.error.message ?: "加载更多失败" else null,
                     )
+                    val visiblePage = merged.withoutBlockedVideoTags(resolvedBlockedVideoBvids)
                     val resolvedTotalResults = firstChunk?.info?.totalResults ?: last?.info?.totalResults
                     _uiState.update { current ->
-                        val cached = current.withSearchResultPage(searchType, merged)
+                        val cached = current.withSearchResultPage(searchType, visiblePage)
                         val counted = if (resolvedTotalResults == null) cached else cached.copy(
                             searchTypeCounts = cached.searchTypeCounts + (searchType to resolvedTotalResults))
-                        if (current.searchType == searchType) counted.withSearchResultPageMirrored(searchType, merged)
+                        if (current.searchType == searchType) counted.withSearchResultPageMirrored(searchType, visiblePage)
                             .copy(totalResults = resolvedTotalResults ?: -1)
                         else counted
                     }
@@ -677,7 +694,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         suspend fun videos(items: List<VideoItem>): List<VideoItem> {
             val native = items
             val builtin = com.android.purebilibili.core.plugin.PluginManager.filterFeedItemsBeforeContentProjection(native, feedKind = FeedKind.SEARCH)
-            return com.android.purebilibili.feature.plugin.filterVideoTagMatches(
+            return filterVideoTagMatchesCachedAndPrefetch(
                 com.android.purebilibili.core.plugin.json.JsonPluginManager.filterVideos(builtin),
                 bvid = { it.bvid },
                 asVideoItem = { it },
@@ -688,7 +705,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             val visibleUps = items
             val nested = visibleUps.flatMap { it.res.orEmpty() }
             if (nested.isEmpty()) return visibleUps
-            val visibleVideos = com.android.purebilibili.feature.plugin.filterVideoTagMatches(
+            val visibleVideos = filterVideoTagMatchesCachedAndPrefetch(
                 nested,
                 bvid = { it.bvid },
                 asVideoItem = { it.toVideoItem() },
@@ -794,6 +811,49 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             SearchType.PHOTO -> {
                 val (items, info) = SearchRepository.searchPhoto(keyword = keyword, page = number, order = filters.photoOrder, categoryId = filters.photoCategory.value).getOrThrow()
                 chunk(empty.copy(photoResults = items), info, items.size)
+            }
+        }
+    }
+
+    private suspend fun reFilterResolvedSearchTagContent() {
+        val plugin = PluginManager.getEnabledPlugin(AdFilterPlugin::class) ?: return
+        if (!plugin.hasVideoTagRules()) return
+        val snapshot = _uiState.value
+        if (!snapshot.showResults || snapshot.submittedQuery.isBlank()) return
+        val sessionId = snapshot.searchSessionId
+        val query = snapshot.submittedQuery
+        val videos = snapshot.videoItemsForTagBackfill()
+        if (videos.isEmpty()) return
+        val visible = withContext(Dispatchers.Default) {
+            filterVideoTagMatchesFromCache(
+                items = videos,
+                bvid = { it.bvid },
+                asVideoItem = { it },
+            )
+        }
+        if (visible.size == videos.size) return
+        val allowed = visible.mapTo(hashSetOf()) { it.bvid }
+        val blocked = videos.asSequence()
+            .map { it.bvid }
+            .filter { it !in allowed }
+            .toSet()
+        if (blocked.isEmpty()) return
+        val current = _uiState.value
+        if (
+            current.searchSessionId != sessionId ||
+            current.submittedQuery != query ||
+            !current.showResults
+        ) return
+        resolvedBlockedVideoBvids = resolvedBlockedVideoBvids + blocked
+        _uiState.update { state ->
+            if (
+                state.searchSessionId != sessionId ||
+                state.submittedQuery != query ||
+                !state.showResults
+            ) {
+                state
+            } else {
+                state.withoutBlockedVideoTags(blocked)
             }
         }
     }

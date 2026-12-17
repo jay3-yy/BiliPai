@@ -112,24 +112,60 @@ internal class VideoTagFilter(
         keywords: List<String>,
         bvid: (T) -> String,
         onBlocked: (T, String) -> Unit = { _, _ -> },
+    ): List<T> = filterFromCache(
+        items = items,
+        keywords = keywords,
+        bvid = bvid,
+        prefetchMissing = false,
+        onBlocked = onBlocked,
+    )
+
+    suspend fun <T> filterCachedAndPrefetch(
+        items: List<T>,
+        keywords: List<String>,
+        bvid: (T) -> String,
+        onBlocked: (T, String) -> Unit = { _, _ -> },
+    ): List<T> = filterFromCache(
+        items = items,
+        keywords = keywords,
+        bvid = bvid,
+        prefetchMissing = true,
+        onBlocked = onBlocked,
+    )
+
+    private suspend fun <T> filterFromCache(
+        items: List<T>,
+        keywords: List<String>,
+        bvid: (T) -> String,
+        prefetchMissing: Boolean,
+        onBlocked: (T, String) -> Unit,
     ): List<T> {
         if (items.isEmpty() || keywords.isEmpty()) return items
         val normalizedKeywords = keywords.map(String::trim).filter(String::isNotEmpty).distinct()
         if (normalizedKeywords.isEmpty()) return items
         val matches = arrayOfNulls<String>(items.size)
+        val missingIds = LinkedHashSet<String>()
         stateMutex.withLock {
             val now = nowMs()
             items.forEachIndexed { index, item ->
                 val id = bvid(item)
-                val entry = cache[id] ?: return@forEachIndexed
-                if (now - entry.loadedAtMs >= cacheTtlMs) {
+                if (id.isBlank()) return@forEachIndexed
+                val entry = cache[id]
+                if (entry != null && now - entry.loadedAtMs >= cacheTtlMs) {
                     cache.remove(id)
-                    return@forEachIndexed
                 }
-                matches[index] = normalizedKeywords.firstOrNull { keyword ->
-                    entry.tags.any { tag -> tag.contains(keyword, ignoreCase = true) }
+                val usableEntry = cache[id]
+                if (usableEntry != null) {
+                    matches[index] = normalizedKeywords.firstOrNull { keyword ->
+                        usableEntry.tags.any { tag -> tag.contains(keyword, ignoreCase = true) }
+                    }
+                } else if (prefetchMissing) {
+                    missingIds += id
                 }
             }
+        }
+        missingIds.forEach { id ->
+            prefetch(id)
         }
         if (matches.all { it == null }) return items
         return items.filterIndexed { index, item ->
@@ -151,8 +187,8 @@ internal class VideoTagFilter(
         }
     }
 
-    private suspend fun tagsFor(bvid: String): List<String>? {
-        val plan = stateMutex.withLock {
+    private suspend fun planLookup(bvid: String): LookupPlan {
+        return stateMutex.withLock {
             val now = nowMs()
             cache[bvid]?.let { entry ->
                 if (now - entry.loadedAtMs < cacheTtlMs) {
@@ -179,34 +215,51 @@ internal class VideoTagFilter(
             inFlight[bvid] = entry
             LookupPlan.Start(entry)
         }
+    }
+
+    private suspend fun tagsFor(bvid: String): List<String>? {
+        val plan = planLookup(bvid)
         return when (plan) {
             is LookupPlan.Ready -> plan.tags
             LookupPlan.Unavailable -> null
             is LookupPlan.Wait -> plan.deferred.await()
             is LookupPlan.Start -> {
-                val job = requestScope.launch(start = CoroutineStart.LAZY) {
-                    performLookup(bvid, plan.entry)
-                }
-                val shouldStart = stateMutex.withLock {
-                    plan.entry.job = job
-                    if (inFlight[bvid] !== plan.entry) {
-                        job.cancel()
-                        false
-                    } else {
-                        true
-                    }
-                }
-                if (shouldStart) {
-                    job.start()
-                    if (job.isCancelled) {
-                        stateMutex.withLock {
-                            if (inFlight[bvid] === plan.entry) inFlight.remove(bvid)
-                        }
-                        plan.entry.deferred.complete(null)
-                    }
-                }
+                startLookup(bvid, plan.entry)
                 plan.entry.deferred.await()
             }
+        }
+    }
+
+    private suspend fun prefetch(bvid: String) {
+        val plan = planLookup(bvid)
+        if (plan is LookupPlan.Start) {
+            startLookup(bvid, plan.entry)
+        }
+    }
+
+    private suspend fun startLookup(bvid: String, entry: InFlight) {
+        val job = requestScope.launch(start = CoroutineStart.LAZY) {
+            performLookup(bvid, entry)
+        }
+        val shouldStart = stateMutex.withLock {
+            entry.job = job
+            if (inFlight[bvid] !== entry) {
+                job.cancel()
+                false
+            } else {
+                true
+            }
+        }
+        if (!shouldStart) {
+            entry.deferred.complete(null)
+            return
+        }
+        job.start()
+        if (job.isCancelled) {
+            stateMutex.withLock {
+                if (inFlight[bvid] === entry) inFlight.remove(bvid)
+            }
+            entry.deferred.complete(null)
         }
     }
 

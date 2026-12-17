@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.search
 
 import com.android.purebilibili.data.model.response.SearchType
+import com.android.purebilibili.data.model.response.SearchUpItem
+import com.android.purebilibili.data.model.response.SearchVideoItem
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.repository.shouldApplySearchResult
 import kotlin.test.Test
@@ -244,5 +246,70 @@ class SearchContentStatePolicyTest {
         assertTrue(started.isLoadingMore)
         assertEquals(null, started.loadMoreError)
         assertEquals("blocking error", started.error)
+    }
+
+    @Test
+    fun `tag backfill removes blocked videos and nested up videos without reordering`() {
+        val visible = VideoItem(bvid = "visible", title = "保留")
+        val blocked = VideoItem(bvid = "blocked", title = "屏蔽")
+        val nestedVisible = SearchVideoItem(bvid = "nested-visible", title = "保留")
+        val nestedBlocked = SearchVideoItem(bvid = "nested-blocked", title = "屏蔽")
+        val page = SearchResultPageUiState(
+            query = "猫",
+            currentPage = 1,
+            totalCount = 3,
+            searchResults = listOf(visible, blocked),
+            upResults = listOf(
+                SearchUpItem(
+                    mid = 1L,
+                    res = listOf(nestedVisible, nestedBlocked),
+                ),
+            ),
+        )
+        val state = SearchUiState(
+            submittedQuery = "猫",
+            showResults = true,
+            searchType = SearchType.ALL,
+            resultPages = mapOf(SearchType.ALL to page),
+        )
+        assertEquals(
+            setOf("visible", "blocked", "nested-visible", "nested-blocked"),
+            state.videoItemsForTagBackfill().map { it.bvid }.toSet(),
+        )
+
+        val filtered = state.withoutBlockedVideoTags(setOf("blocked", "nested-blocked"))
+            .resultPages
+            .getValue(SearchType.ALL)
+
+        assertEquals(listOf("visible"), filtered.searchResults.map { it.bvid })
+        assertEquals(
+            listOf("nested-visible"),
+            filtered.upResults.single().res.orEmpty().map { it.bvid },
+        )
+        assertEquals(2, filtered.totalCount)
+        assertEquals(SearchEmptyStateReason.NONE, filtered.emptyStateReason)
+    }
+
+    @Test
+    fun `tag backfill reports filtered out when all page videos are blocked`() {
+        val page = SearchResultPageUiState(
+            query = "猫",
+            currentPage = 1,
+            totalCount = 1,
+            searchResults = listOf(VideoItem(bvid = "blocked", title = "屏蔽")),
+        )
+        val state = SearchUiState(
+            submittedQuery = "猫",
+            showResults = true,
+            searchType = SearchType.VIDEO,
+            resultPages = mapOf(SearchType.VIDEO to page),
+        )
+
+        val filtered = state.withoutBlockedVideoTags(setOf("blocked"))
+            .resultPages
+            .getValue(SearchType.VIDEO)
+
+        assertEquals(0, filtered.totalCount)
+        assertEquals(SearchEmptyStateReason.FILTERED_OUT, filtered.emptyStateReason)
     }
 }

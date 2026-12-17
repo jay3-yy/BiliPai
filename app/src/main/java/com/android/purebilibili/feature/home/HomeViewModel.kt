@@ -566,6 +566,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun reFilterResolvedTagContent() {
         if (PluginManager.getEnabledPlugin(AdFilterPlugin::class)?.hasVideoTagRules() != true) return
+        val identity = accountRequests.awaitCurrentIdentity()
         val snapshot = _uiState.value
         val videos: List<VideoItem> = buildList {
             snapshot.categoryStates.values.forEach { addAll(it.videos) }
@@ -579,6 +580,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 asVideoItem = { it },
             )
         }
+        if (!accountRequests.isCurrent(identity)) return
         if (visible.size == videos.size) return
         val allowed = visible.mapTo(hashSetOf()) { it.bvid }
         val blocked: Set<String> = videos.asSequence()
@@ -586,6 +588,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             .mapTo(hashSetOf()) { it.bvid }
         if (blocked.isEmpty()) return
         _uiState.update { state ->
+            if (!accountRequests.isCurrent(identity)) return@update state
             state.mapHomeCategoryContent { _, _, content ->
                 val filtered = content.videos.filterNot { it.bvid in blocked }
                 if (filtered.size == content.videos.size) {
@@ -929,7 +932,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             feedbackFiltered,
             feedKind = FeedKind.HOME_RECOMMEND
         )
-        return com.android.purebilibili.feature.plugin.filterVideoTagMatches(
+        return com.android.purebilibili.feature.plugin.filterVideoTagMatchesCachedAndPrefetch(
             com.android.purebilibili.core.plugin.json.JsonPluginManager.filterVideos(builtinFiltered)
                 .distinctBy { it.bvid },
             bvid = { it.bvid },
@@ -2045,8 +2048,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val cached = HomeStartupFeedStore.read(context, key)
         if (cached.isEmpty()) return false
 
-        PluginManager.awaitPluginReady(BuiltinPluginIds.AD_FILTER)
-        if (PluginManager.getEnabledPlugin(AdFilterPlugin::class)?.hasVideoTagRules() == true) return false
         JsonPluginManager.initialize(context)
         val feedback = withContext(Dispatchers.IO) { TodayWatchFeedbackStore.getSnapshot(context) }
         val visible = withContext(Dispatchers.Default) {
@@ -2170,7 +2171,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             refreshUserInfoInBackground()
         }
 
-        // Keep local rules off the UI dispatcher; opt-in tag rules additionally await archive metadata.
+        // Keep local rules off the UI dispatcher; tag metadata is resolved after the feed is visible.
         val preparedHomeFeed = videoResult.getOrNull()?.let { videos ->
             withContext(Dispatchers.Default) {
                 prepareHomeFeedVideos(
@@ -2243,7 +2244,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                         keySelector = HomeFeedMergePolicy::keyOf,
                         requestVideos = currentCategoryState.videos,
                         filterRetainedVideos = { retained ->
-                            com.android.purebilibili.feature.plugin.filterVideoTagMatches(
+                            com.android.purebilibili.feature.plugin.filterVideoTagMatchesCachedAndPrefetch(
                                 retained,
                                 bvid = { it.bvid },
                                 asVideoItem = { it },

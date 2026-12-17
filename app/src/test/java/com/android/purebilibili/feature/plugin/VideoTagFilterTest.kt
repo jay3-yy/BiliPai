@@ -268,4 +268,36 @@ class VideoTagFilterTest {
         assertEquals(emptyList(), filter.filter(videos, listOf("剧透"), Video::bvid))
         assertEquals(2, calls)
     }
+
+    @Test
+    fun cachedAndPrefetchReturnsImmediatelyThenRemovesResolvedMatches() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        val updates = mutableListOf<String>()
+        val filter = VideoTagFilter(
+            loadTags = {
+                calls++
+                gate.await()
+                listOf("屏蔽")
+            },
+            onCacheUpdated = { updates += it },
+            requestScope = backgroundScope,
+            requestIntervalMs = 0L,
+        )
+        val videos = listOf(Video("first", "标题"), Video("second", "标题"))
+
+        assertEquals(
+            videos,
+            filter.filterCachedAndPrefetch(videos, listOf("屏蔽"), Video::bvid),
+        )
+        assertEquals(0L, testScheduler.currentTime)
+
+        runCurrent()
+        assertEquals(2, calls)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), filter.filterCached(videos, listOf("屏蔽"), Video::bvid))
+        assertEquals(setOf("first", "second"), updates.toSet())
+    }
 }

@@ -5,7 +5,7 @@ import com.android.purebilibili.core.plugin.PluginManager
 import com.android.purebilibili.data.model.response.RelatedVideo
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.model.response.toVideoItem
-import com.android.purebilibili.feature.plugin.filterVideoTagMatches
+import com.android.purebilibili.feature.plugin.filterVideoTagMatchesCachedAndPrefetch
 import com.android.purebilibili.feature.plugin.filterVideoTagMatchesFromCache
 import com.android.purebilibili.plugin.sdk.FeedKind
 
@@ -27,7 +27,11 @@ internal suspend fun filterRelatedVideoRecommendations(items: List<RelatedVideo>
     val filtered = filterRelatedVideoCandidates(items) {
         PluginManager.filterFeedItemsBeforeContentProjection(it, feedKind = FeedKind.GENERIC)
     }
-    return filterVideoTagMatches(filtered, bvid = { it.bvid }, asVideoItem = { it.toVideoItem() })
+    return filterVideoTagMatchesCachedAndPrefetch(
+        filtered,
+        bvid = { it.bvid },
+        asVideoItem = { it.toVideoItem() },
+    )
 }
 
 internal suspend fun filterRelatedVideoRecommendationsFromCache(
