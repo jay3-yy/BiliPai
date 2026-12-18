@@ -90,6 +90,9 @@ class SplashExitAnimationPolicyTest {
         assertFalse(overlay.contains("RenderEffect."))
         assertFalse(overlay.contains("Modifier.blur("))
         assertFalse(overlay.contains("animateFloatAsState"))
+        // 开屏图标是 layer-list / adaptive-icon XML，Compose painterResource 不支持，必须走 Drawable→Bitmap。
+        assertFalse(overlay.contains("painterResource("))
+        assertTrue(overlay.contains("loadSplashBrandLogoBitmap("))
         assertTrue(overlay.contains("drawWithCache"))
         assertTrue(overlay.contains("graphicsLayer"))
         assertTrue(overlay.contains("splashBrandLogoScale("))

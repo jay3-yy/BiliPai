@@ -1,5 +1,9 @@
 package com.android.purebilibili
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.Image
@@ -14,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,10 +26,12 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,7 +54,15 @@ internal fun BrandSplashOverlay(
     val pink = colorResource(R.color.bili_pink)
     val blue = colorResource(R.color.bili_brand_blue)
     val wordmarkColor = MaterialTheme.colorScheme.onSurface
-    val wordmarkRisePx = with(LocalDensity.current) { SPLASH_BRAND_WORDMARK_RISE_DP.dp.toPx() }
+    val density = LocalDensity.current
+    val wordmarkRisePx = with(density) { SPLASH_BRAND_WORDMARK_RISE_DP.dp.toPx() }
+    val logoSizePx = with(density) { SPLASH_BRAND_LOGO_SIZE_DP.dp.roundToPx() }
+    val context = LocalContext.current
+    // 开屏图标可能是 layer-list / adaptive-icon XML，Compose painterResource 不支持这类 XML，
+    // 统一用 Drawable 渲染成位图后再显示，避免冷启动直接抛异常闪退。
+    val logoBitmap = remember(iconResId, logoSizePx) {
+        loadSplashBrandLogoBitmap(context = context, iconResId = iconResId, sizePx = logoSizePx)
+    }
     val glowAlpha = if (isDark) 0.24f else 0.12f
     val haloAlpha = if (isDark) 0.38f else 0.20f
 
@@ -121,20 +136,22 @@ internal fun BrandSplashOverlay(
                             onDrawBehind { drawCircle(brush = brush, radius = radius) }
                         }
                 )
-                Image(
-                    painter = painterResource(iconResId),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(112.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .graphicsLayer {
-                            val progress = introProgress.value
-                            alpha = splashBrandLogoAlpha(progress)
-                            val scale = splashBrandLogoScale(progress)
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                )
+                if (logoBitmap != null) {
+                    Image(
+                        bitmap = logoBitmap,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(SPLASH_BRAND_LOGO_SIZE_DP.dp)
+                            .clip(RoundedCornerShape(SPLASH_BRAND_LOGO_CORNER_DP.dp))
+                            .graphicsLayer {
+                                val progress = introProgress.value
+                                alpha = splashBrandLogoAlpha(progress)
+                                val scale = splashBrandLogoScale(progress)
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(22.dp))
             Text(
@@ -151,4 +168,23 @@ internal fun BrandSplashOverlay(
             )
         }
     }
+}
+
+/** 把任意类型的 Drawable（layer-list / adaptive-icon / 位图 / 矢量）渲染成方形位图，失败时返回 null。 */
+internal fun loadSplashBrandLogoBitmap(
+    context: Context,
+    iconResId: Int,
+    sizePx: Int,
+): ImageBitmap? {
+    if (iconResId == 0 || sizePx <= 0) return null
+    return runCatching {
+        val drawable = AppCompatResources.getDrawable(context, iconResId)
+            ?: context.getDrawable(iconResId)
+            ?: return@runCatching null
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, sizePx, sizePx)
+        drawable.draw(canvas)
+        bitmap.asImageBitmap()
+    }.getOrNull()
 }

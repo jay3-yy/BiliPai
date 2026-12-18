@@ -2119,7 +2119,11 @@ class MainActivity : AppCompatActivity() {
                     val brandSplashExit = remember { Animatable(0f) }
                     LaunchedEffect(showBrandSplashInitially) {
                         if (!showBrandSplashInitially) return@LaunchedEffect
-                        val exitStarted = withTimeoutOrNull(splashExitWaitTimeoutMs()) {
+                        // 系统开屏要等首页布局完成才放行（最长 splashHomeReadyTimeoutMs），
+                        // 因此这里的等待上限必须叠加首页就绪超时，否则冷启动稍慢就会跳过全屏开屏。
+                        val exitStarted = withTimeoutOrNull(
+                            splashHomeReadyTimeoutMs() + splashExitWaitTimeoutMs()
+                        ) {
                             snapshotFlow { splashWallpaperExitStarted || systemSplashExited }.first { it }
                         }
                         if (exitStarted == null) {

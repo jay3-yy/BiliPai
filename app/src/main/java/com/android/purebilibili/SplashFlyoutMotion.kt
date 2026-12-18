@@ -51,6 +51,10 @@ internal const val SPLASH_OVERLAY_FADE_ZOOM = 0.06f
 /** 全屏开屏图标入场起始缩放：0.86 → 1.00。 */
 internal const val SPLASH_BRAND_LOGO_START_SCALE = 0.86f
 
+/** 全屏开屏图标显示尺寸与圆角（与系统开屏图标视觉比例一致）。 */
+internal const val SPLASH_BRAND_LOGO_SIZE_DP = 112
+internal const val SPLASH_BRAND_LOGO_CORNER_DP = 26
+
 /** 全屏开屏氛围光入场缩放：0.72 → 1.08。 */
 internal const val SPLASH_BRAND_GLOW_START_SCALE = 0.72f
 internal const val SPLASH_BRAND_GLOW_END_SCALE = 1.08f
