@@ -24,7 +24,9 @@ import com.android.purebilibili.core.ui.components.AppDropdownMenu
 import com.android.purebilibili.core.ui.components.AppDropdownMenuItem
 import com.android.purebilibili.core.ui.components.AppGlassMenu
 import com.android.purebilibili.core.ui.components.AppGlassMenuAnchor
-import com.android.purebilibili.core.ui.components.AppOutlinedButton
+import com.android.purebilibili.core.ui.components.AppSurface
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import com.android.purebilibili.core.ui.rememberAppCheckCircleIcon
 import com.android.purebilibili.core.ui.rememberAppChevronDownIcon
 import com.android.purebilibili.feature.home.components.LocalVerticalPhoneDockSpace
@@ -704,16 +706,13 @@ fun PartitionContent(
         modifier = modifier
             .fillMaxSize()
             .globalWallpaperAwareBackground()
-            .absolutePadding(
-                left = if (dockOnLeft) dockInset else 0.dp,
-                right = if (dockOnLeft) 0.dp else dockInset,
-            )
             .then(if (dockSpace != null) Modifier.clipToBounds() else Modifier)
             .responsiveContentWidth(maxWidth = 1000.dp)
     ) {
         val videoOuterPadding = if (sideRailOnRight) leftPadding else rightPadding
-        val videoContentWidth = maxWidth - sideRailWidth - 4.dp - videoOuterPadding
-        val showCompactSelector = shouldShowCompactPartitionSelector(dockSpace?.placement, videoContentWidth)
+        // Dock 只参与分区导航的选型和避让，视频列表与首页推荐流一样铺到 Dock 下方。
+        val unobscuredVideoWidth = maxWidth - dockInset - sideRailWidth - 4.dp - videoOuterPadding
+        val showCompactSelector = shouldShowCompactPartitionSelector(dockSpace?.placement, unobscuredVideoWidth)
         Layout(
             modifier = Modifier
                 .fillMaxSize()
@@ -733,7 +732,10 @@ fun PartitionContent(
                         onSelected = viewModel::selectPartition,
                         modifier = Modifier
                             .partitionNavigationTopInset(sideRailTopPaddingProvider)
-                            .absolutePadding(left = leftPadding, right = rightPadding),
+                            .absolutePadding(
+                                left = leftPadding + if (dockOnLeft) dockInset else 0.dp,
+                                right = rightPadding + if (dockOnLeft) 0.dp else dockInset,
+                            ),
                     )
                 } else {
                     PartitionSideRail(
@@ -877,12 +879,51 @@ private fun CompactPartitionSelector(
             )
         }
     }
+    val animate = LocalComponentMotionEnabled.current &&
+        !com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion()
+    val arrowRotation = animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (animate) tween(160) else snap(),
+        label = "PartitionSelectorArrow",
+    )
+    val accent = AppContentColors.accent()
+    val pill = AppShapes.container(ContainerLevel.Pill)
     Box(modifier) {
         AppGlassMenuAnchor(onOpen = { expanded = true }) {
-            AppOutlinedButton(onClick = { expanded = true }) {
-                AppText(selected.localizedName(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.width(4.dp))
-                AppIcon(rememberAppChevronDownIcon(), contentDescription = null, modifier = Modifier.size(16.dp))
+            AppSurface(
+                onClick = { expanded = true },
+                shape = pill,
+                color = Color.Transparent,
+            ) {
+                Box(
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .background(accent.copy(alpha = if (expanded) 0.18f else 0.10f), pill)
+                            .heightIn(min = 34.dp)
+                            .padding(start = 14.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        AppText(
+                            selected.localizedName(),
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AppContentColors.primaryText(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        AppIcon(
+                            rememberAppChevronDownIcon(),
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = arrowRotation.value },
+                        )
+                    }
+                }
             }
             val glassHandled = AppGlassMenu(
                 expanded = expanded,

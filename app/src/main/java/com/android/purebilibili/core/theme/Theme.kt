@@ -885,6 +885,7 @@ fun PureBiliBiliTheme(
     liquidGlassEnabled: Boolean = true,
     themeTransitionEnabled: Boolean = true,
     syncLauncherIcon: Boolean = false,
+    syncSystemBars: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -1113,7 +1114,7 @@ fun PureBiliBiliTheme(
     //  [新增] 动态设置状态栏图标颜色
     val view = LocalView.current
     val themeDefaultLightBars = materialColorScheme.background.luminance() > 0.5f
-    if (!view.isInEditMode) {
+    if (syncSystemBars && !view.isInEditMode) {
         // Apply only when the brightness boundary changes. Reapplying on every color
         // frame would overwrite player/immersive pages that own their system-bar style.
         LaunchedEffect(view, themeDefaultLightBars) {

@@ -93,22 +93,6 @@ class ProfileLayoutPolicyTest {
     }
 
     @Test
-    fun tabletDockClearance_reservesOnlyOccupiedEdge() {
-        assertEquals(
-            ProfileDockClearanceDp(leftDp = 0f, rightDp = 0f),
-            resolveProfileDockClearanceDp(null, 64f, 8f, 12f),
-        )
-        assertEquals(
-            ProfileDockClearanceDp(leftDp = 0f, rightDp = 84f),
-            resolveProfileDockClearanceDp(false, 64f, 8f, 12f),
-        )
-        assertEquals(
-            ProfileDockClearanceDp(leftDp = 80f, rightDp = 0f),
-            resolveProfileDockClearanceDp(true, 60f, 8f, 12f),
-        )
-    }
-
-    @Test
     fun tabletBannerAndParallax_alignWithTopBarAndScrollDepth() {
         assertEquals(0f, resolveProfileTabletBannerHeightDp(topBarInsetDp = 88f, revealHeightDp = 0))
         assertEquals(312f, resolveProfileTabletBannerHeightDp(topBarInsetDp = 88f, revealHeightDp = 224))

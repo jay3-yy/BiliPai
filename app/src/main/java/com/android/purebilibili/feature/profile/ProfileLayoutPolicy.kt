@@ -102,28 +102,6 @@ internal fun resolveProfileIdentityStatsTopPx(
 internal const val PROFILE_TABLET_DYNAMIC_MAX_WIDTH_DP = 640
 internal const val PROFILE_TABLET_DYNAMIC_MEDIA_MAX_WIDTH_DP = 320
 
-internal data class ProfileDockClearanceDp(
-    val leftDp: Float,
-    val rightDp: Float,
-)
-
-internal fun resolveProfileDockClearanceDp(
-    dockOnLeft: Boolean?,
-    dockWidthDp: Float,
-    edgePaddingDp: Float,
-    safeEdgeDp: Float,
-): ProfileDockClearanceDp {
-    if (dockOnLeft == null || dockWidthDp <= 0f) {
-        return ProfileDockClearanceDp(leftDp = 0f, rightDp = 0f)
-    }
-    val clearance = (dockWidthDp + edgePaddingDp + 8f + safeEdgeDp).coerceAtLeast(0f)
-    return if (dockOnLeft) {
-        ProfileDockClearanceDp(leftDp = clearance, rightDp = 0f)
-    } else {
-        ProfileDockClearanceDp(leftDp = 0f, rightDp = clearance)
-    }
-}
-
 internal fun resolveProfileTabletBannerHeightDp(
     topBarInsetDp: Float,
     revealHeightDp: Int,

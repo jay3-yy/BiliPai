@@ -268,7 +268,6 @@ import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import androidx.compose.ui.geometry.Offset
 import com.android.purebilibili.core.store.navigation.PhoneDockPlacement
 import com.android.purebilibili.feature.home.components.LocalVerticalPhoneDockSpace
-import com.android.purebilibili.feature.home.components.VerticalPhoneDockEdgePadding
 import com.android.purebilibili.feature.home.components.verticalPhoneDockProtectedEdges
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1888,27 +1887,7 @@ private fun ProfileSpaceContent(
             },
     ) {
         if (isTablet) {
-            // 悬浮底栏与悬浮侧栏会盖在双栏内容上，同时兼顾左右侧栏安全避让与折痕安全分栏。
             val bottomDockClearance = LocalBottomBarContentPadding.current
-            val dockSpace = LocalVerticalPhoneDockSpace.current
-            val layoutDirection = LocalLayoutDirection.current
-            val dockEdges = verticalPhoneDockProtectedEdges()
-            val dockOnLeft = when (dockSpace?.placement) {
-                PhoneDockPlacement.Left -> true
-                PhoneDockPlacement.Right -> false
-                PhoneDockPlacement.Horizontal, null -> null
-            }
-            val safeEdgeDp = when (dockOnLeft) {
-                true -> with(density) { dockEdges.getLeft(density, layoutDirection).toDp().value }
-                false -> with(density) { dockEdges.getRight(density, layoutDirection).toDp().value }
-                null -> 0f
-            }
-            val dockClearance = resolveProfileDockClearanceDp(
-                dockOnLeft = dockOnLeft,
-                dockWidthDp = dockSpace?.width?.value ?: 0f,
-                edgePaddingDp = VerticalPhoneDockEdgePadding.value,
-                safeEdgeDp = safeEdgeDp,
-            )
             val tabletMotionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
                 !com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion()
             val tabletEntrance = remember(user.mid) {
@@ -2029,11 +2008,17 @@ private fun ProfileSpaceContent(
                     .fillMaxSize()
                     .then(if (hazeState != null) Modifier.hazeSourceCompat(hazeState) else Modifier)
                     .padding(paddingValues)
-                    .absolutePadding(
-                        left = dockClearance.leftDp.dp,
-                        right = dockClearance.rightDp.dp,
-                    )
-                    .then(if (dockSpace != null) Modifier.clipToBounds() else Modifier),
+                    .then(
+                        when (LocalVerticalPhoneDockSpace.current?.placement) {
+                            PhoneDockPlacement.Left -> Modifier.windowInsetsPadding(
+                                verticalPhoneDockProtectedEdges().only(WindowInsetsSides.Left),
+                            )
+                            PhoneDockPlacement.Right -> Modifier.windowInsetsPadding(
+                                verticalPhoneDockProtectedEdges().only(WindowInsetsSides.Right),
+                            )
+                            else -> Modifier
+                        },
+                    ),
             ) {
                 if (useVerticalHingePanes) {
                     AppHingePaneLayout(
