@@ -376,6 +376,9 @@
     <string name="pb_portrait_swipe_fs_on">开启后在竖屏下向上滑动可快速进入全屏</string>
     <string name="pb_portrait_swipe_fs_off">关闭后竖屏上滑不再触发进入全屏</string>
     <string name="pb_story_direct_on">点开竖屏视频即全屏播放，可上下滑动切换</string>
+    <string name="pb_video_page_story">视频页刷视频入口</string>
+    <string name="pb_video_page_story_desc">关闭后隐藏“竖屏”按钮，上滑全屏只看当前视频。启动刷视频不受影响。</string>
+    <string name="pb_story_direct_disabled">视频页刷视频入口已关闭，重新开启后恢复原设置</string>
     <string name="pb_story_direct_off">先进入视频页，再点“竖屏”进入刷视频</string>
     <string name="pb_story_vertical_only_on">仅推荐竖屏画面的视频</string>
     <string name="pb_story_vertical_only_off">同时推荐横屏和竖屏视频</string>

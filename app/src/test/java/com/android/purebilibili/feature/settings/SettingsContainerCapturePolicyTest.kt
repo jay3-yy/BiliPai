@@ -10,17 +10,6 @@ import kotlin.test.assertNull
 
 class SettingsContainerCapturePolicyTest {
     @Test
-    fun cardDepthScalingDoesNotInvalidateTheCapturedOriginButRealScrollingDoes() {
-        val captured = Rect(16f, 200f, 384f, 280f)
-        val host = IntSize(400, 900)
-        val scaled = Rect(21.52f, 207.5f, 378.48f, 285.1f)
-        kotlin.test.assertTrue(matchesSettingsContainerSourceBounds(captured, captured, host, 0.97f))
-        kotlin.test.assertTrue(matchesSettingsContainerSourceBounds(scaled, captured, host, 0.97f))
-        kotlin.test.assertFalse(matchesSettingsContainerSourceBounds(scaled.translate(Offset(0f, 20f)), captured, host, 0.97f))
-        kotlin.test.assertFalse(matchesSettingsContainerSourceBounds(scaled, captured, host, 1f))
-    }
-
-    @Test
     fun aMeasuredRowSuppliesTheFullExpansionOriginInHostCoordinates() {
         assertEquals(
             Rect(16f, 200f, 384f, 280f),
@@ -56,7 +45,6 @@ class SettingsContainerCapturePolicyTest {
                     allowPartial = true, visibleBoundsInRoot = visible,
                 ),
             )
-            // 同一裁切来源没有完整像素时，不能把局部截图当成整卡。
             assertNull(resolveSettingsContainerCaptureBounds(
                 full, cardSize, hostOrigin, hostSize,
                 visibleBoundsInRoot = visible,
@@ -78,21 +66,6 @@ class SettingsContainerCapturePolicyTest {
         assertNull(resolveSettingsContainerCaptureBounds(
             Rect(16f, 860f, 384f, 900f), cardSize, Offset.Zero, hostSize,
             allowPartial = true,
-        ))
-    }
-
-    @Test
-    fun partiallyVisibleCardReturnAcceptsDepthScalingButRejectsRealScrolling() {
-        val captured = Rect(16f, 860f, 384f, 1020f)
-        val host = IntSize(400, 900)
-        val center = Offset(200f, 450f)
-        val scaled = Rect(
-            center + (captured.topLeft - center) * 0.97f,
-            center + (captured.bottomRight - center) * 0.97f,
-        )
-        kotlin.test.assertTrue(matchesSettingsContainerSourceBounds(scaled, captured, host, 0.97f))
-        kotlin.test.assertFalse(matchesSettingsContainerSourceBounds(
-            scaled.translate(Offset(0f, -20f)), captured, host, 0.97f,
         ))
     }
 

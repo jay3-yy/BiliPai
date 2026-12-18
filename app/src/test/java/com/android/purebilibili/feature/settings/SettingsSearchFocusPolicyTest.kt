@@ -17,27 +17,33 @@ class SettingsSearchFocusPolicyTest {
     }
 
     @Test
-    fun homeSearchCanReachCardAndRefreshRowsAfterTheGridOptions() {
-        assertEquals(2, resolveSettingsSectionFocusIndex(
-            homeSettingsScrollItemKeys, "appearance.home_duration_style", "home_list_title"
-        ))
-        assertEquals(3, resolveSettingsSectionFocusIndex(
-            homeSettingsScrollItemKeys, ContentDisplaySetting.KEEP_RECOMMEND, "home_list_title"
-        ))
-        assertEquals(0, resolveSettingsSectionFocusIndex(
-            homeSettingsScrollItemKeys, null, "home_list_title"
-        ))
+    fun searchResolvesDetailsAndTheirLocalPositions() {
+        fun check(id: String, detail: SettingsDetail, index: Int = 0) {
+            assertEquals(detail, settingsDetailFor(settingsFocusKey(id, "")), id)
+            assertEquals(index, resolveSettingsSectionFocusIndex(detail.keys, id, ""), id)
+        }
+        check("appearance.home_publish_time_visible", SettingsDetail.Cards)
+        check(ContentDisplaySetting.KEEP_RECOMMEND, SettingsDetail.Refresh)
+        check("appearance.grid_column_count", SettingsDetail.Layout)
+        check("glass.popup_motion_style", SettingsDetail.Glass, 1)
+        check("glass.progressive_blur_radius", SettingsDetail.Glass, 1)
+        check(PROGRESSIVE_BLUR_RENDERER_SETTING_ID, SettingsDetail.Blur)
+        check("animation.bottom_bar_blur_enabled", SettingsDetail.Blur, 1)
+        check("animation.predictive_back_enabled", SettingsDetail.Return)
+        check("animation.card_transition_enabled", SettingsDetail.Transition, 1)
+        check(HAPTIC_TEXTURE_SETTING_ID, SettingsDetail.Touch)
+        check("appearance.app_orientation_policy", SettingsDetail.Display)
+        check(SETTINGS_ICON_GLYPHS_SETTING_ID, SettingsDetail.Controls)
+        assertNull(resolveSettingsSectionFocusIndex(SettingsDetail.Glass.keys, "animation.bottom_bar_blur_enabled", "animation_glass"))
     }
 
     @Test
-    fun animationSearchFindsPreviewAndRespectsAdvancedOnlyPageContents() {
-        val normal = animationSettingsScrollItemKeys(advancedOnly = false)
-        val advanced = animationSettingsScrollItemKeys(advancedOnly = true)
-        assertEquals(2, resolveSettingsSectionFocusIndex(normal, "glass.popup_motion_style", "animation_glass"))
-        assertEquals(2, resolveSettingsSectionFocusIndex(advanced, "glass.progressive_blur_radius", "animation_glass"))
-        assertEquals(3, resolveSettingsSectionFocusIndex(normal, PROGRESSIVE_BLUR_RENDERER_SETTING_ID, "animation_glass"))
-        assertEquals(4, resolveSettingsSectionFocusIndex(normal, "animation.bottom_bar_blur_enabled", "animation_glass"))
-        assertNull(resolveSettingsSectionFocusIndex(advanced, "animation.bottom_bar_blur_enabled", "animation_glass"))
+    fun commonSwitchesRemainOnTheCategoryPage() {
+        for (id in listOf("appearance.ui_style", "appearance.md3_color_source",
+            "appearance.effective_liquid_glass_enabled", "animation.haptic_feedback_enabled")) {
+            assertNull(settingsDetailFor(settingsFocusKey(id, "")), id)
+        }
+        assertEquals(SettingsDetail.Colors, settingsDetailFor(settingsFocusKey(null, "appearance.dark_theme_schedule")))
     }
 
     @Test

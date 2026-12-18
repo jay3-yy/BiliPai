@@ -1,7 +1,6 @@
 // 文件路径: feature/settings/screen/PlaybackNetworkSettingsScreen.kt
 package com.android.purebilibili.feature.settings
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -76,7 +75,6 @@ internal fun PlaybackNetworkSettingsPage(
     headerBlurEnabled: Boolean,
     onBack: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

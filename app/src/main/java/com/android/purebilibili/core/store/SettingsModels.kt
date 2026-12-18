@@ -1977,6 +1977,7 @@ data class PlayerInteractionSettings(
     val twoFingerVerticalSpeedEnabled: Boolean = false,
     val twoFingerHorizontalSpeedEnabled: Boolean = false,
     val hiResLongPressCompatHintShown: Boolean = false,
+    val videoPageStoryEnabled: Boolean = true,
     val directPortraitStoryEntry: Boolean = false,
     val launchToPortraitFeedOnStartup: Boolean = false,
     val longPressSpeedSlideAdjustEnabled: Boolean = true,

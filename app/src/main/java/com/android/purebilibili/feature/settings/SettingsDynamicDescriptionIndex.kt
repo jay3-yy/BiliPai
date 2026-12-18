@@ -8,6 +8,7 @@ import com.android.purebilibili.core.util.localizedString
 
 // State-dependent descriptions use every supported state so search doesn't depend on a toggle.
 private fun dynamicDescriptions() = mapOf(
+    "playback.video_page_story" to localizedString(R.string.pb_video_page_story_desc, "关闭后隐藏“竖屏”按钮，上滑全屏只看当前视频。启动刷视频不受影响。"),
     "playback.listen_video_auto_resume" to localizedString(R.string.pb_listen_video_auto_resume_desc, "应用启动后首次进入听视频时，自动播放上次的曲目。关闭后停留在列表，可自行选曲。"),
     "content.focus_viewing_hide_stats" to localizedString(R.string.w16b_cd_focus_watch_sub, "隐藏互动数字"),
     "appearance.theme_role_overrides.enabled" to listOf(

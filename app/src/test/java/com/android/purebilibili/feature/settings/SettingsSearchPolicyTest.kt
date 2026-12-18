@@ -169,7 +169,7 @@ class SettingsSearchPolicyTest {
         assertTrue(
             results.any {
                 it.target == SettingsSearchTarget.APPEARANCE &&
-                    it.focusId == SettingsSearchFocusIds.APPEARANCE_THEME
+                    it.focusId == "appearance_theme_color"
             }
         )
     }
@@ -188,7 +188,7 @@ class SettingsSearchPolicyTest {
 
         assertEquals("屏幕刷新率", result?.title)
         assertEquals(SettingsSearchTarget.APPEARANCE, result?.target)
-        assertEquals(SettingsSearchFocusIds.APPEARANCE_THEME, result?.focusId)
+        assertEquals("appearance_screen", result?.focusId)
     }
 
     @Test

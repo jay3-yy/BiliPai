@@ -1044,7 +1044,7 @@
     <string name="home_settings_display_mode_grid">多列網格</string>
     <string name="home_settings_display_mode_grid_desc">按螢幕寬度排列多列影片</string>
     <string name="home_settings_display_mode_single">單列影片</string>
-    <string name="home_settings_display_mode_single_desc">每行顯示一個影片</string>
+    <string name="home_settings_display_mode_single_desc">依視窗寬度自動顯示一欄或兩欄大封面影片</string>
     <string name="home_settings_single_column_style_title">單列樣式</string>
     <string name="home_settings_single_column_style_horizontal">橫向列表</string>
     <string name="home_settings_single_column_style_horizontal_desc">列數為 1 時封面在左，標題和資訊在右</string>

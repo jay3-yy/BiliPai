@@ -73,12 +73,20 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
     }
 
     SettingsCardGroup {
-        AppPreference(
-            icon = rememberSettingsSemanticIcon(SettingsIconRole.PROCESS_MEMORY),
-            title = stringResource(R.string.process_memory_title),
-            subtitle = stringResource(R.string.process_memory_summary),
+        SettingsNavigationContainerOrigin(
+            target = com.android.purebilibili.navigation3.BiliPaiNavKey.ProcessMemory,
+            first = true,
+            last = false,
             onClick = onOpenMemory,
-        )
+        ) { contentModifier, open ->
+            AppPreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.PROCESS_MEMORY),
+                title = stringResource(R.string.process_memory_title),
+                subtitle = stringResource(R.string.process_memory_summary),
+                contentModifier = contentModifier,
+                onClick = open,
+            )
+        }
         AppPreferenceDivider()
         SettingsItemAnchor(PERFORMANCE_CAPTURE_SETTING_ID) {
             AppSwitchPreference(
@@ -136,12 +144,20 @@ internal fun PerformanceCaptureSection(onOpenMemory: () -> Unit, onOpenHistory: 
         }
         AppPreferenceDivider()
         SettingsItemAnchor(PERFORMANCE_HISTORY_SETTING_ID) {
-            AppPreference(
-                icon = rememberSettingsSemanticIcon(SettingsIconRole.PERFORMANCE_HISTORY),
-                title = PERFORMANCE_HISTORY_TITLE,
-                subtitle = if (status.recording) stringResource(R.string.w16b_perf_hist_stop_first) else stringResource(R.string.w16b_perf_hist_sub_fmt, PERFORMANCE_HISTORY_LIMIT),
-                onClick = if (busy || status.recording) null else { onOpenHistory },
-            )
+            SettingsNavigationContainerOrigin(
+                target = if (busy || status.recording) null else com.android.purebilibili.navigation3.BiliPaiNavKey.PerformanceHistory,
+                first = false,
+                last = false,
+                onClick = onOpenHistory,
+            ) { contentModifier, open ->
+                AppPreference(
+                    icon = rememberSettingsSemanticIcon(SettingsIconRole.PERFORMANCE_HISTORY),
+                    title = PERFORMANCE_HISTORY_TITLE,
+                    subtitle = if (status.recording) stringResource(R.string.w16b_perf_hist_stop_first) else stringResource(R.string.w16b_perf_hist_sub_fmt, PERFORMANCE_HISTORY_LIMIT),
+                    contentModifier = contentModifier,
+                    onClick = if (busy || status.recording) null else open,
+                )
+            }
         }
         AppPreferenceDivider()
         AppPreference(

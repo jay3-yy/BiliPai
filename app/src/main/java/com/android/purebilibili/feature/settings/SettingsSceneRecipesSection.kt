@@ -86,13 +86,18 @@ private fun PlaybackSceneRecipe.semanticIcon(): ImageVector = when (this) {
 @Composable
 internal fun AppearanceSceneRecipesSection(
     viewModel: SettingsViewModel,
+    palettes: ThemeOptionPreviewPalettes,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val guidesEnabled by remember(context) {
         SettingsManager.getSettingsRecipeGuidesEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = true)
-    if (!guidesEnabled) return
+    val undo by viewModel.appearanceUndo.collectAsStateWithLifecycle()
+    if (!guidesEnabled) {
+        undo?.let { AppearanceUndoButton(viewModel, it) }
+        return
+    }
 
     val scope = rememberCoroutineScope()
     val haptics = rememberAppHapticFeedback(AppHapticScene.CONTROLS)
@@ -122,6 +127,7 @@ internal fun AppearanceSceneRecipesSection(
     }
     var showCustomizedDialog by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    var pendingRecipe by rememberSaveable { mutableStateOf<AppearanceSceneRecipe?>(null) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         RecipeSectionHeader(
@@ -149,31 +155,9 @@ internal fun AppearanceSceneRecipesSection(
                     subtitle = recipe.subtitle,
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        viewModel.applySceneRecipe { context ->
-                            when (recipe) {
-                                AppearanceSceneRecipe.NATIVE_MD3 -> {
-                                    SettingsManager.setThemePresentation(context, AppUiStyle.MATERIAL3, false)
-                                    SettingsManager.setDynamicColor(context, true)
-                                }
-                                AppearanceSceneRecipe.FLUID_MIUIX -> {
-                                    SettingsManager.setThemePresentation(context, AppUiStyle.MIUIX, false)
-                                }
-                                AppearanceSceneRecipe.LIQUID_GLASS -> {
-                                    SettingsManager.setAndroidNativeLiquidGlassEnabled(context, true)
-                                    SettingsManager.setDynamicColor(context, true)
-                                }
-                                AppearanceSceneRecipe.MIDNIGHT_AMOLED -> {
-                                    SettingsManager.setThemeMode(context, AppThemeMode.DARK, disableSchedule = true)
-                                    SettingsManager.setDarkThemeStyle(context, DarkThemeStyle.AMOLED)
-                                }
-                            }
-                            com.android.purebilibili.core.util.AnalyticsHelper.logRecipeApplied(
-                                category = "appearance",
-                                recipeId = recipe.name.lowercase(),
-                            )
-                            AppStatusPillBus.showOrToast(context, recipe.summaryToast)
-                        }
+                        pendingRecipe = recipe
                     },
+                    preview = { RecipeThumbnail(recipe, palettes) },
                 )
             }
             SceneRecipeCard(
@@ -186,6 +170,18 @@ internal fun AppearanceSceneRecipesSection(
                 },
             )
         }
+        undo?.let { AppearanceUndoButton(viewModel, it) }
+    }
+
+    pendingRecipe?.let { recipe ->
+        AppearanceRecipeDialog(
+            recipe = recipe,
+            onDismiss = { pendingRecipe = null },
+            onApply = {
+                pendingRecipe = null
+                viewModel.applyAppearanceRecipe(recipe)
+            },
+        )
     }
 
     if (confirmReset) {
@@ -204,6 +200,7 @@ internal fun AppearanceSceneRecipesSection(
                     SettingsManager.setDarkThemeStyle(context, DarkThemeStyle.DEFAULT)
                     SettingsManager.setDynamicColor(context, true)
                     SettingsManager.setFocusViewingHideStatsEnabled(context, false)
+                    viewModel.clearAppearanceUndo()
                     AppStatusPillBus.showOrToast(context, localizedString(R.string.w16b_recipe_reset_app_msg, "已恢复默认外观风格"))
                 }
             },
@@ -216,6 +213,29 @@ internal fun AppearanceSceneRecipesSection(
             items = customizedItems,
             onDismiss = { showCustomizedDialog = false },
         )
+    }
+}
+
+@Composable
+private fun RecipeThumbnail(recipe: AppearanceSceneRecipe, palettes: ThemeOptionPreviewPalettes) {
+    when (recipe) {
+        AppearanceSceneRecipe.NATIVE_MD3 -> SettingsOptionPreviewThumb(SettingsOptionPreview.ThemeStyle(false))
+        AppearanceSceneRecipe.FLUID_MIUIX -> SettingsOptionPreviewThumb(SettingsOptionPreview.ThemeStyle(true))
+        AppearanceSceneRecipe.MIDNIGHT_AMOLED -> ThemeOptionPreviewThumb(ThemeOptionPreviewKind.AMOLED, palettes)
+        AppearanceSceneRecipe.LIQUID_GLASS -> AppIcon(
+            imageVector = recipe.semanticIcon(), contentDescription = null,
+            tint = AppContentColors.accent(), modifier = Modifier.size(30.dp),
+        )
+    }
+}
+
+@Composable
+private fun AppearanceUndoButton(viewModel: SettingsViewModel, change: AppearanceUndo) {
+    AppTextButton(
+        onClick = { viewModel.undoAppearanceRecipe(change) },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        AppText(stringResource(R.string.recipe_undo, change.recipe.title))
     }
 }
 
@@ -485,6 +505,7 @@ private fun SceneRecipeCard(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    preview: (@Composable () -> Unit)? = null,
 ) {
     AppSurface(
         onClick = onClick,
@@ -498,11 +519,12 @@ private fun SceneRecipeCard(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            preview?.invoke()
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                AppIcon(
+                if (preview == null) AppIcon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = AppContentColors.accent(),

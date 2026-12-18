@@ -49,6 +49,7 @@ private data class TipEntry(
     @androidx.annotation.StringRes val titleResId: Int,
     @androidx.annotation.StringRes val contentResId: Int,
     @androidx.annotation.StringRes val actionLabelResId: Int? = null,
+    val containerTarget: BiliPaiNavKey? = null,
     val onAction: (() -> Unit)? = null,
 )
 
@@ -80,6 +81,7 @@ internal fun TipsSettingsScreen(
                 titleResId = R.string.tips_01_title,
                 contentResId = R.string.tips_01_content,
                 actionLabelResId = R.string.tips_action_fullscreen_gestures,
+                containerTarget = BiliPaiNavKey.PlaybackSettings,
                 onAction = {
                     SettingsSearchFocusController.submit(
                         SettingsSearchTarget.PLAYBACK,
@@ -119,6 +121,7 @@ internal fun TipsSettingsScreen(
                 titleResId = R.string.tips_05_title,
                 contentResId = R.string.tips_05_content,
                 actionLabelResId = R.string.tips_action_playback_settings,
+                containerTarget = BiliPaiNavKey.PlaybackSettings,
                 onAction = {
                     SettingsSearchFocusController.submit(
                         SettingsSearchTarget.PLAYBACK,
@@ -133,6 +136,7 @@ internal fun TipsSettingsScreen(
                 titleResId = R.string.tips_06_title,
                 contentResId = R.string.tips_06_content,
                 actionLabelResId = R.string.tips_action_fullscreen_gestures,
+                containerTarget = BiliPaiNavKey.PlaybackSettings,
                 onAction = {
                     SettingsSearchFocusController.submit(
                         SettingsSearchTarget.PLAYBACK,
@@ -147,6 +151,7 @@ internal fun TipsSettingsScreen(
                 titleResId = R.string.tips_07_title,
                 contentResId = R.string.tips_07_content,
                 actionLabelResId = R.string.tips_action_mini_background,
+                containerTarget = BiliPaiNavKey.PlaybackSettings,
                 onAction = {
                     SettingsSearchFocusController.submit(
                         SettingsSearchTarget.PLAYBACK,
@@ -162,6 +167,7 @@ internal fun TipsSettingsScreen(
                 titleResId = R.string.tips_08_title,
                 contentResId = R.string.tips_08_content,
                 actionLabelResId = R.string.tips_action_gesture_toggles,
+                containerTarget = BiliPaiNavKey.PlaybackSettings,
                 onAction = {
                     SettingsSearchFocusController.submit(
                         SettingsSearchTarget.PLAYBACK,
@@ -193,6 +199,7 @@ internal fun TipsSettingsScreen(
                 titleResId = R.string.tips_09_title,
                 contentResId = R.string.tips_09_content,
                 actionLabelResId = R.string.tips_action_sponsor_block,
+                containerTarget = BiliPaiNavKey.BuiltinPluginSettings(BuiltinPluginIds.SPONSOR_BLOCK),
                 onAction = {
                     onNavigate(BiliPaiNavKey.BuiltinPluginSettings(BuiltinPluginIds.SPONSOR_BLOCK))
                 },
@@ -215,6 +222,7 @@ internal fun TipsSettingsScreen(
                 titleResId = R.string.tips_12_title,
                 contentResId = R.string.tips_12_content,
                 actionLabelResId = R.string.tips_action_permissions_links,
+                containerTarget = BiliPaiNavKey.PermissionSettings,
                 onAction = { onNavigate(BiliPaiNavKey.PermissionSettings) },
             )
         )
@@ -293,14 +301,22 @@ private fun TipSection(items: List<TipEntry>) {
             .background(com.android.purebilibili.core.ui.components.adaptivePreferenceGroupContainerColor())
     ) {
         items.forEachIndexed { index, tip ->
-            TipItem(
-                iconResId = tip.iconResId,
-                iconTint = tip.iconTint,
-                titleResId = tip.titleResId,
-                contentResId = tip.contentResId,
-                actionLabelResId = tip.actionLabelResId,
-                onAction = tip.onAction,
-            )
+            SettingsNavigationContainerOrigin(
+                target = tip.containerTarget,
+                first = index == 0,
+                last = index == items.lastIndex,
+                onClick = { tip.onAction?.invoke() },
+            ) { contentModifier, open ->
+                TipItem(
+                    iconResId = tip.iconResId,
+                    iconTint = tip.iconTint,
+                    titleResId = tip.titleResId,
+                    contentResId = tip.contentResId,
+                    actionLabelResId = tip.actionLabelResId,
+                    onAction = if (tip.onAction != null) open else null,
+                    contentModifier = contentModifier,
+                )
+            }
             if (index != items.lastIndex) {
                 TipDivider()
             }
@@ -316,6 +332,7 @@ private fun TipItem(
     @androidx.annotation.StringRes contentResId: Int,
     @androidx.annotation.StringRes actionLabelResId: Int? = null,
     onAction: (() -> Unit)? = null,
+    contentModifier: Modifier = Modifier,
 ) {
     val title = stringResource(titleResId)
     val content = stringResource(contentResId)
@@ -326,6 +343,7 @@ private fun TipItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(contentModifier)
             .padding(16.dp),
         verticalAlignment = Alignment.Top
     ) {

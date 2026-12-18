@@ -869,7 +869,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             twoFingerVerticalSpeedEnabled = preferences[KEY_TWO_FINGER_VERTICAL_SPEED_ENABLED] ?: false,
             twoFingerHorizontalSpeedEnabled = preferences[KEY_TWO_FINGER_HORIZONTAL_SPEED_ENABLED] ?: false,
             hiResLongPressCompatHintShown = preferences[KEY_HI_RES_LONG_PRESS_COMPAT_HINT_SHOWN] ?: false,
-            directPortraitStoryEntry = preferences[KEY_AUTO_PORTRAIT_FULLSCREEN] ?: false,
+            videoPageStoryEnabled = preferences[KEY_VIDEO_PAGE_STORY] ?: true,
+            directPortraitStoryEntry = isDirectPortraitEntryEnabled(preferences),
             launchToPortraitFeedOnStartup = preferences[KEY_LAUNCH_TO_PORTRAIT_FEED_ON_STARTUP] ?: false,
             longPressSpeedSlideAdjustEnabled = LongPressSpeedSlideMode.fromStorageValue(
                 raw = preferences[KEY_LONG_PRESS_SPEED_SLIDE_MODE],
@@ -1649,19 +1650,29 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         liquidGlassEnabled: Boolean,
     ) {
         context.settingsDataStore.edit { preferences ->
-            val wasLiquidGlassEnabled = preferences[KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED] ?: false
-            val effectiveLiquidGlassEnabled =
-                liquidGlassEnabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
-            preferences[KEY_THEME_SELECTION] = uiStyle.name
-            preferences.remove(KEY_UI_PRESET)
-            preferences.remove(KEY_ANDROID_NATIVE_VARIANT)
-            preferences[KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED] = effectiveLiquidGlassEnabled
-            if (effectiveLiquidGlassEnabled && !wasLiquidGlassEnabled) {
-                preferences[KEY_BOTTOM_BAR_BLUR_ENABLED] = false
-                preferences[KEY_HEADER_BLUR_ENABLED] = false
-                preferences[KEY_HOME_HEADER_BLUR_MODE] = HomeHeaderBlurMode.ALWAYS_OFF.value
-            }
+            updateThemePresentation(preferences, uiStyle, liquidGlassEnabled)
         }
+    }
+
+    internal fun themePresentationKeys() = listOf(KEY_THEME_SELECTION, KEY_UI_PRESET, KEY_ANDROID_NATIVE_VARIANT)
+
+    internal fun glassAndBlurKeys() = listOf(
+        KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED, KEY_BOTTOM_BAR_BLUR_ENABLED,
+        KEY_HEADER_BLUR_ENABLED, KEY_HOME_HEADER_BLUR_MODE, KEY_PROGRESSIVE_TOP_BLUR_ENABLED,
+    )
+
+    internal fun updateThemePresentation(
+        preferences: MutablePreferences,
+        uiStyle: AppUiStyle,
+        liquidGlassEnabled: Boolean,
+    ) {
+        val wasEnabled = preferences[KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED] ?: false
+        val enabled = liquidGlassEnabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+        preferences[KEY_THEME_SELECTION] = uiStyle.name
+        preferences.remove(KEY_UI_PRESET)
+        preferences.remove(KEY_ANDROID_NATIVE_VARIANT)
+        if (enabled && wasEnabled) return
+        updateLiquidGlassEnabled(preferences, enabled)
     }
 
     fun getThemeSwitchTransitionStyle(
@@ -4376,16 +4387,19 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     suspend fun setAndroidNativeLiquidGlassEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
-            preferences[KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED] = value
-            if (value) {
-                preferences[KEY_BOTTOM_BAR_BLUR_ENABLED] = false
-                preferences[KEY_HEADER_BLUR_ENABLED] = false
-                preferences[KEY_HOME_HEADER_BLUR_MODE] = HomeHeaderBlurMode.ALWAYS_OFF.value
-            }
+            updateLiquidGlassEnabled(preferences, value)
         }
     }
 
-    
+    internal fun updateLiquidGlassEnabled(preferences: MutablePreferences, value: Boolean) {
+        preferences[KEY_ANDROID_NATIVE_LIQUID_GLASS_ENABLED] = value
+        if (value) {
+            preferences[KEY_BOTTOM_BAR_BLUR_ENABLED] = false
+            preferences[KEY_HEADER_BLUR_ENABLED] = false
+            preferences[KEY_HOME_HEADER_BLUR_MODE] = HomeHeaderBlurMode.ALWAYS_OFF.value
+        }
+    }
+
     fun getLiquidGlassStyle(context: Context): Flow<LiquidGlassStyle> = context.settingsDataStore.data
         .map { preferences ->
             LiquidGlassStyle.fromValue(
@@ -5004,6 +5018,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     // ========== 📱 竖屏全屏设置 ==========
     
     internal val KEY_PORTRAIT_FULLSCREEN_ENABLED = booleanPreferencesKey("portrait_fullscreen_enabled")
+    internal val KEY_VIDEO_PAGE_STORY = booleanPreferencesKey("video_page_story_enabled")
     internal val KEY_AUTO_PORTRAIT_FULLSCREEN = booleanPreferencesKey("auto_portrait_fullscreen")
     private val KEY_LAUNCH_TO_PORTRAIT_FEED_ON_STARTUP = booleanPreferencesKey("launch_to_portrait_feed_on_startup")
     private val KEY_PORTRAIT_ONLY_VERTICAL_RECOMMENDATIONS =
@@ -5097,8 +5112,18 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
     
     // --- 竖屏视频自动进入全屏 (默认关闭) ---
+    fun getVideoPageStoryEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { it[KEY_VIDEO_PAGE_STORY] ?: true }.distinctUntilChanged()
+
+    suspend fun setVideoPageStoryEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[KEY_VIDEO_PAGE_STORY] = enabled }
+    }
+
+    private fun isDirectPortraitEntryEnabled(preferences: Preferences): Boolean =
+        preferences[KEY_VIDEO_PAGE_STORY] != false && preferences[KEY_AUTO_PORTRAIT_FULLSCREEN] == true
+
     fun getAutoPortraitFullscreen(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_AUTO_PORTRAIT_FULLSCREEN] ?: false }.distinctUntilChanged()
+        .map(::isDirectPortraitEntryEnabled).distinctUntilChanged()
 
     suspend fun setAutoPortraitFullscreen(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_AUTO_PORTRAIT_FULLSCREEN] = value }

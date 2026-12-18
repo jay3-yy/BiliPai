@@ -57,31 +57,57 @@ internal const val ANIMATION_GLASS_PREVIEW = "animation_glass_preview"
 internal const val ANIMATION_GLASS_HEADER = "animation_glass_header"
 internal const val ANIMATION_GLASS_SURFACES = "animation_glass_surfaces"
 
-internal val homeSettingsScrollItemKeys = listOf(
-    "home_list_title", "home_list", HOME_LIST_CARD_ITEMS, HOME_LIST_REFRESH_ITEMS,
-    "home_wallpaper_title", "home_wallpaper",
-    "home_recommendation_title", "home_recommendation",
-    "home_browsing_title", "home_browsing",
-    "home_options",
-)
-
-internal fun animationSettingsScrollItemKeys(advancedOnly: Boolean): List<String> = buildList {
-    addAll(listOf("animation_glass_title", "animation_glass", ANIMATION_GLASS_PREVIEW))
-    if (!advancedOnly) {
-        addAll(listOf(
-            ANIMATION_GLASS_HEADER, ANIMATION_GLASS_SURFACES,
-            "animation_card_title", "animation_card",
-            "animation_page_title", "animation_page",
-        ))
-    }
-}
-
 internal fun resolveSettingsSectionFocusIndex(
     sectionKeys: List<String>,
     settingId: String?,
     fallbackKey: String,
 ): Int? {
-    val itemKey = when (val sectionKey = resolveSettingsItemScrollKey(settingId)) {
+    val itemKey = settingsFocusKey(settingId, fallbackKey)
+    return sectionKeys.indexOf(itemKey).takeIf { it >= 0 }
+}
+
+internal fun settingsFocusKey(
+    settingId: String?,
+    fallbackKey: String,
+    section: String? = resolveSettingsItemScrollKey(settingId),
+): String {
+    if (settingId == "playback.playback_cdn_preference" ||
+        settingId == "playback.resilient_video_buffer" ||
+        settingId == "playback.weak_network_degrade_prompt_enabled"
+    ) return "playback_network_hub"
+    val fallback = when (fallbackKey) {
+        SettingsSearchFocusIds.PLAYBACK_GESTURE -> SettingsSearchFocusIds.PLAYBACK_FULLSCREEN
+        in bottomBarLegacyKeys -> bottomBarLegacyKeys.getValue(fallbackKey)
+        SettingsSearchFocusIds.APPEARANCE_THEME -> "appearance_display_mode_title"
+        SettingsSearchFocusIds.APPEARANCE_DISPLAY -> "appearance_text_size_title"
+        SettingsSearchFocusIds.APPEARANCE_SPLASH, SettingsSearchFocusIds.APPEARANCE_PERSONALIZATION -> "appearance_splash_icon_title"
+        SettingsSearchFocusIds.HOME_OVERVIEW -> "home_list_title"
+        SettingsSearchFocusIds.ANIMATION_START, SettingsSearchFocusIds.ANIMATION_VISUAL_EFFECTS -> "animation_glass_title"
+        "appearance.dark_theme_schedule" -> "appearance_theme_color"
+        else -> fallbackKey
+    }
+    return when (val sectionKey = section ?: fallback) {
+        "appearance_display_mode" -> when (settingId) {
+            "appearance.app_orientation_policy", "appearance.hide_global_status_bar" -> "appearance_screen"
+            "appearance.ui_style", null -> sectionKey
+            else -> "appearance_controls"
+        }
+        "appearance_theme_color" -> if (settingId == "appearance.md3_color_source") "appearance_display_mode" else sectionKey
+        "animation_card" -> when (settingId) {
+            "animation.app_navigation_settings.settings_container_morph_enabled",
+            "animation.app_navigation_settings.miuix_transition_blur_enabled",
+            "animation.predictive_back_enabled", "animation.page_transition_style",
+            "animation.back_preview_progress", "animation.back_exit_direction",
+            "animation.full_screen_swipe_back_enabled", "animation.video_free_drag_return_enabled" -> "animation_return"
+            else -> sectionKey
+        }
+        "animation_page" -> when {
+            settingId == "animation.haptic_feedback_enabled" -> "animation_switches"
+            settingId == HAPTIC_TEXTURE_SETTING_ID || settingId == HAPTIC_SCENES_SETTING_ID ||
+                settingId?.startsWith("animation.haptic_scene.") == true -> "animation_touch"
+            settingId?.startsWith("animation.foldable_unfold_") == true -> "animation_fold"
+            else -> sectionKey
+        }
         "home_list" -> when (settingId) {
             "appearance.full_video_card_content_visible",
             "appearance.home_feed_card_style",
@@ -89,18 +115,19 @@ internal fun resolveSettingsSectionFocusIndex(
             "appearance.home_duration_style",
             "appearance.home_publish_time_visible",
             "appearance.home_up_avatars_visible",
-            "appearance.home_up_badges_visible" -> HOME_LIST_CARD_ITEMS
+            "appearance.home_up_badges_visible",
+            "appearance.show_online_count" -> HOME_LIST_CARD_ITEMS
             ContentDisplaySetting.KEEP_RECOMMEND,
             ContentDisplaySetting.HOME_BACKGROUND_AUTO_REFRESH,
             "appearance.home_refresh_count",
             "appearance.home_refresh_tip_visible",
             "appearance.refresh_locator_button_visible",
             "appearance.refresh_locator_duration",
-            "appearance.home_refresh_undo_visible",
-            "appearance.show_online_count" -> HOME_LIST_REFRESH_ITEMS
+            "appearance.home_refresh_undo_visible" -> HOME_LIST_REFRESH_ITEMS
             else -> sectionKey
         }
         "animation_glass" -> when (settingId) {
+            "appearance.effective_liquid_glass_enabled" -> "animation_switches"
             "animation.header_blur_enabled",
             "animation.progressive_top_blur_enabled",
             PROGRESSIVE_BLUR_RENDERER_SETTING_ID,
@@ -111,9 +138,8 @@ internal fun resolveSettingsSectionFocusIndex(
             "animation.blur_intensity" -> ANIMATION_GLASS_SURFACES
             else -> if (settingId?.startsWith("glass.") == true) ANIMATION_GLASS_PREVIEW else sectionKey
         }
-        else -> sectionKey ?: fallbackKey
+        else -> sectionKey
     }
-    return sectionKeys.indexOf(itemKey).takeIf { it >= 0 }
 }
 
 internal fun isLiquidGlassAdvancedSetting(settingId: String?): Boolean = when (settingId) {
@@ -209,8 +235,9 @@ internal fun resolvePlaybackSettingsItemScrollIndex(
     focusId: String,
     settingId: String?,
     includeNearbyHandoff: Boolean = com.android.purebilibili.feature.nearby.NEARBY_HANDOFF_ENABLED,
+    visibleSection: String? = null,
 ): Int? {
-    val sections = when (page) {
+    val sections = visibleSection?.let { listOf(it) } ?: when (page) {
         PlaybackSettingsPage.PLAYBACK -> playbackSettingsSectionKeys
         PlaybackSettingsPage.FULLSCREEN -> listOf(SettingsSearchFocusIds.PLAYBACK_FULLSCREEN)
         PlaybackSettingsPage.COMMENTS -> listOf(SettingsSearchFocusIds.PLAYBACK_COMMENTS)
@@ -338,3 +365,14 @@ internal fun resolveSettingsSceneDetailFocus(
     SettingsSearchTarget.TWITTER,
     SettingsSearchTarget.DISCLAIMER -> null
 }
+
+internal val bottomBarLegacyKeys = mapOf(
+    SettingsSearchFocusIds.BOTTOM_BAR_START to "navigation_intro",
+    SettingsSearchFocusIds.BOTTOM_BAR_BEHAVIOR to "navigation_behavior_title",
+    SettingsSearchFocusIds.BOTTOM_BAR_DISPLAY to "navigation_display_title",
+    SettingsSearchFocusIds.BOTTOM_BAR_TOP_TABS to "navigation_top_tabs_title",
+    SettingsSearchFocusIds.BOTTOM_BAR_SEARCH_TABS to "navigation_search_tabs_title",
+    SettingsSearchFocusIds.BOTTOM_BAR_TABLET to "navigation_tablet_title",
+    SettingsSearchFocusIds.BOTTOM_BAR_CURRENT to "navigation_current_title",
+    SettingsSearchFocusIds.BOTTOM_BAR_AVAILABLE to "navigation_available_title",
+)

@@ -376,6 +376,9 @@
     <string name="pb_portrait_swipe_fs_on">Swipe up in portrait player to quickly enter fullscreen</string>
     <string name="pb_portrait_swipe_fs_off">Disable swipe-up-to-fullscreen in portrait</string>
     <string name="pb_story_direct_on">Open portrait videos in fullscreen story feed with vertical swiping</string>
+    <string name="pb_video_page_story">Video feed entry on video pages</string>
+    <string name="pb_video_page_story_desc">Turn off to hide Vertical and swipe up for single-video fullscreen. The startup feed is unaffected.</string>
+    <string name="pb_story_direct_disabled">Feed entry is off. Your preference will be restored when you turn it back on.</string>
     <string name="pb_story_direct_off">Open standard video page first; tap Vertical to enter feed</string>
     <string name="pb_story_vertical_only_on">Recommend vertical-aspect videos only</string>
     <string name="pb_story_vertical_only_off">Recommend both horizontal and vertical videos</string>

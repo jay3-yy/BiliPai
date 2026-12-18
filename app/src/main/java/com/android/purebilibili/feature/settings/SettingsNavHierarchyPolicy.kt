@@ -11,6 +11,7 @@ internal val SETTINGS_SUBTREE_ROUTE_BASES: Set<String> = setOf(
     SETTINGS_ROUTE_BASE,
     SETTINGS_CATEGORY_ROUTE_BASE,
     SETTINGS_SEARCH_ROUTE_BASE,
+    "settings_section",
     "appearance_settings",
     "home_settings",
     "icon_settings",
@@ -65,6 +66,7 @@ private val SETTINGS_DEPTH2_ROUTE_BASES: Set<String> = setOf(
 )
 
 private val SETTINGS_DEPTH3_ROUTE_BASES: Set<String> = setOf(
+    "settings_section",
     "icon_settings",
     "custom_push_settings",
     "builtin_plugin_settings",
@@ -186,6 +188,7 @@ internal fun resolveSettingsRootCategoryForRoute(routeBase: String?): SettingsRo
 
 internal fun resolveSettingsRootCategoryForNavKey(key: BiliPaiNavKey): SettingsRootCategory? {
     return when (key) {
+        is BiliPaiNavKey.SettingsSection -> resolveSettingsRootCategoryForRoute(key.detail.parent.routeBase)
         is BiliPaiNavKey.SettingsCategory -> when (key.category) {
             SettingsRootCategory.VIDEO_DECODER -> SettingsRootCategory.PLAYBACK_QUALITY
             SettingsRootCategory.PLAYER_DIAGNOSTICS -> SettingsRootCategory.SYSTEM_ABOUT
@@ -209,6 +212,10 @@ internal fun isSettingsNavHierarchyTransition(
     if (normalizedChild == SETTINGS_ROUTE_BASE && !isSettingsSubtreeRoute(normalizedParent)) {
         return true
     }
+    if (normalizedChild == "settings_section") {
+        return normalizedParent in SETTINGS_DIRECT_REACH_PARENTS || normalizedParent in SETTINGS_DEPTH2_ROUTE_BASES
+    }
+    if (normalizedParent == "settings_section" && normalizedChild == "icon_settings") return true
     if (resolveSettingsNavParentRoute(normalizedChild) == normalizedParent) {
         return true
     }

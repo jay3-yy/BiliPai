@@ -18,7 +18,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress // [New]
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -162,25 +161,27 @@ fun BottomBarSettingsScreen(
     viewModel: SettingsViewModel = viewModel(),
 ) {
     val androidLiquidGlassEnabled = rememberSettingsHomeConfiguration().bottomDockGlassEnabled
-    val screenTitle = stringResource(R.string.bottom_bar_management_title)
+    val navigation = rememberDetailNavigation(SettingsSearchTarget.BOTTOM_BAR, onBack, navigationDetails)
+    val screenTitle = stringResource(navigation.page?.title ?: R.string.bottom_bar_management_title)
     val backLabel = stringResource(R.string.common_back)
     val bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     SettingsPageScaffold(
         title = screenTitle,
-        onBack = onBack,
+        onBack = navigation.back,
         backContentDescription = backLabel,
         bottomContentPadding = bottomContentPadding,
         scrollHost = SettingsPageScrollHost.External,
     ) {
         CompositionLocalProvider(LocalSettingsLiquidGlassEnabled provides androidLiquidGlassEnabled) {
-            BottomBarSettingsContent(viewModel = viewModel)
+            BottomBarSettingsContent(navigation = navigation, viewModel = viewModel)
         }
     }
 }
 
 @Composable
-fun BottomBarSettingsContent(
+private fun BottomBarSettingsContent(
+    navigation: DetailNavigation,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = viewModel(),
 ) {
@@ -199,12 +200,13 @@ fun BottomBarSettingsContent(
     val videoCompanionEnabled by remember(context) {
         SettingsManager.getVideoCompanionEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = true)
-    val listState = rememberLazyListState()
+    val listState = navigation.list
+    val page = navigation.page
     StatusBarScrollableContent(listState)
     SettingsSectionFocusEffect(
         listState = listState,
         target = SettingsSearchTarget.BOTTOM_BAR,
-        sectionKeys = bottomBarSectionKeys,
+        sectionKeys = page?.keys ?: listOf("navigation_intro", "navigation_links", "navigation_hint"),
         legacyKeys = bottomBarLegacyKeys,
     )
     val homeConfiguration = rememberSettingsHomeConfiguration()
@@ -348,834 +350,844 @@ fun BottomBarSettingsContent(
             extraBottom = bottomInset,
         ),
     ) {
-            // 说明文字
-            item(key = "navigation_intro") {
-                Box(modifier = Modifier.entrance().padding(horizontal = standaloneHorizontalPadding)) {
-                    AppText(
-                        text = stringResource(R.string.bottom_bar_settings_intro),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppContentColors.secondaryText()
-                    )
-                }
-            }
-
-            item(key = "navigation_behavior_title") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_behavior))
-                }
-            }
-            item(key = "navigation_behavior") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceGroup {
-                        SettingsItemAnchor("navigation.phone_dock_placement") {
-                            SettingsSingleChoicePreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.NAVIGATION_DOCK_PLACEMENT),
-                                title = settingItemTitle("navigation.phone_dock_placement", context),
-                                subtitle = stringResource(R.string.navigation_dock_placement_summary),
-                                options = remember {
-                                    PhoneDockPlacement.entries.map { AppSegmentOption(it, it.label) }
-                                },
-                                selectedValue = navigationConfiguration.phoneDockPlacement,
-                                onSelectionChange = { placement ->
-                                    scope.launch { NavigationSettingsStore.setPhoneDockPlacement(context, placement) }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                            )
-                        }
-                        AppPreferenceDivider()
-                        run {
-                            val visibleStartupIds = navigationConfiguration.orderedVisibleTabIds
-                            val startupOptions = buildList {
-                                add(AppSegmentOption("", stringResource(R.string.nav_startup_tab_follow_first)))
-                                visibleStartupIds.forEach { tabId ->
-                                    val tab = allBottomBarTabs.firstOrNull { it.id == tabId }
-                                    if (tab != null) {
-                                        val label = itemLabels[tabId]?.takeIf { it.isNotBlank() } ?: tab.label
-                                        add(AppSegmentOption(tabId, label))
-                                    }
-                                }
-                            }
-                            val selectedStartupId = navigationConfiguration.startupBottomTabId
-                                .takeIf { id -> id.isNotBlank() && startupOptions.any { it.value == id } }
-                                .orEmpty()
-                            SettingsItemAnchor("navigation.startup_bottom_tab_id") {
-                                SettingsSingleChoicePreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_FEED),
-                                    title = stringResource(R.string.nav_startup_tab_title),
-                                    subtitle = stringResource(R.string.nav_startup_tab_summary),
-                                    options = startupOptions,
-                                    selectedValue = selectedStartupId,
-                                    onSelectionChange = { tabId ->
-                                        scope.launch { NavigationSettingsStore.setStartupBottomTabId(context, tabId) }
-                                    },
-                                    iconTint = AppContentColors.secondaryText(),
-                                )
-                            }
-                        }
-                        AppPreferenceDivider()
-                        SettingsItemAnchor("navigation.is_bottom_bar_floating") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.FLOATING_BOTTOM_BAR),
-                                title = settingItemTitle("navigation.is_bottom_bar_floating"),
-                                subtitle = stringResource(
-                                    if (isVerticalDock) {
-                                        R.string.nav_floating_bar_vertical_summary
-                                    } else {
-                                        R.string.nav_floating_bar_horizontal_summary
-                                    }
-                                ),
-                                checked = isBottomBarFloating || isVerticalDock,
-                                enabled = !isVerticalDock,
-                                onCheckedChange = { enabled ->
-                                    scope.launch { SettingsManager.setBottomBarFloating(context, enabled) }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                            )
-                        }
-                        AppPreferenceDivider()
-                        val scrollBarBehaviorEnabled =
-                            visibilityMode == SettingsManager.BottomBarVisibilityMode.ALWAYS_VISIBLE
-                        SettingsItemAnchor("navigation.bottom_bar_scroll_compact_enabled") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SCROLL_COMPACT),
-                                title = settingItemTitle("navigation.bottom_bar_scroll_compact_enabled"),
-                                subtitle = stringResource(R.string.nav_scroll_compact_summary),
-                                checked = bottomBarScrollCompactEnabled,
-                                enabled = scrollBarBehaviorEnabled,
-                                onCheckedChange = { enabled ->
-                                    scope.launch { SettingsManager.setBottomBarScrollCompactEnabled(context, enabled) }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                            )
-                        }
-                        AppPreferenceDivider()
-                        SettingsItemAnchor("navigation.navigation_icon_cross_scale_enabled") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.NAV_ICON_CROSS_SCALE),
-                                title = settingItemTitle("navigation.navigation_icon_cross_scale_enabled"),
-                                subtitle = stringResource(R.string.nav_icon_cross_scale_summary),
-                                checked = navigationIconCrossScaleEnabled,
-                                onCheckedChange = { enabled ->
-                                    scope.launch {
-                                        SettingsManager.setNavigationIconCrossScaleEnabled(context, enabled)
-                                    }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                            )
-                        }
-                        AppPreferenceDivider()
-                        SettingsItemAnchor("navigation.bottom_bar_search_enabled") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SEARCH),
-                                title = settingItemTitle("navigation.bottom_bar_search_enabled"),
-                                subtitle = stringResource(R.string.nav_bottom_search_summary),
-                                checked = bottomBarSearchEnabled,
-                                onCheckedChange = { enabled ->
-                                    scope.launch { SettingsManager.setBottomBarSearchEnabled(context, enabled) }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                            )
-                        }
-                        AppPreferenceDivider()
-                        SettingsItemAnchor("navigation.linked_dock_merge_on_scroll_enabled") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.LINKED_DOCK_MERGE),
-                                title = settingItemTitle("navigation.linked_dock_merge_on_scroll_enabled"),
-                                subtitle = stringResource(R.string.nav_linked_dock_merge_summary),
-                                checked = linkedDockMergeOnScrollEnabled,
-                                enabled = scrollBarBehaviorEnabled,
-                                onCheckedChange = { enabled ->
-                                    scope.launch {
-                                        SettingsManager.setLinkedDockMergeOnScrollEnabled(context, enabled)
-                                    }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                            )
-                        }
-                        if (bottomBarSearchEnabled) {
-                            AppPreferenceDivider()
-                            SettingsItemAnchor("navigation.bottom_bar_search_inside_dock") {
-                                AppSwitchPreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SEARCH_INSIDE_DOCK),
-                                    title = settingItemTitle("navigation.bottom_bar_search_inside_dock"),
-                                    subtitle = stringResource(R.string.nav_search_inside_dock_summary),
-                                    checked = bottomBarSearchInsideDock,
-                                    onCheckedChange = { enabled ->
-                                        scope.launch { SettingsManager.setBottomBarSearchInsideDock(context, enabled) }
-                                    },
-                                    iconTint = AppContentColors.secondaryText(),
-                                )
-                            }
-                            AppPreferenceDivider()
-                            SettingsItemAnchor("navigation.bottom_bar_search_open_panel_enabled") {
-                                AppSwitchPreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SEARCH),
-                                    title = settingItemTitle("navigation.bottom_bar_search_open_panel_enabled"),
-                                    subtitle = stringResource(R.string.nav_search_panel_summary),
-                                    checked = bottomBarSearchPanelEnabled,
-                                    onCheckedChange = { enabled ->
-                                        scope.launch {
-                                            SettingsManager.setBottomBarSearchPanelEnabled(context, enabled)
-                                        }
-                                    },
-                                    iconTint = AppContentColors.secondaryText(),
-                                )
-                            }
-                            AppPreferenceDivider()
-                            SettingsItemAnchor("navigation.keep_home_top_search") {
-                                AppSwitchPreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.KEEP_TOP_SEARCH),
-                                    title = settingItemTitle("navigation.keep_home_top_search"),
-                                    subtitle = stringResource(R.string.nav_keep_top_search_summary),
-                                    checked = keepHomeTopSearch,
-                                    onCheckedChange = { enabled ->
-                                        scope.launch { SettingsManager.setKeepHomeTopSearchWithBottomSearch(context, enabled) }
-                                    },
-                                    iconTint = AppContentColors.secondaryText(),
-                                )
-                            }
-                            AppPreferenceDivider()
-                            SettingsItemAnchor("navigation.list_scoped_search_enabled") {
-                                AppSwitchPreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.LIST_SCOPED_SEARCH),
-                                    title = settingItemTitle("navigation.list_scoped_search_enabled"),
-                                    subtitle = stringResource(R.string.nav_list_scoped_search_summary),
-                                    checked = listScopedSearchEnabled,
-                                    onCheckedChange = { enabled ->
-                                        scope.launch {
-                                            SettingsManager.setListScopedSearchEnabled(context, enabled)
-                                        }
-                                    },
-                                    iconTint = AppContentColors.secondaryText(),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 底部导航
-            item(key = "navigation_display_title") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_bottom))
-                }
-            }
-
-            item(key = "navigation_display") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceGroup {
-                        SettingsItemAnchor("navigation.visibility_mode") {
-                            SettingsSingleChoicePreference(
-                                icon = rememberSettingsVector(R.drawable.ph_eye_24, R.drawable.ms_visibility_24),
-                                iconTint = AppContentColors.secondaryText(),
-                                title = settingItemTitle("navigation.visibility_mode"),
-                                subtitle = visibilityMode.description,
-                                options = SettingsManager.BottomBarVisibilityMode.entries.map { mode ->
-                                    AppSegmentOption(mode, mode.label)
-                                },
-                                selectedValue = visibilityMode,
-                                onSelectionChange = { mode ->
-                                    scope.launch { SettingsManager.setBottomBarVisibilityMode(context, mode) }
-                                },
-                            )
-                        }
-                        AppPreferenceDivider()
-                        SettingsSingleChoicePreference(
-                            icon = rememberSettingsVector(R.drawable.ph_tag_simple_24, R.drawable.ms_label_24),
-                            iconTint = AppContentColors.secondaryText(),
-                            title = stringResource(R.string.nav_label_style_title),
-                            options = listOf(
-                                AppSegmentOption(0, stringResource(R.string.nav_label_icon_and_text)),
-                                AppSegmentOption(1, stringResource(R.string.nav_label_icon_only)),
-                                AppSegmentOption(2, stringResource(R.string.nav_label_text_only)),
-                            ),
-                            selectedValue = bottomBarLabelMode,
-                            optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.Labels(value)) },
-                            onSelectionChange = { mode ->
-                                scope.launch { SettingsManager.setBottomBarLabelMode(context, mode) }
-                            },
+            if (page == null) {
+                // 说明文字
+                item(key = "navigation_intro") {
+                    Box(modifier = Modifier.entrance().padding(horizontal = standaloneHorizontalPadding)) {
+                        AppText(
+                            text = stringResource(R.string.bottom_bar_settings_intro),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AppContentColors.secondaryText()
                         )
                     }
                 }
-            }
 
-            // 顶部标签
-            item(key = "navigation_top_tabs_title") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_top_tabs))
+                item(key = "navigation_links", contentType = "settings_links") {
+                    SettingsDetailLinks(navigation.links, navigation.open)
                 }
-            }
-
-            item(key = "navigation_top_tabs") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceGroup {
-                        SettingsItemAnchor("navigation.hide_top_tabs") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsVector(R.drawable.ph_eye_slash_24, R.drawable.ms_visibility_off_24),
-                                iconTint = AppContentColors.secondaryText(),
-                                title = settingItemTitle("navigation.hide_top_tabs"),
-                                subtitle = stringResource(R.string.nav_hide_top_tabs_summary),
-                                checked = hideTopTabs,
-                                onCheckedChange = { hide ->
-                                    scope.launch { SettingsManager.setHideTopTabs(context, hide) }
+                // 重置按钮
+                item(key = "navigation_hint") {
+                    Box(
+                        modifier = Modifier.entrance()
+                            .padding(horizontal = standaloneHorizontalPadding),
+                    ) {
+                        Column {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            AppOutlinedButton(
+                                onClick = {
+                                    localOrder = listOf("HOME", "DYNAMIC", "HISTORY", "LISTEN_VIDEO", "PROFILE")
+                                    localVisibleTabs = setOf("HOME", "DYNAMIC", "HISTORY", "LISTEN_VIDEO", "PROFILE")
+                                    localTopTabOrder = defaultTopTabIds
+                                    localTopTabVisible = defaultTopTabIds.toSet()
+                                    localSearchFilterTabOrder = defaultSearchFilterTabOrder
+                                    saveConfig()
+                                    saveTopTabConfig()
+                                    saveSearchFilterTabOrder()
+                                    scope.launch {
+                                        // 重置为设备类型默认：平板开侧栏，手机开底栏
+                                        SettingsManager.setTabletUseSidebar(context, isLargeScreenCapable)
+                                        SettingsManager.clearBottomBarItemLabels(context)
+                                        NavigationSettingsStore.setStartupBottomTabId(context, "")
+                                        NavigationSettingsStore.setPhoneDockPlacement(context, PhoneDockPlacement.Horizontal)
+                                    }
                                 },
-                            )
-                        }
-                        if (!hideTopTabs) {
-                            AppPreferenceDivider()
-                            SettingsSingleChoicePreference(
-                                icon = rememberSettingsVector(R.drawable.ph_list_bullets_24, R.drawable.ms_list_alt_24),
-                                iconTint = AppContentColors.secondaryText(),
-                                title = stringResource(R.string.nav_top_tab_style_title),
-                                options = listOf(
-                                    AppSegmentOption(SettingsManager.TopTabLabelMode.ICON_AND_TEXT, stringResource(R.string.nav_label_icon_and_text)),
-                                    AppSegmentOption(SettingsManager.TopTabLabelMode.ICON_ONLY, stringResource(R.string.nav_label_icon_only)),
-                                    AppSegmentOption(SettingsManager.TopTabLabelMode.TEXT_ONLY, stringResource(R.string.nav_label_text_only)),
-                                ),
-                                selectedValue = topTabLabelMode,
-                                optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.Labels(value, atTop = true)) },
-                                onSelectionChange = { mode ->
-                                    scope.launch { SettingsManager.setTopTabLabelMode(context, mode) }
-                                },
-                            )
-                        }
-                        AppPreferenceDivider()
-                        SettingsSingleChoicePreference(
-                            icon = if (homeTopRightAction == HomeTopRightAction.INBOX) {
-                                rememberSettingsVector(R.drawable.ph_envelope_simple_24, R.drawable.ms_mail_24)
-                            } else {
-                                rememberSettingsVector(R.drawable.ph_gear_24, R.drawable.ms_settings_24)
-                            },
-                            iconTint = AppContentColors.secondaryText(),
-                            title = stringResource(R.string.nav_top_right_entry_title),
-                            options = HomeTopRightAction.entries.map { action ->
-                                AppSegmentOption(action, action.label)
-                            },
-                            selectedValue = homeTopRightAction,
-                            onSelectionChange = { action ->
-                                scope.launch { SettingsManager.setHomeTopRightAction(context, action) }
-                            },
-                        )
-                        AppPreferenceDivider()
-                        SettingsItemAnchor("navigation.home_avatar_drawer") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_AVATAR_DRAWER),
-                                iconTint = AppContentColors.secondaryText(),
-                                title = settingItemTitle("navigation.home_avatar_drawer"),
-                                subtitle = stringResource(R.string.nav_home_avatar_drawer_summary),
-                                checked = homeConfiguration.homeAvatarDrawerEnabled,
-                                onCheckedChange = { enabled ->
-                                    scope.launch { SettingsManager.setHomeAvatarDrawerEnabled(context, enabled) }
-                                },
-                            )
-                        }
-                        AppPreferenceDivider()
-                        SettingsItemAnchor("navigation.home_top_tab_swipe_drawer") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_TOP_TAB_SWIPE_DRAWER),
-                                iconTint = AppContentColors.secondaryText(),
-                                title = settingItemTitle("navigation.home_top_tab_swipe_drawer"),
-                                subtitle = stringResource(R.string.nav_top_tab_swipe_drawer_summary),
-                                checked = homeConfiguration.homeTopTabSwipeDrawerEnabled,
-                                enabled = !hideTopTabs,
-                                onCheckedChange = { enabled ->
-                                    scope.launch { SettingsManager.setHomeTopTabSwipeDrawerEnabled(context, enabled) }
-                                },
-                            )
-                        }
-                        if (!hideTopTabs) {
-                            AppPreferenceDivider()
-                            SettingsSingleChoicePreference(
-                                icon = rememberSettingsVector(R.drawable.ph_list_24, R.drawable.ms_reorder_24),
-                                iconTint = AppContentColors.secondaryText(),
-                                title = stringResource(R.string.nav_home_top_layout_title),
-                                options = HomeTopLayoutOrder.entries.map { order ->
-                                    AppSegmentOption(order, order.label)
-                                },
-                                selectedValue = homeTopLayoutOrder,
-                                optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.HeaderOrder(
-                                    searchFirst = value == HomeTopLayoutOrder.SEARCH_THEN_TABS,
-                                )) },
-                                onSelectionChange = { order ->
-                                    scope.launch { SettingsManager.setHomeTopLayoutOrder(context, order) }
-                                },
-                            )
-                        }
-                        AppPreferenceDivider()
-                        SettingsItemAnchor("appearance.is_header_collapse_enabled") {
-                            SettingsSingleChoicePreference(
-                                icon = rememberSettingsVector(R.drawable.ph_detective_24, R.drawable.ms_troubleshoot_24),
-                                iconTint = AppContentColors.secondaryText(),
-                                title = settingItemTitle("appearance.is_header_collapse_enabled"),
-                                subtitle = homeHeaderCollapseMode.description,
-                                optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.HeaderCollapse(
-                                    searchVisible = !value.collapseSearch, tabsVisible = !value.collapseTabs,
-                                )) },
-                                options = buildList {
-                                    add(AppSegmentOption(HomeHeaderCollapseMode.OFF, stringResource(R.string.nav_header_collapse_off)))
-                                    add(AppSegmentOption(HomeHeaderCollapseMode.SEARCH_ONLY, stringResource(R.string.nav_header_collapse_search_only)))
-                                    add(AppSegmentOption(HomeHeaderCollapseMode.TABS_ONLY, stringResource(R.string.nav_header_collapse_tabs_only)))
-                                    add(AppSegmentOption(HomeHeaderCollapseMode.BOTH, stringResource(R.string.nav_header_collapse_both)))
-                                    add(AppSegmentOption(HomeHeaderCollapseMode.SHOW_AT_TOP_ONLY, stringResource(R.string.nav_header_collapse_top_only)))
-                                },
-                                selectedValue = homeHeaderCollapseMode,
-                                onSelectionChange = { mode ->
-                                    scope.launch { SettingsManager.setHomeHeaderCollapseMode(context, mode) }
-                                },
-                            )
-                        }
-                        if (!hideTopTabs) {
-                            AppHorizontalDivider()
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = AppContentColors.accent()
+                                )
                             ) {
-                            AppText(
-                                text = if (topTabLimit < allTopTabs.size) {
-                                    stringResource(R.string.home_top_tabs_compact_limit, topTabLimit)
-                                } else {
-                                    stringResource(R.string.home_top_tabs_wide_description)
+                                AppIcon(rememberSettingsVector(R.drawable.ph_arrows_clockwise_24, R.drawable.ms_refresh_24), contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                AppText(stringResource(R.string.nav_reset_to_default))
+                            }
+                        }
+                    }
+                }
+            }
+            if (page == SettingsDetail.Dock) {
+                // 底部导航
+                item(key = "navigation_display_title") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceSectionTitle(stringResource(R.string.nav_section_bottom))
+                    }
+                }
+
+                item(key = "navigation_display") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceGroup {
+                            SettingsItemAnchor("navigation.visibility_mode") {
+                                SettingsSingleChoicePreference(
+                                    icon = rememberSettingsVector(R.drawable.ph_eye_24, R.drawable.ms_visibility_24),
+                                    iconTint = AppContentColors.secondaryText(),
+                                    title = settingItemTitle("navigation.visibility_mode"),
+                                    subtitle = visibilityMode.description,
+                                    options = SettingsManager.BottomBarVisibilityMode.entries.map { mode ->
+                                        AppSegmentOption(mode, mode.label)
+                                    },
+                                    selectedValue = visibilityMode,
+                                    onSelectionChange = { mode ->
+                                        scope.launch { SettingsManager.setBottomBarVisibilityMode(context, mode) }
+                                    },
+                                )
+                            }
+                            AppPreferenceDivider()
+                            SettingsSingleChoicePreference(
+                                icon = rememberSettingsVector(R.drawable.ph_tag_simple_24, R.drawable.ms_label_24),
+                                iconTint = AppContentColors.secondaryText(),
+                                title = stringResource(R.string.nav_label_style_title),
+                                options = listOf(
+                                    AppSegmentOption(0, stringResource(R.string.nav_label_icon_and_text)),
+                                    AppSegmentOption(1, stringResource(R.string.nav_label_icon_only)),
+                                    AppSegmentOption(2, stringResource(R.string.nav_label_text_only)),
+                                ),
+                                selectedValue = bottomBarLabelMode,
+                                optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.Labels(value)) },
+                                onSelectionChange = { mode ->
+                                    scope.launch { SettingsManager.setBottomBarLabelMode(context, mode) }
                                 },
+                            )
+                        }
+                    }
+                }
+                // 当前底栏预览
+                item(key = "navigation_current_title") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceSectionTitle(stringResource(R.string.nav_section_current_bottom_bar))
+                    }
+                }
+
+                item(key = "navigation_current") {
+                    Box(modifier = Modifier.entrance().padding(horizontal = standaloneHorizontalPadding)) {
+                        BottomBarPreview(
+                            tabs = localOrder.filter { it in localVisibleTabs }
+                                .mapNotNull { id -> allBottomBarTabs.find { it.id == id } }
+                                .map { tab -> tab.copy(label = itemLabels[tab.id] ?: tab.label) },
+                            labelMode = bottomBarLabelMode,
+                            searchEnabled = bottomBarSearchEnabled,
+                            searchInsideDock = bottomBarSearchInsideDock,
+                            onMove = { from, to -> onOrderChanged(from, to) },
+                            onDragEnd = { saveConfig() }
+                        )
+                    }
+                }
+
+                // 可用项目列表
+                item(key = "navigation_available_title") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceSectionTitle(stringResource(R.string.nav_section_available_items))
+                    }
+                }
+
+                item(key = "navigation_available") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceGroup {
+                            allBottomBarTabs.forEachIndexed { index, tab ->
+                                if (index > 0) {
+                                    AppHorizontalDivider(modifier = Modifier.padding(start = 56.dp))
+                                }
+                                BottomBarTabItem(
+                                    tab = tab,
+                                    customLabel = itemLabels[tab.id].orEmpty(),
+                                    isVisible = tab.id in localVisibleTabs,
+                                    canToggle = if (tab.id in localVisibleTabs) {
+                                        // 已显示的项目：至少保留 2 个可见
+                                        localVisibleTabs.size > 2
+                                    } else {
+                                        // 未显示的项目：最多显示 5 个
+                                        localVisibleTabs.size < 5
+                                    },
+                                    onToggle = { visible ->
+                                        localVisibleTabs = if (visible) {
+                                            localVisibleTabs + tab.id
+                                        } else {
+                                            localVisibleTabs - tab.id
+                                        }
+                                        // 如果是新增项目，加到顺序末尾
+                                        if (visible && tab.id !in localOrder) {
+                                            localOrder = localOrder + tab.id
+                                        }
+                                        if (!visible && navigationConfiguration.startupBottomTabId == tab.id) {
+                                            scope.launch { NavigationSettingsStore.setStartupBottomTabId(context, "") }
+                                        }
+                                        saveConfig()
+                                    },
+                                    onLabelChange = { label ->
+                                        scope.launch {
+                                            SettingsManager.setBottomBarItemLabel(context, tab.id, label)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 顺序调整说明
+                item(key = "navigation_restore") {
+                    Box(
+                        modifier = Modifier.entrance()
+                            .padding(horizontal = standaloneHorizontalPadding),
+                    ) {
+                        Column {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            AppText(
+                                text = stringResource(R.string.nav_drag_reorder_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText()
                             )
-
-                            val visibleTopOrder = localTopTabOrder.filter { it in localTopTabVisible }
-                            AppText(
-                                text = stringResource(R.string.home_top_tabs_enabled),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = AppContentColors.secondaryText()
-                            )
-                            visibleTopOrder.forEachIndexed { index, id ->
-                                val tab = allTopTabs.firstOrNull { it.id == id } ?: return@forEachIndexed
-                                val showIcon = topTabLabelMode != SettingsManager.TopTabLabelMode.TEXT_ONLY
-                                val showText = topTabLabelMode != SettingsManager.TopTabLabelMode.ICON_ONLY
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(AppShapes.container(ContainerLevel.Card))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (showIcon) {
-                                        AppIcon(
-                                            imageVector = tab.icon,
-                                            contentDescription = if (showText) null else tab.label,
-                                            tint = AppContentColors.accent(),
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                        }
+                    }
+                }
+            }
+            if (page == SettingsDetail.Behavior) {
+                item(key = "navigation_behavior_title") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceSectionTitle(stringResource(R.string.nav_section_behavior))
+                    }
+                }
+                item(key = "navigation_behavior") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceGroup {
+                            SettingsItemAnchor("navigation.phone_dock_placement") {
+                                SettingsSingleChoicePreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.NAVIGATION_DOCK_PLACEMENT),
+                                    title = settingItemTitle("navigation.phone_dock_placement", context),
+                                    subtitle = stringResource(R.string.navigation_dock_placement_summary),
+                                    options = remember {
+                                        PhoneDockPlacement.entries.map { AppSegmentOption(it, it.label) }
+                                    },
+                                    selectedValue = navigationConfiguration.phoneDockPlacement,
+                                    onSelectionChange = { placement ->
+                                        scope.launch { NavigationSettingsStore.setPhoneDockPlacement(context, placement) }
+                                    },
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
+                            AppPreferenceDivider()
+                            run {
+                                val visibleStartupIds = navigationConfiguration.orderedVisibleTabIds
+                                val startupOptions = buildList {
+                                    add(AppSegmentOption("", stringResource(R.string.nav_startup_tab_follow_first)))
+                                    visibleStartupIds.forEach { tabId ->
+                                        val tab = allBottomBarTabs.firstOrNull { it.id == tabId }
+                                        if (tab != null) {
+                                            val label = itemLabels[tabId]?.takeIf { it.isNotBlank() } ?: tab.label
+                                            add(AppSegmentOption(tabId, label))
+                                        }
                                     }
-                                    if (showIcon && showText) Spacer(modifier = Modifier.width(10.dp))
-                                    if (showText) {
+                                }
+                                val selectedStartupId = navigationConfiguration.startupBottomTabId
+                                    .takeIf { id -> id.isNotBlank() && startupOptions.any { it.value == id } }
+                                    .orEmpty()
+                                SettingsItemAnchor("navigation.startup_bottom_tab_id") {
+                                    SettingsSingleChoicePreference(
+                                        icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_FEED),
+                                        title = stringResource(R.string.nav_startup_tab_title),
+                                        subtitle = stringResource(R.string.nav_startup_tab_summary),
+                                        options = startupOptions,
+                                        selectedValue = selectedStartupId,
+                                        onSelectionChange = { tabId ->
+                                            scope.launch { NavigationSettingsStore.setStartupBottomTabId(context, tabId) }
+                                        },
+                                        iconTint = AppContentColors.secondaryText(),
+                                    )
+                                }
+                            }
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("navigation.is_bottom_bar_floating") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.FLOATING_BOTTOM_BAR),
+                                    title = settingItemTitle("navigation.is_bottom_bar_floating"),
+                                    subtitle = stringResource(
+                                        if (isVerticalDock) {
+                                            R.string.nav_floating_bar_vertical_summary
+                                        } else {
+                                            R.string.nav_floating_bar_horizontal_summary
+                                        }
+                                    ),
+                                    checked = isBottomBarFloating || isVerticalDock,
+                                    enabled = !isVerticalDock,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch { SettingsManager.setBottomBarFloating(context, enabled) }
+                                    },
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
+                            AppPreferenceDivider()
+                            val scrollBarBehaviorEnabled =
+                                visibilityMode == SettingsManager.BottomBarVisibilityMode.ALWAYS_VISIBLE
+                            SettingsItemAnchor("navigation.bottom_bar_scroll_compact_enabled") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SCROLL_COMPACT),
+                                    title = settingItemTitle("navigation.bottom_bar_scroll_compact_enabled"),
+                                    subtitle = stringResource(R.string.nav_scroll_compact_summary),
+                                    checked = bottomBarScrollCompactEnabled,
+                                    enabled = scrollBarBehaviorEnabled,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch { SettingsManager.setBottomBarScrollCompactEnabled(context, enabled) }
+                                    },
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("navigation.navigation_icon_cross_scale_enabled") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.NAV_ICON_CROSS_SCALE),
+                                    title = settingItemTitle("navigation.navigation_icon_cross_scale_enabled"),
+                                    subtitle = stringResource(R.string.nav_icon_cross_scale_summary),
+                                    checked = navigationIconCrossScaleEnabled,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch {
+                                            SettingsManager.setNavigationIconCrossScaleEnabled(context, enabled)
+                                        }
+                                    },
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("navigation.bottom_bar_search_enabled") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SEARCH),
+                                    title = settingItemTitle("navigation.bottom_bar_search_enabled"),
+                                    subtitle = stringResource(R.string.nav_bottom_search_summary),
+                                    checked = bottomBarSearchEnabled,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch { SettingsManager.setBottomBarSearchEnabled(context, enabled) }
+                                    },
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("navigation.linked_dock_merge_on_scroll_enabled") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.LINKED_DOCK_MERGE),
+                                    title = settingItemTitle("navigation.linked_dock_merge_on_scroll_enabled"),
+                                    subtitle = stringResource(R.string.nav_linked_dock_merge_summary),
+                                    checked = linkedDockMergeOnScrollEnabled,
+                                    enabled = scrollBarBehaviorEnabled,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch {
+                                            SettingsManager.setLinkedDockMergeOnScrollEnabled(context, enabled)
+                                        }
+                                    },
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
+                            if (bottomBarSearchEnabled) {
+                                AppPreferenceDivider()
+                                SettingsItemAnchor("navigation.bottom_bar_search_inside_dock") {
+                                    AppSwitchPreference(
+                                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SEARCH_INSIDE_DOCK),
+                                        title = settingItemTitle("navigation.bottom_bar_search_inside_dock"),
+                                        subtitle = stringResource(R.string.nav_search_inside_dock_summary),
+                                        checked = bottomBarSearchInsideDock,
+                                        onCheckedChange = { enabled ->
+                                            scope.launch { SettingsManager.setBottomBarSearchInsideDock(context, enabled) }
+                                        },
+                                        iconTint = AppContentColors.secondaryText(),
+                                    )
+                                }
+                                AppPreferenceDivider()
+                                SettingsItemAnchor("navigation.bottom_bar_search_open_panel_enabled") {
+                                    AppSwitchPreference(
+                                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SEARCH),
+                                        title = settingItemTitle("navigation.bottom_bar_search_open_panel_enabled"),
+                                        subtitle = stringResource(R.string.nav_search_panel_summary),
+                                        checked = bottomBarSearchPanelEnabled,
+                                        onCheckedChange = { enabled ->
+                                            scope.launch {
+                                                SettingsManager.setBottomBarSearchPanelEnabled(context, enabled)
+                                            }
+                                        },
+                                        iconTint = AppContentColors.secondaryText(),
+                                    )
+                                }
+                                AppPreferenceDivider()
+                                SettingsItemAnchor("navigation.keep_home_top_search") {
+                                    AppSwitchPreference(
+                                        icon = rememberSettingsSemanticIcon(SettingsIconRole.KEEP_TOP_SEARCH),
+                                        title = settingItemTitle("navigation.keep_home_top_search"),
+                                        subtitle = stringResource(R.string.nav_keep_top_search_summary),
+                                        checked = keepHomeTopSearch,
+                                        onCheckedChange = { enabled ->
+                                            scope.launch { SettingsManager.setKeepHomeTopSearchWithBottomSearch(context, enabled) }
+                                        },
+                                        iconTint = AppContentColors.secondaryText(),
+                                    )
+                                }
+                                AppPreferenceDivider()
+                                SettingsItemAnchor("navigation.list_scoped_search_enabled") {
+                                    AppSwitchPreference(
+                                        icon = rememberSettingsSemanticIcon(SettingsIconRole.LIST_SCOPED_SEARCH),
+                                        title = settingItemTitle("navigation.list_scoped_search_enabled"),
+                                        subtitle = stringResource(R.string.nav_list_scoped_search_summary),
+                                        checked = listScopedSearchEnabled,
+                                        onCheckedChange = { enabled ->
+                                            scope.launch {
+                                                SettingsManager.setListScopedSearchEnabled(context, enabled)
+                                            }
+                                        },
+                                        iconTint = AppContentColors.secondaryText(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (page == SettingsDetail.Tabs) {
+                // 顶部标签
+                item(key = "navigation_top_tabs_title") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceSectionTitle(stringResource(R.string.nav_section_top_tabs))
+                    }
+                }
+
+                item(key = "navigation_top_tabs") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceGroup {
+                            SettingsItemAnchor("navigation.hide_top_tabs") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsVector(R.drawable.ph_eye_slash_24, R.drawable.ms_visibility_off_24),
+                                    iconTint = AppContentColors.secondaryText(),
+                                    title = settingItemTitle("navigation.hide_top_tabs"),
+                                    subtitle = stringResource(R.string.nav_hide_top_tabs_summary),
+                                    checked = hideTopTabs,
+                                    onCheckedChange = { hide ->
+                                        scope.launch { SettingsManager.setHideTopTabs(context, hide) }
+                                    },
+                                )
+                            }
+                            if (!hideTopTabs) {
+                                AppPreferenceDivider()
+                                SettingsSingleChoicePreference(
+                                    icon = rememberSettingsVector(R.drawable.ph_list_bullets_24, R.drawable.ms_list_alt_24),
+                                    iconTint = AppContentColors.secondaryText(),
+                                    title = stringResource(R.string.nav_top_tab_style_title),
+                                    options = listOf(
+                                        AppSegmentOption(SettingsManager.TopTabLabelMode.ICON_AND_TEXT, stringResource(R.string.nav_label_icon_and_text)),
+                                        AppSegmentOption(SettingsManager.TopTabLabelMode.ICON_ONLY, stringResource(R.string.nav_label_icon_only)),
+                                        AppSegmentOption(SettingsManager.TopTabLabelMode.TEXT_ONLY, stringResource(R.string.nav_label_text_only)),
+                                    ),
+                                    selectedValue = topTabLabelMode,
+                                    optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.Labels(value, atTop = true)) },
+                                    onSelectionChange = { mode ->
+                                        scope.launch { SettingsManager.setTopTabLabelMode(context, mode) }
+                                    },
+                                )
+                            }
+                            AppPreferenceDivider()
+                            SettingsSingleChoicePreference(
+                                icon = if (homeTopRightAction == HomeTopRightAction.INBOX) {
+                                    rememberSettingsVector(R.drawable.ph_envelope_simple_24, R.drawable.ms_mail_24)
+                                } else {
+                                    rememberSettingsVector(R.drawable.ph_gear_24, R.drawable.ms_settings_24)
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                                title = stringResource(R.string.nav_top_right_entry_title),
+                                options = HomeTopRightAction.entries.map { action ->
+                                    AppSegmentOption(action, action.label)
+                                },
+                                selectedValue = homeTopRightAction,
+                                onSelectionChange = { action ->
+                                    scope.launch { SettingsManager.setHomeTopRightAction(context, action) }
+                                },
+                            )
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("navigation.home_avatar_drawer") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_AVATAR_DRAWER),
+                                    iconTint = AppContentColors.secondaryText(),
+                                    title = settingItemTitle("navigation.home_avatar_drawer"),
+                                    subtitle = stringResource(R.string.nav_home_avatar_drawer_summary),
+                                    checked = homeConfiguration.homeAvatarDrawerEnabled,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch { SettingsManager.setHomeAvatarDrawerEnabled(context, enabled) }
+                                    },
+                                )
+                            }
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("navigation.home_top_tab_swipe_drawer") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_TOP_TAB_SWIPE_DRAWER),
+                                    iconTint = AppContentColors.secondaryText(),
+                                    title = settingItemTitle("navigation.home_top_tab_swipe_drawer"),
+                                    subtitle = stringResource(R.string.nav_top_tab_swipe_drawer_summary),
+                                    checked = homeConfiguration.homeTopTabSwipeDrawerEnabled,
+                                    enabled = !hideTopTabs,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch { SettingsManager.setHomeTopTabSwipeDrawerEnabled(context, enabled) }
+                                    },
+                                )
+                            }
+                            if (!hideTopTabs) {
+                                AppPreferenceDivider()
+                                SettingsSingleChoicePreference(
+                                    icon = rememberSettingsVector(R.drawable.ph_list_24, R.drawable.ms_reorder_24),
+                                    iconTint = AppContentColors.secondaryText(),
+                                    title = stringResource(R.string.nav_home_top_layout_title),
+                                    options = HomeTopLayoutOrder.entries.map { order ->
+                                        AppSegmentOption(order, order.label)
+                                    },
+                                    selectedValue = homeTopLayoutOrder,
+                                    optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.HeaderOrder(
+                                        searchFirst = value == HomeTopLayoutOrder.SEARCH_THEN_TABS,
+                                    )) },
+                                    onSelectionChange = { order ->
+                                        scope.launch { SettingsManager.setHomeTopLayoutOrder(context, order) }
+                                    },
+                                )
+                            }
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("appearance.is_header_collapse_enabled") {
+                                SettingsSingleChoicePreference(
+                                    icon = rememberSettingsVector(R.drawable.ph_detective_24, R.drawable.ms_troubleshoot_24),
+                                    iconTint = AppContentColors.secondaryText(),
+                                    title = settingItemTitle("appearance.is_header_collapse_enabled"),
+                                    subtitle = homeHeaderCollapseMode.description,
+                                    optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.HeaderCollapse(
+                                        searchVisible = !value.collapseSearch, tabsVisible = !value.collapseTabs,
+                                    )) },
+                                    options = buildList {
+                                        add(AppSegmentOption(HomeHeaderCollapseMode.OFF, stringResource(R.string.nav_header_collapse_off)))
+                                        add(AppSegmentOption(HomeHeaderCollapseMode.SEARCH_ONLY, stringResource(R.string.nav_header_collapse_search_only)))
+                                        add(AppSegmentOption(HomeHeaderCollapseMode.TABS_ONLY, stringResource(R.string.nav_header_collapse_tabs_only)))
+                                        add(AppSegmentOption(HomeHeaderCollapseMode.BOTH, stringResource(R.string.nav_header_collapse_both)))
+                                        add(AppSegmentOption(HomeHeaderCollapseMode.SHOW_AT_TOP_ONLY, stringResource(R.string.nav_header_collapse_top_only)))
+                                    },
+                                    selectedValue = homeHeaderCollapseMode,
+                                    onSelectionChange = { mode ->
+                                        scope.launch { SettingsManager.setHomeHeaderCollapseMode(context, mode) }
+                                    },
+                                )
+                            }
+                            if (!hideTopTabs) {
+                                AppHorizontalDivider()
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                AppText(
+                                    text = if (topTabLimit < allTopTabs.size) {
+                                        stringResource(R.string.home_top_tabs_compact_limit, topTabLimit)
+                                    } else {
+                                        stringResource(R.string.home_top_tabs_wide_description)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AppContentColors.secondaryText()
+                                )
+
+                                val visibleTopOrder = localTopTabOrder.filter { it in localTopTabVisible }
+                                AppText(
+                                    text = stringResource(R.string.home_top_tabs_enabled),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = AppContentColors.secondaryText()
+                                )
+                                visibleTopOrder.forEachIndexed { index, id ->
+                                    val tab = allTopTabs.firstOrNull { it.id == id } ?: return@forEachIndexed
+                                    val showIcon = topTabLabelMode != SettingsManager.TopTabLabelMode.TEXT_ONLY
+                                    val showText = topTabLabelMode != SettingsManager.TopTabLabelMode.ICON_ONLY
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(AppShapes.container(ContainerLevel.Card))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (showIcon) {
+                                            AppIcon(
+                                                imageVector = tab.icon,
+                                                contentDescription = if (showText) null else tab.label,
+                                                tint = AppContentColors.accent(),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        if (showIcon && showText) Spacer(modifier = Modifier.width(10.dp))
+                                        if (showText) {
+                                            AppText(
+                                                text = tab.label,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = AppContentColors.primaryText(),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        } else {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                        if (tab.fixedVisible) {
+                                            AppText(
+                                                text = stringResource(R.string.nav_tab_fixed),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AppContentColors.secondaryText()
+                                            )
+                                        }
+                                        AppIconButton(
+                                            onClick = { moveTopTab(tab.id, -1) },
+                                            enabled = !tab.fixedVisible && index > 0
+                                        ) {
+                                            AppIcon(
+                                                rememberSettingsVector(R.drawable.ph_caret_up_24, R.drawable.ms_keyboard_arrow_up_24),
+                                                contentDescription = stringResource(R.string.common_move_up),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        AppIconButton(
+                                            onClick = { moveTopTab(tab.id, 1) },
+                                            enabled = !tab.fixedVisible && index < visibleTopOrder.lastIndex
+                                        ) {
+                                            AppIcon(
+                                                rememberSettingsVector(R.drawable.ph_caret_down_24, R.drawable.ms_keyboard_arrow_down_24),
+                                                contentDescription = stringResource(R.string.common_move_down),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(4.dp))
+                                AppText(
+                                    text = stringResource(R.string.nav_available_tabs),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = AppContentColors.secondaryText()
+                                )
+                                allTopTabs.forEach { tab ->
+                                    val isVisibleTab = tab.id in localTopTabVisible
+                                    val canToggle = if (tab.fixedVisible) {
+                                        false
+                                    } else if (isVisibleTab) {
+                                        localTopTabVisible.size > 2
+                                    } else {
+                                        localTopTabVisible.size < topTabLimit
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         AppText(
                                             text = tab.label,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = AppContentColors.primaryText(),
                                             modifier = Modifier.weight(1f)
                                         )
-                                    } else {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                    if (tab.fixedVisible) {
-                                        AppText(
-                                            text = stringResource(R.string.nav_tab_fixed),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = AppContentColors.secondaryText()
-                                        )
-                                    }
-                                    AppIconButton(
-                                        onClick = { moveTopTab(tab.id, -1) },
-                                        enabled = !tab.fixedVisible && index > 0
-                                    ) {
-                                        AppIcon(
-                                            rememberSettingsVector(R.drawable.ph_caret_up_24, R.drawable.ms_keyboard_arrow_up_24),
-                                            contentDescription = stringResource(R.string.common_move_up),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    AppIconButton(
-                                        onClick = { moveTopTab(tab.id, 1) },
-                                        enabled = !tab.fixedVisible && index < visibleTopOrder.lastIndex
-                                    ) {
-                                        AppIcon(
-                                            rememberSettingsVector(R.drawable.ph_caret_down_24, R.drawable.ms_keyboard_arrow_down_24),
-                                            contentDescription = stringResource(R.string.common_move_down),
-                                            modifier = Modifier.size(16.dp)
+                                        AppAdaptiveSwitch(
+                                            checked = isVisibleTab,
+                                            onCheckedChange = { checked ->
+                                                if (!canToggle) return@AppAdaptiveSwitch
+                                                localTopTabVisible = if (checked) {
+                                                    localTopTabVisible + tab.id
+                                                } else {
+                                                    localTopTabVisible - tab.id
+                                                }
+                                                if (checked && tab.id !in localTopTabOrder) {
+                                                    localTopTabOrder = localTopTabOrder + tab.id
+                                                }
+                                                saveTopTabConfig()
+                                            },
+                                            enabled = canToggle
                                         )
                                     }
                                 }
                             }
-
-                            Spacer(modifier = Modifier.height(4.dp))
-                            AppText(
-                                text = stringResource(R.string.nav_available_tabs),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = AppContentColors.secondaryText()
-                            )
-                            allTopTabs.forEach { tab ->
-                                val isVisibleTab = tab.id in localTopTabVisible
-                                val canToggle = if (tab.fixedVisible) {
-                                    false
-                                } else if (isVisibleTab) {
-                                    localTopTabVisible.size > 2
-                                } else {
-                                    localTopTabVisible.size < topTabLimit
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AppText(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = AppContentColors.primaryText(),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    AppAdaptiveSwitch(
-                                        checked = isVisibleTab,
-                                        onCheckedChange = { checked ->
-                                            if (!canToggle) return@AppAdaptiveSwitch
-                                            localTopTabVisible = if (checked) {
-                                                localTopTabVisible + tab.id
-                                            } else {
-                                                localTopTabVisible - tab.id
-                                            }
-                                            if (checked && tab.id !in localTopTabOrder) {
-                                                localTopTabOrder = localTopTabOrder + tab.id
-                                            }
-                                            saveTopTabConfig()
-                                        },
-                                        enabled = canToggle
-                                    )
-                                }
-                            }
-                        }
-                        }
-                    }
-                }
-            }
-
-            // 首页分区
-            item(key = "navigation_partition_title") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_partition))
-                }
-            }
-            item(key = "navigation_partition") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceGroup {
-                        SettingsItemAnchor("navigation.partition_side_rail_position") {
-                            SettingsSingleChoicePreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.PARTITION_RAIL_POSITION),
-                                iconTint = AppContentColors.secondaryText(),
-                                title = settingItemTitle("navigation.partition_side_rail_position"),
-                                subtitle = stringResource(R.string.nav_partition_rail_summary),
-                                options = listOf(
-                                    AppSegmentOption(false, stringResource(R.string.common_left)),
-                                    AppSegmentOption(true, stringResource(R.string.common_right)),
-                                ),
-                                selectedValue = homeConfiguration.partitionSideRailOnRight,
-                                onSelectionChange = { onRight ->
-                                    scope.launch { SettingsManager.setPartitionSideRailOnRight(context, onRight) }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 搜索分类栏
-            item(key = "navigation_search_tabs_title") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_search_tabs))
-                }
-            }
-
-            item(key = "navigation_search_tabs") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceGroup {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            AppText(
-                                text = stringResource(R.string.nav_search_tabs_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AppContentColors.secondaryText()
-                            )
-                            AppText(
-                                text = stringResource(R.string.nav_search_tabs_order_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = AppContentColors.secondaryText()
-                            )
-                            localSearchFilterTabOrder.forEachIndexed { index, type ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(AppShapes.container(ContainerLevel.Card))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AppText(
-                                        text = type.displayName,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = AppContentColors.primaryText(),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    AppIconButton(
-                                        onClick = { moveSearchFilterTab(type, -1) },
-                                        enabled = index > 0
-                                    ) {
-                                        AppIcon(
-                                            rememberSettingsVector(R.drawable.ph_caret_up_24, R.drawable.ms_keyboard_arrow_up_24),
-                                            contentDescription = stringResource(R.string.common_move_up),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    AppIconButton(
-                                        onClick = { moveSearchFilterTab(type, 1) },
-                                        enabled = index < localSearchFilterTabOrder.lastIndex
-                                    ) {
-                                        AppIcon(
-                                            rememberSettingsVector(R.drawable.ph_caret_down_24, R.drawable.ms_keyboard_arrow_down_24),
-                                            contentDescription = stringResource(R.string.common_move_down),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
                             }
                         }
                     }
                 }
-            }
 
-            // 搜索页展示
-            item(key = "navigation_search_display_title") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_search_display))
+                // 首页分区
+                item(key = "navigation_partition_title") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceSectionTitle(stringResource(R.string.nav_section_partition))
+                    }
                 }
-            }
-
-            item(key = "navigation_search_display") {
-                Box(modifier = Modifier.entrance()) {
-                    SearchLandingPreferencesSection()
-                }
-            }
-
-            // 平板导航
-            item(key = "navigation_tablet_title") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_tablet))
-                }
-            }
-
-            item(key = "navigation_tablet") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceGroup {
-                        SettingsItemAnchor("navigation.video_companion_enabled") {
-                            AppSwitchPreference(
-                                icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(
-                                    com.android.purebilibili.feature.settings.SettingsIconRole.VIDEO_COMPANION,
-                                ),
-                                title = settingItemTitle("navigation.video_companion_enabled", context),
-                                subtitle = stringResource(R.string.video_companion_summary),
-                                checked = videoCompanionEnabled,
-                                onCheckedChange = { enabled ->
-                                    scope.launch { SettingsManager.setVideoCompanionEnabled(context, enabled) }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                            )
-                        }
-                        AppPreferenceDivider()
-                        SettingsItemAnchor("navigation.tablet_use_sidebar") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsVector(R.drawable.ph_sidebar_simple_24, R.drawable.ms_view_sidebar_24),
-                                title = settingItemTitle("navigation.tablet_use_sidebar"),
-                                subtitle = if (isVerticalDock) {
-                                    stringResource(R.string.navigation_dock_placement_overrides_sidebar)
-                                } else if (isLargeScreenCapable) {
-                                    stringResource(R.string.nav_tablet_sidebar_large_summary)
-                                } else {
-                                    stringResource(R.string.nav_tablet_sidebar_default_summary)
-                                },
-                                checked = tabletUseSidebar && !isVerticalDock,
-                                enabled = !isVerticalDock,
-                                onCheckedChange = { checked ->
-                                    scope.launch {
-                                        SettingsManager.setTabletUseSidebar(context, checked)
-                                    }
-                                },
-                                iconTint = AppContentColors.secondaryText()
-                            )
-                        }
-                        if (tabletUseSidebar && !isVerticalDock) {
-                            AppPreferenceDivider()
-                            SettingsItemAnchor("navigation.tablet_sidebar_placement") {
+                item(key = "navigation_partition") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceGroup {
+                            SettingsItemAnchor("navigation.partition_side_rail_position") {
                                 SettingsSingleChoicePreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.NAVIGATION_DOCK_PLACEMENT),
-                                    title = settingItemTitle("navigation.tablet_sidebar_placement"),
-                                    subtitle = stringResource(R.string.nav_tablet_sidebar_placement_summary),
-                                    options = remember {
-                                        SidebarPlacement.entries.map { AppSegmentOption(it, it.label) }
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.PARTITION_RAIL_POSITION),
+                                    iconTint = AppContentColors.secondaryText(),
+                                    title = settingItemTitle("navigation.partition_side_rail_position"),
+                                    subtitle = stringResource(R.string.nav_partition_rail_summary),
+                                    options = listOf(
+                                        AppSegmentOption(false, stringResource(R.string.common_left)),
+                                        AppSegmentOption(true, stringResource(R.string.common_right)),
+                                    ),
+                                    selectedValue = homeConfiguration.partitionSideRailOnRight,
+                                    onSelectionChange = { onRight ->
+                                        scope.launch { SettingsManager.setPartitionSideRailOnRight(context, onRight) }
                                     },
-                                    selectedValue = navigationConfiguration.sidebarPlacement,
-                                    onSelectionChange = { placement ->
-                                        scope.launch {
-                                            NavigationSettingsStore.setSidebarPlacement(context, placement)
+                                )
+                            }
+                        }
+                    }
+                }
+
+            }
+            if (page == SettingsDetail.Search) {
+                // 搜索分类栏
+                item(key = "navigation_search_tabs_title") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceSectionTitle(stringResource(R.string.nav_section_search_tabs))
+                    }
+                }
+
+                item(key = "navigation_search_tabs") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceGroup {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                AppText(
+                                    text = stringResource(R.string.nav_search_tabs_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AppContentColors.secondaryText()
+                                )
+                                AppText(
+                                    text = stringResource(R.string.nav_search_tabs_order_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = AppContentColors.secondaryText()
+                                )
+                                localSearchFilterTabOrder.forEachIndexed { index, type ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(AppShapes.container(ContainerLevel.Card))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        AppText(
+                                            text = type.displayName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = AppContentColors.primaryText(),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        AppIconButton(
+                                            onClick = { moveSearchFilterTab(type, -1) },
+                                            enabled = index > 0
+                                        ) {
+                                            AppIcon(
+                                                rememberSettingsVector(R.drawable.ph_caret_up_24, R.drawable.ms_keyboard_arrow_up_24),
+                                                contentDescription = stringResource(R.string.common_move_up),
+                                                modifier = Modifier.size(16.dp)
+                                            )
                                         }
+                                        AppIconButton(
+                                            onClick = { moveSearchFilterTab(type, 1) },
+                                            enabled = index < localSearchFilterTabOrder.lastIndex
+                                        ) {
+                                            AppIcon(
+                                                rememberSettingsVector(R.drawable.ph_caret_down_24, R.drawable.ms_keyboard_arrow_down_24),
+                                                contentDescription = stringResource(R.string.common_move_down),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 搜索页展示
+                item(key = "navigation_search_display_title") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceSectionTitle(stringResource(R.string.nav_section_search_display))
+                    }
+                }
+
+                item(key = "navigation_search_display") {
+                    Box(modifier = Modifier.entrance()) {
+                        SearchLandingPreferencesSection()
+                    }
+                }
+            }
+            if (page == SettingsDetail.Sidebar) {
+                // 平板导航
+                item(key = "navigation_tablet_title") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceSectionTitle(stringResource(R.string.nav_section_tablet))
+                    }
+                }
+
+                item(key = "navigation_tablet") {
+                    Box(modifier = Modifier.entrance()) {
+                        AppPreferenceGroup {
+                            SettingsItemAnchor("navigation.video_companion_enabled") {
+                                AppSwitchPreference(
+                                    icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(
+                                        com.android.purebilibili.feature.settings.SettingsIconRole.VIDEO_COMPANION,
+                                    ),
+                                    title = settingItemTitle("navigation.video_companion_enabled", context),
+                                    subtitle = stringResource(R.string.video_companion_summary),
+                                    checked = videoCompanionEnabled,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch { SettingsManager.setVideoCompanionEnabled(context, enabled) }
                                     },
                                     iconTint = AppContentColors.secondaryText(),
                                 )
                             }
-                        }
-                        AppPreferenceDivider()
-                        SettingsItemAnchor("navigation.sidebar_account_switcher_enabled") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsVector(R.drawable.ph_arrows_left_right_24, R.drawable.ms_swap_horiz_24),
-                                title = settingItemTitle("navigation.sidebar_account_switcher_enabled"),
-                                subtitle = stringResource(R.string.nav_sidebar_account_switcher_summary),
-                                checked = sidebarAccountSwitcherEnabled,
-                                enabled = tabletUseSidebar && !isVerticalDock,
-                                onCheckedChange = { checked ->
-                                    scope.launch {
-                                        SettingsManager.setSidebarAccountSwitcherEnabled(context, checked)
-                                    }
-                                },
-                                iconTint = AppContentColors.secondaryText()
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 当前底栏预览
-            item(key = "navigation_current_title") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_current_bottom_bar))
-                }
-            }
-
-            item(key = "navigation_current") {
-                Box(modifier = Modifier.entrance().padding(horizontal = standaloneHorizontalPadding)) {
-                    BottomBarPreview(
-                        tabs = localOrder.filter { it in localVisibleTabs }
-                            .mapNotNull { id -> allBottomBarTabs.find { it.id == id } }
-                            .map { tab -> tab.copy(label = itemLabels[tab.id] ?: tab.label) },
-                        labelMode = bottomBarLabelMode,
-                        searchEnabled = bottomBarSearchEnabled,
-                        searchInsideDock = bottomBarSearchInsideDock,
-                        onMove = { from, to -> onOrderChanged(from, to) },
-                        onDragEnd = { saveConfig() }
-                    )
-                }
-            }
-
-            // 可用项目列表
-            item(key = "navigation_available_title") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle(stringResource(R.string.nav_section_available_items))
-                }
-            }
-
-            item(key = "navigation_available") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceGroup {
-                        allBottomBarTabs.forEachIndexed { index, tab ->
-                            if (index > 0) {
-                                AppHorizontalDivider(modifier = Modifier.padding(start = 56.dp))
-                            }
-                            BottomBarTabItem(
-                                tab = tab,
-                                customLabel = itemLabels[tab.id].orEmpty(),
-                                isVisible = tab.id in localVisibleTabs,
-                                canToggle = if (tab.id in localVisibleTabs) {
-                                    // 已显示的项目：至少保留 2 个可见
-                                    localVisibleTabs.size > 2
-                                } else {
-                                    // 未显示的项目：最多显示 5 个
-                                    localVisibleTabs.size < 5
-                                },
-                                onToggle = { visible ->
-                                    localVisibleTabs = if (visible) {
-                                        localVisibleTabs + tab.id
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("navigation.tablet_use_sidebar") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsVector(R.drawable.ph_sidebar_simple_24, R.drawable.ms_view_sidebar_24),
+                                    title = settingItemTitle("navigation.tablet_use_sidebar"),
+                                    subtitle = if (isVerticalDock) {
+                                        stringResource(R.string.navigation_dock_placement_overrides_sidebar)
+                                    } else if (isLargeScreenCapable) {
+                                        stringResource(R.string.nav_tablet_sidebar_large_summary)
                                     } else {
-                                        localVisibleTabs - tab.id
-                                    }
-                                    // 如果是新增项目，加到顺序末尾
-                                    if (visible && tab.id !in localOrder) {
-                                        localOrder = localOrder + tab.id
-                                    }
-                                    if (!visible && navigationConfiguration.startupBottomTabId == tab.id) {
-                                        scope.launch { NavigationSettingsStore.setStartupBottomTabId(context, "") }
-                                    }
-                                    saveConfig()
-                                },
-                                onLabelChange = { label ->
-                                    scope.launch {
-                                        SettingsManager.setBottomBarItemLabel(context, tab.id, label)
-                                    }
+                                        stringResource(R.string.nav_tablet_sidebar_default_summary)
+                                    },
+                                    checked = tabletUseSidebar && !isVerticalDock,
+                                    enabled = !isVerticalDock,
+                                    onCheckedChange = { checked ->
+                                        scope.launch {
+                                            SettingsManager.setTabletUseSidebar(context, checked)
+                                        }
+                                    },
+                                    iconTint = AppContentColors.secondaryText()
+                                )
+                            }
+                            if (tabletUseSidebar && !isVerticalDock) {
+                                AppPreferenceDivider()
+                                SettingsItemAnchor("navigation.tablet_sidebar_placement") {
+                                    SettingsSingleChoicePreference(
+                                        icon = rememberSettingsSemanticIcon(SettingsIconRole.NAVIGATION_DOCK_PLACEMENT),
+                                        title = settingItemTitle("navigation.tablet_sidebar_placement"),
+                                        subtitle = stringResource(R.string.nav_tablet_sidebar_placement_summary),
+                                        options = remember {
+                                            SidebarPlacement.entries.map { AppSegmentOption(it, it.label) }
+                                        },
+                                        selectedValue = navigationConfiguration.sidebarPlacement,
+                                        onSelectionChange = { placement ->
+                                            scope.launch {
+                                                NavigationSettingsStore.setSidebarPlacement(context, placement)
+                                            }
+                                        },
+                                        iconTint = AppContentColors.secondaryText(),
+                                    )
                                 }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 顺序调整说明
-            item(key = "navigation_restore") {
-                Box(
-                    modifier = Modifier.entrance()
-                        .padding(horizontal = standaloneHorizontalPadding),
-                ) {
-                    Column {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        AppText(
-                            text = stringResource(R.string.nav_drag_reorder_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AppContentColors.secondaryText()
-                        )
-                    }
-                }
-            }
-
-            // 重置按钮
-            item(key = "navigation_hint") {
-                Box(
-                    modifier = Modifier.entrance()
-                        .padding(horizontal = standaloneHorizontalPadding),
-                ) {
-                    Column {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        AppOutlinedButton(
-                            onClick = {
-                                localOrder = listOf("HOME", "DYNAMIC", "HISTORY", "LISTEN_VIDEO", "PROFILE")
-                                localVisibleTabs = setOf("HOME", "DYNAMIC", "HISTORY", "LISTEN_VIDEO", "PROFILE")
-                                localTopTabOrder = defaultTopTabIds
-                                localTopTabVisible = defaultTopTabIds.toSet()
-                                localSearchFilterTabOrder = defaultSearchFilterTabOrder
-                                saveConfig()
-                                saveTopTabConfig()
-                                saveSearchFilterTabOrder()
-                                scope.launch {
-                                    // 重置为设备类型默认：平板开侧栏，手机开底栏
-                                    SettingsManager.setTabletUseSidebar(context, isLargeScreenCapable)
-                                    SettingsManager.clearBottomBarItemLabels(context)
-                                    NavigationSettingsStore.setStartupBottomTabId(context, "")
-                                    NavigationSettingsStore.setPhoneDockPlacement(context, PhoneDockPlacement.Horizontal)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = AppContentColors.accent()
-                            )
-                        ) {
-                            AppIcon(rememberSettingsVector(R.drawable.ph_arrows_clockwise_24, R.drawable.ms_refresh_24), contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            AppText(stringResource(R.string.nav_reset_to_default))
+                            }
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("navigation.sidebar_account_switcher_enabled") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsVector(R.drawable.ph_arrows_left_right_24, R.drawable.ms_swap_horiz_24),
+                                    title = settingItemTitle("navigation.sidebar_account_switcher_enabled"),
+                                    subtitle = stringResource(R.string.nav_sidebar_account_switcher_summary),
+                                    checked = sidebarAccountSwitcherEnabled,
+                                    enabled = tabletUseSidebar && !isVerticalDock,
+                                    onCheckedChange = { checked ->
+                                        scope.launch {
+                                            SettingsManager.setSidebarAccountSwitcherEnabled(context, checked)
+                                        }
+                                    },
+                                    iconTint = AppContentColors.secondaryText()
+                                )
+                            }
                         }
                     }
                 }
@@ -1528,28 +1540,3 @@ private fun BottomBarTabItem(
         )
     }
 }
-
-private val bottomBarSectionKeys = buildList {
-    add("navigation_intro")
-    for (section in listOf(
-        "navigation_behavior", "navigation_display", "navigation_top_tabs", "navigation_partition",
-        "navigation_search_tabs", "navigation_search_display", "navigation_tablet",
-        "navigation_current", "navigation_available",
-    )) {
-        add("${section}_title")
-        add(section)
-    }
-    add("navigation_restore")
-    add("navigation_hint")
-}
-
-private val bottomBarLegacyKeys = mapOf(
-    SettingsSearchFocusIds.BOTTOM_BAR_START to "navigation_intro",
-    SettingsSearchFocusIds.BOTTOM_BAR_BEHAVIOR to "navigation_behavior_title",
-    SettingsSearchFocusIds.BOTTOM_BAR_DISPLAY to "navigation_display_title",
-    SettingsSearchFocusIds.BOTTOM_BAR_TOP_TABS to "navigation_top_tabs_title",
-    SettingsSearchFocusIds.BOTTOM_BAR_SEARCH_TABS to "navigation_search_tabs_title",
-    SettingsSearchFocusIds.BOTTOM_BAR_TABLET to "navigation_tablet_title",
-    SettingsSearchFocusIds.BOTTOM_BAR_CURRENT to "navigation_current_title",
-    SettingsSearchFocusIds.BOTTOM_BAR_AVAILABLE to "navigation_available_title",
-)

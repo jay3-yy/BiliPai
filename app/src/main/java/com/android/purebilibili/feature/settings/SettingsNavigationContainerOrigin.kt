@@ -5,9 +5,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.LocalGlobalWallpaperBackdropVisible
 import com.android.purebilibili.core.ui.components.AppPreferenceGroupPresentation
@@ -20,7 +26,7 @@ import com.android.purebilibili.core.ui.transition.navigationReturnLanding
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.sharedContainerSourceCaptureAndHide
 
-/** 仅登记实际点击的设置行，开关、编辑器和弹窗保持原有操作。 */
+/** 仅登记实际点击的设置行或按钮入口，开关、编辑器和弹窗保持原有操作。 */
 @Composable
 internal fun SettingsNavigationContainerOrigin(
     target: BiliPaiNavKey?,
@@ -28,6 +34,8 @@ internal fun SettingsNavigationContainerOrigin(
     first: Boolean = true,
     last: Boolean = true,
     flatGroup: Boolean = false,
+    shape: Shape? = null,
+    containerColor: Color? = null,
     content: @Composable (Modifier, () -> Unit) -> Unit,
 ) {
     val sources = LocalSettingsContainerSources.current
@@ -39,7 +47,7 @@ internal fun SettingsNavigationContainerOrigin(
     val isFlatGroup = flatGroup ||
         LocalAppPreferenceGroupPresentation.current == AppPreferenceGroupPresentation.FLAT
     val wallpaperVisible = LocalGlobalWallpaperBackdropVisible.current
-    val color = when {
+    val color = containerColor ?: when {
         !isFlatGroup -> adaptivePreferenceGroupContainerColor()
         wallpaperVisible -> Color.Transparent
         else -> AppSurfaceTokens.groupedListContainer()
@@ -48,12 +56,33 @@ internal fun SettingsNavigationContainerOrigin(
         sources.sources[target]?.takeIf { it.owner == owner && it.coordinates?.isAttached != true }
             ?: SettingsSharedContainerOrigin(owner, color)
     }
-    val ownedCoordinates = remember(origin) { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val ownedCoordinates = remember(origin) { arrayOfNulls<LayoutCoordinates>(1) }
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val radius = if (isFlatGroup) 0.dp else adaptivePreferenceGroupCornerRadius()
+    val shapeRadiusUpdater = remember(origin, shape, density, layoutDirection) {
+        shape?.let { resolvedShape ->
+            { coordinates: LayoutCoordinates ->
+                val cornerDp = (
+                    AppShapes.transitionCornerRadiusPx(
+                        resolvedShape,
+                        Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat()),
+                        layoutDirection,
+                        density,
+                    ) / density.density
+                    ).dp
+                origin.topRadius = cornerDp
+                origin.bottomRadius = cornerDp
+            }
+        }
+    }
     SideEffect {
         origin.color = color
-        origin.topRadius = if (first) radius else 0.dp
-        origin.bottomRadius = if (last) radius else 0.dp
+        origin.radiusUpdater = shapeRadiusUpdater
+        if (shapeRadiusUpdater == null) {
+            origin.topRadius = if (first) radius else 0.dp
+            origin.bottomRadius = if (last) radius else 0.dp
+        }
     }
     DisposableEffect(origin) {
         onDispose {
@@ -79,6 +108,7 @@ internal fun SettingsNavigationContainerOrigin(
                 origin.coordinates = it
                 if (origin.sharedBounds != null) {
                     origin.available = sources.isAvailable(it, origin.depthZoomPivot)
+                    shapeRadiusUpdater?.invoke(it)
                 }
             }
             .sharedContainerSourceCaptureAndHide(origin = origin, recordSourceLayer = true),

@@ -46,14 +46,18 @@ internal fun SettingsTabletNavEntryShell(
     onPushKey: (BiliPaiNavKey) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    SettingsOpaqueSurfaceHost {
-        SettingsTabletRouteShell(
-            key = key,
-            onBack = onSystemBack,
-            onCategoryClick = { category -> onPushKey(resolveSettingsCategoryNavKey(category)) },
-            onSearchOpen = { onPushKey(BiliPaiNavKey.SettingsSearch) },
-            phoneContent = content,
-        )
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.android.purebilibili.feature.settings.LocalSettingsSectionPush provides onPushKey,
+    ) {
+        SettingsOpaqueSurfaceHost {
+            SettingsTabletRouteShell(
+                key = key,
+                onBack = onSystemBack,
+                onCategoryClick = { category -> onPushKey(resolveSettingsCategoryNavKey(category)) },
+                onSearchOpen = { onPushKey(BiliPaiNavKey.SettingsSearch) },
+                phoneContent = content,
+            )
+        }
     }
 }
 

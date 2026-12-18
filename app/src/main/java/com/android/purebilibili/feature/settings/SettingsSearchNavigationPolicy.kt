@@ -3,6 +3,14 @@ package com.android.purebilibili.feature.settings
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 
 internal fun resolveSettingsSearchNavigation(result: SettingsSearchResult): BiliPaiNavKey? {
+    val parent = resolveSettingsSearchParent(result) ?: return null
+    val focus = result.focusId ?: resolveSettingsSceneDetailFocus(result.target)?.focusId ?: return parent
+    val id = result.settingId.takeUnless { it.startsWith("legacy.") }
+    val detail = settingsDetailFor(settingsFocusKey(id, focus)) ?: return parent
+    return if (detail.parent == parent) BiliPaiNavKey.SettingsSection(detail) else parent
+}
+
+private fun resolveSettingsSearchParent(result: SettingsSearchResult): BiliPaiNavKey? {
     if (result.settingId == PROCESS_MEMORY_SETTING_ID) return BiliPaiNavKey.ProcessMemory
     if (result.settingId == com.android.purebilibili.core.performance.PERFORMANCE_HISTORY_SETTING_ID) {
         return BiliPaiNavKey.PerformanceHistory

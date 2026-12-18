@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
@@ -601,7 +602,7 @@ fun PluginsContent(
                                     target = BiliPaiNavKey.BuiltinPluginSettings(pluginId),
                                     first = index == 0,
                                     last = index == entries.lastIndex,
-                                    flatGroup = true,
+                                    containerColor = MaterialTheme.colorScheme.surface,
                                     onClick = { onOpenBuiltInPlugin(pluginId) },
                                 ) { contentModifier, open ->
                                     PluginItem(
@@ -2893,7 +2894,8 @@ private fun InstalledJsPluginItem(
             SettingsNavigationContainerOrigin(
                 target = BiliPaiNavKey.JsPluginContent(installed.manifest.id),
                 onClick = onOpen,
-                flatGroup = true,
+                shape = CircleShape,
+                containerColor = MaterialTheme.colorScheme.surface,
             ) { contentModifier, open ->
                 AppTextButton(onClick = open, enabled = installed.enabled, modifier = contentModifier) {
                     AppText(stringResource(R.string.plug_open_content))
@@ -3365,7 +3367,8 @@ internal fun JsonPluginItem(
                     SettingsNavigationContainerOrigin(
                         target = BiliPaiNavKey.JsonPluginEditor(plugin.id),
                         onClick = onEdit,
-                        flatGroup = true,
+                        shape = CircleShape,
+                        containerColor = MaterialTheme.colorScheme.surface,
                     ) { contentModifier, open ->
                         AppTextButton(
                             onClick = open,

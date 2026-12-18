@@ -1076,7 +1076,7 @@
     <string name="home_settings_display_mode_grid">Multi-column grid</string>
     <string name="home_settings_display_mode_grid_desc">Arrange videos in columns based on screen width.</string>
     <string name="home_settings_display_mode_single">Single-column list</string>
-    <string name="home_settings_display_mode_single_desc">Show one video per row.</string>
+    <string name="home_settings_display_mode_single_desc">Show one or two columns of large covers based on window width.</string>
     <string name="home_settings_single_column_style_title">Single-column style</string>
     <string name="home_settings_single_column_style_horizontal">Side by side</string>
     <string name="home_settings_single_column_style_horizontal_desc">At one column, the cover sits on the left and the title on the right.</string>

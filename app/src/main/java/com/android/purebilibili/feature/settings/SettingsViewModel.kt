@@ -2,6 +2,9 @@
 package com.android.purebilibili.feature.settings
 
 import android.app.Application
+import com.android.purebilibili.core.ui.AppStatusPillBus
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.IOException
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
@@ -851,6 +854,55 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private val lastAppearanceChange = MutableStateFlow<AppearanceUndo?>(null)
+    internal val appearanceUndo = lastAppearanceChange.asStateFlow()
+
+    internal fun applyAppearanceRecipe(recipe: AppearanceSceneRecipe) = applySceneRecipe { context ->
+        var undo: AppearanceUndo? = null
+        val cached = try {
+            editAppearanceRecipe(context, recipe) { undo = applyAppearancePreferences(it, recipe) }
+        } catch (error: IOException) {
+            reportRecipeFailure(error)
+            return@applySceneRecipe
+        }
+        if (undo != null) lastAppearanceChange.value = undo
+        com.android.purebilibili.core.util.AnalyticsHelper.logRecipeApplied(
+            category = "appearance", recipeId = recipe.name.lowercase(),
+        )
+        AppStatusPillBus.showOrToast(context, when {
+            !cached -> context.getString(R.string.recipe_cache_warning)
+            undo == null -> context.getString(R.string.recipe_unchanged)
+            else -> recipe.summaryToast
+        })
+    }
+
+    internal fun undoAppearanceRecipe(change: AppearanceUndo) = applySceneRecipe { context ->
+        if (lastAppearanceChange.value !== change) return@applySceneRecipe
+        var restored = false
+        val cached = try {
+            editAppearanceRecipe(context, change.recipe) { restored = change.restore(it) }
+        } catch (error: IOException) {
+            reportRecipeFailure(error)
+            return@applySceneRecipe
+        }
+        lastAppearanceChange.value = null
+        val message = when {
+            !restored -> R.string.recipe_undo_conflict
+            !cached -> R.string.recipe_cache_warning
+            else -> R.string.recipe_restored
+        }
+        AppStatusPillBus.showOrToast(context, context.getString(message))
+    }
+
+    internal fun clearAppearanceUndo() {
+        lastAppearanceChange.value = null
+    }
+
+    private fun reportRecipeFailure(error: IOException) {
+        com.android.purebilibili.core.util.Logger.e("SettingsViewModel", "Appearance preference write failed", error)
+        AppStatusPillBus.showOrToast(context, context.getString(R.string.recipe_save_failed))
+    }
+
     private var recipeJob: Job? = null
 
     // 配方包含多项写入。滚出列表不应中断保存，连续点按也不应交叉写入。
@@ -1092,24 +1144,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
     
     //  [新增] 首页展示模式
-    fun setDisplayMode(mode: Int) { 
-        viewModelScope.launch { 
-            // 兼容旧的 shared preferences
-            context.getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE)
-                .edit().putInt("display_mode", mode).apply()
-            // 触发 flow 更新 (如果需要，或者仅仅依赖 prefs 监听? 这里简化处理，假设 ViewModel 只负责写，读在 flow 中)
-            // 实际上这里的 flow 是基于 SettingsManager (DataStore) 的。
-            // 如果 display_mode 还是 SharedPreferences，我们需要一个 flow 来通过 DataStore 或者手动构建。
-            //为了简单统一，建议迁移到 SettingsManager。但为了不破坏 HomeScreen 读取，我们先保持 Prefs，
-            // 并在 SettingsManager 中增加对 display_mode 的支持 (或者直接在这里用 MutableStateFlow 桥接?)
-            // 鉴于 HomeScreen 可能直接读 Prefs，我们这里只需写 Prefs。
-            // 但为了 UI 响应，我们需要通知 UIState。
-            // 由于 SettingsManager 目前不管理 display_mode，我们需要添加它。
-            // 既然要 refactor，就彻底点。
-            SettingsManager.setDisplayMode(context, mode)
-        } 
+    fun setDisplayMode(mode: Int) {
+        viewModelScope.launch { SettingsManager.setDisplayMode(context, mode) }
     }
-    
+
     //  [新增] 实验性功能
     fun toggleAuto1080p(value: Boolean) { viewModelScope.launch { SettingsManager.setAuto1080p(context, value) } }
     fun toggleAutoSkipOpEd(value: Boolean) { viewModelScope.launch { SettingsManager.setAutoSkipOpEd(context, value) } }
@@ -1264,7 +1302,7 @@ internal class SettingsViewModelFactory(
 // Move DisplayMode enum here to be accessible
 enum class DisplayMode(private val defaultTitle: String, private val defaultDescription: String, val titleRes: Int, val descriptionRes: Int, val value: Int) {
     DoubleGrid(defaultTitle = "多列网格", defaultDescription = "按屏幕宽度排列多列视频", titleRes = R.string.home_settings_display_mode_grid, descriptionRes = R.string.home_settings_display_mode_grid_desc, value = 0),
-    SingleColumn(defaultTitle = "单列视频", defaultDescription = "每行显示一个视频", titleRes = R.string.home_settings_display_mode_single, descriptionRes = R.string.home_settings_display_mode_single_desc, value = 1);
+    SingleColumn(defaultTitle = "单列视频", defaultDescription = "按窗口宽度自动显示一列或两列大封面视频", titleRes = R.string.home_settings_display_mode_single, descriptionRes = R.string.home_settings_display_mode_single_desc, value = 1);
 
     val title: String get() = localizedString(titleRes, defaultTitle)
     val description: String get() = localizedString(descriptionRes, defaultDescription)

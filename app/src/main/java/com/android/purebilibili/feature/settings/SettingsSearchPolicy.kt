@@ -677,7 +677,7 @@ private fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
         subtitle = localizedString(R.string.w16a_srch_custom_clr_sub, "使用取色器、输入色值或选择预设颜色"),
         section = settingsDestinationCopy(SettingsSearchTarget.APPEARANCE).title,
         aliases = listOf("自定义md3颜色", "自定义颜色", "md3颜色", "主题色", "hex", "material you"),
-        focusId = SettingsSearchFocusIds.APPEARANCE_THEME
+        focusId = "appearance_theme_color",
     ),
     SettingsSearchEntry(
         settingId = "appearance.dark_theme_schedule",
@@ -726,7 +726,7 @@ private fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
         subtitle = localizedString(R.string.w16a_srch_card_blur_sub, "独立控制视频卡片信息区的壁纸模糊"),
         section = settingsDestinationCopy(SettingsSearchTarget.ANIMATION).title,
         aliases = listOf("卡片毛玻璃", "卡片模糊", "磨砂卡片", "视频卡片毛玻璃"),
-        focusId = SettingsSearchFocusIds.ANIMATION_VISUAL_EFFECTS,
+        focusId = "animation_glass_surfaces",
     ),
     SettingsSearchEntry(
         settingId = "legacy.041",
@@ -735,7 +735,7 @@ private fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
         subtitle = localizedString(R.string.w16a_srch_card_tint_sub, "选择跟随取色或固定高斯模糊"),
         section = settingsDestinationCopy(SettingsSearchTarget.HOME_FEED).title,
         aliases = listOf("卡片跟随背景变色", "卡片动态取色", "壁纸取色", "封面取色", "固定高斯模糊"),
-        focusId = SettingsSearchFocusIds.HOME_OVERVIEW,
+        focusId = "home_wallpaper",
     ),
     SettingsSearchEntry(
         settingId = "legacy.042",
@@ -744,7 +744,7 @@ private fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
         subtitle = localizedString(R.string.w16a_srch_refresh_rate_sub, "跟随系统自动调节，或手动选择设备支持的显示模式"),
         section = settingsDestinationCopy(SettingsSearchTarget.APPEARANCE).title,
         aliases = listOf("屏幕帧率", "刷新率", "高刷新率", "高刷", "帧率", "显示模式", "自动帧率"),
-        focusId = SettingsSearchFocusIds.APPEARANCE_THEME
+        focusId = "appearance_screen",
     ),
     SettingsSearchEntry(
         settingId = "legacy.043",
@@ -1227,7 +1227,12 @@ private fun buildSettingsSearchCatalog(
     val concreteTitles = concreteEntries.map { it.title }.toSet()
     val assignedTerms = concreteEntries.flatMap { it.aliases + it.title }.map(::normalizeSettingsSearchText).toSet()
     val legacyEntries = legacyIndex.filterNot { it.title in concreteTitles }.map { entry ->
+        val detail = entry.focusId?.let { settingsDetailFor(settingsFocusKey(null, it)) }
         entry.copy(
+            path = detail?.let {
+                listOf(localizedString(R.string.settings_title, "设置"), entry.section, localizedString(it.title, it.fallback))
+                    .distinct().joinToString(" / ")
+            } ?: entry.path,
             aliases = entry.aliases.filterNot { normalizeSettingsSearchText(it) in assignedTerms } +
                 localizedAliasesBySettingId[entry.settingId].orEmpty() +
                 MULTILINGUAL_SETTINGS_SEARCH_ALIASES[entry.settingId].orEmpty(),

@@ -809,6 +809,47 @@ private enum class LiquidGlassPreviewArtwork(
 }
 
 @Composable
+internal fun GlassSamplePreview(adjustable: Boolean) {
+    val home = rememberSettingsHomeConfiguration()
+    val navigation = rememberSettingsNavigationConfiguration()
+    val items = remember(navigation.orderedVisibleTabIds, home.isBottomBarSearchEnabled, home.bottomBarSearchLayoutMode) {
+        com.android.purebilibili.feature.home.components.resolveBottomBarVisibleItemsForSearchMode(
+            visibleItems = com.android.purebilibili.navigation.resolveVisibleBottomBarItems(navigation.orderedVisibleTabIds),
+            bottomBarSearchEnabled = home.isBottomBarSearchEnabled,
+            searchLayoutMode = home.bottomBarSearchLayoutMode,
+        )
+    }
+    val pager = rememberPagerState(pageCount = { LiquidGlassPreviewArtwork.entries.size })
+    var progress by rememberSaveable(home.liquidGlassProgress) { mutableFloatStateOf(home.liquidGlassProgress) }
+    if (adjustable) {
+        val label = stringResource(R.string.glass_sample_strength)
+        AppText("$label  ${(progress * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium)
+        AppSlider(
+            value = progress,
+            onValueChange = { progress = it },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+        )
+    }
+    val allowed = com.android.purebilibili.core.ui.rememberVisualWorkActive() &&
+        LocalChromeBackdropRecordingAllowed.current &&
+        !com.android.purebilibili.core.ui.blur.LocalAppLowBlurBudgetForced.current.value
+    if (allowed) {
+        LiquidGlassHomeSample(
+            progress = progress,
+            previewImageUri = null,
+            previewArtworkPagerState = pager,
+            advancedSettings = home.liquidGlassAdvancedSettings,
+            readabilityMode = home.liquidGlassReadabilityMode,
+            bottomBarItems = items,
+            bottomBarSearchEnabled = home.isBottomBarSearchEnabled,
+            modifier = Modifier.fillMaxWidth().height(248.dp),
+        )
+    } else {
+        AppText(stringResource(R.string.settings_preview_paused))
+    }
+}
+
+@Composable
 private fun LiquidGlassHomeSample(
     progress: Float,
     previewImageUri: String?,

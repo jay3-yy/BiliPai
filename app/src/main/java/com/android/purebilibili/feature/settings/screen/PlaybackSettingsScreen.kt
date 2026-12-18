@@ -24,8 +24,6 @@ import androidx.compose.foundation.clickable
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -140,25 +138,22 @@ fun PlaybackSettingsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val homeConfiguration = rememberSettingsHomeConfiguration()
-    val effectivePage = page
-    val screenTitle = effectivePage.localizedTitle()
+    val navigation = rememberDetailNavigation(
+        SettingsSearchTarget.PLAYBACK, onBack, playbackDetails + SettingsDetail.Network,
+    )
+    val screenTitle = navigation.page?.let { stringResource(it.title) } ?: page.localizedTitle()
     val backLabel = stringResource(R.string.common_back)
     val bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    var showNetworkSettingsPage by rememberSaveable { mutableStateOf(false) }
-
-    if (showNetworkSettingsPage) {
+    if (navigation.page == SettingsDetail.Network) {
         CompositionLocalProvider(LocalSettingsLiquidGlassEnabled provides homeConfiguration.isLiquidGlassEnabled) {
-            PlaybackNetworkSettingsPage(
-                headerBlurEnabled = state.headerBlurEnabled,
-                onBack = { showNetworkSettingsPage = false },
-            )
+            PlaybackNetworkSettingsPage(headerBlurEnabled = state.headerBlurEnabled, onBack = navigation.back)
         }
         return
     }
 
     SettingsPageScaffold(
         title = screenTitle,
-        onBack = onBack,
+        onBack = navigation.back,
         backContentDescription = backLabel,
         bottomContentPadding = bottomContentPadding,
         scrollHost = SettingsPageScrollHost.External,
@@ -169,8 +164,8 @@ fun PlaybackSettingsScreen(
             PlaybackSettingsContent(
                 viewModel = viewModel,
                 state = state,
-                page = effectivePage,
-                onOpenNetworkSettings = { showNetworkSettingsPage = true },
+                page = page,
+                navigation = navigation,
             )
         }
     }
@@ -180,12 +175,12 @@ fun PlaybackSettingsScreen(
  * 播放设置内容 - 可在 BottomSheet 中或分栏布局中复用
  */
 @Composable
-fun PlaybackSettingsContent(
+private fun PlaybackSettingsContent(
     viewModel: SettingsViewModel,
     state: SettingsUiState,
     modifier: Modifier = Modifier,
     page: PlaybackSettingsPage = PlaybackSettingsPage.PLAYBACK,
-    onOpenNetworkSettings: (() -> Unit)? = null,
+    navigation: DetailNavigation,
 ) {
     val preferencesState by viewModel.playbackPreferences.collectAsStateWithLifecycle()
     val playbackPreferences = preferencesState
@@ -196,24 +191,15 @@ fun PlaybackSettingsContent(
         return
     }
     val playerConfiguration = rememberSettingsPlayerConfiguration()
-    val listState = rememberLazyListState()
+    val detail = navigation.page
+    val listState = navigation.list
     StatusBarScrollableContent(listState)
     val focusRequest by SettingsSearchFocusController.request.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val warningTint = AppContentColors.warning()
-    var localShowNetworkSettingsPage by rememberSaveable { mutableStateOf(false) }
-    var handledNetworkFocusToken by rememberSaveable { androidx.compose.runtime.mutableLongStateOf(-1L) }
-    val openNetworkSettings: () -> Unit = onOpenNetworkSettings ?: { localShowNetworkSettingsPage = true }
-    if (onOpenNetworkSettings == null && localShowNetworkSettingsPage) {
-        PlaybackNetworkSettingsPage(
-            headerBlurEnabled = state.headerBlurEnabled,
-            onBack = { localShowNetworkSettingsPage = false },
-        )
-        return
-    }
     val transferStateForSummary by com.android.purebilibili.feature.plugin.CdnTransferRuntime.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(focusRequest?.token, page) {
+    LaunchedEffect(focusRequest?.token, page, detail) {
         val request = focusRequest ?: return@LaunchedEffect
         val playbackFocusId = when (request.target) {
             SettingsSearchTarget.PLAYBACK -> request.focusId
@@ -221,20 +207,11 @@ fun PlaybackSettingsContent(
                 ?.takeIf { it.target == SettingsSearchTarget.PLAYBACK }
                 ?.focusId
         } ?: return@LaunchedEffect
-        if (request.settingId in setOf(
-                "playback.playback_cdn_preference",
-                "playback.resilient_video_buffer",
-                "playback.weak_network_degrade_prompt_enabled",
-            )
-        ) {
-            // 记录已消费 token 避免返回后死循环，同时保留全局 focus 请求给二级页定位高亮。
-            if (handledNetworkFocusToken != request.token) {
-                handledNetworkFocusToken = request.token
-                openNetworkSettings()
-            }
-            return@LaunchedEffect
-        }
-        val index = resolvePlaybackSettingsItemScrollIndex(page, playbackFocusId, request.settingId)
+        val destination = settingsDetailFor(settingsFocusKey(request.settingId, playbackFocusId))
+        if (destination != detail) return@LaunchedEffect
+        val index = resolvePlaybackSettingsItemScrollIndex(
+            page, playbackFocusId, request.settingId, visibleSection = detail?.keys?.first() ?: SettingsSearchFocusIds.PLAYBACK_NETWORK,
+        )
         if (index == null) {
             SettingsSearchFocusController.clear(request.token)
             return@LaunchedEffect
@@ -248,7 +225,7 @@ fun PlaybackSettingsContent(
 
     var showPipPermissionDialog by remember { mutableStateOf(false) }
     val settingsScope = rememberCoroutineScope()
-    val fullscreenBrightness = if (page == PlaybackSettingsPage.PLAYBACK || page == PlaybackSettingsPage.FULLSCREEN) {
+    val fullscreenBrightness = if (detail == SettingsDetail.Fullscreen || page == PlaybackSettingsPage.FULLSCREEN) {
         // 授权结果和设置写入由页面持有，滚动回收亮度所在项时仍可完成。
         rememberPlaybackSystemBrightnessControl(
             context,
@@ -294,7 +271,7 @@ fun PlaybackSettingsContent(
         PlaybackCdnPreference.fromStorageValue(playbackCdnPreferenceValue)
     }
 
-    if (page == PlaybackSettingsPage.PLAYBACK && modeControlsEnabled && miniPlayerMode.supportsSystemPip) {
+    if (detail == SettingsDetail.Background && modeControlsEnabled && miniPlayerMode.supportsSystemPip) {
         // 权限跟随页面前台生命周期，滚动回收画中画列表项时无需重新查询系统。
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
             pipPermissionGranted = isPictureInPicturePermissionGranted(context)
@@ -333,30 +310,10 @@ fun PlaybackSettingsContent(
         )
     ) {
 
-            if (page == PlaybackSettingsPage.PLAYBACK) {
+            if (page == PlaybackSettingsPage.PLAYBACK && detail == null) {
             item(key = SettingsSearchFocusIds.PLAYBACK_NETWORK + "_title") {
                 Column(modifier = Modifier.entrance()) {
-                    if (page == PlaybackSettingsPage.PLAYBACK) {
-                        PlaybackSceneRecipesSection(viewModel)
-                        PlaybackSectionQuickJumpBar(
-                            onSelectSection = { focusId ->
-                                com.android.purebilibili.core.util.AnalyticsHelper.logFeatureAction(
-                                    feature = "playback_settings",
-                                    action = "quick_jump:$focusId",
-                                )
-                                val targetIndex = resolvePlaybackSettingsItemScrollIndex(
-                                    page = page,
-                                    focusId = focusId,
-                                    settingId = null,
-                                )
-                                if (targetIndex != null) {
-                                    settingsScope.launch {
-                                        listState.animateScrollToItem((targetIndex - 1).coerceAtLeast(0))
-                                    }
-                                }
-                            },
-                        )
-                    }
+                    PlaybackSceneRecipesSection(viewModel)
                     AppPreferenceSectionTitle(stringResource(R.string.pb_section_network_quality))
                 }
             }
@@ -382,13 +339,18 @@ fun PlaybackSettingsContent(
                     )
 
                     AppPreferenceGroup {
-                        SettingsItemAnchor("playback.playback_cdn_preference") {
+                        SettingsNavigationContainerOrigin(
+                            target = com.android.purebilibili.navigation3.BiliPaiNavKey.SettingsSection(SettingsDetail.Network),
+                            last = false,
+                            onClick = { navigation.open(SettingsDetail.Network) },
+                        ) { source, navigate ->
                             AppPreference(
                                 icon = rememberSettingsVector(R.drawable.ms_router_24),
                                 title = stringResource(R.string.playback_network_hub_title),
                                 subtitle = stringResource(R.string.playback_network_hub_subtitle),
                                 value = "${playbackCdnPreference.displayName} · ${transferStateForSummary.accelerationMode.label}",
-                                onClick = openNetworkSettings,
+                                contentModifier = source,
+                                onClick = navigate,
                             )
                         }
                         AppPreferenceDivider()
@@ -544,7 +506,12 @@ SettingsSingleChoicePreference(
             }
 
             }
-            if (page == PlaybackSettingsPage.PLAYBACK) {
+            if (page == PlaybackSettingsPage.PLAYBACK && detail == null) {
+                item(key = "playback_links", contentType = "settings_links") {
+                    SettingsDetailLinks(playbackDetails, navigation.open)
+                }
+            }
+            if (detail == SettingsDetail.Saver) {
             item(key = SettingsSearchFocusIds.PLAYBACK_DATA_SAVER + "_title") {
                 Box(modifier = Modifier.entrance()) {
                     AppPreferenceSectionTitle(stringResource(R.string.pb_section_data_saver))
@@ -604,7 +571,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
             }
             }
 
-            if (page == PlaybackSettingsPage.PLAYBACK) {
+            if (detail == SettingsDetail.Speed) {
             item(key = SettingsSearchFocusIds.PLAYBACK_SPEED + "_title") {
                 Box(modifier = Modifier.entrance()) {
                     AppPreferenceSectionTitle(stringResource(R.string.pb_section_speed))
@@ -907,7 +874,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
             //  小窗播放
             }
 
-            if (page == PlaybackSettingsPage.PLAYBACK) {
+            if (detail == SettingsDetail.Subtitles) {
                 item(key = SettingsSearchFocusIds.PLAYBACK_INTERACTION + "_title") {
                     AppPreferenceSectionTitle(stringResource(R.string.pb_section_subtitles_autoplay))
                 }
@@ -920,7 +887,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                     )
                 }
             }
-            if (page == PlaybackSettingsPage.PLAYBACK) {
+            if (detail == SettingsDetail.Background) {
             item(key = SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER + "_title") {
                 Box(modifier = Modifier.entrance()) {
                     AppPreferenceSectionTitle(stringResource(R.string.pb_section_mini_bg))
@@ -1699,7 +1666,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
 
             //  手势设置
             }
-            if (page == PlaybackSettingsPage.PLAYBACK && com.android.purebilibili.feature.nearby.NEARBY_HANDOFF_ENABLED) {
+            if (detail == SettingsDetail.Background && com.android.purebilibili.feature.nearby.NEARBY_HANDOFF_ENABLED) {
                 item(key = "playback_nearby_handoff_title") {
                     Box(modifier = Modifier.entrance()) {
                         AppPreferenceSectionTitle(stringResource(R.string.pb_section_cross_device))
@@ -1736,7 +1703,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                     brightness = fullscreenBrightness,
                 )
             }
-            if (page == PlaybackSettingsPage.PLAYBACK || page == PlaybackSettingsPage.COMMENTS) {
+            if (detail == SettingsDetail.Comments || page == PlaybackSettingsPage.COMMENTS) {
                 item(key = SettingsSearchFocusIds.PLAYBACK_COMMENTS + "_title") {
                     AppPreferenceSectionTitle(stringResource(R.string.pb_section_interaction_comments))
                 }
@@ -1749,7 +1716,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                     )
                 }
             }
-            if (page == PlaybackSettingsPage.PLAYBACK || page == PlaybackSettingsPage.DECODER) {
+            if (detail == SettingsDetail.Decoder || page == PlaybackSettingsPage.DECODER) {
             item(key = SettingsSearchFocusIds.PLAYBACK_DECODER + "_title") {
                 Box(modifier = Modifier.entrance()) {
                     AppPreferenceSectionTitle(stringResource(R.string.pb_section_decoder))
@@ -1822,7 +1789,7 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
 
             }
 
-            if (page == PlaybackSettingsPage.PLAYBACK || page == PlaybackSettingsPage.DIAGNOSTICS) {
+            if (detail == SettingsDetail.Diagnostics || page == PlaybackSettingsPage.DIAGNOSTICS) {
             item(key = SettingsSearchFocusIds.PLAYBACK_DEBUG + "_title") {
                 Box(modifier = Modifier.entrance()) {
                     AppPreferenceSectionTitle(stringResource(R.string.pb_section_diagnostics))
@@ -2824,6 +2791,7 @@ internal enum class PlaybackFullscreenGroup(private vararg val settingIds: Strin
         "playback.video_detail_chrome_scroll_hide_enabled",
         "playback.pause_on_player_collapse_enabled",
         "playback.portrait_swipe_to_fullscreen_enabled",
+        "playback.video_page_story",
         "playback.direct_portrait_story_entry",
         "playback.portrait_only_vertical_recommendations",
         "playback.launch_to_portrait_feed_on_startup",
@@ -3293,11 +3261,28 @@ SettingsItemAnchor("playback.seek_backward_seconds") {
             }
 
         AppPreferenceDivider()
-        SettingsItemAnchor("playback.direct_portrait_story_entry") {
+        SettingsItemAnchor("playback.video_page_story") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PORTRAIT_STORY_ENTRY),
+                title = playbackSettingTitle("playback.video_page_story", context),
+                subtitle = stringResource(R.string.pb_video_page_story_desc),
+                checked = playerConfiguration.videoPageStoryEnabled,
+                onCheckedChange = { enabled ->
+                    scope.launch { SettingsManager.setVideoPageStoryEnabled(context, enabled) }
+                },
+                iconTint = AppContentColors.secondaryText()
+            )
+        }
+
+        AppPreferenceDivider()
+        SettingsItemAnchor("playback.direct_portrait_story_entry") {
+            AppSwitchPreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.FULLSCREEN_GESTURE),
                 title = playbackSettingTitle("playback.direct_portrait_story_entry", context),
-                subtitle = if (directPortraitStoryEntry) {
+                enabled = playerConfiguration.videoPageStoryEnabled,
+                subtitle = if (!playerConfiguration.videoPageStoryEnabled) {
+                    stringResource(R.string.pb_story_direct_disabled)
+                } else if (directPortraitStoryEntry) {
                     stringResource(R.string.pb_story_direct_on)
                 } else {
                     stringResource(R.string.pb_story_direct_off)
@@ -4380,45 +4365,6 @@ SettingsItemAnchor("playback.bottom_progress_behavior") {
                 },
                 iconTint = AppContentColors.secondaryText(),
             )
-        }
-    }
-}
-
-@Composable
-private fun PlaybackSectionQuickJumpBar(
-    onSelectSection: (String) -> Unit,
-) {
-    val entries = listOf(
-        SettingsSearchFocusIds.PLAYBACK_NETWORK to stringResource(R.string.pb_jump_network),
-        SettingsSearchFocusIds.PLAYBACK_DATA_SAVER to stringResource(R.string.pb_jump_data_saver),
-        SettingsSearchFocusIds.PLAYBACK_SPEED to stringResource(R.string.pb_jump_speed),
-        SettingsSearchFocusIds.PLAYBACK_INTERACTION to stringResource(R.string.pb_jump_interaction),
-        SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER to stringResource(R.string.pb_jump_mini_player),
-        SettingsSearchFocusIds.PLAYBACK_FULLSCREEN to stringResource(R.string.pb_jump_fullscreen),
-        SettingsSearchFocusIds.PLAYBACK_COMMENTS to stringResource(R.string.pb_jump_comments),
-        SettingsSearchFocusIds.PLAYBACK_DECODER to stringResource(R.string.pb_jump_decoder),
-        SettingsSearchFocusIds.PLAYBACK_DEBUG to stringResource(R.string.pb_jump_debug),
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        entries.forEach { (focusId, label) ->
-            AppSurface(
-                onClick = { onSelectSection(focusId) },
-                shape = AppShapes.container(ContainerLevel.Pill),
-                color = AppSurfaceTokens.cardContainer(),
-            ) {
-                AppText(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = AppContentColors.primaryText(),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                )
-            }
         }
     }
 }

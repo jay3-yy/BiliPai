@@ -376,6 +376,9 @@
     <string name="pb_portrait_swipe_fs_on">開啟後在直向螢幕下向上滑動可快速進入全螢幕</string>
     <string name="pb_portrait_swipe_fs_off">關閉後直向螢幕上滑不再觸發進入全螢幕</string>
     <string name="pb_story_direct_on">點開直向影片即全螢幕播放，可上下滑動切換</string>
+    <string name="pb_video_page_story">影片頁刷影片入口</string>
+    <string name="pb_video_page_story_desc">關閉後隱藏「直向」按鈕，上滑全螢幕只看目前影片。啟動刷影片不受影響。</string>
+    <string name="pb_story_direct_disabled">影片頁刷影片入口已關閉，重新開啟後恢復原設定</string>
     <string name="pb_story_direct_off">先進入影片頁，再點「直向」進入刷影片</string>
     <string name="pb_story_vertical_only_on">僅推薦直向畫面的影片</string>
     <string name="pb_story_vertical_only_off">同時推薦橫向與直向影片</string>

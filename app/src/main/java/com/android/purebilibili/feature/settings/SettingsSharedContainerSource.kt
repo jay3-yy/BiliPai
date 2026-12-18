@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.transition.NavigationReturnLanding
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
+import com.android.purebilibili.core.ui.transition.sameVideoCardBounds
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.SettingsSharedContainerBounds
 import com.android.purebilibili.navigation3.SystemWindowControlNeighbors
@@ -249,6 +250,29 @@ internal fun isSettingsSharedContainerAvailableInHost(
         allowPartial = false,
         visibleBoundsInRoot = boundsInRoot,
     ) != null
+}
+
+/** 内容卡片有完整录制像素时允许部分可见；设置行保留完整可见要求。 */
+internal fun resolveSettingsContainerCaptureBounds(
+    boundsInRoot: Rect?,
+    rowSize: IntSize,
+    hostOrigin: Offset,
+    hostSize: IntSize,
+    allowPartial: Boolean = false,
+    visibleBoundsInRoot: Rect? = boundsInRoot,
+): Rect? {
+    if (boundsInRoot == null || rowSize.width <= 1 || rowSize.height <= 1 ||
+        hostSize.width <= 1 || hostSize.height <= 1) return null
+    val bounds = boundsInRoot.translate(-hostOrigin)
+    if (bounds.width < rowSize.width - 1f || bounds.height < rowSize.height - 1f) return null
+    if (allowPartial) {
+        val visible = visibleBoundsInRoot?.translate(-hostOrigin) ?: return null
+        if (minOf(visible.right, hostSize.width.toFloat()) - maxOf(visible.left, 0f) <= 1f ||
+            minOf(visible.bottom, hostSize.height.toFloat()) - maxOf(visible.top, 0f) <= 1f) return null
+    } else if (visibleBoundsInRoot == null || !sameVideoCardBounds(boundsInRoot, visibleBoundsInRoot) ||
+        bounds.left < 0f || bounds.top < 0f ||
+        bounds.right > hostSize.width || bounds.bottom > hostSize.height) return null
+    return bounds
 }
 
 internal class SettingsSharedContainerSources(

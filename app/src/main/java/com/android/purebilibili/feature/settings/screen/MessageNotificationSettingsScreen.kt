@@ -509,18 +509,26 @@ fun MessageNotificationSettingsScreen(
             AppPreferenceSectionTitle(context.getString(R.string.notify_section_remote_push))
             SettingsCardGroup {
                 SettingsItemAnchor("notification.custom_push") {
-                    SettingClickableItem(
-                        icon = rememberSettingsSemanticIcon(SettingsIconRole.CUSTOM_PUSH),
-                        title = customPushCopy.title,
-                        subtitle = customPushCopy.summary,
-                        value = when (customPushConfig.mode) {
-                            PushChannelMode.DISABLED -> context.getString(R.string.common_close)
-                            PushChannelMode.UNIFIED_PUSH -> "UnifiedPush"
-                            PushChannelMode.FCM_RELAY -> context.getString(R.string.notify_remote_push_fcm_relay)
-                        },
+                    SettingsNavigationContainerOrigin(
+                        target = com.android.purebilibili.navigation3.BiliPaiNavKey.CustomPushSettings,
+                        first = true,
+                        last = true,
                         onClick = onCustomPushClick,
-                        iconTint = AppContentColors.secondaryText(),
-                    )
+                    ) { contentModifier, open ->
+                        SettingClickableItem(
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.CUSTOM_PUSH),
+                            title = customPushCopy.title,
+                            subtitle = customPushCopy.summary,
+                            value = when (customPushConfig.mode) {
+                                PushChannelMode.DISABLED -> context.getString(R.string.common_close)
+                                PushChannelMode.UNIFIED_PUSH -> "UnifiedPush"
+                                PushChannelMode.FCM_RELAY -> context.getString(R.string.notify_remote_push_fcm_relay)
+                            },
+                            contentModifier = contentModifier,
+                            onClick = open,
+                            iconTint = AppContentColors.secondaryText(),
+                        )
+                    }
                 }
             }
 
