@@ -850,9 +850,8 @@ class MainActivity : AppCompatActivity() {
     private var splashHoldReleased by mutableStateOf(false)
     // 冷启动开屏退场时，首页内容是否做淡入 + 轻微放大入场（仅正常冷启动且动效开启时启用）。
     private var splashRevealAppContentAtCreate = false
-    // 冷启动「暗夜流光」全屏开屏：未启用自定义开屏壁纸时，由 Compose 全屏层接管开屏展示与退场。
+    // 冷启动「星尘汇聚」全屏开屏：未启用自定义开屏壁纸时，由 Compose 全屏层接管开屏展示与退场。
     private var brandSplashActiveAtCreate = false
-    private var brandSplashIconResIdAtCreate = 0
 
     /** TTFD 是否已上报（只上报一次）。 */
     private var ttfdReported = false
@@ -1043,18 +1042,18 @@ class MainActivity : AppCompatActivity() {
         splashRevealAppContentAtCreate = runColdStartSplash && userAgreementAcked &&
             !explicitStartupNavigation && splashIconVisible && ValueAnimator.areAnimatorsEnabled()
         val customSplashWallpaperActive = runColdStartSplash && hasCustomSplashWallpaperForLaunch()
+        brandSplashActiveAtCreate = splashRevealAppContentAtCreate && !customSplashWallpaperActive
         holdSplashUntilHomeReadyAtCreate = holdSplashUntilHomeReady
+        // 全屏开屏（星尘汇聚）接管时，系统开屏只是一块同底色纯黑（已配置透明无图标），
+        // 不再保持系统开屏等待首页，让 Compose 层立刻绘制并播放动画，避免用户先看到一段空白系统开屏。
         holdSystemSplashForHomeAtCreate = shouldHoldSystemSplashForHome(
-            holdUntilHomeReady = holdSplashUntilHomeReady,
+            holdUntilHomeReady = holdSplashUntilHomeReady && !brandSplashActiveAtCreate,
             customSplashWallpaperActive = customSplashWallpaperActive,
         )
         holdCustomSplashForHomeAtCreate = shouldHoldCustomSplashOverlayForHome(
             holdUntilHomeReady = holdSplashUntilHomeReady,
             customSplashWallpaperActive = customSplashWallpaperActive,
         )
-        brandSplashActiveAtCreate = splashRevealAppContentAtCreate && !customSplashWallpaperActive
-        brandSplashIconResIdAtCreate = splashFlyoutIconResId.takeIf { it != 0 }
-            ?: R.mipmap.ic_launcher_bilipai
         Logger.d(
             TAG,
             "🚀 Splash home-ready hold. hold=$holdSplashUntilHomeReady, systemSplash=${holdSystemSplashForHomeAtCreate}, customOverlay=${holdCustomSplashForHomeAtCreate}, customWallpaper=$customSplashWallpaperActive, explicitEntry=$explicitStartupNavigation, timeoutMs=${splashHomeReadyTimeoutMs()}"
@@ -2108,8 +2107,8 @@ class MainActivity : AppCompatActivity() {
                     val customSplashVisible by remember(splashOverlayAlpha) {
                         derivedStateOf { customSplashShouldRender(showSplash, splashOverlayAlpha.value) }
                     }
-                    // 冷启动「暗夜流光」全屏开屏：系统开屏开始淡出后播放入场，停留片刻后推近淡出，
-                    // 与首页入场（0.96 → 1.0 淡入）重叠衔接；结束后整层移除，稳态零开销。
+                    // 冷启动「星尘汇聚」全屏开屏：系统开屏开始淡出后播放星尘汇聚入场，停留片刻后推近淡出，
+                    // 与首页入场（0.97 → 1.0 淡入）重叠衔接；结束后整层移除，稳态零开销。
                     val showBrandSplashInitially = remember {
                         brandSplashActiveAtCreate && !reduceSplashMotion
                     }
@@ -2120,19 +2119,7 @@ class MainActivity : AppCompatActivity() {
                     val brandSplashExit = remember { Animatable(0f) }
                     LaunchedEffect(showBrandSplashInitially) {
                         if (!showBrandSplashInitially) return@LaunchedEffect
-                        // 系统开屏要等首页布局完成才放行（最长 splashHomeReadyTimeoutMs），
-                        // 因此这里的等待上限必须叠加首页就绪超时，否则冷启动稍慢就会跳过全屏开屏。
-                        val exitStarted = withTimeoutOrNull(
-                            splashHomeReadyTimeoutMs() + splashExitWaitTimeoutMs()
-                        ) {
-                            snapshotFlow { splashWallpaperExitStarted || systemSplashExited }.first { it }
-                        }
-                        if (exitStarted == null) {
-                            Logger.w(TAG, "Brand splash exit wait timed out; skipping brand splash")
-                            brandSplashExitStarted = true
-                            brandSplashVisible = false
-                            return@LaunchedEffect
-                        }
+                        // 系统开屏已改为同底色纯黑、无图标，不再等待其退场：Compose 层一上屏立刻开始星尘汇聚。
                         brandSplashIntro.animateTo(
                             targetValue = 1f,
                             animationSpec = tween(
@@ -2140,7 +2127,15 @@ class MainActivity : AppCompatActivity() {
                                 easing = LinearEasing,
                             ),
                         )
-                        // 停留阶段：图标轻呼吸一次，让动画被完整看见，再开始退场。
+                        // 汇聚完成后等首页布局就绪（最长 splashHomeReadyTimeoutMs），期间微光停留；
+                        // 首页未就绪也不会无限等待，超时后照常进入退场。
+                        val homeReady = withTimeoutOrNull(splashHomeReadyTimeoutMs()) {
+                            snapshotFlow { homeContentReady || splashHoldReleased }.first { it }
+                        }
+                        if (homeReady == null) {
+                            Logger.w(TAG, "Brand splash home-ready wait timed out; exiting brand splash")
+                        }
+                        // 停留阶段：中心微光轻呼吸一次，让动画被完整看见，再开始退场。
                         brandSplashDwell.animateTo(
                             targetValue = 1f,
                             animationSpec = tween(
@@ -2273,7 +2268,6 @@ class MainActivity : AppCompatActivity() {
 
                     if (brandSplashVisible) {
                         BrandSplashOverlay(
-                            iconResId = brandSplashIconResIdAtCreate,
                             introProgress = brandSplashIntro,
                             dwellProgress = brandSplashDwell,
                             exitProgress = brandSplashExit,

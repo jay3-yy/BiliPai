@@ -79,9 +79,10 @@ class SplashExitAnimationPolicyTest {
         assertFalse(source.contains("RenderEffect."))
         assertFalse(source.contains("BlurMode"))
         assertFalse(source.contains("Trail"))
-        assertTrue(source.contains("splashBrandLogoScale("))
+        assertTrue(source.contains("splashDustGather("))
+        assertTrue(source.contains("splashDustRadiusScale("))
         assertTrue(source.contains("splashBrandExitAlpha("))
-        assertTrue(source.contains("splashBrandShineTranslation("))
+        assertTrue(source.contains("splashBrandWordmarkAlpha("))
     }
 
     @Test
@@ -91,21 +92,72 @@ class SplashExitAnimationPolicyTest {
         assertFalse(overlay.contains("RenderEffect."))
         assertFalse(overlay.contains("Modifier.blur("))
         assertFalse(overlay.contains("animateFloatAsState"))
-        // 开屏图标是 layer-list / adaptive-icon XML，Compose painterResource 不支持，必须走 Drawable→Bitmap。
-        assertFalse(overlay.contains("painterResource("))
-        assertTrue(overlay.contains("loadSplashBrandLogoBitmap("))
         assertTrue(overlay.contains("drawWithCache"))
         assertTrue(overlay.contains("graphicsLayer"))
-        assertTrue(overlay.contains("splashBrandLogoScale("))
-        assertTrue(overlay.contains("splashBrandExitAlpha("))
+        assertTrue(overlay.contains("Canvas("))
+        assertTrue(overlay.contains("splashDustGather("))
+        assertTrue(overlay.contains("splashDustAlpha("))
+        assertTrue(overlay.contains("splashDustTwinkle("))
+        assertTrue(overlay.contains("splashBrandCoreAlpha("))
         assertTrue(overlay.contains("splashBrandWordmarkAlpha("))
-        assertTrue(overlay.contains("splashBrandShineTranslation("))
-        assertTrue(overlay.contains("splashBrandSpotlightAlpha("))
+        assertTrue(overlay.contains("splashBrandExitAlpha("))
 
         val activity = File("src/main/java/com/android/purebilibili/MainActivity.kt").readText()
         assertTrue(activity.contains("BrandSplashOverlay("))
         assertTrue(activity.contains("brandSplashActiveAtCreate"))
         assertTrue(activity.contains("brandSplashExitStarted"))
+    }
+
+    @Test
+    fun stardustSplashRendersNoAppIcon() {
+        val overlay = File("src/main/java/com/android/purebilibili/BrandSplashOverlay.kt").readText()
+        // 无图标开屏：不加载任何图标资源、不渲染 Image/位图，也不使用 Compose painterResource。
+        assertFalse(overlay.contains("iconResId"))
+        assertFalse(overlay.contains("iconSizePx"))
+        assertFalse(overlay.contains("painterResource("))
+        assertFalse(overlay.contains("loadSplashBrandLogoBitmap("))
+        assertFalse(overlay.contains("AppCompatResources"))
+        assertFalse(overlay.contains("ic_launcher"))
+        assertFalse(overlay.contains("Image("))
+        assertTrue(overlay.contains("SplashDustParticle"))
+
+        val activity = File("src/main/java/com/android/purebilibili/MainActivity.kt").readText()
+        assertFalse(activity.contains("brandSplashIconResIdAtCreate"))
+        assertFalse(activity.contains("splashSystemIconSizePx"))
+        assertFalse(activity.contains("onIconSizeMeasured"))
+        assertTrue(activity.contains("BrandSplashOverlay("))
+
+        val flyout = File("src/main/java/com/android/purebilibili/SplashFlyout.kt").readText()
+        assertFalse(flyout.contains("resolveSplashSystemIconSizePx("))
+        assertFalse(flyout.contains("onIconSizeMeasured("))
+        // 先让 Compose 层的纯色底完成一帧绘制，再淡出系统开屏，避免闪一帧透明
+        assertTrue(flyout.contains("splashView.post { start() }"))
+    }
+
+    @Test
+    fun systemSplashShowsNoIconAndStardustStartsImmediately() {
+        // 所有系统开屏主题都不再显示任何 App 图标：系统开屏只是一块与 Compose 层同底色的纯色，
+        // 视觉上等同于“没有系统开屏”，用户直接看到星尘汇聚动画。
+        listOf(
+            "values/themes.xml",
+            "values-night/themes.xml",
+            "values/bilipai_theme_icon_palette.xml",
+        ).forEach { path ->
+            val text = File("src/main/res/$path").readText()
+            assertFalse("$path should not show splash icon drawable", text.contains("@drawable/splash_icon_"))
+            assertFalse("$path should not show launcher mipmap as splash icon", text.contains("@mipmap/ic_launcher"))
+            assertFalse("$path should not show theme icon mipmap as splash icon", text.contains("@mipmap/ic_bilipai_theme"))
+            assertFalse("$path should not show monet splash icon", text.contains("@mipmap/splash_icon_bilipai_monet"))
+            assertTrue("$path should use transparent no-icon splash drawable", text.contains("@drawable/splash_no_icon"))
+        }
+
+        val activity = File("src/main/java/com/android/purebilibili/MainActivity.kt").readText()
+        // 全屏开屏接管时不保持系统开屏等首页，Compose 层立刻上屏播放动画
+        assertTrue(activity.contains("holdUntilHomeReady = holdSplashUntilHomeReady && !brandSplashActiveAtCreate"))
+        // 星尘入场不再等系统开屏退场后才开始（不再存在“等待系统开屏退场失败则跳过全屏开屏”的旧分支）
+        assertFalse(activity.contains("Brand splash exit wait timed out; skipping brand splash"))
+        assertTrue(activity.contains("brandSplashIntro.animateTo("))
+        assertTrue(activity.contains("snapshotFlow { homeContentReady || splashHoldReleased }"))
     }
 
     @Test

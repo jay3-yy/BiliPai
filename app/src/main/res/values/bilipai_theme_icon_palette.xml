@@ -50,194 +50,194 @@
     <color name="bilipai_theme_background_047">#E3F2FD</color>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme000" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_000</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_000</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme001" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_001</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_001</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme002" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_002</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_002</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme003" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_003</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_003</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme004" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_004</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_004</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme005" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_005</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_005</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme006" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_006</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_006</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme007" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_007</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_007</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme008" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_008</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_008</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme009" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_009</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_009</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme010" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_010</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_010</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme011" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_011</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_011</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme012" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_012</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_012</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme013" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_013</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_013</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme014" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_014</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_014</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme015" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_015</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_015</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme016" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_016</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_016</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme017" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_017</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_017</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme018" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_018</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_018</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme019" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_019</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_019</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme020" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_020</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_020</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme021" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_021</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_021</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme022" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_022</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_022</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme023" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_023</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_023</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme024" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_024</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_024</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme025" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_025</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_025</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme026" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_026</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_026</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme027" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_027</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_027</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme028" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_028</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_028</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme029" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_029</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_029</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme030" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_030</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_030</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme031" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_031</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_031</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme032" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_032</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_032</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme033" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_033</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_033</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme034" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_034</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_034</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme035" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_035</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_035</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme036" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_036</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_036</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme037" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_037</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_037</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme038" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_038</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_038</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme039" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_039</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_039</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme040" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_040</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_040</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme041" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_041</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_041</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme042" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_042</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_042</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme043" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_043</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_043</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme044" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_044</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_044</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme045" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_045</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_045</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme046" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_046</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_046</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
     <style name="Theme.PureBiliBili.Splash.BiliPaiTheme047" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/bilipai_theme_background_047</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bilipai_theme_047</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 </resources>

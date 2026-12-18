@@ -45,12 +45,12 @@ class MainActivityAppCompatContractTest {
         val nightThemes = loadResourceText("values-night/themes.xml")
 
         assertTrue(
-            lightThemes.contains("""<item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid</item>"""),
-            "Light splash theme should use the rounded layered maid drawable"
+            lightThemes.contains("""<item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>"""),
+            "Light splash theme should use the transparent no-icon drawable (Compose stardust splash owns the visuals)"
         )
         assertTrue(
-            nightThemes.contains("""<item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid</item>"""),
-            "Night splash theme should use the rounded layered maid drawable"
+            nightThemes.contains("""<item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>"""),
+            "Night splash theme should use the transparent no-icon drawable (Compose stardust splash owns the visuals)"
         )
         assertTrue(
             lightThemes.contains("""<item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>"""),
@@ -78,8 +78,8 @@ class MainActivityAppCompatContractTest {
         ).find(lightThemes)?.value.orEmpty()
 
         assertTrue(
-            bilipaiWhiteTheme.contains("""<item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_bilipai_white</item>"""),
-            "BiliPai white splash theme should use the matching white icon"
+            bilipaiWhiteTheme.contains("""<item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>"""),
+            "BiliPai white splash theme should hide the system splash icon; Compose splash owns the visuals"
         )
         assertTrue(
             bilipaiWhiteTheme.contains("""<item name="windowSplashScreenBackground">@color/splash_bilipai_white_background</item>"""),
@@ -179,9 +179,9 @@ class MainActivityAppCompatContractTest {
             ).find(loadResourceText(themePath))?.value.orEmpty()
             assertTrue(
                 monetTheme.contains(
-                    """<item name="windowSplashScreenAnimatedIcon">@mipmap/splash_icon_bilipai_monet</item>"""
+                    """<item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>"""
                 ),
-                "$themePath should use the dynamically colored Monet splash icon"
+                "$themePath should hide the system splash icon; Compose splash owns the visuals"
             )
         }
 

@@ -9,7 +9,7 @@
     <style name="Theme.PureBiliBili" parent="Theme.SplashScreen.IconBackground">
         <!-- 🎨 Splash Screen 背景色 - 浅色模式使用白色 -->
         <item name="windowSplashScreenBackground">@color/splash_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
         <item name="windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
         <!-- ⏱️ 图标动画时长 -->
         <item name="windowSplashScreenAnimationDuration">300</item>
@@ -18,60 +18,60 @@
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BlueSnowMaid" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BlueSnowMaidAnnouncement" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid_announcement</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BlueSnowMaidAnnouncementLight" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid_announcement_light</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BlueSnowMaidAnnouncementDark" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid_announcement_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BlueSnowMaidFront" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid_front</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BlueSnowMaidLight" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid_light</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BlueSnowMaidDark" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BlueSnowMaidFrontLight" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid_front_light</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BlueSnowMaidFrontDark" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_blue_snow_maid_front_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.Icon3D" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_3d</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BiliPai" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_bilipai</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BiliPaiPink" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_bilipai_pink</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BiliPaiWhite" parent="Theme.PureBiliBili">
         <item name="windowSplashScreenBackground">@color/splash_bilipai_white_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_bilipai_white</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.BiliPaiMonet" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/splash_icon_bilipai_monet</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.NoIcon" parent="Theme.PureBiliBili">
@@ -91,11 +91,11 @@
     <!-- 兼容旧主题名 -->
     <style name="Theme.Purebilibili" parent="Theme.PureBiliBili" />
     <style name="Theme.PureBiliBili.Splash.Icon3DLight" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_3d_light</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
     <style name="Theme.PureBiliBili.Splash.Icon3DDark" parent="Theme.PureBiliBili">
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_3d_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_no_icon</item>
     </style>
 
 </resources>

@@ -42,9 +42,9 @@ internal fun Context.exitSplash(
 }
 
 /**
- * 开屏退场「暗夜流光」第 1 阶段：
- * 系统开屏窗口整体快速淡出（仅修改 View.alpha），与下方同底色的 Compose 全屏开屏层交叉溶解，
- * 让系统图标自然过渡到全屏开屏中的应用图标；不移动图标、不创建图层、不做模糊，逐帧零分配。
+ * 开屏退场「星尘汇聚」第 1 阶段：
+ * 系统开屏窗口整体快速淡出（仅修改 View.alpha），下方同底色的 Compose 全屏开屏层已经就绪，
+ * 因此视觉上只有一次开屏；不移动图标、不创建图层、不做模糊，逐帧零分配。
  */
 private fun Context.startSplashCrossFade(
     provider: SplashScreenViewProvider,
@@ -99,5 +99,6 @@ private fun Context.startSplashCrossFade(
     animator.doOnEnd {
         mainHandler.post { complete() }
     }
-    start()
+    // 等一帧让 Compose 全屏开屏层的纯色底完成绘制，再开始淡出系统开屏，避免中间闪一帧透明。
+    splashView.post { start() }
 }

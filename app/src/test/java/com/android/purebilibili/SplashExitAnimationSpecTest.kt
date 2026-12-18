@@ -8,11 +8,11 @@ class SplashExitAnimationSpecTest {
 
     @Test
     fun usesExpectedTimingAndGeometry() {
-        assertEquals(240L, splashSystemFadeDurationMs())
-        assertEquals(820L, splashBrandIntroDurationMs())
-        assertEquals(220L, splashBrandDwellDurationMs())
+        assertEquals(180L, splashSystemFadeDurationMs())
+        assertEquals(900L, splashBrandIntroDurationMs())
+        assertEquals(350L, splashBrandDwellDurationMs())
         assertEquals(480L, splashBrandExitDurationMs())
-        assertEquals(240L, splashExitDurationMs())
+        assertEquals(180L, splashExitDurationMs())
         assertEquals(600L, splashContentRevealDurationMs())
         assertEquals(splashExitDurationMs() + 500L, splashExitWaitTimeoutMs())
         assertEquals(
@@ -22,48 +22,73 @@ class SplashExitAnimationSpecTest {
         )
         assertEquals(0.97f, SPLASH_CONTENT_REVEAL_START_SCALE, 0.001f)
         assertEquals(0.06f, SPLASH_OVERLAY_FADE_ZOOM, 0.001f)
-        assertEquals(0.88f, SPLASH_BRAND_LOGO_START_SCALE, 0.001f)
-        assertEquals(14f, SPLASH_BRAND_WORDMARK_RISE_DP, 0.001f)
-        assertEquals(0.012f, SPLASH_BRAND_BREATH_SCALE, 0.001f)
-        assertEquals(0.04f, SPLASH_BRAND_EXIT_ZOOM, 0.001f)
-        assertEquals(0.72f, SPLASH_BRAND_SPOTLIGHT_START_SCALE, 0.001f)
-        assertEquals(1.06f, SPLASH_BRAND_SPOTLIGHT_END_SCALE, 0.001f)
-        assertEquals(104, SPLASH_BRAND_LOGO_SIZE_DP)
-        assertEquals(24, SPLASH_BRAND_LOGO_CORNER_DP)
+        assertEquals(72, SPLASH_DUST_COUNT)
+        assertEquals(0.44f, SPLASH_DUST_CENTER_Y_RATIO, 0.001f)
+        assertEquals(0.57f, SPLASH_BRAND_WORDMARK_CENTER_Y_RATIO, 0.001f)
+        assertEquals(0.58f, SPLASH_DUST_SPREAD_RATIO, 0.001f)
+        assertEquals(0.42f, SPLASH_DUST_CORE_RADIUS_RATIO, 0.001f)
+        assertEquals(0.60f, SPLASH_BRAND_CORE_START_SCALE, 0.001f)
+        assertEquals(1.10f, SPLASH_BRAND_CORE_END_SCALE, 0.001f)
+        assertEquals(12f, SPLASH_BRAND_WORDMARK_RISE_DP, 0.001f)
+        assertEquals(0.96f, SPLASH_BRAND_WORDMARK_START_SCALE, 0.001f)
+        assertEquals(0.05f, SPLASH_BRAND_EXIT_ZOOM, 0.001f)
     }
 
     @Test
-    fun brandLogoScalesUpSmoothlyWithoutBounce() {
-        assertEquals(SPLASH_BRAND_LOGO_START_SCALE, splashBrandLogoScale(0f), 0.001f)
-        assertEquals(1f, splashBrandLogoScale(0.62f), 0.001f)
-        assertEquals(1f, splashBrandLogoScale(1f), 0.001f)
-        val scales = (0..100).map { splashBrandLogoScale(it / 100f) }
-        assertTrue(scales.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
-        assertTrue(scales.all { it in SPLASH_BRAND_LOGO_START_SCALE..1.0001f })
-        assertTrue(splashBrandLogoScale(0.3f) > splashBrandLogoScale(0.1f))
+    fun dustGathersToCenterThenScattersGently() {
+        assertEquals(0f, splashDustGather(0f), 0.001f)
+        assertEquals(1f, splashDustGather(0.52f), 0.001f)
+        assertEquals(1f, splashDustGather(1f), 0.001f)
+        val gathers = (0..100).map { splashDustGather(it / 100f) }
+        assertTrue(gathers.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+
+        assertEquals(0f, splashDustScatter(0f), 0.001f)
+        assertEquals(0f, splashDustScatter(0.55f), 0.001f)
+        assertEquals(1f, splashDustScatter(1f), 0.001f)
+        val scatters = (0..100).map { splashDustScatter(it / 100f) }
+        assertTrue(scatters.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+
+        // 汇聚前半径系数 1.0，完全汇聚时收缩到 0.08；散开阶段半径增大
+        assertEquals(1f, splashDustRadiusScale(0f, 0f, 1f), 0.001f)
+        assertEquals(0.08f, splashDustRadiusScale(1f, 0f, 1f), 0.001f)
+        assertTrue(splashDustRadiusScale(1f, 1f, 1f) > splashDustRadiusScale(1f, 0f, 1f))
+        assertTrue(splashDustRadiusScale(0.5f, 0f, 1f) in 0.08f..1f)
     }
 
     @Test
-    fun brandLogoFadesInWithinFirstQuarter() {
-        assertEquals(0f, splashBrandLogoAlpha(0f), 0.001f)
-        assertEquals(1f, splashBrandLogoAlpha(0.24f), 0.001f)
-        assertEquals(1f, splashBrandLogoAlpha(1f), 0.001f)
-        val alphas = (0..100).map { splashBrandLogoAlpha(it / 100f) }
-        assertTrue(alphas.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+    fun dustFadesInAndOutWithBoundedTwinkle() {
+        assertEquals(0f, splashDustAlpha(0f), 0.001f)
+        assertEquals(1f, splashDustAlpha(0.45f), 0.001f)
+        assertEquals(0f, splashDustAlpha(1f), 0.001f)
+        val alphas = (0..100).map { splashDustAlpha(it / 100f) }
+        assertTrue(alphas.all { it in 0f..1.0001f })
+        assertTrue(alphas[5] < alphas[20])
+        assertTrue(alphas[90] < alphas[70])
+
+        for (weight in listOf(0.4f, 0.7f, 1f)) {
+            for (phase in listOf(0f, 1.3f, 3.7f, 6.1f)) {
+                val values = (0..100).map { splashDustTwinkle(it / 100f, weight, phase) }
+                assertTrue(values.all { it in 0.1f..1.0001f })
+            }
+        }
     }
 
     @Test
-    fun spotlightFadesInAndExpandsSmoothly() {
-        assertEquals(0f, splashBrandSpotlightAlpha(0f), 0.001f)
-        assertEquals(1f, splashBrandSpotlightAlpha(0.55f), 0.001f)
-        assertEquals(1f, splashBrandSpotlightAlpha(1f), 0.001f)
-        val alphas = (0..100).map { splashBrandSpotlightAlpha(it / 100f) }
-        assertTrue(alphas.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+    fun coreGlowRisesHoldsThenFadesOut() {
+        assertEquals(0f, splashBrandCoreAlpha(0f), 0.001f)
+        assertEquals(1f, splashBrandCoreAlpha(0.42f), 0.001f)
+        assertEquals(1f, splashBrandCoreAlpha(0.62f), 0.001f)
+        assertEquals(0f, splashBrandCoreAlpha(0.94f), 0.001f)
+        assertEquals(0f, splashBrandCoreAlpha(1f), 0.001f)
+        val alphas = (0..100).map { splashBrandCoreAlpha(it / 100f) }
+        assertTrue(alphas.all { it in 0f..1.0001f })
+        assertTrue(alphas[15] < alphas[35])
+        assertTrue(alphas[80] < alphas[65])
 
-        assertEquals(SPLASH_BRAND_SPOTLIGHT_START_SCALE, splashBrandSpotlightScale(0f), 0.001f)
-        assertEquals(SPLASH_BRAND_SPOTLIGHT_END_SCALE, splashBrandSpotlightScale(0.90f), 0.001f)
-        assertEquals(SPLASH_BRAND_SPOTLIGHT_END_SCALE, splashBrandSpotlightScale(1f), 0.001f)
-        val scales = (0..100).map { splashBrandSpotlightScale(it / 100f) }
+        assertEquals(SPLASH_BRAND_CORE_START_SCALE, splashBrandCoreScale(0f), 0.001f)
+        assertEquals(SPLASH_BRAND_CORE_END_SCALE, splashBrandCoreScale(0.80f), 0.001f)
+        assertEquals(SPLASH_BRAND_CORE_END_SCALE, splashBrandCoreScale(1f), 0.001f)
+        val scales = (0..100).map { splashBrandCoreScale(it / 100f) }
         assertTrue(scales.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
     }
 
@@ -72,45 +97,32 @@ class SplashExitAnimationSpecTest {
         assertEquals(0f, splashBrandBreathWave(0f), 0.001f)
         assertEquals(1f, splashBrandBreathWave(0.5f), 0.001f)
         assertEquals(0f, splashBrandBreathWave(1f), 0.001f)
-        assertEquals(1f, splashBrandBreathScale(0f), 0.001f)
-        assertEquals(1f + SPLASH_BRAND_BREATH_SCALE, splashBrandBreathScale(0.5f), 0.001f)
-        assertEquals(1f, splashBrandBreathScale(1f), 0.001f)
         val waves = (0..100).map { splashBrandBreathWave(it / 100f) }
         assertTrue(waves.all { it in 0f..1.0001f })
     }
 
     @Test
-    fun logoShineSweepsAcrossOnceAndFadesAtEdges() {
-        assertEquals(-1f, splashBrandShineTranslation(0f), 0.001f)
-        assertEquals(-1f, splashBrandShineTranslation(0.42f), 0.001f)
-        assertEquals(1f, splashBrandShineTranslation(0.95f), 0.001f)
-        assertEquals(1f, splashBrandShineTranslation(1f), 0.001f)
-        val translations = (0..100).map { splashBrandShineTranslation(it / 100f) }
-        assertTrue(translations.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
-
-        assertEquals(0f, splashBrandShineAlpha(0f), 0.001f)
-        assertEquals(0f, splashBrandShineAlpha(0.42f), 0.001f)
-        assertEquals(0f, splashBrandShineAlpha(0.95f), 0.001f)
-        assertEquals(1f, splashBrandShineAlpha(0.685f), 0.01f)
-        assertTrue(splashBrandShineAlpha(0.50f) in 0.01f..1f)
-        assertTrue(splashBrandShineAlpha(0.85f) in 0.01f..1f)
-    }
-
-    @Test
-    fun brandWordmarkRisesAndFadesInAfterLogo() {
-        assertEquals(0f, splashBrandWordmarkAlpha(0.32f), 0.001f)
-        assertEquals(1f, splashBrandWordmarkAlpha(0.92f), 0.001f)
+    fun brandWordmarkRisesAndFadesInAfterGather() {
+        assertEquals(0f, splashBrandWordmarkAlpha(0.30f), 0.001f)
+        assertEquals(1f, splashBrandWordmarkAlpha(0.78f), 0.001f)
         assertEquals(1f, splashBrandWordmarkAlpha(1f), 0.001f)
 
         assertEquals(1f, splashBrandWordmarkRise(0f), 0.001f)
-        assertEquals(1f, splashBrandWordmarkRise(0.32f), 0.001f)
-        assertEquals(0f, splashBrandWordmarkRise(0.92f), 0.001f)
+        assertEquals(1f, splashBrandWordmarkRise(0.30f), 0.001f)
+        assertEquals(0f, splashBrandWordmarkRise(0.78f), 0.001f)
         assertEquals(0f, splashBrandWordmarkRise(1f), 0.001f)
+
+        assertEquals(SPLASH_BRAND_WORDMARK_START_SCALE, splashBrandWordmarkScale(0f), 0.001f)
+        assertEquals(1f, splashBrandWordmarkScale(0.78f), 0.001f)
+        assertEquals(1f, splashBrandWordmarkScale(1f), 0.001f)
 
         val alphas = (0..100).map { splashBrandWordmarkAlpha(it / 100f) }
         assertTrue(alphas.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
         val rises = (0..100).map { splashBrandWordmarkRise(it / 100f) }
         assertTrue(rises.zipWithNext().all { (previous, next) -> next <= previous + 0.0001f })
+        val scales = (0..100).map { splashBrandWordmarkScale(it / 100f) }
+        assertTrue(scales.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+        assertTrue(scales.all { it in SPLASH_BRAND_WORDMARK_START_SCALE..1.0001f })
     }
 
     @Test
