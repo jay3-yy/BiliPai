@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release683_hl_settings_t">设置分页与外观预览</string>
+    <string name="release683_hl_settings_d">外观、首页、底栏与动效设置拆分为二级详情页，支持布局、卡片、壁纸、液态玻璃与渐进模糊预览；外观场景预设可先预览再应用，并支持撤销。</string>
+    <string name="release683_hl_story_t">视频页刷视频入口可关闭</string>
+    <string name="release683_hl_story_d">播放设置可隐藏视频页的“竖屏”按钮，上滑全屏只看当前视频；单视频全屏保留完整播放控件与退出键。</string>
+    <string name="release683_hl_multi_window_t">分屏多窗口与平板投稿优化</string>
+    <string name="release683_hl_multi_window_d">分屏副窗复用已有视频窗口并支持窗口内全屏，返回首页只关闭副窗；平板 UP 主投稿独立分页，图片预览与状态胶囊按窗口隔离。</string>
+    <string name="release683_hl_playback_network_t">起播画质与网络更稳</string>
+    <string name="release683_hl_playback_network_d">起播画质补查改为后台异步合并，不阻塞首帧；新增流式 JSON 解码、独立图片连接池，更新检查支持 GitHub 镜像回退与取消控制。</string>
+    <string name="release683_hl_return_motion_t">返回锚点与共享转场收敛</string>
+    <string name="release683_hl_return_motion_d">返回列表时保持原滚动锚点，统一视频、直播、番剧、动态、专栏与设置的容器转场；首页、分区和“我的”内容继续铺到悬浮 Dock 下方。</string>
+</resources>

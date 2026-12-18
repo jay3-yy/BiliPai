@@ -12,6 +12,26 @@ import kotlin.test.assertTrue
 
 class UpdateHighlightPolicyTest {
     @Test
+    fun upgradeFrom682ShowsSupportFirstAndFeatureHighlightsFor0143() {
+        val upgraded = prepareUpdateHighlights(
+            history = UpdateHighlightHistory(
+                lastVersionCode = 682,
+                pendingIds = setOf("support_author_polish_682"),
+            ),
+            currentVersionCode = 683,
+            isExistingInstall = true,
+        )
+        val entries = latestReleaseHighlights(683)
+        assertEquals(6, entries.size)
+        assertEquals(entries.size, entries.map { it.id }.distinct().size)
+        assertTrue(entries.all { it.introducedVersionCode == 683 })
+        assertEquals(UpdateHighlightAction.OPEN_DONATE, entries.first().action)
+        assertTrue(entries.drop(1).none { it.action == UpdateHighlightAction.OPEN_DONATE })
+        assertTrue(entries.any { it.id.startsWith("settings_preview_") })
+        assertEquals(entries, resolveAutomaticReleaseHighlights(683, upgraded.pendingIds, AppThemeSettings()))
+    }
+
+    @Test
     fun upgradeFrom681ShowsSupportFirstAndFeatureHighlightsFor0142() {
         val upgraded = prepareUpdateHighlights(
             history = UpdateHighlightHistory(

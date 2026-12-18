@@ -1499,7 +1499,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0131Highlights(665) + release0132Highlights(666) + release0133Highlights(667) +
     release0134Highlights(669) + release0136Highlights(672) + release0137Highlights(675) +
     release0138Highlights(676) + release0139Highlights(677) + release0140Highlights(678) +
-    release0141Highlights(679) + release0142Highlights(682)
+    release0141Highlights(679) + release0142Highlights(682) + release0143Highlights(683)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1663,6 +1663,73 @@ private fun release0142Highlights(versionCode: Int): List<UpdateHighlight> = lis
         action = UpdateHighlightAction.OPEN_BOTTOM_BAR_SETTINGS,
         actionLabel = localizedString(R.string.w16a_hl_bar_settings_btn, "底栏设置"),
         icon = UpdateHighlightIcon.TUNE,
+    ),
+)
+
+private fun release0143Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "settings_preview_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release683_hl_settings_t, "设置分页与外观预览"),
+        description = localizedString(
+            R.string.release683_hl_settings_d,
+            "外观、首页、底栏与动效设置拆分为二级详情页，支持布局、卡片、壁纸、液态玻璃与渐进模糊预览；外观场景预设可先预览再应用，并支持撤销。",
+        ),
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_app_exp_badge, "外观体验"),
+        actionLabel = localizedString(R.string.w16a_hl_app_settings_btn, "外观设置"),
+        icon = UpdateHighlightIcon.TUNE,
+    ),
+    UpdateHighlight(
+        id = "video_page_story_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release683_hl_story_t, "视频页刷视频入口可关闭"),
+        description = localizedString(
+            R.string.release683_hl_story_d,
+            "播放设置可隐藏视频页的“竖屏”按钮，上滑全屏只看当前视频；单视频全屏保留完整播放控件与退出键。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_pb_opt_badge, "播放优化"),
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "multi_window_uploads_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release683_hl_multi_window_t, "分屏多窗口与平板投稿优化"),
+        description = localizedString(
+            R.string.release683_hl_multi_window_d,
+            "分屏副窗复用已有视频窗口并支持窗口内全屏，返回首页只关闭副窗；平板 UP 主投稿独立分页，图片预览与状态胶囊按窗口隔离。",
+        ),
+        badge = localizedString(R.string.w16a_hl_vis_badge, "视觉交互"),
+        icon = UpdateHighlightIcon.FOLDABLE_HINGE,
+    ),
+    UpdateHighlight(
+        id = "playback_network_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release683_hl_playback_network_t, "起播画质与网络更稳"),
+        description = localizedString(
+            R.string.release683_hl_playback_network_d,
+            "起播画质补查改为后台异步合并，不阻塞首帧；新增流式 JSON 解码、独立图片连接池，更新检查支持 GitHub 镜像回退与取消控制。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_stab_badge, "稳定性"),
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.NETWORK_SHIELD,
+    ),
+    UpdateHighlight(
+        id = "return_motion_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release683_hl_return_motion_t, "返回锚点与共享转场收敛"),
+        description = localizedString(
+            R.string.release683_hl_return_motion_d,
+            "返回列表时保持原滚动锚点，统一视频、直播、番剧、动态、专栏与设置的容器转场；首页、分区和“我的”内容继续铺到悬浮 Dock 下方。",
+        ),
+        action = UpdateHighlightAction.OPEN_HOME_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_nav_gest_badge, "导航手势"),
+        actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
+        icon = UpdateHighlightIcon.PREDICTIVE_BACK_GESTURE,
     ),
 )
 

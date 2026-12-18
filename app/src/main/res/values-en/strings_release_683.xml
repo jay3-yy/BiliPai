@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release683_hl_settings_t">Settings Subpages &amp; Appearance Previews</string>
+    <string name="release683_hl_settings_d">Appearance, Home, dock and motion settings are split into detail pages with layout, card, wallpaper, liquid-glass and progressive-blur previews. Appearance recipes can be previewed, applied and undone.</string>
+    <string name="release683_hl_story_t">Hide the Story Entry on the Video Page</string>
+    <string name="release683_hl_story_d">Playback settings can hide the Portrait button on the video page so swiping up only fullscreens the current video. Single-video fullscreen keeps the full playback controls and exit button.</string>
+    <string name="release683_hl_multi_window_t">Split-Screen Windows &amp; Tablet Uploads</string>
+    <string name="release683_hl_multi_window_d">Split-screen video windows reuse the existing window and support in-window fullscreen; Home only closes the side window. Tablet uploads use independent paging, while image preview and status pills are isolated per window.</string>
+    <string name="release683_hl_playback_network_t">More Reliable Startup Quality &amp; Network</string>
+    <string name="release683_hl_playback_network_d">Startup quality supplements now merge asynchronously without blocking the first frame. Adds streaming JSON decoding, an independent image connection pool, and GitHub mirror fallback with cancellation for update checks.</string>
+    <string name="release683_hl_return_motion_t">Return Anchors &amp; Unified Container Transitions</string>
+    <string name="release683_hl_return_motion_d">Lists keep their scroll anchor when returning, and video, live, Bangumi, dynamic, article and settings transitions share one container path. Home, partition and Profile content now flow beneath the floating dock.</string>
+</resources>
