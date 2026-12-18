@@ -6,7 +6,7 @@
     "biliMid": 233333,
     "url": "https://github.com/jay3-yy/BiliPai"
   },
-  "updatedAt": "2026-12-18T16:08:38.243Z",
+  "updatedAt": "2026-12-18T16:18:28.738Z",
   "extensions": [
     {
       "id": "demo.bilipai.menu_notes",
@@ -21,7 +21,7 @@
       "sha256": "559f6d86b7736db37a19c55291200489a2beef506b373e4cab5f5cbd11d2db00",
       "authorName": "BiliPai 项目示例",
       "changelog": "支持卡片、相关推荐、评论和播放器菜单",
-      "signature": "MEUCIQD1OOKJa8NrcVJnJ0771fye+26a/wqLfZK7D9H8uEpqOQIgOsTEagxZuYmaPcKzQ4xAH80D85O+YAnsDxETEyWtlqU="
+      "signature": "MEUCIQD2iTu3cZEjczxL/hLWVLLCPNPSVtS13QWe9a3ytEuTjQIgfOzGuLR/vP3YxpLlFVAIVSOYGxbSLs+sCX+KKxxNf2E="
     },
     {
       "id": "official.player.desc_chapters",
@@ -37,7 +37,7 @@
       "authorName": "BiliPai 官方工坊",
       "authorBiliMid": 233333,
       "changelog": "官方首发：零联网解析简介时间轴，直接驱动播放器原生进度条章节与上下章跳转",
-      "signature": "MEUCIQCbHjF1NN1UwF0YgTLq3K2f+4kTzplhXh2BQEWzmTISMwIgWxKsCGndzR+mpCrMabfFvhtaXwnq59QzBhcPgnK1Huw="
+      "signature": "MEUCIBN8zbAOywcFf3l0fYIVyvVI55mMdeFRcn0GajSf7pC/AiEAnzBMtEN22O4Uj+KC8yDOoXZgexbbk9ZB9E/vwNrMHjg="
     },
     {
       "id": "official.tools.link_radar",
@@ -54,7 +54,7 @@
       "authorName": "BiliPai 官方工坊",
       "authorBiliMid": 233333,
       "changelog": "官方首发：支持置顶高亮域名、关联 BV 提取与详情页一键复制首条链接",
-      "signature": "MEYCIQDPwQDafx7XzAjxHN8YhXlyTC8n7sb2+hLSSBorAZrqgAIhAL0bi8Sxzv0mXmAsVCNz2RhR+topK+3mh+YIw4oArcN5"
+      "signature": "MEYCIQD+FhsRMq06NJbY3YQuCxX0gL7b31+zjKpydJqvdpKsXQIhANC4XwmrakkGbPHRb2ed9WrIqB+ceKB7IHRY32Uf2s6A"
     },
     {
       "id": "official.lens.scene_time",
@@ -70,7 +70,7 @@
       "authorName": "BiliPai 官方工坊",
       "authorBiliMid": 233333,
       "changelog": "官方首发：4 种观影场景原生分段切换 + 最低赞播比滑块，零联网即时生效",
-      "signature": "MEQCIAWKeDYb74mO6IVgm/aElU+jClZ5e9Pq2ur2M+b06FaOAiB8pFRthCfDBcJoXWBV6DE2CR3ugIDUOQjBnMqAtUYuMQ=="
+      "signature": "MEYCIQD1de82O/Nbq6gfcYCDjIRXrOTrjCz7T232GtX/A78h+wIhALEDfsVMkEGtusegH2bcXQyKYiSzZdfBf1GWixw1Y5EP"
     },
     {
       "id": "official.acg.bangumi_wiki",
@@ -86,7 +86,7 @@
       "authorName": "BiliPai 官方工坊",
       "authorBiliMid": 233333,
       "changelog": "官方首发：免配置查询 Bangumi 评分/排名/简介并支持一键跳转条目页",
-      "signature": "MEUCIEgg0LF0QFXfhb1SqWCn3heB9t7h657bFlcaFr8DQh9/AiEA4D/lCmAIUHF6tyNnsyffrlEjW5daSfWlwCumydPQpwA="
+      "signature": "MEYCIQCXECzyiSr4n5yAtr++Bg6GGVzR8P6GuZZrIFUaGu4tFwIhAPI+nPdLVE5eoK+lKUnF3OzA1i8/frdagC9dCBdn98C8"
     },
     {
       "id": "community.clean.declickbait",
@@ -102,7 +102,7 @@
       "authorName": "BiliPai 共创工坊",
       "authorBiliMid": 233333,
       "changelog": "首发 Beta 样板：标题党净化 + 低赞超短视频折叠 + 深度长片徽标",
-      "signature": "MEUCIAXywkZnL8SerLXTVrAptpNYn5d01gGby7DE/G8CpDvPAiEAzs6VdQEbxa/4Ipae9xIwaClh/js580K6NYUM9ruqK/c="
+      "signature": "MEUCIBwKJkIWg5WC66GC+VDGARuX0LNmpyk2N07KDaJADJn6AiEA4UYgNVrZ/Gp2VZnbT0hkhUhIQvGoHYQ8BukiziYw3kU="
     },
     {
       "id": "community.ai.class_rep",
@@ -118,7 +118,7 @@
       "authorName": "BiliPai Lab",
       "authorBiliMid": 10001,
       "changelog": "首发 Beta 样板：视频详情页流式 SSE 摘要与时间轴一键直跳",
-      "signature": "MEQCIFtC5ECAkQ9ETrPVmDr1czrQdgASMoTaexA5IV6t7lC/AiA90MhqWhhDF6Vs4F/4jkXUI9O0geOU4HJ2gC0IgbSuyQ=="
+      "signature": "MEUCIA/pDMfzuNT39yUbJ3JYZqVmGucg5+/vfWhqoDKiB+UCAiEArzXZCehIdDg/plZ2Le7Xcoa9WsbpB4bZT/jZ9djWZic="
     },
     {
       "id": "community.danmaku.dandan_supplement",
@@ -134,7 +134,7 @@
       "authorName": "番剧补完计划",
       "authorBiliMid": 668899,
       "changelog": "首发 Beta 样板：外挂弹幕匹配与主站弹幕池混流",
-      "signature": "MEYCIQCQg049d92qNSTN6SBwhtu9FIGu7dzOoci5Ua2rMPoZngIhAM+a7ammATAYOYpwA60Q4lMuiLguxuRUfoALhXipaB/Y"
+      "signature": "MEUCIBh9IIUaGWSmaK5EhpdO7U6ryJ084DJMXH2LaKDiPZmqAiEAm4Z8V4RHMZUt2VOdo10M3BPoUHu1GkWnKoWEmqPtX/c="
     },
     {
       "id": "community.lens.hidden_gems",
@@ -150,7 +150,7 @@
       "authorName": "算法驯服师",
       "authorBiliMid": 5201314,
       "changelog": "首发 Beta 样板：纯本地高赞播比重排推荐透镜",
-      "signature": "MEUCIQDpd/JFftiHGMH0PUwFh4yoJjqRWhEan/qQBuliOyXSQAIgaDDVF41kx20p56nW9/9YVzI5BzY4b5ODmI4mre7CH0U="
+      "signature": "MEYCIQDifMNA2gF9VZ92GO005dio6t1GKXEPdJatfSdZsEZTeQIhAMN5TOw6ztarGfc/Wcp+8cWaFTcY2xNwZIcjerQ6eeC0"
     },
     {
       "id": "community.comment.timestamp_rep",
@@ -166,7 +166,7 @@
       "authorName": "省流协会",
       "authorBiliMid": 778899,
       "changelog": "首发 Beta 样板：热评时间轴速览置顶卡与抽奖刷屏温和折叠",
-      "signature": "MEUCIQDNmsWxjaToYRaaSGVB5bTL5dmwEkZaWyMgvaPCFSHudQIgcbgQgdWoWzCzVIAWXB+qRdj5lUrb2casb7GPM40Ed9Q="
+      "signature": "MEUCIC7GtmsVVPh6naI4s6w79m5bn5nkwgr9ODF0Ga9UKmYOAiEAoEy62LOJdTRVgrq7TENZs8jR6My1+DB9aJYIGn5El70="
     },
     {
       "id": "community.skin.frost_sakura",
@@ -182,7 +182,7 @@
       "authorName": "蓝雪视觉工坊",
       "authorBiliMid": 888888,
       "changelog": "首发 Beta 样板：MD3 / Miuix / 液态玻璃三材质光学主题色板",
-      "signature": "MEQCIC4bkughKNQ+ZxL11spuJrjZ5iMUyolyr9DDZNDthbjHAiAKQxmXY0M9+V0dEKFKFIWjZzjmshx0LQlDotOWRZXg4Q=="
+      "signature": "MEYCIQDJ6lBD3IOuLA3donCHqdDuqh2vySK+3MEnQ6pWEkS+yAIhALnqDLP3vN8uatDIhM/zfRb1TZgf7I7o3LSmyDSKs1Mo"
     },
     {
       "id": "community.tools.quick_copy_meta",
@@ -198,7 +198,7 @@
       "authorName": "BiliPai 共创工坊",
       "authorBiliMid": 233333,
       "changelog": "BPX v2 样板：详情页 action.menu 快捷动作 + 原生 segment/switch 设置",
-      "signature": "MEUCIQCGsnSHcphDjwbCn4gkXm3hJUt5RUEM6Fjt6YB5PBjIwgIgf2vlPWQqLOKihAdL9wNxkXsyZwQ5F2a5pMAfdbLb/PE="
+      "signature": "MEQCIEG7iKVvjTrUOXCSZ39MVo7qNWBmJ5/I5w1+iYNsaLvQAiAkpwlxAjWt1emxFu7dapqCHb8gFfpLKTWHNgcwkF7dAg=="
     },
     {
       "id": "official.tools.interactive_guide",
@@ -211,7 +211,7 @@
       "description": "纯本地演示 callout、table、seekSec 跳转与 callbackAction 翻页/切换视角交互",
       "downloadUrl": "https://raw.githubusercontent.com/jay3-yy/BiliPai/main/plugins/bpx-cookbook/interactive-guide.bpx.js",
       "sha256": "d414bdc98498131d9ffdeea418b66dbcc9d5bf6c1089a5b670aa4d284fdc0658",
-      "signature": "MEYCIQC5X+cQ3Z0hTkNDUj86EvABtmScHd+AdAryYlyH1y77zwIhAI7Knh6faPlpszlPEjrTxLFQ2rRNvKl9zTIqMZTFNNVo",
+      "signature": "MEYCIQCs7vCwYkzwFRCWheudxtDnPxEpRjxoPuFPncFy+z11gwIhAOJX27Fiam8O8c1RolD8u3wDNgOxAoDD9CJPB+DD1KY2",
       "authorName": "BiliPai 官方工坊",
       "authorBiliMid": 233333,
       "changelog": "官方示例：演示 callout、table、seekSec 与 callbackAction 受控二次交互"
