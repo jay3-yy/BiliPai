@@ -204,7 +204,7 @@ jobs:
             echo "- 分支：\`${TARGET_BRANCH}\`（提交 \`${BUILD_SHA}\`）"
             echo "- 自动更新源：本仓库 GitHub Release（应用内「检查更新」直接读取此 Release）"
             echo "- 内置功能：自定义应用图标（桌面快捷方式）、冷启动「音浪跳字 · 幕布上移」全屏开屏动画、开屏等待首页渲染完成"
-            echo "- 安装包：\`BiliPai-${VERSION_NAME}.apk\`（包名 com.android.purebilibili.dev，R8 + 资源裁剪 + baseline profile）"
+            echo "- 安装包：\`BiliPai-${VERSION_NAME}-dev.apk\`（包名 com.android.purebilibili.dev，R8 + 资源裁剪 + baseline profile）"
             echo "- 签名：$( [ "${SIGNED_WITH_RELEASE_KEYSTORE}" = "true" ] && echo "仓库 Release 密钥" || echo "debug 密钥（未配置 secrets）" )"
             echo ""
             echo "### 提交记录"
