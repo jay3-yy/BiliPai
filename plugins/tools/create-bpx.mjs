@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * BiliPai Extension 2.0 (.bpx v1) 工程脚手架（带完整 TypeScript 类型补全）
+ * BiliPai Extension 2.0 (.bpx v2) 工程脚手架（带完整 TypeScript 类型补全）
  *
  * 用法:
  *   node plugins/tools/create-bpx.mjs <扩展ID> [--slot=detail.companion] [输出目录]
@@ -8,11 +8,12 @@
  * 示例:
  *   node plugins/tools/create-bpx.mjs community.demo.quick_note --slot=detail.companion
  */
+import { actionTargets, eventNames } from './bpx-capabilities.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
 const ID_REGEX = /^[a-z0-9]+(\.[a-z0-9_]+){1,4}$/
-const SLOTS = ['feed.pipe', 'detail.companion', 'player.track', 'home.lens', 'community.craft', 'theme.skin']
+const SLOTS = ['feed.pipe', 'detail.companion', 'player.track', 'home.lens', 'community.craft', 'theme.skin', 'action.menu']
 
 const args = process.argv.slice(2)
 const slotArg = args.find((a) => a.startsWith('--slot='))
@@ -31,6 +32,20 @@ if (!SLOTS.includes(slot)) {
   process.exit(1)
 }
 
+const targetArg = args.find(a => a.startsWith('--target='))
+const target = targetArg?.slice('--target='.length) ?? 'video_detail'
+const eventsArg = args.find(a => a.startsWith('--events='))
+const events = eventsArg ? eventsArg.slice('--events='.length).split(',') : []
+if (targetArg && (slot !== 'action.menu' || !actionTargets.includes(target))) {
+  console.error('请为 action.menu 选择有效位置', actionTargets.join(', '))
+  process.exit(1)
+}
+if (events.length && (['theme.skin', 'feed.pipe'].includes(slot) || events.some(e => !eventNames.includes(e)) ||
+    events.length !== new Set(events).size)) {
+  console.error('仅脚本可订阅事件，可选事件为', eventNames.join(', '))
+  process.exit(1)
+}
+
 const shortName = extId.split('.').pop()
 const outDir = path.resolve(positional[1] || shortName)
 if (fs.existsSync(outDir)) {
@@ -39,7 +54,22 @@ if (fs.existsSync(outDir)) {
 }
 fs.mkdirSync(outDir, { recursive: true })
 
-const dts = `// BiliPai Extension 2.0 (.bpx v1) 本地类型定义
+const dts = `// BiliPai Extension 2.0 (.bpx v2 QuickJS) 本地类型定义
+type BpxActionTarget = ${actionTargets.map(t => JSON.stringify(t)).join(' | ')};
+interface BpxLifecycleEvent {
+  type: ${eventNames.map(e => JSON.stringify(e)).join(' | ')};
+  version: string;
+  sequence: number;
+}
+interface BpxActionContext {
+  target: BpxActionTarget;
+  bvid?: string;
+  cid?: number;
+  title?: string;
+  url?: string;
+  positionMs?: number;
+  comment?: { rpid: string; memberName: string; content: string };
+}
 declare namespace BiliPai {
   const http: {
     get(url: string, headers?: Record<string, string>): Promise<{ status: number; body: string; headers: Record<string, string> }>;
@@ -47,23 +77,22 @@ declare namespace BiliPai {
     streamSse(
       url: string,
       init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string },
-      onEvent: (ev: { event?: string; data: string }) => void | Promise<void>
+      onEvent: (ev: { data: string }) => void | Promise<void>
     ): Promise<void>;
   };
-  const ws: {
-    connect(url: string, options?: { headers?: Record<string, string> }): Promise<{
-      send(payload: string): void;
-      onMessage(cb: (payload: string) => void): void;
-      close(): void;
-    }>;
-  };
+  interface HtmlElementSnapshot {
+    tagName: string;
+    text: string;
+    html: string;
+    attrs: Record<string, string>;
+    attr(name: string): string | null;
+  }
   const html: {
-    parse(markup: string): {
+    parse(markup: string, baseUri?: string): {
+      title: string;
       text: string;
-      html: string;
-      attr(name: string): string | null;
-      select(selector: string): any[];
-      selectOne(selector: string): any | null;
+      select(selector: string, limit?: number): HtmlElementSnapshot[];
+      selectOne(selector: string): HtmlElementSnapshot | null;
     };
   };
   const crypto: {
@@ -78,18 +107,36 @@ declare namespace BiliPai {
     set(key: string, value: string): Promise<void>;
     remove(key: string): Promise<void>;
   };
-  function log(level: 'info' | 'warn' | 'error', message: string): void;
+  function log(level: 'debug' | 'info' | 'warn' | 'error', message: string): void;
+  function log(message: string): void;
 }
 `
 
 const isDeclarative = slot === 'feed.pipe' || slot === 'theme.skin'
 const mainFileName = isDeclarative ? `${shortName}.bpx.json` : `${shortName}.bpx.js`
 
+const contextGrant = {
+  'action.menu': target === 'comment' ? 'comments' : target === 'player_more' ? 'playbackPosition' : 'metadata',
+  'community.craft': 'comments',
+  'home.lens': 'candidates',
+}[slot] || 'metadata'
+const handlerExample = {
+  'home.lens': 'return ctx.candidates.map((item, index) => ({ bvid: item.bvid, score: -index }));',
+  'player.track': 'return { markers: [{ startSec: 0, label: "开场" }], subtitles: [], danmaku: [] };',
+  'community.craft': 'return { pinnedCard: { title: "评论速览", summary: "共 " + ctx.comments.length + " 条评论" }, foldRpids: [] };',
+  'action.menu': target === 'comment'
+    ? 'return { toast: "评论字数 " + Array.from(ctx.comment.content).length };'
+    : target === 'player_more'
+      ? 'return { toast: "已播放 " + Math.floor(ctx.positionMs / 1000) + " 秒" };'
+      : 'return { toast: ctx.title || "视频" };',
+  'detail.companion': 'return { blocks: [{ type: "markdown", content: ctx.title || "当前视频" }] };'
+}[slot]
+
 const mainContent =
   slot === 'theme.skin'
     ? JSON.stringify(
         {
-          bpxVersion: 1,
+          bpxVersion: 2,
           id: extId,
           name: shortName,
           version: '1.0.0',
@@ -113,7 +160,7 @@ const mainContent =
     : slot === 'feed.pipe'
       ? JSON.stringify(
           {
-            bpxVersion: 1,
+            bpxVersion: 2,
             id: extId,
             name: shortName,
             version: '1.0.0',
@@ -138,7 +185,7 @@ const mainContent =
 
 globalThis.BPX = {
   manifest: {
-    bpxVersion: 1,
+    bpxVersion: 2,
     id: "${extId}",
     name: "${shortName}",
     version: "1.0.0",
@@ -151,20 +198,16 @@ globalThis.BPX = {
       bio: "BiliPai 社区共创者"
     },
     mounts: [
-      { slot: "${slot}", id: "main", title: "${shortName}", entry: "handleSlot" }
+      { slot: "${slot}", ${slot === 'action.menu' ? 'target: "' + target + '", ' : ''}id: "main", title: "${shortName}", entry: "handleSlot" }
     ],
     permissions: {
-      videoContext: ["metadata"]
+      videoContext: ["${contextGrant}"]${events.length ? ',\n      events: ' + JSON.stringify(events) : ''}
     }
   },
   handlers: {
-    async handleSlot(ctx, settings) {
+    ${events.length ? 'async onEvent(event) {\n      // 离线处理本扩展的状态变更。\n      return {};\n    },\n    ' : ''}async handleSlot(ctx, settings) {
       BiliPai.log("info", "Running ${extId} on " + (ctx?.bvid || "context"));
-      return {
-        blocks: [
-          { type: "markdown", content: "### ${shortName}\\n\\n当前视频：**" + (ctx?.title || "") + "**" }
-        ]
-      };
+      ${handlerExample}
     }
   }
 };

@@ -1,10 +1,6 @@
 package com.android.purebilibili.feature.settings
 
-import com.android.purebilibili.core.plugin.ExternalPluginInstallDecision
 import com.android.purebilibili.plugin.sdk.PluginCapability
-import com.android.purebilibili.core.plugin.kotlinpkg.ExternalKotlinPluginPayloadEntry
-import com.android.purebilibili.core.plugin.kotlinpkg.ExternalKotlinPluginPayloadType
-import com.android.purebilibili.core.plugin.kotlinpkg.InstalledExternalPluginPackage
 import com.android.purebilibili.core.plugin.skin.InstalledUiSkinPackage
 import com.android.purebilibili.core.plugin.skin.UiSkinManifest
 import com.android.purebilibili.core.plugin.skin.UiSkinPackagePreview
@@ -17,40 +13,6 @@ data class PluginCapabilityUiModel(
     val label: String,
     val description: String,
     val requiresExplicitApproval: Boolean
-)
-
-data class ExternalPluginInstallPreviewUiModel(
-    val title: String,
-    val subtitle: String,
-    val packageHashText: String,
-    val signerText: String,
-    val sensitiveCapabilityLabels: List<String>
-)
-
-data class ExternalKotlinPluginEntryUiState(
-    val title: String,
-    val subtitle: String,
-    val badgeText: String,
-    val enabled: Boolean,
-)
-
-fun resolveExternalKotlinPluginEntryUiState(): ExternalKotlinPluginEntryUiState =
-    ExternalKotlinPluginEntryUiState(
-        title = localizedString(R.string.w16a_plg_kotlin_title, "Kotlin 插件包（.bpplugin）"),
-        subtitle = localizedString(R.string.w16a_plg_kotlin_sub, "开发中功能：暂无法修改软件机制或运行插件代码，已暂时锁定"),
-        badgeText = localizedString(R.string.plug_ext_kotlin_badge, "开发中"),
-        enabled = false,
-    )
-
-data class InstalledExternalPluginPackageUiModel(
-    val pluginId: String,
-    val packageSha256: String,
-    val title: String,
-    val subtitle: String,
-    val stateText: String,
-    val packageHashText: String,
-    val signerText: String,
-    val grantedCapabilityLabels: List<String>
 )
 
 data class UiSkinPackagePreviewUiModel(
@@ -131,68 +93,6 @@ fun resolveJsonRulePluginCapabilities(type: String): Set<PluginCapability> {
         )
         else -> emptySet()
     }
-}
-
-fun buildExternalPluginInstallPreview(
-    decision: ExternalPluginInstallDecision
-): ExternalPluginInstallPreviewUiModel {
-    return when (decision) {
-        is ExternalPluginInstallDecision.RequiresUserApproval -> ExternalPluginInstallPreviewUiModel(
-            title = decision.manifest.displayName,
-            subtitle = "${decision.manifest.pluginId} · v${decision.manifest.version}",
-            packageHashText = "SHA-256: ${decision.packageSha256}",
-            signerText = if (decision.signerTrusted) localizedString(R.string.w16a_plg_sig_trusted, "签名可信") else localizedString(R.string.w16a_plg_sig_untrusted, "签名未信任"),
-            sensitiveCapabilityLabels = resolvePluginCapabilityUiModels(decision.sensitiveCapabilities)
-                .map { it.label }
-        )
-        is ExternalPluginInstallDecision.Rejected -> ExternalPluginInstallPreviewUiModel(
-            title = localizedString(R.string.w16a_plg_cannot_install, "插件不可安装"),
-            subtitle = decision.reason,
-            packageHashText = "",
-            signerText = localizedString(R.string.w16a_rejected, "已拒绝"),
-            sensitiveCapabilityLabels = emptyList()
-        )
-    }
-}
-
-fun buildExternalPluginPayloadSummary(
-    payloadEntries: List<ExternalKotlinPluginPayloadEntry>
-): String {
-    if (payloadEntries.isEmpty()) return localizedString(R.string.w16a_plg_payload_none, "载荷：无，当前不执行")
-
-    val labels = buildList {
-        if (payloadEntries.any { it.type == ExternalKotlinPluginPayloadType.CLASSES_JAR }) {
-            add("classes.jar")
-        }
-        if (payloadEntries.any { it.type == ExternalKotlinPluginPayloadType.CLASSES_DEX }) {
-            add("classes.dex")
-        }
-        val otherCount = payloadEntries.count { it.type == ExternalKotlinPluginPayloadType.OTHER }
-        if (otherCount > 0) {
-            add(localizedString(R.string.w16a_plg_other_files_fmt, "其他文件 $otherCount 个", otherCount))
-        }
-    }
-    return localizedString(R.string.w16a_plg_payload_items_fmt, "载荷：${labels.joinToString("、")}，当前不执行", labels.joinToString("、"))
-}
-
-fun buildInstalledExternalPluginUiModels(
-    installedPackages: List<InstalledExternalPluginPackage>
-): List<InstalledExternalPluginPackageUiModel> {
-    return installedPackages
-        .sortedBy { it.manifest.displayName }
-        .map { installed ->
-            InstalledExternalPluginPackageUiModel(
-                pluginId = installed.manifest.pluginId,
-                packageSha256 = installed.packageSha256,
-                title = installed.manifest.displayName,
-                subtitle = "${installed.manifest.pluginId} · v${installed.manifest.version}",
-                stateText = if (installed.enabled) localizedString(R.string.w15_enabled, "已启用") else localizedString(R.string.w16a_plg_saved_inactive, "已保存，暂不运行"),
-                packageHashText = "SHA-256: ${installed.packageSha256}",
-                signerText = if (installed.signerSha256.isNullOrBlank()) localizedString(R.string.w16a_plg_sig_untrusted, "签名未信任") else localizedString(R.string.w16a_plg_sig_trusted, "签名可信"),
-                grantedCapabilityLabels = resolvePluginCapabilityUiModels(installed.grantedCapabilities)
-                    .map { it.label }
-            )
-        }
 }
 
 fun buildUiSkinPackagePreview(

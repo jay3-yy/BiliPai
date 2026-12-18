@@ -1,5 +1,8 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.plugin.bpx.BpxActionTarget
+import com.android.purebilibili.feature.plugin.bpx.rememberBpxMenu
+import com.android.purebilibili.core.plugin.bpx.commentActionContext
 import com.android.purebilibili.feature.comment.rememberCommentLikeFeedback
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.plugin.skin.assetPath
@@ -1994,6 +1997,7 @@ fun ReplyItemView(
         val canMarkAi = enableAiFeedback && replyMemberMid > 0L &&
             replyMemberMid != upMid && replyMemberMid != accountIdentity.mid
         ReplyActionSheet(
+            actionReply = item,
             source = actionSource,
             carriedPress = actionCarriedPress,
             anchorBounds = actionAnchor,
@@ -3855,6 +3859,7 @@ internal fun ReplyTextAction(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReplyActionSheet(
+    actionReply: ReplyItem? = null,
     queryAuthorUid: Long = 0L,
     canCheckFraud: Boolean,
     canReport: Boolean,
@@ -3927,6 +3932,12 @@ internal fun ReplyActionSheet(
             canBlockCommentNickname = onBlockCommentNickname != null,
         ).filter { action -> allowedActions == null || action in allowedActions }
     }
+    val extensions = if (actionReply != null && actionReply.rpid > 0 && actionReply.content.message.isNotBlank()) {
+        rememberBpxMenu(BpxActionTarget.COMMENT, actionReply.oid to actionReply.rpid, onDismiss) {
+            actionReply.commentActionContext()
+        }
+    } else null
+    if (extensions?.showing == true) return
     val actionItems: @Composable () -> Unit = {
         actions.forEach { action ->
             ReplyActionSheetItem(
@@ -3977,6 +3988,9 @@ internal fun ReplyActionSheet(
                     onDismiss()
                 }
             )
+            if (action == ReplyActionSheetAction.COPY_ALL && extensions != null) {
+                ReplyActionSheetItem(label = stringResource(R.string.bpx_actions), dismissOnClick = false, onClick = extensions.showPicker)
+            }
         }
     }
     if (com.android.purebilibili.core.ui.components.AppGlassMenu(
@@ -3998,11 +4012,13 @@ internal fun ReplyActionSheet(
 @Composable
 private fun ReplyActionSheetItem(
     label: String,
+    dismissOnClick: Boolean = true,
     isDestructive: Boolean = false,
     onClick: () -> Unit
 ) {
     if (com.android.purebilibili.core.ui.components.LocalAppGlassMenuScope.current != null) {
         com.android.purebilibili.core.ui.components.AppDropdownMenuItem(
+            dismissOnClick = dismissOnClick,
             text = { AppText(label, color = if (isDestructive) AppContentColors.error() else AppContentColors.primaryText()) },
             onClick = onClick,
         )

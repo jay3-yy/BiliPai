@@ -114,6 +114,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
 
     private val backgroundImageTrimListener = object : BackgroundManager.BackgroundStateListener {
         override fun onEnterBackground() {
+            com.android.purebilibili.core.plugin.bpx.BpxDevServer.stop()
             if (!WebHostBridgeProvider.hasVisibleWebWindow) trimAfterAppBackgrounded()
         }
 
@@ -682,6 +683,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         Logger.d(PureApplicationRuntimeConfig.TAG, " Plugin system initialized with 13 built-in plugins")
 
         AppScope.ioScope.launch {
+            com.android.purebilibili.core.plugin.bpx.BpxInstaller.ensureLoaded(this@PureApplication)
             com.android.purebilibili.core.plugin.json.JsonPluginManager.initialize(this@PureApplication)
             Logger.d(PureApplicationRuntimeConfig.TAG, " JSON plugin system initialized")
         }
@@ -896,6 +898,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         com.android.purebilibili.feature.audio.screen.trimMusicArtworkPaletteCacheForBackground()
         com.android.purebilibili.core.plugin.js.ExternalMediaLaunchStore.trimToSize(4)
         com.airbnb.lottie.model.LottieCompositionCache.getInstance().clear()
+        com.android.purebilibili.core.plugin.bpx.BpxSandboxRuntime.clearAllCaches()
         com.android.purebilibili.core.plugin.web.WebSandboxClient.release()
         LogCollector.trimForBackground()
     }

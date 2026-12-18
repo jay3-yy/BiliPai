@@ -1,18 +1,22 @@
 package com.android.purebilibili.core.plugin.bpx
 
-import android.util.Base64
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.zip.Inflater
-import com.android.purebilibili.R
-import com.android.purebilibili.core.util.localizedString
 
-private const val MAX_BPX_SOURCE_BYTES = 128 * 1024
+private const val MAX_BPX_SOURCE_BYTES = 192 * 1024
 
+/**
+ * 静态无执行 `.bpx` 清单解析与安全校验：
+ * 安装预览阶段绝不执行任何用户脚本代码，通过静态提取 manifest 对象与规则校验完成审计。
+ */
 object BpxOfflineCodec {
     private val json = Json { ignoreUnknownKeys = true }
     private val allowedSlots = setOf(
@@ -22,6 +26,7 @@ object BpxOfflineCodec {
         "home.lens",
         "community.craft",
         "theme.skin",
+        "action.menu",
     )
     private val idRegex = Regex("^[a-z0-9]+(\\.[a-z0-9_]+){1,4}$")
 
@@ -49,7 +54,8 @@ object BpxOfflineCodec {
         val payload = query["payload"]?.trim().orEmpty()
         require(payload.isNotEmpty()) { localizedString(R.string.w17_bpx_qr_no_payload, "离线扩展二维码缺少 payload 数据") }
         val codec = query["c"]?.lowercase() ?: "deflate"
-        val rawBytes = Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        require(payload.length <= MAX_BPX_SOURCE_BYTES * 2) { "扩展链接过长" }
+        val rawBytes = Base64.getUrlDecoder().decode(payload)
         val sourceBytes = when (codec) {
             "deflate" -> inflateRawBounded(rawBytes, MAX_BPX_SOURCE_BYTES)
             "raw" -> {
@@ -58,14 +64,24 @@ object BpxOfflineCodec {
             }
             else -> throw IllegalArgumentException(localizedString(R.string.w17_bpx_bad_codec_fmt, "不支持的离线编码方式: $codec", codec))
         }
-        parseBpxSource(sourceBytes.toString(StandardCharsets.UTF_8)).getOrThrow()
+        parseBpxSource(
+            rawSource = sourceBytes.toString(StandardCharsets.UTF_8),
+            sourceOrigin = "offline_code",
+            trustStatus = BpxTrustStatus.LOCAL_UNVERIFIED,
+        ).getOrThrow()
     }
 
-    fun parseBpxSource(rawSource: String): Result<BpxPreviewPackage> = runCatching {
+    fun parseBpxSource(
+        rawSource: String,
+        sourceOrigin: String = "local",
+        trustStatus: BpxTrustStatus = BpxTrustStatus.LOCAL_UNVERIFIED,
+        changelog: String? = null,
+        sourceFileName: String? = null,
+    ): Result<BpxPreviewPackage> = runCatching {
         val trimmed = rawSource.trim()
         require(trimmed.isNotEmpty()) { localizedString(R.string.w17_bpx_empty_src, "扩展源码为空") }
         require(trimmed.toByteArray(StandardCharsets.UTF_8).size <= MAX_BPX_SOURCE_BYTES) {
-            localizedString(R.string.w17_bpx_128k_limit, "单文件 .bpx 源码超过 128 KiB 上限")
+            localizedString(R.string.w17_bpx_128k_limit, "单文件 .bpx 源码超过体积上限")
         }
 
         val isJson = trimmed.startsWith("{")
@@ -82,23 +98,66 @@ object BpxOfflineCodec {
             format = format,
             rawSource = trimmed,
             sha256 = sha256Hex(trimmed.toByteArray(StandardCharsets.UTF_8)),
+            sourceOrigin = sourceOrigin,
+            trustStatus = trustStatus,
+            changelog = changelog,
+            sourceFileName = sourceFileName,
         )
     }
 
     private fun validateManifest(manifest: BpxManifest, source: String, format: String) {
-        require(manifest.bpxVersion == 1) { localizedString(R.string.w17_bpx_bad_ver_fmt, "不支持的 bpxVersion: ${manifest.bpxVersion}", manifest.bpxVersion) }
+        require(manifest.bpxVersion in 1..2) {
+            localizedString(R.string.w17_bpx_bad_ver_fmt, "不支持的 bpxVersion: ${manifest.bpxVersion}", manifest.bpxVersion)
+        }
         require(idRegex.matches(manifest.id) && manifest.id.length <= 64) {
             localizedString(R.string.w17_bpx_bad_id_fmt, "扩展 ID 格式无效: ${manifest.id}", manifest.id)
         }
         require(manifest.name.isNotBlank()) { localizedString(R.string.w17_bpx_empty_name, "扩展名称不能为空") }
         require(manifest.author.name.isNotBlank()) { localizedString(R.string.w17_bpx_no_author, "缺少创作者署名 author.name") }
         require(manifest.mounts.isNotEmpty()) { localizedString(R.string.w17_bpx_no_mounts, "扩展未声明任何宿主挂载插槽 (mounts)") }
+        require(manifest.mounts.distinctBy { it.slot to it.id }.size == manifest.mounts.size) { "挂载 ID 重复" }
         manifest.mounts.forEach { mount ->
+            if (mount.slot == "action.menu") {
+                val target = requireNotNull(BpxActionTarget.resolve(mount.target)) { "未知的快捷动作位置" }
+                require(target == BpxActionTarget.DETAIL || manifest.bpxVersion == 2) { "此动作位置需要 BPX v2" }
+            }
+            if (format == "json") require(mount.slot == "feed.pipe" || mount.slot == "theme.skin") {
+                "此插槽需要脚本处理函数"
+            }
             require(mount.slot in allowedSlots) { localizedString(R.string.w17_bpx_unknown_mount_fmt, "未知挂载插槽: ${mount.slot}", mount.slot) }
         }
+        val events = manifest.permissions.events
+        if (events.isNotEmpty()) {
+            require(format == "js" && manifest.bpxVersion == 2) { "仅 BPX v2 脚本可订阅事件" }
+            require(events.distinct().size == events.size && events.all { it in bpxEventNames }) { "事件名重复或不支持" }
+        }
+        require(manifest.permissions.networkDomains.size <= 64)
+        require(manifest.mounts.all { it.entry.orEmpty().length <= 128 && it.slot.length <= 64 })
         manifest.permissions.networkDomains.forEach { domain ->
-            require(!domain.contains("*") && !domain.contains("/")) {
+            require(domain.length <= 253 && domain.matches(Regex("[A-Za-z0-9.-]+"))) {
                 localizedString(R.string.w17_bpx_exact_domain_fmt, "联网白名单必须为精确域名（禁止通配符）: $domain", domain)
+            }
+            require(!BpxNetworkGuard.isBlockedHostName(domain)) {
+                "联网白名单禁止声明内网或本地主机: $domain"
+            }
+        }
+        val seenKeys = HashSet<String>()
+        manifest.settings.forEach { field ->
+            require(field.type != "secret" || field.default == null) { "密钥不能设置默认值" }
+            require(field.type in BpxSettingsPolicy.supportedFieldTypes) {
+                "不支持的设置控件类型: ${field.type}"
+            }
+            if (BpxSettingsPolicy.isEditableField(field)) {
+                require(field.key.isNotBlank()) { "设置项缺少 key" }
+                require(seenKeys.add(field.key)) { "存在重复的设置项 key: ${field.key}" }
+            }
+            if (field.type == "slider") {
+                val min = field.min ?: 0.0
+                val max = field.max ?: 100.0
+                require(max > min) { "滑块设置项 ${field.key} 的 max 必须大于 min" }
+            }
+            if (field.type == "segment" || field.type == "select") {
+                require(field.options.isNotEmpty()) { "选项设置项 ${field.key} 缺少 options" }
             }
         }
         if (format == "js") {
@@ -240,7 +299,7 @@ object BpxOfflineCodec {
         return out.toString()
     }
 
-    private fun sha256Hex(bytes: ByteArray): String {
+    internal fun sha256Hex(bytes: ByteArray): String {
         return MessageDigest.getInstance("SHA-256")
             .digest(bytes)
             .joinToString("") { "%02x".format(it) }

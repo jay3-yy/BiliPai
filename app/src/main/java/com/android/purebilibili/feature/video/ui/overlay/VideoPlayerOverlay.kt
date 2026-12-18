@@ -1,6 +1,9 @@
 // 文件路径: feature/video/VideoPlayerOverlay.kt
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.core.plugin.bpx.BpxActionTarget
+import com.android.purebilibili.feature.plugin.bpx.rememberBpxMenu
+import com.android.purebilibili.core.plugin.bpx.bpxVideoAction
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.unit.Dp
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
@@ -2022,8 +2025,24 @@ private fun VideoPlayerOverlayContent(
             onSwitchCdnTo = onSwitchCdnTo,
         )
 
-        if (showPortraitMore || showPortraitMoreEditor) {
+        val bpxMenu = if ((showPortraitMore || showVideoSettings) && !isScreenLocked && bvid.isNotBlank()) {
+            rememberBpxMenu(BpxActionTarget.PLAYER, bvid to cid, onComplete = {
+                showPortraitMore = false
+                showVideoSettings = false
+                openAudioDialogDirectly = false
+            }) {
+                bpxVideoAction(
+                    BpxActionTarget.PLAYER, bvid, state.currentAid, cid,
+                    state.videoTitle.ifBlank { state.title }, state.videoOwnerName, state.videoOwnerMid,
+                    durationSec = player.duration.takeIf { it > 0 }?.div(1000L),
+                    positionMs = player.currentPosition,
+                    page = currentPageIndex + 1,
+                )
+            }
+        } else null
+        if ((showPortraitMore || showPortraitMoreEditor) && bpxMenu?.showing != true) {
             OverlayPortraitMoreMenuHost(
+                onBpxActions = bpxMenu?.showPicker,
                 state = state,
                 actions = actions,
                 settingsUiStyle = settingsUiStyle,
@@ -2071,8 +2090,9 @@ private fun VideoPlayerOverlayContent(
             },
         )
 
-        if (showVideoSettings) {
+        if (showVideoSettings && bpxMenu?.showing != true) {
             OverlayVideoSettingsPanelHost(
+                onBpxActions = bpxMenu?.showPicker,
                 context = context,
                 scope = scope,
                 state = state,
@@ -2585,6 +2605,7 @@ private fun BoxScope.OverlaySideAndCenterIndicatorsHost(
 
 @Composable
 private fun OverlayPortraitMoreMenuHost(
+    onBpxActions: (() -> Unit)?,
     state: VideoPlayerOverlayState,
     actions: VideoPlayerOverlayActions,
     settingsUiStyle: com.android.purebilibili.core.theme.AppUiStyle,
@@ -2749,7 +2770,7 @@ private fun OverlayPortraitMoreMenuHost(
         val displayConfiguration = menuConfiguration
             ?: PlayerMenuConfiguration(hidden = PlayerMenuStore.PORTRAIT.defaultHidden)
         val entries = displayConfiguration.visibleEntries(PortraitMoreMenuEntry.entries, actionsByEntry.keys)
-        val optionCount = entries.size + 1
+        val optionCount = entries.size + if (onBpxActions == null) 1 else 2
         com.android.purebilibili.feature.video.ui.components.PlayerSelectionPopup(
             title = stringResource(R.string.common_more),
             showTitle = false,
@@ -2788,6 +2809,15 @@ private fun OverlayPortraitMoreMenuHost(
                         },
                     )
                 }
+            }
+            if (onBpxActions != null) {
+                com.android.purebilibili.feature.video.ui.components.PlayerSelectionItem(
+                    text = stringResource(R.string.bpx_actions),
+                    index = optionCount - 1,
+                    optionCount = optionCount,
+                    dismissOnClick = false,
+                    onClick = onBpxActions,
+                )
             }
         }
     }
@@ -2858,6 +2888,7 @@ private fun BoxScope.OverlayAudioRouteSwitchBanner(
 
 @Composable
 private fun OverlayVideoSettingsPanelHost(
+    onBpxActions: (() -> Unit)?,
     context: android.content.Context,
     scope: kotlinx.coroutines.CoroutineScope,
     state: VideoPlayerOverlayState,
@@ -2895,6 +2926,7 @@ private fun OverlayVideoSettingsPanelHost(
 ) {
     CompositionLocalProvider(com.android.purebilibili.core.ui.components.LocalAppGlassMenuSource provides activeMoreSource) {
         VideoSettingsPanel(
+            onBpxActions = onBpxActions,
             uiStyle = settingsUiStyle,
             customizeFullscreenMoreMenu = customizeFullscreenMoreMenu,
             menuConfiguration = fullscreenMenuConfiguration,

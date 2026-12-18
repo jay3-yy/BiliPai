@@ -356,8 +356,10 @@ fun PlayerSelectionItem(
     modifier: Modifier = Modifier,
     index: Int = 0,
     optionCount: Int = 1,
+    dismissOnClick: Boolean = true,
 ) {
     PlayerNativeDropdownItem(
+        dismissOnClick = dismissOnClick,
         item = DropdownItem(text = text, summary = summary),
         optionSize = optionCount,
         isSelected = selected,
@@ -375,6 +377,7 @@ internal fun PlayerNativeDropdownItem(
     isSelected: Boolean,
     index: Int,
     enabled: Boolean = item.enabled,
+    dismissOnClick: Boolean = true,
     modifier: Modifier = Modifier,
     onSelectedIndexChange: (Int) -> Unit,
 ) {
@@ -385,6 +388,7 @@ internal fun PlayerNativeDropdownItem(
     if (com.android.purebilibili.core.ui.components.LocalAppGlassMenuScope.current != null) {
         com.android.purebilibili.core.ui.components.AppDropdownMenuItem(
             modifier = itemModifier,
+            dismissOnClick = dismissOnClick,
             text = {
                 Column {
                     Text(item.text)

@@ -32,7 +32,15 @@ internal fun createPublicContentHttpClient(): OkHttpClient = OkHttpClient.Builde
 
 internal fun sanitizePublicContentUrl(url: HttpUrl): HttpUrl {
     val builder = url.newBuilder().username("").password("")
-    url.queryParameterNames.filter(::isPublicContentCredential).forEach(builder::removeAllQueryParameters)
+    if (url.querySize > 0) {
+        builder.query(null)
+        for (i in 0 until url.querySize) {
+            val name = url.queryParameterName(i)
+            if (!isPublicContentCredential(name)) {
+                builder.addQueryParameter(name, url.queryParameterValue(i))
+            }
+        }
+    }
     return builder.build()
 }
 

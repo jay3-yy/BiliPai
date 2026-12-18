@@ -43,6 +43,7 @@ object PluginManager {
         writeEnabled = { id, enabled -> PluginStore.setEnabled(appContext, id, enabled) },
         onFailure = { id, error -> Logger.e(TAG, "Plugin state failed: $id", error) },
         onEnabledChanged = { plugin, enabled ->
+            PluginLifecycle.journal.publish(PluginFamily.BUILTIN, plugin.id, PluginChange.toggle(enabled))
             if (enabled) {
                 PluginEffectHintBus.tryEmit(
                     resolvePluginEnabledEffectHint(plugin.id, plugin.name),
@@ -72,6 +73,7 @@ object PluginManager {
         if (isInitialized) return
         appContext = context.applicationContext
         isInitialized = true
+        PluginLifecycle.start(appContext)
         scope.launch {
             PluginStore.effectMatchHintsEnabledFlow(appContext).collect { enabled ->
                 PluginEffectHintBus.setEffectMatchHintsEnabled(enabled)

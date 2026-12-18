@@ -5,8 +5,6 @@ package com.android.purebilibili.feature.plugin.bpx
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -37,9 +36,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.R
+import com.android.purebilibili.core.plugin.bpx.BpxActionTarget
 import com.android.purebilibili.core.plugin.bpx.BpxCommentCraftResult
 import com.android.purebilibili.core.plugin.bpx.BpxInstaller
 import com.android.purebilibili.core.plugin.bpx.BpxMount
@@ -47,34 +55,90 @@ import com.android.purebilibili.core.plugin.bpx.BpxPinnedCommentCard
 import com.android.purebilibili.core.plugin.bpx.BpxSandboxRuntime
 import com.android.purebilibili.core.plugin.bpx.BpxSheetDocument
 import com.android.purebilibili.core.plugin.bpx.InstalledBpxRecord
+import com.android.purebilibili.core.plugin.bpx.bpxVideoAction
+import com.android.purebilibili.core.plugin.bpx.matches
+import com.android.purebilibili.core.plugin.web.PluginSafety
+import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.AppShapes
+import com.android.purebilibili.core.ui.AppStatusPillBus
 import com.android.purebilibili.core.ui.ContainerLevel
-import com.android.purebilibili.core.ui.components.appVerticalScroll
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.components.appVerticalScroll
 import com.android.purebilibili.data.model.response.ReplyItem
 import com.android.purebilibili.data.model.response.ViewInfo
 import com.android.purebilibili.data.repository.SubtitleContentRepository
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlin.math.roundToInt
-import com.android.purebilibili.R
-import androidx.compose.ui.res.stringResource
-import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private fun formatSecondsLabel(sec: Double): String {
     val total = sec.roundToInt().coerceAtLeast(0)
     val m = total / 60
     val s = total % 60
     return "%02d:%02d".format(m, s)
+}
+
+private val INLINE_MD_REGEX = Regex("""(\*\*([^*]+)\*\*)|(`([^`]+)`)""")
+
+internal fun formatBpxMarkdown(
+    raw: String,
+    accentColor: androidx.compose.ui.graphics.Color,
+    codeBgColor: androidx.compose.ui.graphics.Color,
+): AnnotatedString = buildAnnotatedString {
+    val lines = raw.lines()
+    lines.forEachIndexed { idx, line ->
+        val trimmed = line.trimStart()
+        when {
+            trimmed.startsWith("### ") -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 15.sp, color = accentColor)) {
+                append(trimmed.removePrefix("### "))
+            }
+            trimmed.startsWith("## ") -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 16.sp, color = accentColor)) {
+                append(trimmed.removePrefix("## "))
+            }
+            trimmed.startsWith("# ") -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 17.sp, color = accentColor)) {
+                append(trimmed.removePrefix("# "))
+            }
+            trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
+                append("• ")
+                appendInlineMarkdown(trimmed.drop(2), codeBgColor)
+            }
+            else -> appendInlineMarkdown(line, codeBgColor)
+        }
+        if (idx < lines.lastIndex) append('\n')
+    }
+}
+
+private fun AnnotatedString.Builder.appendInlineMarkdown(
+    text: String,
+    codeBgColor: androidx.compose.ui.graphics.Color,
+) {
+    var cursor = 0
+    for (match in INLINE_MD_REGEX.findAll(text)) {
+        if (match.range.first > cursor) {
+            append(text.substring(cursor, match.range.first))
+        }
+        val boldText = match.groups[2]?.value
+        val codeText = match.groups[4]?.value
+        when {
+            boldText != null -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(boldText) }
+            codeText != null -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBgColor)) { append(" $codeText ") }
+            else -> append(match.value)
+        }
+        cursor = match.range.last + 1
+    }
+    if (cursor < text.length) {
+        append(text.substring(cursor))
+    }
 }
 
 /**
@@ -93,30 +157,76 @@ fun BpxDetailCompanionStrip(
     LaunchedEffect(context) { BpxInstaller.ensureLoaded(context) }
     val allExtensions by BpxInstaller.extensionsFlow.collectAsStateWithLifecycle()
 
+    val paused by PluginSafety.paused.collectAsStateWithLifecycle()
+    val account by TokenManager.accountIdentity.collectAsStateWithLifecycle()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    if (paused) return
     val companionEntries = remember(allExtensions) {
         allExtensions
             .filter { it.enabled && it.format == "js" }
             .flatMap { rec ->
                 rec.manifest.mounts
-                    .filter { it.slot == "detail.companion" }
+                    .filter { mount ->
+                        mount.slot == "detail.companion" ||
+                            mount.matches(BpxActionTarget.DETAIL)
+                    }
                     .map { mount -> rec to mount }
             }
+            .sortedByDescending { (_, mount) -> mount.priority }
     }
     if (companionEntries.isEmpty()) return
 
-    var activeTarget by remember(info.bvid, info.cid) {
+    var activeTarget by remember(info.bvid, info.cid, account) {
         mutableStateOf<Pair<InstalledBpxRecord, BpxMount>?>(null)
     }
     var sheetDoc by remember(info.bvid, info.cid) { mutableStateOf<BpxSheetDocument?>(null) }
     var sheetLoading by remember(info.bvid, info.cid) { mutableStateOf(false) }
     var sheetError by remember(info.bvid, info.cid) { mutableStateOf<String?>(null) }
 
-    fun openCompanion(record: InstalledBpxRecord, mount: BpxMount) {
+    var execution by remember(info.bvid, info.cid, account) { mutableStateOf<Job?>(null) }
+    DisposableEffect(info.bvid, info.cid, account) {
+        onDispose { execution?.cancel() }
+    }
+
+    fun triggerSlot(record: InstalledBpxRecord, mount: BpxMount) {
+        execution?.cancel()
+        val expectedAccount = account
+        val generation = PluginSafety.generation
+        fun stillCurrent() = generation == PluginSafety.generation && !PluginSafety.paused.value && BpxInstaller.isCurrent(record) &&
+            TokenManager.accountIdentity.value == expectedAccount
+        if (mount.slot == "action.menu") {
+            execution = scope.launch {
+                val actionCtx = bpxVideoAction(
+                    BpxActionTarget.DETAIL, info.bvid, info.aid, info.cid, info.title,
+                    info.owner.name, info.owner.mid, desc = info.desc,
+                    page = info.pages.indexOfFirst { it.cid == info.cid } + 1,
+                )
+                val result = BpxSandboxRuntime.runActionMenu(
+                    context = context,
+                    record = record,
+                    mount = mount,
+                    actionContextJson = actionCtx,
+                )
+                if (!stillCurrent() || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
+                result.onSuccess { res ->
+                    applyBpxAction(context, record, mount, res)
+                    if (res.sheet != null) {
+                        activeTarget = record to mount
+                        sheetLoading = false
+                        sheetError = null
+                        sheetDoc = res.sheet
+                    }
+                }.onFailure { err ->
+                    AppStatusPillBus.showOrToast(context, err.message ?: context.getString(R.string.w15_bpx_exec_err))
+                }
+            }
+            return
+        }
         activeTarget = record to mount
         sheetDoc = null
         sheetError = null
         sheetLoading = true
-        scope.launch {
+        execution = scope.launch {
             val needSubtitles = "subtitles" in record.manifest.permissions.videoContext
             val cues = if (needSubtitles && info.bvid.isNotBlank() && info.cid > 0L) {
                 withContext(Dispatchers.IO) {
@@ -133,10 +243,11 @@ fun BpxDetailCompanionStrip(
                                 subtitleLan = firstSub.lan,
                             ).getOrDefault(emptyList())
                         } else emptyList()
-                    }.getOrDefault(emptyList())
+                    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
                 }
             } else emptyList()
 
+            if (!stillCurrent()) return@launch
             val videoContextJson = buildJsonObject {
                 put("bvid", JsonPrimitive(info.bvid))
                 put("aid", JsonPrimitive(info.aid))
@@ -155,17 +266,19 @@ fun BpxDetailCompanionStrip(
                 })
             }
 
+            val callScope = this
             val result = BpxSandboxRuntime.runCompanionSheet(
                 context = context,
                 record = record,
                 mount = mount,
                 videoContextJson = videoContextJson,
                 onEmit = { partial ->
-                    scope.launch(Dispatchers.Main.immediate) {
-                        sheetDoc = partial
+                    callScope.launch(Dispatchers.Main.immediate) {
+                        if (stillCurrent() && activeTarget == (record to mount)) sheetDoc = partial
                     }
                 },
             )
+            if (!stillCurrent()) return@launch
             sheetLoading = false
             result.onSuccess { finalDoc ->
                 sheetDoc = finalDoc
@@ -182,11 +295,11 @@ fun BpxDetailCompanionStrip(
     ) {
         items(
             items = companionEntries,
-            key = { (rec, m) -> "${rec.manifest.id}:${m.id}" },
+            key = { (rec, m) -> "${rec.manifest.id}:${m.slot}:${m.id}" },
             contentType = { "bpx_companion_pill" }
         ) { (rec, mount) ->
             AppSurface(
-                onClick = { openCompanion(rec, mount) },
+                onClick = { triggerSlot(rec, mount) },
                 shape = AppShapes.container(ContainerLevel.Chip),
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
             ) {
@@ -195,8 +308,9 @@ fun BpxDetailCompanionStrip(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val glyph = if (mount.slot == "action.menu") "⚡" else "✦"
                     AppText(
-                        text = "✦ ${mount.title.ifBlank { rec.manifest.name }}",
+                        text = "$glyph ${mount.title.ifBlank { rec.manifest.name }}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -206,134 +320,159 @@ fun BpxDetailCompanionStrip(
         }
     }
 
-    activeTarget?.let { (record, mount) ->
-        val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f
-        AppModalBottomSheet(
-            onDismissRequest = { activeTarget = null },
+    activeTarget?.takeIf { BpxInstaller.isCurrent(it.first) }?.let { (record, mount) ->
+        BpxResultSheet(record, mount, sheetLoading, sheetError, sheetDoc, onTimestampClick) {
+            execution?.cancel()
+            activeTarget = null
+        }
+    }
+}
+
+@Composable
+internal fun BpxResultSheet(
+    record: InstalledBpxRecord,
+    mount: BpxMount,
+    sheetLoading: Boolean,
+    sheetError: String?,
+    sheetDoc: BpxSheetDocument?,
+    onTimestampClick: ((Long) -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f
+    AppModalBottomSheet(
+        onDismissRequest = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
+                .padding(horizontal = 18.dp, vertical = 8.dp)
+                .appVerticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxSheetHeight)
-                    .padding(horizontal = 18.dp, vertical = 8.dp)
-                    .appVerticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
+                Column(modifier = Modifier.weight(1f)) {
+                    AppText(
+                        text = mount.title.ifBlank { record.manifest.name },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = AppContentColors.primaryText(),
+                    )
+                    AppText(
+                        text = stringResource(R.string.w15_bpx_sandbox_fmt, record.manifest.name),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppContentColors.secondaryText(),
+                    )
+                }
+                if (sheetLoading) {
+                    AppCircularProgressIndicator(modifier = Modifier.size(18.dp))
+                }
+            }
+
+            if (sheetError != null) {
+                AppSurface(
+                    shape = AppShapes.container(ContainerLevel.Card),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        AppText(
-                            text = mount.title.ifBlank { record.manifest.name },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = AppContentColors.primaryText(),
-                        )
-                        AppText(
-                            text = stringResource(R.string.w15_bpx_sandbox_fmt, record.manifest.name),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AppContentColors.secondaryText(),
-                        )
-                    }
-                    if (sheetLoading) {
-                        AppCircularProgressIndicator(modifier = Modifier.size(18.dp))
-                    }
+                    AppText(
+                        text = sheetError.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
                 }
+            }
 
-                if (sheetError != null) {
-                    AppSurface(
-                        shape = AppShapes.container(ContainerLevel.Card),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        AppText(
-                            text = sheetError.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(12.dp),
-                        )
-                    }
-                }
-
-                sheetDoc?.blocks?.forEach { block ->
-                    when (block.type) {
-                        "timestamps" -> if (block.items.isNotEmpty()) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                block.items.forEach { anchor ->
-                                    AppSurface(
-                                        onClick = {
-                                            onTimestampClick?.invoke((anchor.timeSec * 1000.0).toLong().coerceAtLeast(0L))
-                                            activeTarget = null
-                                        },
-                                        shape = AppShapes.container(ContainerLevel.Chip),
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                    ) {
-                                        AppText(
-                                            text = "▶ ${formatSecondsLabel(anchor.timeSec)} ${anchor.label}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        )
-                                    }
+            sheetDoc?.blocks?.forEach { block ->
+                when (block.type) {
+                    "timestamps" -> if (block.items.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            block.items.forEach anchorLoop@ { anchor ->
+                                if (onTimestampClick == null) {
+                                    AppText("${formatSecondsLabel(anchor.timeSec)} ${anchor.label}")
+                                    return@anchorLoop
+                                }
+                                AppSurface(
+                                    onClick = {
+                                        onTimestampClick((anchor.timeSec * 1000.0).toLong().coerceAtLeast(0L))
+                                        onDismiss()
+                                    },
+                                    shape = AppShapes.container(ContainerLevel.Chip),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
+                                    AppText(
+                                        text = "▶ ${formatSecondsLabel(anchor.timeSec)} ${anchor.label}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
                                 }
                             }
                         }
-                        "markdown" -> if (!block.content.isNullOrBlank()) {
+                    }
+                    "markdown" -> if (!block.content.isNullOrBlank()) {
+                        val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
+                        val accent = MaterialTheme.colorScheme.primary
+                        val formatted = remember(block.content, codeBg, accent) {
+                            formatBpxMarkdown(block.content, accent, codeBg)
+                        }
+                        AppText(
+                            text = formatted,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AppContentColors.primaryText(),
+                        )
+                    }
+                    "kv" -> block.rows.forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
                             AppText(
-                                text = block.content,
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = row.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppContentColors.secondaryText(),
+                            )
+                            AppText(
+                                text = row.value,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
                                 color = AppContentColors.primaryText(),
                             )
                         }
-                        "kv" -> block.rows.forEach { row ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                AppText(
-                                    text = row.label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = AppContentColors.secondaryText(),
-                                )
-                                AppText(
-                                    text = row.value,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = AppContentColors.primaryText(),
-                                )
-                            }
-                        }
-                        "actions" -> if (block.buttons.isNotEmpty()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                block.buttons.forEach { btn ->
-                                    AppTextButton(
-                                        onClick = {
-                                            if (!btn.copyText.isNullOrBlank()) {
-                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                cm.setPrimaryClip(ClipData.newPlainText(btn.label, btn.copyText))
-                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_bpx_copied_fmt, btn.label))
-                                            } else if (!btn.openUri.isNullOrBlank()) {
-                                                runCatching {
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(btn.openUri)))
-                                                }
-                                            }
+                    }
+                    "actions" -> if (block.buttons.isNotEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            block.buttons.forEach { btn ->
+                                AppTextButton(
+                                    onClick = {
+                                        if (!BpxInstaller.isCurrent(record) || PluginSafety.paused.value) return@AppTextButton
+                                        if (!btn.copyText.isNullOrBlank()) {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            cm.setPrimaryClip(ClipData.newPlainText(btn.label, btn.copyText))
+                                            AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_bpx_copied_fmt, btn.label))
+                                        } else if (!btn.openUri.isNullOrBlank()) {
+                                            openBpxLink(context, btn.openUri)
                                         }
-                                    ) {
-                                        AppText(btn.label)
                                     }
+                                ) {
+                                    AppText(btn.label)
                                 }
                             }
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
@@ -349,12 +488,14 @@ fun rememberBpxCommunityCraftResult(
     val context = LocalContext.current
     LaunchedEffect(context) { BpxInstaller.ensureLoaded(context) }
     val allExtensions by BpxInstaller.extensionsFlow.collectAsStateWithLifecycle()
-    val craftEntries = remember(allExtensions) {
+    val paused by PluginSafety.paused.collectAsStateWithLifecycle()
+    val account by TokenManager.accountIdentity.collectAsStateWithLifecycle()
+    val craftEntries = remember(allExtensions, paused) {
         allExtensions
             .filter { it.enabled && it.format == "js" }
             .flatMap { rec ->
                 rec.manifest.mounts
-                    .filter { it.slot == "community.craft" }
+                    .filter { !paused && it.slot == "community.craft" }
                     .map { mount -> rec to mount }
             }
     }
@@ -365,7 +506,7 @@ fun rememberBpxCommunityCraftResult(
         initialValue = null,
         key1 = bvid,
         key2 = headSignature,
-        key3 = craftEntries.map { it.first.sha256 },
+        key3 = account to craftEntries.map { it.first.activationId to it.first.sha256 },
     ) {
         if (craftEntries.isEmpty() || replies.isEmpty()) {
             value = null

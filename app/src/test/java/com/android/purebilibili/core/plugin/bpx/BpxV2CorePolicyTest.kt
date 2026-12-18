@@ -1,0 +1,487 @@
+package com.android.purebilibili.core.plugin.bpx
+
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.long
+import java.io.File
+import java.net.InetAddress
+import java.nio.file.Files
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.util.Base64
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class BpxV2CorePolicyTest {
+
+    @Test
+    fun offlineCodec_parsesV2JsManifestWithRichSettingsWithoutExecutingCode() {
+        val source = """
+            globalThis.BPX = {
+              manifest: {
+                bpxVersion: 2,
+                id: "community.demo.rich_dsl",
+                name: "富设置测试扩展",
+                version: "2.0.0",
+                author: { name: "BiliPai" },
+                mounts: [{ slot: "detail.companion", id: "main", title: "伴侣", entry: "onOpenSheet" }],
+                permissions: { networkDomains: ["api.example.com"], storage: true },
+                settings: [
+                  { key: "sec_basic", type: "header", title: "基础配置" },
+                  { key: "enabled_flag", type: "switch", title: "启用增强", default: true },
+                  { key: "max_items", type: "slider", title: "条数", default: 500, min: 100, max: 2000, step: 100, unit: "条" },
+                  { key: "mode", type: "segment", title: "模式", default: "fast", options: [{ label: "快速", value: "fast" }, { label: "深度", value: "deep" }] },
+                  { key: "api_key", type: "secret", title: "密钥", required: true, visibleWhen: { key: "mode", equals: "deep" } },
+                  { key: "keywords", type: "stringList", title: "关键词", default: ["科普", "硬核"] }
+                ]
+              },
+              handlers: {
+                async onOpenSheet() { throw new Error("must not run during parse"); }
+              }
+            };
+        """.trimIndent()
+
+        val parsed = BpxOfflineCodec.parseBpxSource(source).getOrThrow()
+        assertEquals("js", parsed.format)
+        assertEquals(2, parsed.manifest.bpxVersion)
+        assertEquals(6, parsed.manifest.settings.size)
+        assertEquals("api.example.com", parsed.manifest.permissions.networkDomains.single())
+        assertTrue(parsed.manifest.permissions.storage)
+    }
+
+    @Test
+    fun offlineCodec_rejectsBlockedLocalDomainAndInvalidSliderRange() {
+        val localDomainJson = """
+            {
+              "bpxVersion": 2,
+              "id": "community.bad.ssrf",
+              "name": "Bad",
+              "author": { "name": "Test" },
+              "mounts": [{ "slot": "feed.pipe" }],
+              "permissions": { "networkDomains": ["127.0.0.1"] }
+            }
+        """.trimIndent()
+        assertTrue(BpxOfflineCodec.parseBpxSource(localDomainJson).isFailure)
+
+        val badSliderJson = """
+            {
+              "bpxVersion": 2,
+              "id": "community.bad.slider",
+              "name": "Bad Slider",
+              "author": { "name": "Test" },
+              "mounts": [{ "slot": "feed.pipe" }],
+              "settings": [{ "key": "n", "type": "slider", "title": "数量", "min": 100, "max": 50 }]
+            }
+        """.trimIndent()
+        assertTrue(BpxOfflineCodec.parseBpxSource(badSliderJson).isFailure)
+    }
+
+    @Test
+    fun settingsPolicy_resolvesDefaultsVisibilityValidationAndTypedJson() {
+        val fields = listOf(
+            BpxSettingField(key = "hdr", type = "header", title = "基础"),
+            BpxSettingField(key = "flag", type = "switch", title = "开关", default = JsonPrimitive(true)),
+            BpxSettingField(key = "limit", type = "slider", title = "上限", default = JsonPrimitive(800), min = 100.0, max = 2000.0, step = 100.0, unit = "条"),
+            BpxSettingField(
+                key = "mode",
+                type = "segment",
+                title = "模式",
+                default = JsonPrimitive("brief"),
+                options = listOf(BpxSettingOption("省流", "brief"), BpxSettingOption("深度", "deep")),
+            ),
+            BpxSettingField(
+                key = "token",
+                type = "secret",
+                title = "Token",
+                required = true,
+                visibleWhen = BpxSettingVisibility(key = "mode", equals = "deep"),
+            ),
+            BpxSettingField(
+                key = "tags",
+                type = "stringList",
+                title = "标签",
+                default = JsonArray(listOf(JsonPrimitive("音乐"), JsonPrimitive("科技"))),
+            ),
+        )
+
+        val resolved = BpxSettingsPolicy.resolveEffectiveValues(fields, emptyMap())
+        assertEquals("true", resolved["flag"])
+        assertEquals("800", resolved["limit"])
+        assertEquals("brief", resolved["mode"])
+        assertEquals("音乐\n科技", resolved["tags"])
+
+        // When mode == brief, token is hidden so required validation passes
+        assertFalse(BpxSettingsPolicy.isFieldVisible(fields[4], resolved))
+        assertTrue(BpxSettingsPolicy.validate(fields, resolved).isEmpty())
+
+        // When mode == deep, token becomes visible and required validation catches empty value
+        val deepValues = resolved + ("mode" to "deep")
+        assertTrue(BpxSettingsPolicy.isFieldVisible(fields[4], deepValues))
+        assertTrue("token" in BpxSettingsPolicy.validate(fields, deepValues))
+
+        val typed = BpxSettingsPolicy.buildTypedSettingsJson(fields, deepValues + ("token" to "sk-secret"))
+        assertTrue((typed["flag"] as JsonPrimitive).boolean)
+        assertEquals(800L, (typed["limit"] as JsonPrimitive).long)
+        assertEquals(listOf("音乐", "科技"), (typed["tags"] as JsonArray).map { (it as JsonPrimitive).content })
+
+        val redacted = BpxSettingsPolicy.redactSensitive(fields, mapOf("token" to "sk-secret", "mode" to "deep"))
+        assertEquals("••••••", redacted["token"])
+        assertEquals("deep", redacted["mode"])
+    }
+
+    @Test
+    fun networkGuard_enforcesExactAllowlistAndBlocksPrivateAddresses() {
+        val publicAddr = arrayOf(InetAddress.getByName("93.184.216.34"))
+        val valid = BpxNetworkGuard.validateUrl(
+            rawUrl = "https://api.example.com/v1/items",
+            allowedDomains = setOf("api.example.com"),
+            resolveAddresses = { publicAddr },
+        )
+        assertEquals("api.example.com", valid.host)
+
+        // Subdomain must NOT bypass exact allowlist
+        assertFailsWith<SecurityException> {
+            BpxNetworkGuard.validateUrl(
+                rawUrl = "https://sub.api.example.com/v1",
+                allowedDomains = setOf("api.example.com"),
+                resolveAddresses = { publicAddr },
+            )
+        }
+
+        // DNS rebinding to private RFC1918 address is blocked even if host is in allowlist
+        assertFailsWith<SecurityException> {
+            BpxNetworkGuard.validateUrl(
+                rawUrl = "https://api.example.com/v1",
+                allowedDomains = setOf("api.example.com"),
+                resolveAddresses = { arrayOf(InetAddress.getByName("192.168.1.10")) },
+            )
+        }
+
+        assertTrue(BpxNetworkGuard.isBlockedHostName("localhost"))
+        assertTrue(BpxNetworkGuard.isBlockedHostName("127.0.0.1"))
+        assertTrue(BpxNetworkGuard.isBlockedHostName("169.254.169.254"))
+        assertTrue(BpxNetworkGuard.isBlockedHostName("router.local"))
+    }
+
+    @Test
+    fun htmlSession_parsesAndQueriesDomWithJsoup() {
+        val session = BpxHtmlSession()
+        val meta = session.parse("<html><head><title>测试页</title></head><body><a class='item' href='https://a.test'>条目1</a><a class='item' href='https://b.test'>条目2</a></body></html>")
+        assertTrue(meta.contains("测试页"))
+        val all = session.select(1, "a.item", limit = 10)
+        assertTrue(all.contains("条目1"))
+        assertTrue(all.contains("https://b.test"))
+        val first = session.selectOne(1, "a.item")
+        assertTrue(first.contains("条目1"))
+        session.close()
+        assertFailsWith<IllegalStateException> {
+            session.select(1, "a.item")
+        }
+    }
+
+    @Test
+    fun atomicInstaller_rollsBackPreviousVersionWhenUpdateFails() = runTest {
+        val root: File = Files.createTempDirectory("bpx_atomic_test").toFile()
+        try {
+            val v1Source = """
+                {
+                  "bpxVersion": 2,
+                  "id": "community.test.rollback",
+                  "name": "回滚测试",
+                  "version": "1.0.0",
+                  "author": { "name": "Tester" },
+                  "mounts": [{ "slot": "feed.pipe" }],
+                  "settings": [{ "key": "apiKey", "type": "secret", "title": "Key" }]
+                }
+            """.trimIndent()
+            val v1Preview = BpxOfflineCodec.parseBpxSource(v1Source).getOrThrow()
+            val installedV1 = BpxInstaller.installToDirectory(
+                root = root,
+                preview = v1Preview,
+                settingValues = mapOf("apiKey" to "keep-me"),
+                protect = { it }, // Simulate a legacy plaintext record without a device key.
+                enableAfterInstall = false,
+            ).getOrThrow()
+            assertFalse(installedV1.enabled)
+            assertEquals("keep-me", installedV1.settingValues["apiKey"])
+
+            // Simulate a failing v2 update during activation hook
+            val v2Source = v1Source.replace("1.0.0", "2.0.0")
+            val v2Preview = BpxOfflineCodec.parseBpxSource(v2Source).getOrThrow()
+            val updateResult = BpxInstaller.installToDirectory(
+                root = root,
+                preview = v2Preview,
+                afterWriteHook = { _, candidate -> if (candidate?.manifest?.version == "2.0.0") error("activation boom") },
+            )
+            assertTrue(updateResult.isFailure)
+
+            // Verify v1 metadata, source, and settings are completely intact after rollback
+            val remaining = BpxInstaller.listInstalledFromDirectory(root)
+            assertEquals(v1Source, File(root, installedV1.sourceFileName).readText())
+            assertEquals(1, remaining.size)
+            assertEquals("1.0.0", remaining.single().manifest.version)
+            assertEquals("keep-me", remaining.single().settingValues["apiKey"])
+            assertFalse(remaining.single().enabled)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun interruptedUpdateRestoresOriginalEvenIfRollbackWasInterrupted() = runTest {
+        val root = Files.createTempDirectory("bpx-interrupted").toFile()
+        try {
+            val raw = """{"id":"test.rollback","name":"A","author":{"name":"A"},"mounts":[{"slot":"feed.pipe"}]}"""
+            val first = BpxOfflineCodec.parseBpxSource(raw).getOrThrow()
+            val old = BpxInstaller.installToDirectory(root, first).getOrThrow()
+            val next = BpxOfflineCodec.parseBpxSource(raw.replace("A", "B")).getOrThrow()
+            val result = BpxInstaller.installToDirectory(root, next, afterWriteHook = { _, _ -> error("interrupted") })
+            assertTrue(result.isFailure)
+            assertTrue(BpxInstaller.listInstalledFromDirectory(root).isEmpty())
+            BpxTransaction(root, old.manifest.id).recover { _, restored -> assertEquals(old, restored) }
+            assertEquals(old, BpxInstaller.listInstalledFromDirectory(root).single())
+            assertEquals(raw, File(root, old.sourceFileName).readText())
+            val failed = BpxInstaller.installToDirectory(root, next, protect = { error("key unavailable") })
+            assertTrue(failed.isFailure)
+            assertEquals(old, BpxInstaller.listInstalledFromDirectory(root).single())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun updateRequiresContinuousPublisherAndCompatibleGrants() {
+        val manifest = BpxManifest(id = "demo.ext", name = "demo", author = BpxAuthor("T"),
+            settings = listOf(BpxSettingField("token", "secret")))
+        val old = InstalledBpxRecord(manifest, "js", "old", "demo.ext.bpx.js", 1,
+            settingValues = mapOf("token" to "test", "removed" to "hidden"),
+            sourceOrigin = "registry:a", signerFingerprint = "key-a")
+        val update = BpxPreviewPackage(manifest, "js", "", "new", sourceOrigin = "registry:a", signerFingerprint = "key-a")
+        assertEquals(mapOf("token" to "test"), update.inheritedSettings(old))
+        assertTrue(update.copy(signerFingerprint = "key-b").inheritedSettings(old).isEmpty())
+        assertTrue(update.copy(sha256 = old.sha256, signerFingerprint = "key-b").inheritedSettings(old).isEmpty())
+        assertTrue(update.copy(sourceOrigin = "registry:b").inheritedSettings(old).isEmpty())
+        assertTrue(update.copy(manifest = manifest.copy(permissions = BpxPermissions(storage = true))).inheritedSettings(old).isEmpty())
+        assertTrue(update.copy(manifest = manifest.copy(settings = listOf(BpxSettingField("token", "text"))))
+            .inheritedSettings(old).isEmpty())
+        assertFalse("removed" in BpxSettingsPolicy.buildTypedSettingsJson(manifest.settings, old.settingValues))
+        assertTrue(old.forExport().settingValues.isEmpty())
+    }
+
+    @Test
+    fun grantAppliesToContextAndEveryActionPath() {
+        val permission = BpxPermissions(videoContext = listOf("comments"))
+        val input = kotlinx.serialization.json.JsonObject(mapOf("comments" to JsonArray(emptyList()),
+            "title" to JsonPrimitive("not granted"), "subtitles" to JsonArray(emptyList())))
+        assertEquals(setOf("comments"), permission.filterContext(input).keys)
+        assertFailsWith<IllegalArgumentException> { permission.checkAction(BpxActionMenuResult(copyText = "text")) }
+        val button = BpxActionButton(openUri = "https://example.com/")
+        val sheet = BpxSheetDocument(listOf(BpxSheetBlock("actions", buttons = listOf(button))))
+        assertFailsWith<IllegalArgumentException> { permission.checkSheet(sheet) }
+        val links = permission.copy(openExternalLink = true)
+        links.checkSheet(sheet)
+        assertFailsWith<IllegalArgumentException> { links.checkAction(BpxActionMenuResult(openUri = "file:///private")) }
+    }
+
+    @Test
+    fun signatureVerifier_validatesRealRsaSignatureAndNeverSilentlyPassesMissingKey() {
+        val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val pubPem = "-----BEGIN PUBLIC KEY-----\n" +
+            Base64.getEncoder().encodeToString(keyPair.public.encoded) +
+            "\n-----END PUBLIC KEY-----"
+        val payload = "globalThis.BPX = {};".toByteArray(Charsets.UTF_8)
+        val sigBytes = Signature.getInstance("SHA256withRSA").run {
+            initSign(keyPair.private)
+            update(payload)
+            sign()
+        }
+        val sigBase64 = Base64.getEncoder().encodeToString(sigBytes)
+
+        val signedEntry = BpxRegistryExtensionEntry(
+            id = "community.signed.ext",
+            name = "Signed",
+            version = "1.0.0",
+            downloadUrl = "https://example.com/ext.bpx.js",
+            signature = sigBase64,
+        )
+
+        assertEquals(
+            BpxTrustStatus.SIGNATURE_VERIFIED,
+            BpxSignatureVerifier.evaluateTrust("https://example.com/registry.json", pubPem, signedEntry, payload),
+        )
+        assertEquals(
+            BpxTrustStatus.SIGNATURE_INVALID,
+            BpxSignatureVerifier.evaluateTrust("https://example.com/registry.json", pubPem, signedEntry, "tampered".toByteArray()),
+        )
+        assertEquals(
+            BpxTrustStatus.COMMUNITY_UNVERIFIED,
+            BpxSignatureVerifier.evaluateTrust(
+                "https://example.com/registry.json",
+                null,
+                signedEntry.copy(signature = null),
+                payload,
+            ),
+        )
+        assertEquals(
+            BpxTrustStatus.OFFICIAL_REGISTRY,
+            BpxSignatureVerifier.evaluateTrust(
+                OFFICIAL_STARTER_REGISTRY_URL,
+                null,
+                signedEntry.copy(signature = null, sha256 = "abc123"),
+                payload,
+            ),
+        )
+    }
+
+    @Test
+    fun slotCacheAndDanmakuTimeNormalization_workPredictably() {
+        var now = 1_000L
+        val cache = BpxSlotResultCache(maxEntries = 4, nowProvider = { now })
+        cache.put("ext.a", "k1", """{"ok":true}""", ttlMs = 5_000L)
+        assertNotNull(cache.get("k1"))
+        now = 7_000L
+        assertNull(cache.get("k1"))
+
+        val legacyMsItem = BpxExternalDanmakuItem(timeMs = 12_500L, text = "高能")
+        assertEquals(12.5, legacyMsItem.resolvedTimeSec())
+        val secItem = BpxExternalDanmakuItem(timeSec = 42.25, text = "前方")
+        assertEquals(42.25, secItem.resolvedTimeSec())
+    }
+
+    @Test
+    fun settingsPolicy_stripSensitiveForExportRemovesSecretsCompletely() {
+        val fields = listOf(
+            BpxSettingField(key = "apiKey", type = "secret", title = "API Key"),
+            BpxSettingField(key = "style", type = "segment", title = "风格"),
+        )
+        val exported = BpxSettingsPolicy.stripSensitiveForExport(
+            fields = fields,
+            values = mapOf("apiKey" to "sk-live-123", "style" to "chapters"),
+        )
+        assertFalse("apiKey" in exported)
+        assertEquals("chapters", exported["style"])
+    }
+
+    @Test
+    fun actionMenuAndHtmlFragmentQueries_workAsExpected() {
+        val src = """
+            globalThis.BPX = {
+              manifest: {
+                bpxVersion: 2,
+                id: "community.tools.action_demo",
+                name: "动作测试",
+                author: { name: "Tester" },
+                mounts: [{ slot: "action.menu", target: "video_detail", title: "复制", entry: "onAction", priority: 5 }]
+              },
+              handlers: { onAction() { return { toast: "ok" }; } }
+            };
+        """.trimIndent()
+        val parsed = BpxOfflineCodec.parseBpxSource(src).getOrThrow()
+        assertEquals("action.menu", parsed.manifest.mounts.single().slot)
+        assertEquals("video_detail", parsed.manifest.mounts.single().target)
+        assertEquals(5, parsed.manifest.mounts.single().priority)
+
+        val htmlSession = BpxHtmlSession()
+        val nested = htmlSession.selectOneFragment("<div class='card'><span class='label'>BiliPai</span></div>", "span.label")
+        assertTrue(nested.contains("BiliPai"))
+        htmlSession.close()
+    }
+
+    @Test
+    fun devServerDispatcher_handlesPingListPushReloadLogsAndRejectsUnknown() = runTest {
+        val fakeRecord = InstalledBpxRecord(
+            manifest = BpxManifest(
+                bpxVersion = 2,
+                id = "community.dev.hot",
+                name = "热重载测试",
+                version = "2.1.0",
+                author = BpxAuthor("Dev"),
+                mounts = listOf(BpxMount(slot = "action.menu", entry = "onAction")),
+            ),
+            format = "js",
+            sha256 = "deadbeef",
+            sourceFileName = "community.dev.hot.bpx.js",
+            installedAtMs = 1L,
+        )
+        BpxRuntimeLogStore.clear("community.dev.hot")
+        BpxRuntimeLogStore.append("community.dev.hot", "action.menu", BpxLogLevel.INFO, "hello dev", 12L)
+
+        val denied = BpxDevServer.dispatchCommandJson(
+            expectedToken = "paired",
+            rawJson = """{"cmd":"push","source":"test"}""",
+            listExtensions = { error("denied") },
+            pushSource = { error("denied") },
+            reloadExtension = { error("denied") },
+            readLogs = { error("denied") },
+        )
+        assertTrue(denied.contains("配对凭证无效"))
+        val pingResp = BpxDevServer.dispatchCommandJson(
+            expectedToken = "paired",
+            rawJson = """{"token":"paired","cmd":"ping"}""",
+            listExtensions = { listOf(fakeRecord) },
+            pushSource = { fakeRecord.manifest },
+            reloadExtension = { fakeRecord },
+            readLogs = { BpxRuntimeLogStore.logsFor(it) },
+        )
+        assertTrue(pingResp.contains("quickjs"))
+
+        val pushResp = BpxDevServer.dispatchCommandJson(
+            expectedToken = "paired",
+            rawJson = """{"token":"paired","cmd":"push","source":"globalThis.BPX={};","enable":true}""",
+            listExtensions = { listOf(fakeRecord) },
+            pushSource = { fakeRecord.manifest },
+            reloadExtension = { fakeRecord },
+            readLogs = { BpxRuntimeLogStore.logsFor(it) },
+        )
+        assertTrue(pushResp.contains("community.dev.hot"))
+
+        val logsResp = BpxDevServer.dispatchCommandJson(
+            expectedToken = "paired",
+            rawJson = """{"token":"paired","cmd":"logs","id":"community.dev.hot"}""",
+            listExtensions = { listOf(fakeRecord) },
+            pushSource = { fakeRecord.manifest },
+            reloadExtension = { fakeRecord },
+            readLogs = { BpxRuntimeLogStore.logsFor(it) },
+        )
+        assertTrue(logsResp.contains("hello dev"))
+
+        val unknownResp = BpxDevServer.dispatchCommandJson(
+            expectedToken = "paired",
+            rawJson = """{"token":"paired","cmd":"drop_table"}""",
+            listExtensions = { emptyList() },
+            pushSource = { fakeRecord.manifest },
+            reloadExtension = { fakeRecord },
+            readLogs = { emptyList() },
+        )
+        assertTrue(unknownResp.contains("\"ok\":false"))
+    }
+
+    @Test
+    fun officialCookbookRegistry_matchesAllLocalFilesAndParsesCleanly() {
+        val cookbookDir = listOf(
+            File("../plugins/bpx-cookbook"),
+            File("plugins/bpx-cookbook"),
+        ).firstOrNull { it.isDirectory } ?: return
+
+        val registryFile = File(cookbookDir, "registry.json")
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val registry = json.decodeFromString(BpxRegistryManifest.serializer(), registryFile.readText(Charsets.UTF_8))
+        assertTrue(registry.extensions.size >= 11)
+
+        for (entry in registry.extensions) {
+            val fileName = entry.downloadUrl.substringAfterLast('/')
+            val sourceFile = File(cookbookDir, fileName)
+            assertTrue(sourceFile.isFile, "Missing cookbook file for ${entry.id}: $fileName")
+            val preview = BpxOfflineCodec.parseBpxSource(sourceFile.readText(Charsets.UTF_8)).getOrThrow()
+            assertEquals(entry.id, preview.manifest.id)
+            assertEquals(entry.sha256.lowercase(), preview.sha256.lowercase(), "SHA-256 mismatch for $fileName")
+        }
+    }
+}

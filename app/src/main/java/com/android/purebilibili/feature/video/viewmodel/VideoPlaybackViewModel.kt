@@ -785,6 +785,14 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     //  [新增] 视频章节/看点数据
     private val _viewPoints = MutableStateFlow<List<ViewPoint>>(emptyList())
     val viewPoints = _viewPoints.asStateFlow()
+    private data class BpxSubtitleKey(
+        val bvid: String,
+        val cid: Long,
+        val accountGeneration: Long = TokenManager.accountIdentity.value.generation,
+        val safetyGeneration: Long = com.android.purebilibili.core.plugin.web.PluginSafety.generation,
+        val revision: Long = com.android.purebilibili.core.plugin.bpx.BpxSandboxRuntime.trackRevision,
+    )
+    private val bpxExternalSubtitleCuesByVideo = java.util.concurrent.ConcurrentHashMap<BpxSubtitleKey, List<SubtitleCue>>()
     private val _pbpProgressData = MutableStateFlow<PbpProgressData?>(null)
     val pbpProgressData = _pbpProgressData.asStateFlow()
     /** 本地弹幕密度兜底的进行中任务与已构建 cid 记录。 */
@@ -6409,6 +6417,17 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         clearSubtitleTracksForCurrentVideo(bvid = bvid, cid = cid)
                     }
 
+                    // 3.5 BPX player.track 扩展：并行拉取外挂章节标记与外挂字幕轨（防过期串台）
+                    loadBpxPlayerTrackExtensions(
+                        bvid = bvid,
+                        aid = currentState.info.aid,
+                        cid = cid,
+                        title = currentState.info.title,
+                        desc = currentState.info.desc,
+                        durationSec = (currentState.info.pages.firstOrNull { it.cid == cid }?.duration ?: 0).toLong(),
+                        requestToken = requestToken,
+                    )
+
                     // 4. 互动剧情图
                     interactiveGraphVersion = data.interaction?.graphVersion ?: 0L
                     val current = _uiState.value as? VideoPlaybackUiState.Success
@@ -6500,6 +6519,103 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    private fun loadBpxPlayerTrackExtensions(
+        bvid: String,
+        aid: Long,
+        cid: Long,
+        title: String,
+        desc: String,
+        durationSec: Long,
+        requestToken: Long,
+    ) {
+        val appContext = getApplication<Application>().applicationContext
+        val key = BpxSubtitleKey(bvid, cid)
+        viewModelScope.launch {
+            val trackResult = com.android.purebilibili.core.plugin.bpx.BpxSandboxRuntime.runPlayerTracksFull(
+                context = appContext,
+                bvid = bvid,
+                aid = aid,
+                cid = cid,
+                title = title,
+                durationSec = durationSec,
+                desc = desc,
+            )
+            if (!shouldApplyPlayerInfoResult(
+                    activeRequestToken = currentLoadRequestToken,
+                    resultRequestToken = requestToken,
+                    expectedBvid = bvid,
+                    expectedCid = cid,
+                    currentBvid = currentBvid,
+                    currentCid = currentCid,
+                )
+            ) {
+                return@launch
+            }
+
+            if (key != BpxSubtitleKey(bvid, cid)) return@launch
+            if (trackResult.markers.isNotEmpty()) {
+                _viewPoints.update { existing ->
+                    mergeBpxMarkersIntoViewPoints(
+                        officialViewPoints = existing,
+                        markers = trackResult.markers,
+                        durationSec = durationSec,
+                    )
+                }
+                Logger.d("PlayerVM", "✦ Merged ${trackResult.markers.size} BPX chapter markers for $bvid")
+            }
+
+            val bpxCues = mapBpxSubtitlesToCues(trackResult.subtitles)
+            if (bpxCues.isNotEmpty()) {
+                if (bpxExternalSubtitleCuesByVideo.size >= 4) {
+                    bpxExternalSubtitleCuesByVideo.keys
+                        .firstOrNull { it != key }
+                        ?.let { bpxExternalSubtitleCuesByVideo.remove(it) }
+                }
+                bpxExternalSubtitleCuesByVideo[key] = bpxCues
+                if (isSubtitleFeatureEnabledForUser()) {
+                    val bpxTrack = buildBpxExternalSubtitleTrackMeta()
+                    val bpxTrackKey = buildSubtitleTrackBindingKey(
+                        subtitleId = bpxTrack.id,
+                        subtitleIdStr = bpxTrack.idStr,
+                        languageCode = bpxTrack.lan,
+                        subtitleUrl = bpxTrack.subtitleUrl,
+                    )
+                    _uiState.update { state ->
+                        if (state is VideoPlaybackUiState.Success &&
+                            state.info.bvid == bvid &&
+                            state.info.cid == cid
+                        ) {
+                            val mergedTracks = mergeBpxExternalSubtitleTrack(
+                                existingTracks = state.subtitleTracks,
+                                hasExternalCues = true,
+                            )
+                            val hasOfficialTracks = state.subtitleTracks.any {
+                                it.subtitleUrl != BPX_EXTERNAL_SUBTITLE_URL
+                            }
+                            if (!hasOfficialTracks) {
+                                state.copy(
+                                    subtitleEnabled = true,
+                                    subtitleOwnerBvid = bvid,
+                                    subtitleOwnerCid = cid,
+                                    subtitlePrimaryLanguage = bpxTrack.lan,
+                                    subtitlePrimaryTrackKey = bpxTrackKey,
+                                    subtitlePrimaryLikelyAi = false,
+                                    subtitlePrimaryCues = bpxCues,
+                                    subtitleTracks = mergedTracks,
+                                )
+                            } else {
+                                state.copy(subtitleTracks = mergedTracks)
+                            }
+                        } else {
+                            state
+                        }
+                    }
+                    Logger.d("PlayerVM", "✦ Attached ${bpxCues.size} BPX external subtitle cues for $bvid")
+                }
+            }
+        }
+    }
+
     private fun mapSubtitleTracksForPlayback(subtitles: List<SubtitleItem>): List<SubtitleTrackMeta> {
         val tracks = mapPlayerInfoSubtitleTracks(subtitles)
         val dropped = subtitles.size - tracks.size
@@ -6564,7 +6680,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             return
         }
 
-        val trackMetas = precomputedTracks ?: mapSubtitleTracksForPlayback(subtitles)
+        val baseTracks = precomputedTracks ?: mapSubtitleTracksForPlayback(subtitles)
+        val hasBpxCues = !bpxExternalSubtitleCuesByVideo[BpxSubtitleKey(bvid, cid)].isNullOrEmpty()
+        val trackMetas = mergeBpxExternalSubtitleTrack(baseTracks, hasExternalCues = hasBpxCues)
         if (trackMetas.isEmpty()) {
             clearSubtitleTracksForCurrentVideo(bvid = bvid, cid = cid)
             return
@@ -6646,27 +6764,24 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
 
         viewModelScope.launch {
+            suspend fun fetchTrackCues(track: SubtitleTrackMeta): Result<List<SubtitleCue>> {
+                if (track.subtitleUrl == BPX_EXTERNAL_SUBTITLE_URL) {
+                    return Result.success(bpxExternalSubtitleCuesByVideo[BpxSubtitleKey(bvid, cid)].orEmpty())
+                }
+                return VideoRepository.getSubtitleCues(
+                    subtitleUrl = track.subtitleUrl,
+                    bvid = bvid,
+                    cid = cid,
+                    subtitleId = track.id,
+                    subtitleIdStr = track.idStr,
+                    subtitleLan = track.lan
+                )
+            }
             val initialSecondaryTrack = secondaryTrack
             val secondaryDeferred = async {
-                initialSecondaryTrack?.let { track ->
-                    VideoRepository.getSubtitleCues(
-                        subtitleUrl = track.subtitleUrl,
-                        bvid = bvid,
-                        cid = cid,
-                        subtitleId = track.id,
-                        subtitleIdStr = track.idStr,
-                        subtitleLan = track.lan
-                    )
-                } ?: Result.success(emptyList())
+                initialSecondaryTrack?.let { track -> fetchTrackCues(track) } ?: Result.success(emptyList())
             }
-            var primaryResult = VideoRepository.getSubtitleCues(
-                subtitleUrl = primaryTrack.subtitleUrl,
-                bvid = bvid,
-                cid = cid,
-                subtitleId = primaryTrack.id,
-                subtitleIdStr = primaryTrack.idStr,
-                subtitleLan = primaryTrack.lan
-            )
+            var primaryResult = fetchTrackCues(primaryTrack)
             var activeTrackMetas = trackMetas
 
             // 主轨就绪即可阅读；副轨下载或鉴权重试不阻塞主轨首次显示。

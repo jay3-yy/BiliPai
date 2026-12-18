@@ -46,6 +46,15 @@ data class BiliPaiTransferredJsPlugin(
     val enabled: Boolean = false,
 )
 
+@Serializable
+data class BiliPaiTransferredBpxExtension(
+    val id: String,
+    val name: String,
+    val source: String,
+    val settingValues: Map<String, String> = emptyMap(),
+    val enabled: Boolean = false,
+)
+
 /** Raw installable package (skin or external Kotlin plugin) re-shared from local storage. */
 @Serializable
 data class BiliPaiTransferredPackage(
@@ -71,12 +80,13 @@ data class BiliPaiTransferPayload(
     val settingsJson: String? = null,
     val jsonRules: BiliPaiTransferredJsonRules? = null,
     val jsPlugins: List<BiliPaiTransferredJsPlugin> = emptyList(),
+    val bpxExtensions: List<BiliPaiTransferredBpxExtension> = emptyList(),
     val skins: List<BiliPaiTransferredPackage> = emptyList(),
     val kotlinPlugins: List<BiliPaiTransferredPackage> = emptyList(),
     val keepsakes: List<com.android.purebilibili.feature.personal.CompletionKeepsakeRecord> = emptyList(),
 ) {
     fun isContentEmpty(): Boolean = settingsJson == null && jsonRules == null &&
-        jsPlugins.isEmpty() && skins.isEmpty() && kotlinPlugins.isEmpty() && keepsakes.isEmpty()
+        jsPlugins.isEmpty() && bpxExtensions.isEmpty() && skins.isEmpty() && kotlinPlugins.isEmpty() && keepsakes.isEmpty()
 }
 
 object BiliPaiTransferCodec {

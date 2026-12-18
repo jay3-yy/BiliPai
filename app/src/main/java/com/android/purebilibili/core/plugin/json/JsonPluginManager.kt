@@ -3,6 +3,9 @@ package com.android.purebilibili.core.plugin.json
 
 import com.android.purebilibili.core.network.buildAppDns
 import android.content.Context
+import com.android.purebilibili.core.plugin.PluginChange
+import com.android.purebilibili.core.plugin.PluginFamily
+import com.android.purebilibili.core.plugin.PluginLifecycle
 import android.net.Uri
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.plugin.sdk.DanmakuItem
@@ -79,8 +82,9 @@ object JsonPluginManager {
      * 初始化
      */
     suspend fun initialize(context: Context): Unit = withStore {
-        if (isInitialized) return@withStore
-        appContext = context.applicationContext
+        val targetContext = context.applicationContext
+        if (isInitialized && ::appContext.isInitialized && appContext === targetContext) return@withStore
+        appContext = targetContext
         // Publish counters before rules: filtering can begin as soon as rules are visible.
         loadFilterStats()
         loadSavedPlugins()
@@ -112,6 +116,8 @@ object JsonPluginManager {
                     val loaded = LoadedJsonPlugin(plugin, enabled = enabled, sourceUrl = normalizedUrl)
                     _plugins.update { current -> current.filter { it.plugin.id != plugin.id } + loaded }
                     persistEnabledState(plugin.id, enabled)
+                    PluginLifecycle.journal.publish(PluginFamily.RULE, plugin.id,
+                        if (existing == null) PluginChange.INSTALLED else PluginChange.UPDATED)
                     if (plugin.type == "danmaku") {
                         PluginManager.notifyDanmakuPluginsUpdated()
                     }
@@ -166,16 +172,17 @@ object JsonPluginManager {
     /**
      * 删除插件
      */
-    suspend fun removePlugin(pluginId: String): Unit = withStore {
+    suspend fun removePlugin(pluginId: String, managedByBpx: Boolean = false): Unit = withStore {
         check(isInitialized) { localizedString(R.string.w17_json_not_init, "规则管理器尚未初始化") }
         val removedType = _plugins.value.find { it.plugin.id == pluginId }?.plugin?.type
         val file = File(getPluginDir(), "$pluginId.json")
-        if (file.exists()) file.delete()
+        if (file.exists()) check(file.delete()) { "无法删除规则文件" }
 
         _plugins.update { current -> current.filter { it.plugin.id != pluginId } }
         _filterStats.update { it - pluginId }
         clearEnabledState(pluginId)
         saveFilterStats()
+        if (!managedByBpx && removedType != null) PluginLifecycle.journal.publish(PluginFamily.RULE, pluginId, PluginChange.REMOVED)
         if (removedType == "danmaku") {
             PluginManager.notifyDanmakuPluginsUpdated()
         }
@@ -206,6 +213,7 @@ object JsonPluginManager {
                 }
             }
             persistEnabledState(pluginId, enabled)
+            PluginLifecycle.journal.publish(PluginFamily.RULE, pluginId, PluginChange.toggle(enabled))
             if (targetType == "danmaku") {
                 PluginManager.notifyDanmakuPluginsUpdated()
             }
@@ -340,15 +348,19 @@ object JsonPluginManager {
             PluginManager.notifyDanmakuPluginsUpdated()
         }
 
+        PluginLifecycle.journal.publish(PluginFamily.RULE, plugin.id, PluginChange.UPDATED)
         Logger.d(TAG, " 插件已更新: ${plugin.name}")
     }
 
-    suspend fun installOrReplacePlugin(plugin: JsonRulePlugin): Result<JsonRulePlugin> = runCatching {
+    suspend fun installOrReplacePlugin(
+        plugin: JsonRulePlugin,
+        enabledOverride: Boolean? = null,
+    ): Result<JsonRulePlugin> = runCatching {
         withStore {
             check(isInitialized) { localizedString(R.string.w17_json_not_init, "规则管理器尚未初始化") }
             validatePlugin(plugin)?.let { throw it }
             val existing = _plugins.value.find { it.plugin.id == plugin.id }
-            val enabled = existing?.enabled ?: true
+            val enabled = enabledOverride ?: existing?.enabled ?: true
             savePlugin(plugin)
             _plugins.update { current ->
                 current.filter { it.plugin.id != plugin.id } +
@@ -498,6 +510,8 @@ object JsonPluginManager {
                     LoadedJsonPlugin(plugin, enabled, sourceUrl = null)
             }
             persistEnabledState(plugin.id, enabled)
+            PluginLifecycle.journal.publish(PluginFamily.RULE, plugin.id,
+                if (existing == null) PluginChange.INSTALLED else PluginChange.UPDATED)
             _filterStats.update { it - plugin.id }
             saveFilterStats()
             if (plugin.type == "danmaku" || existing?.plugin?.type == "danmaku") {
@@ -569,11 +583,16 @@ object JsonPluginManager {
             plugin
         }
         require(imported.map { it.id }.distinct().size == imported.size) { localizedString(R.string.w17_json_dup_rule_id, "规则 ID 重复") }
+        val previousIds = _plugins.value.mapTo(hashSetOf()) { it.plugin.id }
         imported.forEach { savePlugin(it) }
         val editor = appContext.getSharedPreferences(ENABLED_PREFS, Context.MODE_PRIVATE).edit()
         imported.forEach { editor.putBoolean("$ENABLED_PREFIX${it.id}", enabledStates[it.id] ?: true) }
         check(editor.commit()) { localizedString(R.string.w17_json_save_state_fail, "规则启用状态保存失败") }
         loadSavedPlugins()
+        for (plugin in imported) {
+            PluginLifecycle.journal.publish(PluginFamily.RULE, plugin.id,
+                if (plugin.id in previousIds) PluginChange.UPDATED else PluginChange.INSTALLED)
+        }
         PluginManager.notifyDanmakuPluginsUpdated()
     }
 

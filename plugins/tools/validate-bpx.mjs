@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * BiliPai Extension 2.0 (.bpx v1) 零依赖静态合规体检工具
+ * BiliPai Extension 2.0 (.bpx v1/v2) 零依赖静态合规体检工具
  *
  * 用法:
  *   node plugins/tools/validate-bpx.mjs <文件或目录> [--json]
  */
+import { actionTargets, eventNames } from './bpx-capabilities.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -16,10 +17,13 @@ const ALLOWED_SLOTS = new Set([
   'player.track',
   'home.lens',
   'community.craft',
-  'theme.skin'
+  'theme.skin',
+  'action.menu'
 ])
 
 const ALLOWED_SETTING_TYPES = new Set([
+  'header',
+  'divider',
   'switch',
   'segment',
   'select',
@@ -194,8 +198,8 @@ export function validateBpxContent(rawSource, fileLabel = '<stdin>') {
     manifest = parsed.manifest
   }
 
-  if (manifest.bpxVersion !== 1) {
-    issues.push({ severity: 'error', code: 'BPX_VERSION', message: `bpxVersion 必须为 1`, hint: '设置 "bpxVersion": 1' })
+  if (manifest.bpxVersion !== 1 && manifest.bpxVersion !== 2) {
+    issues.push({ severity: 'error', code: 'BPX_VERSION', message: `bpxVersion 必须为 1 或 2`, hint: '推荐设置 "bpxVersion": 2' })
   }
   if (typeof manifest.id !== 'string' || !ID_REGEX.test(manifest.id) || manifest.id.length > 64) {
     issues.push({ severity: 'error', code: 'INVALID_ID', message: `id "${manifest.id ?? ''}" 格式无效`, hint: '使用小写反向域名如 community.author.ext_name' })
@@ -212,7 +216,20 @@ export function validateBpxContent(rawSource, fileLabel = '<stdin>') {
   if (!Array.isArray(manifest.mounts) || manifest.mounts.length === 0) {
     issues.push({ severity: 'error', code: 'EMPTY_MOUNTS', message: 'mounts 不能为空', hint: '至少声明 1 个标准插槽' })
   } else {
+    const ids = new Set()
     for (const m of manifest.mounts) {
+      const key = JSON.stringify([m?.slot, m?.id ?? 'main'])
+      if (ids.has(key)) issues.push({ severity: 'error', code: 'DUPLICATE_MOUNT', message: '同一插槽内的挂载 ID 必须唯一' })
+      ids.add(key)
+      if (format === 'json' && !['feed.pipe', 'theme.skin'].includes(m?.slot)) {
+        issues.push({ severity: 'error', code: 'SCRIPT_REQUIRED', message: '此插槽需要脚本处理函数' })
+      }
+      if (m?.slot === 'action.menu') {
+        const target = m.target == null || /^\s*$/.test(m.target) ? 'video_detail' : m.target
+        if (!actionTargets.includes(target) || (manifest.bpxVersion !== 2 && target !== 'video_detail')) {
+          issues.push({ severity: 'error', code: 'INVALID_ACTION_TARGET', message: '未知的动作位置或版本不支持', hint: actionTargets.join(', ') })
+        }
+      }
       if (!ALLOWED_SLOTS.has(m?.slot)) {
         issues.push({ severity: 'error', code: 'UNKNOWN_SLOT', message: `未知插槽 "${m?.slot}"`, hint: `允许值: ${Array.from(ALLOWED_SLOTS).join(', ')}` })
       }
@@ -231,6 +248,11 @@ export function validateBpxContent(rawSource, fileLabel = '<stdin>') {
     }
   }
 
+  const events = manifest.permissions?.events ?? []
+  if (!Array.isArray(events) || (events.length && (format !== 'js' || manifest.bpxVersion !== 2 ||
+      new Set(events).size !== events.length || events.some(event => !eventNames.includes(event))))) {
+    issues.push({ severity: 'error', code: 'INVALID_EVENTS', message: '事件名重复或不支持', hint: eventNames.join(', ') })
+  }
   const declaredDomains = new Set(manifest.permissions?.networkDomains || [])
   for (const d of declaredDomains) {
     if (d.includes('*') || /^\d+\.\d+\.\d+\.\d+$/.test(d) || d.includes('/')) {
@@ -238,24 +260,37 @@ export function validateBpxContent(rawSource, fileLabel = '<stdin>') {
     }
   }
   if (format === 'js') {
-    for (const m of trimmed.matchAll(/https?:\/\/([a-zA-Z0-9.-]+)(?:[:/]|["'`])/g)) {
+    // Links returned for display/copy do not request network access.
+    for (const m of trimmed.matchAll(/\bBiliPai\.http\.(?:get|post|streamSse)\s*\(\s*["'\x60]https?:\/\/([a-zA-Z0-9.-]+)(?:[:/]|["'`])/g)) {
       const host = m[1]
-      if (host && host !== 'github.com' && !declaredDomains.has(host)) {
+      if (host && !declaredDomains.has(host)) {
         issues.push({ severity: 'error', code: 'UNDECLARED_DOMAIN', message: `请求了未声明域名 "${host}"`, hint: `将 "${host}" 加入 permissions.networkDomains` })
       }
     }
   }
   if (Array.isArray(manifest.settings)) {
     for (const s of manifest.settings) {
-      if (!s?.key || !ALLOWED_SETTING_TYPES.has(s?.type)) {
+      if (s?.type === 'secret' && s.default != null) {
+        issues.push({ severity: 'error', code: 'SECRET_DEFAULT', message: '密钥不能包含默认值', hint: '通过用户设置填写' })
+      }
+      if (!ALLOWED_SETTING_TYPES.has(s?.type) || typeof s?.key !== 'string' || !s.key.trim()) {
         issues.push({ severity: 'error', code: 'INVALID_SETTING', message: `设置项 "${s?.key}" 类型 "${s?.type}" 无效`, hint: '使用标准 Schema 控件类型' })
+      }
+      if (s?.type === 'slider' && typeof s.min === 'number' && typeof s.max === 'number' && s.max <= s.min) {
+        issues.push({ severity: 'error', code: 'INVALID_SLIDER_RANGE', message: `滑块 "${s.key}" max 必须大于 min`, hint: '调整 min/max 区间' })
+      }
+      if ((s?.type === 'segment' || s?.type === 'select') && (!Array.isArray(s.options) || s.options.length === 0)) {
+        issues.push({ severity: 'error', code: 'MISSING_OPTIONS', message: `选项 "${s.key}" 缺少 options`, hint: '至少声明 1 个 { label, value } 选项' })
       }
     }
   }
-  if (/(\([^)]*[+*][^)]*\))\s*[+*]/.test(trimmed)) {
+  if (/\([^()"\n]*[+*][^()"\n]*\)[+*]/.test(trimmed)) {
     issues.push({ severity: 'error', code: 'REDOS_RISK', message: '检测到嵌套量词高危回溯正则', hint: '改用有界字符类避免卡死线程' })
   }
 
+  if (Buffer.byteLength(trimmed, 'utf8') > 192 * 1024) {
+    issues.push({ severity: 'error', code: 'TOO_LARGE', message: '源码超过 192 KiB', hint: '缩小文件大小' })
+  }
   const sha256 = crypto.createHash('sha256').update(trimmed, 'utf8').digest('hex')
   const deflated = zlib.deflateRawSync(Buffer.from(trimmed, 'utf8'))
   const payload = deflated.toString('base64url')

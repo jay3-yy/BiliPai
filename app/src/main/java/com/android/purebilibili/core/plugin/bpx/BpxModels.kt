@@ -1,9 +1,10 @@
 package com.android.purebilibili.core.plugin.bpx
 
-import com.android.purebilibili.core.plugin.json.Rule
-import kotlinx.serialization.Serializable
 import com.android.purebilibili.R
+import com.android.purebilibili.core.plugin.json.Rule
 import com.android.purebilibili.core.util.localizedString
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class BpxAuthor(
@@ -21,6 +22,8 @@ data class BpxMount(
     val title: String = "",
     val entry: String? = null,
     val mode: String? = null,
+    val target: String? = null,
+    val priority: Int = 0,
 )
 
 @Serializable
@@ -29,22 +32,43 @@ data class BpxPermissions(
     val networkDomains: List<String> = emptyList(),
     val storage: Boolean = false,
     val externalPlayback: Boolean = false,
+    val clipboardWrite: Boolean = false,
+    val openExternalLink: Boolean = false,
+    val events: List<String> = emptyList(),
 )
 
 @Serializable
 data class BpxSettingOption(
     val label: String,
     val value: String,
+    val description: String? = null,
 )
 
+@Serializable
+data class BpxSettingVisibility(
+    val key: String,
+    val equals: String,
+)
+
+/**
+ * 原生声明式设置项 DSL（支持 MD3 / Miuix / 液态玻璃三路径自动渲染）：
+ * `type` 支持：`header`、`divider`、`switch`、`segment`、`select`、`slider`、`text`、`secret`、`stringList`。
+ */
 @Serializable
 data class BpxSettingField(
     val key: String,
     val type: String,
-    val title: String,
+    val title: String = "",
     val description: String? = null,
     val required: Boolean = false,
     val placeholder: String? = null,
+    val default: JsonElement? = null,
+    val min: Double? = null,
+    val max: Double? = null,
+    val step: Double? = null,
+    val unit: String? = null,
+    val multiline: Boolean = false,
+    val visibleWhen: BpxSettingVisibility? = null,
     val options: List<BpxSettingOption> = emptyList(),
 )
 
@@ -80,7 +104,7 @@ data class BpxSkinSpec(
 
 @Serializable
 data class BpxManifest(
-    val bpxVersion: Int = 1,
+    val bpxVersion: Int = 2,
     val id: String,
     val name: String,
     val version: String = "1.0.0",
@@ -96,6 +120,15 @@ data class BpxManifest(
 )
 
 @Serializable
+enum class BpxTrustStatus {
+    OFFICIAL_REGISTRY,
+    SIGNATURE_VERIFIED,
+    COMMUNITY_UNVERIFIED,
+    LOCAL_UNVERIFIED,
+    SIGNATURE_INVALID,
+}
+
+@Serializable
 data class InstalledBpxRecord(
     val manifest: BpxManifest,
     val format: String,
@@ -105,13 +138,29 @@ data class InstalledBpxRecord(
     val enabled: Boolean = true,
     val trippedCount: Int = 0,
     val settingValues: Map<String, String> = emptyMap(),
-)
+    val lastError: String? = null,
+    val lastErrorAtMs: Long? = null,
+    val sealedSecrets: String? = null,
+    val storageNamespace: String = "",
+    val activationId: String = "",
+    val sourceOrigin: String = "local",
+    val trustStatus: BpxTrustStatus = BpxTrustStatus.LOCAL_UNVERIFIED,
+    val signerFingerprint: String? = null,
+) {
+    val isTripped: Boolean
+        get() = trippedCount >= 3 && !enabled
+}
 
 data class BpxPreviewPackage(
     val manifest: BpxManifest,
     val format: String,
     val rawSource: String,
     val sha256: String,
+    val sourceOrigin: String = "local",
+    val trustStatus: BpxTrustStatus = BpxTrustStatus.LOCAL_UNVERIFIED,
+    val signerFingerprint: String? = null,
+    val changelog: String? = null,
+    val sourceFileName: String? = null,
 ) {
     fun slotDisplayLabels(): List<String> = manifest.mounts.map { mount ->
         val slotLabel = when (mount.slot) {
@@ -121,6 +170,13 @@ data class BpxPreviewPackage(
             "home.lens" -> localizedString(R.string.w17_bpx_mount_top, "首页顶栏算法透镜/频道 Tab")
             "community.craft" -> localizedString(R.string.w17_bpx_mount_cmt, "视频评论区置顶提炼与净化")
             "theme.skin" -> localizedString(R.string.w17_bpx_mount_skin, "三材质（MD3 / Miuix / 液态玻璃）光学主题")
+            "action.menu" -> when (BpxActionTarget.resolve(mount.target)) {
+                BpxActionTarget.CARD -> localizedString(R.string.bpx_video_card, "视频卡片")
+                BpxActionTarget.RELATED -> localizedString(R.string.bpx_related_video, "相关推荐")
+                BpxActionTarget.PLAYER -> localizedString(R.string.bpx_player_more, "播放器更多")
+                BpxActionTarget.COMMENT -> localizedString(R.string.bpx_comment, "评论菜单")
+                else -> localizedString(R.string.bpx_video_detail, "视频详情")
+            }
             else -> mount.slot
         }
         if (mount.title.isNotBlank()) "$slotLabel（${mount.title}）" else slotLabel
@@ -187,14 +243,55 @@ data class BpxLensScoreItem(
 @Serializable
 data class BpxExternalDanmakuItem(
     val timeSec: Double = 0.0,
+    val timeMs: Long? = null,
     val text: String = "",
     val color: String? = null,
     val mode: String = "scroll",
+) {
+    fun resolvedTimeSec(): Double = when {
+        timeMs != null && timeMs >= 0L && timeSec == 0.0 -> timeMs / 1000.0
+        timeSec >= 0.0 -> timeSec
+        timeMs != null && timeMs >= 0L -> timeMs / 1000.0
+        else -> 0.0
+    }
+}
+
+@Serializable
+data class BpxPlayerMarkerItem(
+    val startSec: Double = 0.0,
+    val endSec: Double? = null,
+    val label: String = "",
+    val color: String? = null,
+)
+
+@Serializable
+data class BpxExternalSubtitleCue(
+    val fromSec: Double = 0.0,
+    val toSec: Double = 0.0,
+    val content: String = "",
 )
 
 @Serializable
 data class BpxPlayerTrackResult(
     val danmaku: List<BpxExternalDanmakuItem> = emptyList(),
+    val markers: List<BpxPlayerMarkerItem> = emptyList(),
+    val subtitles: List<BpxExternalSubtitleCue> = emptyList(),
+)
+
+@Serializable
+data class BpxActionMenuResult(
+    val toast: String? = null,
+    val copyText: String? = null,
+    val openUri: String? = null,
+    val sheet: BpxSheetDocument? = null,
+)
+
+data class BpxDryRunReport(
+    val slot: String,
+    val entryFunction: String,
+    val durationMs: Long,
+    val rawOutputJson: String,
+    val emittedCount: Int = 0,
 )
 
 // ============ Decentralized Static Registry (registry.json) ============
@@ -216,6 +313,7 @@ data class BpxRegistryExtensionEntry(
     val description: String = "",
     val downloadUrl: String,
     val sha256: String = "",
+    val signature: String? = null,
     val authorName: String = "",
     val authorBiliMid: Long? = null,
     val changelog: String = "",
@@ -227,5 +325,6 @@ data class BpxRegistryManifest(
     val name: String,
     val maintainer: BpxRegistryMaintainer = BpxRegistryMaintainer(),
     val updatedAt: String = "",
+    val publicKeyPem: String? = null,
     val extensions: List<BpxRegistryExtensionEntry> = emptyList(),
 )

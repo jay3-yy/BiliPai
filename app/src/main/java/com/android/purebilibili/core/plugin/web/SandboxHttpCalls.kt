@@ -20,6 +20,18 @@ internal class SandboxHttpCalls {
         }
     }
 
+    suspend fun <T> executeSuspend(call: Call, read: suspend (Response) -> T): T {
+        synchronized(active) {
+            check(!closed) { "Sandbox execution has ended" }
+            active.add(call)
+        }
+        return try {
+            call.execute().use { response -> read(response) }
+        } finally {
+            synchronized(active) { active.remove(call) }
+        }
+    }
+
     fun cancel() {
         val calls = synchronized(active) {
             closed = true

@@ -44,7 +44,7 @@ globalThis.BPX = {
         const parts = String(item.p || "0,1,16777215").split(",");
         const modeNum = Number(parts[1]);
         return {
-          timeMs: Math.round(Number(parts[0]) * 1000),
+          timeSec: Number(parts[0]) || 0,
           text: String(item.m || ""),
           mode: modeNum === 5 ? "top" : modeNum === 4 ? "bottom" : "scroll",
           color: "#" + Number(parts[2] || 16777215).toString(16).padStart(6, "0")
