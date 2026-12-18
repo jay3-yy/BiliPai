@@ -2116,6 +2116,7 @@ class MainActivity : AppCompatActivity() {
                     var brandSplashVisible by remember { mutableStateOf(showBrandSplashInitially) }
                     var brandSplashExitStarted by remember { mutableStateOf(false) }
                     val brandSplashIntro = remember { Animatable(0f) }
+                    val brandSplashDwell = remember { Animatable(0f) }
                     val brandSplashExit = remember { Animatable(0f) }
                     LaunchedEffect(showBrandSplashInitially) {
                         if (!showBrandSplashInitially) return@LaunchedEffect
@@ -2139,7 +2140,14 @@ class MainActivity : AppCompatActivity() {
                                 easing = LinearEasing,
                             ),
                         )
-                        kotlinx.coroutines.delay(splashBrandDwellDurationMs())
+                        // 停留阶段：图标轻呼吸一次，让动画被完整看见，再开始退场。
+                        brandSplashDwell.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(
+                                durationMillis = splashBrandDwellDurationMs().toInt(),
+                                easing = LinearEasing,
+                            ),
+                        )
                         brandSplashExitStarted = true
                         brandSplashExit.animateTo(
                             targetValue = 1f,
@@ -2267,6 +2275,7 @@ class MainActivity : AppCompatActivity() {
                         BrandSplashOverlay(
                             iconResId = brandSplashIconResIdAtCreate,
                             introProgress = brandSplashIntro,
+                            dwellProgress = brandSplashDwell,
                             exitProgress = brandSplashExit,
                             isDark = useDarkTheme,
                             modifier = Modifier.fillMaxSize(),

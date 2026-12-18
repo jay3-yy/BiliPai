@@ -81,6 +81,7 @@ class SplashExitAnimationPolicyTest {
         assertFalse(source.contains("Trail"))
         assertTrue(source.contains("splashBrandLogoScale("))
         assertTrue(source.contains("splashBrandExitAlpha("))
+        assertTrue(source.contains("splashBrandShineTranslation("))
     }
 
     @Test
@@ -98,10 +99,21 @@ class SplashExitAnimationPolicyTest {
         assertTrue(overlay.contains("splashBrandLogoScale("))
         assertTrue(overlay.contains("splashBrandExitAlpha("))
         assertTrue(overlay.contains("splashBrandWordmarkAlpha("))
+        assertTrue(overlay.contains("splashBrandShineTranslation("))
+        assertTrue(overlay.contains("splashBrandSpotlightAlpha("))
 
         val activity = File("src/main/java/com/android/purebilibili/MainActivity.kt").readText()
         assertTrue(activity.contains("BrandSplashOverlay("))
         assertTrue(activity.contains("brandSplashActiveAtCreate"))
         assertTrue(activity.contains("brandSplashExitStarted"))
+    }
+
+    @Test
+    fun darkSplashBackgroundIsPureBlack() {
+        val nightThemes = File("src/main/res/values-night/themes.xml").readText()
+        assertTrue(
+            "Dark splash background should be pure black for a clean full-screen dark splash",
+            nightThemes.contains("""<color name="splash_background">#000000</color>""")
+        )
     }
 }
