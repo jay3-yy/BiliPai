@@ -196,6 +196,14 @@ object AppStatusPillBus {
         }
     }
 
+    internal fun promoteHost(hostId: Long) {
+        synchronized(hostStackLock) {
+            if (hostStack.remove(hostId)) {
+                hostStack.add(hostId)
+            }
+        }
+    }
+
     internal fun isTopHost(hostId: Long): Boolean = synchronized(hostStackLock) {
         hostStack.lastOrNull() == hostId
     }
@@ -334,12 +342,21 @@ private fun rememberAppStatusPillHostState(
     enabled: Boolean,
 ): AppStatusPillHostState {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
     val effectiveEnabled = enabled && LocalAppThemeConfig.current.statusPillEnabled
     val latestUiStyle by rememberUpdatedState(LocalAppUiStyle.current)
     val latestReducedMotion by rememberUpdatedState(
         LocalSystemReduceMotion.current || !LocalComponentMotionEnabled.current,
     )
     val state = remember { AppStatusPillHostState() }
+    var activeHostId by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(activeHostId, windowInfo.isWindowFocused) {
+        val hostId = activeHostId ?: return@LaunchedEffect
+        if (windowInfo.isWindowFocused) {
+            AppStatusPillBus.promoteHost(hostId)
+        }
+    }
 
     LaunchedEffect(lifecycleOwner, effectiveEnabled) {
         if (!effectiveEnabled) {
@@ -350,6 +367,10 @@ private fun rememberAppStatusPillHostState(
         }
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val hostId = AppStatusPillBus.registerHost()
+            activeHostId = hostId
+            if (windowInfo.isWindowFocused) {
+                AppStatusPillBus.promoteHost(hostId)
+            }
             try {
                 AppStatusPillBus.signals.collectLatest { signal ->
                     when (signal) {
@@ -403,6 +424,7 @@ private fun rememberAppStatusPillHostState(
                     }
                 }
             } finally {
+                if (activeHostId == hostId) activeHostId = null
                 AppStatusPillBus.unregisterHost(hostId)
                 state.activeEvent = null
                 withContext(NonCancellable) {

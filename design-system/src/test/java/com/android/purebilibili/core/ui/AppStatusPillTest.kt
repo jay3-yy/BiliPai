@@ -75,6 +75,11 @@ class AppStatusPillTest {
         assertFalse(AppStatusPillBus.isTopHost(rootHost))
         assertTrue(AppStatusPillBus.isTopHost(modalHost))
 
+        // 分屏下切回左侧主窗焦点时，应把左侧宿主提升为当前路由目标，避免胶囊弹到右侧窗口。
+        AppStatusPillBus.promoteHost(rootHost)
+        assertTrue(AppStatusPillBus.isTopHost(rootHost))
+        assertFalse(AppStatusPillBus.isTopHost(modalHost))
+
         AppStatusPillBus.unregisterHost(modalHost)
         assertTrue(AppStatusPillBus.isTopHost(rootHost))
 
