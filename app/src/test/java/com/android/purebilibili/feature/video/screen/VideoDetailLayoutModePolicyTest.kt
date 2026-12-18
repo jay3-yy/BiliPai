@@ -11,11 +11,12 @@ import kotlin.test.assertTrue
 
 class VideoDetailLayoutModePolicyTest {
     @Test
-    fun inheritedFullscreenUsesLandscapeForAllFourDirectionPairsInAutoMode() {
+    fun inheritedFullscreenFollowsTargetVideoForAllFourDirectionPairsInAutoMode() {
         for (sourceVertical in listOf(false, true)) {
             for (targetVertical in listOf(false, true)) {
                 assertEquals(
-                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+                    if (targetVertical) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
                     resolvePhoneVideoRequestedOrientation(
                         autoRotateEnabled = true,
                         fullscreenMode = FullscreenMode.AUTO,
@@ -1347,9 +1348,9 @@ class VideoDetailLayoutModePolicyTest {
     }
 
     @Test
-    fun phoneEnterOrientationPolicy_autoMode_entersLandscapeDirectlyEvenForVerticalVideo() {
+    fun phoneEnterOrientationPolicy_autoMode_followsVideoOrientation() {
         assertEquals(
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
             resolvePhoneFullscreenEnterOrientation(
                 fullscreenMode = FullscreenMode.AUTO,
                 isVerticalVideo = true

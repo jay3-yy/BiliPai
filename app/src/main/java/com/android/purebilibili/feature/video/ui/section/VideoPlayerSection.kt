@@ -1071,6 +1071,7 @@ private fun VideoPlayerSectionContent(
         com.android.purebilibili.core.store.SettingsManager.getPlayerInteractionSettings(context)
     }.collectAsStateWithLifecycle(
             initialValue = com.android.purebilibili.core.store.PlayerInteractionSettings(
+                videoPageStoryEnabled = false,
                 longPressSpeedLockEnabled = com.android.purebilibili.core.store.SettingsManager
                     .getLongPressSpeedLockEnabledSync(context),
                 longPressSpeedLockFeedbackEnabled = com.android.purebilibili.core.store.SettingsManager
@@ -1491,9 +1492,10 @@ private fun VideoPlayerSectionContent(
         }
     }
 
-    // [新增] 共享元素过渡支持
-    val sharedTransitionScope = com.android.purebilibili.core.ui.LocalSharedTransitionScope.current
-    val animatedVisibilityScope = com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope.current
+    // 路线 A：播放器一镜到底由 SettingsSharedContainerTransition 确定性图层容器唯一接管，
+    // 不再在热路径订阅空置的 SharedTransitionScope / AnimatedVisibilityScope。
+    val sharedTransitionScope: SharedTransitionScope? = null
+    val animatedVisibilityScope: AnimatedVisibilityScope? = null
     val hapticsAndDrawerState = rememberVideoPlayerHapticsAndDrawerState(
         player = playerState.player,
         uiState = uiState,
@@ -2261,6 +2263,7 @@ private fun VideoPlayerSectionContent(
                 actions = actions,
                 uiState = uiState,
                 runtime = VideoPlayerSuccessOverlayRuntime(
+                    videoPageStoryEnabled = playerInteractionSettings.videoPageStoryEnabled,
                     context = context,
                     scope = scope,
                     settingsScope = settingsScope,
@@ -3328,21 +3331,13 @@ private fun rememberVideoPlayerRootSharedElementResult(
     sharedElementBvid: String,
     sourceRouteForSharedElement: String?,
     transitionEnabled: Boolean,
-    allowLivePlayerSharedElement: Boolean,
-    forceCoverDuringReturnAnimation: Boolean,
-    navigationHdrSurfaceRequired: Boolean,
-    sharedTransitionScope: SharedTransitionScope?,
-    animatedVisibilityScope: AnimatedVisibilityScope?,
+    @Suppress("UNUSED_PARAMETER") allowLivePlayerSharedElement: Boolean,
+    @Suppress("UNUSED_PARAMETER") forceCoverDuringReturnAnimation: Boolean,
+    @Suppress("UNUSED_PARAMETER") navigationHdrSurfaceRequired: Boolean,
+    @Suppress("UNUSED_PARAMETER") sharedTransitionScope: SharedTransitionScope?,
+    @Suppress("UNUSED_PARAMETER") animatedVisibilityScope: AnimatedVisibilityScope?,
     transitionAdaptiveInfo: com.android.purebilibili.core.ui.transition.VideoTransitionAdaptiveInfo,
 ): VideoPlayerRootSharedElementResult {
-    val livePlayerSharedElementEnabled = shouldEnableLivePlayerSharedElement(
-        transitionEnabled = transitionEnabled,
-        allowLivePlayerSharedElement = allowLivePlayerSharedElement,
-        hasSharedTransitionScope = sharedTransitionScope != null,
-        hasAnimatedVisibilityScope = animatedVisibilityScope != null,
-        forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
-        requiresHdrSurfaceOutput = navigationHdrSurfaceRequired,
-    )
     val sharedTransitionSpeedSettings = LocalVideoSharedTransitionSpeedSettings.current
     val motionSpec = remember(
         sourceRouteForSharedElement,
@@ -3358,34 +3353,8 @@ private fun rememberVideoPlayerRootSharedElementResult(
         )
     }
     val resolvedSharedElementBvid = sharedElementBvid.trim().ifBlank { bvid }
-    val finalModifier = if (resolvedSharedElementBvid.isNotEmpty() && livePlayerSharedElementEnabled) {
-        with(requireNotNull(sharedTransitionScope)) {
-            rootModifier.sharedElement(
-                sharedContentState = rememberSharedContentState(
-                    key = com.android.purebilibili.core.ui.transition.videoPlayerSharedElementKey(
-                        resolvedSharedElementBvid,
-                    ),
-                ),
-                animatedVisibilityScope = requireNotNull(animatedVisibilityScope),
-                boundsTransform = { initialBounds, targetBounds ->
-                    if (motionSpec.enabled) {
-                        videoSharedElementBoundsTransformSpec(
-                            motion = motionSpec,
-                            initialBounds = initialBounds,
-                            targetBounds = targetBounds,
-                            durationMillis = motionSpec.durationMillis,
-                        )
-                    } else {
-                        com.android.purebilibili.core.ui.motion.AppMotionTokens.spatialSpec()
-                    }
-                },
-            )
-        }
-    } else {
-        rootModifier
-    }
     return VideoPlayerRootSharedElementResult(
-        rootModifier = finalModifier,
+        rootModifier = rootModifier,
         motionSpec = motionSpec,
         resolvedSharedElementBvid = resolvedSharedElementBvid,
     )
@@ -5133,6 +5102,7 @@ private fun Modifier.withPlayerDragGestures(
                         ) {
                             if (
                                 shouldEnterPortraitFullscreenBySwipe(
+                                    videoPageStoryEnabled = playerInteractionSettingsState.value.videoPageStoryEnabled,
                                     isFullscreen = isFullscreen,
                                     isPortraitFullscreen = isPortraitFullscreen,
                                     isVerticalVideo = isVerticalVideo,
@@ -6734,42 +6704,16 @@ private fun VideoPlayerCoverLayer(
                     preserveSourceCardCornerDuringSharedReturn,
             ).dp
         )
-        val sharedCoverOverlayModifier = if (coverOverlaySharedBoundsEnabled) {
-            with(requireNotNull(sharedTransitionScope)) {
-                Modifier.sharedBounds(
-                    sharedContentState = rememberSharedContentState(
-                        key = com.android.purebilibili.core.ui.transition.videoCoverSharedElementKey(
-                            bvid,
-                            sourceRoute = forcedReturnCoverSharedElementSourceRoute
-                        )
-                    ),
-                    animatedVisibilityScope = requireNotNull(animatedVisibilityScope),
-                    boundsTransform = { initialBounds, targetBounds ->
-                        videoSharedElementBoundsTransformSpec(
-                            motion = coverOverlaySharedTransitionMotionSpec,
-                            initialBounds = initialBounds,
-                            targetBounds = targetBounds
-                        )
-                    },
-                    resizeMode = com.android.purebilibili.core.ui.transition
-                        .resolveVideoCardSharedBoundsResizeMode(),
-                    clipInOverlayDuringTransition = OverlayClip(coverCardShape)
-                )
-            }
-        } else {
-            Modifier
-        }
-
         Box(
             modifier = playerContentModifier
                 .then(if (pageGlassSupported) pageBackdropCapture.coverModifier else Modifier),
         ) {
             val coverContainerModifier = if (coverFillsViewport) {
-                sharedCoverOverlayModifier
+                Modifier
                     .matchParentSize()
                     .background(Color.Black)
             } else {
-                sharedCoverOverlayModifier
+                Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .aspectRatio(VIDEO_SHARED_COVER_ASPECT_RATIO)

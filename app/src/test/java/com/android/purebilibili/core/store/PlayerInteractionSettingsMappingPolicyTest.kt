@@ -17,6 +17,22 @@ import kotlin.test.assertTrue
 class PlayerInteractionSettingsMappingPolicyTest {
 
     @Test
+    fun disablingVideoPageFeedPreservesDirectEntryAndIndependentStartupChoice() {
+        val prefs = mutablePreferencesOf(
+            SettingsManager.KEY_AUTO_PORTRAIT_FULLSCREEN to true,
+            booleanPreferencesKey("launch_to_portrait_feed_on_startup") to true
+        )
+        assertTrue(mapPlayerInteractionSettingsFromPreferences(prefs).directPortraitStoryEntry)
+        prefs[SettingsManager.KEY_VIDEO_PAGE_STORY] = false
+        val disabled = mapPlayerInteractionSettingsFromPreferences(prefs)
+        assertFalse(disabled.videoPageStoryEnabled)
+        assertFalse(disabled.directPortraitStoryEntry)
+        assertTrue(disabled.launchToPortraitFeedOnStartup)
+        prefs[SettingsManager.KEY_VIDEO_PAGE_STORY] = true
+        assertTrue(mapPlayerInteractionSettingsFromPreferences(prefs).directPortraitStoryEntry)
+    }
+
+    @Test
     fun collapseRuleEditsPreserveTheOtherDirectionAndRoundTrip() {
         for (portrait in PlayerCollapseRule.entries) {
             for (landscape in PlayerCollapseRule.entries) {

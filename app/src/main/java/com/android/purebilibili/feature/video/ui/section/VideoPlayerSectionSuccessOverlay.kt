@@ -80,6 +80,7 @@ import kotlinx.coroutines.withContext
  */
 @Stable
 internal class VideoPlayerSuccessOverlayRuntime(
+    val videoPageStoryEnabled: Boolean,
     val context: Context,
     val scope: CoroutineScope,
     val settingsScope: CoroutineScope,
@@ -313,6 +314,7 @@ private fun VideoPlayerOverlayContentBridge(
             !isPortraitFullscreen &&
             runtime.gestureMode == VideoGestureMode.None,
         isFullscreen = isFullscreen,
+        singleVideoFullscreen = isFullscreen && !isPortraitFullscreen,
         currentQualityLabel = uiState.qualityLabels.getOrNull(uiState.qualityIds.indexOf(displayedQualityId)) ?: "自动",
         qualityLabels = uiState.qualityLabels,
         qualityIds = uiState.qualityIds,
@@ -562,7 +564,7 @@ private fun VideoPlayerOverlayContentBridge(
         onSetAbLoopPointA = runtime.abLoopController.setPointA,
         onSetAbLoopPointB = runtime.abLoopController.setPointB,
         onClearAbLoop = runtime.abLoopController.clear,
-        onPortraitFullscreen = actions.onPortraitFullscreen,
+        onPortraitFullscreen = actions.onPortraitFullscreen.takeIf { runtime.videoPageStoryEnabled },
         onPipClick = actions.onPipClick,
         onSeekStart = { runtime.danmakuManager.prepareForSeekScrub() },
         onSeekDragStart = { position ->

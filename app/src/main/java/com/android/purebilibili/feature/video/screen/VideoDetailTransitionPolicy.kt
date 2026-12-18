@@ -637,6 +637,21 @@ internal fun shouldShowVideoDetailContent(
     return isTransitionFinished && (!isLeaving || rootTransitionOwnsContentAlpha)
 }
 
+/** 详情页在入场、预测返回或被覆盖页回退落稳期间暂停玻璃/渐进模糊背景录制，避免与外层缩放/降采样图层叠加。 */
+internal fun shouldAllowVideoDetailChromeBackdropRecording(
+    parentAllowed: Boolean,
+    isTransitionFinished: Boolean,
+    predictiveBackFrozen: Boolean,
+    navigationTransitionRunning: Boolean,
+    navigationGestureActive: Boolean,
+    navigationRemoving: Boolean,
+): Boolean = parentAllowed &&
+    isTransitionFinished &&
+    !predictiveBackFrozen &&
+    !navigationTransitionRunning &&
+    !navigationGestureActive &&
+    !navigationRemoving
+
 internal fun resolveCoverTakeoverDelayBeforeBackNavigationMillis(): Long {
     // 封面常驻并直接读取根过渡进度，不再需要先抢一帧切换封面再导航。
     return COVER_TAKEOVER_PRE_BACK_DELAY_MILLIS

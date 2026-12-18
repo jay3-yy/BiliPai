@@ -12,6 +12,21 @@ class SpaceVideoPagingSourceTest {
     private fun params(number: Int? = null) = PagingSource.LoadParams.Refresh(SpaceVideoPageKey(number), 1, false)
     private fun video(id: Long) = SpaceVideoItem(aid = id, bvid = "BV$id")
 
+    @Test fun ownerUploadsStartsWithFullFirstPageAndContinuesWithoutProfilePreview() = runTest {
+        val requested = mutableListOf<Int>()
+        val source = spaceVideoPagingSource(null, VideoSortOrder.PUBDATE, 30) { page ->
+            requested += page
+            val start = (page - 1) * 30L + 1
+            SpaceVideoPageChunk(page, (start..start + 29).map(::video), 293)
+        }
+        val first = source.load(params()) as PagingSource.LoadResult.Page<SpaceVideoPageKey, SpaceVideoPageChunk>
+        assertEquals(30, first.data.single().items.size)
+        assertEquals(SpaceVideoPageKey(2), first.nextKey)
+        val next = source.load(params(2)) as PagingSource.LoadResult.Page<SpaceVideoPageKey, SpaceVideoPageChunk>
+        assertEquals(31L, next.data.single().items.first().aid)
+        assertEquals(listOf(1, 2), requested)
+    }
+
     @Test fun locatedWindowContinuesFromItsServerPageWithoutFetchingFirstPageAgain() = runTest {
         val requested = mutableListOf<Int>()
         val source = spaceVideoPagingSource(SpaceVideoPageChunk(4, listOf(video(100)), 180), VideoSortOrder.PUBDATE, 30) { number ->

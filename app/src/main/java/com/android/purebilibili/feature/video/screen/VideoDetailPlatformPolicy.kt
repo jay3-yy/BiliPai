@@ -389,6 +389,21 @@ internal fun toggleVideoDetailFullscreen(
         activity = activity,
         displayContext = displayContext,
     )
+    if (isInMultiWindowMode && !isCompactDevice) {
+        // 大屏/折叠屏分屏与自由小窗内一律走窗口内全屏：不向系统请求横竖屏轴旋转，
+        // 避免右侧播放页点全屏时把整块物理屏幕（连同左侧动态等窗口）一起旋转或锁死方向。
+        val nextFullscreen = !isFullscreenMode
+        onFullscreenRequestChange(
+            if (nextFullscreen) VideoDetailFullscreenRequest.Default
+            else VideoDetailFullscreenRequest.None
+        )
+        onManualPortraitHoldActiveChange(false)
+        activity.applyPlayerRequestedOrientation(
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+            displayContext = displayContext,
+        )
+        return
+    }
     if (isOrientationDrivenFullscreen && isInMultiWindowMode && isFullscreenMode) {
         onFullscreenRequestChange(VideoDetailFullscreenRequest.None)
         if (appOrientationPolicy == com.android.purebilibili.core.store.AppOrientationPolicy.FOLLOW_SYSTEM) {
@@ -612,15 +627,12 @@ internal fun resolvePhoneFullscreenEnterOrientation(
     isVerticalVideo: Boolean,
     preferPortraitForFlatFoldable: Boolean = false
 ): Int? {
-    @Suppress("UNUSED_PARAMETER")
-    val ignoredVerticalVideo = isVerticalVideo
     return when (fullscreenMode) {
         com.android.purebilibili.core.store.FullscreenMode.NONE -> null
         com.android.purebilibili.core.store.FullscreenMode.VERTICAL -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         com.android.purebilibili.core.store.FullscreenMode.HORIZONTAL -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         com.android.purebilibili.core.store.FullscreenMode.AUTO -> {
-            // 竖屏视频已有独立的「竖屏」按钮和上滑手势进入竖屏全屏，点击全屏按钮直接进入横屏全屏。
-            if (preferPortraitForFlatFoldable) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            if (isVerticalVideo || preferPortraitForFlatFoldable) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }

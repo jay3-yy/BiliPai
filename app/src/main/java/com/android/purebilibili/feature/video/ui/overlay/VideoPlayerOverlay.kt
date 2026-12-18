@@ -893,7 +893,7 @@ private fun VideoPlayerOverlayContent(
     val viewportHeightDp = playerBoundsInWindow?.let { bounds ->
         with(density) { bounds.height.toDp().value.toInt() }
     } ?: configuration.screenHeightDp
-    // 竖屏页面的内嵌视频与竖屏全屏共用精简策略；宽屏视频视口不能代表页面方向。
+    // 单视频全屏沿用普通播放控件，竖屏刷视频单独显示互动侧栏。
     val chromeSettings = remember(context) {
         VideoDetailSettingsCache.get(context).player
     }.collectAsStateWithLifecycle().value
@@ -904,10 +904,11 @@ private fun VideoPlayerOverlayContent(
         configurationIsPortrait = configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT,
         isInMultiWindowOrFloatingMode = isInMultiWindowOrFloatingMode,
         viewportHeightDp = viewportHeightDp,
+        singleVideoFullscreen = state.singleVideoFullscreen,
     )
     val simplifiedPortraitChrome = overlayChromeMode.simplifiedPortraitChrome
     val portraitFullscreenChrome = overlayChromeMode.portraitFullscreenChrome
-    val customizeFullscreenMoreMenu = isFullscreen && viewportIsLandscape
+    val customizeFullscreenMoreMenu = isFullscreen && !simplifiedPortraitChrome
     val fullscreenMenuConfiguration = if (customizeFullscreenMoreMenu) {
         chromeSettings?.fullscreenMenu
     } else null
@@ -1422,7 +1423,8 @@ private fun VideoPlayerOverlayContent(
                     showPlayPauseButton = detailControls != null || hideCenterPlayback || portraitFullscreenChrome,
                     isPlaying = effectiveIsPlaying,
                     onPlayPauseClick = { togglePlayPause() },
-                    simplifiedPortrait = simplifiedPortraitChrome,
+                    // 竖向窄栏保留播放、进度和退出键，其余工具由全屏菜单承接。
+                    simplifiedPortrait = simplifiedPortraitChrome || (isFullscreen && !viewportIsLandscape),
                     portraitFullscreenChrome = portraitFullscreenChrome,
                     danmakuEnabled = danmakuEnabled,
                     onDanmakuToggle = onDanmakuToggle,
@@ -3025,6 +3027,11 @@ private fun OverlayVideoSettingsPanelHost(
                 com.android.purebilibili.core.ui.adaptive.canLaunchAdjacentMultiInstance(
                     isLargeScreen = com.android.purebilibili.core.util.LocalWindowSizeClass.current.isTablet,
                     isInMultiWindowMode = com.android.purebilibili.core.ui.adaptive.isActivityMultiWindowCompat(context),
+                ) &&
+                !com.android.purebilibili.core.ui.adaptive.shouldSkipAdjacentSelfRelaunch(
+                    isCallerAdjacentWindow = (context.findActivity() as? com.android.purebilibili.feature.video.VideoActivity)?.isAdjacentWindow == true,
+                    callerBvid = (context.findActivity() as? com.android.purebilibili.feature.video.VideoActivity)?.currentOwnedVideoBvid,
+                    targetBvid = state.bvid,
                 )
             ) {
                 {
@@ -3032,6 +3039,9 @@ private fun OverlayVideoSettingsPanelHost(
                         context = context,
                         bvid = state.bvid,
                         cid = state.cid,
+                        title = state.title,
+                        coverUrl = state.coverUrl,
+                        resumePositionMs = effectiveProgressState.value.current.coerceAtLeast(0L),
                     )
                 }
             } else null,

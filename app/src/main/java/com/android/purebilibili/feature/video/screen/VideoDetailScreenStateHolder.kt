@@ -1352,7 +1352,6 @@ internal fun VideoDetailScreenStateHolder(
     }
     var fullscreenRequest by fullscreenRequestState
     val userRequestedFullscreen = fullscreenRequest != VideoDetailFullscreenRequest.None
-    val singleVideoPortraitFullscreen = fullscreenRequest == VideoDetailFullscreenRequest.SingleVideoPortrait
     val manualPortraitHoldActiveState = rememberSaveable { mutableStateOf(false) }
     var manualPortraitHoldActive by manualPortraitHoldActiveState
     val preserveCurrentFrameOnFullscreenChangeState = remember { mutableStateOf(false) }
@@ -1374,8 +1373,7 @@ internal fun VideoDetailScreenStateHolder(
             initialValue = com.android.purebilibili.core.store.FullscreenMode.AUTO,
             lifecycle = lifecycleOwner.lifecycle
         )
-    val prefersManualFullscreenMode = singleVideoPortraitFullscreen ||
-        fullscreenMode == com.android.purebilibili.core.store.FullscreenMode.NONE ||
+    val prefersManualFullscreenMode = fullscreenMode == com.android.purebilibili.core.store.FullscreenMode.NONE ||
         fullscreenMode == com.android.purebilibili.core.store.FullscreenMode.VERTICAL
     val playerPresentation = remember(
         displayContext,
@@ -1396,8 +1394,18 @@ internal fun VideoDetailScreenStateHolder(
             appOrientationPolicy = appOrientationPolicy,
         )
     }
-    val orientationPolicyDevice = playerPresentation.isOrientationDriven
-    val isOrientationDrivenFullscreen = playerPresentation.isOrientationDriven
+    // 继承全屏时按新视频重新选方向。尺寸尚未返回时保留手动进入的竖屏状态。
+    val infoDimension = detailContentState?.info?.dimension
+    val knownVerticalVideo = when {
+        currentBvid == bvid && initialVerticalFromRoute -> true
+        infoDimension != null && infoDimension.width > 0 && infoDimension.height > 0 -> infoDimension.isVertical
+        else -> null
+    }
+    val singleVideoPortraitFullscreen = playerPresentation.isOrientationDriven &&
+        userRequestedFullscreen && fullscreenMode == FullscreenMode.AUTO &&
+        (knownVerticalVideo ?: (fullscreenRequest == VideoDetailFullscreenRequest.SingleVideoPortrait))
+    val isOrientationDrivenFullscreen = playerPresentation.isOrientationDriven && !singleVideoPortraitFullscreen
+    val orientationPolicyDevice = isOrientationDrivenFullscreen
     val isFullscreenMode = resolveVideoDetailFullscreenMode(
         isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
         isLandscape = isLandscape,
@@ -2355,19 +2363,7 @@ internal fun VideoDetailScreenStateHolder(
 
     // 📱 [优化] 综合合并路由初值、API 信息与 PlayerState 维度，确保第 0 帧即可识别竖屏
     val isVerticalFromPlayer by playerState.isVerticalVideo.collectAsStateWithLifecycle()
-    val infoDimension = detailContentState?.info?.dimension
-    val isVerticalFromInfo = infoDimension?.isVertical == true
-    val isVerticalFromRoute = currentBvid == bvid && initialVerticalFromRoute
-    val hasLandscapeInfo = !isVerticalFromRoute &&
-        infoDimension != null &&
-        infoDimension.width > 0 &&
-        infoDimension.height > 0 &&
-        !infoDimension.isVertical
-    val isVerticalVideo = when {
-        hasLandscapeInfo -> false
-        isVerticalFromRoute || isVerticalFromInfo -> true
-        else -> isVerticalFromPlayer
-    }
+    val isVerticalVideo = knownVerticalVideo ?: isVerticalFromPlayer
     val continuousFullscreenTransitionEnabled = transitionEnabled &&
         isOrientationDrivenFullscreen &&
         orientationPolicyDevice &&
@@ -3869,13 +3865,33 @@ internal fun VideoDetailScreenStateHolder(
     // 导致视频被拉伸；因此窗口内全屏仍使用正常布局，由播放器按视频比例适配窗口。
     val rootCardTransition = com.android.purebilibili.core.ui.transition
         .LocalMiuixVideoCardTransitionState.current
+    val parentBackdropRecordingAllowed =
+        com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current
+    val predictiveBackFrozen =
+        com.android.purebilibili.navigation3.LocalVideoDetailPredictiveBackFrozen.current
+    val detailBackdropRecordingAllowed by remember(
+        parentBackdropRecordingAllowed,
+        isTransitionFinished,
+        predictiveBackFrozen,
+        entryNavigationTransitionScope,
+    ) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            shouldAllowVideoDetailChromeBackdropRecording(
+                parentAllowed = parentBackdropRecordingAllowed,
+                isTransitionFinished = isTransitionFinished,
+                predictiveBackFrozen = predictiveBackFrozen,
+                navigationTransitionRunning = entryNavigationTransitionScope?.isRunning == true,
+                navigationGestureActive = entryNavigationTransitionScope?.gestureActive == true,
+                navigationRemoving = entryNavigationTransitionScope?.isRemoving == true,
+            )
+        }
+    }
     VideoDetailPipPermissionDialog(playerHandlesAndQueue.showPipPermissionDialog)
     VideoDetailRelatedCardLayoutProvider(homeSettingsState = detailSettingsState.homeSettingsHandle) {
     androidx.compose.runtime.CompositionLocalProvider(
         LocalPlaybackResumeFeedback provides playbackEventState,
         com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
-            (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
-                isTransitionFinished),
+            detailBackdropRecordingAllowed,
         com.android.purebilibili.feature.video.ui.components.LocalDetailSweepAllowed provides
             (isVisible && isScreenActive && isTransitionFinished && !isImmersivePlayback &&
                 !isReturnCoverOwnershipSessionActive && !keepLoadedContentForBackPreview),
@@ -5048,7 +5064,10 @@ private fun changeVideoDetailFullscreen(
     } else {
         pendingFullscreenPositionRestoreMs.longValue = -1L
     }
-    if (continuousFullscreenTransitionEnabled) {
+    // 横屏转场等待窗口旋转。竖屏单视频沿用普通全屏请求，窗口方向无需变化。
+    val enterSinglePortrait = event == ContinuousPlayerTransitionEvent.Toggle && !isFullscreenMode &&
+        resolvePhoneFullscreenEnterOrientation(fullscreenMode, isVerticalVideo) == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    if (continuousFullscreenTransitionEnabled && !enterSinglePortrait) {
         applyContinuousPlayerDecision(
             reduceContinuousPlayerTransition(
                 phase = continuousPlayerPhase,

@@ -24,9 +24,21 @@ import com.itgsa.animation.sharedview.ViewAnimationManager
 /** 独立窗口入口；官方转场的启动配置与播放参数分别传递。 */
 internal object VideoActivityLauncher {
     private val openingJobs = WeakHashMap<ComponentActivity, Job>()
+    internal const val EXTRA_ADJACENT_WINDOW = "video_adjacent_window"
     private const val EXTRA_PARENT_SESSION = "video_parent_window_session"
     private val parentWindows = mutableMapOf<String, WeakReference<ComponentActivity>>()
     private val keepLandscapeBack = WeakHashMap<Activity, Boolean>()
+    private var activeAdjacentWindow: WeakReference<VideoActivity>? = null
+
+    internal fun registerAdjacentWindow(activity: VideoActivity) {
+        activeAdjacentWindow = WeakReference(activity)
+    }
+
+    internal fun unregisterAdjacentWindow(activity: VideoActivity) {
+        if (activeAdjacentWindow?.get() === activity) {
+            activeAdjacentWindow = null
+        }
+    }
 
     private fun parentWindowOf(activity: Activity): ComponentActivity? =
         activity.intent?.getStringExtra(EXTRA_PARENT_SESSION)?.let { parentWindows[it]?.get() }
@@ -71,10 +83,12 @@ internal object VideoActivityLauncher {
     ): Intent {
         return Intent(context, VideoActivity::class.java)
             .putExtras(request.toBundle())
+            .putExtra(EXTRA_ADJACENT_WINDOW, true)
             .addFlags(
                 Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
                     Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_MULTIPLE_TASK,
+                    Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+                    Intent.FLAG_ACTIVITY_NO_USER_ACTION,
             )
     }
 
@@ -85,24 +99,68 @@ internal object VideoActivityLauncher {
         cid: Long = 0L,
         title: String = "",
         coverUrl: String = "",
+        resumePositionMs: Long = 0L,
     ): Boolean {
         val trimmedBvid = bvid.trim()
         if (trimmedBvid.isEmpty()) return false
+        val callerVideoActivity = unwrapActivity(context) as? VideoActivity
+        if (
+            com.android.purebilibili.core.ui.adaptive.shouldSkipAdjacentSelfRelaunch(
+                isCallerAdjacentWindow = callerVideoActivity?.isAdjacentWindow == true,
+                callerBvid = callerVideoActivity?.currentOwnedVideoBvid,
+                targetBvid = trimmedBvid,
+            )
+        ) {
+            return false
+        }
+        val request = VideoOpenRequest(
+            bvid = trimmedBvid,
+            cid = cid.coerceAtLeast(0L),
+            title = title,
+            coverUrl = coverUrl,
+            resumePositionMs = resumePositionMs.coerceAtLeast(0L),
+        )
+        val existingAdjacent = activeAdjacentWindow?.get()
+        val existingAlive = existingAdjacent != null && !existingAdjacent.isFinishing && !existingAdjacent.isDestroyed
+        val existingMultiWindow = existingAdjacent != null &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
+            existingAdjacent.isInMultiWindowMode
+        if (
+            existingAdjacent != null &&
+            com.android.purebilibili.core.ui.adaptive.shouldReuseVisibleAdjacentVideoWindow(
+                isAlive = existingAlive,
+                isStarted = existingAdjacent.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
+                isInMultiWindowMode = existingMultiWindow,
+            )
+        ) {
+            MiniPlayerManager.getInstance(context).apply {
+                haltForeignPlaybackForIncomingVideo(trimmedBvid)
+                exitMiniMode(animate = false)
+            }
+            existingAdjacent.openAdjacentVideoRequest(request)
+            return true
+        }
+        if (existingAlive && existingAdjacent != null && existingAdjacent !== callerVideoActivity) {
+            existingAdjacent.finishStaleAdjacentWindow()
+        }
         val intent = buildAdjacentVideoWindowIntent(
             context = context,
-            request = VideoOpenRequest(
-                bvid = trimmedBvid,
-                cid = cid,
-                title = title,
-                coverUrl = coverUrl,
-            ),
+            request = request,
         )
-        MiniPlayerManager.getInstance(context).apply {
-            haltForeignPlaybackForIncomingVideo(trimmedBvid)
-            exitMiniMode(animate = false)
-        }
-        context.startActivity(intent)
-        return true
+        return runCatching {
+            MiniPlayerManager.getInstance(context).apply {
+                haltForeignPlaybackForIncomingVideo(trimmedBvid)
+                exitMiniMode(animate = false)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    private tailrec fun unwrapActivity(context: Context): Activity? = when (context) {
+        is Activity -> context
+        is android.content.ContextWrapper -> unwrapActivity(context.baseContext)
+        else -> null
     }
 
     suspend fun open(

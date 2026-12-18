@@ -7,6 +7,21 @@ import kotlin.test.assertTrue
 class VideoPlayerOverlayChromeModePolicyTest {
 
     @Test
+    fun portraitSingleVideoKeepsStandardControlsAndExitButton() {
+        val mode = resolveVideoPlayerOverlayChromeMode(
+            isFullscreen = true,
+            viewportIsLandscape = false,
+            configurationIsPortrait = true,
+            isInMultiWindowOrFloatingMode = false,
+            viewportHeightDp = 853,
+            singleVideoFullscreen = true,
+        )
+        assertFalse(mode.simplifiedPortraitChrome)
+        assertFalse(mode.portraitFullscreenChrome)
+        assertTrue(shouldShowBottomFullscreenToggle(true, false, mode.portraitFullscreenChrome))
+    }
+
+    @Test
     fun normalPhonePortraitFullscreen_enablesPortraitFullscreenChrome() {
         val mode = resolveVideoPlayerOverlayChromeMode(
             isFullscreen = true,

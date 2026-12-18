@@ -230,6 +230,20 @@ class VideoGestureFeedbackPolicyTest {
     }
 
     @Test
+    fun disabledStoryEntryKeepsVerticalSwipeInSingleVideoPlayer() {
+        assertEquals(
+            false,
+            shouldEnterPortraitFullscreenBySwipe(
+                isFullscreen = false,
+                isPortraitFullscreen = false,
+                isVerticalVideo = true,
+                isPortraitOrientation = true,
+                videoPageStoryEnabled = false,
+            )
+        )
+    }
+
+    @Test
     fun `shouldEnterPortraitFullscreenBySwipe only routes inline portrait vertical videos to portrait fullscreen`() {
         assertEquals(
             true,

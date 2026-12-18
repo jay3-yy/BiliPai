@@ -162,9 +162,10 @@ internal fun resolveVideoPlayerOverlayChromeMode(
     configurationIsPortrait: Boolean,
     isInMultiWindowOrFloatingMode: Boolean,
     viewportHeightDp: Int,
+    singleVideoFullscreen: Boolean = false,
 ): VideoPlayerOverlayChromeMode {
     val simplifiedPortraitChrome = if (isFullscreen) {
-        !viewportIsLandscape
+        !viewportIsLandscape && !singleVideoFullscreen
     } else {
         configurationIsPortrait
     }

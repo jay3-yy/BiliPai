@@ -91,6 +91,11 @@ open class VideoActivity : FragmentActivity() {
     private val isNavigationCardWindow get() = this is NavigationCardActivity
     private var navigationCardHasPlayback = false
     internal val managesPlayback get() = !isNavigationCardWindow || navigationCardHasPlayback
+    internal val isAdjacentWindow: Boolean
+        get() = intent?.getBooleanExtra(VideoActivityLauncher.EXTRA_ADJACENT_WINDOW, false) == true
+    internal var currentOwnedVideoBvid: String? = null
+        private set
+    private var pendingAdjacentRoute by mutableStateOf<String?>(null)
     private var playbackWindowActive by mutableStateOf(true)
     private var finishingBvid: String? = null
     private var finishingPlayer: androidx.media3.common.Player? = null
@@ -155,6 +160,27 @@ open class VideoActivity : FragmentActivity() {
     }
     internal fun onVideoChildLaunchRejected() {
         playbackWindowActive = true
+    }
+
+    internal fun updateOwnedVideoBvid(bvid: String?) {
+        val clean = bvid?.trim().orEmpty()
+        if (clean.isNotEmpty()) currentOwnedVideoBvid = clean
+    }
+
+    internal fun openAdjacentVideoRequest(request: VideoOpenRequest) {
+        updateOwnedVideoBvid(request.bvid)
+        pendingAdjacentRoute = request.toInitialRoute()
+    }
+
+    internal fun finishStaleAdjacentWindow() {
+        finishingBvid = null
+        finishingPlayer = null
+        finishingAudioNowPlayingPrepared = false
+        if (com.android.purebilibili.core.ui.adaptive.shouldFinishAndRemoveAdjacentTask(isAdjacentWindow, isTaskRoot)) {
+            finishAndRemoveTask()
+        } else {
+            super.finish()
+        }
     }
     protected var isInPipMode by mutableStateOf(false)
     private var runtimeJankStats: JankStats? = null
@@ -239,6 +265,10 @@ open class VideoActivity : FragmentActivity() {
         if (request == null) {
             finish()
             return
+        }
+        updateOwnedVideoBvid(request.bvid)
+        if (isAdjacentWindow) {
+            VideoActivityLauncher.registerAdjacentWindow(this)
         }
         val entryDisplayContext = resolveAppDisplayContext()
         val entryIsInMultiWindowOrFloatingMode = isActivityInMultiWindowOrFloatingMode(
@@ -560,6 +590,11 @@ open class VideoActivity : FragmentActivity() {
                 ) {
                 com.android.purebilibili.navigation.AppNavigation(
                     initialVideoRoute = request.toInitialRoute(),
+                    explicitStartupNavigation = isAdjacentWindow,
+                    pendingNavigationRoute = pendingAdjacentRoute,
+                    onPendingNavigationRouteConsumed = { consumed ->
+                        if (pendingAdjacentRoute == consumed) pendingAdjacentRoute = null
+                    },
                     onPrivacyAuthenticationRequired = this@VideoActivity::authenticatePrivacyAccess,
                     videoActivityPlaybackActive = playbackWindowActive,
                     onVideoActivityHome = this@VideoActivity::returnHomeFromPlayback,
@@ -686,6 +721,16 @@ open class VideoActivity : FragmentActivity() {
     }
 
     private fun returnHomeFromPlayback() {
+        val inMultiWindow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode
+        if (
+            com.android.purebilibili.core.ui.adaptive.resolveAdjacentWindowHomeAction(
+                isAdjacentWindow = isAdjacentWindow,
+                isInMultiWindowMode = inMultiWindow,
+            ) == com.android.purebilibili.core.ui.adaptive.AdjacentWindowHomeAction.CLOSE_ADJACENT_WINDOW
+        ) {
+            finish()
+            return
+        }
         if (SystemVideoCardTransition.returnsDirectlyToHome(this)) {
             finish()
             return
@@ -744,12 +789,25 @@ open class VideoActivity : FragmentActivity() {
             }
             if (playbackWindowActive && managesPlayback) {
                 val manager = MiniPlayerManager.getInstance(this)
-                finishingBvid = manager.currentBvid
-                finishingPlayer = manager.player
-                finishingAudioNowPlayingPrepared = appOwnsReturn
+                if (
+                    com.android.purebilibili.core.ui.adaptive.shouldVideoActivityCleanupPlaybackOnExit(
+                        ownedBvid = currentOwnedVideoBvid,
+                        managerCurrentBvid = manager.currentBvid,
+                        managerIsSamePlayer = manager.player != null,
+                        isResumedOwner = true,
+                    )
+                ) {
+                    finishingBvid = manager.currentBvid
+                    finishingPlayer = manager.player
+                    finishingAudioNowPlayingPrepared = appOwnsReturn
+                }
             }
         }
-        super.finish()
+        if (com.android.purebilibili.core.ui.adaptive.shouldFinishAndRemoveAdjacentTask(isAdjacentWindow, isTaskRoot)) {
+            finishAndRemoveTask()
+        } else {
+            super.finish()
+        }
         if (preparingToFinish) {
             if (appOwnsReturn && Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 @Suppress("DEPRECATION")
@@ -761,8 +819,14 @@ open class VideoActivity : FragmentActivity() {
 
     override fun onStop() {
         // 关闭窗口的画面先交给系统，再处理自身播放会话，避免返回前先黑屏。
-        finishingBvid?.takeIf {
-            resumedVideoWindow?.get() === this && MiniPlayerManager.getInstance(this).player === finishingPlayer
+        finishingBvid?.takeIf { bvid ->
+            val manager = MiniPlayerManager.getInstance(this)
+            com.android.purebilibili.core.ui.adaptive.shouldVideoActivityCleanupPlaybackOnExit(
+                ownedBvid = currentOwnedVideoBvid,
+                managerCurrentBvid = bvid,
+                managerIsSamePlayer = manager.player === finishingPlayer,
+                isResumedOwner = resumedVideoWindow?.get() === this,
+            ) && manager.currentBvid == bvid
         }?.let { bvid ->
             val manager = MiniPlayerManager.getInstance(this)
             com.android.purebilibili.core.ui.transition.VideoCardTransitionDiagnostics.measureWork("playback_exit_cleanup") {
@@ -788,6 +852,7 @@ open class VideoActivity : FragmentActivity() {
     
     override fun onDestroy() {
         if (!isChangingConfigurations) {
+            VideoActivityLauncher.unregisterAdjacentWindow(this)
             VideoActivityLauncher.releaseParent(this)
             SystemVideoCardTransition.release(intent.getStringExtra(SystemVideoCardTransition.EXTRA_SESSION))
         }
