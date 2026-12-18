@@ -8,7 +8,7 @@
 2. 添加以下 `registry.json` 订阅地址（启用 GitHub Pages 后推荐使用 Pages 地址，也可直接使用 raw 地址）：
    - `https://<你的GitHub用户名>.github.io/<仓库名>/registry.json`
    - 或 `https://raw.githubusercontent.com/<你的GitHub用户名>/<仓库名>/main/registry.json`
-3. 列表出现「已验签（Ed25519）」徽章后即可按槽位浏览、审查源码并一键安装。
+3. 列表出现「已验签」徽章后即可按槽位浏览、审查源码并一键安装。
 
 ---
 
@@ -23,7 +23,7 @@ git commit -m "chore: init BiliPai BPX v2 community registry"
 git remote add origin https://github.com/<你的用户名>/BiliPai-Plugins.git
 git push -u origin main
 
-# 2. 本地生成 Ed25519 签名密钥对（切勿把私钥提交进 Git！）
+# 2. 本地生成签名密钥对（默认 ECDSA P-256，全版本兼容 Android 8+；切勿把私钥提交进 Git！）
 node scripts/build-registry.mjs --keygen --key-out-dir=/tmp/bpx-keys
 ```
 
@@ -33,7 +33,7 @@ node scripts/build-registry.mjs --keygen --key-out-dir=/tmp/bpx-keys
 4. 打开 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。
 5. 每次合并 PR 到 `main` 后，`.github/workflows/publish-registry.yml` 会自动：
    - 校验 `extensions/` 下全部 `.bpx.js` / `.bpx.json`；
-   - 计算规范化 SHA-256 与 **Ed25519** 签名；
+   - 计算规范化 SHA-256 与加密签名（默认 ECDSA P-256，原生兼容 Android 8+ 全版本，亦支持 Ed25519）；
    - 读取 `revoked.json` 吊销列表；
    - 生成带 `publicKeyPem` 的 `registry.json`，复验所有签名后自动发布到 GitHub Pages。
 
@@ -48,9 +48,10 @@ node scripts/build-registry.mjs --keygen --key-out-dir=/tmp/bpx-keys
    /** @type {BpxPackage} */
    globalThis.BPX = { ... };
    ```
-3. 本地运行静态体检：
+3. 本地运行静态体检与电脑端试跑：
    ```bash
    node scripts/validate-bpx.mjs extensions
+   node scripts/run-bpx.mjs extensions/<你的文件>.bpx.js
    ```
 4. 提交 Pull Request，CI（`validate-pr.yml`）会自动完成格式、权限、域名与 ReDoS 检查，审核合并后自动签名上线。
 

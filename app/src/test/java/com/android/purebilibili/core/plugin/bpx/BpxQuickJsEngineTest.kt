@@ -71,6 +71,7 @@ class BpxQuickJsEngineTest {
                     async run(ctx, settings, emit) {
                       BiliPai.log("info", "start:" + ctx.bvid);
                       const resp = await BiliPai.http.get("https://api.example.com/page");
+                      if (!resp.ok || resp.status !== 200) throw new Error("expected ok=true");
                       const doc = BiliPai.html.parse(resp.body);
                       const msg = doc.selectOne("p.msg")?.text || "";
                       await BiliPai.storage.set("last", msg);
@@ -178,6 +179,48 @@ class BpxQuickJsEngineTest {
 
             assertTrue(engine.verifySyntax("globalThis.BPX = { handlers: {} };").isSuccess)
             assertTrue(engine.verifySyntax("function broken( {").isFailure)
+        } finally {
+            storageDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun quickJsEngine_logsSseCallbackErrorWithoutBreakingStream() = runBlocking {
+        val storageDir: File = Files.createTempDirectory("bpx_qjs_sse_err").toFile()
+        BpxRuntimeLogStore.clear("community.test.sse_err")
+        try {
+            val engine = BpxQuickJsEngine(httpExecutor = FakeHttpExecutor())
+            val script = """
+                globalThis.BPX = {
+                  handlers: {
+                    async run() {
+                      let count = 0;
+                      await BiliPai.http.streamSse("https://api.example.com/sse", { method: "POST", body: "{}" }, () => {
+                        count++;
+                        if (count === 1) throw new Error("callback boom");
+                      });
+                      return { count };
+                    }
+                  }
+                };
+            """.trimIndent()
+            val result = engine.execute(
+                BpxQuickJsExecutionRequest(
+                    extensionId = "community.test.sse_err",
+                    slot = "detail.companion",
+                    script = script,
+                    entryFunction = "run",
+                    arg1Json = "{}",
+                    arg2Json = "{}",
+                    allowedDomains = setOf("api.example.com"),
+                    allowStorage = false,
+                    storageDir = storageDir,
+                    timeoutMs = 3_000L,
+                )
+            )
+            assertTrue(result.contains("\"count\":2"))
+            val logs = BpxRuntimeLogStore.logsFor("community.test.sse_err")
+            assertTrue(logs.any { it.level == BpxLogLevel.WARN && it.message.contains("callback boom") })
         } finally {
             storageDir.deleteRecursively()
         }

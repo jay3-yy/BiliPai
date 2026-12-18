@@ -7,6 +7,8 @@ import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { validateBpxContent } from './validate-bpx.mjs'
+import { runBpxSource } from './run-bpx.mjs'
+import { generateKeypair, signNormalizedPayload, verifyNormalizedPayload } from './build-registry.mjs'
 
 const cookbook = fileURLToPath(new URL('../bpx-cookbook/', import.meta.url))
 const create = fileURLToPath(new URL('./create-bpx.mjs', import.meta.url))
@@ -129,4 +131,48 @@ test('menu notes uses the selected item and only stores its own version on activ
   assert.equal(saved.size, 0)
   await actions.onEvent({ type: 'updated', version: '1.2.0', sequence: 4 })
   assert.deepEqual([...saved], [['lastActiveVersion', '1.2.0']])
+})
+
+test('run-bpx executes offline cookbook scripts with host-aligned context and permission filtering', async () => {
+  for (const file of [
+    'desc-chapters.bpx.js',
+    'link-radar.bpx.js',
+    'scene-lens.bpx.js',
+    'comment-rep.bpx.js',
+    'menu-notes.bpx.js',
+    'quick-copy-meta.bpx.js',
+    'hidden-gems-lens.bpx.js',
+  ]) {
+    const src = readFileSync(join(cookbook, file), 'utf8')
+    const res = await runBpxSource(src)
+    assert.equal(res.ok, true, file)
+    assert.equal(res.stage, 'runtime', file)
+  }
+
+  // Undeclared clipboardWrite must be rejected just like Android BpxPolicy
+  const badClipboard = `
+    globalThis.BPX = {
+      manifest: {
+        bpxVersion: 2,
+        id: "test.local.bad_clip",
+        name: "BadClip",
+        version: "1.0.0",
+        author: { name: "T" },
+        mounts: [{ slot: "action.menu", target: "video_detail", entry: "onAction" }],
+        permissions: { videoContext: ["metadata"] }
+      },
+      handlers: { onAction(ctx) { return { copyText: ctx.title }; } }
+    };
+  `
+  await assert.rejects(() => runBpxSource(badClipboard), /clipboardWrite/)
+})
+
+test('build-registry signs and verifies both ECDSA P-256 (Android 8+) and Ed25519 keys', () => {
+  const sample = readFileSync(join(cookbook, 'link-radar.bpx.js'), 'utf8')
+  for (const alg of ['ecdsa', 'ed25519']) {
+    const { publicKey, privateKey } = generateKeypair(alg)
+    const sig = signNormalizedPayload(sample, privateKey)
+    assert.equal(verifyNormalizedPayload(sample, sig, publicKey), true, alg)
+    assert.equal(verifyNormalizedPayload(sample + '\n// tampered', sig, publicKey), false, alg)
+  }
 })

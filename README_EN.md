@@ -66,13 +66,13 @@ Get APKs and release notes from the [Telegram channel](https://t.me/bilipai666).
 Built-in plugins cover sponsor skipping, ad filtering, Anime4K, danmaku, eye care, recommendations and casting. Additional extension formats include:
 
 - JSON / `.bp` rules: import by URL for content filtering, danmaku processing and more.
-- `.bilipai.js` plugins: add content sources such as live streams, video catalogs and scraped web content.
+- `.bpx.js` / `.bpx.json` extensions (BPX v2): run in an isolated QuickJS process (cookie-free HTTP, exact domain allowlist, automatic circuit breaker) across seven host slots (`detail.companion`, `action.menu`, `player.track`, `home.lens`, `community.craft`, `feed.pipe`, `theme.skin`), installable via signed registries, local files, or pasted source / preview links.
+- `.bilipai.js` plugins: add content sources such as live streams, video catalogs and scraped web content inside QuickJS.
 - `.bpskin` skin packs: import backgrounds, colors and selected motion assets without executing code.
-- `.bpplugin` Kotlin packages: package previews and capability authorization are supported; external Dex execution is not yet available.
 
 Enable **去广告增强** (ad filtering) in the plugin center and edit **视频标签屏蔽词** to block keywords in actual video tags across home recommendations, search results and related videos. Refresh the list after changing rules. With no tag keywords, no extra tag requests are made. Tag lookups coalesce requests for the same video, cap concurrency and back off after failures or rate limits; completed lookups backfill active home and related lists, while failed or timed-out lookups keep videos whose tags could not be checked.
 
-Review the source and declared permissions before importing third-party plugins. See the [plugin development guide](docs/PLUGIN_DEVELOPMENT.md), [Kotlin plugin SDK](plugins/sdk/README.md) and [JS plugin examples](examples/plugins/README.md).
+Review the source and declared permissions before importing third-party extensions. See the [extension development guide](docs/PLUGIN_DEVELOPMENT.md), [official cookbook](plugins/bpx-cookbook/), [standalone community registry template](plugins/community-registry/README.md), and [legacy JS plugin examples](examples/plugins/README.md).
 
 ## Recent updates
 

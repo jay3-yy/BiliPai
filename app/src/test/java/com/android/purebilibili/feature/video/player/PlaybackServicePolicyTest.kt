@@ -52,11 +52,11 @@ class PlaybackServicePolicyTest {
     @Test
     fun `fallback notification icon should follow selected app icon`() {
         assertEquals(
-            R.mipmap.ic_launcher_3d,
+            R.drawable.ic_notif_play_window,
             resolvePlaybackServiceFallbackIconRes("icon_3d")
         )
         assertEquals(
-            R.mipmap.ic_launcher_blue_snow_maid_monochrome,
+            R.drawable.ic_notif_blue_snow_maid,
             resolvePlaybackServiceFallbackIconRes("unknown")
         )
     }

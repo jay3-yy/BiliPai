@@ -97,7 +97,7 @@ interface BiliPaiBridge {
   /**
    * Extension-scoped, account-isolated key-value storage.
    * Requires `manifest.permissions.storage = true`.
-   * Limit: 64 KiB per value, max 64 keys per extension.
+   * Limit: 64 KiB per value, max 128 keys per extension.
    */
   readonly storage: {
     get(key: string): Promise<string | null>;
@@ -276,7 +276,7 @@ interface BpxSkinSpec {
 }
 
 interface BpxManifest {
-  bpxVersion: 2;
+  bpxVersion: 1 | 2;
   /** Reverse-DNS unique id (e.g. `"community.author.my_ext"`). */
   id: string;
   name: string;
@@ -297,6 +297,12 @@ interface BpxManifest {
 
 // ==================== Slot Context & Output Contracts ====================
 
+interface BpxCallbackContext {
+  action: string;
+  payload?: string | null;
+  turn: number;
+}
+
 interface BpxVideoContext {
   bvid?: string;
   aid?: number;
@@ -307,7 +313,9 @@ interface BpxVideoContext {
   ownerMid?: number;
   ownerName?: string;
   url?: string;
-  subtitles?: Array<{ from: number; to: number; content: string }>;
+  subtitles?: Array<{ fromSec: number; toSec: number; content: string }>;
+  /** Present when triggered by a sheet button with `callbackAction`. */
+  callback?: BpxCallbackContext;
 }
 
 interface BpxActionMenuContext extends BpxVideoContext {
@@ -327,9 +335,8 @@ interface BpxLensCandidate {
   bvid: string;
   title: string;
   ownerName?: string;
-  ownerMid?: number;
   durationSec?: number;
-  viewCount?: number;
+  playCount?: number;
   likeCount?: number;
 }
 
@@ -340,14 +347,13 @@ interface BpxHomeLensContext {
 
 interface BpxCommentSnapshotItem {
   rpid: number | string;
-  uname: string;
-  message: string;
-  like?: number;
+  memberName: string;
+  content: string;
+  likeCount?: number;
 }
 
 interface BpxCommunityCraftContext {
   bvid?: string;
-  title?: string;
   comments?: BpxCommentSnapshotItem[];
 }
 
@@ -377,12 +383,20 @@ interface BpxActionButton {
   copyText?: string;
   /** HTTPS URL only. Requires `permissions.openExternalLink = true`. */
   openUri?: string;
+  /** Local playback jump target in seconds (no extra permission required). */
+  seekSec?: number;
+  /** Re-invokes the same mount handler with `ctx.callback` (max 12 turns per sheet session). */
+  callbackAction?: string;
+  /** Optional UTF-8 payload (<= 4 KiB) passed back as `ctx.callback.payload`. */
+  callbackPayload?: string;
 }
 
 type BpxSheetBlock =
   | { type: 'markdown'; content: string }
   | { type: 'timestamps'; items: BpxTimestampAnchor[] }
   | { type: 'kv'; rows: BpxKvRow[] }
+  | { type: 'callout'; title?: string; content: string }
+  | { type: 'table'; title?: string; headers?: string[]; tableRows: string[][] }
   | { type: 'actions'; buttons: BpxActionButton[] };
 
 interface BpxSheetDocument {
@@ -448,7 +462,7 @@ interface BpxCommentCraftResult {
     summary?: string;
     timestamps?: BpxTimestampAnchor[];
   };
-  foldRpids?: number[];
+  foldRpids?: Array<number | string>;
 }
 
 // ==================== Handlers & Package Root ====================

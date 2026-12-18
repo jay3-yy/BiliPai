@@ -46,6 +46,49 @@ const FORBIDDEN_GLOBALS = [
   { pattern: /\b_0x[0-9a-fA-F]{3,}\b/, name: '混淆标识符 (_0x...)', hint: '官方精选源严禁提交混淆压缩代码' }
 ]
 
+function stripCommentsAndStrings(source) {
+  let out = ''
+  let i = 0
+  const n = source.length
+  while (i < n) {
+    const ch = source[i]
+    const next = source[i + 1]
+    if (ch === '/' && next === '/') {
+      i += 2
+      while (i < n && source[i] !== '\n') i++
+      out += '\n'
+    } else if (ch === '/' && next === '*') {
+      i += 2
+      while (i + 1 < n && !(source[i] === '*' && source[i + 1] === '/')) {
+        if (source[i] === '\n') out += '\n'
+        i++
+      }
+      i += 2
+      out += ' '
+    } else if (ch === '"' || ch === "'" || ch === '`') {
+      const quote = ch
+      i++
+      while (i < n) {
+        if (source[i] === '\\') {
+          i += 2
+          continue
+        }
+        if (source[i] === quote) {
+          i++
+          break
+        }
+        if (source[i] === '\n') out += '\n'
+        i++
+      }
+      out += ' '
+    } else {
+      out += ch
+      i++
+    }
+  }
+  return out
+}
+
 function extractBalancedBlock(source, startIdx) {
   let depth = 0
   let inStr = null
@@ -181,8 +224,9 @@ export function validateBpxContent(rawSource, fileLabel = '<stdin>') {
       return { file: fileLabel, ok: false, format, manifest: null, issues }
     }
   } else {
+    const codeWithoutLiterals = stripCommentsAndStrings(trimmed)
     for (const r of FORBIDDEN_GLOBALS) {
-      if (r.pattern.test(trimmed)) {
+      if (r.pattern.test(codeWithoutLiterals)) {
         issues.push({ severity: 'error', code: 'FORBIDDEN_GLOBAL', message: `命中禁用接口或混淆特征: ${r.name}`, hint: r.hint })
       }
     }

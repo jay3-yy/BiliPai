@@ -45,10 +45,68 @@ jobs:
           fs.writeFileSync('/tmp/bpx-bot/report.json', JSON.stringify(report, null, 2));
 
           if (report.ok && report.manifest) {
+            const registryPath = 'plugins/bpx-cookbook/registry.json';
+            const registry = JSON.parse(fs.readFileSync(registryPath, 'utf8'));
+            const existingIdx = (registry.extensions || []).findIndex((e) => e.id === report.manifest.id);
+            const reservedPrefix = /^(official|demo)\./.test(report.manifest.id);
+            if (reservedPrefix) {
+              report.ok = false;
+              report.issues = [
+                ...(report.issues || []),
+                {
+                  code: 'RESERVED_ID_PREFIX',
+                  message: `扩展 ID "${report.manifest.id}" 使用了保留前缀 official.* / demo.*`,
+                  hint: '社区投稿请使用 community.<作者>.<扩展名> 反向域名 ID'
+                }
+              ];
+            } else if (existingIdx >= 0) {
+              const prevAuthor = String(registry.extensions[existingIdx].authorName || '').trim();
+              const nextAuthor = String(report.manifest.author?.name || '').trim();
+              if (prevAuthor && nextAuthor && prevAuthor !== nextAuthor) {
+                report.ok = false;
+                report.issues = [
+                  ...(report.issues || []),
+                  {
+                    code: 'ID_CONFLICT',
+                    message: `扩展 ID "${report.manifest.id}" 已被作者「${prevAuthor}」占用`,
+                    hint: '若你是原扩展维护者请保持 author.name 一致，否则请更换唯一 ID'
+                  }
+                ];
+              }
+            }
+            fs.writeFileSync('/tmp/bpx-bot/report.json', JSON.stringify(report, null, 2));
+          }
+
+          if (report.ok && report.manifest) {
             const ext = report.format === 'json' ? 'bpx.json' : 'bpx.js';
-            const targetRel = `plugins/community/bpx/${report.manifest.id}.${ext}`;
+            const fileName = `${report.manifest.id}.${ext}`;
+            const targetRel = `plugins/bpx-cookbook/${fileName}`;
             fs.mkdirSync(path.dirname(targetRel), { recursive: true });
             fs.writeFileSync(targetRel, rawCode + '\n', 'utf8');
+
+            const registryPath = 'plugins/bpx-cookbook/registry.json';
+            const registry = JSON.parse(fs.readFileSync(registryPath, 'utf8'));
+            const newEntry = {
+              id: report.manifest.id,
+              name: report.manifest.name,
+              version: report.manifest.version,
+              minAppVersionCode: report.manifest.bpxVersion >= 2 ? 685 : 1,
+              slots: [...new Set((report.manifest.mounts || []).map((m) => m.slot))],
+              description: report.manifest.description || '',
+              downloadUrl: `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY}/main/${targetRel}`,
+              sha256: report.sha256,
+              authorName: report.manifest.author?.name || process.env.ISSUE_USER,
+              ...(typeof report.manifest.author?.biliMid === 'number'
+                ? { authorBiliMid: report.manifest.author.biliMid }
+                : {}),
+              changelog: `社区投稿 (#${process.env.ISSUE_NUMBER}) by @${process.env.ISSUE_USER}`
+            };
+            const idx = (registry.extensions || []).findIndex((e) => e.id === newEntry.id);
+            if (idx >= 0) registry.extensions[idx] = newEntry;
+            else registry.extensions.push(newEntry);
+            registry.updatedAt = new Date().toISOString();
+            fs.writeFileSync(registryPath, JSON.stringify(registry, null, 2) + '\n', 'utf8');
+
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `valid=true\n`);
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `ext_id=${report.manifest.id}\n`);
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `ext_name=${report.manifest.name}\n`);
@@ -98,7 +156,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add "$TARGET_FILE"
+          git add "$TARGET_FILE" plugins/bpx-cookbook/registry.json
           git commit -m "feat(bpx): add community extension ${EXT_ID} by @${AUTHOR_LOGIN} (#${ISSUE_NUM})" || true
           git push -f origin "$BRANCH"
 

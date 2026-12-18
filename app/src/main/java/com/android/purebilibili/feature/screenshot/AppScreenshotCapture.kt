@@ -16,6 +16,8 @@ import android.provider.MediaStore
 import android.view.PixelCopy
 import android.view.View
 import android.view.Window
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.android.purebilibili.core.util.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -45,6 +47,9 @@ suspend fun captureAndSaveAppScreenshotImage(
     isDarkTheme: Boolean = false,
     watermarkContext: AppScreenshotWatermarkContext? = null,
 ): AppScreenshotSavedImage {
+    val statusBarHeightPx = withContext(Dispatchers.Main.immediate) {
+        resolveCurrentWindowStatusBarTopPx(activity)
+    }
     val bitmap = captureCurrentAppWindow(activity = activity)
         ?: return AppScreenshotSavedImage(AppScreenshotResult.CaptureFailed)
     val fileName = buildAppScreenshotFileName(timestampMs = timestampMs)
@@ -57,6 +62,7 @@ suspend fun captureAndSaveAppScreenshotImage(
                 source = bitmap,
                 isDarkTheme = isDarkTheme,
                 watermarkContext = watermarkContext,
+                statusBarHeightPx = statusBarHeightPx,
             ).also { watermarkedBitmap = it }
         } else {
             bitmap
@@ -71,6 +77,12 @@ suspend fun captureAndSaveAppScreenshotImage(
         watermarkedBitmap?.recycle()
         bitmap.recycle()
     }
+}
+
+fun resolveCurrentWindowStatusBarTopPx(activity: Activity): Int {
+    val insets = ViewCompat.getRootWindowInsets(activity.window.decorView) ?: return 0
+    if (!insets.isVisible(WindowInsetsCompat.Type.statusBars())) return 0
+    return insets.getInsets(WindowInsetsCompat.Type.statusBars()).top.coerceAtLeast(0)
 }
 
 suspend fun captureCurrentAppWindow(activity: Activity): Bitmap? = withContext(Dispatchers.Main.immediate) {

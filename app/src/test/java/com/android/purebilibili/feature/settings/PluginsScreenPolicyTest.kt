@@ -141,4 +141,25 @@ class PluginsScreenPolicyTest {
         )
     }
 
+    @Test
+    fun resolvePluginCenterBottomDockWidthDp_scalesForFontAndClampsToNarrowAndWideContainers() {
+        assertEquals(236f, resolvePluginCenterBottomDockWidthDp(containerWidthDp = 412f, fontScale = 1f))
+        assertEquals(236f, resolvePluginCenterBottomDockWidthDp(containerWidthDp = 840f, fontScale = 1f))
+        assertEquals(208f, resolvePluginCenterBottomDockWidthDp(containerWidthDp = 240f, fontScale = 1f))
+        assertEquals(150f, resolvePluginCenterBottomDockWidthDp(containerWidthDp = 170f, fontScale = 1f))
+        assertTrue(
+            resolvePluginCenterBottomDockWidthDp(containerWidthDp = 412f, fontScale = 1.3f) >
+                resolvePluginCenterBottomDockWidthDp(containerWidthDp = 412f, fontScale = 1f),
+        )
+    }
+
+    @Test
+    fun resolvePluginCenterBottomContentPaddingDp_clearsHostInsetAndFloatingDock() {
+        val standalone = resolvePluginCenterBottomContentPaddingDp(hostBottomInsetDp = 24f, dockHeightDp = 56f)
+        val hosted = resolvePluginCenterBottomContentPaddingDp(hostBottomInsetDp = 88f, dockHeightDp = 56f)
+        assertEquals(120f, standalone)
+        assertEquals(184f, hosted)
+        assertTrue(hosted > standalone)
+    }
+
 }

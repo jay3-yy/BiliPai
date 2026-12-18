@@ -374,7 +374,7 @@ class PlaybackService : MediaSessionService() {
         val text = owner?.currentOwner?.takeIf { it.isNotBlank() }
             ?: getString(com.android.purebilibili.R.string.w10b_preparing_playback_controls)
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(resolveNotificationIconRes(SettingsManager.getAppIconSync(this)))
+            .setSmallIcon(resolveNotificationIconRes(SettingsManager.getEffectiveAppIconSync(this)))
             .setContentTitle(title)
             .setContentText(text)
             .setOnlyAlertOnce(true)

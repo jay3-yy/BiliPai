@@ -32,10 +32,6 @@
     <item type="mipmap" name="ic_launcher_blue_snow_maid_light_foreground">@mipmap/ic_launcher_shared_3487e0e91fdf6a8c</item>
     <item type="mipmap" name="ic_launcher_blue_snow_maid_light_round">@mipmap/ic_launcher_frameless_tilt_light_round</item>
     <item type="mipmap" name="ic_launcher_blue_snow_maid_round">@mipmap/ic_launcher_frameless_tilt_light_round</item>
-    <item type="mipmap" name="ic_launcher_foreground">@mipmap/ic_launcher_shared_7fbe65544fa52253</item>
-    <item type="mipmap" name="ic_launcher_retro">@mipmap/ic_launcher_shared_0ab378dbfc46fd91</item>
-    <item type="mipmap" name="ic_launcher_retro_round">@mipmap/ic_launcher_shared_0ab378dbfc46fd91</item>
-    <item type="mipmap" name="ic_launcher_yuki_foreground">@mipmap/ic_launcher_shared_7fbe65544fa52253</item>
     <item type="mipmap" name="ic_launcher_blue_snow_maid_front_monochrome">@mipmap/ic_launcher_shared_0098e6c29000361f</item>
     <item type="mipmap" name="ic_launcher_blue_snow_maid_monochrome">@mipmap/ic_launcher_shared_0098e6c29000361f</item>
     <item type="mipmap" name="ic_launcher_frameless_tilt_foreground">@mipmap/ic_launcher_shared_3487e0e91fdf6a8c</item>

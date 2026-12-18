@@ -1,0 +1,84 @@
+name: BPX Sign Official Cookbook Registry
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/bpx-cookbook/*.bpx.js'
+      - 'plugins/bpx-cookbook/*.bpx.json'
+      - 'plugins/bpx-cookbook/registry.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sign-registry:
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, '[skip bpx-sign]')"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Sign official registry if secret is configured
+        id: sign
+        env:
+          BPX_REGISTRY_PRIVATE_KEY: ${{ secrets.BPX_REGISTRY_PRIVATE_KEY }}
+        run: |
+          if [ -z "$BPX_REGISTRY_PRIVATE_KEY" ]; then
+            echo "BPX_REGISTRY_PRIVATE_KEY is not configured; skipping auto-sign."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node - <<'EOF'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import { derivePublicKeyPem, signNormalizedPayload } from './plugins/tools/build-registry.mjs';
+          import { validateBpxContent } from './plugins/tools/validate-bpx.mjs';
+
+          const privPem = process.env.BPX_REGISTRY_PRIVATE_KEY;
+          const pubPem = derivePublicKeyPem(privPem).trim();
+          const regPath = 'plugins/bpx-cookbook/registry.json';
+          const reg = JSON.parse(fs.readFileSync(regPath, 'utf8'));
+          reg.publicKeyPem = pubPem;
+
+          let changed = false;
+          for (const entry of reg.extensions || []) {
+            const fileName = path.basename(new URL(entry.downloadUrl).pathname);
+            const raw = fs.readFileSync(path.join('plugins/bpx-cookbook', fileName), 'utf8');
+            const check = validateBpxContent(raw, fileName);
+            if (!check.ok) {
+              throw new Error(`Validation failed for ${fileName}: ${JSON.stringify(check.issues)}`);
+            }
+            const nextSig = signNormalizedPayload(raw, privPem);
+            if (entry.sha256 !== check.sha256 || entry.signature !== nextSig) {
+              entry.sha256 = check.sha256;
+              entry.signature = nextSig;
+              changed = true;
+            }
+          }
+          if (changed) {
+            reg.updatedAt = new Date().toISOString();
+            fs.writeFileSync(regPath, JSON.stringify(reg, null, 2) + '\n', 'utf8');
+          }
+          EOF
+          node plugins/tools/build-registry.mjs --verify --dir=plugins/bpx-cookbook --registry=plugins/bpx-cookbook/registry.json
+          if [ -n "$(git status --porcelain plugins/bpx-cookbook/registry.json)" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit updated registry signatures
+        if: steps.sign.outputs.signed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plugins/bpx-cookbook/registry.json
+          git commit -m "chore(bpx): refresh official registry signatures [skip bpx-sign]"
+          git push

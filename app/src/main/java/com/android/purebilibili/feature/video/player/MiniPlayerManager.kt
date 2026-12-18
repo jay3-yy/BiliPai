@@ -4796,8 +4796,12 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 combine(
                     SettingsManager.getAppThemeSettings(context),
                     SettingsManager.getSuperIslandMediaShareEnabled(context),
-                    ::Pair,
-                ).collect { (settings, superIslandShareEnabled) ->
+                    SettingsManager.getAppIcon(context),
+                    SettingsManager.getAppIconDarkOverrideEnabled(context),
+                    SettingsManager.getAppIconDark(context),
+                ) { settings, superIslandShareEnabled, _, _, _ ->
+                    settings to superIslandShareEnabled
+                }.collect { (settings, superIslandShareEnabled) ->
                     notificationThemeSettings = settings
                     notificationSuperIslandShareEnabled = superIslandShareEnabled
                     notificationThemeMetadata?.let { (latestTitle, latestArtist) ->
@@ -4813,7 +4817,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
     /** 只补充品牌外观和当前内容；播放状态、按钮和通知发布由媒体服务负责。 */
     internal fun decoratePlaybackNotification(notification: android.app.Notification): android.app.Notification {
         val builder = android.app.Notification.Builder.recoverBuilder(context, notification)
-            .setSmallIcon(resolveNotificationIconRes(SettingsManager.getAppIconSync(context)))
+            .setSmallIcon(resolveNotificationIconRes(SettingsManager.getEffectiveAppIconSync(context)))
             .setContentTitle(currentTitle)
             .setContentText(currentOwner)
             .setContentIntent(PendingIntent.getActivity(

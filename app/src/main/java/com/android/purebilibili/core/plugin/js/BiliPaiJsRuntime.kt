@@ -2,7 +2,6 @@ package com.android.purebilibili.core.plugin.js
 
 import android.content.Context
 import com.android.purebilibili.R
-import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.plugin.bpx.BpxHtmlSession
 import com.android.purebilibili.core.plugin.bpx.BpxLogLevel
 import com.android.purebilibili.core.plugin.bpx.BpxNetworkGuard
@@ -10,6 +9,8 @@ import com.android.purebilibili.core.plugin.bpx.BpxOfflineCodec
 import com.android.purebilibili.core.plugin.bpx.BpxRuntimeLogStore
 import com.android.purebilibili.core.plugin.web.PluginSafety
 import com.android.purebilibili.core.plugin.web.PluginsPaused
+import com.android.purebilibili.core.plugin.web.SandboxHostBase
+import com.android.purebilibili.core.plugin.web.SandboxHostBase.bindHtmlFunctions
 import com.android.purebilibili.core.plugin.web.SandboxHttpCalls
 import com.android.purebilibili.core.plugin.web.WebSandboxClient
 import com.android.purebilibili.core.store.TokenManager
@@ -21,7 +22,7 @@ import com.dokar.quickjs.QuickJsException
 import com.dokar.quickjs.QuickJsInterruptedException
 import com.dokar.quickjs.binding.define
 import java.io.File
-import java.util.concurrent.TimeUnit
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,11 +38,9 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import okhttp3.CookieJar
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
@@ -305,29 +304,12 @@ class BiliPaiJsRuntime(
                     val headersJson = args.getOrNull(2)?.toString().orEmpty()
                     executeHttpPost(url, body, headersJson, calls)
                 }
-                function("domParse") { args ->
-                    htmlSession.parse(args.getOrNull(0)?.toString().orEmpty())
-                }
-                function("domSelect") { args ->
-                    val docId = (args.getOrNull(0) as? Number)?.toInt() ?: 0
-                    val sel = args.getOrNull(1)?.toString().orEmpty()
-                    htmlSession.select(docId, sel, 200)
-                }
-                function("domSelectOne") { args ->
-                    val docId = (args.getOrNull(0) as? Number)?.toInt() ?: 0
-                    val sel = args.getOrNull(1)?.toString().orEmpty()
-                    htmlSession.selectOne(docId, sel)
-                }
-                function("domSelectFrag") { args ->
-                    val frag = args.getOrNull(0)?.toString().orEmpty()
-                    val sel = args.getOrNull(1)?.toString().orEmpty()
-                    htmlSession.selectFragment(frag, sel, 200)
-                }
-                function("domSelectOneFrag") { args ->
-                    val frag = args.getOrNull(0)?.toString().orEmpty()
-                    val sel = args.getOrNull(1)?.toString().orEmpty()
-                    htmlSession.selectOneFragment(frag, sel)
-                }
+                bindHtmlFunctions(
+                    htmlSession = htmlSession,
+                    prefix = "dom",
+                    fragmentSuffix = "Frag",
+                    defaultLimit = 200,
+                )
                 function("storageGet") { args ->
                     if (!allowStorage) throw SecurityException("插件未授予 PLUGIN_STORAGE 存储权限")
                     val key = args.getOrNull(0)?.toString().orEmpty()
@@ -353,7 +335,7 @@ class BiliPaiJsRuntime(
                 }
                 function("log") { args ->
                     val msg = args.getOrNull(0)?.toString().orEmpty()
-                    BpxRuntimeLogStore.append(pluginId, "legacy.js", BpxLogLevel.INFO, msg)
+                    SandboxHostBase.appendLog(pluginId, "legacy.js", BpxLogLevel.INFO, msg)
                     Unit
                 }
             }
@@ -420,21 +402,18 @@ class BiliPaiJsRuntime(
     }
 
     private fun executeOkHttp(request: Request, calls: SandboxHttpCalls): String {
-        return calls.execute(isolatedHttpClient.newCall(request)) { response ->
-            val headers = LinkedHashMap<String, String>()
-            for (i in 0 until response.headers.size) {
-                headers[response.headers.name(i)] = response.headers.value(i)
-            }
-            json.encodeToString(
-                HttpResponse(
-                    code = response.code,
-                    body = response.body.source().let { source ->
-                        require(!source.request(4L * 1024 * 1024 + 1)) { "响应超过 4 MiB" }
-                        response.body.string()
-                    },
-                    headers = headers,
+        return try {
+            calls.execute(SandboxHostBase.sharedHttpClient.newCall(request)) { response ->
+                json.encodeToString(
+                    HttpResponse(
+                        code = response.code,
+                        body = SandboxHostBase.readBoundedUtf8(response.body.source(), 4 * 1024 * 1024, "响应超过 4 MiB"),
+                        headers = response.headers.toMap(),
+                    )
                 )
-            )
+            }
+        } catch (err: IOException) {
+            throw SandboxHostBase.wrapNetworkFailure(err)
         }
     }
 
@@ -450,20 +429,8 @@ class BiliPaiJsRuntime(
         }
     }
 
-    private fun parseHeaders(headersJson: String): Headers {
-        val builder = Headers.Builder()
-        val obj = runCatching { json.parseToJsonElement(headersJson) as? JsonObject }.getOrNull()
-        obj?.forEach { (k, v) ->
-            val value = (v as? JsonPrimitive)?.content
-            if (k.isNotBlank() && value != null && !k.equals("Cookie", ignoreCase = true)) {
-                builder.add(k, value)
-            }
-        }
-        if (builder["User-Agent"] == null) {
-            builder.add("User-Agent", DEFAULT_USER_AGENT)
-        }
-        return builder.build()
-    }
+    private fun parseHeaders(headersJson: String): Headers =
+        SandboxHostBase.buildHeaders(SandboxHostBase.parseHeadersMap(json, headersJson), DEFAULT_USER_AGENT)
 
     private fun decodeMediaItems(payload: String): List<BiliPaiJsMediaItem> =
         json.decodeFromString(ListSerializer(BiliPaiJsMediaItem.serializer()), payload)
@@ -482,16 +449,6 @@ class BiliPaiJsRuntime(
         const val DETAIL_CACHE_MODULE_ID = "__detail__"
         const val DANMAKU_CACHE_MODULE_ID = "__danmaku__"
         const val DEFAULT_USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 BiliPai/QuickJS"
-
-        val isolatedHttpClient: OkHttpClient by lazy {
-            BpxNetworkGuard.restrict(OkHttpClient.Builder())
-                .cookieJar(CookieJar.NO_COOKIES)
-                .protocols(NetworkModule.resolveSharedNetworkProtocols())
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(25, TimeUnit.SECONDS)
-                .build()
-                .also { NetworkModule.registerIdleConnectionPool(it.connectionPool) }
-        }
     }
 }
 

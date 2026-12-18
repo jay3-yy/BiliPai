@@ -136,11 +136,65 @@ private fun BpxActionPicker(
     var error by remember { mutableStateOf<String?>(null) }
     var document by remember { mutableStateOf<BpxSheetDocument?>(null) }
     var selected by remember { mutableStateOf<Pair<InstalledBpxRecord, BpxMount>?>(null) }
+    var lastSnapshot by remember { mutableStateOf<JsonObject?>(null) }
+    var callbackTurn by remember { mutableStateOf(0) }
     val selectedEntry = selected
+
+    fun executeAction(
+        entry: Pair<InstalledBpxRecord, BpxMount>,
+        payload: JsonObject,
+        isCallback: Boolean,
+    ) {
+        val (record, mount) = entry
+        val identity = TokenManager.accountIdentity.value
+        val generation = PluginSafety.generation
+        running = true
+        error = null
+        task = scope.launch {
+            try {
+                val result = BpxSandboxRuntime.runActionMenu(context, record, mount, payload)
+                if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+                    identity != TokenManager.accountIdentity.value || generation != PluginSafety.generation ||
+                    PluginSafety.paused.value || !BpxInstaller.isCurrent(record)
+                ) return@launch
+                result.onSuccess {
+                    applyBpxAction(context, record, mount, it)
+                    if (it.sheet != null) document = it.sheet else if (!isCallback) onComplete()
+                }.onFailure {
+                    error = it.message ?: context.getString(R.string.w15_bpx_exec_err)
+                }
+            } finally {
+                running = false
+            }
+        }
+    }
+
     if (selectedEntry != null && document != null && BpxInstaller.isCurrent(selectedEntry.first)) {
-        BpxResultSheet(selectedEntry.first, selectedEntry.second, false, null, document, null) {
+        BpxResultSheet(
+            record = selectedEntry.first,
+            mount = selectedEntry.second,
+            sheetLoading = running,
+            sheetError = error,
+            sheetDoc = document,
+            onTimestampClick = null,
+            onCallbackClick = { action, payload ->
+                val base = lastSnapshot ?: return@BpxResultSheet
+                if (running || !owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@BpxResultSheet
+                val nextTurn = callbackTurn + 1
+                if (nextTurn > MAX_BPX_CALLBACK_TURNS) {
+                    error = context.getString(R.string.w15_bpx_callback_limit_fmt, MAX_BPX_CALLBACK_TURNS)
+                    return@BpxResultSheet
+                }
+                callbackTurn = nextTurn
+                task?.cancel()
+                executeAction(selectedEntry, base.withBpxCallback(action, payload, nextTurn), isCallback = true)
+            },
+        ) {
+            task?.cancel()
             document = null
             selected = null
+            lastSnapshot = null
+            callbackTurn = 0
         }
         return
     }
@@ -163,29 +217,11 @@ private fun BpxActionPicker(
                         showChevron = false,
                         onClick = if (running) null else ({
                             if (!running) {
-                                val identity = TokenManager.accountIdentity.value
-                                val generation = PluginSafety.generation
                                 val snapshot = input()
                                 selected = entry
-                                running = true
-                                error = null
-                                task = scope.launch {
-                                    try {
-                                        val result = BpxSandboxRuntime.runActionMenu(context, record, mount, snapshot)
-                                        if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-                                            identity != TokenManager.accountIdentity.value || generation != PluginSafety.generation ||
-                                            PluginSafety.paused.value || !BpxInstaller.isCurrent(record)
-                                        ) return@launch
-                                        result.onSuccess {
-                                            applyBpxAction(context, record, mount, it)
-                                            if (it.sheet != null) document = it.sheet else onComplete()
-                                        }.onFailure {
-                                            error = it.message ?: context.getString(R.string.w15_bpx_exec_err)
-                                        }
-                                    } finally {
-                                        running = false
-                                    }
-                                }
+                                lastSnapshot = snapshot
+                                callbackTurn = 0
+                                executeAction(entry, snapshot, isCallback = false)
                             }
                         }),
                     )

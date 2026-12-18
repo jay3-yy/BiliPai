@@ -3054,12 +3054,16 @@ private fun VideoPageItem(
             )
         )
     }
-    var currentVideoAspect by remember(bvid, currentPlayingBvid, knownVideoAspectRatio) {
+    val isPlayerReadyForThisVideo = bvid == currentPlayingBvid &&
+        (itemCid <= 0L || itemCid == currentPlayingCid)
+    var currentVideoAspect by remember(
+        bvid, itemCid, currentPlayingBvid, currentPlayingCid, isCurrentPage, knownVideoAspectRatio,
+    ) {
         mutableFloatStateOf(
             resolvePortraitInitialVideoAspectRatio(
                 itemBvid = bvid,
                 currentPlayingBvid = currentPlayingBvid.takeIf {
-                    shouldSkipPortraitReloadForCurrentMedia(
+                    isPlayerReadyForThisVideo && shouldSkipPortraitReloadForCurrentMedia(
                         currentPlayingBvid, bvid, exoPlayer.currentMediaItem?.mediaId,
                         currentPlayingCid, currentPlayingCid,
                     )
@@ -3076,6 +3080,7 @@ private fun VideoPageItem(
     DisposableEffect(
         exoPlayer,
         bvid,
+        itemCid,
         isCurrentPage,
         currentPlayingBvid,
         currentPlayingCid,
@@ -3103,9 +3108,11 @@ private fun VideoPageItem(
                 updateAwakeState()
             }
 
-
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (isCurrentPage && shouldSkipPortraitReloadForCurrentMedia(
+            override fun onEvents(player: Player, events: Player.Events) {
+                // 在 PlayerView 处理完尺寸事件后同步修正，避免旧页面的 post 写入已迁移的视图。
+                if (!events.contains(Player.EVENT_VIDEO_SIZE_CHANGED)) return
+                val videoSize = player.videoSize
+                if (isCurrentPage && isPlayerReadyForThisVideo && shouldSkipPortraitReloadForCurrentMedia(
                         currentPlayingBvid, bvid, exoPlayer.currentMediaItem?.mediaId,
                         currentPlayingCid, currentPlayingCid,
                     ) && videoSize.width > 0 && videoSize.height > 0
@@ -3118,20 +3125,11 @@ private fun VideoPageItem(
                         unappliedRotationDegrees = videoSize.unappliedRotationDegrees,
                     )
                     currentVideoAspect = aspect
-                    // PlayerView 会按解码尺寸重写内容帧。比例被纠正后立刻写回，
-                    // 不依赖这次赋值是否引起重组。
-                    val resizeMode = resolvePortraitPagerResizeMode(
-                        aspectRatio = aspectRatio,
-                        isVerticalContent = aspect < 1f,
-                    )
-                    if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) {
-                        val view = playerViewRef
-                        // PlayerView 自己的监听在本次回调里会再写一次解码比例，延后到它之后写回。
-                        view?.post {
-                            view.findViewById<AspectRatioFrameLayout>(
-                                androidx.media3.ui.R.id.exo_content_frame,
-                            )?.setAspectRatio(aspect)
-                        }
+                    val view = playerViewRef ?: return
+                    if (view.player === player && aspectRatio.playerResizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) {
+                        view.findViewById<AspectRatioFrameLayout>(
+                            androidx.media3.ui.R.id.exo_content_frame,
+                        )?.setAspectRatio(aspect)
                     }
                 }
             }
@@ -3144,9 +3142,7 @@ private fun VideoPageItem(
     }
 
     // 同一 BVID 的分 P 也要等对应媒体接管输出。
-    val isPlayerReadyForThisVideo = bvid == currentPlayingBvid &&
-        (itemCid <= 0L || itemCid == currentPlayingCid)
-    val pageVideoSize = if (isCurrentPage && shouldSkipPortraitReloadForCurrentMedia(
+    val pageVideoSize = if (isCurrentPage && isPlayerReadyForThisVideo && shouldSkipPortraitReloadForCurrentMedia(
             currentPlayingBvid, bvid, exoPlayer.currentMediaItem?.mediaId,
             currentPlayingCid, currentPlayingCid,
         )
@@ -3373,7 +3369,8 @@ private fun VideoPageItem(
     val portraitContentFrameAspect = if (
         portraitPagerResizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT
     ) {
-        portraitPagerViewportAspect
+        // 外框可选固定比例，内部视频仍按片源比例适配。
+        currentVideoAspect
     } else {
         0f
     }
@@ -5884,20 +5881,12 @@ internal fun resolvePortraitInitialVideoAspectRatio(
     pixelWidthHeightRatio: Float = 1f,
     unappliedRotationDegrees: Int = 0,
 ): Float {
-    knownVideoAspectRatio
-        ?.takeIf { it > 0f }
-        ?.let { return it }
-    val playerAspect = resolveDisplayedPlayerVideoAspect(
-        width = playerVideoWidth,
-        height = playerVideoHeight,
-        pixelWidthHeightRatio = pixelWidthHeightRatio,
-        unappliedRotationDegrees = unappliedRotationDegrees,
+    // 共享播放器进场时可能已出画，后续不会再次通知相同的视频尺寸。
+    if (itemBvid != currentPlayingBvid) return knownVideoAspectRatio?.takeIf { it > 0f } ?: (9f / 16f)
+    return resolvePortraitRuntimeVideoAspectRatio(
+        knownVideoAspectRatio, playerVideoWidth, playerVideoHeight,
+        pixelWidthHeightRatio, unappliedRotationDegrees,
     )
-    return if (itemBvid == currentPlayingBvid && playerAspect != null) {
-        playerAspect
-    } else {
-        9f / 16f
-    }
 }
 
 internal fun resolvePortraitRuntimeVideoAspectRatio(

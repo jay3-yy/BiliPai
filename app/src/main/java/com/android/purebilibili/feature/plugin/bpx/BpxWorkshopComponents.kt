@@ -2,12 +2,15 @@
 
 package com.android.purebilibili.feature.plugin.bpx
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,15 +26,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.R
+import com.android.purebilibili.core.plugin.bpx.BpxOfflineCodec
+import com.android.purebilibili.core.plugin.bpx.BpxPreviewPackage
 import com.android.purebilibili.core.plugin.bpx.BpxRegistryExtensionEntry
 import com.android.purebilibili.core.plugin.bpx.BpxRegistryManager
 import com.android.purebilibili.core.plugin.bpx.InstalledBpxRecord
 import com.android.purebilibili.core.plugin.bpx.LoadedBpxRegistry
+import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.components.AppAdaptiveSwitch
@@ -42,6 +50,7 @@ import com.android.purebilibili.core.ui.components.AppPreferenceDivider
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.components.AppTextField
 import com.android.purebilibili.feature.settings.rememberSettingsVector
 
 private val SLOT_FILTER_OPTIONS = listOf(
@@ -593,4 +602,94 @@ private fun BpxRegistryEntryRow(
             onClick = onDownload,
         )
     }
+}
+
+/**
+ * 粘贴 `.bpx.js` / `.bpx.json` 源码或 `bilipai://ext/preview` 链接的静态解析弹窗。
+ * 适用于 Release 包上的社区扩展测试、AI 生成代码直装及离线预览链接导入。
+ */
+@Composable
+fun BpxPasteImportDialog(
+    onDismiss: () -> Unit,
+    onPreviewParsed: (BpxPreviewPackage) -> Unit,
+) {
+    val context = LocalContext.current
+    var rawInput by remember { mutableStateOf("") }
+    var parseError by remember { mutableStateOf<String?>(null) }
+
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { AppText("粘贴源码或预览链接") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppText(
+                    text = "支持直接粘贴 .bpx.js / .bpx.json 源码（含 AI 代码块）或 bilipai://ext/preview 链接，仅静态校验不执行脚本。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.secondaryText(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    AppTextButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val clipText = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            if (clipText.isBlank()) {
+                                parseError = "剪贴板为空"
+                            } else {
+                                rawInput = clipText
+                                parseError = null
+                            }
+                        }
+                    ) {
+                        AppText("读取剪贴板")
+                    }
+                }
+                AppTextField(
+                    value = rawInput,
+                    onValueChange = {
+                        rawInput = it
+                        parseError = null
+                    },
+                    placeholder = "粘贴 globalThis.BPX = { ... }、JSON 或 bilipai://ext/preview?...",
+                    singleLine = false,
+                    minLines = 4,
+                    maxLines = 8,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 104.dp),
+                )
+                parseError?.let { err ->
+                    AppText(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppContentColors.error(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            AppDialogAction(
+                onClick = {
+                    BpxOfflineCodec.parseBpxPasteInput(rawInput)
+                        .onSuccess { preview ->
+                            onDismiss()
+                            onPreviewParsed(preview)
+                        }
+                        .onFailure { err ->
+                            parseError = err.message ?: "无法解析扩展内容"
+                        }
+                },
+                enabled = rawInput.isNotBlank(),
+            ) {
+                AppText("解析并审查")
+            }
+        },
+        dismissButton = {
+            AppDialogAction(onClick = onDismiss) {
+                AppText("取消")
+            }
+        },
+    )
 }

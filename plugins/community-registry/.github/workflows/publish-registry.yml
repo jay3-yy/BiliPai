@@ -33,7 +33,7 @@ jobs:
       - name: Validate all extensions
         run: node scripts/validate-bpx.mjs extensions
 
-      - name: Build and Ed25519-sign registry.json
+      - name: Build and sign registry.json (ECDSA P-256 / Ed25519)
         env:
           BPX_REGISTRY_PRIVATE_KEY: ${{ secrets.BPX_REGISTRY_PRIVATE_KEY }}
           REGISTRY_BASE_URL: ${{ vars.BPX_PAGES_BASE_URL }}

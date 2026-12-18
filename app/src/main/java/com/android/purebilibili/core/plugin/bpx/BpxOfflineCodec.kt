@@ -11,7 +11,7 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.zip.Inflater
 
-private const val MAX_BPX_SOURCE_BYTES = 192 * 1024
+internal const val MAX_BPX_SOURCE_BYTES = 192 * 1024
 
 /**
  * 静态无执行 `.bpx` 清单解析与安全校验：
@@ -33,6 +33,36 @@ object BpxOfflineCodec {
     fun isOfflinePreviewUri(raw: String): Boolean {
         val normalized = raw.trim().lowercase()
         return normalized.startsWith("bilipai://ext/preview")
+    }
+
+    /**
+     * 解析用户直接粘贴的扩展内容：
+     * - 支持 `bilipai://ext/preview?payload=...` 离线预览链接；
+     * - 支持完整 `.bpx.js` / `.bpx.json` 源码（自动剥离 AI 聊天中常见的 Markdown 代码围栏）。
+     */
+    fun parseBpxPasteInput(rawInput: String): Result<BpxPreviewPackage> {
+        val trimmed = stripOptionalCodeFence(rawInput.trim())
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException(localizedString(R.string.w17_bpx_empty_src, "扩展源码为空")))
+        }
+        return if (isOfflinePreviewUri(trimmed)) {
+            decodeOfflinePreviewUri(trimmed)
+        } else {
+            parseBpxSource(
+                rawSource = trimmed,
+                sourceOrigin = "clipboard_paste",
+                trustStatus = BpxTrustStatus.LOCAL_UNVERIFIED,
+            )
+        }
+    }
+
+    private fun stripOptionalCodeFence(text: String): String {
+        if (!text.startsWith("```")) return text
+        val firstNewline = text.indexOf('\n')
+        if (firstNewline == -1) return text
+        val body = text.substring(firstNewline + 1)
+        val closingIdx = body.lastIndexOf("```")
+        return if (closingIdx >= 0) body.substring(0, closingIdx).trim() else body.trim()
     }
 
     fun decodeOfflinePreviewUri(rawUri: String): Result<BpxPreviewPackage> = runCatching {
@@ -161,7 +191,8 @@ object BpxOfflineCodec {
             }
         }
         if (format == "js") {
-            require(!Regex("\\b(eval|XMLHttpRequest|localStorage)\\b").containsMatchIn(source)) {
+            val codeWithoutLiterals = stripCommentsAndStrings(source)
+            require(!Regex("\\b(eval|XMLHttpRequest|localStorage)\\b").containsMatchIn(codeWithoutLiterals)) {
                 localizedString(R.string.w17_bpx_disallowed_global, "脚本包含沙盒禁用的全局接口")
             }
         }
@@ -189,6 +220,55 @@ object BpxOfflineCodec {
         } finally {
             inflater.end()
         }
+    }
+
+    private fun stripCommentsAndStrings(source: String): String {
+        val out = StringBuilder(source.length)
+        var i = 0
+        val n = source.length
+        while (i < n) {
+            val ch = source[i]
+            val next = if (i + 1 < n) source[i + 1] else '\u0000'
+            when {
+                ch == '/' && next == '/' -> {
+                    i += 2
+                    while (i < n && source[i] != '\n') i++
+                    out.append('\n')
+                }
+                ch == '/' && next == '*' -> {
+                    i += 2
+                    while (i + 1 < n && !(source[i] == '*' && source[i + 1] == '/')) {
+                        if (source[i] == '\n') out.append('\n')
+                        i++
+                    }
+                    i += 2
+                    out.append(' ')
+                }
+                ch == '"' || ch == '\'' || ch == '`' -> {
+                    val quote = ch
+                    i++
+                    while (i < n) {
+                        val c = source[i]
+                        if (c == '\\') {
+                            i += 2
+                            continue
+                        }
+                        if (c == quote) {
+                            i++
+                            break
+                        }
+                        if (c == '\n') out.append('\n')
+                        i++
+                    }
+                    out.append(' ')
+                }
+                else -> {
+                    out.append(ch)
+                    i++
+                }
+            }
+        }
+        return out.toString()
     }
 
     private fun extractManifestJsonFromJs(source: String): String {

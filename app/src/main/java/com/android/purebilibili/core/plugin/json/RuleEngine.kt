@@ -58,6 +58,7 @@ object RuleEngine {
      */
     fun transformVideo(video: VideoItem, rules: List<Rule>): VideoItem {
         var currentTitle = video.title
+        var currentReason = video.recommendationReason
         for (rule in rules) {
             if (rule.action != RuleAction.REWRITE_TITLE && rule.action != RuleAction.BADGE) continue
             val condition = rule.toCondition() ?: continue
@@ -75,13 +76,17 @@ object RuleEngine {
                 }
                 RuleAction.BADGE -> {
                     val badge = rule.text?.trim().orEmpty()
-                    if (badge.isNotEmpty() && !currentTitle.startsWith("[$badge]")) {
-                        currentTitle = "[$badge] $currentTitle"
+                    if (badge.isNotEmpty()) {
+                        currentReason = badge
                     }
                 }
             }
         }
-        return if (currentTitle == video.title) video else video.copy(title = currentTitle)
+        return if (currentTitle == video.title && currentReason == video.recommendationReason) {
+            video
+        } else {
+            video.copy(title = currentTitle, recommendationReason = currentReason)
+        }
     }
     
     /**

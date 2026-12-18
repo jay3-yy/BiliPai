@@ -60,6 +60,7 @@ import com.android.purebilibili.core.plugin.bpx.BpxInstaller
 import com.android.purebilibili.core.plugin.bpx.BpxMount
 import com.android.purebilibili.core.plugin.bpx.BpxPinnedCommentCard
 import com.android.purebilibili.core.plugin.bpx.BpxSandboxRuntime
+import com.android.purebilibili.core.plugin.bpx.BpxSheetBlock
 import com.android.purebilibili.core.plugin.bpx.BpxSheetDocument
 import com.android.purebilibili.core.plugin.bpx.InstalledBpxRecord
 import com.android.purebilibili.core.plugin.bpx.bpxVideoAction
@@ -88,6 +89,23 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+
+internal const val MAX_BPX_CALLBACK_TURNS = 12
+
+internal fun kotlinx.serialization.json.JsonObject.withBpxCallback(
+    action: String,
+    payload: String?,
+    turn: Int,
+): kotlinx.serialization.json.JsonObject =
+    kotlinx.serialization.json.JsonObject(
+        this + (
+            "callback" to buildJsonObject {
+                put("action", JsonPrimitive(action))
+                if (payload != null) put("payload", JsonPrimitive(payload))
+                put("turn", JsonPrimitive(turn))
+            }
+        )
+    )
 
 private fun formatSecondsLabel(sec: Double): String {
     val total = sec.roundToInt().coerceAtLeast(0)
@@ -240,44 +258,102 @@ fun BpxDetailCompanionStrip(
     var sheetDoc by remember(info.bvid, info.cid) { mutableStateOf<BpxSheetDocument?>(null) }
     var sheetLoading by remember(info.bvid, info.cid) { mutableStateOf(false) }
     var sheetError by remember(info.bvid, info.cid) { mutableStateOf<String?>(null) }
+    var lastBaseContext by remember(info.bvid, info.cid, account) {
+        mutableStateOf<kotlinx.serialization.json.JsonObject?>(null)
+    }
+    var callbackTurn by remember(info.bvid, info.cid, account) { mutableStateOf(0) }
 
     var execution by remember(info.bvid, info.cid, account) { mutableStateOf<Job?>(null) }
     DisposableEffect(info.bvid, info.cid, account) {
         onDispose { execution?.cancel() }
     }
 
+    fun executeActionMenu(
+        record: InstalledBpxRecord,
+        mount: BpxMount,
+        actionCtx: kotlinx.serialization.json.JsonObject,
+        isCallback: Boolean,
+    ) {
+        val expectedAccount = account
+        val generation = PluginSafety.generation
+        fun stillCurrent() = generation == PluginSafety.generation && !PluginSafety.paused.value &&
+            BpxInstaller.isCurrent(record) && TokenManager.accountIdentity.value == expectedAccount
+        if (isCallback) {
+            sheetLoading = true
+            sheetError = null
+        }
+        execution = scope.launch {
+            val result = BpxSandboxRuntime.runActionMenu(
+                context = context,
+                record = record,
+                mount = mount,
+                actionContextJson = actionCtx,
+            )
+            if (!stillCurrent() || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
+            sheetLoading = false
+            result.onSuccess { res ->
+                applyBpxAction(context, record, mount, res)
+                if (res.sheet != null) {
+                    activeTarget = record to mount
+                    sheetError = null
+                    sheetDoc = res.sheet
+                }
+            }.onFailure { err ->
+                val msg = err.message ?: context.getString(R.string.w15_bpx_exec_err)
+                if (isCallback) sheetError = msg else AppStatusPillBus.showOrToast(context, msg)
+            }
+        }
+    }
+
+    fun executeCompanion(
+        record: InstalledBpxRecord,
+        mount: BpxMount,
+        videoContextJson: kotlinx.serialization.json.JsonObject,
+    ) {
+        val expectedAccount = account
+        val generation = PluginSafety.generation
+        fun stillCurrent() = generation == PluginSafety.generation && !PluginSafety.paused.value &&
+            BpxInstaller.isCurrent(record) && TokenManager.accountIdentity.value == expectedAccount
+        sheetLoading = true
+        sheetError = null
+        execution = scope.launch {
+            val callScope = this
+            val result = BpxSandboxRuntime.runCompanionSheet(
+                context = context,
+                record = record,
+                mount = mount,
+                videoContextJson = videoContextJson,
+                onEmit = { partial ->
+                    callScope.launch(Dispatchers.Main.immediate) {
+                        if (stillCurrent() && activeTarget == (record to mount)) sheetDoc = partial
+                    }
+                },
+            )
+            if (!stillCurrent()) return@launch
+            sheetLoading = false
+            result.onSuccess { finalDoc ->
+                sheetDoc = finalDoc
+            }.onFailure { err ->
+                sheetError = err.message ?: context.getString(R.string.w15_bpx_exec_err)
+            }
+        }
+    }
+
     fun triggerSlot(record: InstalledBpxRecord, mount: BpxMount) {
         execution?.cancel()
+        callbackTurn = 0
         val expectedAccount = account
         val generation = PluginSafety.generation
         fun stillCurrent() = generation == PluginSafety.generation && !PluginSafety.paused.value && BpxInstaller.isCurrent(record) &&
             TokenManager.accountIdentity.value == expectedAccount
         if (mount.slot == "action.menu") {
-            execution = scope.launch {
-                val actionCtx = bpxVideoAction(
-                    BpxActionTarget.DETAIL, info.bvid, info.aid, info.cid, info.title,
-                    info.owner.name, info.owner.mid, desc = info.desc,
-                    page = info.pages.indexOfFirst { it.cid == info.cid } + 1,
-                )
-                val result = BpxSandboxRuntime.runActionMenu(
-                    context = context,
-                    record = record,
-                    mount = mount,
-                    actionContextJson = actionCtx,
-                )
-                if (!stillCurrent() || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
-                result.onSuccess { res ->
-                    applyBpxAction(context, record, mount, res)
-                    if (res.sheet != null) {
-                        activeTarget = record to mount
-                        sheetLoading = false
-                        sheetError = null
-                        sheetDoc = res.sheet
-                    }
-                }.onFailure { err ->
-                    AppStatusPillBus.showOrToast(context, err.message ?: context.getString(R.string.w15_bpx_exec_err))
-                }
-            }
+            val actionCtx = bpxVideoAction(
+                BpxActionTarget.DETAIL, info.bvid, info.aid, info.cid, info.title,
+                info.owner.name, info.owner.mid, desc = info.desc,
+                page = info.pages.indexOfFirst { it.cid == info.cid } + 1,
+            )
+            lastBaseContext = actionCtx
+            executeActionMenu(record, mount, actionCtx, isCallback = false)
             return
         }
         activeTarget = record to mount
@@ -306,12 +382,17 @@ fun BpxDetailCompanionStrip(
             } else emptyList()
 
             if (!stillCurrent()) return@launch
+            val currentPage = info.pages.indexOfFirst { it.cid == info.cid }.takeIf { it >= 0 }?.plus(1) ?: 1
+            val pageSuffix = if (currentPage > 1) "?p=$currentPage" else ""
             val videoContextJson = buildJsonObject {
                 put("bvid", JsonPrimitive(info.bvid))
                 put("aid", JsonPrimitive(info.aid))
                 put("cid", JsonPrimitive(info.cid))
                 put("title", JsonPrimitive(info.title))
                 put("desc", JsonPrimitive(info.desc))
+                put("ownerName", JsonPrimitive(info.owner.name))
+                put("ownerMid", JsonPrimitive(info.owner.mid))
+                put("url", JsonPrimitive("https://www.bilibili.com/video/${info.bvid}$pageSuffix"))
                 put("durationSec", JsonPrimitive(info.pages.firstOrNull { it.cid == info.cid }?.duration ?: 0))
                 put("subtitles", buildJsonArray {
                     cues.take(320).forEach { cue ->
@@ -323,26 +404,27 @@ fun BpxDetailCompanionStrip(
                     }
                 })
             }
+            lastBaseContext = videoContextJson
+            executeCompanion(record, mount, videoContextJson)
+        }
+    }
 
-            val callScope = this
-            val result = BpxSandboxRuntime.runCompanionSheet(
-                context = context,
-                record = record,
-                mount = mount,
-                videoContextJson = videoContextJson,
-                onEmit = { partial ->
-                    callScope.launch(Dispatchers.Main.immediate) {
-                        if (stillCurrent() && activeTarget == (record to mount)) sheetDoc = partial
-                    }
-                },
-            )
-            if (!stillCurrent()) return@launch
-            sheetLoading = false
-            result.onSuccess { finalDoc ->
-                sheetDoc = finalDoc
-            }.onFailure { err ->
-                sheetError = err.message ?: context.getString(R.string.w15_bpx_exec_err)
-            }
+    fun triggerCallback(record: InstalledBpxRecord, mount: BpxMount, action: String, payload: String?) {
+        val base = lastBaseContext ?: return
+        if (sheetLoading || !BpxInstaller.isCurrent(record) || PluginSafety.paused.value) return
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+        val nextTurn = callbackTurn + 1
+        if (nextTurn > MAX_BPX_CALLBACK_TURNS) {
+            sheetError = context.getString(R.string.w15_bpx_callback_limit_fmt, MAX_BPX_CALLBACK_TURNS)
+            return
+        }
+        callbackTurn = nextTurn
+        execution?.cancel()
+        val nextContext = base.withBpxCallback(action, payload, nextTurn)
+        if (mount.slot == "action.menu") {
+            executeActionMenu(record, mount, nextContext, isCallback = true)
+        } else {
+            executeCompanion(record, mount, nextContext)
         }
     }
 
@@ -379,9 +461,19 @@ fun BpxDetailCompanionStrip(
     }
 
     activeTarget?.takeIf { BpxInstaller.isCurrent(it.first) }?.let { (record, mount) ->
-        BpxResultSheet(record, mount, sheetLoading, sheetError, sheetDoc, onTimestampClick) {
+        BpxResultSheet(
+            record = record,
+            mount = mount,
+            sheetLoading = sheetLoading,
+            sheetError = sheetError,
+            sheetDoc = sheetDoc,
+            onTimestampClick = onTimestampClick,
+            onCallbackClick = { action, payload -> triggerCallback(record, mount, action, payload) },
+        ) {
             execution?.cancel()
             activeTarget = null
+            lastBaseContext = null
+            callbackTurn = 0
         }
     }
 }
@@ -394,6 +486,7 @@ internal fun BpxResultSheet(
     sheetError: String?,
     sheetDoc: BpxSheetDocument?,
     onTimestampClick: ((Long) -> Unit)?,
+    onCallbackClick: ((action: String, payload: String?) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -524,6 +617,8 @@ internal fun BpxResultSheet(
                             )
                         }
                     }
+                    "callout" -> BpxCalloutBlock(block)
+                    "table" -> BpxTableBlock(block)
                     "actions" -> if (block.buttons.isNotEmpty()) {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -531,30 +626,56 @@ internal fun BpxResultSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             block.buttons.forEach { btn ->
+                                val isCallbackAction = !btn.callbackAction.isNullOrBlank() && onCallbackClick != null
+                                val isSeekAction = btn.seekSec != null && btn.seekSec.isFinite() && btn.seekSec >= 0.0 && onTimestampClick != null
                                 val isCopyAction = !btn.copyText.isNullOrBlank()
                                 AppSurface(
                                     onClick = {
                                         if (!BpxInstaller.isCurrent(record) || PluginSafety.paused.value) return@AppSurface
-                                        if (isCopyAction) {
+                                        if (isCallbackAction) {
+                                            if (sheetLoading) return@AppSurface
+                                            onCallbackClick?.invoke(btn.callbackAction!!, btn.callbackPayload)
+                                        } else if (isSeekAction) {
+                                            onTimestampClick?.invoke((btn.seekSec!! * 1000.0).toLong().coerceAtLeast(0L))
+                                            onDismiss()
+                                        } else if (isCopyAction) {
+                                            val canCopy = runCatching {
+                                                record.manifest.permissions.checkAction(BpxActionMenuResult(copyText = btn.copyText))
+                                            }.isSuccess
+                                            if (!canCopy) {
+                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_bpx_exec_err))
+                                                return@AppSurface
+                                            }
                                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                             cm.setPrimaryClip(ClipData.newPlainText(btn.label, btn.copyText))
                                             AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_bpx_copied_fmt, btn.label))
                                         } else if (!btn.openUri.isNullOrBlank()) {
+                                            val canOpen = runCatching {
+                                                record.manifest.permissions.checkAction(BpxActionMenuResult(openUri = btn.openUri))
+                                            }.isSuccess
+                                            if (!canOpen) {
+                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.bpx_link_failed))
+                                                return@AppSurface
+                                            }
                                             openBpxLink(context, btn.openUri)
                                         }
                                     },
                                     shape = RoundedCornerShape(999.dp),
-                                    color = if (isCopyAction) {
+                                    color = if (isCallbackAction || isSeekAction || isCopyAction) {
                                         MaterialTheme.colorScheme.primaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.surfaceContainerHigh
                                     },
                                 ) {
                                     AppText(
-                                        text = btn.label,
+                                        text = when {
+                                            isCallbackAction -> "↻ ${btn.label}"
+                                            isSeekAction -> "▶ ${btn.label}"
+                                            else -> btn.label
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Medium,
-                                        color = if (isCopyAction) {
+                                        color = if (isCallbackAction || isSeekAction || isCopyAction) {
                                             MaterialTheme.colorScheme.onPrimaryContainer
                                         } else {
                                             AppContentColors.primaryText()
@@ -572,6 +693,98 @@ internal fun BpxResultSheet(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun BpxCalloutBlock(block: BpxSheetBlock) {
+    if (block.title.isNullOrBlank() && block.content.isNullOrBlank()) return
+    AppSurface(
+        shape = AppShapes.container(ContainerLevel.Card),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (!block.title.isNullOrBlank()) {
+                AppText(
+                    text = block.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            if (!block.content.isNullOrBlank()) {
+                AppText(
+                    text = block.content,
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                    color = AppContentColors.primaryText(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BpxTableBlock(block: BpxSheetBlock) {
+    val rows = block.tableRows.take(50)
+    if (block.headers.isEmpty() && rows.isEmpty()) return
+    val columnCount = maxOf(block.headers.size, rows.maxOfOrNull { it.size } ?: 0).coerceIn(1, 6)
+    AppSurface(
+        shape = AppShapes.container(ContainerLevel.Card),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (!block.title.isNullOrBlank()) {
+                AppText(
+                    text = block.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AppContentColors.primaryText(),
+                )
+            }
+            if (block.headers.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (idx in 0 until columnCount) {
+                        AppText(
+                            text = block.headers.getOrElse(idx) { "" },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AppContentColors.secondaryText(),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            rows.forEach { cells ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (idx in 0 until columnCount) {
+                        AppText(
+                            text = cells.getOrElse(idx) { "" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AppContentColors.primaryText(),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -616,7 +829,8 @@ fun rememberBpxCommunityCraftResult(
             put("comments", buildJsonArray {
                 replies.take(20).forEach { r ->
                     add(buildJsonObject {
-                        put("rpid", JsonPrimitive(r.rpid))
+                        // Reply IDs exceed the safe integer range of JavaScript.
+                        put("rpid", JsonPrimitive(r.rpid.toString()))
                         put("memberName", JsonPrimitive(r.member.uname))
                         put("content", JsonPrimitive(r.content.message))
                         put("likeCount", JsonPrimitive(r.like))

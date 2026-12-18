@@ -22,7 +22,7 @@ internal fun BpxPreviewPackage.inheritedSettings(old: InstalledBpxRecord?): Map<
 internal fun BpxPermissions.filterContext(input: JsonObject): JsonObject =
     JsonObject(input.filterKeys { key ->
         when (key) {
-            "target" -> true
+            "target", "callback" -> true
             "comments", "comment" -> "comments" in videoContext
             "positionMs" -> "playbackPosition" in videoContext
             "subtitles" -> "subtitles" in videoContext
@@ -54,5 +54,11 @@ internal fun InstalledBpxRecord.forExport(): InstalledBpxRecord = copy(
 internal fun BpxPermissions.checkSheet(sheet: BpxSheetDocument) {
     for (block in sheet.blocks) for (button in block.buttons) {
         checkAction(BpxActionMenuResult(copyText = button.copyText, openUri = button.openUri))
+        button.callbackAction?.let { action ->
+            require(action.length <= 64) { "回调动作名称过长" }
+        }
+        button.callbackPayload?.let { payload ->
+            require(payload.toByteArray(Charsets.UTF_8).size <= 4 * 1024) { "回调参数超过 4 KiB 限制" }
+        }
     }
 }

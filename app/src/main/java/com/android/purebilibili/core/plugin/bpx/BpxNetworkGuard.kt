@@ -13,7 +13,7 @@ import okhttp3.OkHttpClient
 
 /**
  * BPX 外部扩展网络访问安全边界：
- * 1. 仅允许 http/https 协议；
+ * 1. 仅允许 HTTPS 协议；
  * 2. 精确校验 `permissions.networkDomains` 白名单（禁止通配符与子域越权）；
  * 3. 拦截回环、内网（RFC1918）、链路本地及本地域名，阻断 SSRF 探测。
  */
@@ -65,8 +65,8 @@ internal object BpxNetworkGuard {
             throw IllegalArgumentException("无效的请求 URL: $trimmed")
         }
         val scheme = uri.scheme?.lowercase()
-        require(scheme == "https" || scheme == "http") {
-            "仅支持 HTTP(S) 请求: $trimmed"
+        require(scheme == "https") {
+            "仅支持 HTTPS 请求: $trimmed"
         }
         val host = uri.host?.lowercase()?.trim()?.trimEnd('.')
             ?: throw SecurityException("URL 缺少有效域名")

@@ -169,10 +169,12 @@ object BpxSandboxRuntime {
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Exception) {
-            val message = if (hasSecrets) "扩展执行失败，已隐藏敏感配置相关信息" else failure.message?.take(400) ?: "扩展执行失败"
+            val rawMessage = failure.message?.take(400) ?: "扩展执行失败"
+            val isTransientNetwork = rawMessage.contains(BPX_NETWORK_ERROR_PREFIX)
+            val message = if (hasSecrets) "扩展执行失败，已隐藏敏感配置相关信息" else rawMessage
             if (current(record, slot, expected) && failure !is PluginsPaused) {
                 BpxRuntimeLogStore.append(id, diagnosticSlot, BpxLogLevel.ERROR, message)
-                if (!dry) BpxInstaller.recordCircuitBreakerFailure(context, record, message)
+                if (!dry) BpxInstaller.recordCircuitBreakerFailure(context, record, message, countTowardTrip = !isTransientNetwork)
             }
             throw IllegalStateException(message)
         }
@@ -211,6 +213,7 @@ object BpxSandboxRuntime {
     suspend fun applyHomeLensIfEnabled(
         context: Context,
         videos: List<com.android.purebilibili.data.model.response.VideoItem>,
+        consumedBvids: Set<String> = emptySet(),
     ): List<com.android.purebilibili.data.model.response.VideoItem> {
         if (videos.size <= 1 || PluginSafety.isPaused(context)) return videos
         BpxInstaller.ensureLoaded(context)
@@ -220,10 +223,15 @@ object BpxSandboxRuntime {
         }
         if (lensExtensions.isEmpty()) return videos
 
+        val boundedConsumed = consumedBvids.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .take(120)
+            .toList()
         var current = videos
         for (rec in lensExtensions) {
             val mount = rec.manifest.mounts.firstOrNull { it.slot == "home.lens" } ?: continue
-            val reranked = runSingleHomeLens(context, rec, mount, current).getOrNull() ?: continue
+            val reranked = runSingleHomeLens(context, rec, mount, current, boundedConsumed).getOrNull() ?: continue
             if (reranked.isEmpty()) continue
             val byBvid = current.associateBy { it.bvid }
             val ordered = mutableListOf<com.android.purebilibili.data.model.response.VideoItem>()
@@ -232,8 +240,8 @@ object BpxSandboxRuntime {
                 val item = byBvid[scored.bvid] ?: continue
                 if (!placed.add(scored.bvid)) continue
                 val badge = scored.reasonBadge?.trim().orEmpty()
-                val decorated = if (badge.isNotEmpty() && !item.title.startsWith("[$badge]")) {
-                    item.copy(title = "[$badge] ${item.title}")
+                val decorated = if (badge.isNotEmpty() && item.recommendationReason != badge) {
+                    item.copy(recommendationReason = badge)
                 } else item
                 ordered.add(decorated)
             }
@@ -250,6 +258,7 @@ object BpxSandboxRuntime {
         record: InstalledBpxRecord,
         mount: BpxMount,
         videos: List<com.android.purebilibili.data.model.response.VideoItem>,
+        consumedBvids: List<String>,
     ): Result<List<BpxLensScoreItem>> {
         val reqJson = buildJsonObject {
             put(
@@ -269,7 +278,7 @@ object BpxSandboxRuntime {
                     }
                 }
             )
-            put("consumedBvids", buildJsonArray {})
+            put("consumedBvids", buildJsonArray { consumedBvids.forEach { add(JsonPrimitive(it)) } })
         }
         return invoke(context, record, mount, reqJson).mapCatching {
             json.decodeFromString(ListSerializer(BpxLensScoreItem.serializer()), it)
@@ -318,6 +327,7 @@ object BpxSandboxRuntime {
             put("cid", JsonPrimitive(cid))
             put("title", JsonPrimitive(title))
             put("desc", JsonPrimitive(desc))
+            put("url", JsonPrimitive("https://www.bilibili.com/video/$bvid"))
             put("durationSec", JsonPrimitive(durationSec))
         }
         val mergedDanmaku = mutableListOf<BpxExternalDanmakuItem>()
@@ -389,7 +399,7 @@ object BpxSandboxRuntime {
             put("bvid", JsonPrimitive("BV1xx411c7mD"))
             put("comments", buildJsonArray {
                 add(buildJsonObject {
-                    put("rpid", JsonPrimitive(10001L))
+                    put("rpid", JsonPrimitive("10001"))
                     put("memberName", JsonPrimitive("热心课代表"))
                     put("content", JsonPrimitive("01:20 原理讲解 05:45 性能实测"))
                     put("likeCount", JsonPrimitive(320))
@@ -402,6 +412,9 @@ object BpxSandboxRuntime {
             put("cid", JsonPrimitive(279786L))
             put("title", JsonPrimitive("BiliPai Dry-Run 样例视频"))
             put("desc", JsonPrimitive("用于验证扩展输出格式的测试简介"))
+            put("ownerName", JsonPrimitive("示例作者"))
+            put("ownerMid", JsonPrimitive(1L))
+            put("url", JsonPrimitive("https://www.bilibili.com/video/BV1xx411c7mD"))
             put("durationSec", JsonPrimitive(480))
             put("subtitles", buildJsonArray {
                 add(buildJsonObject {

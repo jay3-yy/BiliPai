@@ -2252,14 +2252,16 @@ class VideoPlayerSectionPolicyTest {
     }
 
     @Test
-    fun `single portrait fullscreen waits for the new viewport and releases it on exit`() {
+    fun `vertical video uses independent placements on entry and return`() {
         fun source(fullscreen: Boolean, companion: Boolean? = null) = resolvePlayerViewportSource(
             isFullscreen = fullscreen,
             companionFillsWindow = companion,
             usePlacedLandscapeViewport = false,
             usePlacedPortraitViewport = true,
         )
-        assertEquals(PlayerViewportSource.Native, source(false))
+        val inline = PlayerViewportPlacement(source(false))
+        assertEquals(PlayerViewportSource.Placed, inline.source)
+        assertEquals(PlayerViewportSource.AwaitingPane, source(false, true))
         assertEquals(PlayerViewportSource.AwaitingPane, source(true, false))
         val viewport = PlayerViewportPlacement(source(true))
         assertEquals(PlayerViewportSource.Placed, viewport.source)
@@ -2269,6 +2271,9 @@ class VideoPlayerSectionPolicyTest {
         assertEquals(IntSize(922, 2048), viewport.size)
         viewport.onPlaced(IntSize(922, 1840))
         assertEquals(IntSize(922, 1840), viewport.size)
+        inline.onPlaced(IntSize(922, 1331))
+        viewport.onPlaced(IntSize(922, 2048))
+        assertEquals(IntSize(922, 1331), inline.size)
     }
 
     @Test

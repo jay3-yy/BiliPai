@@ -6,7 +6,7 @@
     "biliMid": 233333,
     "url": "https://github.com/jay3-yy/BiliPai"
   },
-  "updatedAt": "2026-12-18T22:15:00Z",
+  "updatedAt": "2026-12-18T16:08:38.243Z",
   "extensions": [
     {
       "id": "demo.bilipai.menu_notes",
@@ -20,7 +20,8 @@
       "downloadUrl": "https://raw.githubusercontent.com/jay3-yy/BiliPai/main/plugins/bpx-cookbook/menu-notes.bpx.js",
       "sha256": "559f6d86b7736db37a19c55291200489a2beef506b373e4cab5f5cbd11d2db00",
       "authorName": "BiliPai 项目示例",
-      "changelog": "支持卡片、相关推荐、评论和播放器菜单"
+      "changelog": "支持卡片、相关推荐、评论和播放器菜单",
+      "signature": "MEUCIQD1OOKJa8NrcVJnJ0771fye+26a/wqLfZK7D9H8uEpqOQIgOsTEagxZuYmaPcKzQ4xAH80D85O+YAnsDxETEyWtlqU="
     },
     {
       "id": "official.player.desc_chapters",
@@ -35,7 +36,8 @@
       "sha256": "64177b3a9d082c3019cd072adc30d826009e706f26760698f691fcdaef2747f6",
       "authorName": "BiliPai 官方工坊",
       "authorBiliMid": 233333,
-      "changelog": "官方首发：零联网解析简介时间轴，直接驱动播放器原生进度条章节与上下章跳转"
+      "changelog": "官方首发：零联网解析简介时间轴，直接驱动播放器原生进度条章节与上下章跳转",
+      "signature": "MEUCIQCbHjF1NN1UwF0YgTLq3K2f+4kTzplhXh2BQEWzmTISMwIgWxKsCGndzR+mpCrMabfFvhtaXwnq59QzBhcPgnK1Huw="
     },
     {
       "id": "official.tools.link_radar",
@@ -51,7 +53,8 @@
       "sha256": "1d49792224788ae3ec318ec59661c9da16d3419336ffef18b30d21de6a34d9cd",
       "authorName": "BiliPai 官方工坊",
       "authorBiliMid": 233333,
-      "changelog": "官方首发：支持置顶高亮域名、关联 BV 提取与详情页一键复制首条链接"
+      "changelog": "官方首发：支持置顶高亮域名、关联 BV 提取与详情页一键复制首条链接",
+      "signature": "MEYCIQDPwQDafx7XzAjxHN8YhXlyTC8n7sb2+hLSSBorAZrqgAIhAL0bi8Sxzv0mXmAsVCNz2RhR+topK+3mh+YIw4oArcN5"
     },
     {
       "id": "official.lens.scene_time",
@@ -66,7 +69,8 @@
       "sha256": "53f6441d1f96214490b160636a80ec934d66c4b47fbd43f99816daf57ff6e90c",
       "authorName": "BiliPai 官方工坊",
       "authorBiliMid": 233333,
-      "changelog": "官方首发：4 种观影场景原生分段切换 + 最低赞播比滑块，零联网即时生效"
+      "changelog": "官方首发：4 种观影场景原生分段切换 + 最低赞播比滑块，零联网即时生效",
+      "signature": "MEQCIAWKeDYb74mO6IVgm/aElU+jClZ5e9Pq2ur2M+b06FaOAiB8pFRthCfDBcJoXWBV6DE2CR3ugIDUOQjBnMqAtUYuMQ=="
     },
     {
       "id": "official.acg.bangumi_wiki",
@@ -81,7 +85,8 @@
       "sha256": "1baa1f4d40d719d2fed7d577fa8602f926968318e97951f4ff52593f60dcdcbf",
       "authorName": "BiliPai 官方工坊",
       "authorBiliMid": 233333,
-      "changelog": "官方首发：免配置查询 Bangumi 评分/排名/简介并支持一键跳转条目页"
+      "changelog": "官方首发：免配置查询 Bangumi 评分/排名/简介并支持一键跳转条目页",
+      "signature": "MEUCIEgg0LF0QFXfhb1SqWCn3heB9t7h657bFlcaFr8DQh9/AiEA4D/lCmAIUHF6tyNnsyffrlEjW5daSfWlwCumydPQpwA="
     },
     {
       "id": "community.clean.declickbait",
@@ -96,7 +101,8 @@
       "sha256": "00463fbe1b8fa72cce8ae7acb86d8a9af329d698b18b22f1351d5c5a0bc7ce0d",
       "authorName": "BiliPai 共创工坊",
       "authorBiliMid": 233333,
-      "changelog": "首发 Beta 样板：标题党净化 + 低赞超短视频折叠 + 深度长片徽标"
+      "changelog": "首发 Beta 样板：标题党净化 + 低赞超短视频折叠 + 深度长片徽标",
+      "signature": "MEUCIAXywkZnL8SerLXTVrAptpNYn5d01gGby7DE/G8CpDvPAiEAzs6VdQEbxa/4Ipae9xIwaClh/js580K6NYUM9ruqK/c="
     },
     {
       "id": "community.ai.class_rep",
@@ -111,7 +117,8 @@
       "sha256": "6ddcd9f845a8245e14240b6b37fbc3d0128aa6942e978f703a14f35360b2cbc5",
       "authorName": "BiliPai Lab",
       "authorBiliMid": 10001,
-      "changelog": "首发 Beta 样板：视频详情页流式 SSE 摘要与时间轴一键直跳"
+      "changelog": "首发 Beta 样板：视频详情页流式 SSE 摘要与时间轴一键直跳",
+      "signature": "MEQCIFtC5ECAkQ9ETrPVmDr1czrQdgASMoTaexA5IV6t7lC/AiA90MhqWhhDF6Vs4F/4jkXUI9O0geOU4HJ2gC0IgbSuyQ=="
     },
     {
       "id": "community.danmaku.dandan_supplement",
@@ -126,7 +133,8 @@
       "sha256": "046bbf7665b368dba3ef9fe5ac3b9738533b010c09be454162128b051d1c8edc",
       "authorName": "番剧补完计划",
       "authorBiliMid": 668899,
-      "changelog": "首发 Beta 样板：外挂弹幕匹配与主站弹幕池混流"
+      "changelog": "首发 Beta 样板：外挂弹幕匹配与主站弹幕池混流",
+      "signature": "MEYCIQCQg049d92qNSTN6SBwhtu9FIGu7dzOoci5Ua2rMPoZngIhAM+a7ammATAYOYpwA60Q4lMuiLguxuRUfoALhXipaB/Y"
     },
     {
       "id": "community.lens.hidden_gems",
@@ -141,7 +149,8 @@
       "sha256": "9bc5c29f75a3380ba23602e64e614849d94050257c7d4c6583f44478aab8a87b",
       "authorName": "算法驯服师",
       "authorBiliMid": 5201314,
-      "changelog": "首发 Beta 样板：纯本地高赞播比重排推荐透镜"
+      "changelog": "首发 Beta 样板：纯本地高赞播比重排推荐透镜",
+      "signature": "MEUCIQDpd/JFftiHGMH0PUwFh4yoJjqRWhEan/qQBuliOyXSQAIgaDDVF41kx20p56nW9/9YVzI5BzY4b5ODmI4mre7CH0U="
     },
     {
       "id": "community.comment.timestamp_rep",
@@ -156,7 +165,8 @@
       "sha256": "e24406c33bf24a9417feb95c1ca77684423c49cf10288d2a4e391c84d6f78ed1",
       "authorName": "省流协会",
       "authorBiliMid": 778899,
-      "changelog": "首发 Beta 样板：热评时间轴速览置顶卡与抽奖刷屏温和折叠"
+      "changelog": "首发 Beta 样板：热评时间轴速览置顶卡与抽奖刷屏温和折叠",
+      "signature": "MEUCIQDNmsWxjaToYRaaSGVB5bTL5dmwEkZaWyMgvaPCFSHudQIgcbgQgdWoWzCzVIAWXB+qRdj5lUrb2casb7GPM40Ed9Q="
     },
     {
       "id": "community.skin.frost_sakura",
@@ -171,7 +181,8 @@
       "sha256": "e06e1eb32fe19eb8aa35dd0bda7baf642264200191ee049556eaf5e553ed58dd",
       "authorName": "蓝雪视觉工坊",
       "authorBiliMid": 888888,
-      "changelog": "首发 Beta 样板：MD3 / Miuix / 液态玻璃三材质光学主题色板"
+      "changelog": "首发 Beta 样板：MD3 / Miuix / 液态玻璃三材质光学主题色板",
+      "signature": "MEQCIC4bkughKNQ+ZxL11spuJrjZ5iMUyolyr9DDZNDthbjHAiAKQxmXY0M9+V0dEKFKFIWjZzjmshx0LQlDotOWRZXg4Q=="
     },
     {
       "id": "community.tools.quick_copy_meta",
@@ -186,7 +197,25 @@
       "sha256": "237924d7a37a6231aac4601508916675683695631dbfce3bd64e15c6cc081e44",
       "authorName": "BiliPai 共创工坊",
       "authorBiliMid": 233333,
-      "changelog": "BPX v2 样板：详情页 action.menu 快捷动作 + 原生 segment/switch 设置"
+      "changelog": "BPX v2 样板：详情页 action.menu 快捷动作 + 原生 segment/switch 设置",
+      "signature": "MEUCIQCGsnSHcphDjwbCn4gkXm3hJUt5RUEM6Fjt6YB5PBjIwgIgf2vlPWQqLOKihAdL9wNxkXsyZwQ5F2a5pMAfdbLb/PE="
+    },
+    {
+      "id": "official.tools.interactive_guide",
+      "name": "互动导览卡片（示例）",
+      "version": "1.0.0",
+      "minAppVersionCode": 685,
+      "slots": [
+        "detail.companion"
+      ],
+      "description": "纯本地演示 callout、table、seekSec 跳转与 callbackAction 翻页/切换视角交互",
+      "downloadUrl": "https://raw.githubusercontent.com/jay3-yy/BiliPai/main/plugins/bpx-cookbook/interactive-guide.bpx.js",
+      "sha256": "d414bdc98498131d9ffdeea418b66dbcc9d5bf6c1089a5b670aa4d284fdc0658",
+      "signature": "MEYCIQC5X+cQ3Z0hTkNDUj86EvABtmScHd+AdAryYlyH1y77zwIhAI7Knh6faPlpszlPEjrTxLFQ2rRNvKl9zTIqMZTFNNVo",
+      "authorName": "BiliPai 官方工坊",
+      "authorBiliMid": 233333,
+      "changelog": "官方示例：演示 callout、table、seekSec 与 callbackAction 受控二次交互"
     }
-  ]
+  ],
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQUhNAxYCztHiTQn1ofAuV0QPVHiV\nCsG74J4W35b4FtszzPIeAlLrDcNfxzfhSIBRJwoUhyrmHzfncldNxA7h5Q==\n-----END PUBLIC KEY-----"
 }

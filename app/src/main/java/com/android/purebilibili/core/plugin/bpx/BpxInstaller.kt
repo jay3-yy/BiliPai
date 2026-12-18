@@ -267,11 +267,20 @@ object BpxInstaller {
             else record.copy(trippedCount = 0, lastError = null, lastErrorAtMs = null)
         }
 
-    suspend fun recordCircuitBreakerFailure(context: Context, expected: InstalledBpxRecord, errorMessage: String?) =
+    suspend fun recordCircuitBreakerFailure(
+        context: Context,
+        expected: InstalledBpxRecord,
+        errorMessage: String?,
+        countTowardTrip: Boolean = true,
+    ) =
         change(context, expected.manifest.id, expected) { record ->
-            val count = record.trippedCount + 1
-            record.copy(trippedCount = count, enabled = count < 3 && record.enabled,
-                lastError = errorMessage?.take(400), lastErrorAtMs = System.currentTimeMillis())
+            val count = if (countTowardTrip) record.trippedCount + 1 else record.trippedCount
+            record.copy(
+                trippedCount = count,
+                enabled = count < 3 && record.enabled,
+                lastError = errorMessage?.take(400),
+                lastErrorAtMs = System.currentTimeMillis(),
+            )
         }
 
     private suspend fun change(

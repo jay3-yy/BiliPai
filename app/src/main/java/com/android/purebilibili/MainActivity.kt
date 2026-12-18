@@ -184,6 +184,7 @@ import com.android.purebilibili.feature.screenshot.captureAndSaveAppScreenshotIm
 import com.android.purebilibili.feature.screenshot.captureCurrentAppWindow
 import com.android.purebilibili.feature.screenshot.composeAppScreenshotWithTopWatermark
 import com.android.purebilibili.feature.screenshot.cropAppScreenshotBitmap
+import com.android.purebilibili.feature.screenshot.resolveCurrentWindowStatusBarTopPx
 import com.android.purebilibili.feature.screenshot.saveAppScreenshotBitmapToGalleryUri
 import com.android.purebilibili.feature.screenshot.shareAppScreenshot
 import com.android.purebilibili.feature.screenshot.shouldOfferAppScreenshotShare
@@ -1374,6 +1375,7 @@ class MainActivity : AppCompatActivity() {
                     var appScreenshotRegionBitmap by remember { mutableStateOf<Bitmap?>(null) }
                     var globalScreenshotPromptBitmap by remember { mutableStateOf<Bitmap?>(null) }
                     var globalScreenshotPromptContext by remember { mutableStateOf<AppScreenshotWatermarkContext?>(null) }
+                    var globalScreenshotPromptStatusBarHeightPx by remember { mutableStateOf(0) }
                     var isGlobalScreenshotPromptBusy by remember { mutableStateOf(false) }
                     var lastGlobalScreenshotPromptAtMs by remember { mutableStateOf(0L) }
                     val latestGlobalScreenshotOverlayEnabled by rememberUpdatedState(globalScreenshotShareOverlayEnabled)
@@ -1420,6 +1422,7 @@ class MainActivity : AppCompatActivity() {
                             }
                             lastGlobalScreenshotPromptAtMs = capturedAtMs
                             val capturedContext = resolveActiveScreenshotWatermarkContext()
+                            val capturedStatusBarHeightPx = resolveCurrentWindowStatusBarTopPx(this@MainActivity)
                             val captured = runCatching {
                                 captureCurrentAppWindow(this@MainActivity)
                             }.getOrElse {
@@ -1429,6 +1432,7 @@ class MainActivity : AppCompatActivity() {
                             globalScreenshotPromptBitmap?.recycle()
                             globalScreenshotPromptBitmap = captured
                             globalScreenshotPromptContext = capturedContext
+                            globalScreenshotPromptStatusBarHeightPx = capturedStatusBarHeightPx
                             AnalyticsHelper.logFeatureAction("screenshot_watermark", "prompt_shown")
                         }
                     }
@@ -2094,6 +2098,7 @@ class MainActivity : AppCompatActivity() {
                                                             source = cropped,
                                                             isDarkTheme = useDarkTheme,
                                                             watermarkContext = resolveActiveScreenshotWatermarkContext(),
+                                                            statusBarHeightPx = 0,
                                                         ).also { watermarked = it }
                                                     } else {
                                                         cropped
@@ -2130,6 +2135,7 @@ class MainActivity : AppCompatActivity() {
                         onShare = {
                             val sourceBitmap = globalScreenshotPromptBitmap ?: return@GlobalScreenshotPromptOverlay
                             val activeWatermarkContext = globalScreenshotPromptContext
+                            val capturedStatusBarHeightPx = globalScreenshotPromptStatusBarHeightPx
                             if (isGlobalScreenshotPromptBusy) return@GlobalScreenshotPromptOverlay
                             scope.launch {
                                 isGlobalScreenshotPromptBusy = true
@@ -2139,6 +2145,7 @@ class MainActivity : AppCompatActivity() {
                                         source = sourceBitmap,
                                         isDarkTheme = useDarkTheme,
                                         watermarkContext = activeWatermarkContext,
+                                        statusBarHeightPx = capturedStatusBarHeightPx,
                                     )
                                     val shareUri = try {
                                         cacheWatermarkedScreenshotForShare(context, watermarked)
@@ -2165,6 +2172,7 @@ class MainActivity : AppCompatActivity() {
                         onSave = {
                             val sourceBitmap = globalScreenshotPromptBitmap ?: return@GlobalScreenshotPromptOverlay
                             val activeWatermarkContext = globalScreenshotPromptContext
+                            val capturedStatusBarHeightPx = globalScreenshotPromptStatusBarHeightPx
                             if (isGlobalScreenshotPromptBusy) return@GlobalScreenshotPromptOverlay
                             scope.launch {
                                 isGlobalScreenshotPromptBusy = true
@@ -2174,6 +2182,7 @@ class MainActivity : AppCompatActivity() {
                                         source = sourceBitmap,
                                         isDarkTheme = useDarkTheme,
                                         watermarkContext = activeWatermarkContext,
+                                        statusBarHeightPx = capturedStatusBarHeightPx,
                                     )
                                     val savedUri = try {
                                         saveAppScreenshotBitmapToGalleryUri(context, watermarked)
@@ -2207,6 +2216,7 @@ class MainActivity : AppCompatActivity() {
                                 globalScreenshotPromptBitmap?.recycle()
                                 globalScreenshotPromptBitmap = null
                                 globalScreenshotPromptContext = null
+                                globalScreenshotPromptStatusBarHeightPx = 0
                             }
                         },
                     )

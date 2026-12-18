@@ -3,8 +3,18 @@ package com.android.purebilibili.core.plugin.bpx
 import com.android.purebilibili.R
 import com.android.purebilibili.core.plugin.json.Rule
 import com.android.purebilibili.core.util.localizedString
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 @Serializable
 data class BpxAuthor(
@@ -204,15 +214,21 @@ data class BpxActionButton(
     val label: String = "",
     val copyText: String? = null,
     val openUri: String? = null,
+    val seekSec: Double? = null,
+    val callbackAction: String? = null,
+    val callbackPayload: String? = null,
 )
 
 @Serializable
 data class BpxSheetBlock(
     val type: String,
+    val title: String? = null,
     val content: String? = null,
     val items: List<BpxTimestampAnchor> = emptyList(),
     val rows: List<BpxKvRow> = emptyList(),
     val buttons: List<BpxActionButton> = emptyList(),
+    val headers: List<String> = emptyList(),
+    val tableRows: List<List<String>> = emptyList(),
 )
 
 @Serializable
@@ -227,9 +243,36 @@ data class BpxPinnedCommentCard(
     val timestamps: List<BpxTimestampAnchor> = emptyList(),
 )
 
+/** Accepts both legacy JS numbers and exact decimal strings for Bilibili reply IDs (> 2^53 - 1). */
+internal object FlexibleRpidListSerializer : KSerializer<List<Long>> {
+    private val delegate = ListSerializer(JsonPrimitive.serializer())
+    override val descriptor: SerialDescriptor = delegate.descriptor
+
+    override fun deserialize(decoder: Decoder): List<Long> {
+        val jsonDecoder = decoder as? JsonDecoder
+            ?: error("FlexibleRpidListSerializer only supports JSON")
+        val array = jsonDecoder.decodeJsonElement() as? JsonArray ?: return emptyList()
+        return array.mapNotNull { element ->
+            val primitive = element as? JsonPrimitive ?: return@mapNotNull null
+            if (primitive.isString) {
+                primitive.content.trim().toLongOrNull()
+            } else {
+                primitive.longOrNull ?: primitive.content.trim().toLongOrNull()
+            }
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: List<Long>) {
+        val jsonEncoder = encoder as? JsonEncoder
+            ?: error("FlexibleRpidListSerializer only supports JSON")
+        jsonEncoder.encodeJsonElement(JsonArray(value.map { JsonPrimitive(it.toString()) }))
+    }
+}
+
 @Serializable
 data class BpxCommentCraftResult(
     val pinnedCard: BpxPinnedCommentCard? = null,
+    @Serializable(with = FlexibleRpidListSerializer::class)
     val foldRpids: List<Long> = emptyList(),
 )
 

@@ -1,16 +1,17 @@
 package com.android.purebilibili.core.plugin.bpx
 
-import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.core.plugin.web.SandboxHostBase
+import com.android.purebilibili.core.plugin.web.SandboxHostBase.bindHtmlFunctions
 import com.android.purebilibili.core.plugin.web.SandboxHttpCalls
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.QuickJsException
 import com.dokar.quickjs.QuickJsInterruptedException
 import com.dokar.quickjs.binding.define
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.CancellationException
@@ -29,7 +30,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import okhttp3.CookieJar
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -41,6 +41,7 @@ data class BpxHttpResponse(
     val status: Int,
     val body: String,
     val headers: Map<String, String> = emptyMap(),
+    val ok: Boolean = status in 200..299,
 )
 
 /**
@@ -73,9 +74,13 @@ internal interface BpxHttpExecutor {
     )
 }
 
+internal const val BPX_NETWORK_ERROR_PREFIX = SandboxHostBase.NETWORK_ERROR_PREFIX
+
 internal class OkHttpBpxHttpExecutor(
     private val clientProvider: () -> OkHttpClient,
     private val maxResponseBytes: Int = 2 * 1024 * 1024,
+    private val maxSseTotalBytes: Long = 4L * 1024L * 1024L,
+    private val maxSseEvents: Int = 4096,
 ) : BpxHttpExecutor {
 
     override suspend fun get(
@@ -90,12 +95,16 @@ internal class OkHttpBpxHttpExecutor(
             .headers(buildHeaders(headers))
             .get()
             .build()
-        calls.execute(clientProvider().newCall(req)) { resp ->
-            BpxHttpResponse(
-                status = resp.code,
-                body = readBoundedUtf8(resp.body.source(), maxResponseBytes),
-                headers = resp.headers.toMap(),
-            )
+        try {
+            calls.execute(clientProvider().newCall(req)) { resp ->
+                BpxHttpResponse(
+                    status = resp.code,
+                    body = SandboxHostBase.readBoundedUtf8(resp.body.source(), maxResponseBytes),
+                    headers = resp.headers.toMap(),
+                )
+            }
+        } catch (err: IOException) {
+            throw SandboxHostBase.wrapNetworkFailure(err)
         }
     }
 
@@ -114,12 +123,16 @@ internal class OkHttpBpxHttpExecutor(
             .headers(okHeaders)
             .post(body.toRequestBody(contentType.toMediaTypeOrNull()))
             .build()
-        calls.execute(clientProvider().newCall(req)) { resp ->
-            BpxHttpResponse(
-                status = resp.code,
-                body = readBoundedUtf8(resp.body.source(), maxResponseBytes),
-                headers = resp.headers.toMap(),
-            )
+        try {
+            calls.execute(clientProvider().newCall(req)) { resp ->
+                BpxHttpResponse(
+                    status = resp.code,
+                    body = SandboxHostBase.readBoundedUtf8(resp.body.source(), maxResponseBytes),
+                    headers = resp.headers.toMap(),
+                )
+            }
+        } catch (err: IOException) {
+            throw SandboxHostBase.wrapNetworkFailure(err)
         }
     }
 
@@ -142,48 +155,35 @@ internal class OkHttpBpxHttpExecutor(
             reqBuilder.post(body.toRequestBody(contentType.toMediaTypeOrNull()))
         }
         val call = clientProvider().newCall(reqBuilder.build())
-        calls.executeSuspend(call) { resp ->
-            if (!resp.isSuccessful) {
-                throw IllegalStateException("HTTP ${resp.code}")
-            }
-            val source = resp.body.source()
-            while (!source.exhausted()) {
-                currentCoroutineContext().ensureActive()
-                val line = source.readUtf8LineStrict(256L * 1024L)
-                if (line.startsWith("data:")) {
-                    val payload = line.removePrefix("data:").trim()
-                    if (payload.isNotEmpty()) {
-                        onEvent(payload)
+        try {
+            calls.executeSuspend(call) { resp ->
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("HTTP ${resp.code}")
+                }
+                val source = resp.body.source()
+                var totalBytes = 0L
+                var eventCount = 0
+                while (!source.exhausted()) {
+                    currentCoroutineContext().ensureActive()
+                    val line = source.readUtf8LineStrict(256L * 1024L)
+                    totalBytes += line.toByteArray(Charsets.UTF_8).size + 1L
+                    require(totalBytes <= maxSseTotalBytes) { "SSE 流内容超过上限" }
+                    if (line.startsWith("data:")) {
+                        val payload = line.removePrefix("data:").trim()
+                        if (payload.isNotEmpty()) {
+                            require(++eventCount <= maxSseEvents) { "SSE 事件数量超过上限" }
+                            onEvent(payload)
+                        }
                     }
                 }
             }
+        } catch (err: IOException) {
+            throw SandboxHostBase.wrapNetworkFailure(err)
         }
     }
 
-    private fun buildHeaders(raw: Map<String, String>): Headers {
-        val builder = Headers.Builder()
-        raw.forEach { (k, v) ->
-            if (k.isNotBlank() && !k.equals("Cookie", ignoreCase = true)) {
-                builder.add(k, v)
-            }
-        }
-        if (builder["User-Agent"] == null) {
-            builder.add("User-Agent", "BiliPai-BPX-QuickJS/2.0")
-        }
-        return builder.build()
-    }
-
-    private fun readBoundedUtf8(source: okio.BufferedSource, maxBytes: Int): String {
-        var total = 0L
-        val buffer = okio.Buffer()
-        while (total < maxBytes) {
-            val read = source.read(buffer, minOf(8192L, maxBytes - total))
-            if (read == -1L) break
-            total += read
-        }
-        require(source.exhausted()) { "响应内容超过限制" }
-        return buffer.readUtf8()
-    }
+    private fun buildHeaders(raw: Map<String, String>): Headers =
+        SandboxHostBase.buildHeaders(raw, "BiliPai-BPX-QuickJS/2.0")
 }
 
 data class BpxQuickJsExecutionRequest(
@@ -362,37 +362,12 @@ internal class BpxQuickJsEngine(
                 )
                 ""
             }
-            function("htmlParse") { args ->
-                val html = args.getOrNull(0)?.toString().orEmpty()
-                val baseUri = args.getOrNull(1)?.toString().orEmpty()
-                htmlSession.parse(html, baseUri)
-            }
-            function("htmlSelect") { args ->
-                val docId = (args.getOrNull(0) as? Number)?.toInt()
-                    ?: args.getOrNull(0)?.toString()?.toIntOrNull()
-                    ?: throw IllegalArgumentException("无效的 HTML docId")
-                val selector = args.getOrNull(1)?.toString().orEmpty()
-                val limit = (args.getOrNull(2) as? Number)?.toInt() ?: 100
-                htmlSession.select(docId, selector, limit)
-            }
-            function("htmlSelectOne") { args ->
-                val docId = (args.getOrNull(0) as? Number)?.toInt()
-                    ?: args.getOrNull(0)?.toString()?.toIntOrNull()
-                    ?: throw IllegalArgumentException("无效的 HTML docId")
-                val selector = args.getOrNull(1)?.toString().orEmpty()
-                htmlSession.selectOne(docId, selector)
-            }
-            function("htmlSelectFragment") { args ->
-                val fragment = args.getOrNull(0)?.toString().orEmpty()
-                val selector = args.getOrNull(1)?.toString().orEmpty()
-                val limit = (args.getOrNull(2) as? Number)?.toInt() ?: 100
-                htmlSession.selectFragment(fragment, selector, limit)
-            }
-            function("htmlSelectOneFragment") { args ->
-                val fragment = args.getOrNull(0)?.toString().orEmpty()
-                val selector = args.getOrNull(1)?.toString().orEmpty()
-                htmlSession.selectOneFragment(fragment, selector)
-            }
+            bindHtmlFunctions(
+                htmlSession = htmlSession,
+                prefix = "html",
+                fragmentSuffix = "Fragment",
+                defaultLimit = 100,
+            )
             function("storageGet") { args ->
                 requireStoragePermission(request)
                 val key = args.getOrNull(0)?.toString().orEmpty()
@@ -477,7 +452,9 @@ internal class BpxQuickJsEngine(
           globalThis.__bpxOnSseEvent = function(cbId, dataStr) {
             const fn = __sseCallbacks[cbId];
             if (typeof fn === 'function') {
-              try { fn({ data: dataStr }); } catch (_) {}
+              try { fn({ data: dataStr }); } catch (err) {
+                __BpxHost.log('WARN', 'SSE 回调异常: ' + String(err && err.message || err));
+              }
             }
           };
           function __wrapHtmlElement(raw) {
@@ -580,22 +557,11 @@ internal class BpxQuickJsEngine(
         }
     }
 
-    private fun parseHeadersMap(rawJson: String?): Map<String, String> {
-        if (rawJson.isNullOrBlank()) return emptyMap()
-        val obj = runCatching { json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull() ?: return emptyMap()
-        val result = LinkedHashMap<String, String>()
-        obj.forEach { (k, v) ->
-            (v as? JsonPrimitive)?.content?.takeIf { k.isNotBlank() }?.let { result[k] = it }
-        }
-        return result
-    }
+    private fun parseHeadersMap(rawJson: String?): Map<String, String> =
+        SandboxHostBase.parseHeadersMap(json, rawJson)
 
-    private fun parseLogLevel(raw: String): BpxLogLevel = when (raw.uppercase().trim()) {
-        "DEBUG" -> BpxLogLevel.DEBUG
-        "WARN", "WARNING" -> BpxLogLevel.WARN
-        "ERROR", "ERR" -> BpxLogLevel.ERROR
-        else -> BpxLogLevel.INFO
-    }
+    private fun parseLogLevel(raw: String): BpxLogLevel =
+        SandboxHostBase.parseLogLevel(raw)
 
     private fun digestHex(algorithm: String, text: String): String =
         MessageDigest.getInstance(algorithm)
@@ -609,17 +575,7 @@ internal class BpxQuickJsEngine(
         private const val MAX_STORAGE_VALUE_BYTES = 64 * 1024
         private const val MAX_STORAGE_KEYS = 128
 
-        private val sharedIsolatedClient by lazy {
-            BpxNetworkGuard.restrict(OkHttpClient.Builder())
-                .cookieJar(CookieJar.NO_COOKIES)
-                .protocols(NetworkModule.resolveSharedNetworkProtocols())
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(25, TimeUnit.SECONDS)
-                .build()
-                .also { NetworkModule.registerIdleConnectionPool(it.connectionPool) }
-        }
-
         internal fun defaultHttpExecutor(): BpxHttpExecutor =
-            OkHttpBpxHttpExecutor(clientProvider = { sharedIsolatedClient })
+            OkHttpBpxHttpExecutor(clientProvider = { SandboxHostBase.sharedHttpClient })
     }
 }

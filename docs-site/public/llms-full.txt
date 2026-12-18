@@ -1,30 +1,36 @@
-# BiliPai Extension 2.0 (.bpx) — Complete LLM Authoring Context
+# BiliPai Extension 2.0 (`.bpx` v2) — Complete LLM Authoring Context
 
-You are generating a **BiliPai Extension (`.bpx`)** for BiliPai (an Android Bilibili client featuring Material 3, Miuix, and Android 13+ Liquid Glass optics).
+You are generating a **BiliPai Extension (`.bpx.js` or `.bpx.json`)** for BiliPai (an Android Bilibili client featuring Material 3, Miuix, and Android 13+ Liquid Glass optics).
 Follow every rule in this specification strictly. Never invent undocumented APIs, browser DOM globals, or manifest keys.
 
 ---
 
 ## 1. Golden Rules (Zero-Hallucination Checklist)
 
-1. **Single Format**: Output either a single-file **`.bpx.json`** (for pure declarative rules or skins) OR a single-file **`.bpx.js`** module (using `globalThis.BPX = { manifest, handlers }`) unless the user explicitly asks for multi-asset `.bpx` ZIP packaging instructions.
-2. **Sandbox Isolation**: Scripts run in a background QuickJS worker, NOT a browser or Node.js.
-   - ALLOWED globals: standard ES2022 built-ins (`JSON`, `Math`, `Date`, `RegExp`, `Promise`, `Map`, `Set`, `URLSearchParams`, `TextEncoder`, `TextDecoder`) + `BiliPai.{http, ws, html, crypto, storage, log}`.
-   - FORBIDDEN globals: `window`, `document`, `fetch`, `XMLHttpRequest`, `localStorage`, `sessionStorage`, `WebSocket` (use `BiliPai.ws`), `eval`, `Function`, `require`, `process`.
-3. **Host-Owned UI**: Never return raw HTML strings for UI rendering. Return structured blocks (`markdown`, `timestamps`, `kv`, `actions`, `badge`, `TimelineSegment`). BiliPai renders all UI natively in MD3 / Miuix / Liquid Glass.
-4. **Exact Network Allowlist**: Every external hostname accessed via `BiliPai.http` or `BiliPai.ws` MUST be listed verbatim in `manifest.permissions.networkDomains` (e.g. `["api.deepseek.com"]`). Wildcards (`*`) are rejected.
+1. **Single-File Delivery**: Output either a single-file **`.bpx.json`** (for pure declarative `feed.pipe` rules or `theme.skin` palettes) OR a single-file **`.bpx.js`** script using `globalThis.BPX = { manifest, handlers }`.
+2. **QuickJS Isolated Sandbox**: Scripts run in an isolated QuickJS process (24 MiB RAM, 1 MiB stack, hard CPU timeout), NOT a browser or Node.js.
+   - ALLOWED globals: standard ES2022 built-ins (`JSON`, `Math`, `Date`, `RegExp`, `Promise`, `Map`, `Set`, `Array`, `Object`) + `console.{debug,log,info,warn,error}` + `BiliPai.{http, html, crypto, storage, log}`.
+   - FORBIDDEN globals: `window`, `document`, `fetch`, `XMLHttpRequest`, `localStorage`, `sessionStorage`, `WebSocket`, `eval`, `Function`, `require`, `process`.
+   - There is **NO `BiliPai.ws`** WebSocket API.
+3. **Host-Owned Native UI**: Never return raw HTML strings for UI rendering. Return structured data blocks (`markdown`, `timestamps`, `kv`, `actions`) or slot-specific JSON. BiliPai renders all UI natively across MD3 / Miuix / Liquid Glass.
+4. **Explicit Permissions Only**:
+   - Every HTTPS hostname accessed via `BiliPai.http.*` MUST be listed verbatim in `manifest.permissions.networkDomains` (no wildcards `*`, no private/local IPs). Requests are always **cookie-free** (no Bilibili login credentials).
+   - Every context field you read from `ctx` MUST be declared in `manifest.permissions.videoContext` (undeclared keys are stripped by the host before calling your handler).
+   - Returning `copyText` requires `permissions.clipboardWrite: true`.
+   - Returning `openUri` (HTTPS only) requires `permissions.openExternalLink: true`.
+   - Using `BiliPai.storage.*` requires `permissions.storage: true`.
 5. **Three Compliance Red Lines**:
-   - Never bypass Bilibili VIP / paid content authentication or hardcode pirated movie sites.
-   - Never minify or obfuscate code.
-   - Avoid catastrophic backtracking regexes (e.g. `(.*)+` or `(\w+)+$`).
+   - Never bypass Bilibili VIP / paid content authentication or hardcode pirated media sites.
+   - Never minify or obfuscate code (max single line length 450 chars; no `_0x...` identifiers).
+   - Avoid catastrophic backtracking regexes (e.g. `(.*)+`, `(x+)+`).
 
 ---
 
-## 2. Manifest v1 Schema & Settings UI Schema
+## 2. Manifest v2 Schema & Native Settings DSL
 
 ```ts
 export interface BpxManifest {
-  bpxVersion: 1;
+  bpxVersion: 2;
   /** Reverse-domain ID matching /^[a-z0-9]+(\.[a-z0-9_]+){1,4}$/, 5..64 chars */
   id: string;
   name: string;
@@ -35,73 +41,95 @@ export interface BpxManifest {
   licenseNote?: string; // Required when slot === 'theme.skin'
   author: {
     name: string;
-    /** Optional Bilibili UID — renders a native "Visit Bilibili Space" button in BiliPai's Creator Card */
+    /** Optional Bilibili UID — renders a native "Visit Bilibili Space" button */
     biliMid?: number;
     github?: string;
     bio?: string;
+    avatar?: string;
   };
   mounts: Array<{
-    slot: 'feed.pipe' | 'detail.companion' | 'player.track' | 'home.lens' | 'community.craft' | 'theme.skin';
-    id: string;
-    title: string;
-    entry?: string; // Required for script slots; omit for pure declarative feed.pipe / theme.skin
-    mode?: 'rerank' | 'channel'; // Used when slot === 'home.lens'
+    slot:
+      | 'feed.pipe'
+      | 'detail.companion'
+      | 'action.menu'
+      | 'player.track'
+      | 'home.lens'
+      | 'community.craft'
+      | 'theme.skin';
+    id?: string; // Unique within extension (default: "main")
+    title?: string;
+    entry?: string; // Handler key in BPX.handlers for script slots
+    /** Used when slot === 'action.menu'. Default: 'video_detail'. Non-detail targets require bpxVersion: 2. */
+    target?: 'video_detail' | 'video_card' | 'related_video' | 'comment' | 'player_more';
+    priority?: number;
   }>;
   permissions?: {
-    videoContext?: Array<'metadata' | 'subtitles' | 'danmaku' | 'comments' | 'candidates' | 'historySummary'>;
+    videoContext?: Array<
+      'metadata' | 'subtitles' | 'comments' | 'candidates' | 'historySummary' | 'playbackPosition'
+    >;
     networkDomains?: string[];
     storage?: boolean;
-    externalPlayback?: boolean;
+    clipboardWrite?: boolean;
+    openExternalLink?: boolean;
+    /** Lifecycle events delivered to handlers.onEvent (bpxVersion: 2 scripts only). */
+    events?: Array<
+      'installed' | 'updated' | 'enabled' | 'settingsChanged' | 'restored' | 'accountChanged' | 'resumed'
+    >;
   };
-  /** Automatically rendered by BiliPai into a native Settings screen & indexed in Settings Search */
+  /** Rendered natively by BiliPai into MD3 / Miuix / Liquid Glass settings UI */
   settings?: Array<
-    | { key: string; type: 'switch'; title: string; description?: string; default: boolean }
-    | { key: string; type: 'segment' | 'select'; title: string; description?: string; default: string; options: Array<{ label: string; value: string }> }
-    | { key: string; type: 'slider'; title: string; description?: string; default: number; min: number; max: number; step?: number; unit?: string }
-    | { key: string; type: 'text' | 'secret'; title: string; description?: string; default?: string; placeholder?: string; required?: boolean }
-    | { key: string; type: 'stringList'; title: string; description?: string; default: string[] }
+    | { key: string; type: 'header' | 'divider'; title?: string; description?: string; visibleWhen?: { key: string; equals: string } }
+    | { key: string; type: 'switch'; title: string; description?: string; default?: boolean; visibleWhen?: { key: string; equals: string } }
+    | { key: string; type: 'segment' | 'select'; title: string; description?: string; default?: string; options: Array<{ label: string; value: string; description?: string }>; visibleWhen?: { key: string; equals: string } }
+    | { key: string; type: 'slider'; title: string; description?: string; default?: number; min: number; max: number; step?: number; unit?: string; visibleWhen?: { key: string; equals: string } }
+    | { key: string; type: 'text' | 'secret'; title: string; description?: string; default?: string; placeholder?: string; required?: boolean; multiline?: boolean; visibleWhen?: { key: string; equals: string } }
+    | { key: string; type: 'stringList'; title: string; description?: string; default?: string[]; placeholder?: string; visibleWhen?: { key: string; equals: string } }
   >;
 }
 ```
+Note: `type: 'secret'` fields MUST NOT set `default`.
 
 ---
 
 ## 3. Host Bridge API (`BiliPai.*`)
 
 ```ts
-interface HttpResponse {
+interface BpxHttpResponse {
   status: number;
+  ok: boolean; // true when status is 200..299
   body: string;
   headers: Record<string, string>;
 }
 
-interface BpxHtmlNode {
+interface BpxHtmlElement {
+  tagName: string;
   text: string;
   html: string;
+  attrs: Record<string, string>;
   attr(name: string): string | null;
-  select(cssSelector: string): BpxHtmlNode[];
-  selectOne(cssSelector: string): BpxHtmlNode | null;
+  select(cssSelector: string, limit?: number): BpxHtmlElement[];
+  selectOne(cssSelector: string): BpxHtmlElement | null;
+}
+
+interface BpxHtmlDocument {
+  title: string;
+  text: string;
+  select(cssSelector: string, limit?: number): BpxHtmlElement[];
+  selectOne(cssSelector: string): BpxHtmlElement | null;
 }
 
 declare const BiliPai: {
   http: {
-    get(url: string, headers?: Record<string, string>): Promise<HttpResponse>;
-    post(url: string, body: string, headers?: Record<string, string>): Promise<HttpResponse>;
+    get(url: string, headers?: Record<string, string>): Promise<BpxHttpResponse>;
+    post(url: string, body?: string, headers?: Record<string, string>): Promise<BpxHttpResponse>;
     streamSse(
       url: string,
       init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string },
-      onEvent: (ev: { event?: string; data: string }) => void | Promise<void>
+      onEvent: (ev: { data: string }) => void
     ): Promise<void>;
   };
-  ws: {
-    connect(url: string, options?: { headers?: Record<string, string> }): Promise<{
-      send(payload: string): void;
-      onMessage(handler: (payload: string) => void): void;
-      close(): void;
-    }>;
-  };
   html: {
-    parse(html: string): BpxHtmlNode;
+    parse(html: string, baseUri?: string): BpxHtmlDocument;
   };
   crypto: {
     md5(text: string): string;
@@ -111,167 +139,125 @@ declare const BiliPai: {
     base64Decode(b64: string): string;
   };
   storage: {
+    // Requires permissions.storage = true. Limit: 64 KiB/value, 128 keys/extension.
     get(key: string): Promise<string | null>;
     set(key: string, value: string): Promise<void>;
     remove(key: string): Promise<void>;
   };
-  log(level: 'info' | 'warn' | 'error', message: string): void;
+  log(message: string): void;
+  log(level: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'debug' | 'info' | 'warn' | 'error', message: string): void;
 };
 ```
 
 ---
 
-## 4. Slot Data Contracts & Canonical Templates
+## 4. Seven Host Slots — Exact Input Context & Output Contracts
 
-### Template A: Declarative `feed.pipe` (`.bpx.json`) — De-clickbait & Topic Folding
-Fields available in `feed.pipe`: `title`, `durationSec`, `owner.mid`, `owner.name`, `stat.view`, `stat.like`, `stat.danmaku`, `zoneName`, `isPromoted`.
-Operators: `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `contains`, `startsWith`, `endsWith`, `regex`, `in`.
-Actions:
-- `{ "action": "hide" }`
-- `{ "action": "fold", "groupLabel": "已折叠相似热点" }`
-- `{ "action": "badge", "text": "长片精读", "tone": "accent" | "warning" | "neutral" }`
-- `{ "action": "rewriteTitle", "pattern": "^【[^】]{1,10}】\\s*", "replacement": "" }`
-
-```json
+### 1) `detail.companion` (`.bpx.js`, default entry: `onOpenSheet`, timeout: 25s)
+- **Input `ctx`**: `{ bvid, aid, cid, title, desc, ownerName, ownerMid, url, durationSec, subtitles?: Array<{ fromSec: number; toSec: number; content: string }> }`
+  (Needs `metadata` for video fields and `subtitles` for `ctx.subtitles`.)
+- **Streaming**: Call `emit({ blocks: [...] })` with a full `BpxSheetDocument` to update the sheet progressively.
+- **Return**:
+```ts
 {
-  "bpxVersion": 1,
-  "id": "community.clean.declickbait",
-  "name": "去标题党与短视频降噪",
-  "version": "1.0.0",
-  "description": "剥离夸张震惊体前缀，折叠超短引流视频并为深度长片打标",
-  "author": { "name": "BiliPai 共创示例", "biliMid": 233333 },
-  "mounts": [{ "slot": "feed.pipe", "id": "main_pipe", "title": "推荐流净化管线" }],
-  "rules": [
-    {
-      "condition": { "field": "title", "op": "regex", "value": "^(震惊！|千万别[^，。！？]{1,8}[！!]|家人们谁懂啊[！!，,]?)" },
-      "action": "rewriteTitle",
-      "pattern": "^(震惊！|千万别[^，。！？]{1,8}[！!]|家人们谁懂啊[！!，,]?)\\s*",
-      "replacement": ""
-    },
-    {
-      "condition": {
-        "and": [
-          { "field": "durationSec", "op": "lt", "value": 25 },
-          { "field": "stat.like", "op": "lt", "value": 500 }
-        ]
-      },
-      "action": "fold",
-      "groupLabel": "低赞超短视频"
-    },
-    {
-      "condition": { "field": "durationSec", "op": "ge", "value": 1800 },
-      "action": "badge",
-      "text": "深度长片",
-      "tone": "accent"
-    }
-  ]
+  blocks: Array<
+    | { type: 'markdown'; content: string } // Supports [label](https://...) & bare https://... clickable links
+    | { type: 'timestamps'; items: Array<{ timeSec: number; label: string; summary?: string }> }
+    | { type: 'kv'; rows: Array<{ label: string; value: string }> }
+    | { type: 'actions'; buttons: Array<{ id?: string; label: string; copyText?: string; openUri?: string }> }
+  >;
 }
 ```
 
-### Template B: `detail.companion` (`.bpx.js`) — Streaming AI Chapter Summary Sheet
-`videoContext`: `{ bvid, cid, aid, title, desc, durationSec, owner: { mid, name }, subtitles: Array<{ fromSec: number; toSec: number; content: string }> }`.
-`emit(doc)` updates the Glass/MD3/Miuix Bottom Sheet incrementally. Clicking any `timestamps` item seeks the player on the main thread safely.
+### 2) `action.menu` (`.bpx.js`, default entry: `onAction`, timeout: 10s)
+- **Targets (`mount.target`)**: `'video_detail'` | `'video_card'` | `'related_video'` | `'comment'` | `'player_more'`.
+- **Input `ctx`**:
+  - Video targets: `{ target, bvid, aid, cid, title, ownerName, ownerMid, url, durationSec?, desc?, positionMs? }` (`positionMs` requires `target === 'player_more'` and `playbackPosition`).
+  - Comment target (`target === 'comment'`): `{ target: 'comment', comment: { rpid: string, memberName: string, content: string } }` (requires `comments`).
+- **Return**: `{ toast?: string; copyText?: string; openUri?: string; sheet?: BpxSheetDocument }` (at least one non-empty field; `copyText` needs `clipboardWrite: true`, `openUri` needs `openExternalLink: true`).
+
+### 3) `player.track` (`.bpx.js`, default entry: `loadTracks`, timeout: 12s, cached 5m)
+- **Input `ctx`**: `{ bvid, aid, cid, title, desc, url, durationSec }` (requires `metadata`).
+- **Return**:
+```ts
+{
+  markers?: Array<{ startSec: number; endSec?: number; label: string; color?: string }>;
+  subtitles?: Array<{ fromSec: number; toSec: number; content: string }>;
+  danmaku?: Array<{ timeSec: number; text: string; color?: string; mode?: 'scroll' | 'top' | 'bottom' }>;
+}
+```
+
+### 4) `home.lens` (`.bpx.js`, default entry: `rerankCandidates`, timeout: 2.5s, cached 60s)
+- **Input `ctx`**: `{ candidates: Array<{ bvid, title, ownerName, durationSec, playCount, likeCount }>, consumedBvids: string[] }` (requires `candidates`; `consumedBvids` also requires `historySummary`).
+- **Return**: `Array<{ bvid: string; score: number; reasonBadge?: string }>` (ordered list; higher score first).
+
+### 5) `community.craft` (`.bpx.js`, default entry: `enhanceComments`, timeout: 2.5s, cached 2m)
+- **Input `ctx`**: `{ bvid, comments: Array<{ rpid: number; memberName: string; content: string; likeCount: number }> }` (requires `comments`).
+- **Return**: `{ pinnedCard?: { title?: string; summary?: string; timestamps?: Array<{ timeSec: number; label: string; summary?: string }> }; foldRpids?: number[] }`.
+
+### 6) `feed.pipe` (`.bpx.json`, declarative native fast-path)
+- Top-level manifest + `rules`:
+  - Condition fields: `title`, `durationSec`, `owner.mid`, `owner.name`, `stat.view`, `stat.like`, `stat.danmaku`, `zoneName`, `isPromoted`.
+  - Operators: `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `contains`, `startsWith`, `endsWith`, `regex`, `in`.
+  - Actions: `hide`, `fold` (`groupLabel`), `badge` (`text`, `tone`: `'accent'|'warning'|'neutral'`), `rewriteTitle` (`pattern`, `replacement`).
+
+### 7) `theme.skin` (`.bpx.json`, declarative native fast-path)
+- Top-level manifest (`licenseNote` required) + `skin`:
+  - `surfaces`: `['HOME_TOP_CHROME', 'HOME_BOTTOM_BAR', 'PLAYER_CHROME']`
+  - `tokens.light` / `tokens.dark`: `{ topAtmosphereTint, topForegroundTint, bottomBarTrimTint, bottomBarIconTint, bottomBarSelectedTint, seekbarAccent }`
+  - `tokens.liquidGlass`: `{ surfaceTint, refractionAccent, tintOpacity }` (`tintOpacity` in `0.08..0.45`).
+
+### Lifecycle Hook (`handlers.onEvent`, optional, `bpxVersion: 2` scripts only)
+- Receives `{ type, sequence, version }`. Runs offline with no network and no secret settings.
+
+---
+
+## 5. Canonical Minimal `.bpx.js` Template
 
 ```js
+/// <reference path="./bpx-env.d.ts" />
+
+/** @type {BpxPackage} */
 globalThis.BPX = {
   manifest: {
-    bpxVersion: 1,
-    id: 'community.ai.class_rep',
-    name: 'AI 省流课代表',
-    version: '1.0.0',
-    description: '读取视频字幕流式生成要点摘要与可点击跳转章节时间轴',
-    author: { name: 'BiliPai Lab', biliMid: 10001 },
+    bpxVersion: 2,
+    id: "community.yourname.quick_summary",
+    name: "简介速览卡",
+    version: "1.0.0",
+    description: "提取视频简介要点与一键复制视频链接",
+    license: "MIT",
+    licenseNote: "MIT 开源脚本",
+    author: { name: "YourName", biliMid: 10000 },
     mounts: [
-      { slot: 'detail.companion', id: 'ai_summary', title: '省流课代表', entry: 'onOpenSummary' }
+      { slot: "detail.companion", id: "main", title: "简介速览", entry: "onOpenSheet" }
     ],
     permissions: {
-      videoContext: ['metadata', 'subtitles'],
-      networkDomains: ['api.deepseek.com']
-    },
-    settings: [
-      { key: 'apiKey', type: 'secret', title: 'DeepSeek API Key', required: true },
-      {
-        key: 'mode',
-        type: 'segment',
-        title: '总结风格',
-        default: 'bullet',
-        options: [
-          { label: '三句话省流', value: 'brief' },
-          { label: '章节时间轴', value: 'bullet' }
-        ]
-      }
-    ]
+      videoContext: ["metadata"],
+      clipboardWrite: true
+    }
   },
   handlers: {
-    async onOpenSummary(ctx, settings, emit) {
-      if (!settings.apiKey) {
-        throw new Error('请先在扩展设置中填写 DeepSeek API Key');
-      }
-      if (!ctx.subtitles || ctx.subtitles.length === 0) {
-        return {
-          blocks: [{ type: 'markdown', content: '当前视频暂无可用 CC 字幕，仅根据简介提炼：\n\n' + (ctx.desc || '暂无简介') }]
-        };
-      }
-      const transcript = ctx.subtitles
-        .slice(0, 300)
-        .map((s) => `[${Math.floor(s.fromSec)}s] ${s.content}`)
-        .join('\n');
-
-      let markdownAcc = '';
-      await BiliPai.http.streamSse(
-        'https://api.deepseek.com/chat/completions',
-        {
-          method: 'POST',
-          headers: {
-            Authorization: 'Bearer ' + settings.apiKey,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            model: 'deepseek-chat',
-            stream: true,
-            messages: [
-              { role: 'system', content: '你是B站视频课代表。输出精炼Markdown要点，并在关键节点保留 [秒数s] 标记。' },
-              { role: 'user', content: `标题：${ctx.title}\n字幕：\n${transcript}` }
-            ]
-          })
-        },
-        (ev) => {
-          if (ev.data === '[DONE]') return;
-          const chunk = JSON.parse(ev.data);
-          const delta = chunk.choices?.[0]?.delta?.content || '';
-          if (delta) {
-            markdownAcc += delta;
-            emit({ blocks: [{ type: 'markdown', content: markdownAcc }] });
-          }
-        }
-      );
-
-      const anchors = [];
-      const re = /\[(\d+)s\]\s*([^\n]+)/g;
-      let match;
-      while ((match = re.exec(markdownAcc)) !== null && anchors.length < 8) {
-        anchors.push({ timeSec: Number(match[1]), label: match[2].slice(0, 28) });
-      }
+    async onOpenSheet(ctx) {
+      const desc = (ctx.desc || "").trim() || "该视频暂无简介";
       return {
         blocks: [
-          ...(anchors.length > 0 ? [{ type: 'timestamps', items: anchors }] : []),
-          { type: 'markdown', content: markdownAcc },
-          { type: 'actions', buttons: [{ id: 'copy', label: '复制全文笔记', copyText: markdownAcc }] }
+          { type: "markdown", content: "### " + (ctx.title || "当前视频") + "\n\n" + desc.slice(0, 600) },
+          {
+            type: "kv",
+            rows: [
+              { label: "UP 主", value: ctx.ownerName || "未知" },
+              { label: "BV 号", value: ctx.bvid || "-" }
+            ]
+          },
+          {
+            type: "actions",
+            buttons: [
+              { id: "copy_url", label: "复制视频链接", copyText: ctx.url || ("https://www.bilibili.com/video/" + ctx.bvid) }
+            ]
+          }
         ]
       };
     }
   }
 };
 ```
-
-### Template C: `player.track` (`.bpx.js`) — External Danmaku Supplement
-Returns `{ segments?: Array<{ startMs, endMs, category, action: 'skip'|'mark', label }>, danmaku?: Array<{ timeMs, text, mode: 'scroll'|'top'|'bottom', color?: string }> }`.
-
-### Template D: `home.lens` (`.bpx.js`) — Hidden Gems Recommendation Lens
-`mode: 'rerank'` receives `{ candidates: Array<{ bvid, title, durationSec, playCount, likeCount, coinCount, ownerMid, ownerFans }>, consumedBvids: string[] }` and returns `Array<{ bvid: string, score: number, reasonBadge?: string }>`.
-
-### Template E: `community.craft` (`.bpx.js`) — Comment Timestamp Rep Pinner
-Receives `{ comments: Array<{ rpid, memberName, content, likeCount }> }` and returns `{ pinnedCard?: { title: string, timestamps?: Array<{ timeSec: number, label: string }>, summary?: string }, foldRpids?: number[] }`.
-
-### Template F: `theme.skin` (`.bpx.json` or `.bpx` archive) — Three-Material Adaptive Skin
-Declares `tokens.light`, `tokens.dark`, and `tokens.liquidGlass` (`tintOpacity` between `0.08` and `0.45` so live refraction remains crystal clear).

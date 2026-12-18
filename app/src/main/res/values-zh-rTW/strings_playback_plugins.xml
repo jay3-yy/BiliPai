@@ -141,7 +141,7 @@
     <string name="pb_title_app_gesture_screenshot_enabled">應用內截圖</string>
     <string name="pb_title_app_screenshot_gesture_mode">截圖觸發方式</string>
     <string name="pb_title_app_screenshot_capture_mode">截圖範圍</string>
-    <string name="pb_title_app_screenshot_watermark_enabled">應用內截圖附帶品牌標識</string>
+    <string name="pb_title_app_screenshot_watermark_enabled">應用內截圖靈動島浮水印</string>
     <string name="pb_title_global_screenshot_share_overlay_enabled">截圖浮水印分享浮層</string>
     <string name="pb_title_show_online_count">影片頁觀看人數</string>
     <string name="pb_title_show_fullscreen_battery_level">全螢幕顯示電量</string>
@@ -445,8 +445,8 @@
     <string name="pb_fs_shot_subtitle">顯示截圖按鈕，儲存影片畫面</string>
     <string name="pb_app_shot_subtitle">用手勢儲存目前應用畫面為 PNG 圖片</string>
     <string name="pb_require_app_shot">開啟「應用內截圖」後生效</string>
-    <string name="pb_watermark_on">開啟後，應用內手勢截圖或區域截圖儲存時將在頂部拼接 BiliPai 品牌浮水印條</string>
-    <string name="pb_global_shot_subtitle">系統截圖後彈出快捷浮層，一鍵產生帶頂部 BiliPai 浮水印的分享圖（Android 14+）</string>
+    <string name="pb_watermark_on">開啟後，應用內手勢截圖或區域截圖儲存時將在頂部產生 BiliPai 靈動島膠囊浮水印</string>
+    <string name="pb_global_shot_subtitle">系統截圖後彈出快捷浮層，一鍵產生帶 BiliPai 靈動島浮水印與影片資訊的分享圖（Android 14+）</string>
     <string name="pb_online_count_subtitle">在影片詳情與播放器顯示同時觀看人數，不影響卡片</string>
     <string name="pb_fs_battery_subtitle">在橫向螢幕左上角展示電池圖示與電量百分比</string>
     <string name="pb_fs_time_subtitle">在橫向螢幕左上角單獨展示目前時間</string>
@@ -648,6 +648,9 @@
     <string name="plug_stats_reset_toast">統計已重置</string>
     <string name="plug_test_fetch_failed">取得測試資料失敗</string>
     <string name="plug_test_failed_msg">測試失敗: %1$s</string>
+    <string name="plug_tab_builtin">內建外掛</string>
+    <string name="plug_tab_external">外部擴充</string>
+    <string name="plug_tab_external_alert_desc">%1$s，%2$d 項異常待處理</string>
     <string name="plug_section_more_builtin">更多內建外掛</string>
     <string name="plug_section_extensions">擴展外掛</string>
     <string name="plug_js_title">JS 媒體外掛</string>
@@ -657,6 +660,7 @@
     <string name="plug_btn_local_file">本地檔案</string>
     <string name="plug_btn_import_layout">匯入佈局</string>
     <string name="plug_btn_remove">移除</string>
+    <string name="plug_bpx_reset_key">重設公鑰</string>
     <string name="plug_section_skins">介面裝扮</string>
     <string name="plug_skin_online">線上裝扮</string>
     <string name="plug_skin_online_sub">瀏覽裝扮，預覽後安裝</string>

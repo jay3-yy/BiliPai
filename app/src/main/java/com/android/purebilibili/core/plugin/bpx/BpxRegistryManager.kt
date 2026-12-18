@@ -16,11 +16,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.CookieJar
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
 private const val PREFS_BPX_REGISTRIES = "bpx_registries"
 private const val KEY_REGISTRY_URLS = "subscribed_urls"
+private const val KEY_REGISTRY_PIN_PREFIX = "key_pin_"
 const val OFFICIAL_STARTER_REGISTRY_URL =
     "https://raw.githubusercontent.com/jay3-yy/BiliPai/main/plugins/bpx-cookbook/registry.json"
 
@@ -84,8 +86,8 @@ internal object BpxSignatureVerifier {
         val spec = X509EncodedKeySpec(keyBytes)
 
         val candidates = listOf(
-            "Ed25519" to "Ed25519",
             "EC" to "SHA256withECDSA",
+            "Ed25519" to "Ed25519",
             "RSA" to "SHA256withRSA",
         )
         for ((keyAlg, sigAlg) in candidates) {
@@ -103,6 +105,33 @@ internal object BpxSignatureVerifier {
         }
         false
     }.getOrDefault(false)
+}
+
+/**
+ * TOFU（首次信任）订阅源公钥指纹钉扎决策：
+ * - 首次见到某订阅源的 publicKeyPem 时记录 SHA-256 指纹；
+ * - 后续公钥指纹不一致时阻断静默信任，避免源被劫持或无提示换钥。
+ */
+internal sealed interface BpxRegistryPinDecision {
+    data class Trusted(val fingerprint: String?, val newlyPinned: Boolean = false) : BpxRegistryPinDecision
+    data class KeyChanged(val expectedFingerprint: String, val actualFingerprint: String) : BpxRegistryPinDecision
+}
+
+internal object BpxRegistryKeyPinPolicy {
+    fun fingerprintOf(publicKeyPem: String?): String? =
+        publicKeyPem?.trim()?.takeIf { it.isNotEmpty() }?.let { BpxOfflineCodec.sha256Hex(it.toByteArray(Charsets.UTF_8)) }
+
+    fun evaluate(pinnedFingerprint: String?, candidatePublicKeyPem: String?): BpxRegistryPinDecision {
+        val candidate = fingerprintOf(candidatePublicKeyPem)
+        val pinned = pinnedFingerprint?.trim()?.takeIf { it.isNotEmpty() }
+        return when {
+            pinned == null && candidate == null -> BpxRegistryPinDecision.Trusted(null)
+            pinned == null -> BpxRegistryPinDecision.Trusted(candidate, newlyPinned = true)
+            candidate == null -> BpxRegistryPinDecision.KeyChanged(pinned, "")
+            pinned.equals(candidate, ignoreCase = true) -> BpxRegistryPinDecision.Trusted(pinned)
+            else -> BpxRegistryPinDecision.KeyChanged(pinned, candidate)
+        }
+    }
 }
 
 object BpxRegistryManager {
@@ -131,19 +160,52 @@ object BpxRegistryManager {
         return (listOf(OFFICIAL_STARTER_REGISTRY_URL) + stored).distinct()
     }
 
-    fun addSubscribedUrl(context: Context, rawUrl: String): Result<List<String>> = runCatching {
+    private fun validateHttpsPublicUrl(rawUrl: String, label: String): String {
         val url = rawUrl.trim()
-        require(url.startsWith("https://") || url.startsWith("http://")) { "请输入有效的 http/https 订阅源链接" }
+        val parsed = url.toHttpUrlOrNull()
+        require(
+            parsed != null && parsed.isHttps && parsed.username.isEmpty() &&
+                parsed.password.isEmpty() && !BpxNetworkGuard.isBlockedHostName(parsed.host)
+        ) { "请输入有效的公网 HTTPS ${label}链接" }
+        return url
+    }
+
+    fun addSubscribedUrl(context: Context, rawUrl: String): Result<List<String>> = runCatching {
+        val url = validateHttpsPublicUrl(rawUrl, "订阅源")
         val prefs = context.applicationContext.getSharedPreferences(PREFS_BPX_REGISTRIES, Context.MODE_PRIVATE)
         val next = (getSubscribedUrls(context) + url).toSet()
         prefs.edit().putStringSet(KEY_REGISTRY_URLS, next).apply()
         next.toList()
     }
 
+    private fun pinPrefKey(sourceUrl: String): String =
+        KEY_REGISTRY_PIN_PREFIX + BpxOfflineCodec.sha256Hex(sourceUrl.trim().toByteArray(Charsets.UTF_8))
+
+    private fun readPinnedFingerprint(context: Context, sourceUrl: String): String? {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_BPX_REGISTRIES, Context.MODE_PRIVATE)
+        return prefs.getString(pinPrefKey(sourceUrl), null)
+    }
+
+    private fun writePinnedFingerprint(context: Context, sourceUrl: String, fingerprint: String) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_BPX_REGISTRIES, Context.MODE_PRIVATE)
+        prefs.edit().putString(pinPrefKey(sourceUrl), fingerprint).apply()
+    }
+
+    fun hasPinnedKey(context: Context, sourceUrl: String): Boolean =
+        !readPinnedFingerprint(context, sourceUrl).isNullOrBlank()
+
+    fun clearPinnedKey(context: Context, sourceUrl: String) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_BPX_REGISTRIES, Context.MODE_PRIVATE)
+        prefs.edit().remove(pinPrefKey(sourceUrl)).apply()
+    }
+
     fun removeSubscribedUrl(context: Context, url: String): List<String> {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_BPX_REGISTRIES, Context.MODE_PRIVATE)
         val next = (getSubscribedUrls(context) - url).filter { it != OFFICIAL_STARTER_REGISTRY_URL }.toSet()
-        prefs.edit().putStringSet(KEY_REGISTRY_URLS, next).apply()
+        prefs.edit()
+            .putStringSet(KEY_REGISTRY_URLS, next)
+            .remove(pinPrefKey(url))
+            .apply()
         return getSubscribedUrls(context)
     }
 
@@ -160,6 +222,21 @@ object BpxRegistryManager {
                         if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
                         require(!resp.body.source().request(2L * 1024 * 1024 + 1)) { "仓库清单超过 2 MiB" }
                         val manifest = json.decodeFromString(BpxRegistryManifest.serializer(), resp.body.string())
+                        when (val decision = BpxRegistryKeyPinPolicy.evaluate(readPinnedFingerprint(context, url), manifest.publicKeyPem)) {
+                            is BpxRegistryPinDecision.Trusted -> {
+                                if (decision.newlyPinned && decision.fingerprint != null) {
+                                    writePinnedFingerprint(context, url, decision.fingerprint)
+                                }
+                            }
+                            is BpxRegistryPinDecision.KeyChanged -> {
+                                val reason = if (decision.actualFingerprint.isEmpty()) {
+                                    "订阅源移除了已钉扎的签名公钥，请确认来源安全后移除并重新添加"
+                                } else {
+                                    "订阅源签名公钥已变化，已拦截静默信任；确认安全后请移除并重新添加"
+                                }
+                                throw SecurityException(reason)
+                            }
+                        }
                         LoadedBpxRegistry(sourceUrl = url, manifest = manifest)
                     }
                 }.getOrElse { err ->
@@ -184,8 +261,9 @@ object BpxRegistryManager {
                 if (entry.id in revokedIds) {
                     throw SecurityException("该扩展已被订阅源吊销，已拦截安装")
                 }
+                val downloadUrl = validateHttpsPublicUrl(entry.downloadUrl, "扩展下载")
                 val req = Request.Builder()
-                    .url(entry.downloadUrl.trim())
+                    .url(downloadUrl)
                     .header("User-Agent", "BiliPai-BPX-Registry/2.0")
                     .get()
                     .build()
@@ -195,7 +273,7 @@ object BpxRegistryManager {
                             localizedString(R.string.w17_dl_http_err_fmt, "下载失败: HTTP ${resp.code}", resp.code)
                         )
                     }
-                    require(!resp.body.source().request(192L * 1024 + 1)) { "扩展文件过大" }
+                    require(!resp.body.source().request(MAX_BPX_SOURCE_BYTES.toLong() + 1)) { "扩展文件过大" }
                     resp.body.string()
                 }
                 val rawBytes = rawSource.trim().toByteArray(Charsets.UTF_8)

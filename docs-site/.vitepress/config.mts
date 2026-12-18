@@ -34,13 +34,13 @@ export default defineConfig({
     nav: [
       { text: '首页与食谱', link: '/' },
       { text: '在线校验扫码台', link: '/playground' },
-      { text: '六大明星食谱', link: '/cookbook/' },
+      { text: '七大槽位食谱', link: '/cookbook/' },
       { text: '场景指南', link: '/guides/quickstart' },
       { text: '零门槛投稿', link: '/community/submit' },
       {
         text: '契约与 AI 资产',
         items: [
-          { text: '.bpx v1 契约字典', link: '/reference/spec' },
+          { text: '.bpx v2 契约字典', link: '/reference/spec' },
           { text: 'AI 开发资产 (llms.txt)', link: '/reference/llms' }
         ]
       }
@@ -81,7 +81,7 @@ export default defineConfig({
         {
           text: '契约规范与 AI 资产',
           items: [
-            { text: '.bpx v1 契约与 Schema 字典', link: '/reference/spec' },
+            { text: '.bpx v2 契约与 Schema 字典', link: '/reference/spec' },
             { text: 'llms.txt 与 IDE Skill 指南', link: '/reference/llms' }
           ]
         }

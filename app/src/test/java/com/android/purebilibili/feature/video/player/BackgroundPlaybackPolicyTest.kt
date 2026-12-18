@@ -1098,32 +1098,32 @@ class BackgroundPlaybackPolicyTest {
 
     @Test
     fun notificationIconShouldFollowSelectedAppIconKey() {
-        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_monochrome, resolveNotificationSmallIconRes("icon_blue_snow_maid"))
-        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_announcement_monochrome, resolveNotificationSmallIconRes("icon_blue_snow_maid_announcement"))
-        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_announcement_monochrome, resolveNotificationSmallIconRes("蓝雪女仆·喇叭"))
-        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_front_monochrome, resolveNotificationSmallIconRes("icon_blue_snow_maid_front"))
-        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_monochrome, resolveNotificationSmallIconRes("icon_telegram_blue"))
-        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_monochrome, resolveNotificationSmallIconRes("Dark"))
-        assertEquals(R.mipmap.ic_launcher_bilipai_monet_foreground, resolveNotificationSmallIconRes("icon_bilipai"))
-        assertEquals(R.mipmap.ic_launcher_bilipai_monet_foreground, resolveNotificationSmallIconRes("icon_bilipai_pink"))
-        assertEquals(R.mipmap.ic_launcher_bilipai_monet_foreground, resolveNotificationSmallIconRes("BiliPai White"))
-        assertEquals(R.mipmap.ic_launcher_bilipai_monet_foreground, resolveNotificationSmallIconRes("BiliPai Monet"))
-        assertEquals(R.drawable.ic_launcher_play_window_monochrome, resolveNotificationSmallIconRes("icon_3d"))
-        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_monochrome, resolveNotificationSmallIconRes("Flat Material"))
-        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_monochrome, resolveNotificationSmallIconRes("Neon"))
-        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_monochrome, resolveNotificationSmallIconRes("Pink"))
-        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_monochrome, resolveNotificationSmallIconRes("unknown_key"))
+        assertEquals(R.drawable.ic_notif_blue_snow_maid, resolveNotificationSmallIconRes("icon_blue_snow_maid"))
+        assertEquals(R.drawable.ic_notif_blue_snow_maid_announcement, resolveNotificationSmallIconRes("icon_blue_snow_maid_announcement"))
+        assertEquals(R.drawable.ic_notif_blue_snow_maid_announcement, resolveNotificationSmallIconRes("蓝雪女仆·喇叭"))
+        assertEquals(R.drawable.ic_notif_blue_snow_maid, resolveNotificationSmallIconRes("icon_blue_snow_maid_front"))
+        assertEquals(R.drawable.ic_notif_blue_snow_maid, resolveNotificationSmallIconRes("icon_telegram_blue"))
+        assertEquals(R.drawable.ic_notif_blue_snow_maid, resolveNotificationSmallIconRes("Dark"))
+        assertEquals(R.drawable.ic_notif_bilipai, resolveNotificationSmallIconRes("icon_bilipai"))
+        assertEquals(R.drawable.ic_notif_bilipai, resolveNotificationSmallIconRes("icon_bilipai_pink"))
+        assertEquals(R.drawable.ic_notif_bilipai, resolveNotificationSmallIconRes("BiliPai White"))
+        assertEquals(R.drawable.ic_notif_bilipai, resolveNotificationSmallIconRes("BiliPai Monet"))
+        assertEquals(R.drawable.ic_notif_play_window, resolveNotificationSmallIconRes("icon_3d"))
+        assertEquals(R.drawable.ic_notif_blue_snow_maid, resolveNotificationSmallIconRes("Flat Material"))
+        assertEquals(R.drawable.ic_notif_blue_snow_maid, resolveNotificationSmallIconRes("Neon"))
+        assertEquals(R.drawable.ic_notif_blue_snow_maid, resolveNotificationSmallIconRes("Pink"))
+        assertEquals(R.drawable.ic_notif_blue_snow_maid, resolveNotificationSmallIconRes("unknown_key"))
     }
 
     @Test
     fun notificationIconShouldAlwaysUseFlatMonochromeResource() {
-        // 自适应启动图标在部分系统上会被渲染成纯色圆形，small icon 必须始终走单色资源。
+        // 自适应启动图标在部分系统上会被渲染成纯色圆形，small icon 必须始终走 24dp 单色资源。
         assertEquals(
-            R.mipmap.ic_launcher_bilipai_monet_foreground,
+            R.drawable.ic_notif_bilipai,
             resolveNotificationIconRes("icon_bilipai")
         )
         assertEquals(
-            R.drawable.ic_launcher_play_window_monochrome,
+            R.drawable.ic_notif_play_window,
             resolveNotificationIconRes("icon_3d")
         )
     }

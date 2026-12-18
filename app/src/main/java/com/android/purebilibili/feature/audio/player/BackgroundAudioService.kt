@@ -40,6 +40,7 @@ import com.android.purebilibili.core.player.audio.AudioOutputDeviceInfo
 import com.android.purebilibili.core.player.audio.AudioOutputRouteMonitor
 import com.android.purebilibili.core.player.audio.resolveRouteAwareAudioQualityPreference
 import com.android.purebilibili.core.store.MultiProcessPreferences
+import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.util.MediaUtils
 import com.android.purebilibili.core.util.Logger
@@ -63,6 +64,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -277,6 +280,17 @@ class BackgroundAudioService : MediaLibraryService() {
             SystemMediaPreferences.observeSuperIslandMediaShareEnabled(this@BackgroundAudioService).collect { enabled ->
                 if (superIslandMediaShareEnabled == enabled) return@collect
                 superIslandMediaShareEnabled = enabled
+                triggerNotificationUpdate()
+            }
+        }
+        scope.launch {
+            combine(
+                SettingsManager.getAppIcon(this@BackgroundAudioService),
+                SettingsManager.getAppIconDarkOverrideEnabled(this@BackgroundAudioService),
+                SettingsManager.getAppIconDark(this@BackgroundAudioService),
+            ) { lightIcon, darkOverride, darkIcon ->
+                Triple(lightIcon, darkOverride, darkIcon)
+            }.drop(1).collect {
                 triggerNotificationUpdate()
             }
         }

@@ -54,16 +54,39 @@ class AppScreenshotWatermarkPolicyTest {
     }
 
     @Test
-    fun watermarkHeaderHeight_scalesProportionallyAndClampsBounds() {
-        assertEquals(96, resolveWatermarkHeaderHeightPx(0))
-        assertEquals(88, resolveWatermarkHeaderHeightPx(720))
-        assertEquals(95, resolveWatermarkHeaderHeightPx(1080))
-        assertEquals(164, resolveWatermarkHeaderHeightPx(2560))
+    fun islandWatermarkPillHeight_scalesProportionallyAndClampsBounds() {
+        assertEquals(60, resolveIslandWatermarkPillHeightPx(0))
+        assertEquals(48, resolveIslandWatermarkPillHeightPx(720))
+        assertEquals(60, resolveIslandWatermarkPillHeightPx(1080))
+        assertEquals(84, resolveIslandWatermarkPillHeightPx(2560))
+    }
 
-        assertEquals(140, resolveWatermarkHeaderHeightPx(0, hasVideoMetadata = true))
-        assertEquals(132, resolveWatermarkHeaderHeightPx(720, hasVideoMetadata = true))
-        assertEquals(143, resolveWatermarkHeaderHeightPx(1080, hasVideoMetadata = true))
-        assertEquals(232, resolveWatermarkHeaderHeightPx(2560, hasVideoMetadata = true))
+    @Test
+    fun islandWatermarkCanvasPlacement_reusesCleanStatusBarBandWhenTallEnough() {
+        val placement = resolveIslandWatermarkCanvasPlacement(
+            contentWidthPx = 1080,
+            statusBarHeightPx = 108,
+        )
+        assertEquals(0, placement.extraTopBandHeightPx)
+        assertEquals(60, placement.pillHeightPx)
+        assertEquals(54f, placement.pillCenterYPx)
+    }
+
+    @Test
+    fun islandWatermarkCanvasPlacement_prependsSafeTopBandWhenNoStatusBarSpace() {
+        val regionCropPlacement = resolveIslandWatermarkCanvasPlacement(
+            contentWidthPx = 1080,
+            statusBarHeightPx = 0,
+        )
+        assertTrue(regionCropPlacement.extraTopBandHeightPx > regionCropPlacement.pillHeightPx)
+        assertEquals(regionCropPlacement.extraTopBandHeightPx / 2f, regionCropPlacement.pillCenterYPx)
+
+        val shortBarPlacement = resolveIslandWatermarkCanvasPlacement(
+            contentWidthPx = 1080,
+            statusBarHeightPx = 40,
+        )
+        assertTrue(shortBarPlacement.extraTopBandHeightPx > shortBarPlacement.pillHeightPx)
+        assertEquals(shortBarPlacement.extraTopBandHeightPx / 2f, shortBarPlacement.pillCenterYPx)
     }
 
     @Test

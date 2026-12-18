@@ -1825,8 +1825,8 @@ internal fun resolvePlayerViewportSource(
     usePlacedPortraitViewport: Boolean = false,
 ): PlayerViewportSource = when {
     companionFillsWindow != null && companionFillsWindow != isFullscreen -> PlayerViewportSource.AwaitingPane
-    // 竖向单视频全屏复用详情播放器，窗口方向不变，原生子视图可能仍保留内嵌高度。
-    companionFillsWindow != null || (isFullscreen && (usePlacedLandscapeViewport || usePlacedPortraitViewport)) ->
+    // 竖向视频进出全屏都复用详情播放器，两个方向都要等新宿主放置后再重测。
+    companionFillsWindow != null || usePlacedPortraitViewport || (isFullscreen && usePlacedLandscapeViewport) ->
         PlayerViewportSource.Placed
     else -> PlayerViewportSource.Native
 }

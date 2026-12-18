@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * BiliPai BPX v2 扩展源构建与 Ed25519 签名脚本
+ * BiliPai BPX v2 扩展源构建与签名脚本（默认 ECDSA P-256，原生兼容 Android 8+ 全版本；亦支持 Ed25519）
  *
  * 子命令与参数:
- *   1. 生成 Ed25519 签名密钥对（PKCS#8 私钥 + X.509 SPKI 公钥，直接兼容 Android BpxSignatureVerifier）:
- *      node build-registry.mjs --keygen [--key-out-dir=./keys]
+ *   1. 生成签名密钥对（默认 ECDSA P-256 / PKCS#8 私钥 + X.509 SPKI 公钥，全版本兼容 Android BpxSignatureVerifier）:
+ *      node build-registry.mjs --keygen [--alg=ecdsa|ed25519] [--key-out-dir=./keys]
  *
  *   2. 扫描校验扩展目录并构建（可选 Ed25519 签名）registry.json:
  *      node build-registry.mjs \
@@ -40,24 +40,57 @@ function parseArgs(argv) {
   return flags
 }
 
+export function generateKeypair(algorithm = 'ecdsa') {
+  const alg = String(algorithm || 'ecdsa').toLowerCase()
+  if (alg === 'ed25519') {
+    return crypto.generateKeyPairSync('ed25519', {
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    })
+  }
+  if (alg === 'ecdsa' || alg === 'ec' || alg === 'p256') {
+    return crypto.generateKeyPairSync('ec', {
+      namedCurve: 'prime256v1',
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    })
+  }
+  throw new Error(`不支持的签名算法: ${algorithm}（可选 ecdsa | ed25519）`)
+}
+
 export function generateEd25519Keypair() {
-  return crypto.generateKeyPairSync('ed25519', {
-    publicKeyEncoding: { type: 'spki', format: 'pem' },
-    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-  })
+  return generateKeypair('ed25519')
+}
+
+function digestForKey(keyObject) {
+  return keyObject.asymmetricKeyType === 'ed25519' ? null : 'sha256'
+}
+
+export function describeKeyAlgorithm(keyPem) {
+  const key = crypto.createPublicKey(keyPem)
+  switch (key.asymmetricKeyType) {
+    case 'ec':
+      return 'ECDSA P-256'
+    case 'ed25519':
+      return 'Ed25519'
+    case 'rsa':
+      return 'RSA-SHA256'
+    default:
+      return key.asymmetricKeyType || 'unknown'
+  }
 }
 
 export function signNormalizedPayload(rawSource, privateKeyPem) {
   const payloadBytes = Buffer.from(String(rawSource).trim(), 'utf8')
   const key = crypto.createPrivateKey(privateKeyPem)
-  return crypto.sign(null, payloadBytes, key).toString('base64')
+  return crypto.sign(digestForKey(key), payloadBytes, key).toString('base64')
 }
 
 export function verifyNormalizedPayload(rawSource, signatureBase64, publicKeyPem) {
   const payloadBytes = Buffer.from(String(rawSource).trim(), 'utf8')
   const key = crypto.createPublicKey(publicKeyPem)
   const sigBytes = Buffer.from(String(signatureBase64).trim(), 'base64')
-  return crypto.verify(null, payloadBytes, key, sigBytes)
+  return crypto.verify(digestForKey(key), payloadBytes, key, sigBytes)
 }
 
 export function derivePublicKeyPem(privateKeyPem) {
@@ -187,11 +220,17 @@ export function verifyRegistry(extensionsDir, registryJsonPath) {
       if (!entry.signature) {
         errors.push(`${entry.id}: 仓库声明了 publicKeyPem，但条目缺少 signature`)
       } else if (!verifyNormalizedPayload(raw, entry.signature, registry.publicKeyPem)) {
-        errors.push(`${entry.id}: Ed25519 签名验证失败`)
+        errors.push(`${entry.id}: ${describeKeyAlgorithm(registry.publicKeyPem)} 签名验证失败`)
       }
     }
   }
-  return { ok: errors.length === 0, count: (registry.extensions || []).length, signed: hasPubKey, errors }
+  return {
+    ok: errors.length === 0,
+    count: (registry.extensions || []).length,
+    signed: hasPubKey,
+    algorithm: hasPubKey ? describeKeyAlgorithm(registry.publicKeyPem) : null,
+    errors,
+  }
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
@@ -200,14 +239,15 @@ if (isMain) {
   const flags = parseArgs(process.argv.slice(2))
 
   if (flags.keygen) {
+    const alg = String(flags.alg || 'ecdsa').toLowerCase()
     const outDir = path.resolve(flags['key-out-dir'] || './keys')
     fs.mkdirSync(outDir, { recursive: true })
-    const { publicKey, privateKey } = generateEd25519Keypair()
+    const { publicKey, privateKey } = generateKeypair(alg)
     const privPath = path.join(outDir, 'bpx-registry-private.pem')
     const pubPath = path.join(outDir, 'bpx-registry-public.pem')
     fs.writeFileSync(privPath, privateKey, { mode: 0o600 })
     fs.writeFileSync(pubPath, publicKey, 'utf8')
-    console.log('🔐 已生成 Ed25519 扩展源密钥对:')
+    console.log(`🔐 已生成 ${describeKeyAlgorithm(publicKey)} 扩展源密钥对:`)
     console.log(`   私钥（请存入 GitHub Actions Secret: BPX_REGISTRY_PRIVATE_KEY，切勿提交到仓库）: ${privPath}`)
     console.log(`   公钥（会自动嵌入 registry.json 的 publicKeyPem 字段）: ${pubPath}`)
     process.exit(0)
@@ -222,7 +262,7 @@ if (isMain) {
       for (const e of res.errors) console.error('  -', e)
       process.exit(1)
     }
-    console.log(`✅ registry.json 校验通过（${res.count} 个扩展 · ${res.signed ? 'Ed25519 已验签' : '未签名'}）`)
+    console.log(`✅ registry.json 校验通过（${res.count} 个扩展 · ${res.signed ? `${res.algorithm} 已验签` : '未签名'}）`)
     process.exit(0)
   }
 
@@ -266,7 +306,7 @@ if (isMain) {
   fs.writeFileSync(outPath, JSON.stringify(registry, null, 2) + '\n', 'utf8')
   console.log(
     `✅ 已生成 ${outPath}（${registry.extensions.length} 个扩展 · ${
-      registry.publicKeyPem ? 'Ed25519 已签名' : '未签名模式'
+      registry.publicKeyPem ? `${describeKeyAlgorithm(registry.publicKeyPem)} 已签名` : '未签名模式'
     }${revokedIds.length ? ` · 已吊销 ${revokedIds.length} 个` : ''}）`
   )
 }
