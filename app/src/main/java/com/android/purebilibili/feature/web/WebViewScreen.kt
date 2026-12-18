@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -173,8 +174,14 @@ fun WebViewScreen(
         val backIcon = LocalAppPhosphorDrawableResolver.current?.invoke("ArrowBack", false)
             ?: R.drawable.ms_arrow_back_24
 
+        val annualReport = isAnnualReportUrl(url)
+        val transition = com.android.purebilibili.core.ui.LocalVideoDetailNavigationTransitionScope.current
         LaunchedEffect(active, launchRequest) {
             if (!active || launched) return@LaunchedEffect
+            if (annualReport && transition != null) {
+                androidx.compose.runtime.snapshotFlow { transition.isRunning }.first { !it }
+                if (transition.isRemoving) return@LaunchedEffect
+            }
             val component = if (sheetHeightFraction == null) {
                 IsolatedWebBrowserActivity::class.java
             } else IsolatedWebSheetActivity::class.java
@@ -192,6 +199,11 @@ fun WebViewScreen(
             )
             val intent = Intent(context, component).apply {
                 putExtra(EXTRA_URL, url)
+                if (annualReport) {
+                    val session = com.android.purebilibili.core.store.TokenManager.accountIdentity.value
+                    putExtra(WebHostBridgeProvider.REPORT_MID, session.mid ?: 0L)
+                    putExtra(WebHostBridgeProvider.REPORT_GENERATION, session.generation)
+                }
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_MOBILE_UA, mobileUserAgent)
                 putExtra(EXTRA_DARK_THEME, darkTheme)
@@ -213,7 +225,9 @@ fun WebViewScreen(
             launched = true
             if (sheetHost != null) WebSheetWindows.add(sheetHost, sheetToken)
             try {
-                launcher.launch(intent)
+                if (annualReport) {
+                    launcher.launch(intent, androidx.core.app.ActivityOptionsCompat.makeCustomAnimation(context, 0, 0))
+                } else launcher.launch(intent)
             } catch (_: android.content.ActivityNotFoundException) {
                 if (sheetHost != null) WebSheetWindows.remove(sheetHost, sheetToken)
                 launched = false
@@ -224,6 +238,7 @@ fun WebViewScreen(
 
         if (sheetHeightFraction == null) {
             Box(Modifier.fillMaxSize().background(surface), contentAlignment = Alignment.Center) {
+                if (annualReport) AppText(stringResource(R.string.annual_report_title), color = text)
                 if (active && !launched && resumeUrl != null) {
                     AppTextButton(onClick = { launchRequest++ }) {
                         AppText(stringResource(R.string.w15_web_open_orig))

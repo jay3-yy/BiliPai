@@ -403,6 +403,7 @@ internal fun ProfileScreen(
     onAccountSwitchSuccess: () -> Unit = {},
     onSettingsClick: () -> Unit,
     onAccountLedgerClick: ((AccountLedgerKind) -> Unit)? = null,
+    onAnnualReportClick: ((BiliPaiNavKey.Web) -> Unit)? = null,
     onCommentSourceClick: (String) -> Unit = {},
     onSearchClick: () -> Unit = {},
     onHistoryClick: () -> Unit,
@@ -439,6 +440,7 @@ internal fun ProfileScreen(
     }
     CompositionLocalProvider(
         LocalProfileLedgerNavigation provides onAccountLedgerClick,
+        LocalProfileAnnualReportNavigation provides onAnnualReportClick,
         LocalProfileCommentsNavigation provides { showMyComments = true },
     ) {
         ProfileScreenContent(
@@ -2711,58 +2713,13 @@ private fun ProfileQuickAccessDashboard(
                 }
             }
         }
+        ProfileAnnualReportCard(contentColor)
         if (onPersonalRecapClick != null) {
-            val recapShape = AppShapes.container(ContainerLevel.Card)
-            val recapControl = rememberSystemWindowNavigationControl(
-                BiliPaiNavKey.PersonalRecap,
-                recapShape,
-                onPersonalRecapClick,
+            ProfileReportCard(
+                BiliPaiNavKey.PersonalRecap, Icons.Outlined.BarChart,
+                stringResource(R.string.history_activity_stats),
+                stringResource(R.string.profile_stats_recap_subtitle), contentColor, onPersonalRecapClick,
             )
-            AppSurface(
-                onClick = recapControl.onClick,
-                modifier = Modifier.fillMaxWidth().then(recapControl.modifier),
-                shape = recapShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
-                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(AppContentColors.accent().copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AppIcon(
-                            imageVector = Icons.Outlined.BarChart,
-                            contentDescription = null,
-                            tint = AppContentColors.accent(),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        AppText(
-                            text = stringResource(R.string.history_activity_stats),
-                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
-                            fontWeight = FontWeight.SemiBold,
-                            color = contentColor,
-                        )
-                        AppText(
-                            text = stringResource(R.string.profile_stats_recap_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = contentColor.copy(alpha = 0.72f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
         }
         if (favoriteFolderShortcuts.isNotEmpty()) {
             Row(
@@ -2785,6 +2742,86 @@ private fun ProfileQuickAccessDashboard(
                 compactHorizontal = true,
                 onMoreClick = onFavoriteClick,
             )
+        }
+    }
+}
+
+private val LocalProfileAnnualReportNavigation =
+    androidx.compose.runtime.staticCompositionLocalOf<((BiliPaiNavKey.Web) -> Unit)?> { null }
+
+@Composable
+private fun ProfileAnnualReportCard(contentColor: Color, guest: Boolean = false) {
+    if (!com.android.purebilibili.feature.web.annualReportAvailable()) return
+    LocalProfileAnnualReportNavigation.current?.let { openReport ->
+        val title = stringResource(R.string.annual_report_title)
+        val report = BiliPaiNavKey.Web(
+            com.android.purebilibili.feature.web.ANNUAL_REPORT_URL, title,
+        )
+        ProfileReportCard(
+            if (guest) BiliPaiNavKey.Login else report, com.android.purebilibili.core.ui.rememberAppTvIcon(),
+            title, stringResource(if (guest) R.string.annual_report_login else R.string.annual_report_subtitle), contentColor,
+        ) { openReport(report) }
+    }
+}
+
+@Composable
+private fun ProfileReportCard(
+    target: BiliPaiNavKey,
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    contentColor: Color,
+    onClick: () -> Unit,
+) {
+    val recapShape = AppShapes.container(ContainerLevel.Card)
+    val recapControl = rememberSystemWindowNavigationControl(
+        target,
+        recapShape,
+        onClick,
+    )
+    AppSurface(
+        onClick = recapControl.onClick,
+        modifier = Modifier.fillMaxWidth().then(recapControl.modifier),
+        shape = recapShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(AppContentColors.accent().copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppIcon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = AppContentColors.accent(),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                AppText(
+                    text = title,
+                    style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor,
+                )
+                AppText(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentColor.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -5169,8 +5206,11 @@ private fun MobileProfileContent(
                     )
                 }
             } else {
-                 // [Fix] Guest mode spacer to compensate for missing stats section
-                 item { Spacer(modifier = Modifier.height(56.dp)) }
+                item(key = "guest_annual_report", contentType = "profile_report") {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        ProfileAnnualReportCard(AppContentColors.primaryText(), guest = true)
+                    }
+                }
             }
 
 

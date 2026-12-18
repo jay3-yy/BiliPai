@@ -48,21 +48,21 @@ internal suspend fun syncBilibiliLoginCookies(context: Context) {
     }
 }
 
-private suspend fun writeCookiesAndAwait(manager: CookieManager, headers: List<String>) {
-    if (headers.isEmpty()) return
-    withTimeoutOrNull(2_000L) {
+internal suspend fun writeCookiesAndAwait(manager: CookieManager, headers: List<String>): Boolean {
+    if (headers.isEmpty()) return false
+    return withTimeoutOrNull(2_000L) {
         coroutineScope {
             headers.map { header ->
                 async {
-                    suspendCancellableCoroutine { continuation ->
-                        manager.setCookie(BILIBILI_WEB_COOKIE_TARGET, header) { _ ->
-                            if (continuation.isActive) continuation.resume(Unit)
+                    suspendCancellableCoroutine<Boolean> { continuation ->
+                        manager.setCookie(BILIBILI_WEB_COOKIE_TARGET, header) { accepted ->
+                            if (continuation.isActive) continuation.resume(accepted)
                         }
                     }
                 }
-            }.awaitAll()
+            }.awaitAll().all { it }
         }
-    }
+    } ?: false
 }
 
 private val WEB_LOGIN_COOKIE_NAMES = setOf(

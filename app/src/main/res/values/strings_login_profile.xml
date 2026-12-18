@@ -261,4 +261,14 @@
     <string name="profile_triple_success_message">请选择你想解锁的功能：</string>
     <string name="profile_triple_unlock_vip">解锁大会员</string>
     <string name="profile_triple_unlock_4k">4K 画质</string>
+    <string name="annual_report_title">2026 年度报告</string>
+    <string name="annual_report_subtitle">限时查看你的哔哩哔哩官方报告</string>
+    <string name="annual_report_invitation">要查看你的哔哩哔哩年度报告吗？1 月底前也可以从个人主页打开。</string>
+    <string name="annual_report_view">立即查看</string>
+    <string name="annual_report_skip">暂不查看</string>
+    <string name="annual_report_replay">重新观看</string>
+    <string name="annual_report_error">报告加载失败，请重试或在哔哩哔哩中打开。</string>
+    <string name="annual_report_changed">账号已变更，请重新打开年度报告。</string>
+    <string name="annual_report_unsupported">请更新 Android 系统 WebView，或在哔哩哔哩中打开报告。</string>
+    <string name="annual_report_login">登录后查看你的哔哩哔哩年度报告</string>
 </resources>

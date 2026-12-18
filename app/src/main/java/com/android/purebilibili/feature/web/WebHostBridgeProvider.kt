@@ -16,6 +16,7 @@ import com.android.purebilibili.core.coroutines.AppScope
 import com.android.purebilibili.core.network.AccountCookieSession
 import com.android.purebilibili.core.network.AccountCookieStore
 import com.android.purebilibili.core.util.Logger
+import com.android.purebilibili.core.store.TokenManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -23,7 +24,43 @@ import kotlinx.coroutines.launch
 class WebHostBridgeProvider : ContentProvider() {
     override fun onCreate() = true
 
+    // 仅在首次打开报告后订阅。只通知会话失效，通知 URI 不包含身份或凭据。
+    private val sessionChanges by lazy {
+        val app = requireNotNull(context).applicationContext
+        val initial = TokenManager.accountIdentity.value
+        AppScope.ioScope.launch {
+            var previous = initial
+            TokenManager.accountIdentity.collect { current ->
+                if (current != previous) {
+                    previous = current
+                    app.contentResolver.notifyChange(uri(app), null, false)
+                }
+            }
+        }
+    }
+
+    private fun reportSession(expected: Bundle?, includeCookies: Boolean): Bundle? {
+        if (expected == null) return null
+        TokenManager.awaitRestore()
+        sessionChanges
+        val identity = TokenManager.accountIdentity.value
+        val mid = expected.getLong(REPORT_MID)
+        if (!reportSessionMatches(mid, expected.getLong(REPORT_GENERATION, -1), identity.mid, identity.generation)) return null
+        if (!includeCookies) return Bundle.EMPTY
+        val cookies = AccountCookieStore.read(requireNotNull(context), AccountCookieSession.main())
+        if (identity != TokenManager.accountIdentity.value ||
+            cookies["DedeUserID"]?.toLongOrNull() != mid || cookies["SESSDATA"].isNullOrBlank()
+        ) return null
+        return Bundle().apply {
+            for (name in listOf("SESSDATA", "bili_jct", "DedeUserID", "DedeUserID__ckMd5", "buvid3", "buvid4")) {
+                cookies[name]?.takeIf { it.isNotBlank() }?.let { putString(name, it) }
+            }
+        }
+    }
+
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? = when (method) {
+        READ_REPORT -> reportSession(extras, includeCookies = true)
+        CHECK_REPORT -> reportSession(extras, includeCookies = false)
         READ_COOKIES -> Bundle().apply {
             AccountCookieStore.read(requireNotNull(context), AccountCookieSession.main())
                 .forEach { (name, value) -> putString(name, value) }
@@ -44,6 +81,10 @@ class WebHostBridgeProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
 
     internal companion object {
+        const val READ_REPORT = "read_report"
+        const val CHECK_REPORT = "check_report"
+        const val REPORT_MID = "report_mid"
+        const val REPORT_GENERATION = "report_generation"
         const val READ_COOKIES = "read_cookies"
         const val SET_VISIBLE = "set_visible"
         const val TOKEN = "window_token"

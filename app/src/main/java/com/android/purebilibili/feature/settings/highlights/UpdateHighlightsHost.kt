@@ -1,6 +1,12 @@
 package com.android.purebilibili.feature.settings.highlights
 
 import android.content.Context
+import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.feature.web.ANNUAL_REPORT_INVITE
+import com.android.purebilibili.feature.web.ANNUAL_REPORT_URL
+import com.android.purebilibili.feature.web.annualReportAvailable
+import com.android.purebilibili.navigation3.BiliPaiNavKey
+import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -118,6 +124,7 @@ internal fun UpdateHighlightsHost(
     allowAutomatic: Boolean = false,
     manualOpen: Boolean = false,
     onManualDismiss: () -> Unit = {},
+    onAnnualReport: ((BiliPaiNavKey.Web) -> Unit)? = null,
     onNavigateToHighlight: ((UpdateHighlightAction) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -166,14 +173,36 @@ internal fun UpdateHighlightsHost(
             )
         }
     }
-    LaunchedEffect(initialized, canShowAutomatically, pending, manualOpen) {
+    val account by TokenManager.accountIdentity.collectAsStateWithLifecycle()
+    var reportHandled by rememberSaveable { mutableStateOf(false) }
+    val invite = !manualOpen && onAnnualReport != null && !reportHandled &&
+        ANNUAL_REPORT_INVITE in history.pendingIds && (account.mid ?: 0L) > 0L &&
+        annualReportAvailable()
+    if (initialized && canShowAutomatically && invite && automaticIds.isEmpty() && !showDonateDialog) {
+        val invitedAccount = account
+        AnnualReportInvitation { report ->
+            if (!reportHandled && invitedAccount == TokenManager.accountIdentity.value) {
+                reportHandled = true
+                scope.launch {
+                    try {
+                        UpdateHighlightsStore.markPresented(context, setOf(ANNUAL_REPORT_INVITE))
+                    } catch (error: IOException) {
+                        android.util.Log.w("UpdateHighlights", "Cannot save annual report choice", error)
+                    }
+                }
+                if (report != null && annualReportAvailable()) onAnnualReport?.invoke(report)
+            }
+        }
+    }
+    LaunchedEffect(initialized, canShowAutomatically, pending, manualOpen, invite) {
+        if (invite) return@LaunchedEffect
         if (!initialized || !canShowAutomatically || manualOpen || automaticIds.isNotEmpty() || pending.isEmpty()) {
             return@LaunchedEffect
         }
         delay(1_200)
         // Only record the pending batch locally until the user actually dismisses or acts on the sheet,
         // so a transient pause/route jitter right after reveal cannot permanently swallow the highlights.
-        pendingBatchIds = history.pendingIds
+        pendingBatchIds = history.pendingIds - ANNUAL_REPORT_INVITE
         automaticIds = pending.joinToString(",") { it.id }
     }
     // Already enabled features need no invitation if the user later switches away again.
@@ -693,4 +722,28 @@ private fun CmfComparison(settings: AppThemeSettings, glassEnabled: Boolean, mod
             }
         }
     }
+}
+
+@Composable
+private fun AnnualReportInvitation(onChoice: (BiliPaiNavKey.Web?) -> Unit) {
+    val title = stringResource(R.string.annual_report_title)
+    val report = BiliPaiNavKey.Web(ANNUAL_REPORT_URL, title)
+    val dismiss = { onChoice(null) }
+    AppAlertDialog(
+        onDismissRequest = dismiss,
+        icon = { AppIcon(com.android.purebilibili.core.ui.rememberAppTvIcon(), null) },
+        title = { AppText(title) },
+        text = { AppText(stringResource(R.string.annual_report_invitation)) },
+        confirmButton = {
+            val control = rememberSystemWindowNavigationControl(report, AppShapes.container(ContainerLevel.Card)) {
+                onChoice(report)
+            }
+            AppDialogAction(onClick = control.onClick, modifier = control.modifier) {
+                AppText(stringResource(R.string.annual_report_view))
+            }
+        },
+        dismissButton = {
+            AppDialogAction(onClick = dismiss) { AppText(stringResource(R.string.annual_report_skip)) }
+        },
+    )
 }

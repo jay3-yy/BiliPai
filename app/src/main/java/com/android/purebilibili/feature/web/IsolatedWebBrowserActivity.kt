@@ -162,8 +162,9 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
             ?: intent.getStringExtra(EXTRA_RESUME_URL)
             ?: initialUrl
         val restoreHistory = savedInstanceState?.getBundle(EXTRA_HISTORY) ?: intent.getBundleExtra(EXTRA_HISTORY)
-        val pageTitle = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
-            ?: getString(R.string.w15_web_browser)
+        val report = isAnnualReportUrl(initialUrl)
+        val pageTitle = if (report) getString(R.string.annual_report_title) else
+            intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: getString(R.string.w15_web_browser)
         val mobileUserAgent = intent.getBooleanExtra(EXTRA_MOBILE_UA, false)
         val darkTheme = intent.getBooleanExtra(EXTRA_DARK_THEME, false)
         val miuix = intent.getBooleanExtra(EXTRA_MIUIX, false)
@@ -257,7 +258,28 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
             topBar.addView(extraBtn)
         }
 
-        val openExtBtn = TextView(this).apply {
+        val replay = if (report) TextView(this).apply {
+            setText(R.string.annual_report_replay)
+            setTextColor(accentColor)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setPadding(10.dp(), 0, 10.dp(), 0)
+            minHeight = 48.dp()
+            maxWidth = 132.dp()
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER
+            isEnabled = false
+            if (glass) applyGlassButtonBackground(darkTheme, 24.dp()) else applySelectableBackground()
+            topBar.addView(this)
+        } else null
+        val openExtBtn = if (report) ImageButton(this).apply {
+            setImageResource(R.drawable.ms_open_in_new_24)
+            setColorFilter(accentColor)
+            contentDescription = getString(R.string.w15_web_open_ext)
+            layoutParams = LinearLayout.LayoutParams(48.dp(), 48.dp())
+            if (glass) applyGlassButtonBackground(darkTheme, 24.dp()) else applySelectableBackground(borderless = true)
+            setOnClickListener { openExternal(ANNUAL_REPORT_URL) }
+        } else TextView(this).apply {
             text = getString(R.string.w15_web_open_ext)
             setTextColor(accentColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -310,6 +332,10 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
             insets
         }
         setContentView(content)
+        if (replay != null) {
+            AnnualReportWindow(this, root, darkTheme, replay, textColor)
+            return
+        }
         lifecycleScope.launch {
             try {
                 syncBilibiliLoginCookies(this@IsolatedWebBrowserActivity)
@@ -329,6 +355,14 @@ open class IsolatedWebBrowserActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = navigateBack()
         })
+    }
+
+    @Suppress("DEPRECATION")
+    override fun finish() {
+        super.finish()
+        if (isAnnualReportUrl(intent.getStringExtra(EXTRA_URL).orEmpty())) {
+            overridePendingTransition(0, 0)
+        }
     }
 
     private fun navigateBack() {

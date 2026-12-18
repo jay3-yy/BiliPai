@@ -261,4 +261,14 @@
     <string name="profile_triple_success_message">Choose a bonus feature to unlock:</string>
     <string name="profile_triple_unlock_vip">Unlock VIP</string>
     <string name="profile_triple_unlock_4k">4K Quality</string>
+    <string name="annual_report_title">2026 Year in Review</string>
+    <string name="annual_report_subtitle">Your official Bilibili report, available for a limited time</string>
+    <string name="annual_report_invitation">View your Bilibili Year in Review? You can also open it from your profile through January 31.</string>
+    <string name="annual_report_view">View now</string>
+    <string name="annual_report_skip">Not now</string>
+    <string name="annual_report_replay">Replay</string>
+    <string name="annual_report_error">Could not load the report. Retry or open it in Bilibili.</string>
+    <string name="annual_report_changed">Account changed. Reopen your report.</string>
+    <string name="annual_report_unsupported">Update Android System WebView or open the report in Bilibili.</string>
+    <string name="annual_report_login">Sign in to see your Bilibili year in review</string>
 </resources>

@@ -1680,6 +1680,10 @@ fun AppNavigation(
                 useRecordedCardSource = useRecordedCardSource,
             )
             sharedFallback = session.sourceAnchor
+            // 报告已有独立 Web 窗口，先在当前导航栈完成卡片展开，避免再嵌套一个导航窗口。
+            if (sharedContainerFallbackEnabled && resolvedKey is BiliPaiNavKey.Web &&
+                com.android.purebilibili.feature.web.isAnnualReportUrl(resolvedKey.url)
+            ) return commitInApp()
             // 隐私受保护入口不拉起独立系统窗口，但保留 sharedFallback 交由应用内鉴权后播放共享容器动画。
             if (resolvedPrivacyAuthenticationEnabled != false &&
                 isPrivacyProtectedNavigationTarget(resolvedKey.toPrivacyNavigationTarget())
@@ -3043,6 +3047,7 @@ fun AppNavigation(
             homeFeedScrollInProgressState = homeFeedScrollInProgressState,
         ) {
             com.android.purebilibili.feature.settings.highlights.UpdateHighlightsHost(
+                onAnnualReport = { report -> navigateToSystemCardWindowOrPush(report) },
                 allowAutomatic = !entryDialogsBlocked &&
                     com.android.purebilibili.feature.settings.highlights.isHomeRouteForAutomaticHighlights(
                         isMainHostTop = currentNavigation3Key == BiliPaiNavKey.MainHost,
@@ -4478,6 +4483,11 @@ fun AppNavigation(
                         onCommentSourceClick = { url -> openBilibiliLinkInNavigation3(url) },
                         onSearchClick = { navigateFromProfile(BiliPaiNavKey.Search()) },
                         onHistoryClick = { navigateFromProfile(BiliPaiNavKey.History) },
+                        onAnnualReportClick = { report ->
+                            val account = com.android.purebilibili.core.store.TokenManager.accountIdentity.value
+                            if ((account.mid ?: 0L) > 0L) navigateToSystemCardWindowOrPush(report)
+                            else pushNavigation3Key(BiliPaiNavKey.Login)
+                        },
                         onPersonalRecapClick = { pushNavigation3Key(BiliPaiNavKey.PersonalRecap) },
                         showHistoryService = shouldShowProfileHistoryService(
                             visibleBottomBarItems.map { it.name }
