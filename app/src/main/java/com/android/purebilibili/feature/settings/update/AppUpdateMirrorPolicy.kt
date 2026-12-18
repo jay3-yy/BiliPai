@@ -18,7 +18,7 @@ internal fun resolveAppUpdateMirrorUrl(
     customPrefix: String,
     assetUrl: String,
 ): String? {
-    if (!assetUrl.startsWith("https://github.com/jay3-yy/BiliPai/releases/download/")) return null
+    if (!assetUrl.startsWith(AppUpdateRepository.downloadPrefix)) return null
     val prefix = resolveGithubMirrorPrefix(source, customPrefix) ?: return null
     return prefix + assetUrl
 }

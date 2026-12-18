@@ -2,7 +2,8 @@
 <resources>
     <!-- 🎀 BiliPai 品牌色 (深色模式也使用相同品牌色) -->
     <color name="bili_pink">#FB7299</color>
-    <color name="splash_background">#121212</color>
+    <color name="bili_brand_blue">#00AEEC</color>
+    <color name="splash_background">#0A0C10</color>
     
     <!-- 🌙 启动屏主题 (深色模式) - 使用深色背景 -->
     <style name="Theme.PureBiliBili" parent="Theme.SplashScreen.IconBackground">

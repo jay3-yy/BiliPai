@@ -312,6 +312,12 @@ fun IconSettingsContent(
                 )
             }
 
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                CustomAppIconEditor(
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
             iconGroups.forEach { group ->
                 // 分组标题 + 当前编辑槽位指示
                 item(span = { GridItemSpan(maxLineSpan) }) {

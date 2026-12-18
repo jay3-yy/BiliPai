@@ -1,0 +1,186 @@
+name: Fork Release APK
+
+# Fork 自动化发布：push 到 main / 手动触发时构建 dev APK（R8 + 资源裁剪 + baseline profile），
+# 生成 build-metadata.json 与 checksums.txt，并发布到本仓库自己的 GitHub Release。
+# 应用内自动更新（AppUpdateChecker）读取的正是本仓库 Release，因此发布后即可收到更新。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - '.github/workflows/fork-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: read
+
+concurrency:
+  group: fork-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NATIVE_TARGET: "arm64-v8a"
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
+      - name: Grant execute permission to gradlew
+        run: chmod +x gradlew
+
+      - name: Configure signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          BILI_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          BILI_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          BILI_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$BILI_RELEASE_STORE_PASSWORD" ] && [ -n "$BILI_RELEASE_KEY_ALIAS" ] && [ -n "$BILI_RELEASE_KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "BILI_RELEASE_STORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "SIGNED_WITH_RELEASE_KEYSTORE=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::未配置签名 secrets，本次使用 debug 签名构建；跨构建自动安装更新会因签名不一致失败。"
+            echo "SIGNED_WITH_RELEASE_KEYSTORE=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build dev APK
+        env:
+          # GitHub Packages（Miuix SNAPSHOT）解析需要 token 鉴权
+          GITHUB_TOKEN: ${{ github.token }}
+          BILI_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          BILI_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          BILI_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          BASE_CODE=$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)
+          BASE_NAME=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          if [ -z "$BASE_CODE" ] || [ -z "$BASE_NAME" ]; then
+            echo "无法从 app/build.gradle.kts 解析 versionCode / versionName"
+            exit 1
+          fi
+          BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
+          VERSION_CODE=$((BASE_CODE * 1000 + BUILD_NUMBER))
+          VERSION_NAME="${BASE_NAME}-fork.${BUILD_NUMBER}"
+          RELEASE_TAG="v${VERSION_NAME}"
+          {
+            echo "VERSION_CODE=${VERSION_CODE}"
+            echo "VERSION_NAME=${VERSION_NAME}"
+            echo "RELEASE_TAG=${RELEASE_TAG}"
+            echo "REPO_NAME_FALLBACK=${REPO_NAME:-BiliPai}"
+          } >> "$GITHUB_ENV"
+          echo "Fork version: ${VERSION_NAME} (${VERSION_CODE})"
+
+          # 仅在 CI 工作区临时覆盖版本号（不提交）：versionCode 单调递增，versionName 去掉 -dev 后缀，
+          # 这样应用内更新（比较 build-metadata.json 的 versionCode）能识别每次发布的新包。
+          sed -i -E "s/versionCode = [0-9]+/versionCode = ${VERSION_CODE}/" app/build.gradle.kts
+          sed -i -E "s/versionName = \"[^\"]*\"/versionName = \"${VERSION_NAME}\"/" app/build.gradle.kts
+          sed -i -E "s/versionNameSuffix = \"-dev\"/versionNameSuffix = \"\"/" app/build.gradle.kts
+
+          ./gradlew --max-workers=4 \
+            -Pbili.repo.owner="${REPO_OWNER}" \
+            -Pbili.repo.name="${REPO_NAME:-BiliPai}" \
+            -Pbili.build.commitSha="${GITHUB_SHA}" \
+            -Pbili.build.gitRef="${GITHUB_REF}" \
+            -Pbili.build.workflowRunId="${GITHUB_RUN_ID}" \
+            -Pbili.build.workflowRunUrl="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            -Pbili.build.releaseTag="${RELEASE_TAG}" \
+            -x lintVitalAnalyzeDev -x lintVitalReportDev -x lintVitalDev \
+            assembleDev
+
+      - name: Collect release assets
+        run: |
+          APK_DIR="${GITHUB_WORKSPACE}/app/build/outputs/bilipai/dev"
+          APK_FILE=$(find "$APK_DIR" -maxdepth 1 -name "BiliPai-*.apk" -type f | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "No APK found in $APK_DIR"
+            find "${GITHUB_WORKSPACE}/app/build/outputs" -name "*.apk" -type f || true
+            exit 1
+          fi
+          DIST_DIR="${GITHUB_WORKSPACE}/build/release-evidence"
+          rm -rf "$DIST_DIR"
+          mkdir -p "$DIST_DIR"
+          cp "$APK_FILE" "$DIST_DIR/"
+          pushd "$DIST_DIR" >/dev/null
+          sha256sum *.apk > checksums.txt
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          dist_dir = Path.cwd()
+          apk_files = sorted(dist_dir.glob("*.apk"))
+          payload = {
+              "schemaVersion": 1,
+              "appId": "com.android.purebilibili.dev",
+              "versionName": os.environ["VERSION_NAME"],
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "gitCommitSha": os.environ["GITHUB_SHA"],
+              "gitRef": os.environ["GITHUB_REF"],
+              "workflowRunId": os.environ["GITHUB_RUN_ID"],
+              "workflowRunUrl": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
+              "releaseTag": os.environ["RELEASE_TAG"],
+              "generatedAt": datetime.now(timezone.utc).isoformat(),
+              "artifacts": [],
+          }
+          for apk in apk_files:
+              payload["artifacts"].append({
+                  "name": apk.name,
+                  "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                  "sizeBytes": apk.stat().st_size,
+              })
+          (dist_dir / "build-metadata.json").write_text(
+              json.dumps(payload, ensure_ascii=True, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+          popd >/dev/null
+          ls -la "$DIST_DIR"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "## BiliPai Fork ${VERSION_NAME}"
+            echo ""
+            echo "- 自动更新源：本仓库 GitHub Release（应用内「检查更新」直接读取此 Release）"
+            echo "- 内置功能：自定义应用图标（桌面快捷方式）、冷启动「暗夜流光」全屏开屏动画、开屏等待首页渲染完成"
+            echo "- 安装包：\`BiliPai-${VERSION_NAME}-dev.apk\`（包名 com.android.purebilibili.dev，R8 + 资源裁剪 + baseline profile）"
+            echo "- 签名：$( [ "${SIGNED_WITH_RELEASE_KEYSTORE}" = "true" ] && echo "仓库 Release 密钥" || echo "debug 密钥（未配置 secrets）" )"
+            echo ""
+            echo "### 提交记录"
+            echo '```'
+            git log --oneline -12
+            echo '```'
+          } > "$NOTES"
+          gh release create "$RELEASE_TAG" "${GITHUB_WORKSPACE}"/build/release-evidence/* \
+            --title "BiliPai ${VERSION_NAME} (Fork)" \
+            --notes-file "$NOTES" \
+            --latest

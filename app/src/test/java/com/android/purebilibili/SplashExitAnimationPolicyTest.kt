@@ -4,46 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class SplashExitAnimationPolicyTest {
 
     @Test
-    fun clipsSplashFlyoutToLauncherStyleRoundedSquare() {
+    fun clipsSplashFallbackIconToLauncherStyleRoundedSquare() {
         assertEquals(24f, splashFlyoutCornerRadiusPx(sizePx = 100), 0.001f)
         assertEquals(48f, splashFlyoutCornerRadiusPx(sizePx = 200), 0.001f)
-    }
-
-    @Test
-    fun enablesRealtimeBlurFromAndroid12() {
-        assertTrue(shouldUseRealtimeSplashBlur(31))
-        assertTrue(shouldUseRealtimeSplashBlur(33))
-        assertTrue(shouldUseRealtimeSplashBlur(34))
-        assertTrue(shouldUseRealtimeSplashBlur(36))
-    }
-
-    @Test
-    fun disablesRealtimeBlurOnSamsungAndroid13() {
-        assertFalse(shouldUseRealtimeSplashBlur(sdkInt = 33, manufacturer = "samsung"))
-        assertFalse(shouldUseRealtimeSplashBlur(sdkInt = 33, manufacturer = "SAMSUNG"))
-        assertTrue(shouldUseRealtimeSplashBlur(sdkInt = 34, manufacturer = "samsung"))
-        assertTrue(shouldUseRealtimeSplashBlur(sdkInt = 33, manufacturer = "Xiaomi"))
-        assertTrue(shouldUseRealtimeSplashBlur(sdkInt = 33, manufacturer = "Google"))
-    }
-
-    @Test
-    fun android16AndLaterOnlyBlurADedicatedIcon() {
-        assertEquals(SplashBlurMode.ICON, resolveSplashBlurMode(35, "Google", true, false))
-        for (sdk in listOf(36, 37)) {
-            assertEquals(SplashBlurMode.DEDICATED_ICON, resolveSplashBlurMode(sdk, "Google", true, false))
-            assertEquals(SplashBlurMode.NONE, resolveSplashBlurMode(sdk, "Google", true, true))
-            assertEquals(SplashBlurMode.TRAILS, resolveSplashBlurMode(sdk, "Google", false, false))
-        }
-        assertEquals(SplashBlurMode.TRAILS, resolveSplashBlurMode(33, "Samsung", true, false))
-    }
-
-    @Test
-    fun disablesRealtimeBlurBelowAndroid12() {
-        assertFalse(shouldUseRealtimeSplashBlur(30))
     }
 
     @Test
@@ -91,12 +59,46 @@ class SplashExitAnimationPolicyTest {
     }
 
     @Test
-    fun blurStepsStaySharpAtLaunchAndReachFullStrengthBeforeExit() {
-        assertEquals(0, splashBlurLevel(0.1f))
-        assertTrue(splashBlurLevel(0.5f) in 1 until SPLASH_BLUR_STEPS)
-        assertEquals(SPLASH_BLUR_STEPS, splashBlurLevel(0.75f))
-        val levels = (0..100).map { splashBlurLevel(it / 100f) }
-        assertTrue(levels.zipWithNext().all { (previous, next) -> next >= previous })
-        assertTrue(levels.distinct().size <= SPLASH_BLUR_STEPS + 1)
+    fun systemSplashExitAvoidsExpensiveRenderEffects() {
+        // 系统开屏退场只允许修改 View.alpha（整窗淡出与全屏开屏交叉溶解）：
+        // 不使用 RenderEffect 实时模糊、不强制硬件层、不做 3D 旋转，避免开屏阶段掉帧。
+        val source = File("src/main/java/com/android/purebilibili/SplashFlyout.kt").readText()
+        assertFalse(source.contains("RenderEffect."))
+        assertFalse(source.contains("setRenderEffect("))
+        assertFalse(source.contains("setLayerType("))
+        assertFalse(source.contains("rotationX"))
+        assertFalse(source.contains("rotationY"))
+        assertFalse(source.contains("createBlurEffect("))
+        assertTrue(source.contains("splashSystemFadeDurationMs("))
+        assertTrue(source.contains("onBackgroundFade()"))
+    }
+
+    @Test
+    fun splashMotionSpecContainsNoBlurOrTrailMachinery() {
+        val source = File("src/main/java/com/android/purebilibili/SplashFlyoutMotion.kt").readText()
+        assertFalse(source.contains("RenderEffect."))
+        assertFalse(source.contains("BlurMode"))
+        assertFalse(source.contains("Trail"))
+        assertTrue(source.contains("splashBrandLogoScale("))
+        assertTrue(source.contains("splashBrandExitAlpha("))
+    }
+
+    @Test
+    fun brandSplashOverlayIsFullScreenComposeLayerWithCachedGradients() {
+        val overlay = File("src/main/java/com/android/purebilibili/BrandSplashOverlay.kt").readText()
+        // 全屏 Compose 开屏层：渐变用 drawWithCache 缓存，动画只走 graphicsLayer 的 RenderNode 属性。
+        assertFalse(overlay.contains("RenderEffect."))
+        assertFalse(overlay.contains("Modifier.blur("))
+        assertFalse(overlay.contains("animateFloatAsState"))
+        assertTrue(overlay.contains("drawWithCache"))
+        assertTrue(overlay.contains("graphicsLayer"))
+        assertTrue(overlay.contains("splashBrandLogoScale("))
+        assertTrue(overlay.contains("splashBrandExitAlpha("))
+        assertTrue(overlay.contains("splashBrandWordmarkAlpha("))
+
+        val activity = File("src/main/java/com/android/purebilibili/MainActivity.kt").readText()
+        assertTrue(activity.contains("BrandSplashOverlay("))
+        assertTrue(activity.contains("brandSplashActiveAtCreate"))
+        assertTrue(activity.contains("brandSplashExitStarted"))
     }
 }

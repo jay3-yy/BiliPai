@@ -2,6 +2,7 @@
 <resources>
     <!-- 🎀 BiliPai 品牌色 -->
     <color name="bili_pink">#FB7299</color>
+    <color name="bili_brand_blue">#00AEEC</color>
     <color name="splash_background">@android:color/white</color>
     <color name="splash_bilipai_white_background">#EAF8FD</color>
     

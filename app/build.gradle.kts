@@ -137,6 +137,13 @@ val buildWorkflowRunUrl = providers.gradleProperty("bili.build.workflowRunUrl")
 val buildReleaseTag = providers.gradleProperty("bili.build.releaseTag")
     .orElse("")
     .get()
+// Fork 自动更新源与版本号覆盖：CI 发布时注入自身仓库 owner/name 与 fork 版本号。
+val buildRepoOwner = providers.gradleProperty("bili.repo.owner")
+    .orElse("chenfei")
+    .get()
+val buildRepoName = providers.gradleProperty("bili.repo.name")
+    .orElse("BiliPai")
+    .get()
 
 android {
     namespace = "com.android.purebilibili"
@@ -173,6 +180,8 @@ android {
         buildConfigField("String", "BUILD_WORKFLOW_RUN_ID", buildWorkflowRunId.toBuildConfigStringLiteral())
         buildConfigField("String", "BUILD_WORKFLOW_RUN_URL", buildWorkflowRunUrl.toBuildConfigStringLiteral())
         buildConfigField("String", "BUILD_RELEASE_TAG", buildReleaseTag.toBuildConfigStringLiteral())
+        buildConfigField("String", "UPDATE_REPO_OWNER", buildRepoOwner.toBuildConfigStringLiteral())
+        buildConfigField("String", "UPDATE_REPO_NAME", buildRepoName.toBuildConfigStringLiteral())
     }
     
     // 🔥 Keep a single APK artifact while packaging arm64-v8a only
@@ -236,7 +245,8 @@ android {
             buildConfigField("boolean", "ALLOW_HARDCODED_DNS_FALLBACK", "true")
             buildConfigField("boolean", "ENABLE_VERBOSE_DEBUG_LOGS", "false")
             buildConfigField("boolean", "ENABLE_VERBOSE_RUNTIME_LOG_PERSISTENCE", "false")
-            signingConfig = signingConfigs.getByName("debug")
+            // CI 发布包使用仓库签名密钥（与后续自动更新安装保持一致）；未配置时退回 debug 签名。
+            signingConfig = signingConfigs.findByName("officialRelease") ?: signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
         }
         create("smooth") {

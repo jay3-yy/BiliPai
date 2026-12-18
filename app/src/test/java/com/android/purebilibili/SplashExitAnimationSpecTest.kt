@@ -7,69 +7,129 @@ import org.junit.Test
 class SplashExitAnimationSpecTest {
 
     @Test
-    fun usesExpectedDefaultAnimationSpecValues() {
-        assertEquals(300L, splashExitDurationMs())
-        assertEquals(220f, splashExitTranslateYDp(), 0.001f)
-        assertEquals(splashExitBlurRadiusPx(112) * 2, splashExitBlurRadiusPx(224), 0.001f)
-    }
-
-    @Test
-    fun iconApproachesThenTiltsAndAcceleratesAwayWhileVisible() {
-        assertEquals(1f, splashFlightScale(0f), 0.001f)
-        assertEquals(0f, splashFlightTilt(0f), 0.001f)
-        assertEquals(0f, splashFlightDistance(0f), 0.001f)
-        assertTrue(splashFlightScale(0.28f) > 1f)
-        assertTrue(splashFlightScale(0.6f) < splashFlightScale(0.28f))
-        assertTrue(splashFlightScale(1f) < 1f)
-        assertTrue(splashFlightTilt(0.5f) > 0.5f)
-        assertTrue(splashExitIconAlpha(0.5f) * splashExitBackgroundAlpha(0.5f) > 0.4f)
-        assertTrue(splashFlightDistance(0.5f) < 0.5f)
-        assertEquals(1f, splashFlightDistance(1f), 0.001f)
-    }
-
-    @Test
-    fun keepsIconOpaqueAtAnimationStartThenFadesOut() {
-        assertEquals(1f, splashExitIconAlpha(0f), 0.001f)
-        assertTrue(splashExitIconAlpha(0.2f) < 1f)
-        assertTrue(splashExitIconAlpha(0.2f) > 0.8f)
-        assertEquals(0f, splashExitIconAlpha(1f), 0.001f)
-    }
-
-    @Test
-    fun keepsBackgroundOpaqueLongerAndFadesOutNearEnd() {
-        assertEquals(1f, splashExitBackgroundAlpha(0f), 0.001f)
-        assertTrue(splashExitBackgroundAlpha(0.24f) > 0.9f)
-        assertTrue(splashExitBackgroundAlpha(0.6f) > 0.45f)
-        assertEquals(0f, splashExitBackgroundAlpha(1f), 0.001f)
-    }
-
-    @Test
-    fun appliesBlurMoreGentlyAtBeginning() {
-        assertEquals(0f, splashExitBlurProgress(0.1f), 0.001f)
-        assertTrue(splashExitBlurProgress(0.25f) < 0.25f)
-        assertEquals(1f, splashExitBlurProgress(1f), 0.001f)
-    }
-
-    @Test
-    fun trailsFadeInFromZeroAndFadeOutCompletely() {
-        assertEquals(0f, splashTrailPrimaryAlpha(0.08f), 0.001f)
-        assertEquals(0f, splashTrailSecondaryAlpha(0.16f), 0.001f)
-        assertTrue(splashTrailPrimaryAlpha(0.09f) in 0.0001f..0.01f)
-        assertTrue(splashTrailSecondaryAlpha(0.17f) in 0.0001f..0.01f)
-        assertTrue(splashTrailPrimaryAlpha(0.22f) > splashTrailSecondaryAlpha(0.22f))
-        assertEquals(0f, splashTrailPrimaryAlpha(1f), 0.001f)
-        assertEquals(0f, splashTrailSecondaryAlpha(1f), 0.001f)
-    }
-
-    @Test
-    fun usesDynamicTravelDistanceToFlyOutOfScreen() {
-        val minTravel = 220f
-        val dynamic = splashExitTravelDistancePx(
-            iconCenterYPx = 1200f,
-            targetSizePx = 224,
-            minTravelPx = minTravel
+    fun usesExpectedTimingAndGeometry() {
+        assertEquals(200L, splashSystemFadeDurationMs())
+        assertEquals(460L, splashBrandIntroDurationMs())
+        assertEquals(80L, splashBrandDwellDurationMs())
+        assertEquals(340L, splashBrandExitDurationMs())
+        assertEquals(200L, splashExitDurationMs())
+        assertEquals(380L, splashContentRevealDurationMs())
+        assertEquals(splashExitDurationMs() + 500L, splashExitWaitTimeoutMs())
+        assertEquals(
+            splashExitWaitTimeoutMs() + splashHomeReadyTimeoutMs() +
+                splashBrandIntroDurationMs() + splashBrandDwellDurationMs() + splashBrandExitDurationMs(),
+            splashContentRevealWaitTimeoutMs()
         )
-        assertTrue(dynamic > minTravel)
-        assertEquals(minTravel, splashExitTravelDistancePx(0f, 224, minTravel), 0.001f)
+        assertEquals(0.96f, SPLASH_CONTENT_REVEAL_START_SCALE, 0.001f)
+        assertEquals(0.06f, SPLASH_OVERLAY_FADE_ZOOM, 0.001f)
+        assertEquals(0.86f, SPLASH_BRAND_LOGO_START_SCALE, 0.001f)
+        assertEquals(12f, SPLASH_BRAND_WORDMARK_RISE_DP, 0.001f)
+        assertEquals(0.08f, SPLASH_BRAND_EXIT_ZOOM, 0.001f)
+    }
+
+    @Test
+    fun brandLogoScalesUpAndSettlesMonotonically() {
+        assertEquals(SPLASH_BRAND_LOGO_START_SCALE, splashBrandLogoScale(0f), 0.001f)
+        assertEquals(1f, splashBrandLogoScale(0.62f), 0.001f)
+        assertEquals(1f, splashBrandLogoScale(1f), 0.001f)
+        assertTrue(splashBrandLogoScale(0.2f) > splashBrandLogoScale(0.05f))
+        val scales = (0..100).map { splashBrandLogoScale(it / 100f) }
+        assertTrue(scales.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+        assertTrue(scales.all { it in SPLASH_BRAND_LOGO_START_SCALE..1.0001f })
+    }
+
+    @Test
+    fun brandLogoFadesInWithinFirstThird() {
+        assertEquals(0f, splashBrandLogoAlpha(0f), 0.001f)
+        assertEquals(1f, splashBrandLogoAlpha(0.30f), 0.001f)
+        assertEquals(1f, splashBrandLogoAlpha(1f), 0.001f)
+        val alphas = (0..100).map { splashBrandLogoAlpha(it / 100f) }
+        assertTrue(alphas.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+    }
+
+    @Test
+    fun brandAuroraGlowAndHaloExpandSmoothly() {
+        assertEquals(0f, splashBrandGlowAlpha(0f), 0.001f)
+        assertEquals(1f, splashBrandGlowAlpha(0.65f), 0.001f)
+        assertEquals(1f, splashBrandGlowAlpha(1f), 0.001f)
+
+        assertEquals(SPLASH_BRAND_GLOW_START_SCALE, splashBrandGlowScale(0f), 0.001f)
+        assertEquals(SPLASH_BRAND_GLOW_END_SCALE, splashBrandGlowScale(0.85f), 0.001f)
+        assertEquals(SPLASH_BRAND_GLOW_END_SCALE, splashBrandGlowScale(1f), 0.001f)
+
+        assertEquals(SPLASH_BRAND_HALO_START_SCALE, splashBrandHaloScale(0f), 0.001f)
+        assertEquals(SPLASH_BRAND_HALO_END_SCALE, splashBrandHaloScale(1f), 0.001f)
+
+        val glowScales = (0..100).map { splashBrandGlowScale(it / 100f) }
+        assertTrue(glowScales.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+        val haloScales = (0..100).map { splashBrandHaloScale(it / 100f) }
+        assertTrue(haloScales.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+    }
+
+    @Test
+    fun brandWordmarkRisesAndFadesInAfterLogo() {
+        assertEquals(0f, splashBrandWordmarkAlpha(0.28f), 0.001f)
+        assertEquals(1f, splashBrandWordmarkAlpha(0.90f), 0.001f)
+        assertEquals(1f, splashBrandWordmarkAlpha(1f), 0.001f)
+
+        assertEquals(1f, splashBrandWordmarkRise(0f), 0.001f)
+        assertEquals(1f, splashBrandWordmarkRise(0.28f), 0.001f)
+        assertEquals(0f, splashBrandWordmarkRise(0.90f), 0.001f)
+        assertEquals(0f, splashBrandWordmarkRise(1f), 0.001f)
+
+        val alphas = (0..100).map { splashBrandWordmarkAlpha(it / 100f) }
+        assertTrue(alphas.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+        val rises = (0..100).map { splashBrandWordmarkRise(it / 100f) }
+        assertTrue(rises.zipWithNext().all { (previous, next) -> next <= previous + 0.0001f })
+    }
+
+    @Test
+    fun brandExitZoomsThroughAndFadesOutCompletely() {
+        assertEquals(1f, splashBrandExitAlpha(0f), 0.001f)
+        assertEquals(0f, splashBrandExitAlpha(1f), 0.001f)
+        assertTrue(splashBrandExitAlpha(0.5f) in 0.2f..0.8f)
+        val alphas = (0..100).map { splashBrandExitAlpha(it / 100f) }
+        assertTrue(alphas.zipWithNext().all { (previous, next) -> next <= previous + 0.0001f })
+
+        assertEquals(1f, splashBrandExitScale(0f), 0.001f)
+        assertEquals(1f + SPLASH_BRAND_EXIT_ZOOM, splashBrandExitScale(1f), 0.001f)
+        // 加速推近：前半段缩放变化小于后半段
+        assertTrue(
+            splashBrandExitScale(0.5f) - 1f <
+                1f + SPLASH_BRAND_EXIT_ZOOM - splashBrandExitScale(0.5f)
+        )
+        val scales = (0..100).map { splashBrandExitScale(it / 100f) }
+        assertTrue(scales.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+    }
+
+    @Test
+    fun contentRevealZoomsInAndFadesInMonotonically() {
+        assertEquals(0f, splashContentRevealAlpha(0f), 0.001f)
+        assertEquals(1f, splashContentRevealAlpha(1f), 0.001f)
+        assertTrue(splashContentRevealAlpha(0.35f) > 0.5f)
+
+        assertEquals(SPLASH_CONTENT_REVEAL_START_SCALE, splashContentRevealScale(0f), 0.001f)
+        assertEquals(1f, splashContentRevealScale(1f), 0.001f)
+        // 起势快、收尾稳：过半时已接近最终比例
+        assertTrue(splashContentRevealScale(0.5f) > 0.99f)
+        val scales = (0..100).map { splashContentRevealScale(it / 100f) }
+        assertTrue(scales.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+        assertTrue(scales.all { it <= 1f })
+    }
+
+    @Test
+    fun overlayFadeZoomsInAsItBecomesTransparent() {
+        assertEquals(1f, splashOverlayFadeScale(1f), 0.001f)
+        assertEquals(1f + SPLASH_OVERLAY_FADE_ZOOM, splashOverlayFadeScale(0f), 0.001f)
+        assertTrue(splashOverlayFadeScale(0.5f) > 1f)
+        assertTrue(splashOverlayFadeScale(0.2f) > splashOverlayFadeScale(0.8f))
+    }
+
+    @Test
+    fun progressAfterRemapsLinearlyFromStart() {
+        assertEquals(0f, splashProgressAfter(0.2f, 0.2f), 0.001f)
+        assertEquals(1f, splashProgressAfter(1f, 0.2f), 0.001f)
+        assertEquals(0.5f, splashProgressAfter(0.6f, 0.2f), 0.001f)
+        assertEquals(0f, splashProgressAfter(0.1f, 0.2f), 0.001f)
     }
 }

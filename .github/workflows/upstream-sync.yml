@@ -1,0 +1,67 @@
+name: Sync Upstream
+
+# 每天自动检测原作者仓库（jay3-yy/BiliPai）是否有新提交：
+# 有更新则合并到本 fork 的 main（冲突时自动采用 -X ours 保留 fork 的开屏 / 更新源等改动），
+# 合并后触发 Fork Release APK 重新打包发布，实现“上游更新 → 自动同步 → 自动打包 → 应用内自动更新”。
+
+on:
+  schedule:
+    # 每天 02:17 UTC（北京时间 10:17）检测一次上游更新
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ github.token }}
+
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Detect and merge upstream updates
+        id: sync
+        run: |
+          git remote add upstream https://github.com/jay3-yy/BiliPai.git || true
+          git fetch --no-tags upstream main
+          UPSTREAM_SHA=$(git rev-parse upstream/main)
+          if git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
+            echo "已包含上游最新提交（${UPSTREAM_SHA}），无需同步"
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          UPSTREAM_SUBJECT=$(git log -1 --pretty=%s "$UPSTREAM_SHA")
+          echo "检测到上游新提交：${UPSTREAM_SHA} ${UPSTREAM_SUBJECT}"
+          if ! git merge --no-edit "$UPSTREAM_SHA"; then
+            echo "::warning::上游合并存在冲突，自动改用 -X ours 保留 fork 侧改动"
+            git merge --abort || true
+            if ! git merge --no-edit -X ours "$UPSTREAM_SHA"; then
+              git merge --abort || true
+              echo "::error::自动合并失败，请手动同步上游 ${UPSTREAM_SHA} 后再继续"
+              exit 1
+            fi
+          fi
+          git push origin HEAD:main
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=${UPSTREAM_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger fork release build
+        if: steps.sync.outputs.updated == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run fork-release.yml --ref main

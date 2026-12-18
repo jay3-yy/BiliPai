@@ -8,7 +8,7 @@ import org.junit.Test
 
 class AppUpdateMirrorPolicyTest {
     private val assetUrl =
-        "https://github.com/jay3-yy/BiliPai/releases/download/v0.9.0-beta.1/BiliPai-0.9.0-beta.1.apk"
+        "${AppUpdateRepository.downloadPrefix}v0.9.0-beta.1/BiliPai-0.9.0-beta.1.apk"
 
     @Test
     fun `mirror defaults to GHFast for existing installs`() {

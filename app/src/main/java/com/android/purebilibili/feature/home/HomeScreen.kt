@@ -240,6 +240,8 @@ val LocalHomeFeedScrollInProgress = compositionLocalOf { mutableStateOf(false) }
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class, ExperimentalFoundationApi::class)
 internal val LocalOnHomeFirstCardDrawn = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+// 首页页面已完成布局（组合 + 测量放置），用于冷启动开屏等待首页渲染完成后退出。
+internal val LocalOnHomeContentReady = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 
 @Composable
 internal fun HomeScreen(
@@ -316,6 +318,7 @@ internal fun HomeScreen(
     if (!rememberHomeMemoryRecoveryReady(viewModel)) return
     com.android.purebilibili.core.performance.PerformanceScreenProbe("home")
     val onFirstCardDrawn = LocalOnHomeFirstCardDrawn.current
+    val onHomeContentReady = LocalOnHomeContentReady.current
     val homeHostView = androidx.compose.ui.platform.LocalView.current
     val reportFirstCardDraw = remember(homeHostView, onFirstCardDrawn) {
         if (onFirstCardDrawn == null) Modifier else {
@@ -325,6 +328,19 @@ internal fun HomeScreen(
                 if (!dispatched) {
                     dispatched = true
                     homeHostView.post { onFirstCardDrawn() }
+                }
+            }
+        }
+    }
+    // 首页页面级布局信号：首页根布局被测量并放置即视为“首页已渲染”，用于冷启动开屏放行。
+    // 不等网络数据/首张卡片（数据到达前首页会先显示骨架或缓存内容），避免开屏等待过久。
+    val reportHomePagePlaced = remember(onHomeContentReady) {
+        if (onHomeContentReady == null) Modifier else {
+            var dispatched = false
+            Modifier.onPlaced {
+                if (!dispatched) {
+                    dispatched = true
+                    onHomeContentReady()
                 }
             }
         }
@@ -1440,6 +1456,7 @@ internal fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(reportHomePagePlaced)
                 .then(homeFeedSnapshotModifier)
                 .videoPreviewPeekPointerBridge(
                     active = targetVideoItemState.value != null,

@@ -109,7 +109,8 @@ internal data class AppUpdateReleaseCandidate(
 )
 
 object AppUpdateChecker {
-    private const val RELEASES_API = "https://api.github.com/repos/jay3-yy/BiliPai/releases"
+    // 自动更新源指向本 fork 自己的 GitHub Release（owner/name 由 BuildConfig 注入）。
+    private val RELEASES_API: String get() = AppUpdateRepository.apiReleasesUrl
     private const val CONNECT_TIMEOUT_MS = 6000L
     private const val READ_TIMEOUT_MS = 8000L
     private const val CALL_TIMEOUT_MS = 15000L
@@ -224,7 +225,7 @@ object AppUpdateChecker {
     private fun officialReleaseFromMirror(candidate: AppUpdateReleaseCandidate): AppUpdateReleaseCandidate? {
         val tag = candidate.tagName
         if (!tag.matches(Regex("[vV]?[0-9][A-Za-z0-9._+ -]*"))) return null
-        val releases = "https://github.com/jay3-yy/BiliPai/releases".toHttpUrl()
+        val releases = AppUpdateRepository.webReleasesUrl.toHttpUrl()
         val assets = candidate.assets.mapNotNull { asset ->
             if (!asset.name.endsWith(".apk", ignoreCase = true) ||
                 asset.name.any { it == '/' || it == '\\' || it.isISOControl() }
@@ -337,7 +338,7 @@ object AppUpdateChecker {
         if (tagName.isBlank()) return null
         val releaseUrl = releaseObject["html_url"]?.jsonPrimitive?.content
             ?.takeIf { it.isNotBlank() }
-            ?: "https://github.com/jay3-yy/BiliPai/releases"
+            ?: AppUpdateRepository.webReleasesUrl
         val releaseNotes = releaseObject["body"]?.jsonPrimitive?.content.orEmpty().trim()
         val publishedAt = releaseObject["published_at"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
         val isPrerelease = releaseObject["prerelease"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false

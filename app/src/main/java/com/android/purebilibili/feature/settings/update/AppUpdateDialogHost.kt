@@ -19,8 +19,8 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
-internal const val GITHUB_RELEASE_DOWNLOAD_URL = "https://github.com/jay3-yy/BiliPai/releases/latest"
-internal const val GITHUB_TEST_DOWNLOAD_URL = "https://github.com/jay3-yy/BiliPai/releases"
+internal val GITHUB_RELEASE_DOWNLOAD_URL: String get() = AppUpdateRepository.webLatestReleaseUrl
+internal val GITHUB_TEST_DOWNLOAD_URL: String get() = AppUpdateRepository.webReleasesUrl
 
 /** Owns update state and delegates rendering to the active theme's native dialog. */
 @Composable

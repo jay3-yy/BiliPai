@@ -11,13 +11,13 @@ import org.junit.Test
 
 class AppUpdateCheckerTest {
 
-    private val officialApi = "https://api.github.com/repos/jay3-yy/BiliPai/releases"
+    private val officialApi = AppUpdateRepository.apiReleasesUrl
     private val mirror = AppUpdateMirrorPreference(
         enabled = true,
         source = AppUpdateMirror.CUSTOM,
         customPrefix = "https://mirror.example/github/",
     )
-    private val officialApk = "https://github.com/jay3-yy/BiliPai/releases/download/v1.2.3/BiliPai.apk"
+    private val officialApk = "${AppUpdateRepository.downloadPrefix}v1.2.3/BiliPai.apk"
     private val releases = """
         [{"tag_name":"v1.2.3","immutable":true,"html_url":"https://example.com/",
           "assets":[{"name":"BiliPai.apk","browser_download_url":"$officialApk","digest":"sha256:123"}]}]
@@ -34,7 +34,7 @@ class AppUpdateCheckerTest {
         assertEquals(listOf(officialApi, mirror.customPrefix + officialApi), requests)
         val result = requireNotNull(release)
         assertEquals(officialApk, result.assets.single().downloadUrl)
-        assertEquals("https://github.com/jay3-yy/BiliPai/releases/tag/v1.2.3", result.releaseUrl)
+        assertEquals("${AppUpdateRepository.webReleasesUrl}/tag/v1.2.3", result.releaseUrl)
         assertTrue(result.assets.single().sha256Digest == null)
         assertFalse(result.isImmutable)
     }
