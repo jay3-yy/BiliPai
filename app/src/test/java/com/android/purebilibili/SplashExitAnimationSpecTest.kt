@@ -9,9 +9,9 @@ class SplashExitAnimationSpecTest {
     @Test
     fun usesExpectedTimingAndGeometry() {
         assertEquals(180L, splashSystemFadeDurationMs())
-        assertEquals(900L, splashBrandIntroDurationMs())
-        assertEquals(350L, splashBrandDwellDurationMs())
-        assertEquals(480L, splashBrandExitDurationMs())
+        assertEquals(720L, splashBrandIntroDurationMs())
+        assertEquals(200L, splashBrandDwellDurationMs())
+        assertEquals(520L, splashBrandExitDurationMs())
         assertEquals(180L, splashExitDurationMs())
         assertEquals(600L, splashContentRevealDurationMs())
         assertEquals(splashExitDurationMs() + 500L, splashExitWaitTimeoutMs())
@@ -20,143 +20,137 @@ class SplashExitAnimationSpecTest {
                 splashBrandIntroDurationMs() + splashBrandDwellDurationMs() + splashBrandExitDurationMs(),
             splashContentRevealWaitTimeoutMs()
         )
-        assertEquals(0.97f, SPLASH_CONTENT_REVEAL_START_SCALE, 0.001f)
+        assertEquals(1.04f, SPLASH_CONTENT_REVEAL_START_SCALE, 0.001f)
+        assertEquals(12f, SPLASH_CONTENT_REVEAL_RISE_DP, 0.001f)
         assertEquals(0.06f, SPLASH_OVERLAY_FADE_ZOOM, 0.001f)
-        assertEquals(72, SPLASH_DUST_COUNT)
-        assertEquals(0.44f, SPLASH_DUST_CENTER_Y_RATIO, 0.001f)
-        assertEquals(0.57f, SPLASH_BRAND_WORDMARK_CENTER_Y_RATIO, 0.001f)
-        assertEquals(0.58f, SPLASH_DUST_SPREAD_RATIO, 0.001f)
-        assertEquals(0.42f, SPLASH_DUST_CORE_RADIUS_RATIO, 0.001f)
-        assertEquals(0.60f, SPLASH_BRAND_CORE_START_SCALE, 0.001f)
-        assertEquals(1.10f, SPLASH_BRAND_CORE_END_SCALE, 0.001f)
-        assertEquals(12f, SPLASH_BRAND_WORDMARK_RISE_DP, 0.001f)
-        assertEquals(0.96f, SPLASH_BRAND_WORDMARK_START_SCALE, 0.001f)
-        assertEquals(0.05f, SPLASH_BRAND_EXIT_ZOOM, 0.001f)
+
+        assertEquals(7, SPLASH_WAVE_LETTER_COUNT)
+        assertEquals("bilipai", SPLASH_WAVE_TEXT)
+        assertEquals(4, SPLASH_WAVE_PINK_START_INDEX)
+        assertEquals(52f, SPLASH_WAVE_LETTER_STAGGER_MS, 0.001f)
+        assertEquals(430f, SPLASH_WAVE_LETTER_DURATION_MS, 0.001f)
+        assertEquals(20f, SPLASH_WAVE_LETTER_DROP_DP, 0.001f)
+        assertEquals(-15f, SPLASH_WAVE_LETTER_RISE_DP, 0.001f)
+        assertEquals(3f, SPLASH_WAVE_LETTER_OVERSHOOT_DP, 0.001f)
+
+        assertEquals(5, SPLASH_EQUALIZER_BAR_COUNT)
+        assertEquals(0.44f, SPLASH_WORDMARK_TOP_RATIO, 0.001f)
+        assertEquals(1.02f, SPLASH_CURTAIN_LIFT_FRACTION, 0.001f)
+        assertEquals(88, SPLASH_CURTAIN_HANDLE_WIDTH_DP)
+        assertEquals(5, SPLASH_CURTAIN_HANDLE_HEIGHT_DP)
     }
 
     @Test
-    fun dustGathersToCenterThenScattersGently() {
-        assertEquals(0f, splashDustGather(0f), 0.001f)
-        assertEquals(1f, splashDustGather(0.52f), 0.001f)
-        assertEquals(1f, splashDustGather(1f), 0.001f)
-        val gathers = (0..100).map { splashDustGather(it / 100f) }
-        assertTrue(gathers.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
-
-        assertEquals(0f, splashDustScatter(0f), 0.001f)
-        assertEquals(0f, splashDustScatter(0.55f), 0.001f)
-        assertEquals(1f, splashDustScatter(1f), 0.001f)
-        val scatters = (0..100).map { splashDustScatter(it / 100f) }
-        assertTrue(scatters.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
-
-        // 汇聚前半径系数 1.0，完全汇聚时收缩到 0.08；散开阶段半径增大
-        assertEquals(1f, splashDustRadiusScale(0f, 0f, 1f), 0.001f)
-        assertEquals(0.08f, splashDustRadiusScale(1f, 0f, 1f), 0.001f)
-        assertTrue(splashDustRadiusScale(1f, 1f, 1f) > splashDustRadiusScale(1f, 0f, 1f))
-        assertTrue(splashDustRadiusScale(0.5f, 0f, 1f) in 0.08f..1f)
-    }
-
-    @Test
-    fun dustFadesInAndOutWithBoundedTwinkle() {
-        assertEquals(0f, splashDustAlpha(0f), 0.001f)
-        assertEquals(1f, splashDustAlpha(0.45f), 0.001f)
-        assertEquals(0f, splashDustAlpha(1f), 0.001f)
-        val alphas = (0..100).map { splashDustAlpha(it / 100f) }
-        assertTrue(alphas.all { it in 0f..1.0001f })
-        assertTrue(alphas[5] < alphas[20])
-        assertTrue(alphas[90] < alphas[70])
-
-        for (weight in listOf(0.4f, 0.7f, 1f)) {
-            for (phase in listOf(0f, 1.3f, 3.7f, 6.1f)) {
-                val values = (0..100).map { splashDustTwinkle(it / 100f, weight, phase) }
-                assertTrue(values.all { it in 0.1f..1.0001f })
-            }
+    fun lettersJumpInSequenceAndSettleBackToRest() {
+        // 依次起跳：第 0 个字母从 0ms 起跳，后面的字母按 52ms 延迟
+        assertEquals(0f, splashWaveLetterProgress(0f, 0), 0.001f)
+        assertEquals(1f, splashWaveLetterProgress(1f, 0), 0.001f)
+        assertEquals(0f, splashWaveLetterProgress(0f, 1), 0.001f)
+        val firstStart = 52f / splashBrandIntroDurationMs()
+        assertTrue(splashWaveLetterProgress(firstStart - 0.01f, 1) == 0f)
+        assertTrue(splashWaveLetterProgress(firstStart + 0.01f, 1) > 0f)
+        for (index in 0 until SPLASH_WAVE_LETTER_COUNT) {
+            val values = (0..100).map { splashWaveLetterProgress(it / 100f, index) }
+            assertTrue(values.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+            assertTrue(values.all { it in 0f..1f })
         }
+
+        // 透明度：局部进度前 16% 淡入
+        assertEquals(0f, splashWaveLetterOpacity(0f), 0.001f)
+        assertEquals(1f, splashWaveLetterOpacity(0.16f), 0.001f)
+        assertEquals(1f, splashWaveLetterOpacity(1f), 0.001f)
+        val opacities = (0..100).map { splashWaveLetterOpacity(it / 100f) }
+        assertTrue(opacities.all { it in 0f..1f })
+        assertTrue(opacities.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+
+        // 位移：20 → -15（弹起）→ +3（回落过冲）→ 0（落稳）
+        assertEquals(SPLASH_WAVE_LETTER_DROP_DP, splashWaveLetterOffsetDp(0f), 0.001f)
+        assertEquals(SPLASH_WAVE_LETTER_RISE_DP, splashWaveLetterOffsetDp(0.42f), 0.001f)
+        assertEquals(SPLASH_WAVE_LETTER_OVERSHOOT_DP, splashWaveLetterOffsetDp(0.72f), 0.001f)
+        assertEquals(0f, splashWaveLetterOffsetDp(1f), 0.001f)
+        val offsets = (0..100).map { splashWaveLetterOffsetDp(it / 100f) }
+        assertTrue(offsets.all { it in SPLASH_WAVE_LETTER_RISE_DP..SPLASH_WAVE_LETTER_DROP_DP })
+        val rise = (0..42).map { splashWaveLetterOffsetDp(it / 100f) }
+        assertTrue(rise.zipWithNext().all { (previous, next) -> next <= previous + 0.0001f })
+        val fall = (42..72).map { splashWaveLetterOffsetDp(it / 100f) }
+        assertTrue(fall.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+        val settle = (72..100).map { splashWaveLetterOffsetDp(it / 100f) }
+        assertTrue(settle.zipWithNext().all { (previous, next) -> next <= previous + 0.0001f })
     }
 
     @Test
-    fun coreGlowRisesHoldsThenFadesOut() {
-        assertEquals(0f, splashBrandCoreAlpha(0f), 0.001f)
-        assertEquals(1f, splashBrandCoreAlpha(0.42f), 0.001f)
-        assertEquals(1f, splashBrandCoreAlpha(0.62f), 0.001f)
-        assertEquals(0f, splashBrandCoreAlpha(0.94f), 0.001f)
-        assertEquals(0f, splashBrandCoreAlpha(1f), 0.001f)
-        val alphas = (0..100).map { splashBrandCoreAlpha(it / 100f) }
+    fun equalizerFadesInAndKeepsBouncingWithinBounds() {
+        assertEquals(0f, splashEqualizerAlpha(0f), 0.001f)
+        assertEquals(0f, splashEqualizerAlpha(120f / 720f), 0.001f)
+        assertEquals(1f, splashEqualizerAlpha(320f / 720f), 0.001f)
+        assertEquals(1f, splashEqualizerAlpha(1f), 0.001f)
+        val alphas = (0..100).map { splashEqualizerAlpha(it / 100f) }
         assertTrue(alphas.all { it in 0f..1.0001f })
-        assertTrue(alphas[15] < alphas[35])
-        assertTrue(alphas[80] < alphas[65])
-
-        assertEquals(SPLASH_BRAND_CORE_START_SCALE, splashBrandCoreScale(0f), 0.001f)
-        assertEquals(SPLASH_BRAND_CORE_END_SCALE, splashBrandCoreScale(0.80f), 0.001f)
-        assertEquals(SPLASH_BRAND_CORE_END_SCALE, splashBrandCoreScale(1f), 0.001f)
-        val scales = (0..100).map { splashBrandCoreScale(it / 100f) }
-        assertTrue(scales.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
-    }
-
-    @Test
-    fun dwellBreathingRisesAndReturnsToRest() {
-        assertEquals(0f, splashBrandBreathWave(0f), 0.001f)
-        assertEquals(1f, splashBrandBreathWave(0.5f), 0.001f)
-        assertEquals(0f, splashBrandBreathWave(1f), 0.001f)
-        val waves = (0..100).map { splashBrandBreathWave(it / 100f) }
-        assertTrue(waves.all { it in 0f..1.0001f })
-    }
-
-    @Test
-    fun brandWordmarkRisesAndFadesInAfterGather() {
-        assertEquals(0f, splashBrandWordmarkAlpha(0.30f), 0.001f)
-        assertEquals(1f, splashBrandWordmarkAlpha(0.78f), 0.001f)
-        assertEquals(1f, splashBrandWordmarkAlpha(1f), 0.001f)
-
-        assertEquals(1f, splashBrandWordmarkRise(0f), 0.001f)
-        assertEquals(1f, splashBrandWordmarkRise(0.30f), 0.001f)
-        assertEquals(0f, splashBrandWordmarkRise(0.78f), 0.001f)
-        assertEquals(0f, splashBrandWordmarkRise(1f), 0.001f)
-
-        assertEquals(SPLASH_BRAND_WORDMARK_START_SCALE, splashBrandWordmarkScale(0f), 0.001f)
-        assertEquals(1f, splashBrandWordmarkScale(0.78f), 0.001f)
-        assertEquals(1f, splashBrandWordmarkScale(1f), 0.001f)
-
-        val alphas = (0..100).map { splashBrandWordmarkAlpha(it / 100f) }
         assertTrue(alphas.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
-        val rises = (0..100).map { splashBrandWordmarkRise(it / 100f) }
-        assertTrue(rises.zipWithNext().all { (previous, next) -> next <= previous + 0.0001f })
-        val scales = (0..100).map { splashBrandWordmarkScale(it / 100f) }
-        assertTrue(scales.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
-        assertTrue(scales.all { it in SPLASH_BRAND_WORDMARK_START_SCALE..1.0001f })
+
+        for (barIndex in 0 until SPLASH_EQUALIZER_BAR_COUNT) {
+            val scales = (0..1440).map { splashEqualizerBarScaleAt(it.toFloat(), barIndex) }
+            assertTrue(scales.all { it in 0.2999f..1.0001f })
+            assertTrue(scales.any { it > 0.9f })
+            assertTrue(scales.any { it < 0.4f })
+            val introScales = (0..100).map { splashEqualizerBarScale(it / 100f, barIndex) }
+            assertEquals(
+                splashEqualizerBarScaleAt(splashWaveElapsedMs(1f), barIndex),
+                introScales.last(),
+                0.001f,
+            )
+        }
+        // 不同音浪条周期不同，同一时刻不会完全同步
+        assertTrue(
+            (0..50).any { step ->
+                val t = step * 17f
+                kotlin.math.abs(
+                    splashEqualizerBarScaleAt(t, 0) - splashEqualizerBarScaleAt(t, 2)
+                ) > 0.05f
+            }
+        )
     }
 
     @Test
-    fun brandExitFadesOutGentlyWithEaseInOutZoom() {
-        assertEquals(1f, splashBrandExitAlpha(0f), 0.001f)
-        assertEquals(0f, splashBrandExitAlpha(1f), 0.001f)
-        assertTrue(splashBrandExitAlpha(0.5f) in 0.2f..0.8f)
-        val alphas = (0..100).map { splashBrandExitAlpha(it / 100f) }
-        assertTrue(alphas.zipWithNext().all { (previous, next) -> next <= previous + 0.0001f })
+    fun curtainHandleFadesInThenCurtainLiftsAway() {
+        assertEquals(0f, splashCurtainHandleAlpha(0f), 0.001f)
+        assertEquals(0f, splashCurtainHandleAlpha(260f / 720f), 0.001f)
+        assertEquals(0.9f, splashCurtainHandleAlpha(460f / 720f), 0.001f)
+        assertEquals(0.9f, splashCurtainHandleAlpha(1f), 0.001f)
+        val handleAlphas = (0..100).map { splashCurtainHandleAlpha(it / 100f) }
+        assertTrue(handleAlphas.all { it in 0f..0.9001f })
+        assertTrue(handleAlphas.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
 
-        assertEquals(1f, splashBrandExitScale(0f), 0.001f)
-        assertEquals(1f + SPLASH_BRAND_EXIT_ZOOM, splashBrandExitScale(1f), 0.001f)
-        // 缓入缓出：中点正好走完一半缩放
-        assertEquals(1f + SPLASH_BRAND_EXIT_ZOOM * 0.5f, splashBrandExitScale(0.5f), 0.001f)
-        val scales = (0..100).map { splashBrandExitScale(it / 100f) }
-        assertTrue(scales.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
+        assertEquals(0f, splashCurtainLiftFraction(0f), 0.001f)
+        assertEquals(1f, splashCurtainLiftFraction(1f), 0.001f)
+        // 缓入缓出：中点走完一半，前段慢起
+        assertEquals(0.5f, splashCurtainLiftFraction(0.5f), 0.001f)
+        assertTrue(splashCurtainLiftFraction(0.1f) < 0.1f)
+        assertTrue(splashCurtainLiftFraction(0.9f) > 0.9f)
+        val lifts = (0..100).map { splashCurtainLiftFraction(it / 100f) }
+        assertTrue(lifts.all { it in 0f..1.0001f })
+        assertTrue(lifts.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
     }
 
     @Test
-    fun contentRevealZoomsInAndFadesInSmoothly() {
-        assertEquals(0f, splashContentRevealAlpha(0f), 0.001f)
+    fun contentRevealStaysOpaqueAndSettlesFromZoomAndRise() {
+        // 首页在幕布下方始终不透明，由幕布上移负责露出
+        assertEquals(1f, splashContentRevealAlpha(0f), 0.001f)
+        assertEquals(1f, splashContentRevealAlpha(0.5f), 0.001f)
         assertEquals(1f, splashContentRevealAlpha(1f), 0.001f)
-        // 缓入缓出：前段不会瞬间亮起，后段收尾柔和
-        assertTrue(splashContentRevealAlpha(0.35f) in 0.1f..0.45f)
-        assertTrue(splashContentRevealAlpha(0.7f) > 0.8f)
-        val alphas = (0..100).map { splashContentRevealAlpha(it / 100f) }
-        assertTrue(alphas.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
 
         assertEquals(SPLASH_CONTENT_REVEAL_START_SCALE, splashContentRevealScale(0f), 0.001f)
         assertEquals(1f, splashContentRevealScale(1f), 0.001f)
         assertTrue(splashContentRevealScale(0.5f) > 0.99f)
         val scales = (0..100).map { splashContentRevealScale(it / 100f) }
-        assertTrue(scales.zipWithNext().all { (previous, next) -> next >= previous - 0.0001f })
-        assertTrue(scales.all { it <= 1f })
+        assertTrue(scales.all { it in 1f..SPLASH_CONTENT_REVEAL_START_SCALE + 0.0001f })
+        assertTrue(scales.zipWithNext().all { (previous, next) -> next <= previous + 0.0001f })
+
+        assertEquals(SPLASH_CONTENT_REVEAL_RISE_DP, splashContentRevealTranslationDp(0f), 0.001f)
+        assertEquals(0f, splashContentRevealTranslationDp(1f), 0.001f)
+        val rises = (0..100).map { splashContentRevealTranslationDp(it / 100f) }
+        assertTrue(rises.all { it in 0f..SPLASH_CONTENT_REVEAL_RISE_DP + 0.0001f })
+        assertTrue(rises.zipWithNext().all { (previous, next) -> next <= previous + 0.0001f })
     }
 
     @Test

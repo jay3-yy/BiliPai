@@ -1,40 +1,40 @@
 package com.android.purebilibili
 
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * 冷启动开屏动画：「星尘汇聚 · 全屏开屏」(Stardust Convergence Splash)。
+ * 冷启动开屏动画：「音浪跳字 · 幕布上移」(Wave Wordmark Splash)。
  *
- * 不再展示任何 App 图标，纯黑全屏（浅色模式为纯白）上用光与字标完成一次完整开屏：
+ * 纯黑全屏（浅色模式为纯白），不含任何 App 图标，用字标与音浪完成一次完整开屏：
  * 1. 系统开屏窗口只做一次极短的整窗淡出（仅 View.alpha），与 Compose 全屏开屏同底色交叉溶解；
- * 2. Compose 全屏开屏层接管：细碎星尘（品牌粉 + 中性白）从四周螺旋汇聚到屏幕中心，
- *    途中带轻微闪烁，汇聚成中心一团品牌粉微光；
- * 3. 微光短暂停留后轻轻散开，星尘随之淡出；
- * 4. 品牌字标 "BiliPai" 与副标题在汇聚完成后自下而上淡入（0.96 → 1.00 轻推、字距固定不重排）；
- * 5. 首页就绪后，全屏开屏以 1.00 → 1.05 轻微推近、缓入缓出淡出，
- *    首页内容 0.97 → 1.00 缓慢淡入承接，整体节奏从容不突兀。
+ * 2. Compose 全屏开屏层接管：小写粗圆体 "bilipai"（bili 白、pai 品牌粉）逐字波浪跳起，
+ *    下方五根粉白音浪条随之淡入并持续律动；
+ * 3. 停留 200ms 让字标落稳，幕布底边亮起一条品牌粉圆角把手；
+ * 4. 幕布（整层）以缓入缓出曲线上移露出首页，同时首页在幕布下方从 1.04 倍、下移 12dp 轻轻落稳；
+ * 5. 全程约 1.52 秒首页完全落稳，之后整层从组合中移除，稳态零开销。
  *
- * 性能约束：粒子每帧只做三角函数与 drawCircle（预计算参数，帧内零分配），
- * 微光渐变使用 drawWithCache 静态缓存，图层动画只修改 alpha / scale / translationY，
- * 不使用 RenderEffect 实时模糊、3D 旋转或额外图层；动画结束后整层从组合中移除，稳态零开销。
+ * 性能约束：字母与音浪只改 graphicsLayer 的 alpha / translationY / scaleY，
+ * 整层只改 translationY（RenderNode 属性），无渐变重绘、无 RenderEffect 实时模糊、无 3D 或额外图层，
+ * 帧回调内不分配对象。
  */
 
 /** 系统开屏窗口淡出时长（与 Compose 全屏开屏交叉溶解）。 */
 internal fun splashSystemFadeDurationMs(): Long = 180L
 
-/** 全屏开屏入场（星尘螺旋汇聚 + 中心微光 + 字标浮现）时长：慢入，让动画被完整看见。 */
-internal fun splashBrandIntroDurationMs(): Long = 900L
+/** 全屏开屏入场（字母波浪跳起 + 音浪律动）时长。 */
+internal fun splashBrandIntroDurationMs(): Long = 720L
 
-/** 入场完成后到开始退场的停留，让中心微光轻呼吸一次、字标落稳。 */
-internal fun splashBrandDwellDurationMs(): Long = 350L
+/** 入场完成后到开始退场的停留，让字标落稳。 */
+internal fun splashBrandDwellDurationMs(): Long = 200L
 
-/** 全屏开屏退场（推近 + 淡出）时长：缓入缓出，不突兀。 */
-internal fun splashBrandExitDurationMs(): Long = 480L
+/** 全屏开屏退场（幕布上移）时长：缓入缓出。 */
+internal fun splashBrandExitDurationMs(): Long = 520L
 
 internal fun splashExitDurationMs(): Long = splashSystemFadeDurationMs()
 
-/** 首页内容入场（淡入 + 轻微放大）时长；与全屏开屏退场重叠进行，收尾更柔和。 */
+/** 首页入场（1.04 → 1.00 落稳 + 上移 12dp → 0）时长；与幕布上移同时开始、重叠进行。 */
 internal fun splashContentRevealDurationMs(): Long = 600L
 
 /** 等待系统开屏开始退场的兜底超时。 */
@@ -45,160 +45,129 @@ internal fun splashContentRevealWaitTimeoutMs(): Long =
     splashExitWaitTimeoutMs() + splashHomeReadyTimeoutMs() +
         splashBrandIntroDurationMs() + splashBrandDwellDurationMs() + splashBrandExitDurationMs()
 
-/** 首页入场缩放起始值：0.97 → 1.00。 */
-internal const val SPLASH_CONTENT_REVEAL_START_SCALE = 0.97f
+/** 首页入场缩放起始值：1.04 → 1.00（幕布下方同步落稳）。 */
+internal const val SPLASH_CONTENT_REVEAL_START_SCALE = 1.04f
+
+/** 首页入场起始下移（dp）：12 → 0。 */
+internal const val SPLASH_CONTENT_REVEAL_RISE_DP = 12f
 
 /** 自定义开屏壁纸淡出时轻微推近的最大比例：1.00 → 1.06。 */
 internal const val SPLASH_OVERLAY_FADE_ZOOM = 0.06f
 
-/** 星尘粒子数量（预计算，帧内零分配）。 */
-internal const val SPLASH_DUST_COUNT = 72
+/** 音浪跳字：7 个小写字母 "bilipai"，后 3 个（pai）用品牌粉。 */
+internal const val SPLASH_WAVE_LETTER_COUNT = 7
+internal const val SPLASH_WAVE_TEXT = "bilipai"
+internal const val SPLASH_WAVE_PINK_START_INDEX = 4
 
-/** 星尘汇聚中心与字标的纵向位置（相对屏幕高度），与示例一致：粒子 44%，字标 57%。 */
-internal const val SPLASH_DUST_CENTER_Y_RATIO = 0.44f
-internal const val SPLASH_BRAND_WORDMARK_CENTER_Y_RATIO = 0.57f
+/** 字母波浪节奏：每 52ms 依次起跳，单个字母动画 430ms。 */
+internal const val SPLASH_WAVE_LETTER_STAGGER_MS = 52f
+internal const val SPLASH_WAVE_LETTER_DURATION_MS = 430f
 
-/** 星尘初始分布半径占屏幕最大边的比例。 */
-internal const val SPLASH_DUST_SPREAD_RATIO = 0.58f
+/** 字母波浪位移（dp）：起跳前在下方 20dp，弹到上方 -15dp，回落到 +3dp 过冲，最后落稳到 0。 */
+internal const val SPLASH_WAVE_LETTER_DROP_DP = 20f
+internal const val SPLASH_WAVE_LETTER_RISE_DP = -15f
+internal const val SPLASH_WAVE_LETTER_OVERSHOOT_DP = 3f
 
-/** 中心微光半径占屏幕短边的比例。 */
-internal const val SPLASH_DUST_CORE_RADIUS_RATIO = 0.42f
+/** 音浪条：5 根，粉白交替（索引 1、3 为白）。 */
+internal const val SPLASH_EQUALIZER_BAR_COUNT = 5
 
-/** 中心微光入场缩放：0.60 → 1.10。 */
-internal const val SPLASH_BRAND_CORE_START_SCALE = 0.60f
-internal const val SPLASH_BRAND_CORE_END_SCALE = 1.10f
+/** 字标顶部纵向位置（相对屏幕高度），与预览一致：44%。 */
+internal const val SPLASH_WORDMARK_TOP_RATIO = 0.44f
 
-/** 品牌字标入场时自下而上位移（dp）与轻微放大。 */
-internal const val SPLASH_BRAND_WORDMARK_RISE_DP = 12f
-internal const val SPLASH_BRAND_WORDMARK_START_SCALE = 0.96f
+/** 幕布上移距离：整屏高度 + 2%，保证完全移出画面。 */
+internal const val SPLASH_CURTAIN_LIFT_FRACTION = 1.02f
 
-/** 全屏开屏退场时推近的最大比例：1.00 → 1.05。 */
-internal const val SPLASH_BRAND_EXIT_ZOOM = 0.05f
+/** 底部品牌粉圆角把手宽度（dp）。 */
+internal const val SPLASH_CURTAIN_HANDLE_WIDTH_DP = 88
+internal const val SPLASH_CURTAIN_HANDLE_HEIGHT_DP = 5
 
-// 归一化入场进度（0..1）上的关键节点。
-private const val DUST_FADE_IN_END = 0.14f
-private const val DUST_GATHER_END = 0.52f
-private const val DUST_SCATTER_START = 0.55f
-private const val DUST_FADE_OUT_START = 0.80f
-private const val CORE_RISE_END = 0.42f
-private const val CORE_FADE_START = 0.62f
-private const val CORE_FADE_END = 0.94f
-private const val CORE_SCALE_END = 0.80f
-private const val WORDMARK_START = 0.30f
-private const val WORDMARK_END = 0.78f
+private val SPLASH_EQUALIZER_PERIODS_MS = floatArrayOf(720f, 580f, 820f, 640f, 760f)
+private val SPLASH_EQUALIZER_PHASES = floatArrayOf(0f, 1.7f, 3.1f, 0.9f, 4.4f)
 
-/** 星尘汇聚进度：0（散落四周）→ 1（汇聚到中心），ease-out cubic。 */
-internal fun splashDustGather(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    return easeOutCubic((p / DUST_GATHER_END).coerceIn(0f, 1f))
+private const val WAVE_RISE_END = 0.42f
+private const val WAVE_FALL_END = 0.72f
+private const val LETTER_FADE_IN_END = 0.16f
+
+/** 某个字母当前的局部进度（0..1）：随入场进度依次延迟 52ms 起跳，单字母持续 430ms。 */
+internal fun splashWaveLetterProgress(progress: Float, index: Int): Float {
+    val elapsedMs = progress.coerceIn(0f, 1f) * splashBrandIntroDurationMs().toFloat()
+    return ((elapsedMs - index * SPLASH_WAVE_LETTER_STAGGER_MS) / SPLASH_WAVE_LETTER_DURATION_MS)
+        .coerceIn(0f, 1f)
 }
 
-/** 星尘散开进度：汇聚完成后（55% 起）轻轻向外散开，ease-in cubic。 */
-internal fun splashDustScatter(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    if (p <= DUST_SCATTER_START) return 0f
-    return easeInCubic(((p - DUST_SCATTER_START) / (1f - DUST_SCATTER_START)).coerceIn(0f, 1f))
-}
-
-/** 星尘整体透明度：前 14% 淡入，80% 之后淡出。 */
-internal fun splashDustAlpha(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    val fadeIn = easeOutCubic((p / DUST_FADE_IN_END).coerceIn(0f, 1f))
-    val fadeOut = 1f - easeInOutCubic(
-        ((p - DUST_FADE_OUT_START) / (1f - DUST_FADE_OUT_START)).coerceIn(0f, 1f)
-    )
-    return (fadeIn * fadeOut).coerceIn(0f, 1f)
-}
+/** 字母透明度：局部进度前 16% 淡入。 */
+internal fun splashWaveLetterOpacity(letterProgress: Float): Float =
+    (letterProgress.coerceIn(0f, 1f) / LETTER_FADE_IN_END).coerceIn(0f, 1f)
 
 /**
- * 星尘半径系数：汇聚时从 1.00 收缩到 0.08，散开阶段再向外扩散最多 0.16 × weight。
+ * 字母纵向位移（dp）：20 → -15（弹起）→ +3（回落过冲）→ 0（落稳）。
  * 只做纯算术，不分配对象。
  */
-internal fun splashDustRadiusScale(gather: Float, scatter: Float, weight: Float): Float {
-    val g = gather.coerceIn(0f, 1f)
-    val s = scatter.coerceIn(0f, 1f)
-    val w = weight.coerceIn(0f, 1f)
-    return ((1f - g * 0.92f) + s * 0.16f * w).coerceAtLeast(0f)
+internal fun splashWaveLetterOffsetDp(letterProgress: Float): Float {
+    val p = letterProgress.coerceIn(0f, 1f)
+    return when {
+        p < WAVE_RISE_END ->
+            SPLASH_WAVE_LETTER_DROP_DP +
+                (SPLASH_WAVE_LETTER_RISE_DP - SPLASH_WAVE_LETTER_DROP_DP) *
+                easeOutCubic(p / WAVE_RISE_END)
+        p < WAVE_FALL_END ->
+            SPLASH_WAVE_LETTER_RISE_DP +
+                (SPLASH_WAVE_LETTER_OVERSHOOT_DP - SPLASH_WAVE_LETTER_RISE_DP) *
+                easeInOutCubic((p - WAVE_RISE_END) / (WAVE_FALL_END - WAVE_RISE_END))
+        else ->
+            SPLASH_WAVE_LETTER_OVERSHOOT_DP +
+                (0f - SPLASH_WAVE_LETTER_OVERSHOOT_DP) *
+                easeInOutCubic((p - WAVE_FALL_END) / (1f - WAVE_FALL_END))
+    }
 }
 
-/** 星尘闪烁系数：0.10..1.00 之间正弦起伏（随入场进度与每颗粒子的权重/相位变化）。 */
-internal fun splashDustTwinkle(progress: Float, weight: Float, phase: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    val w = weight.coerceIn(0f, 1f)
-    return (0.55f + 0.45f * sin(p * 40f * w + phase)).coerceIn(0.1f, 1f)
+/** 入场已进行的毫秒数（用于音浪与把手的时间轴）。 */
+internal fun splashWaveElapsedMs(progress: Float): Float =
+    progress.coerceIn(0f, 1f) * splashBrandIntroDurationMs().toFloat()
+
+/** 音浪条整体透明度：120ms 后开始淡入，320ms 完全显现。 */
+internal fun splashEqualizerAlpha(progress: Float): Float {
+    val elapsedMs = splashWaveElapsedMs(progress)
+    return easeOutCubic(((elapsedMs - 120f) / 200f).coerceIn(0f, 1f))
 }
 
-/** 中心微光透明度：42% 前柔和亮起，62% 后到 94% 缓慢淡出。 */
-internal fun splashBrandCoreAlpha(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    val rise = easeOutCubic((p / CORE_RISE_END).coerceIn(0f, 1f))
-    val fall = 1f - easeInOutCubic(
-        ((p - CORE_FADE_START) / (CORE_FADE_END - CORE_FADE_START)).coerceIn(0f, 1f)
-    )
-    return (rise * fall).coerceIn(0f, 1f)
+/** 单根音浪条缩放（0.30..1.00）：按各自周期与相位做正弦律动，帧内零分配。 */
+internal fun splashEqualizerBarScale(progress: Float, barIndex: Int): Float =
+    splashEqualizerBarScaleAt(splashWaveElapsedMs(progress), barIndex)
+
+/** 单根音浪条在指定时间轴毫秒处的缩放（0.30..1.00）：入场、停留、退场期间都可持续律动。 */
+internal fun splashEqualizerBarScaleAt(elapsedMs: Float, barIndex: Int): Float {
+    val safeIndex = barIndex.coerceIn(0, SPLASH_EQUALIZER_BAR_COUNT - 1)
+    val period = SPLASH_EQUALIZER_PERIODS_MS[safeIndex]
+    val phase = SPLASH_EQUALIZER_PHASES[safeIndex]
+    val angle = (2.0 * Math.PI * (elapsedMs / period) + phase).toFloat()
+    val wave = 0.5f + 0.5f * sin(angle)
+    return 0.30f + 0.70f * wave
 }
 
-/** 中心微光缩放：0.60 → 1.10（ease-out cubic）。 */
-internal fun splashBrandCoreScale(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    val t = easeOutCubic((p / CORE_SCALE_END).coerceIn(0f, 1f))
-    return SPLASH_BRAND_CORE_START_SCALE +
-        (SPLASH_BRAND_CORE_END_SCALE - SPLASH_BRAND_CORE_START_SCALE) * t
+/** 幕布底部品牌粉把手的透明度：260ms 后淡入到 0.9，幕布上移时随整层一起离开。 */
+internal fun splashCurtainHandleAlpha(progress: Float): Float {
+    val elapsedMs = splashWaveElapsedMs(progress)
+    return ((elapsedMs - 260f) / 200f).coerceIn(0f, 1f) * 0.9f
 }
 
-/** 停留阶段微光的呼吸波形：0 → 1 → 0（单次正弦，无分配）。 */
-internal fun splashBrandBreathWave(dwellProgress: Float): Float {
-    val d = dwellProgress.coerceIn(0f, 1f)
-    return sin(Math.PI.toFloat() * d).coerceIn(0f, 1f)
-}
+/** 幕布上移进度（0..1）：cubic-bezier(0.65, 0, 0.35, 1)，慢起慢收。 */
+internal fun splashCurtainLiftFraction(progress: Float): Float =
+    cubicBezierEase(0.65f, 0f, 0.35f, 1f, progress.coerceIn(0f, 1f))
 
-/** 品牌字标透明度：30% 起淡入，78% 处完全显现。 */
-internal fun splashBrandWordmarkAlpha(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    if (p <= WORDMARK_START) return 0f
-    val t = ((p - WORDMARK_START) / (WORDMARK_END - WORDMARK_START)).coerceIn(0f, 1f)
-    return easeOutCubic(t)
-}
+/** 首页入场透明度：首页在幕布下方始终不透明，由幕布上移负责露出。 */
+internal fun splashContentRevealAlpha(@Suppress("UNUSED_PARAMETER") progress: Float): Float = 1f
 
-/** 品牌字标上移进度：1 表示仍在起始位移，0 表示已落位。 */
-internal fun splashBrandWordmarkRise(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    if (p <= WORDMARK_START) return 1f
-    val t = ((p - WORDMARK_START) / (WORDMARK_END - WORDMARK_START)).coerceIn(0f, 1f)
-    return 1f - easeOutCubic(t)
-}
-
-/** 品牌字标缩放：0.96 → 1.00（ease-out cubic）。 */
-internal fun splashBrandWordmarkScale(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    val t = easeOutCubic(((p - WORDMARK_START) / (WORDMARK_END - WORDMARK_START)).coerceIn(0f, 1f))
-    return SPLASH_BRAND_WORDMARK_START_SCALE + (1f - SPLASH_BRAND_WORDMARK_START_SCALE) * t
-}
-
-/** 全屏开屏退场透明度：1 → 0（缓入缓出，起收都柔和）。 */
-internal fun splashBrandExitAlpha(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    return (1f - easeInOutCubic(p)).coerceIn(0f, 1f)
-}
-
-/** 全屏开屏退场缩放：1.00 → 1.05，缓入缓出轻推，不抢节奏。 */
-internal fun splashBrandExitScale(progress: Float): Float {
-    val p = progress.coerceIn(0f, 1f)
-    return 1f + SPLASH_BRAND_EXIT_ZOOM * easeInOutCubic(p)
-}
-
-/** 首页入场淡入：柔和 ease-out，避免首页“突然冒出来”。 */
-internal fun splashContentRevealAlpha(progress: Float): Float {
-    val t = easeInOutCubic(progress.coerceIn(0f, 1f))
-    return (0.15f * easeOutCubic(t) + 0.85f * t).coerceIn(0f, 1f)
-}
-
-/** 首页入场缩放：0.97 → 1.00，平缓落稳（ease-out cubic）。 */
+/** 首页入场缩放：1.04 → 1.00（ease-out cubic）。 */
 internal fun splashContentRevealScale(progress: Float): Float {
     val t = easeOutCubic(progress.coerceIn(0f, 1f))
     return SPLASH_CONTENT_REVEAL_START_SCALE +
         (1f - SPLASH_CONTENT_REVEAL_START_SCALE) * t
 }
+
+/** 首页入场下移：12dp → 0（ease-out cubic），与幕布上移重叠落稳。 */
+internal fun splashContentRevealTranslationDp(progress: Float): Float =
+    (1f - easeOutCubic(progress.coerceIn(0f, 1f))) * SPLASH_CONTENT_REVEAL_RISE_DP
 
 /** 自定义开屏壁纸淡出时的推近比例：overlayAlpha = 1 时为 1.0，淡出到 0 时放大到 1.06。 */
 internal fun splashOverlayFadeScale(overlayAlpha: Float): Float {
@@ -248,15 +217,30 @@ internal fun resolveSplashFlyoutTargetType(
     }
 }
 
+private fun cubicBezierEase(x1: Float, y1: Float, x2: Float, y2: Float, x: Float): Float {
+    val cx = 3f * x1
+    val bx = 3f * (x2 - x1) - cx
+    val ax = 1f - cx - bx
+    val cy = 3f * y1
+    val by = 3f * (y2 - y1) - cy
+    val ay = 1f - cy - by
+    fun sampleX(t: Float): Float = ((ax * t + bx) * t + cx) * t
+    fun sampleY(t: Float): Float = ((ay * t + by) * t + cy) * t
+    fun sampleDX(t: Float): Float = (3f * ax * t + 2f * bx) * t + cx
+    var t = x
+    repeat(6) {
+        val dx = sampleDX(t)
+        if (abs(dx) < 1e-5f) return@repeat
+        t -= (sampleX(t) - x) / dx
+        t = t.coerceIn(0f, 1f)
+    }
+    return sampleY(t)
+}
+
 private fun easeOutCubic(value: Float): Float {
     val t = value.coerceIn(0f, 1f)
     val inv = 1f - t
     return 1f - inv * inv * inv
-}
-
-private fun easeInCubic(value: Float): Float {
-    val t = value.coerceIn(0f, 1f)
-    return t * t * t
 }
 
 private fun easeInOutCubic(value: Float): Float {

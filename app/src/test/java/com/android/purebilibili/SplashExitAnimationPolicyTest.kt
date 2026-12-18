@@ -79,28 +79,27 @@ class SplashExitAnimationPolicyTest {
         assertFalse(source.contains("RenderEffect."))
         assertFalse(source.contains("BlurMode"))
         assertFalse(source.contains("Trail"))
-        assertTrue(source.contains("splashDustGather("))
-        assertTrue(source.contains("splashDustRadiusScale("))
-        assertTrue(source.contains("splashBrandExitAlpha("))
-        assertTrue(source.contains("splashBrandWordmarkAlpha("))
+        assertTrue(source.contains("splashWaveLetterProgress("))
+        assertTrue(source.contains("splashEqualizerBarScaleAt("))
+        assertTrue(source.contains("splashCurtainLiftFraction("))
+        assertTrue(source.contains("splashContentRevealTranslationDp("))
     }
 
     @Test
-    fun brandSplashOverlayIsFullScreenComposeLayerWithCachedGradients() {
+    fun brandSplashOverlayIsFullScreenComposeLayerDrivenByGraphicsLayer() {
         val overlay = File("src/main/java/com/android/purebilibili/BrandSplashOverlay.kt").readText()
-        // 全屏 Compose 开屏层：渐变用 drawWithCache 缓存，动画只走 graphicsLayer 的 RenderNode 属性。
+        // 全屏 Compose 开屏层：纯色底 + 字标/音浪/把手，动画只走 graphicsLayer 的 RenderNode 属性。
         assertFalse(overlay.contains("RenderEffect."))
         assertFalse(overlay.contains("Modifier.blur("))
         assertFalse(overlay.contains("animateFloatAsState"))
-        assertTrue(overlay.contains("drawWithCache"))
+        assertFalse(overlay.contains("drawWithCache"))
+        assertFalse(overlay.contains("Canvas("))
         assertTrue(overlay.contains("graphicsLayer"))
-        assertTrue(overlay.contains("Canvas("))
-        assertTrue(overlay.contains("splashDustGather("))
-        assertTrue(overlay.contains("splashDustAlpha("))
-        assertTrue(overlay.contains("splashDustTwinkle("))
-        assertTrue(overlay.contains("splashBrandCoreAlpha("))
-        assertTrue(overlay.contains("splashBrandWordmarkAlpha("))
-        assertTrue(overlay.contains("splashBrandExitAlpha("))
+        assertTrue(overlay.contains("splashWaveLetterProgress("))
+        assertTrue(overlay.contains("splashWaveLetterOffsetDp("))
+        assertTrue(overlay.contains("splashEqualizerBarScaleAt("))
+        assertTrue(overlay.contains("splashCurtainLiftFraction("))
+        assertTrue(overlay.contains("splashCurtainHandleAlpha("))
 
         val activity = File("src/main/java/com/android/purebilibili/MainActivity.kt").readText()
         assertTrue(activity.contains("BrandSplashOverlay("))
@@ -109,7 +108,7 @@ class SplashExitAnimationPolicyTest {
     }
 
     @Test
-    fun stardustSplashRendersNoAppIcon() {
+    fun waveSplashRendersNoAppIcon() {
         val overlay = File("src/main/java/com/android/purebilibili/BrandSplashOverlay.kt").readText()
         // 无图标开屏：不加载任何图标资源、不渲染 Image/位图，也不使用 Compose painterResource。
         assertFalse(overlay.contains("iconResId"))
@@ -119,7 +118,9 @@ class SplashExitAnimationPolicyTest {
         assertFalse(overlay.contains("AppCompatResources"))
         assertFalse(overlay.contains("ic_launcher"))
         assertFalse(overlay.contains("Image("))
-        assertTrue(overlay.contains("SplashDustParticle"))
+        assertFalse(overlay.contains("OPEN SOURCE"))
+        assertTrue(overlay.contains("SPLASH_WAVE_TEXT"))
+        assertTrue(overlay.contains("SPLASH_WAVE_PINK_START_INDEX"))
 
         val activity = File("src/main/java/com/android/purebilibili/MainActivity.kt").readText()
         assertFalse(activity.contains("brandSplashIconResIdAtCreate"))
@@ -135,9 +136,9 @@ class SplashExitAnimationPolicyTest {
     }
 
     @Test
-    fun systemSplashShowsNoIconAndStardustStartsImmediately() {
+    fun systemSplashShowsNoIconAndWaveSplashStartsImmediately() {
         // 所有系统开屏主题都不再显示任何 App 图标：系统开屏只是一块与 Compose 层同底色的纯色，
-        // 视觉上等同于“没有系统开屏”，用户直接看到星尘汇聚动画。
+        // 视觉上等同于“没有系统开屏”，用户直接看到音浪跳字动画。
         listOf(
             "values/themes.xml",
             "values-night/themes.xml",
@@ -154,7 +155,7 @@ class SplashExitAnimationPolicyTest {
         val activity = File("src/main/java/com/android/purebilibili/MainActivity.kt").readText()
         // 全屏开屏接管时不保持系统开屏等首页，Compose 层立刻上屏播放动画
         assertTrue(activity.contains("holdUntilHomeReady = holdSplashUntilHomeReady && !brandSplashActiveAtCreate"))
-        // 星尘入场不再等系统开屏退场后才开始（不再存在“等待系统开屏退场失败则跳过全屏开屏”的旧分支）
+        // 音浪跳字入场不再等系统开屏退场后才开始（不再存在“等待系统开屏退场失败则跳过全屏开屏”的旧分支）
         assertFalse(activity.contains("Brand splash exit wait timed out; skipping brand splash"))
         assertTrue(activity.contains("brandSplashIntro.animateTo("))
         assertTrue(activity.contains("snapshotFlow { homeContentReady || splashHoldReleased }"))

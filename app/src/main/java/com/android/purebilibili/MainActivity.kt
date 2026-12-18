@@ -850,7 +850,7 @@ class MainActivity : AppCompatActivity() {
     private var splashHoldReleased by mutableStateOf(false)
     // 冷启动开屏退场时，首页内容是否做淡入 + 轻微放大入场（仅正常冷启动且动效开启时启用）。
     private var splashRevealAppContentAtCreate = false
-    // 冷启动「星尘汇聚」全屏开屏：未启用自定义开屏壁纸时，由 Compose 全屏层接管开屏展示与退场。
+    // 冷启动「音浪跳字」全屏开屏：未启用自定义开屏壁纸时，由 Compose 全屏层接管开屏展示与退场。
     private var brandSplashActiveAtCreate = false
 
     /** TTFD 是否已上报（只上报一次）。 */
@@ -1044,7 +1044,7 @@ class MainActivity : AppCompatActivity() {
         val customSplashWallpaperActive = runColdStartSplash && hasCustomSplashWallpaperForLaunch()
         brandSplashActiveAtCreate = splashRevealAppContentAtCreate && !customSplashWallpaperActive
         holdSplashUntilHomeReadyAtCreate = holdSplashUntilHomeReady
-        // 全屏开屏（星尘汇聚）接管时，系统开屏只是一块同底色纯黑（已配置透明无图标），
+        // 全屏开屏（音浪跳字）接管时，系统开屏只是一块同底色纯黑（已配置透明无图标），
         // 不再保持系统开屏等待首页，让 Compose 层立刻绘制并播放动画，避免用户先看到一段空白系统开屏。
         holdSystemSplashForHomeAtCreate = shouldHoldSystemSplashForHome(
             holdUntilHomeReady = holdSplashUntilHomeReady && !brandSplashActiveAtCreate,
@@ -1461,14 +1461,19 @@ class MainActivity : AppCompatActivity() {
                     val isFullscreenPlayerLocked = AppScreenshotGestureBlockState.fullscreenPlayerLocked
                     var isAppScreenshotBlockedBySplash by remember { mutableStateOf(false) }
                     val reduceSplashMotion = com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
-                    // 冷启动开屏退场时，首页内容以 0.94 → 1.0 轻微放大并淡入承接；
+                    // 冷启动开屏退场（幕布上移）时，首页在幕布下方从 1.04 倍、下移 12dp 落稳到 1.0 / 0；
                     // 动画结束后立即移除 graphicsLayer，稳态下不在整窗内容上保留任何图层。
                     val revealAppContentAfterSplash = splashRevealAppContentAtCreate && !reduceSplashMotion
                     var splashContentRevealActive by remember { mutableStateOf(revealAppContentAfterSplash) }
                     val splashContentReveal = remember {
                         Animatable(if (revealAppContentAfterSplash) 0f else 1f)
                     }
-                    val splashContentRevealModifier = remember(splashContentRevealActive) {
+                    val splashContentRevealRisePx =
+                        with(LocalDensity.current) { SPLASH_CONTENT_REVEAL_RISE_DP.dp.toPx() }
+                    val splashContentRevealModifier = remember(
+                        splashContentRevealActive,
+                        splashContentRevealRisePx,
+                    ) {
                         if (splashContentRevealActive) {
                             Modifier.graphicsLayer {
                                 val progress = splashContentReveal.value
@@ -1476,6 +1481,8 @@ class MainActivity : AppCompatActivity() {
                                 val scale = splashContentRevealScale(progress)
                                 scaleX = scale
                                 scaleY = scale
+                                translationY = splashContentRevealRisePx *
+                                    splashContentRevealTranslationDp(progress)
                             }
                         } else {
                             Modifier
@@ -2107,8 +2114,8 @@ class MainActivity : AppCompatActivity() {
                     val customSplashVisible by remember(splashOverlayAlpha) {
                         derivedStateOf { customSplashShouldRender(showSplash, splashOverlayAlpha.value) }
                     }
-                    // 冷启动「星尘汇聚」全屏开屏：系统开屏开始淡出后播放星尘汇聚入场，停留片刻后推近淡出，
-                    // 与首页入场（0.97 → 1.0 淡入）重叠衔接；结束后整层移除，稳态零开销。
+                    // 冷启动「音浪跳字」全屏开屏：系统开屏开始淡出后播放字母波浪 + 音浪律动，停留片刻后幕布上移，
+                    // 与首页入场（1.04 → 1.0 落稳 + 下移 12dp → 0）重叠衔接；结束后整层移除，稳态零开销。
                     val showBrandSplashInitially = remember {
                         brandSplashActiveAtCreate && !reduceSplashMotion
                     }
@@ -2119,7 +2126,7 @@ class MainActivity : AppCompatActivity() {
                     val brandSplashExit = remember { Animatable(0f) }
                     LaunchedEffect(showBrandSplashInitially) {
                         if (!showBrandSplashInitially) return@LaunchedEffect
-                        // 系统开屏已改为同底色纯黑、无图标，不再等待其退场：Compose 层一上屏立刻开始星尘汇聚。
+                        // 系统开屏已改为同底色纯黑、无图标，不再等待其退场：Compose 层一上屏立刻开始音浪跳字。
                         brandSplashIntro.animateTo(
                             targetValue = 1f,
                             animationSpec = tween(
@@ -2157,7 +2164,7 @@ class MainActivity : AppCompatActivity() {
                         isAppScreenshotBlockedBySplash = customSplashVisible || brandSplashVisible
                     }
                     // 冷启动首页入场：等开屏真正开始让出画面（全屏开屏推近淡出 / 自定义壁纸层淡出 / 系统开屏淡出）后，
-                    // 驱动首页内容 0.96 → 1.0 淡入；只读取 Animatable 值，不触发重组，结束后移除图层。
+                    // 驱动首页内容 1.04 → 1.0 落稳并下移 12dp → 0；只读取 Animatable 值，不触发重组，结束后移除图层。
                     LaunchedEffect(splashContentRevealActive) {
                         if (!splashContentRevealActive) return@LaunchedEffect
                         val started = withTimeoutOrNull(
