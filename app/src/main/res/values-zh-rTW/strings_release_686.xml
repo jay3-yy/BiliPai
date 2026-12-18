@@ -8,6 +8,6 @@
     <string name="release686_hl_annual_report_d">接入 2026 嗶哩嗶哩年度報告與個人主頁入口，升級邀請彈窗補充限時開放時間徽章、隔離視窗說明與主次操作分層，暫不查看也可隨時從「我的」進入。</string>
     <string name="release686_hl_glass_playback_t">玻璃彈窗取樣與按壓回饋更快</string>
     <string name="release686_hl_glass_playback_d">減輕玻璃選單背景模糊，播放時依影格率、倍速與取樣耗時動態調整更新頻率；展開彈窗不再等待背景錄製，點按清晰度、倍速按鈕立即回應。</string>
-    <string name="release686_hl_dock_settings_t">液態玻璃底欄與多語言修復</string>
-    <string name="release686_hl_dock_settings_d">改善液態玻璃底欄保活與設定頁分組間距，補齊缺失的英繁文案並修復外掛脫敏與既有測試問題。</string>
+    <string name="release686_hl_dock_settings_t">規則安全、動態轉發與多語言修復</string>
+    <string name="release686_hl_dock_settings_d">JSON 規則增加正則回溯預算並將搜尋/相關推薦過濾移至背景；修復空間/詳情轉發同步評論遺失目標、發布與評論彈窗按鈕舊狀態回呼，改善玻璃底欄保活並補齊英繁文案。</string>
 </resources>

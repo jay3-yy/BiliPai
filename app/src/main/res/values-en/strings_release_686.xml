@@ -8,6 +8,6 @@
     <string name="release686_hl_annual_report_d">Added the 2026 Bilibili Year in Review entry and redesigned the invitation dialog with a limited-time badge, isolated-window notice, and clearer primary/secondary actions.</string>
     <string name="release686_hl_glass_playback_t">Lighter Glass Sampling &amp; Tap Feedback</string>
     <string name="release686_hl_glass_playback_d">Reduced glass menu blur and adapted overlay refresh rates to frame rate, speed, and sampling cost. Glass popups no longer wait for background recording, giving instant press feedback on quality and speed controls.</string>
-    <string name="release686_hl_dock_settings_t">Liquid Glass Dock &amp; Localization</string>
-    <string name="release686_hl_dock_settings_d">Improved Liquid Glass bottom dock keep-alive, tightened settings group spacing, filled missing English/Traditional Chinese strings, and fixed plugin redaction and tests.</string>
+    <string name="release686_hl_dock_settings_t">Rule Safety, Dynamic Repost &amp; Polish</string>
+    <string name="release686_hl_dock_settings_d">Added regex backtracking budgets and moved search/related rule filtering off the main thread; fixed repost-with-comment target loss and stale composer button callbacks, improved glass dock keep-alive, and filled missing translations.</string>
 </resources>

@@ -8,6 +8,6 @@
     <string name="release686_hl_annual_report_d">接入 2026 哔哩哔哩年度报告与个人主页入口，升级邀请弹窗补充限时开放时间徽章、隔离窗口说明与主次操作分层，暂不查看也可随时从「我的」进入。</string>
     <string name="release686_hl_glass_playback_t">玻璃弹窗采样与按压反馈更快</string>
     <string name="release686_hl_glass_playback_d">减轻玻璃菜单背景模糊，播放时按帧率、倍速与采样耗时动态调整刷新频率；展开弹窗不再等待背景录制，点按清晰度、倍速按钮立即响应。</string>
-    <string name="release686_hl_dock_settings_t">液态玻璃底栏与多语言修复</string>
-    <string name="release686_hl_dock_settings_d">改善液态玻璃底栏保活与设置页分组间距，补齐缺失的英繁文案并修复插件脱敏与既有测试问题。</string>
+    <string name="release686_hl_dock_settings_t">规则安全、动态转发与多语言修复</string>
+    <string name="release686_hl_dock_settings_d">JSON 规则增加正则回溯预算并将搜索/相关推荐过滤移至后台；修复空间/详情转发同步评论丢目标、发布与评论弹层按钮旧状态回调，改善玻璃底栏保活并补齐英繁文案。</string>
 </resources>

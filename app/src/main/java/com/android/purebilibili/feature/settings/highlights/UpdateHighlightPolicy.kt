@@ -1791,10 +1791,10 @@ private fun release0145Highlights(versionCode: Int): List<UpdateHighlight> = lis
     UpdateHighlight(
         id = "dock_settings_i18n_$versionCode",
         introducedVersionCode = versionCode,
-        title = localizedString(R.string.release686_hl_dock_settings_t, "液态玻璃底栏与多语言修复"),
+        title = localizedString(R.string.release686_hl_dock_settings_t, "规则安全、动态转发与多语言修复"),
         description = localizedString(
             R.string.release686_hl_dock_settings_d,
-            "改善液态玻璃底栏保活与设置页分组间距，补齐缺失的英繁文案并修复插件脱敏与既有测试问题。",
+            "JSON 规则增加正则回溯预算并将搜索/相关推荐过滤移至后台；修复空间/详情转发同步评论丢目标、发布与评论弹层按钮旧状态回调，改善玻璃底栏保活并补齐英繁文案。",
         ),
         action = UpdateHighlightAction.OPEN_BOTTOM_BAR_SETTINGS,
         badge = localizedString(R.string.w16a_hl_vis_badge, "视觉交互"),
