@@ -38,6 +38,7 @@ import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
 import java.util.concurrent.atomic.AtomicLong
 import com.android.purebilibili.R
 import com.android.purebilibili.feature.video.ui.components.applyPlayerViewResizeMode
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -213,6 +214,7 @@ class PlayerViewportResizeUiRegressionTest {
                                                     danmakuHostActive = false,
                                                 ),
                                                 actions = VideoPlayerSectionActions(
+                                                    playbackEnds = remember { MutableSharedFlow() },
                                                     onToggleFullscreen = { fullscreen.value = !fullscreen.value },
                                                     onQualityChange = {}, onBack = {}, onFollow = {},
                                                 ),
