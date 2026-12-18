@@ -135,7 +135,7 @@ internal fun SettingsDetailLinks(
     onOpen: (SettingsDetail) -> Unit,
     summary: @Composable (SettingsDetail) -> String? = { null },
 ) {
-    Box(Modifier.padding(vertical = 16.dp)) {
+    Box(Modifier.padding(top = 8.dp, bottom = 16.dp)) {
         AppPreferenceGroup {
             links.forEachIndexed { index, detail ->
                 if (index > 0) AppPreferenceDivider()
