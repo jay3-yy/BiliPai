@@ -44,6 +44,7 @@ internal fun resolveNavBackButtonParentLabel(
 private fun isSettingsBackCapsuleKey(key: BiliPaiNavKey): Boolean = when (key) {
     BiliPaiNavKey.Settings,
     is BiliPaiNavKey.SettingsCategory,
+    is BiliPaiNavKey.SettingsSection,
     BiliPaiNavKey.SettingsSearch,
     BiliPaiNavKey.AppearanceSettings,
     BiliPaiNavKey.HomeSettings,

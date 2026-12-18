@@ -73,11 +73,9 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppSpacingTokens
-import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
 import com.android.purebilibili.core.ui.LocalSharedTransitionEnabled
 import com.android.purebilibili.core.ui.videoCardTitleMaxLines
 import com.android.purebilibili.core.ui.videoCardTitleOverflow
-import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.components.UpBadgeName
 import com.android.purebilibili.core.ui.components.VideoStatusBadges
 import com.android.purebilibili.core.ui.transition.LocalVideoCardSharedElementSourceRoute
@@ -232,31 +230,6 @@ fun RelatedVideoItem(
     val sourceRoute = resolveRelatedVideoSharedElementSourceRoute(
         LocalVideoCardSharedElementSourceRoute.current
     )
-    val sharedTransitionScope = LocalSharedTransitionScope.current
-    val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-    val sharedTransitionEnabled = LocalSharedTransitionEnabled.current
-    val sharedReady = sharedTransitionEnabled &&
-        sharedTransitionScope != null &&
-        animatedVisibilityScope != null
-    val sharedTransitionSpeedSettings = LocalVideoSharedTransitionSpeedSettings.current
-    val transitionAdaptiveInfo = LocalVideoTransitionAdaptiveInfo.current
-    val sharedTransitionMotionSpec = remember(
-        sourceRoute,
-        sharedTransitionEnabled,
-        sharedTransitionSpeedSettings,
-        transitionAdaptiveInfo,
-    ) {
-        resolveVideoCardSharedTransitionMotionSpec(
-            sourceRoute = sourceRoute,
-            transitionEnabled = sharedTransitionEnabled,
-            speedSettings = sharedTransitionSpeedSettings,
-            adaptiveInfo = transitionAdaptiveInfo,
-        )
-    }
-    val useCardShellSharedBounds = shouldUseVideoCardShellSharedBounds(
-        sourceRoute = sourceRoute,
-        transitionEnabled = sharedReady,
-    )
     val cardCoordinatesRef = remember { object { var value: LayoutCoordinates? = null } }
     val coverCoordinatesRef = remember { object { var value: LayoutCoordinates? = null } }
     val infoCoordinatesRef = remember { object { var value: LayoutCoordinates? = null } }
@@ -268,16 +241,23 @@ fun RelatedVideoItem(
         com.android.purebilibili.core.ui.ContainerLevel.MediaCover,
     )
     val context = LocalContext.current
-    // Keep the request stable and skip image crossfade during the Miuix page transition.
+    // Keep the request stable, skip crossfade during page transition, and align the memory cache key
+    // with VideoPlayerSection's resolveVideoSharedCoverCacheKey so opening cover hits RAM immediately.
     val stationaryCoverUrl = remember(video.pic) {
         FormatUtils.resolveVideoCoverUrl(video.pic, useLowQuality = false)
     }
-    val coverRequest = remember(context, stationaryCoverUrl) {
+    val coverCacheKey = remember(video.bvid, stationaryCoverUrl) {
+        video.bvid.trim().takeIf { it.isNotEmpty() }?.let {
+            com.android.purebilibili.core.ui.transition.resolveVideoSharedCoverCacheKey(it)
+        } ?: stationaryCoverUrl
+    }
+    val coverRequest = remember(context, stationaryCoverUrl, coverCacheKey) {
         ImageRequest.Builder(context)
             .data(stationaryCoverUrl)
             .crossfade(false)
-            .memoryCacheKey(stationaryCoverUrl)
-            .diskCacheKey(stationaryCoverUrl)
+            .placeholderMemoryCacheKey(coverCacheKey)
+            .memoryCacheKey(coverCacheKey)
+            .diskCacheKey(coverCacheKey)
             .build()
     }
     val relatedVideoNavigationAllowed = LocalRelatedVideoNavigationAllowed.current

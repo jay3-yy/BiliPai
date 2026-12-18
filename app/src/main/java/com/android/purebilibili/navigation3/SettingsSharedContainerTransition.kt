@@ -212,7 +212,7 @@ internal class SettingsSharedContainerTransition(
     private val realtimeBlurEnabled: Boolean,
     private val blurMotionTier: () -> MotionTier,
     val navigationControlFallback: Boolean = false,
-    val scaleDestinationToWidth: Boolean = navigationControlFallback,
+    val scaleDestinationToWidth: Boolean = true,
     val cardTiming: CardMotionTiming? = null,
     val videoHeroMotionSpec: VideoHeroMotionSpec? = null,
     private val freeDragPreview: Boolean = false,
@@ -222,12 +222,12 @@ internal class SettingsSharedContainerTransition(
     override val handlesOwnClipping = true
 
     internal val morphSprings: VideoCardMorphSpringSet? =
-        if (navigationControlFallback && videoHeroMotionSpec != null && !videoHeroMotionSpec.reducedMotion) {
+        if (videoHeroMotionSpec != null && !videoHeroMotionSpec.reducedMotion) {
             VideoCardMorphSprings.forHeroMotionSpec(videoHeroMotionSpec)
         } else null
 
     private val timing = cardTiming?.takeIf { navigationControlFallback || it.hasCustomTiming }
-    private val enterMotion = if (navigationControlFallback && videoHeroMotionSpec != null) {
+    private val enterMotion = if (videoHeroMotionSpec != null) {
         resolveVideoHeroNavMotion(videoHeroMotionSpec, returning = false)
     } else timing?.let { sharedCardMotion(it, false) } ?: run {
         val settle = NavSettleSpec.Spring(stiffness = 500f, visibilityThreshold = 0.0005f)
@@ -237,7 +237,7 @@ internal class SettingsSharedContainerTransition(
             cancel = NavSettleSpec.Spring(stiffness = 700f, visibilityThreshold = 0.0005f),
         )
     }
-    private val returnMotion = if (navigationControlFallback && videoHeroMotionSpec != null) {
+    private val returnMotion = if (videoHeroMotionSpec != null) {
         resolveVideoHeroNavMotion(videoHeroMotionSpec, returning = true)
     } else timing?.let { sharedCardMotion(it, true) }
     // 手指只驱动部分背景深度，保留封面交接与落槽的完整区间。

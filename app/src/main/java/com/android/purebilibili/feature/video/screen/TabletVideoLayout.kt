@@ -141,8 +141,6 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.android.purebilibili.core.ui.LocalSharedTransitionScope
-import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
 import com.android.purebilibili.core.ui.transition.LocalVideoCardSharedElementSourceRoute
 import com.android.purebilibili.core.ui.transition.LocalVideoSharedTransitionSpeedSettings
 import com.android.purebilibili.core.ui.transition.LocalVideoTransitionAdaptiveInfo
@@ -467,60 +465,8 @@ internal fun TabletVideoLayout(
                 ) {
                 // 视频播放器（固定高度，不参与滚动）
 
-                //  尝试获取共享元素作用域
-                val sharedTransitionScope = LocalSharedTransitionScope.current
-                val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-                val sourceRoute = LocalVideoCardSharedElementSourceRoute.current
-                val sharedCoverShape = remember(sourceRoute) {
-                    RoundedCornerShape(resolveVideoSharedTransitionSourceCornerDp(sourceRoute).dp)
-                }
-                val sharedTransitionSpeedSettings = LocalVideoSharedTransitionSpeedSettings.current
-                val transitionAdaptiveInfo = LocalVideoTransitionAdaptiveInfo.current
-                val sharedTransitionMotionSpec = remember(
-                    sourceRoute,
-                    transitionEnabled,
-                    sharedTransitionSpeedSettings,
-                    transitionAdaptiveInfo,
-                ) {
-                    resolveVideoCardSharedTransitionMotionSpec(
-                        sourceRoute = sourceRoute,
-                        transitionEnabled = transitionEnabled,
-                        speedSettings = sharedTransitionSpeedSettings,
-                        adaptiveInfo = transitionAdaptiveInfo,
-                    )
-                }
-
-                //  为播放器容器添加共享元素标记（受开关控制）
-                val playerContainerModifier = if (
-                    transitionEnabled &&
-                    !hasHingePartition &&
-                    sharedTransitionScope != null &&
-                    animatedVisibilityScope != null &&
-                    !forceCoverOnlyOnReturn
-                ) {
-                    with(requireNotNull(sharedTransitionScope)) {
-                        Modifier
-                            .sharedBounds(
-                                sharedContentState = rememberSharedContentState(key = com.android.purebilibili.core.ui.transition.videoCoverSharedElementKey(bvid)),
-                                animatedVisibilityScope = requireNotNull(animatedVisibilityScope),
-                                boundsTransform = { initialBounds, targetBounds ->
-                                    if (sharedTransitionMotionSpec.enabled) {
-                                        videoSharedElementBoundsTransformSpec(
-                                            motion = sharedTransitionMotionSpec,
-                                            initialBounds = initialBounds,
-                                            targetBounds = targetBounds,
-                                            durationMillis = sharedTransitionMotionSpec.durationMillis,
-                                        )
-                                    } else {
-                                        com.android.purebilibili.core.ui.motion.AppMotionTokens.spatialSpec()
-                                    }
-                                },
-                                clipInOverlayDuringTransition = OverlayClip(sharedCoverShape)
-                            )
-                    }
-                } else {
-                    Modifier
-                }
+                // 路线 A：由 SettingsSharedContainerTransition 接管容器几何，不再挂载空跑的 cover sharedBounds。
+                val playerContainerModifier: Modifier = Modifier
 
                 Box(
                     modifier = Modifier

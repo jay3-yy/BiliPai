@@ -456,9 +456,14 @@ fun AppNavigation(
     }
     val videoActivityWindowVisible = if (initialVideoRoute != null) {
         // 原生 Dialog 会接管窗口焦点，但宿主页面仍可见，不能因此撤掉菜单。
+        // 分屏多窗口中未获焦的一侧可能停在 STARTED 但仍可见，同样保留活跃态。
         // 动画和逐帧工作继续在各自的 rememberVisualWorkActive 门控中检查焦点。
-        com.android.purebilibili.core.ui.LocalVisualWorkAllowed.current &&
-            navigationWindowLifecycle.isAtLeast(Lifecycle.State.RESUMED)
+        com.android.purebilibili.core.ui.adaptive.shouldTreatChildWindowAsVisible(
+            visualWorkAllowed = com.android.purebilibili.core.ui.LocalVisualWorkAllowed.current,
+            lifecycleState = navigationWindowLifecycle,
+            isInMultiWindowMode = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
+                hostActivity.isInMultiWindowMode,
+        )
     } else true
     val windowConfiguration = androidx.compose.ui.platform.LocalConfiguration.current
     val windowDensity = androidx.compose.ui.platform.LocalDensity.current
@@ -4603,6 +4608,13 @@ fun AppNavigation(
                                     navigation3BackStack.lastOrNull(),
                                 )
                             }
+                        }
+                    }
+
+                    androidx.compose.runtime.SideEffect {
+                        if (videoDetailPlaybackSessionActive) {
+                            (hostActivity as? com.android.purebilibili.feature.video.VideoActivity)
+                                ?.updateOwnedVideoBvid(videoKey.bvid)
                         }
                     }
 

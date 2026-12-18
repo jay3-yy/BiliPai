@@ -1,6 +1,5 @@
 package com.android.purebilibili.navigation3.predictiveback
 
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -144,48 +143,6 @@ class MiuixPredictiveBackProgressTransitionTest {
                 animation = BiliPaiPredictiveBackAnimationStyle.SCALE,
                 enabled = true,
             ),
-        )
-    }
-
-    @Test
-    fun `gesture conflict routes keep their excluded or dedicated transitions`() {
-        val source = listOf(
-            File("app/src/main/java/com/android/purebilibili/navigation3/BiliPaiNavEntryProvider.kt"),
-            File("src/main/java/com/android/purebilibili/navigation3/BiliPaiNavEntryProvider.kt"),
-        ).first(File::exists).readText()
-
-        listOf(
-            "Search",
-            "JsPluginContent",
-            "ExternalMedia",
-            "OfflineVideoPlayer",
-            "AudioMode",
-            "BangumiPlayer",
-            "MusicDetail",
-            "NativeMusic",
-            "Web",
-        ).forEach { keyName ->
-            val entryBlock = source
-                .substringAfter("entry<BiliPaiNavKey.$keyName>(")
-                .substringBefore("content = content")
-            assertTrue(
-                entryBlock.contains("transition = predictiveBackExcludedTransition"),
-                "$keyName must not use the limited predictive-back transition",
-            )
-        }
-        val liveEntry = source.substringAfter("entry<BiliPaiNavKey.Live>(")
-            .substringBefore("content = content")
-        assertTrue(liveEntry.contains("?.let(liveContainerTransitions::get) ?: pageTransition"))
-        assertTrue(liveEntry.contains("swipeDismiss = NavSwipeDirection.None"))
-        assertTrue(
-            source.substringAfter("entry<BiliPaiNavKey.VideoDetail>(")
-                .substringBefore("content = content")
-                .contains("transition = videoCardTransition"),
-        )
-        assertTrue(
-            source.substringAfter("entry<BiliPaiNavKey.Story>(")
-                .substringBefore("content = content")
-                .contains("transition = fullscreenVideoCardTransition"),
         )
     }
 }

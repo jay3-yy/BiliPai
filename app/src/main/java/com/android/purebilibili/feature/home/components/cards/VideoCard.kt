@@ -127,9 +127,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope.OverlayClip
 import androidx.compose.animation.core.tween
-import com.android.purebilibili.core.ui.LocalSharedTransitionScope
-import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
-import com.android.purebilibili.core.ui.LocalSharedTransitionEnabled
 import com.android.purebilibili.core.ui.transition.videoCardSourceCaptureEnabled
 import com.android.purebilibili.core.ui.videoCardTitleMaxLines
 import com.android.purebilibili.core.ui.videoCardTitleOverflow
@@ -161,7 +158,6 @@ import com.android.purebilibili.feature.video.VideoActivityLauncher
 import com.android.purebilibili.core.ui.components.UpBadgeName
 import com.android.purebilibili.core.ui.components.resolveUpStatsText
 import com.android.purebilibili.core.ui.transition.LocalVideoCardSharedElementSourceRoute
-import com.android.purebilibili.core.ui.transition.LocalMiuixVideoCardTransitionState
 import kotlinx.coroutines.launch
 import com.android.purebilibili.core.ui.transition.recordNativeVideoCardLayer
 import com.android.purebilibili.core.ui.transition.videoCardSourceAnchor
@@ -1687,53 +1683,38 @@ private fun rememberVideoCardSurfaceTints(
 }
 
 private data class VideoCardSharedTransitionState(
-    val coverSharedBoundsEnabled: Boolean,
-    val useCardShellSharedBounds: Boolean,
     val coverCrossfadeEnabled: Boolean,
     val requestCoverUrl: String,
     val requestCoverCacheKey: String,
     val requestCoverSpec: HomeCoverRequestSpec?,
 )
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun rememberVideoCardSharedTransitionState(
-    effectiveSharedElementSourceRoute: String?,
-    effectiveTransitionEnabled: Boolean,
+    @Suppress("UNUSED_PARAMETER") effectiveSharedElementSourceRoute: String?,
+    @Suppress("UNUSED_PARAMETER") effectiveTransitionEnabled: Boolean,
     matchesReturnSource: Boolean,
     sharedSourceOwnershipAllowed: Boolean,
     isReturningFromVideoDetail: Boolean,
-    isQuickReturningFromVideoDetail: Boolean,
+    @Suppress("UNUSED_PARAMETER") isQuickReturningFromVideoDetail: Boolean,
     sharedSourceInstanceId: Long,
     coverUrl: String,
     coverCacheKey: String,
     coverRequestSpec: HomeCoverRequestSpec?,
 ): VideoCardSharedTransitionState {
-    val ownership = if (effectiveTransitionEnabled && sharedSourceOwnershipAllowed &&
-        LocalSharedTransitionEnabled.current && LocalSharedTransitionScope.current != null &&
-        LocalAnimatedVisibilityScope.current != null
-    ) {
-        resolveVideoSharedTransitionOwnership(
-            sourceRoute = effectiveSharedElementSourceRoute,
-            coverSharedEnabled = true,
-            isQuickReturnLimited = isReturningFromVideoDetail && isQuickReturningFromVideoDetail,
-        )
-    } else null
+    // 路线 A：视频卡片一镜到底由 SettingsSharedContainerTransition 确定性图层容器唯一接管，
+    // 热路径卡片不再订阅空置的 SharedTransitionScope / AnimatedVisibilityScope / MiuixVideoCardTransitionState。
     val isCoverSharedReturnTarget = matchesReturnSource && sharedSourceOwnershipAllowed
-    val useCardShellSharedBounds = ownership?.useCardContainerSharedBounds == true
-    val miuixCardPixelOwnership = isCoverSharedReturnTarget && LocalMiuixVideoCardTransitionState.current.enabled
     val coverCrossfadeEnabled = shouldEnableVideoCardCoverCrossfade(
         isScrollInProgress = false,
         isReturningFromDetail = isReturningFromVideoDetail,
-        useCoverSharedBounds = useCardShellSharedBounds || miuixCardPixelOwnership,
+        useCoverSharedBounds = false,
         isSharedReturnTarget = isCoverSharedReturnTarget
     )
     val pinnedSharedReturnCover = rememberPinnedVideoCardCover(
         isCoverSharedReturnTarget, sharedSourceInstanceId, coverUrl, coverCacheKey, coverRequestSpec,
     )
     return VideoCardSharedTransitionState(
-        coverSharedBoundsEnabled = ownership?.useCoverSharedBounds == true && !useCardShellSharedBounds,
-        useCardShellSharedBounds = useCardShellSharedBounds,
         coverCrossfadeEnabled = coverCrossfadeEnabled,
         requestCoverUrl = pinnedSharedReturnCover?.url ?: coverUrl,
         requestCoverCacheKey = pinnedSharedReturnCover?.cacheKey ?: coverCacheKey,
@@ -1940,42 +1921,6 @@ private fun VideoCardCoverSection(
     val coverShape = remember(cardCornerRadius) {
         AppShapes.topRounded(cardCornerRadius)
     }
-    val sharedTransitionScope = if (sharedTransitionState.coverSharedBoundsEnabled) LocalSharedTransitionScope.current else null
-    val animatedVisibilityScope = if (sharedTransitionState.coverSharedBoundsEnabled) LocalAnimatedVisibilityScope.current else null
-    val coverSharedBoundsModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
-        val speed = LocalVideoSharedTransitionSpeedSettings.current
-        val adaptiveInfo = com.android.purebilibili.core.ui.transition.LocalVideoTransitionAdaptiveInfo.current
-        val motion = remember(effectiveSharedElementSourceRoute, speed, adaptiveInfo) {
-            resolveVideoCardSharedTransitionMotionSpec(
-                sourceRoute = effectiveSharedElementSourceRoute,
-                transitionEnabled = true,
-                speedSettings = speed,
-                adaptiveInfo = adaptiveInfo,
-            )
-        }
-        with(sharedTransitionScope) {
-            Modifier.sharedBounds(
-                sharedContentState = rememberSharedContentState(
-                    key = videoCoverSharedElementKey(
-                        bvid = video.bvid,
-                        sourceRoute = effectiveSharedElementSourceRoute,
-                    )
-                ),
-                animatedVisibilityScope = animatedVisibilityScope,
-                boundsTransform = { initialBounds, targetBounds ->
-                    videoSharedElementBoundsTransformSpec(
-                        motion = motion,
-                        initialBounds = initialBounds,
-                        targetBounds = targetBounds,
-                    )
-                },
-                resizeMode = resolveVideoCardSharedBoundsResizeMode(),
-                clipInOverlayDuringTransition = OverlayClip(coverShape),
-            )
-        }
-    } else {
-        Modifier
-    }
 
     val previewPeekSession = com.android.purebilibili.feature.home.components.LocalVideoPreviewPeekSession.current
     val handleCoverLongPress: (Offset) -> Unit = { pressOffset ->
@@ -2009,18 +1954,12 @@ private fun VideoCardCoverSection(
     val nonHomeCardYFraction = visualEnv.nonHomeCardYFraction
 
     Box(
-        modifier = coverSharedBoundsModifier
+        modifier = Modifier
             .fillMaxWidth()
             .adaptiveExternalTextDragSource(
                 label = video.bvid.ifBlank { "BiliPai" },
                 textProvider = { buildVideoDragShareText(video.bvid, video.title) },
                 previewTitleProvider = { video.title.ifBlank { video.bvid } },
-            )
-            .videoCardShellReturnCoverAlpha(
-                enabled = sharedTransitionState.useCardShellSharedBounds,
-                bvid = video.bvid,
-                sourceRoute = effectiveSharedElementSourceRoute,
-                isReturningFromDetail = styleConfig.isReturningFromVideoDetail,
             )
             .testTag("home_video_cover")
             .let { mod ->
@@ -2286,13 +2225,6 @@ private fun ColumnScope.VideoCardInfoSection(
         modifier = infoContainerModifier
             .then(if (bottomAlignedMetadata) Modifier.weight(1f) else Modifier)
             .onPlaced { visualEnv.infoLayoutCoordinates.value = it }
-            .videoCardShellReturnChromeAlpha(
-                enabled = sharedTransitionState.useCardShellSharedBounds,
-                bvid = video.bvid,
-                sourceRoute = effectiveSharedElementSourceRoute,
-                isReturningFromDetail = styleConfig.isReturningFromVideoDetail,
-                isQuickReturnFromDetail = styleConfig.isQuickReturningFromVideoDetail,
-            )
             .then(infoSecondaryClickModifier)
             .pointerInput(isLongPressEnabled, onLongClick, onDismiss, onWatchLater, onUnfavorite, sourceEnabled, sourceInteraction) {
                 val hasPreviewAction = isLongPressEnabled && onLongClick != null
@@ -3311,7 +3243,12 @@ private fun BoxScope.VideoCardOverflowMenu(
                             }
                         )
                         val adaptiveInfo = LocalAppWindowAdaptiveInfo.current
-                        if (adaptiveInfo.windowSizeClass.isTablet || adaptiveInfo.displayContext.isInMultiWindowMode) {
+                        if (
+                            com.android.purebilibili.core.ui.adaptive.canLaunchAdjacentMultiInstance(
+                                isLargeScreen = adaptiveInfo.windowSizeClass.isTablet,
+                                isInMultiWindowMode = adaptiveInfo.displayContext.isInMultiWindowMode,
+                            )
+                        ) {
                             AppDropdownMenuItem(
                                 leadingIcon = { AppIcon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(20.dp), tint = AppContentColors.primaryText()) },
                                 text = { AppText(stringResource(R.string.w8h_open_split_window), color = AppContentColors.primaryText()) },

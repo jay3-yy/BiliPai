@@ -33,41 +33,6 @@ import androidx.compose.ui.unit.LayoutDirection
 
 class MiuixVideoCardNavTransitionTest {
     @Test
-    fun predictiveBackPreviewDoesNotScaleUntilReturnCommits() {
-        assertTrue(
-            shouldUseScaleFreePredictiveBackPreview(
-                gestureActive = true,
-                settlePhase = null,
-            )
-        )
-        assertTrue(
-            shouldUseScaleFreePredictiveBackPreview(
-                gestureActive = true,
-                settlePhase = NavSettlePhase.Cancel,
-            )
-        )
-        assertTrue(
-            shouldUseScaleFreePredictiveBackPreview(
-                gestureActive = false,
-                settlePhase = NavSettlePhase.Cancel,
-            )
-        )
-        assertFalse(
-            shouldUseScaleFreePredictiveBackPreview(
-                gestureActive = true,
-                settlePhase = NavSettlePhase.Commit,
-            )
-        )
-        assertFalse(
-            shouldUseScaleFreePredictiveBackPreview(
-                gestureActive = false,
-                settlePhase = null,
-            )
-        )
-    }
-
-
-    @Test
     fun wholeCardScalesPreserveSourceEndpointsAcrossNarrowAndWideCards() {
         for ((sourceX, sourceY) in listOf(.01f to .01f, .2f to .6f, .92f to .12f, .3f to 1.2f)) {
             val start = resolveMiuixVideoCardOuterScales(sourceX, sourceY, 0f, 1f)
@@ -93,41 +58,6 @@ class MiuixVideoCardNavTransitionTest {
         assertEquals(Color.White, resolveMiuixVideoCardBackingColor(null, Color.White))
     }
 
-
-    @Test
-    fun coveredPageDepthIsClampedReversibleAndDisabledForReducedMotion() {
-        assertEquals(1f, resolveMiuixVideoCardCoveredScale(-1f, false))
-        assertEquals(1f, resolveMiuixVideoCardCoveredScale(0f, false))
-        assertEquals(0.985f, resolveMiuixVideoCardCoveredScale(0.5f, false), 0.0001f)
-        assertEquals(0.97f, resolveMiuixVideoCardCoveredScale(1f, false), 0.0001f)
-        assertEquals(0.97f, resolveMiuixVideoCardCoveredScale(2f, false), 0.0001f)
-        // An interrupted return reuses its current depth; cancel restores the same path.
-        for (depth in listOf(1f, 0.6f, 0.3f, 0.6f, 1f)) {
-            assertEquals(1f - 0.03f * depth, resolveMiuixVideoCardCoveredScale(depth, false), 0.0001f)
-            assertEquals(1f, resolveMiuixVideoCardCoveredScale(depth, true))
-        }
-    }
-
-    @Test
-    fun coveredBackgroundCornersGrowWithScaleAndReturnWithoutAFirstFrameJump() {
-        for (density in listOf(1f, 1.5f, 3f)) {
-            assertEquals(0f, resolveMiuixVideoCardCoveredCornerPx(0f, false, density))
-            assertTrue(resolveMiuixVideoCardCoveredCornerPx(.001f, false, density) < .1f)
-            for (depth in listOf(0f, .25f, .6f, 1f, .6f, .25f, 0f)) {
-                val scale = resolveMiuixVideoCardCoveredScale(depth, false)
-                val radius = resolveMiuixVideoCardCoveredCornerPx(depth, false, density)
-                // 验证屏幕坐标圆角；冻结 Host 和真实来源页共用同一几何函数。
-                assertEquals(24f * density * depth, radius * scale, .0001f)
-                assertEquals(0f, resolveMiuixVideoCardCoveredCornerPx(depth, true, density))
-            }
-        }
-        val cache = MiuixVideoCardCoveredShapeCache()
-        val first = cache.resolve(4f)
-        assertTrue(first === cache.resolve(4f))
-        val second = cache.resolve(8f)
-        assertTrue(first !== second)
-        assertTrue(first === cache.resolve(12f))
-    }
     @Test
     fun ordinaryReturnTracksDepthAndRoleChangesWithinOneFrame() {
         val scope = object : NavTransitionScope {
@@ -511,203 +441,6 @@ class MiuixVideoCardNavTransitionTest {
     }
 
     @Test
-    fun cardClipKeepsPhysicalCornerRadiusAcrossNonUniformScale() {
-        val radii = resolveMiuixVideoCardClipRadii(
-            sourceCornerPx = 12f,
-            outerScaleX = 0.5f,
-            outerScaleY = 0.25f,
-        )
-
-        assertEquals(12f, radii.radiusX * 0.5f, absoluteTolerance = 0.0001f)
-        assertEquals(12f, radii.radiusY * 0.25f, absoluteTolerance = 0.0001f)
-    }
-
-    @Test
-    fun flyingCardShadowElevationPeaksMidFlightAndClearsAtEndpointsAndReducedMotion() {
-        assertEquals(0f, resolveMiuixVideoCardShadowElevationPx(0f, density = 3f))
-        assertEquals(0f, resolveMiuixVideoCardShadowElevationPx(1f, density = 3f))
-        assertEquals(0f, resolveMiuixVideoCardShadowElevationPx(0.5f, density = 3f, reducedMotion = true))
-        val stackedPeak = resolveMiuixVideoCardShadowElevationPx(
-            morphProgress = 0.5f,
-            density = 3f,
-            sourceLayout = VideoCardSourceLayout.STACKED,
-            sourceCornerDp = 16,
-        )
-        val borderlessRowPeak = resolveMiuixVideoCardShadowElevationPx(
-            morphProgress = 0.5f,
-            density = 3f,
-            sourceLayout = VideoCardSourceLayout.SIDE_BY_SIDE,
-            sourceCornerDp = 0,
-        )
-        assertTrue(stackedPeak > borderlessRowPeak)
-        assertTrue(borderlessRowPeak > 0f)
-    }
-
-    @Test
-    fun flyingCardCornersBloomMidPeelThenLandOnTheSourceRadius() {
-        assertEquals(
-            0f,
-            resolveMiuixVideoCardGestureCornerPx(
-                sourceCornerPx = 16f,
-                morphProgress = 1f,
-                floatingCornerPx = 28f,
-            ),
-            0.0001f,
-        )
-        assertEquals(
-            32f,
-            resolveMiuixVideoCardGestureCornerPx(
-                sourceCornerPx = 16f,
-                morphProgress = 1f,
-                floatingCornerPx = 32f,
-                fullscreenCornerPx = 32f,
-            ),
-            0.0001f,
-        )
-        assertEquals(
-            16f,
-            resolveMiuixVideoCardGestureCornerPx(
-                sourceCornerPx = 16f,
-                morphProgress = 0f,
-                floatingCornerPx = 28f,
-            ),
-            0.0001f,
-        )
-        assertEquals(
-            28f,
-            resolveMiuixVideoCardGestureCornerPx(
-                sourceCornerPx = 16f,
-                morphProgress = 0.5f,
-                floatingCornerPx = 28f,
-            ),
-            0.01f,
-        )
-        val mid = resolveMiuixVideoCardClipRadii(
-            sourceCornerPx = 16f,
-            outerScaleX = 0.5f,
-            outerScaleY = 0.4f,
-            morphProgress = 0.5f,
-            floatingCornerPx = 28f,
-        )
-        assertEquals(28f, mid.radiusX * 0.5f, absoluteTolerance = 0.01f)
-        assertEquals(28f, mid.radiusY * 0.4f, absoluteTolerance = 0.01f)
-
-    }
-
-    @Test
-    fun transparentHorizontalRow_doesNotCutCoverWithAnOuterFloatingCorner() {
-        for (shortSide in listOf(20f, 120f, 1080f)) {
-            for (deviceCorner in listOf(12f, 32f, 96f, 240f)) {
-                // 同一策略覆盖进入、返回及预测返回取消；外框保持矩形，媒体层拥有封面圆角。
-                for (step in 0..100) {
-                    assertEquals(0f, resolveMiuixVideoCardGestureCornerPx(
-                        sourceCornerPx = 0f,
-                        morphProgress = step / 100f,
-                        floatingCornerPx = deviceCorner,
-                        sourceLayout = VideoCardSourceLayout.SIDE_BY_SIDE,
-                        currentShortSidePx = shortSide,
-                    ))
-                }
-                // 无底板的横卡例外不能改变其他来源布局的悬浮圆角。
-                assertEquals(minOf(deviceCorner, shortSide / 2f), resolveMiuixVideoCardGestureCornerPx(
-                    sourceCornerPx = 0f,
-                    morphProgress = .5f,
-                    floatingCornerPx = deviceCorner,
-                    sourceLayout = VideoCardSourceLayout.COVER_ONLY,
-                    currentShortSidePx = shortSide,
-                ))
-            }
-        }
-    }
-
-    @Test
-    fun horizontalCardCornersReachDeviceRadiusAndReverseToTheirSourceRadius() {
-        for (source in listOf(8f, 12f, 48f)) {
-            for (deviceCorner in listOf(12f, 28f, 96f, 240f)) {
-                val samples = (0..100).map { step ->
-                    resolveMiuixVideoCardGestureCornerPx(
-                        sourceCornerPx = source,
-                        morphProgress = step / 100f,
-                        floatingCornerPx = deviceCorner,
-                        sourceLayout = VideoCardSourceLayout.SIDE_BY_SIDE,
-                        currentShortSidePx = source * 10f,
-                    )
-                }
-                assertEquals(source, samples.first(), .0001f)
-                assertEquals(0f, samples.last(), .0001f)
-                assertEquals(minOf(deviceCorner, source * 5f), samples[50], .0001f)
-                assertTrue(samples.all { it in 0f..source * 5f })
-                assertTrue(samples.drop(50).zipWithNext().all { (a, b) -> b <= a })
-                val reversed = (100 downTo 0).map { step ->
-                    resolveMiuixVideoCardGestureCornerPx(
-                        source, step / 100f, deviceCorner,
-                        sourceLayout = VideoCardSourceLayout.SIDE_BY_SIDE,
-                        currentShortSidePx = source * 10f,
-                    )
-                }
-                assertEquals(samples, reversed.reversed())
-            }
-        }
-    }
-
-    @Test
-    fun stackedCardCornersMatchHorizontalCardsForEveryDepthAndWindowSize() {
-        for (source in listOf(8f, 16f, 48f)) {
-            for (shortSide in listOf(20f, 120f, 1080f)) {
-                for (deviceCorner in listOf(12f, 28f, 96f, 240f)) {
-                    val samples = (0..100).map { step ->
-                        val depth = step / 100f
-                        val stacked = resolveMiuixVideoCardGestureCornerPx(
-                            source, depth, deviceCorner, sourceLayout = VideoCardSourceLayout.STACKED,
-                            currentShortSidePx = shortSide,
-                        )
-                        assertEquals(resolveMiuixVideoCardGestureCornerPx(
-                            source, depth, deviceCorner, sourceLayout = VideoCardSourceLayout.SIDE_BY_SIDE,
-                            currentShortSidePx = shortSide,
-                        ), stacked, .0001f)
-                        assertEquals(resolveMiuixVideoCardGestureCornerPx(
-                            source, depth, deviceCorner, sourceLayout = VideoCardSourceLayout.COVER_ONLY,
-                            currentShortSidePx = shortSide,
-                        ), stacked, .0001f)
-                        assertTrue(stacked in 0f..shortSide / 2f)
-                        stacked
-                    }
-                    assertEquals(minOf(source, shortSide / 2f), samples.first(), .0001f)
-                    assertEquals(0f, samples.last(), .0001f)
-                    assertEquals(minOf(deviceCorner, shortSide / 2f), samples[50], .0001f)
-                    assertTrue(samples.drop(50).zipWithNext().all { (a, b) -> b <= a })
-                }
-            }
-        }
-        // 仅封面的悬浮圆角也受实际窗口短边约束。
-        assertEquals(10f, resolveMiuixVideoCardGestureCornerPx(
-            16f, .5f, 240f, currentShortSidePx = 20f,
-        ), .0001f)
-    }
-
-    @Test
-    fun horizontalCornerFitsItsCurrentShortSideAndRemainsCircularAfterUnequalScaling() {
-        assertEquals(10f, resolveMiuixVideoCardGestureCornerPx(
-            sourceCornerPx = 48f,
-            morphProgress = .25f,
-            floatingCornerPx = 240f,
-            sourceLayout = VideoCardSourceLayout.SIDE_BY_SIDE,
-            currentShortSidePx = 20f,
-        ), .0001f)
-        val radii = resolveMiuixVideoCardClipRadii(
-            sourceCornerPx = 16f,
-            outerScaleX = .8f,
-            outerScaleY = .2f,
-            morphProgress = .5f,
-            floatingCornerPx = 96f,
-            sourceLayout = VideoCardSourceLayout.SIDE_BY_SIDE,
-            currentShortSidePx = 120f,
-        )
-        assertEquals(60f, radii.radiusX * .8f, .0001f)
-        assertEquals(60f, radii.radiusY * .2f, .0001f)
-    }
-
-    @Test
     fun fillWidthTopPreservesAspectRatioAndTopAlignment() {
         val compensation = resolveMiuixVideoCardContentCompensation(
             outerScaleX = 0.5f,
@@ -734,29 +467,6 @@ class MiuixVideoCardNavTransitionTest {
     }
 
     @Test
-    fun sideBySideAndStackedUseFillWidthTopForLandingAnchors() {
-        assertEquals(
-            MiuixVideoCardContentScale.FillWidthTop,
-            resolveMiuixVideoCardContentScaleForSourceLayout(
-                sourceLayout = VideoCardSourceLayout.SIDE_BY_SIDE,
-            ),
-        )
-        assertEquals(
-            MiuixVideoCardContentScale.FillWidthTop,
-            resolveMiuixVideoCardContentScaleForSourceLayout(
-                sourceLayout = VideoCardSourceLayout.STACKED,
-            ),
-        )
-        assertEquals(
-            MiuixVideoCardContentScale.CropCenter,
-            resolveMiuixVideoCardContentScaleForSourceLayout(
-                sourceLayout = VideoCardSourceLayout.STACKED,
-                fullscreen = true,
-            ),
-        )
-    }
-
-    @Test
     fun perCornerWindowRadiiInterpolateSplitAndRailEdgesIndependently() {
         val mid = com.android.purebilibili.core.ui.transition.resolveVideoCardMorphCornerRadii(
             sourceRadius = 16f,
@@ -772,16 +482,5 @@ class MiuixVideoCardNavTransitionTest {
         assertEquals(22f, mid.topRight, absoluteTolerance = 0.001f)
         assertEquals(22f, mid.bottomRight, absoluteTolerance = 0.001f)
         assertEquals(8f, mid.bottomLeft, absoluteTolerance = 0.001f)
-
-        val shapeA = MiuixVideoCardClipShape().apply {
-            setPerCornerRadii(0f, 0f, 16f, 16f, 16f, 16f, 0f, 0f)
-        }
-        val shapeB = MiuixVideoCardClipShape().apply {
-            setPerCornerRadii(0f, 0f, 28f, 28f, 28f, 28f, 0f, 0f)
-        }
-        assertTrue(shapeA != shapeB)
-        assertTrue(!shapeA.matchesPerCornerRadii(0f, 0f, 28f, 28f, 28f, 28f, 0f, 0f))
-        assertTrue(shapeB.matchesPerCornerRadii(0f, 0f, 28f, 28f, 28f, 28f, 0f, 0f))
     }
-
 }

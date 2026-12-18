@@ -55,10 +55,8 @@ import androidx.compose.ui.zIndex
 import com.android.purebilibili.core.store.HomeSettings
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.AppSurfaceTokens
-import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
-import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.components.AppGlassMenuSource
 import com.android.purebilibili.core.ui.rememberAppPlayerChromeProfile
@@ -624,66 +622,9 @@ private fun VideoDetailPhonePlayerAmbientHost(
         screenWidthDp.coerceAtLeast(1.dp)
     }
 
-    val sharedTransitionScope = LocalSharedTransitionScope.current
-    val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-    val coverSharedElementSourceRoute = resolveForcedReturnCoverSharedElementSourceRoute(
-        params.sourceRouteForSharedElement
-    )
-
-    val isFullscreenTarget = params.activeVideoSharedTransitionVisualSpec.fillTargetViewport
-    val attachPlayerCoverSharedBounds = shouldAttachVideoDetailCoverSharedBounds(
-        coverSharedBoundsEnabled =
-            shouldEnableVideoCoverSharedTransition(
-                transitionEnabled = params.detailChildTransitionEnabled,
-                hasSharedTransitionScope = sharedTransitionScope != null,
-                hasAnimatedVisibilityScope = animatedVisibilityScope != null,
-            ) && params.activeVideoSharedTransitionVisualSpec.useCoverSharedBounds,
-        detailShellSharedBoundsEnabled = params.detailShellSharedBoundsEnabled,
-        immediatePlayback = params.videoSharedPlaybackIntent == VideoSharedTransitionPlaybackIntent.ImmediatePlayback,
-        forceCoverOnlyForReturn = params.forceCoverOnlyForReturn,
-    )
-    val playerContainerModifier = if (attachPlayerCoverSharedBounds) {
-        with(requireNotNull(sharedTransitionScope)) {
-            Modifier.sharedBounds(
-                sharedContentState = rememberSharedContentState(
-                    key = videoCoverSharedElementKey(
-                        params.bvid,
-                        sourceRoute = coverSharedElementSourceRoute,
-                    )
-                ),
-                animatedVisibilityScope = requireNotNull(animatedVisibilityScope),
-                boundsTransform = { initialBounds, targetBounds ->
-                    val duration = if (
-                        params.homeSharedTransitionMotionSpec.enabled && isFullscreenTarget
-                    ) {
-                        params.homeSharedTransitionMotionSpec.fullscreenDurationMillis
-                    } else {
-                        params.homeSharedTransitionMotionSpec.durationMillis
-                    }
-                    videoSharedElementBoundsTransformSpec(
-                        motion = params.homeSharedTransitionMotionSpec,
-                        initialBounds = initialBounds,
-                        targetBounds = targetBounds,
-                        durationMillis = duration,
-                    )
-                },
-                resizeMode = resolveVideoCardSharedBoundsResizeMode(
-                    fillFullscreenShell = isFullscreenTarget,
-                ),
-                clipInOverlayDuringTransition = OverlayClip(
-                    RoundedCornerShape(
-                        resolveVideoDetailShellOverlayCornerDp(
-                            visualSpec = params.activeVideoSharedTransitionVisualSpec,
-                            liveReturnMorph = params.liveReturnMorph,
-                            isReturningVisualState = params.useReturningVideoDetailVisualState,
-                        ).dp
-                    )
-                ),
-            )
-        }
-    } else {
-        Modifier
-    }
+    // 路线 A：视频详情与来源卡的一镜到底由 SettingsSharedContainerTransition 确定性图层容器唯一接管，
+    // 不再订阅空置的 SharedTransitionScope / AnimatedVisibilityScope，也不再挂载未生效的 cover sharedBounds。
+    val playerContainerModifier: Modifier = Modifier
 
     val residentCoverImageRequest = rememberVideoDetailResidentCoverRequest(
         context = params.context,

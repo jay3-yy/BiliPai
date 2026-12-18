@@ -75,6 +75,14 @@ internal sealed interface BiliPaiNavKey : NavKey {
     }
 
     @Serializable
+    data class SettingsSection(
+        val detail: com.android.purebilibili.feature.settings.SettingsDetail,
+    ) : BiliPaiNavKey {
+        override val routeBase: String get() = "settings_section"
+        override val wallpaperZone: WallpaperPageZone get() = WallpaperPageZone.EXCLUDED
+    }
+
+    @Serializable
     data object SettingsSearch : BiliPaiNavKey {
         override val routeBase: String = "settings_search"
         override val wallpaperZone: WallpaperPageZone get() = WallpaperPageZone.EXCLUDED

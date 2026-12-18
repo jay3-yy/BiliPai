@@ -77,9 +77,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.tween
 
-import com.android.purebilibili.core.ui.LocalSharedTransitionScope
-import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
-import com.android.purebilibili.core.ui.LocalSharedTransitionEnabled
 import com.android.purebilibili.core.ui.transition.videoCardSourceCaptureEnabled
 import com.android.purebilibili.core.ui.videoCardTitleMaxLines
 import com.android.purebilibili.core.ui.videoCardTitleOverflow
@@ -94,7 +91,6 @@ import com.android.purebilibili.core.ui.components.AppDropdownMenu
 import com.android.purebilibili.core.ui.components.AppDropdownMenuItem
 import com.android.purebilibili.core.ui.components.resolveUpStatsText
 import com.android.purebilibili.core.ui.transition.LocalVideoCardSharedElementSourceRoute
-import com.android.purebilibili.core.ui.transition.LocalMiuixVideoCardTransitionState
 import com.android.purebilibili.core.ui.transition.recordNativeVideoCardLayer
 import com.android.purebilibili.core.ui.transition.shouldUseVideoCardShellSharedBounds
 import com.android.purebilibili.feature.home.HomeCoverRequestSpec
@@ -410,17 +406,11 @@ internal fun StoryVideoCard(
         )
     }
 
-    val coverSharedEnabled = prepareCardTransition && LocalSharedTransitionEnabled.current &&
-        LocalSharedTransitionScope.current != null && LocalAnimatedVisibilityScope.current != null
-    val useCardShellSharedBounds = shouldUseVideoCardShellSharedBounds(
-        sourceRoute = effectiveSharedElementSourceRoute,
-        transitionEnabled = coverSharedEnabled
-    ) && ((sourceEnabled && sourceInteraction.preparing) || sourceInstanceOwnsReturn)
+    // 路线 A：视频卡片一镜到底由 SettingsSharedContainerTransition 接管，不再订阅空置共享作用域。
     val coverCrossfadeEnabled = shouldEnableVideoCardCoverCrossfade(
         isScrollInProgress = false,
         isReturningFromDetail = isReturningFromVideoDetail,
-        useCoverSharedBounds = useCardShellSharedBounds ||
-            (LocalMiuixVideoCardTransitionState.current.enabled && isSharedReturnTarget),
+        useCoverSharedBounds = false,
         isSharedReturnTarget = isSharedReturnTarget,
     )
     val context = LocalContext.current
@@ -569,12 +559,6 @@ internal fun StoryVideoCard(
                     textProvider = { buildVideoDragShareText(video.bvid, video.title) },
                     previewTitleProvider = { video.title.ifBlank { video.bvid } },
                 )
-                .videoCardShellReturnCoverAlpha(
-                    enabled = useCardShellSharedBounds,
-                    bvid = video.bvid,
-                    sourceRoute = effectiveSharedElementSourceRoute,
-                    isReturningFromDetail = isReturningFromVideoDetail,
-                )
                 .testTag("home_story_video_cover")
                 .aspectRatio(coverAspectRatio)
                 .onPlaced { coordinates -> coverCoordinates.value = coordinates }
@@ -632,15 +616,7 @@ internal fun StoryVideoCard(
             }
         }
 
-        Column(
-            modifier = Modifier.videoCardShellReturnChromeAlpha(
-                enabled = useCardShellSharedBounds,
-                bvid = video.bvid,
-                sourceRoute = effectiveSharedElementSourceRoute,
-                isReturningFromDetail = isReturningFromVideoDetail,
-                isQuickReturnFromDetail = isQuickReturningFromVideoDetail,
-            )
-        ) {
+        Column {
         AppText(
             text = video.title,
             color = AppContentColors.primaryText(),

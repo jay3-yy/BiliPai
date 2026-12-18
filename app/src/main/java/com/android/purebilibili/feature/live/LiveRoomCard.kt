@@ -5,6 +5,7 @@ import com.android.purebilibili.core.ui.AppContentColors
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.systemGestureExclusion
 import com.android.purebilibili.core.ui.components.appCombinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -258,6 +259,7 @@ internal fun LiveRoomCard(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .size(48.dp)
+                .systemGestureExclusion()
                 .appGlassMenuSource(feedbackSource, onOpen = { onFeedback(feedbackSource) }),
         ) {
             com.android.purebilibili.core.ui.components.AppIcon(

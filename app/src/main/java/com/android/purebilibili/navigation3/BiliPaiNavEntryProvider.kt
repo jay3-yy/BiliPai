@@ -14,7 +14,6 @@ internal fun NavEntryBuilder.biliPaiNavEntries(
     settingsPersistentPanes: Boolean = false,
     settingsContainerTransitions: Map<BiliPaiNavKey, NavTransition> = emptyMap(),
     navigationContainerTransitions: Map<BiliPaiNavKey, NavTransition> = emptyMap(),
-    liveContainerTransitions: Map<BiliPaiNavKey, NavTransition> = emptyMap(),
     activeMainHostRoute: String? = null,
     pageTransition: NavTransition,
     predictiveBackExcludedTransition: NavTransition,
@@ -37,6 +36,7 @@ internal fun NavEntryBuilder.biliPaiNavEntries(
     sharedControlEntry<BiliPaiNavKey.TopicDetail>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
     settingsEntry<BiliPaiNavKey.Settings>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, navigationContainerTransitions = navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
     settingsEntry<BiliPaiNavKey.SettingsCategory>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
+    settingsEntry<BiliPaiNavKey.SettingsSection>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
     settingsEntry<BiliPaiNavKey.SettingsSearch>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, navigationContainerTransitions = navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
     settingsEntry<BiliPaiNavKey.ProcessMemory>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
     settingsEntry<BiliPaiNavKey.PerformanceHistory>(settingsBackStack, settingsPersistentPanes, activeMainHostRoute, settingsContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
@@ -107,8 +107,7 @@ internal fun NavEntryBuilder.biliPaiNavEntries(
     sharedControlEntry<BiliPaiNavKey.LiveSearch>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
     sharedControlEntry<BiliPaiNavKey.LiveArea>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
     sharedControlEntry<BiliPaiNavKey.LiveAreaDetail>(navigationContainerTransitions,
-        transition = settingsBackStack.lastOrNull { it is BiliPaiNavKey.LiveAreaDetail }
-            ?.let(liveContainerTransitions::get) ?: pageTransition,
+        transition = pageTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
@@ -138,8 +137,7 @@ internal fun NavEntryBuilder.biliPaiNavEntries(
         content = content,
     )
     sharedControlEntry<BiliPaiNavKey.BangumiPlayer>(navigationContainerTransitions,
-        transition = settingsBackStack.lastOrNull { it is BiliPaiNavKey.BangumiPlayer }
-            ?.let(liveContainerTransitions::get) ?: predictiveBackExcludedTransition,
+        transition = predictiveBackExcludedTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
@@ -166,29 +164,24 @@ internal fun NavEntryBuilder.biliPaiNavEntries(
     sharedControlEntry<BiliPaiNavKey.CommentDetail>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
     sharedControlEntry<BiliPaiNavKey.SpaceWebVideos>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
     sharedControlEntry<BiliPaiNavKey.Space>(navigationContainerTransitions,
-        transition = settingsBackStack.lastOrNull { it is BiliPaiNavKey.Space }?.let(liveContainerTransitions::get) ?: pageTransition,
+        transition = pageTransition,
         swipeDismiss = swipeBackDirection, content = content,
     )
     sharedControlEntry<BiliPaiNavKey.Category>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
     sharedControlEntry<BiliPaiNavKey.Live>(navigationContainerTransitions,
-        // 卡片来源优先；深链等普通入口与卡片动效关闭时完整继承页面切换设置。
-        transition = settingsBackStack.lastOrNull { it is BiliPaiNavKey.Live }
-            ?.let(liveContainerTransitions::get) ?: pageTransition,
+        transition = pageTransition,
         swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
-    val bangumiContainer = settingsBackStack.lastOrNull { it is BiliPaiNavKey.BangumiDetail }?.let(liveContainerTransitions::get)
     sharedControlEntry<BiliPaiNavKey.BangumiDetail>(navigationContainerTransitions,
-        transition = bangumiContainer ?: pageTransition,
-        swipeDismiss = if (bangumiContainer != null) swipeBackDirection else NavSwipeDirection.None,
+        transition = pageTransition,
+        swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
     sharedControlEntry<BiliPaiNavKey.BangumiReview>(navigationContainerTransitions, swipeDismiss = NavSwipeDirection.None, content = content)
-    val webContainerTransition = settingsBackStack.lastOrNull { it is BiliPaiNavKey.Web }
-        ?.let(liveContainerTransitions::get)
     sharedControlEntry<BiliPaiNavKey.Web>(navigationContainerTransitions,
-        transition = webContainerTransition ?: predictiveBackExcludedTransition,
-        swipeDismiss = if (webContainerTransition != null) swipeBackDirection else NavSwipeDirection.None,
+        transition = predictiveBackExcludedTransition,
+        swipeDismiss = NavSwipeDirection.None,
         content = content,
     )
     entry<BiliPaiNavKey.Unknown>(swipeDismiss = NavSwipeDirection.None, content = content)

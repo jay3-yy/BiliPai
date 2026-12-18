@@ -15,8 +15,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
-import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.transition.LocalVideoCardSharedElementSourceRoute
 import com.android.purebilibili.core.ui.transition.LocalVideoCardSourceTrackingEnabled
 import com.android.purebilibili.core.ui.transition.NativeVideoCardSnapshotController
@@ -113,17 +111,6 @@ internal fun rememberPersonalCardVideoTransition(
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val sourceRoute = LocalVideoCardSharedElementSourceRoute.current
-    val sharedTransitionScope = LocalSharedTransitionScope.current
-    val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-    val sharedElementReady = transitionEnabled &&
-        bvid.isNotBlank() &&
-        sourceRoute != null &&
-        sharedTransitionScope != null &&
-        animatedVisibilityScope != null
-    val useSharedBounds = shouldUseVideoCardShellSharedBounds(
-        sourceRoute = sourceRoute,
-        transitionEnabled = sharedElementReady,
-    )
     val boundsHolder = remember(bvid) { PersonalCardBoundsHolder() }
     val nativeCardSnapshot = rememberNativeVideoCardSnapshotController(bvid, enabled = transitionEnabled)
     val shellModifier = Modifier.videoCardSourceAnchor(
@@ -139,10 +126,10 @@ internal fun rememberPersonalCardVideoTransition(
     )
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
-    // 每次组合重建轻量包装：shellModifier 随 motionSpec 重建，避免持有过期 modifier。
+    // 路线 A：个人/历史/收藏视频卡由 SettingsSharedContainerTransition 确定性图层容器唯一接管。
     return PersonalCardVideoTransition(
         sourceRoute = sourceRoute,
-        useSharedBounds = useSharedBounds,
+        useSharedBounds = false,
         shellModifier = shellModifier,
         nativeCardSnapshot = nativeCardSnapshot,
         bounds = boundsHolder,

@@ -49,8 +49,6 @@ import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.TabletSecondaryDefaultTab
 import com.android.purebilibili.core.ui.AppSurfaceTokens
-import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
-import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
 import com.android.purebilibili.core.ui.transition.LocalVideoCardSharedElementSourceRoute
 import com.android.purebilibili.core.ui.transition.LocalVideoSharedTransitionSpeedSettings
@@ -846,59 +844,9 @@ private fun LargeScreenPlayerHost(
     onPlayModeClick: () -> Unit,
     viewportWidthDpOverride: Int? = null,
 ) {
-    val sharedTransitionScope = LocalSharedTransitionScope.current
-    val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-    val sourceRoute = LocalVideoCardSharedElementSourceRoute.current
-    val sharedCoverShape = remember(sourceRoute) {
-        RoundedCornerShape(resolveVideoSharedTransitionSourceCornerDp(sourceRoute).dp)
-    }
-    val sharedTransitionSpeedSettings = LocalVideoSharedTransitionSpeedSettings.current
-    val transitionAdaptiveInfo = LocalVideoTransitionAdaptiveInfo.current
-    val sharedTransitionMotionSpec = remember(
-        sourceRoute,
-        transitionEnabled,
-        sharedTransitionSpeedSettings,
-        transitionAdaptiveInfo,
-    ) {
-        resolveVideoCardSharedTransitionMotionSpec(
-            sourceRoute = sourceRoute,
-            transitionEnabled = transitionEnabled,
-            speedSettings = sharedTransitionSpeedSettings,
-            adaptiveInfo = transitionAdaptiveInfo,
-        )
-    }
-    val playerContainerModifier = if (
-        allowCoverSharedBounds &&
-        transitionEnabled &&
-        sharedTransitionScope != null &&
-        animatedVisibilityScope != null &&
-        !forceCoverOnlyOnReturn
-    ) {
-        with(sharedTransitionScope) {
-            modifier.sharedBounds(
-                sharedContentState = rememberSharedContentState(
-                    key = videoCoverSharedElementKey(bvid),
-                ),
-                animatedVisibilityScope = animatedVisibilityScope,
-                boundsTransform = { initialBounds, targetBounds ->
-                    if (sharedTransitionMotionSpec.enabled) {
-                        videoSharedElementBoundsTransformSpec(
-                            motion = sharedTransitionMotionSpec,
-                            initialBounds = initialBounds,
-                            targetBounds = targetBounds,
-                            durationMillis = sharedTransitionMotionSpec.durationMillis,
-                        )
-                    } else {
-                        AppMotionTokens.spatialSpec()
-                    }
-                },
-                clipInOverlayDuringTransition = OverlayClip(sharedCoverShape),
-            )
-        }
-    } else {
-        modifier
-    }
-    PlayerAmbientLayout(playerModifier = playerContainerModifier) {
+    // 路线 A：大屏视频布局由 SettingsSharedContainerTransition / CompanionPaneMotion 接管，
+    // 不再订阅空置的 SharedTransitionScope / AnimatedVisibilityScope，也不再挂载未生效的 sharedBounds。
+    PlayerAmbientLayout(playerModifier = modifier) {
         if (playerContent != null) {
             playerContent(Modifier.fillMaxSize())
         } else {

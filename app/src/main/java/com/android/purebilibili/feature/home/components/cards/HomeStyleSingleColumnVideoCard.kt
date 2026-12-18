@@ -60,8 +60,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil3.request.ImageRequest
-import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
-import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.FeedTitleHierarchy
 import com.android.purebilibili.core.ui.feedContentTypography
 import com.android.purebilibili.core.ui.AppShapes
@@ -162,27 +160,6 @@ internal fun HomeStyleSingleColumnVideoCard(
     val clickScope = rememberCoroutineScope()
     var forcedTransitionOwner by remember(clickIdentity) { mutableStateOf<VideoCardPixelOwner?>(null) }
     val effectiveTransitionEnabled = transitionEnabled || forcedTransitionOwner != null
-    val sharedTransitionScope = LocalSharedTransitionScope.current
-    val animatedVisibilityScope = LocalAnimatedVisibilityScope.current
-    val sharedReady = effectiveTransitionEnabled &&
-        sharedTransitionScope != null &&
-        animatedVisibilityScope != null
-    val motionSettings = LocalVideoSharedTransitionSpeedSettings.current
-    val transitionAdaptiveInfo = com.android.purebilibili.core.ui.transition
-        .LocalVideoTransitionAdaptiveInfo.current
-    val motionSpec = remember(
-        sourceRoute,
-        effectiveTransitionEnabled,
-        motionSettings,
-        transitionAdaptiveInfo,
-    ) {
-        resolveVideoCardSharedTransitionMotionSpec(
-            sourceRoute = sourceRoute,
-            transitionEnabled = effectiveTransitionEnabled,
-            speedSettings = motionSettings,
-            adaptiveInfo = transitionAdaptiveInfo,
-        )
-    }
     // 只保存坐标引用，滚动时不计算全局矩形；点击时读取当前布局，适用于所有材质。
     val cardCoordinates = remember { object { var value: LayoutCoordinates? = null } }
     val coverCoordinates = remember { object { var value: LayoutCoordinates? = null } }
@@ -197,10 +174,6 @@ internal fun HomeStyleSingleColumnVideoCard(
     val cardCornerDp = if (compactPartition) cardCornerRadiusDp?.dp ?: AppShapes.containerCornerDp(ContainerLevel.Card) else 0.dp
     val coverCornerDp = cardCornerRadiusDp?.dp ?: AppShapes.mediaCoverCornerDp(
         if (compactPartition) ContainerLevel.Card else ContainerLevel.MediaCover,
-    )
-    val useCardShellSharedBounds = shouldUseVideoCardShellSharedBounds(
-        sourceRoute = sourceRoute,
-        transitionEnabled = sharedReady,
     )
     val coverRequestSpec = remember(densityValue, useLowQualityCover, coverAspectRatio) {
         resolveHomeCoverRequestSpec(

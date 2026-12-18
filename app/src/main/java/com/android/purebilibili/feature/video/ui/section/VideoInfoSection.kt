@@ -105,12 +105,6 @@ import com.android.purebilibili.core.ui.components.resolveUpNameColor
 import com.android.purebilibili.core.ui.components.UserUpBadge
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
-import com.android.purebilibili.core.ui.transition.LocalVideoSharedTransitionSpeedSettings
-import com.android.purebilibili.core.ui.transition.resolveVideoMetadataSharedTransitionMotionSpec
-import com.android.purebilibili.core.ui.transition.shouldEnableVideoCoverSharedTransition
-import com.android.purebilibili.core.ui.transition.shouldEnableVideoMetadataSharedTransition
-import com.android.purebilibili.core.ui.transition.shouldUseVideoCardShellSharedBounds
-import com.android.purebilibili.core.ui.transition.videoMetadataSharedElementBoundsTransformSpec
 import com.android.purebilibili.data.model.response.BgmInfo
 import com.android.purebilibili.data.model.response.AiSummaryData
 import com.android.purebilibili.data.model.response.Owner
@@ -601,34 +595,8 @@ internal fun VideoTitleWithDesc(
         resolveVideoDetailBadges(info, context = lfmtSecCtx2)
     }
 
-    //  尝试获取共享元素作用域
-    val sharedTransitionScope = com.android.purebilibili.core.ui.LocalSharedTransitionScope.current
-    val animatedVisibilityScope = com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope.current
-    val coverSharedEnabled = shouldEnableVideoCoverSharedTransition(
-        transitionEnabled = transitionEnabled,
-        hasSharedTransitionScope = sharedTransitionScope != null,
-        hasAnimatedVisibilityScope = animatedVisibilityScope != null
-    )
-    val useCardContainerSharedBounds = shouldUseVideoCardShellSharedBounds(
-        sourceRoute = sourceRouteForSharedElement,
-        transitionEnabled = coverSharedEnabled
-    )
-    val metadataSharedEnabled = shouldEnableVideoMetadataSharedTransition(
-        coverSharedEnabled = coverSharedEnabled,
-        isQuickReturnLimited = isQuickReturnLimitedForSharedElements,
-        useCardContainerSharedBounds = useCardContainerSharedBounds
-    )
-    val sharedTransitionSpeedSettings = LocalVideoSharedTransitionSpeedSettings.current
-    val metadataSharedTransitionMotionSpec = remember(
-        metadataSharedEnabled,
-        sharedTransitionSpeedSettings
-    ) {
-        resolveVideoMetadataSharedTransitionMotionSpec(
-            transitionEnabled = metadataSharedEnabled,
-            speedSettings = sharedTransitionSpeedSettings
-        )
-    }
-
+    // 路线 A：视频详情与来源卡的一镜到底由 SettingsSharedContainerTransition 确定性图层容器唯一接管，
+    // 不再订阅空置的 SharedTransitionScope / AnimatedVisibilityScope，也不再挂载未生效的 metadata sharedBounds。
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -654,30 +622,7 @@ internal fun VideoTitleWithDesc(
                 .padding(bottom = if (isMaterial3) 4.dp else 3.dp),
             verticalAlignment = Alignment.Top
         ) {
-            //  共享元素过渡 - 标题
-            var titleModifier = if (animateExpansion) Modifier.animateContentSize() else Modifier
-
-            //  注意：使用 ExperimentalSharedTransitionApi 注解需要上下文
-            if (metadataSharedEnabled) {
-                with(requireNotNull(sharedTransitionScope)) {
-                     titleModifier = titleModifier.sharedBounds(
-                        sharedContentState = rememberSharedContentState(
-                            key = com.android.purebilibili.core.ui.transition.videoTitleSharedElementKey(
-                                info.bvid,
-                                sourceRoute = sourceRouteForSharedElement
-                            )
-                        ),
-                        animatedVisibilityScope = requireNotNull(animatedVisibilityScope),
-                        boundsTransform = { initialBounds, targetBounds ->
-                            videoMetadataSharedElementBoundsTransformSpec(
-                                motion = metadataSharedTransitionMotionSpec,
-                                initialBounds = initialBounds,
-                                targetBounds = targetBounds
-                            )
-                        }
-                    )
-                }
-            }
+            val titleModifier = if (animateExpansion) Modifier.animateContentSize() else Modifier
 
             SelectionContainer(modifier = Modifier.weight(1f)) {
                 val titleMaxLines = if (expanded) Int.MAX_VALUE else 2
@@ -755,27 +700,7 @@ internal fun VideoTitleWithDesc(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // Views
-                        var viewsModifier = Modifier.wrapContentSize()
-                        if (metadataSharedEnabled) {
-                            with(requireNotNull(sharedTransitionScope)) {
-                                viewsModifier = viewsModifier.sharedBounds(
-                                    sharedContentState = rememberSharedContentState(
-                                        key = com.android.purebilibili.core.ui.transition.videoViewsSharedElementKey(
-                                            info.bvid,
-                                            sourceRoute = sourceRouteForSharedElement
-                                        )
-                                    ),
-                                    animatedVisibilityScope = requireNotNull(animatedVisibilityScope),
-                                    boundsTransform = { initialBounds, targetBounds ->
-                                        videoMetadataSharedElementBoundsTransformSpec(
-                                            motion = metadataSharedTransitionMotionSpec,
-                                            initialBounds = initialBounds,
-                                            targetBounds = targetBounds
-                                        )
-                                    }
-                                )
-                            }
-                        }
+                        val viewsModifier = Modifier.wrapContentSize()
                         if (!com.android.purebilibili.core.ui.LocalAppThemeConfig.current.focusViewingHideStatsEnabled) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = viewsModifier) {
                             AppIcon(
@@ -795,27 +720,7 @@ internal fun VideoTitleWithDesc(
                         Spacer(Modifier.width(6.dp))
 
                         // Danmaku
-                        var danmakuModifier = Modifier.wrapContentSize()
-                        if (metadataSharedEnabled) {
-                            with(requireNotNull(sharedTransitionScope)) {
-                                danmakuModifier = danmakuModifier.sharedBounds(
-                                    sharedContentState = rememberSharedContentState(
-                                        key = com.android.purebilibili.core.ui.transition.videoDanmakuSharedElementKey(
-                                            info.bvid,
-                                            sourceRoute = sourceRouteForSharedElement
-                                        )
-                                    ),
-                                    animatedVisibilityScope = requireNotNull(animatedVisibilityScope),
-                                    boundsTransform = { initialBounds, targetBounds ->
-                                        videoMetadataSharedElementBoundsTransformSpec(
-                                            motion = metadataSharedTransitionMotionSpec,
-                                            initialBounds = initialBounds,
-                                            targetBounds = targetBounds
-                                        )
-                                    }
-                                )
-                            }
-                        }
+                        val danmakuModifier = Modifier.wrapContentSize()
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = danmakuModifier) {
                             AppIcon(
                                 imageVector = Icons.Outlined.Subtitles,
@@ -1268,33 +1173,6 @@ fun UpInfoSection(
         )
         return
     }
-    //  尝试获取共享元素作用域
-    val sharedTransitionScope = com.android.purebilibili.core.ui.LocalSharedTransitionScope.current
-    val animatedVisibilityScope = com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope.current
-    val coverSharedEnabled = shouldEnableVideoCoverSharedTransition(
-        transitionEnabled = transitionEnabled,
-        hasSharedTransitionScope = sharedTransitionScope != null,
-        hasAnimatedVisibilityScope = animatedVisibilityScope != null
-    )
-    val useCardContainerSharedBounds = shouldUseVideoCardShellSharedBounds(
-        sourceRoute = sourceRouteForSharedElement,
-        transitionEnabled = coverSharedEnabled
-    )
-    val metadataSharedEnabled = shouldEnableVideoMetadataSharedTransition(
-        coverSharedEnabled = coverSharedEnabled,
-        isQuickReturnLimited = isQuickReturnLimitedForSharedElements,
-        useCardContainerSharedBounds = useCardContainerSharedBounds
-    )
-    val sharedTransitionSpeedSettings = LocalVideoSharedTransitionSpeedSettings.current
-    val metadataSharedTransitionMotionSpec = remember(
-        metadataSharedEnabled,
-        sharedTransitionSpeedSettings
-    ) {
-        resolveVideoMetadataSharedTransitionMotionSpec(
-            transitionEnabled = metadataSharedEnabled,
-            speedSettings = sharedTransitionSpeedSettings
-        )
-    }
     // 统计是所有材质共有的详情信息，不调整 MD3、Miuix 或玻璃的原生控件参数。
     val cachedOwner = VideoRepository.getCachedCreatorCardStats(info.owner.mid)
     val lfmtUpStatsCtx = androidx.compose.ui.platform.LocalContext.current
@@ -1330,28 +1208,7 @@ fun UpInfoSection(
         val avatarGap = 10.dp
         val avatarContent: @Composable () -> Unit = {
             if (showOwnerAvatar) {
-                var sharedFaceModifier: Modifier = Modifier
-                if (metadataSharedEnabled) {
-                    with(requireNotNull(sharedTransitionScope)) {
-                        sharedFaceModifier = Modifier.sharedBounds(
-                            sharedContentState = rememberSharedContentState(
-                                key = com.android.purebilibili.core.ui.transition.videoAvatarSharedElementKey(
-                                    info.bvid,
-                                    sourceRoute = sourceRouteForSharedElement
-                                )
-                            ),
-                            animatedVisibilityScope = requireNotNull(animatedVisibilityScope),
-                            boundsTransform = { initialBounds, targetBounds ->
-                                videoMetadataSharedElementBoundsTransformSpec(
-                                    motion = metadataSharedTransitionMotionSpec,
-                                    initialBounds = initialBounds,
-                                    targetBounds = targetBounds
-                                )
-                            },
-                            clipInOverlayDuringTransition = OverlayClip(CircleShape)
-                        )
-                    }
-                }
+                val sharedFaceModifier: Modifier = Modifier
                 val ownerStaff = info.staff.firstOrNull { it.mid == info.owner.mid }
 
                 if (info.owner.face.isNotBlank()) {
@@ -1392,30 +1249,7 @@ fun UpInfoSection(
                 modifier = rowModifier,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                var upNameModifier: Modifier = Modifier
-
-                if (metadataSharedEnabled) {
-                    with(requireNotNull(sharedTransitionScope)) {
-                        upNameModifier = upNameModifier.sharedBounds(
-                            sharedContentState = rememberSharedContentState(
-                                key = com.android.purebilibili.core.ui.transition.videoUpNameSharedElementKey(
-                                    info.bvid,
-                                    sourceRoute = sourceRouteForSharedElement
-                                )
-                            ),
-                            animatedVisibilityScope = requireNotNull(animatedVisibilityScope),
-                            boundsTransform = { initialBounds, targetBounds ->
-                                videoMetadataSharedElementBoundsTransformSpec(
-                                    motion = metadataSharedTransitionMotionSpec,
-                                    initialBounds = initialBounds,
-                                    targetBounds = targetBounds
-                                )
-                            }
-                        )
-                    }
-                }
-
-                upNameModifier = upNameModifier.copyOnLongPress(info.owner.name, stringResource(R.string.vp_info_up_name))
+                val upNameModifier: Modifier = Modifier.copyOnLongPress(info.owner.name, stringResource(R.string.vp_info_up_name))
 
                 if (showInlineOwnerIdentity) {
                     if (info.owner.face.isNotBlank()) {
@@ -1489,30 +1323,9 @@ fun UpInfoSection(
         }
 
         val followButtonContent: @Composable () -> Unit = {
-            var followActionModifier = Modifier
+            val followActionModifier = Modifier
                 .heightIn(min = if (isCompact) 26.dp else 28.dp)
                 .widthIn(min = if (isCompact) 56.dp else 68.dp)
-            if (metadataSharedEnabled) {
-                with(requireNotNull(sharedTransitionScope)) {
-                    followActionModifier = followActionModifier.sharedBounds(
-                        sharedContentState = rememberSharedContentState(
-                            key = com.android.purebilibili.core.ui.transition.videoUpActionSharedElementKey(
-                                info.bvid,
-                                sourceRoute = sourceRouteForSharedElement
-                            )
-                        ),
-                        animatedVisibilityScope = requireNotNull(animatedVisibilityScope),
-                        boundsTransform = { initialBounds, targetBounds ->
-                            videoMetadataSharedElementBoundsTransformSpec(
-                                motion = metadataSharedTransitionMotionSpec,
-                                initialBounds = initialBounds,
-                                targetBounds = targetBounds
-                            )
-                        },
-                        clipInOverlayDuringTransition = OverlayClip(VideoDetailShapes.action())
-                    )
-                }
-            }
 
             val nativeFollowColors = com.android.purebilibili.core.ui.AppInteractionColors.nativeFollow(
                 isFollowing = isFollowing,
