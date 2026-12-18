@@ -37,6 +37,7 @@ internal fun BindPlayerAmbient(
     statusBarFrame: MutableState<ImageBitmap?>? = null,
     glassFrame: MutableState<AmbientRenderFrame?>? = null,
     allowGlow: Boolean = true,
+    glassFeedbackVisible: Boolean = false,
 ) {
     val context = LocalContext.current
     val presentation = LocalAmbientPresentation.current ?: return
@@ -109,6 +110,12 @@ internal fun BindPlayerAmbient(
             foreground && visualActive && !excluded && !transitioning && firstFrameReady && surfaceAvailable
     }
     val latestGlassTarget = rememberUpdatedState(glassTarget)
+    val saving = settings.powerSaving || environment.saving
+    val interactionRate = if (glassTarget != null && playing && motionAllowed && !saving && !glowAllowed &&
+        (glassFeedbackVisible || com.android.purebilibili.core.ui.components.LocalAppGlassMenuActive.current)
+    ) {
+        rememberGlassPlaybackRate(player, quality)
+    } else null
     // 切集、换输出面和关闭控件时立即撤回旧帧，不能把上一集的颜色带到新画面。
     DisposableEffect(glassTarget, identity, quality, surface, surfaceGeneration) {
         onDispose { glassTarget?.value = null }
@@ -176,7 +183,10 @@ internal fun BindPlayerAmbient(
     val latestPolicy = rememberUpdatedState {
         val moving = transitioning || !navigationSettled()
         AmbientRunPolicy(active && !moving && seekReady, glowAllowed, playing && motionAllowed,
-            settings.powerSaving || environment.saving, refresh, diagnosticLogging)
+            saving, refresh, diagnosticLogging,
+            glass = latestGlassTarget.value != null,
+            interactionRateHz = interactionRate,
+        )
     }
     val surfaceLocation = remember(surface) { IntArray(2) }
     val readSurfaceBoundsInWindow = remember(surface, surfaceLocation) {
@@ -254,4 +264,28 @@ internal fun BindPlayerAmbient(
             if (presentation.releaseBinding(bindingOwner)) controller.invalidate()
         }
     }
+}
+
+// 只在视频玻璃菜单或手势提示可见时观察帧率，避免接管播放器的逐帧回调。
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun rememberGlassPlaybackRate(player: Player, quality: Int): Float {
+    fun rate(): Float {
+        val fps = (player as? androidx.media3.exoplayer.ExoPlayer)?.videoFormat?.frameRate ?: 0f
+        return if (fps.isFinite() && fps > 0f) fps * player.playbackParameters.speed else 0f
+    }
+    var current by remember(player, quality) { mutableFloatStateOf(rate()) }
+    DisposableEffect(player, quality) {
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_TRACKS_CHANGED,
+                        Player.EVENT_VIDEO_SIZE_CHANGED, Player.EVENT_RENDERED_FIRST_FRAME)) {
+                    current = rate()
+                }
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    return current
 }

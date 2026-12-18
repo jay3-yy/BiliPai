@@ -128,6 +128,8 @@ internal data class AmbientRunPolicy(
     val saving: Boolean,
     val refreshGeneration: Int,
     val diagnosticLogging: Boolean,
+    val glass: Boolean = false,
+    val interactionRateHz: Float? = null,
 )
 
 /** A stopped sampler owns no timer; only a new observable policy can wake it. */
@@ -156,8 +158,10 @@ internal class AmbientFrameController(
         val session = ++generation
         sessionMutex.withLock {
             val analyzer = AmbientFrameAnalyzer()
-            val (w, h) = ambientSampleSize(width, height)
-            val pixels = IntArray(w * h)
+            var edge = 0
+            var w = 0
+            var h = 0
+            var pixels = IntArray(0)
             var failures = 0
             var lastRefresh = -1
             var frames = 0
@@ -169,6 +173,14 @@ internal class AmbientFrameController(
                     }
                     // snapshotFlow waits without a timer while hidden or paused on the final frame.
                     val config = awaitAmbientSamplePolicy(lastRefresh, policy)
+                    val nextEdge = ambientSampleEdge(config.glass, config.glow, config.saving)
+                    if (edge != nextEdge) {
+                        edge = nextEdge
+                        val size = ambientSampleSize(width, height, edge)
+                        w = size.first
+                        h = size.second
+                        pixels = IntArray(w * h)
+                    }
                     val started = clock()
                     val capturedBounds = source.boundsInWindow()
                     val sample = try { source.capture(w, h) }
@@ -276,7 +288,10 @@ internal class AmbientFrameController(
                         android.util.Log.d("VideoAmbient", "fps=${frames * 1000f / (now - reportAt)} sample_ms=${now - started} saving=${config.saving} static=${analyzer.static}")
                         frames = 0; reportAt = now
                     }
-                    val dueAt = started + ambientIntervalMs(config.glow, config.saving, analyzer.static)
+                    val dueAt = started + ambientIntervalMs(
+                        config.glow, config.saving, analyzer.static, config.glass,
+                        interactionRateHz = config.interactionRateHz, sampleCostMs = now - started,
+                    )
                     // Seek/resume/foreground events interrupt the interval, not an in-flight
                     // PixelCopy. Its callback still owns the destination until completion.
                     val remaining = (dueAt - clock()).coerceAtLeast(0L)
@@ -284,7 +299,8 @@ internal class AmbientFrameController(
                         withTimeoutOrNull(remaining) {
                             snapshotFlow { policy() }.first { latest ->
                                 latest.active != config.active || latest.refreshGeneration != config.refreshGeneration ||
-                                    latest.playing != config.playing || latest.saving != config.saving || latest.glow != config.glow
+                                    latest.playing != config.playing || latest.saving != config.saving || latest.glow != config.glow ||
+                                    latest.glass != config.glass || latest.interactionRateHz != config.interactionRateHz
                             }
                         }
                     }

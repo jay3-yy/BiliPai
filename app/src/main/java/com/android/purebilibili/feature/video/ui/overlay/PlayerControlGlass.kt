@@ -146,6 +146,7 @@ internal fun PlayerControlGlassDock(
                 enabled = enabled,
                 state = elastic,
                 transformInBackdrop = glass,
+                immediatePress = glassLayout,
                 highlightShape = shape,
                 // Observe the dock's own scroll gesture as well as its background drag.
                 allowConsumedDrag = { feedbackEnabled || ownsDrag.value },

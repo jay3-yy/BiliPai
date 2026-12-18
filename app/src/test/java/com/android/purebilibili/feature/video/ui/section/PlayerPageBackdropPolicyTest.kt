@@ -9,6 +9,21 @@ import kotlin.test.assertTrue
 
 class PlayerPageBackdropPolicyTest {
     @Test
+    fun interactionRateLastsUntilTheFinalGestureOrHintLeaves() {
+        val capture = PlayerPageBackdropCapture()
+        assertFalse(capture.feedbackVisible)
+        capture.gestureGlassVisible.value = true
+        assertTrue(capture.feedbackVisible)
+        capture.feedbackConsumers = 2
+        capture.gestureGlassVisible.value = false
+        assertTrue(capture.feedbackVisible)
+        capture.feedbackConsumers--
+        assertTrue(capture.feedbackVisible)
+        capture.feedbackConsumers--
+        assertFalse(capture.feedbackVisible)
+    }
+
+    @Test
     fun overlappingFeedbackHoldsCaptureOnlyWhileVisibleAndAllowed() {
         fun capture(count: Int, allowed: Boolean = true, mini: Boolean = false) =
             shouldCapturePlayerPageBackdrop(

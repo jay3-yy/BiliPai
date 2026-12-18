@@ -58,7 +58,7 @@ class AppGlassMenuRequest(
     val title: String,
     val onDismissRequest: () -> Unit,
     val content: @Composable (AppGlassMenuScope) -> Unit,
-    val backdrop: Backdrop? = null,
+    val backdrop: () -> Backdrop? = { null },
     val sourceLayer: GraphicsLayer? = null,
     val carriedPress: AppSingleChoicePopupPress? = null,
     val sourceBounds: () -> Rect? = { null },
@@ -146,7 +146,8 @@ fun AppGlassMenu(
         presenter == null || presenter.ownerView !== LocalView.current) return false
     // 关闭时保留来源身份供退场使用，但不订阅随列表滚动变化的边界。
     val activeSource = source?.takeIf { it.enabled && (!expanded || it.isAvailable) }
-    val suppliedBackdrop = LocalAppGlassMenuBackdrop.current
+    // 采样层可能晚于菜单首帧就绪，更新底图不重启锚点动画。
+    val suppliedBackdrop by rememberUpdatedState(LocalAppGlassMenuBackdrop.current)
     val suppliedDarkTheme = LocalAppGlassMenuDarkTheme.current
     val owner = remember { Any() }
     val generation = remember { intArrayOf(0) }
@@ -199,7 +200,7 @@ fun AppGlassMenu(
             presenter.show(owner, AppGlassMenuRequest(
                 anchor = { currentAnchor?.translate(currentDragOffset?.invoke() ?: Offset.Zero) }, placement = placement, maxWidth = maxWidth,
                 minWidth = minWidth, maxHeight = maxHeight, scrollState = scrollState,
-                backdrop = suppliedBackdrop,
+                backdrop = { suppliedBackdrop },
                 darkTheme = suppliedDarkTheme,
                 // 交互面板只响应自身滚动边界，不把触发按钮的按住拖动作为面板拉伸。
                 carriedPress = (activeSource?.press ?: carriedPress).takeUnless { interactiveContent },

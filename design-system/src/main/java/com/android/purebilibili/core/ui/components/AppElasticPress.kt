@@ -157,6 +157,7 @@ fun Modifier.appElasticPress(
     highlightShape: Shape = RoundedCornerShape(50),
     /** 大面积弹窗可只保留形变；控件自身仍使用局部光照。 */
     highlightEnabled: Boolean = true,
+    immediatePress: Boolean = false,
     /** Only true while a caller-owned gesture has consumed the movement. */
     allowConsumedDrag: () -> Boolean = { false },
     /** 退出接管几何时冻结当前反馈，避免再叠加一次松手回弹。 */
@@ -188,7 +189,7 @@ fun Modifier.appElasticPress(
         }
 
         this
-            .pointerInput(elasticState, effectiveDragEnabled) {
+            .pointerInput(elasticState, effectiveDragEnabled, immediatePress) {
                 // Pointer-down starts feedback; Final-pass observation gives native business
                 // gestures first refusal. Multi-touch cancels feedback instead of changing fingers.
                 awaitEachGesture {
@@ -198,7 +199,10 @@ fun Modifier.appElasticPress(
                     positionJob?.cancel()
                     elasticState.gestureSize = Size(size.width.toFloat(), size.height.toFloat())
                     elasticState.startPosition = down.position
-                    pressJob = scope.launch {
+                    // 快速抬手可能早于弹簧首帧，先让触点可见，再继续原有形变。
+                    val start = if (immediatePress) CoroutineStart.UNDISPATCHED else CoroutineStart.DEFAULT
+                    pressJob = scope.launch(start = start) {
+                        if (immediatePress && press.value < 0.35f) press.snapTo(0.35f)
                         press.animateTo(1f, appPressHighlightPressSpec())
                     }
                     positionJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {

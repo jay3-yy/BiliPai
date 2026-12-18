@@ -191,6 +191,7 @@ internal fun VideoPlayerOutputStage(
         statusBarCollapseProgress = params.statusBarBackdrop?.collapseProgress,
         statusBarFrame = params.statusBarBackdrop?.ambientFrame,
         glassFrame = params.pageBackdropCapture.surfaceFrame,
+        glassFeedbackVisible = params.pageBackdropCapture.feedbackVisible,
     )
 
     // 退出竖屏全屏保留 PlayerView，由 AndroidView.update 接回共享播放器。

@@ -93,6 +93,7 @@ internal class PlayerPageBackdropCapture {
     var feedbackConsumers by androidx.compose.runtime.mutableIntStateOf(0)
     var activePage by mutableStateOf<PlayerPageBackdrop?>(null)
     val gestureGlassVisible = mutableStateOf(false)
+    val feedbackVisible: Boolean get() = gestureGlassVisible.value || feedbackConsumers > 0
 
     // 隐藏底图的录制节点只能挂在采样 Canvas 上，绝不能包住真实的 SurfaceView。
     val videoModifier = Modifier.composed { activePage?.takeIf { it.surfaceFrame == null }?.video?.modifier ?: Modifier }

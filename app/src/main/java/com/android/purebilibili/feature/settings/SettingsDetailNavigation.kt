@@ -137,23 +137,33 @@ internal fun SettingsDetailLinks(
 ) {
     Box(Modifier.padding(top = 8.dp, bottom = 16.dp)) {
         AppPreferenceGroup {
-            links.forEachIndexed { index, detail ->
-                if (index > 0) AppPreferenceDivider()
-                SettingsNavigationContainerOrigin(
-                    target = BiliPaiNavKey.SettingsSection(detail),
-                    first = index == 0,
-                    last = index == links.lastIndex,
-                    onClick = { onOpen(detail) },
-                ) { source, navigate ->
-                    AppPreference(
-                        icon = rememberSettingsSemanticIcon(detail.icon),
-                        title = stringResource(detail.title),
-                        value = summary(detail),
-                        contentModifier = source,
-                        onClick = navigate,
-                    )
-                }
-            }
+            SettingsDetailRows(links, onOpen, hasLeadingRow = false, summary = summary)
+        }
+    }
+}
+
+@Composable
+internal fun SettingsDetailRows(
+    links: List<SettingsDetail>,
+    onOpen: (SettingsDetail) -> Unit,
+    hasLeadingRow: Boolean,
+    summary: @Composable (SettingsDetail) -> String?,
+) {
+    links.forEachIndexed { index, detail ->
+        if (hasLeadingRow || index > 0) AppPreferenceDivider()
+        SettingsNavigationContainerOrigin(
+            target = BiliPaiNavKey.SettingsSection(detail),
+            first = !hasLeadingRow && index == 0,
+            last = index == links.lastIndex,
+            onClick = { onOpen(detail) },
+        ) { source, navigate ->
+            AppPreference(
+                icon = rememberSettingsSemanticIcon(detail.icon),
+                title = stringResource(detail.title),
+                value = summary(detail),
+                contentModifier = source,
+                onClick = navigate,
+            )
         }
     }
 }

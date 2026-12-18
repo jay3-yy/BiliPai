@@ -16,12 +16,26 @@ internal fun ambientSampleSize(width: Int, height: Int, longEdge: Int = 96): Pai
     else (edge.toFloat() * w / h).roundToInt().coerceAtLeast(1) to edge
 }
 
-// 动态模糊与光晕保持相同采样节奏；静态和省电时降低频率，避免模糊条半秒才跟随画面。
+// 光晕核与黑边分析按原尺寸工作，单独采集玻璃时提高底图分辨率。
+internal fun ambientSampleEdge(glass: Boolean, glow: Boolean, saving: Boolean): Int =
+    if (glass && !glow && !saving) 160 else 96
+
 internal fun ambientIntervalMs(
     glow: Boolean,
     saving: Boolean,
     static: Boolean,
+    glass: Boolean = false,
+    interactionRateHz: Float? = null,
+    sampleCostMs: Long = 0L,
 ): Long = when {
+    glass && !saving && !static -> {
+        // 光晕共用处理链时限制额外模糊开销。采集与处理耗时高时留出至少等长的空档。
+        val target = if (interactionRateHz == null || glow) 64L else {
+            val rate = interactionRateHz.takeIf { it.isFinite() && it > 0f } ?: 24f
+            (1000f / rate.coerceIn(4f, 30f)).roundToInt().toLong()
+        }
+        maxOf(target, sampleCostMs * 2)
+    }
     !glow -> if (saving || static) 250L else 125L
     static -> if (saving) 500L else 250L
     saving -> 250L

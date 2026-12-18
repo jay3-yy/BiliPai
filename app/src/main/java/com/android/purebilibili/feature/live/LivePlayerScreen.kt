@@ -2767,6 +2767,7 @@ private fun LiveRoomPlaybackEffects(
         hdr = liveHdrSurfaceRequired,
         anime4k = false,
         glassFrame = livePlayerBackdrop.surfaceFrame,
+        glassFeedbackVisible = livePlayerBackdrop.feedbackVisible,
     )
 
     DisposableEffect(exoPlayer, viewModel, playback) {

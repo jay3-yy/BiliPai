@@ -330,7 +330,7 @@ private fun AppearanceSettingsContent(
         AppearanceSettingsContentMode.APPEARANCE -> listOf(
             "appearance_scene_recipes", "appearance_display_mode_title", "appearance_display_mode", "appearance_links",
         )
-        AppearanceSettingsContentMode.HOME -> listOf("home_list_title", "home_mode", "home_links")
+        AppearanceSettingsContentMode.HOME -> listOf("home_list_title", "home_mode")
     }
     SettingsSectionFocusEffect(
         listState = listState,
@@ -1803,7 +1803,7 @@ private fun AppearanceSettingsContent(
                 }
             }
             item(key = "home_mode", contentType = "settings_preference_group") {
-                AppPreferenceGroup {
+                AppPreferenceGroup(modifier = Modifier.padding(bottom = 16.dp)) {
                     val displayMode = homeConfiguration.displayMode
                     val currentDisplayMode = DisplayMode.entries
                         .firstOrNull { it.value == displayMode }
@@ -1832,19 +1832,17 @@ private fun AppearanceSettingsContent(
                         iconTint = displayModeTint,
                         onSelectionChange = viewModel::setDisplayMode,
                     )
-                }
-            }
-            item(key = "home_links", contentType = "settings_links") {
-                SettingsDetailLinks(navigation.links, navigation.open) { detail ->
-                    when (detail) {
-                        SettingsDetail.Layout -> context.getString(
-                            R.string.home_settings_grid_columns_count,
-                            resolveHomePreviewLayout(
-                                homeConfiguration, previewWindow.resolve(windowSizeClass), nativeMiuix = false,
-                            ).columns,
-                        )
-                        SettingsDetail.Cards -> homeFeedCardStyle.label
-                        else -> null
+                    SettingsDetailRows(navigation.links, navigation.open, hasLeadingRow = true) { detail ->
+                        when (detail) {
+                            SettingsDetail.Layout -> context.getString(
+                                R.string.home_settings_grid_columns_count,
+                                resolveHomePreviewLayout(
+                                    homeConfiguration, previewWindow.resolve(windowSizeClass), nativeMiuix = false,
+                                ).columns,
+                            )
+                            SettingsDetail.Cards -> homeFeedCardStyle.label
+                            else -> null
+                        }
                     }
                 }
             }

@@ -129,6 +129,7 @@ import com.android.purebilibili.feature.video.ui.section.withBasicDesktopPlayerP
 import com.android.purebilibili.feature.video.playback.audio.AudioQualityOption
 import com.android.purebilibili.feature.video.ui.section.FULLSCREEN_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP
 import com.android.purebilibili.feature.video.ui.section.DanmakuViewportHost
+import com.android.purebilibili.feature.video.ui.section.LocalPlayerFeedbackCapture
 import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropCapture
 import com.android.purebilibili.feature.video.ui.section.PlayerSurfaceGlassLayer
 import com.android.purebilibili.feature.video.ui.section.PlayerPageBackdropCaptureEffect
@@ -404,6 +405,7 @@ internal fun BangumiPlayerView(
         excluded = features.isInPipMode || features.isAudioOnly,
         allowGlow = !isFullscreen,
         glassFrame = pageBackdropCapture.surfaceFrame,
+        glassFeedbackVisible = pageBackdropCapture.feedbackVisible,
         hdr = com.android.purebilibili.feature.video.ui.section.requiresHdrSurfaceOutput(
             currentQualityId = currentQuality,
             colorTransfer = videoInputFormat?.colorInfo?.colorTransfer ?: 0,
@@ -1061,11 +1063,13 @@ internal fun BangumiPlayerView(
                 gestureGlassVisible = pageBackdropCapture.gestureGlassVisible,
                 glassEnabled = pageGlassSupported,
             )
-            TwoFingerSpeedFeedbackOverlay(
-                visible = isFullscreen && !isScreenLocked && !waitingForManualStart && twoFingerSpeedFeedbackVisible,
-                speed = twoFingerSpeedFeedback,
-                mode = twoFingerSpeedMode,
-            )
+            CompositionLocalProvider(LocalPlayerFeedbackCapture provides pageBackdropCapture) {
+                TwoFingerSpeedFeedbackOverlay(
+                    visible = isFullscreen && !isScreenLocked && !waitingForManualStart && twoFingerSpeedFeedbackVisible,
+                    speed = twoFingerSpeedFeedback,
+                    mode = twoFingerSpeedMode,
+                )
+            }
             com.android.purebilibili.feature.video.ui.section.PlayerSpeedLockZones(
                 visible = playerInteractionSettings.longPressSpeedLockEnabled &&
                     longPressSpeedState.isLongPressing &&
@@ -1077,7 +1081,10 @@ internal fun BangumiPlayerView(
                 gestureMotionSpec = bangumiGestureMotionSpec,
                 modifier = Modifier.matchParentSize(),
             )
-            CompositionLocalProvider(LocalPlayerPageBackdrop provides readyPageBackdrop) {
+            CompositionLocalProvider(
+                LocalPlayerFeedbackCapture provides pageBackdropCapture,
+                LocalPlayerPageBackdrop provides readyPageBackdrop,
+            ) {
                 com.android.purebilibili.feature.video.ui.section.PlayerLongPressSpeedHint(
                     visible = (longPressSpeedState.isLongPressing || longPressSpeedState.longPressSpeedLocked) &&
                         !isScreenLocked &&
@@ -1120,7 +1127,10 @@ internal fun BangumiPlayerView(
             )
         }
         if (showGestureIndicator && gestureMode == BangumiGestureMode.Seek) {
-            CompositionLocalProvider(LocalPlayerPageBackdrop provides readyPageBackdrop) {
+            CompositionLocalProvider(
+                LocalPlayerFeedbackCapture provides pageBackdropCapture,
+                LocalPlayerPageBackdrop provides readyPageBackdrop,
+            ) {
                 // 与普通视频一致：预览气泡展示目标时间与相对起点的时间增量；
                 // 无缩略图时使用简版气泡，同样带增量文本。
                 if (videoshotData?.isValid == true) {
@@ -1195,6 +1205,7 @@ internal fun BangumiPlayerView(
             com.android.purebilibili.core.util.LocalTabletopLowerControlTopDp provides bangumiTabletopLowerControlTopDp,
             com.android.purebilibili.feature.video.ui.overlay.LocalPlayerLevelGestureActive provides
                 (gestureMode == BangumiGestureMode.Brightness || gestureMode == BangumiGestureMode.Volume),
+            LocalPlayerFeedbackCapture provides pageBackdropCapture,
             LocalPlayerPageBackdrop provides readyPageBackdrop,
             LocalTabletopDetailControls provides LocalTabletopDetailControls.current?.takeIf {
                 mediaReady && !waitingForManualStart && !manualStartPending && !features.isInPipMode

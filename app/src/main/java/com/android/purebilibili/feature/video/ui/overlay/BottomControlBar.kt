@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.core.ui.components.appElasticPress
 import com.android.purebilibili.core.ui.components.appGlassMenuSource
 import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
@@ -347,8 +348,10 @@ fun BottomControlBar(
                     quality = currentQualityLabel,
                     onSpeedClick = onSpeedClick,
                     onQualityClick = onQualityClick,
-                    speedModifier = anchor(PlayerControlAnchor.SPEED, "player_speed_action"),
-                    qualityModifier = anchor(PlayerControlAnchor.QUALITY, "player_quality_action"),
+                    speedModifier = anchor(PlayerControlAnchor.SPEED, "player_speed_action")
+                        .appElasticPress(enabled = glass, immediatePress = true),
+                    qualityModifier = anchor(PlayerControlAnchor.QUALITY, "player_quality_action")
+                        .appElasticPress(enabled = glass, immediatePress = true),
                     danmakuEnabled = danmakuEnabled,
                     onDanmakuToggle = onDanmakuToggle,
                     onSendDanmakuClick = onSendDanmakuClick,

@@ -3688,12 +3688,13 @@ private fun VideoPageItem(
         hintDismissed = longPressSpeedHintDismissed && !longPressSpeedLocked,
         hintHidden = longPressSpeedHintHidden && !longPressSpeedLocked,
     )
+    val glassFeedbackVisible = isSeekGesture || seekFeedbackVisible || longPressFeedbackVisible
     val portraitPageBackdrop = rememberPortraitPageBackdrop(
         sampleSurface = sampleSurface,
         glassSupported = portraitGlassSupported,
         active = portraitVisualWorkActive && isCurrentPage && isPortraitPlaybackAllowed &&
             !isInPipMode && !entryTransitionInProgress,
-        controlsVisible = portraitOverlayControlsVisible || isSeekGesture || seekFeedbackVisible || longPressFeedbackVisible,
+        controlsVisible = portraitOverlayControlsVisible || glassFeedbackVisible,
     )
     com.android.purebilibili.core.ui.LocalNavigationBackHandler(
         enabled = isCurrentPage && portraitCleanScreen && !controlsOverlayOpen && !isInPipMode,
@@ -3752,6 +3753,7 @@ private fun VideoPageItem(
     }
     val portraitAmbient = com.android.purebilibili.feature.video.ambient.rememberStandaloneAmbientPresentation(
         glassFrame = portraitGlassFrame,
+        glassFeedbackVisible = glassFeedbackVisible,
         player = exoPlayer,
         playerView = playerViewRef,
         identity = bvid to snapshotCid,

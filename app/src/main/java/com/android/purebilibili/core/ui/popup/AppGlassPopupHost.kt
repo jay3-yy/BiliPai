@@ -304,7 +304,7 @@ private fun AppGlassPopupContentHost(
     }
     // 播放器背景只覆盖媒体视口；先铺完整页面，再叠加排除控件的视频层，
     // 让越过播放器边界的菜单继续采样详情、列表及窄窗口中的实际内容。
-    val playerBackdrop = request?.menu?.backdrop
+    val playerBackdrop = request?.menu?.backdrop?.invoke()
     val menuBackdrop = if (playerBackdrop != null) {
         com.android.purebilibili.feature.home.components.liquid.rememberCombinedBackdrop(
             source.backdrop,
@@ -339,7 +339,7 @@ private fun AppGlassPopupContentHost(
                     tuning = tuning,
                     controller = controller,
                     backdrop = menuBackdrop,
-                    backdropReady = source.isReady,
+                    backdropReady = playerBackdrop != null || source.isReady,
                     onFinished = finishPopup,
                     bottomInset = bottomInset,
                 )
@@ -703,7 +703,6 @@ private fun AppGlassChoicePopupOverlay(
     )
     val reduceMotion = com.android.purebilibili.core.ui.LocalSystemReduceMotion.current ||
         !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
-    val latestBackdropReady by rememberUpdatedState(backdropReady)
     val latestMotionReduced by rememberUpdatedState(reduceMotion)
     LaunchedEffect(controller, request, morph.settledGeneration) {
         val generation = morph.settledGeneration
@@ -725,7 +724,7 @@ private fun AppGlassChoicePopupOverlay(
     }
     LaunchedEffect(controller, request, morph.session) {
         val session = morph.session
-        snapshotFlow { latestBackdropReady }.first { it }
+        // 录制可能因窗口或预算暂停，开合只依赖卡片几何。
         snapshotFlow { morph.card }.first { !it.isEmpty }
         if (session != morph.session || controller.request !== request) return@LaunchedEffect
         val durationScale = if (latestMotionReduced) 0f else currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
@@ -818,6 +817,7 @@ private fun AppGlassChoicePopupOverlay(
                 AppGlassChoicePopupCard(
                     request = request,
                     backdrop = backdrop,
+                    backdropReady = backdropReady,
                     tuning = tuning,
                     morph = morph,
                     controller = controller,
@@ -989,6 +989,7 @@ private class WholeMenuItemViewport {
 private fun AppGlassChoicePopupCard(
     request: AppSingleChoicePopupRequest,
     backdrop: Backdrop,
+    backdropReady: Boolean,
     tuning: LiquidGlassTuning,
     morph: PopupMorphState,
     controller: AppGlassChoicePopupController,
@@ -1086,7 +1087,12 @@ private fun AppGlassChoicePopupCard(
     val lensIntensity = if (lowBlurBudget) 0f else (tuning.contentDistortionScale * MenuLensScale).coerceIn(0f, 1.8f)
     val shouldDrawLens = lensIntensity > 0.001f
     val blurRadiusPx = with(density) {
-        (if (lowBlurBudget) 6.dp else if (interactivePanel && !themeFrosted) 24.dp else AppGlassPopupBackdropBlur).toPx()
+        when {
+            lowBlurBudget -> 6.dp
+            themeFrosted -> AppGlassPopupBackdropBlur
+            interactivePanel -> 12.dp
+            else -> 8.dp
+        }.toPx()
     }
     val refractionHeightPx = with(density) { (tuning.refractionHeight * MenuLensScale).dp.toPx() }
     val refractionAmountPx = with(density) { (tuning.refractionAmount * MenuLensScale).dp.toPx() }
@@ -1096,7 +1102,7 @@ private fun AppGlassChoicePopupCard(
         darkTheme = isDark,
         lowBlurBudget = false,
         interactivePanel = interactivePanel,
-        mediaBackdrop = request.menu?.backdrop != null,
+        mediaBackdrop = request.menu?.backdrop?.invoke() != null,
         tuning = tuning,
     )
     val materialBlur = com.android.purebilibili.feature.home.components.rememberMaterialBackdropBlur(tuning)
@@ -1151,7 +1157,7 @@ private fun AppGlassChoicePopupCard(
             isDark = isDark,
             interactivePanel = interactivePanel,
             themeFrosted = themeFrosted,
-            surfaceColor = surfaceColor,
+            surfaceColor = if (backdropReady) surfaceColor else surfaceColor.copy(alpha = 0.96f),
             blurRadiusPx = blurRadiusPx,
             refractionHeightPx = refractionHeightPx,
             refractionAmountPx = refractionAmountPx,
