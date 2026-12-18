@@ -34,6 +34,24 @@ class JsonRuleAuthoringTest {
         assertFailsWith<IllegalArgumentException> {
             JsonPluginManager.parsePluginSource(source.replace("owner.name", "owner.nickname"))
         }
+        val oversizedRegex = "a".repeat(RuleRegexBudget.MAX_PATTERN_LENGTH + 1)
+        assertFailsWith<IllegalArgumentException> {
+            JsonPluginManager.parsePluginSource(source.replace("纪录片$", oversizedRegex))
+        }
+        val deepCondition = buildString {
+            repeat(RuleRegexBudget.MAX_CONDITION_DEPTH + 2) { append("""{"and":[""") }
+            append("""{"field":"content","op":"eq","value":"x"}""")
+            repeat(RuleRegexBudget.MAX_CONDITION_DEPTH + 2) { append("]}") }
+        }
+        assertFailsWith<IllegalArgumentException> {
+            JsonPluginManager.parsePluginSource("""{"id":"deep","name":"深层","type":"danmaku","rules":[{"condition":$deepCondition,"action":"hide"}]}""")
+        }
+        val tooManyRules = (0..RuleRegexBudget.MAX_RULES_PER_PLUGIN).joinToString(",") {
+            """{"field":"content","op":"eq","value":"x$it","action":"hide"}"""
+        }
+        assertFailsWith<IllegalArgumentException> {
+            JsonPluginManager.parsePluginSource("""{"id":"many","name":"过多","type":"danmaku","rules":[$tooManyRules]}""")
+        }
         val plugin = JsonPluginManager.parsePluginSource(source)
         assertFails { previewJsonRules(plugin, """[{"content":"弹幕不是视频样例"}]""") }
     }

@@ -174,6 +174,15 @@ internal fun resolveDynamicCommentTarget(item: DynamicItem): DynamicCommentTarge
     }
 }
 
+internal fun resolveRepostCommentTarget(
+    dynamicId: String,
+    sourceItem: DynamicItem?,
+    lookup: (String) -> DynamicItem?,
+): DynamicCommentTarget? {
+    val source = sourceItem?.takeIf { it.id_str == dynamicId } ?: lookup(dynamicId) ?: return null
+    return resolveDynamicCommentTargets(source).firstOrNull()
+}
+
 internal fun resolveDynamicCommentTargets(item: DynamicItem): List<DynamicCommentTarget> {
     val targets = linkedSetOf<DynamicCommentTarget>()
 

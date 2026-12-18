@@ -500,6 +500,7 @@ private fun BpxPermissionAuditCard(preview: BpxPreviewPackage) {
                         if (change.wireName in perms.events) BpxAuditPill("onEvent · " + stringResource(change.label()), emphasized = true)
                     }
                 }
+                if (perms.draftRead) BpxAuditPill("读取评论草稿（仅主动点击）", emphasized = true)
                 if (perms.clipboardWrite) BpxAuditPill("写入剪贴板", emphasized = true)
                 if (perms.openExternalLink) BpxAuditPill("打开外部 HTTPS 链接", emphasized = true)
                 if (perms.storage) {

@@ -1,6 +1,8 @@
 # BiliPai 社区扩展源（Standalone BPX v2 Registry）
 
-本目录是一套**可独立建仓运行**的 BiliPai BPX v2 社区扩展仓库模板（可直接推送到独立仓库如 `jay3-yy/BiliPai-Plugins`）。
+> 官方插件市场与开发者文档已独立建仓：[jay3-yy/BiliPai-Plugins](https://github.com/jay3-yy/BiliPai-Plugins)（在线源：`https://jay3-yy.github.io/BiliPai-Plugins/registry.json`）。本目录保留作为自建第三方扩展源的模板。
+
+本目录是一套**可独立建仓运行**的 BiliPai BPX v2 社区扩展仓库模板。
 
 ## 用户如何订阅
 

@@ -283,6 +283,19 @@ object BpxInstaller {
             )
         }
 
+    internal suspend fun disableForRevocation(
+        context: Context,
+        expected: InstalledBpxRecord,
+        reason: String,
+    ) =
+        change(context, expected.manifest.id, expected) { record ->
+            record.copy(
+                enabled = false,
+                lastError = reason.take(400),
+                lastErrorAtMs = System.currentTimeMillis(),
+            )
+        }
+
     private suspend fun change(
         context: Context, id: String, expected: InstalledBpxRecord? = null,
         transform: (InstalledBpxRecord) -> InstalledBpxRecord,
@@ -325,6 +338,7 @@ object BpxInstaller {
             val old = current(context, extensionId) ?: error("扩展已被移除，请刷新列表")
             BpxTransaction(root(context), extensionId).commit(null, null) { from, to -> reconcile(context, from, to) }
             File(File(context.applicationContext.filesDir, "bpx_storage"), old.manifest.id).deleteRecursively()
+            BpxLocalStickerPackImporter.deletePackFilesForExtension(context, old.manifest.id)
             BpxSandboxRuntime.invalidateCache(extensionId)
             BpxRuntimeLogStore.clear(extensionId)
             refreshState(context)

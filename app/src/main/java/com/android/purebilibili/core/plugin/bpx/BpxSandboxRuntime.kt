@@ -25,6 +25,8 @@ import kotlinx.serialization.json.buildJsonObject
 
 /** The host owns grants, cache and lifecycle. Only the private service evaluates scripts. */
 object BpxSandboxRuntime {
+    internal const val HOME_LENS_TOTAL_BUDGET_MS = 5_000L
+    internal const val PLAYER_TRACK_TOTAL_BUDGET_MS = 18_000L
     private val json = Json { ignoreUnknownKeys = true }
     private val cache = BpxSlotResultCache()
     private val revision = java.util.concurrent.atomic.AtomicLong()
@@ -81,6 +83,25 @@ object BpxSandboxRuntime {
             }
             "home.lens" -> json.decodeFromString(ListSerializer(BpxLensScoreItem.serializer()), raw)
             "community.craft" -> json.decodeFromString(BpxCommentCraftResult.serializer(), raw)
+            "comment.composer" -> json.decodeFromString(BpxComposerTransformResult.serializer(), raw).also { res ->
+                require(
+                    res.replaceText != null ||
+                        res.insertText != null ||
+                        !res.toast.isNullOrBlank() ||
+                        res.choices.isNotEmpty()
+                ) {
+                    "扩展未返回有效文本操作、候选结果或提示"
+                }
+                val allowedDomains = record.manifest.permissions.networkDomains
+                    .map { it.lowercase().trim().trimEnd('.') }
+                    .toSet()
+                res.choices.forEach { choice ->
+                    require(choice.label.isNotBlank()) { "候选结果缺少 label" }
+                    choice.imageUrl?.takeIf { it.isNotBlank() }?.let { img ->
+                        BpxNetworkGuard.validateUrl(img, allowedDomains)
+                    }
+                }
+            }
             "player.track" -> json.decodeFromString(BpxPlayerTrackResult.serializer(), raw)
             else -> error("不支持的脚本插槽")
         }
@@ -88,7 +109,7 @@ object BpxSandboxRuntime {
 
     private suspend fun invoke(
         context: Context, record: InstalledBpxRecord, mount: BpxMount, input: JsonObject,
-        dry: Boolean = false, emit: ((String) -> Unit)? = null,
+        dry: Boolean = false, entryOverride: String? = null, emit: ((String) -> Unit)? = null,
     ): Result<String> = withContext(Dispatchers.IO) {
         val slot = mount.slot
         val expected = session(slot)
@@ -108,13 +129,13 @@ object BpxSandboxRuntime {
                 else -> 0L
             }
             val result = if (ttl == 0L) {
-                execute(context, record, mount, args, expected, dry, emit)
+                execute(context, record, mount, args, expected, dry, entryOverride, emit)
             } else {
                 val key = listOf(record.manifest.id, record.sha256, record.activationId, record.installedAtMs, slot, mount.id,
-                    mount.entry, expected, BpxSettingsPolicy.settingsFingerprint(record.settingValues),
+                    entryOverride ?: mount.entry, expected, BpxSettingsPolicy.settingsFingerprint(record.settingValues),
                     BpxOfflineCodec.sha256Hex(args.toByteArray())).joinToString("|")
                 cache.get(key) ?: requests.getOrLoad(key) {
-                    cache.get(key) ?: execute(context, record, mount, args, expected, false, null).also {
+                    cache.get(key) ?: execute(context, record, mount, args, expected, false, entryOverride, null).also {
                         if (current(record, slot, expected)) cache.put(record.manifest.id, key, it, ttl)
                     }
                 }
@@ -126,7 +147,7 @@ object BpxSandboxRuntime {
 
     private suspend fun execute(
         context: Context, record: InstalledBpxRecord, mount: BpxMount, args: String,
-        expected: String, dry: Boolean, emit: ((String) -> Unit)?,
+        expected: String, dry: Boolean, entryOverride: String?, emit: ((String) -> Unit)?,
     ): String {
         val id = record.manifest.id
         val slot = mount.slot
@@ -148,11 +169,11 @@ object BpxSandboxRuntime {
                 valid = { current(record, slot, expected) },
                 allowedDomains = if (dry) emptySet() else permissions.networkDomains.toSet(),
                 allowStorage = !dry && permissions.storage, slot = diagnosticSlot, script = script,
-                entryFunction = mount.handler(), arg1Json = args, arg2Json = settings.toString(),
+                entryFunction = entryOverride?.takeIf { it.isNotBlank() } ?: mount.handler(), arg1Json = args, arg2Json = settings.toString(),
                 timeoutMs = if (dry) 6_000L else when (slot) {
                     "detail.companion" -> 25_000L
                     "player.track" -> 12_000L
-                    "action.menu" -> 10_000L
+                    "action.menu", "comment.composer" -> 10_000L
                     else -> 2_500L
                 },
                 onLog = if (hasSecrets) null else { line ->
@@ -186,6 +207,7 @@ object BpxSandboxRuntime {
         "home.lens" -> "rerankCandidates"
         "player.track" -> "loadTracks"
         "action.menu" -> "onAction"
+        "comment.composer" -> "onComposerAction"
         else -> error("没有可执行的脚本插槽")
     }
 
@@ -229,7 +251,17 @@ object BpxSandboxRuntime {
             .take(120)
             .toList()
         var current = videos
+        val startedAtMs = android.os.SystemClock.elapsedRealtime()
         for (rec in lensExtensions) {
+            if (android.os.SystemClock.elapsedRealtime() - startedAtMs >= HOME_LENS_TOTAL_BUDGET_MS) {
+                BpxRuntimeLogStore.append(
+                    rec.manifest.id,
+                    "home.lens",
+                    BpxLogLevel.WARN,
+                    "已超出推荐重排总预算（${HOME_LENS_TOTAL_BUDGET_MS}ms），保留前序结果并跳过",
+                )
+                break
+            }
             val mount = rec.manifest.mounts.firstOrNull { it.slot == "home.lens" } ?: continue
             val reranked = runSingleHomeLens(context, rec, mount, current, boundedConsumed).getOrNull() ?: continue
             if (reranked.isEmpty()) continue
@@ -333,7 +365,17 @@ object BpxSandboxRuntime {
         val mergedDanmaku = mutableListOf<BpxExternalDanmakuItem>()
         val mergedMarkers = mutableListOf<BpxPlayerMarkerItem>()
         val mergedSubtitles = mutableListOf<BpxExternalSubtitleCue>()
+        val startedAtMs = android.os.SystemClock.elapsedRealtime()
         for (rec in trackExtensions) {
+            if (android.os.SystemClock.elapsedRealtime() - startedAtMs >= PLAYER_TRACK_TOTAL_BUDGET_MS) {
+                BpxRuntimeLogStore.append(
+                    rec.manifest.id,
+                    "player.track",
+                    BpxLogLevel.WARN,
+                    "已超出播放器轨道总预算（${PLAYER_TRACK_TOTAL_BUDGET_MS}ms），保留前序结果并跳过",
+                )
+                break
+            }
             val mount = rec.manifest.mounts.firstOrNull { it.slot == "player.track" } ?: continue
             val result = invoke(context, rec, mount, ctxJson).mapCatching {
                 json.decodeFromString(BpxPlayerTrackResult.serializer(), it)
@@ -360,13 +402,33 @@ object BpxSandboxRuntime {
     ): Result<BpxActionMenuResult> =
         invoke(context, record, mount, actionContextJson).mapCatching { decodeAction(record, it) }
 
+    suspend fun runComposerTransform(
+        context: Context,
+        record: InstalledBpxRecord,
+        mount: BpxMount,
+        entryFunction: String?,
+        composerContextJson: JsonObject,
+    ): Result<BpxComposerTransformResult> =
+        invoke(context, record, mount, composerContextJson, entryOverride = entryFunction).mapCatching { raw ->
+            json.decodeFromString(BpxComposerTransformResult.serializer(), raw)
+        }
+
     suspend fun runDryRun(context: Context, record: InstalledBpxRecord): Result<BpxDryRunReport> {
+        if (record.format != "js") {
+            return Result.failure(IllegalStateException("声明式扩展无需脚本试运行"))
+        }
         val mount = record.manifest.mounts.firstOrNull { it.slot != "theme.skin" && it.slot != "feed.pipe" }
             ?: return Result.failure(IllegalStateException("没有可执行的脚本插槽"))
+        val entryOverride = if (mount.slot == "comment.composer") {
+            record.manifest.composer?.tabs?.asSequence()
+                ?.flatMap { it.keys.asSequence() }
+                ?.firstOrNull { it.action == "script" && !it.entry.isNullOrBlank() }
+                ?.entry
+        } else null
         val started = System.nanoTime()
         var emitted = 0
-        return invoke(context, record, mount, buildDryRunSampleContext(mount), dry = true) { emitted++ }
-            .map { raw -> BpxDryRunReport(mount.slot, mount.handler(), (System.nanoTime() - started) / 1_000_000, raw, emitted) }
+        return invoke(context, record, mount, buildDryRunSampleContext(mount), dry = true, entryOverride = entryOverride) { emitted++ }
+            .map { raw -> BpxDryRunReport(mount.slot, entryOverride ?: mount.handler(), (System.nanoTime() - started) / 1_000_000, raw, emitted) }
     }
 
     private fun buildDryRunSampleContext(mount: BpxMount): JsonObject = when (mount.slot) {
@@ -394,6 +456,13 @@ object BpxSandboxRuntime {
                 })
             })
             put("consumedBvids", buildJsonArray {})
+        }
+        "comment.composer" -> buildJsonObject {
+            put("keyLabel", JsonPrimitive("时间轴排版"))
+            put("draft", JsonPrimitive("1:20 开头 3:05 反转 7:40 总结"))
+            put("selection", JsonPrimitive(""))
+            put("positionMs", JsonPrimitive(80_000L))
+            put("replyTo", JsonPrimitive("示例用户"))
         }
         "community.craft" -> buildJsonObject {
             put("bvid", JsonPrimitive("BV1xx411c7mD"))

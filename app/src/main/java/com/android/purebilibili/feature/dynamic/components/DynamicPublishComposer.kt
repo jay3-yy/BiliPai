@@ -58,6 +58,7 @@ import java.util.Calendar
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -244,14 +245,17 @@ fun DynamicPublishComposer(
         }
     }
 
-    val canPublish = !submitting &&
-        (text.isNotBlank() || imageUris.isNotEmpty() || vote != null || reserve != null)
+    val latestSubmitting by rememberUpdatedState(submitting)
+    val latestSubmit by rememberUpdatedState(onSubmit)
+    // 弹层按钮可能沿用首次组合的点击回调。显示和点击都从编辑状态取值。
+    fun canPublish() = !latestSubmitting && !savingDraft &&
+        (textValue.text.isNotBlank() || imageUris.isNotEmpty() || vote != null || reserve != null)
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden },
     )
     fun currentDraft(): DynamicPublishDraft = DynamicPublishDraft(
-                text = text,
+                text = textValue.text,
                 title = title,
                 imageUris = imageUris,
                 voteId = vote?.voteId ?: 0L,
@@ -265,20 +269,23 @@ fun DynamicPublishComposer(
                 publishAtSeconds = publishAtSeconds,
                 replyOption = replyOption,
                 richTokens = richTokens,
-                hasUnresolvedRichText = hasUnresolvedRichText,
+                hasUnresolvedRichText = unlocatedItems.isNotEmpty() || richTextIssues.isNotEmpty(),
                 unresolvedRichTextRanges = richTextIssues,
-                hasUnlocatedRichText = hasUnlocatedRichText,
+                hasUnlocatedRichText = unlocatedItems.isNotEmpty(),
                 unlocatedRichTextItems = unlocatedItems,
             )
-    fun submitDraft() {
-        if (canPublish && !savingDraft) {
-            if (hasUnresolvedRichText) showUnresolvedRichTextDialog = true
-            else onSubmit(currentDraft())
+    fun submitDraft(confirmedPlainText: Boolean = false) {
+        if (!canPublish()) return
+        val draft = currentDraft()
+        if (draft.hasUnresolvedRichText && !confirmedPlainText) {
+            showUnresolvedRichTextDialog = true
+        } else {
+            latestSubmit(draft)
         }
     }
 
     fun requestDismiss() {
-        if (submitting || savingDraft) return
+        if (latestSubmitting || savingDraft) return
         if (customPanelVisible) {
             imeHandoff.clearHandoff()
             restoreKeyboard = false
@@ -286,7 +293,7 @@ fun DynamicPublishComposer(
             showMorePanel = false
             return
         }
-        val changed = text != initialDraft.text || title != initialDraft.title ||
+        val changed = textValue.text != initialDraft.text || title != initialDraft.title ||
             imageUris != initialDraft.imageUris || vote?.voteId != initialDraft.voteId.takeIf { it > 0L } ||
             reserve?.reserveId != initialDraft.reserveId.takeIf { it > 0L } ||
             topic != initialDraft.topic || privatePublish != initialDraft.private ||
@@ -355,8 +362,8 @@ fun DynamicPublishComposer(
                         }
                     }
                     AppButton(
-                        onClick = ::submitDraft,
-                        enabled = canPublish && !savingDraft,
+                        onClick = { submitDraft() },
+                        enabled = canPublish(),
                         modifier = Modifier.align(Alignment.CenterEnd),
                         shape = AppShapes.container(ContainerLevel.Pill),
                     ) {
@@ -752,7 +759,7 @@ fun DynamicPublishComposer(
             onDismissRequest = { showUnresolvedRichTextDialog = false },
             title = { AppText(stringResource(R.string.w11_plain_text_warn_title)) },
             text = { AppText(stringResource(R.string.w11_plain_text_warn_msg)) },
-            confirmButton = { AppDialogAction(onClick = { showUnresolvedRichTextDialog = false; onSubmit(currentDraft()) }) { AppText(stringResource(R.string.w11_continue_save)) } },
+            confirmButton = { AppDialogAction(onClick = { showUnresolvedRichTextDialog = false; submitDraft(confirmedPlainText = true) }) { AppText(stringResource(R.string.w11_continue_save)) } },
             dismissButton = { AppDialogAction(onClick = { showUnresolvedRichTextDialog = false }) { AppText(stringResource(R.string.w11_back_to_check)) } },
         )
     }

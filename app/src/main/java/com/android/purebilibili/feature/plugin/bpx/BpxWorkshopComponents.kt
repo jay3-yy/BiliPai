@@ -60,6 +60,7 @@ private val SLOT_FILTER_OPTIONS = listOf(
     "player.track" to "播放器轨道",
     "home.lens" to "首页透镜",
     "community.craft" to "评论净化",
+    "comment.composer" to "评论键盘",
     "feed.pipe" to "内容管线",
     "theme.skin" to "光学主题",
 )

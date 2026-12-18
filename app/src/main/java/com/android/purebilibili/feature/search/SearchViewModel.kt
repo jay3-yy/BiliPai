@@ -692,10 +692,15 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         val keyword = filters.submittedQuery
         val empty = SearchResultPageUiState(query = keyword)
         suspend fun videos(items: List<VideoItem>): List<VideoItem> {
-            val native = items
-            val builtin = com.android.purebilibili.core.plugin.PluginManager.filterFeedItemsBeforeContentProjection(native, feedKind = FeedKind.SEARCH)
+            val filtered = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val builtin = com.android.purebilibili.core.plugin.PluginManager.filterFeedItemsBeforeContentProjection(
+                    items,
+                    feedKind = FeedKind.SEARCH,
+                )
+                com.android.purebilibili.core.plugin.json.JsonPluginManager.filterVideos(builtin)
+            }
             return filterVideoTagMatchesCachedAndPrefetch(
-                com.android.purebilibili.core.plugin.json.JsonPluginManager.filterVideos(builtin),
+                filtered,
                 bvid = { it.bvid },
                 asVideoItem = { it },
             )

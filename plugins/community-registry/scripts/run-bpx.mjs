@@ -43,6 +43,7 @@ function defaultHandlerForSlot(slot) {
     case 'player.track': return 'loadTracks'
     case 'home.lens': return 'rerankCandidates'
     case 'community.craft': return 'enhanceComments'
+    case 'comment.composer': return 'onComposerAction'
     default: return null
   }
 }
@@ -102,6 +103,18 @@ export function buildSampleContext(mount) {
       consumedBvids: [],
     }
   }
+  if (slot === 'comment.composer') {
+    return {
+      keyLabel: '时间轴排版',
+      draft: '1:20 开头 3:05 反转 7:40 总结',
+      selection: '',
+      positionMs: 80_000,
+      replyTo: '热心课代表',
+      bvid: 'BV1xx411c7mD',
+      title: 'BiliPai BPX v2 样例视频：QuickJS 沙盒与插件开发',
+      ownerName: 'BiliPai 测试UP主',
+    }
+  }
   if (slot === 'community.craft') {
     return {
       bvid: 'BV1xx411c7mD',
@@ -142,7 +155,9 @@ export function filterContextByPermissions(input, permissions = {}) {
   const scopes = new Set(permissions.videoContext || [])
   const out = {}
   for (const [key, value] of Object.entries(input || {})) {
-    if (key === 'target' || key === 'callback') out[key] = value
+    if (key === 'target' || key === 'callback' || key === 'keyLabel') out[key] = value
+    else if ((key === 'draft' || key === 'selection') && permissions.draftRead) out[key] = value
+    else if (key === 'replyTo' && (permissions.draftRead || scopes.has('comments'))) out[key] = value
     else if ((key === 'comments' || key === 'comment') && scopes.has('comments')) out[key] = value
     else if (key === 'positionMs' && scopes.has('playbackPosition')) out[key] = value
     else if (key === 'subtitles' && scopes.has('subtitles')) out[key] = value
@@ -286,6 +301,17 @@ function validateSlotOutput(slot, output, permissions = {}) {
       if (output[k] !== undefined && !Array.isArray(output[k])) {
         throw new Error(`player.track.${k} 必须为数组`)
       }
+    }
+    return
+  }
+  if (slot === 'comment.composer') {
+    if (!output || typeof output !== 'object') throw new Error('comment.composer 必须返回对象')
+    const hasChoices = Array.isArray(output.choices) && output.choices.length > 0
+    if (output.replaceText == null && output.insertText == null && !output.toast && !hasChoices) {
+      throw new Error('comment.composer 未返回任何有效操作（replaceText / insertText / toast / choices）')
+    }
+    if (output.choices !== undefined && !Array.isArray(output.choices)) {
+      throw new Error('comment.composer.choices 必须为数组')
     }
     return
   }

@@ -112,6 +112,19 @@ class DynamicInteractionPolicyTest {
     }
 
     @Test
+    fun `repost sync uses the space card without requiring a timeline entry`() {
+        val card = DynamicItem(
+            id_str = "801",
+            type = "DYNAMIC_TYPE_AV",
+            basic = DynamicBasic(comment_id_str = "92", comment_type = 1, rid_str = "0"),
+        )
+        val expected = DynamicCommentTarget(oid = 92L, type = 1)
+        assertEquals(expected, resolveRepostCommentTarget("801", card) { null })
+        assertNull(resolveRepostCommentTarget("802", card) { null })
+        assertEquals(expected, resolveRepostCommentTarget("801", null) { card })
+    }
+
+    @Test
     fun `resolve dynamic delete action uses three point params`() {
         val item = DynamicItem(
             id_str = "fallback-id",

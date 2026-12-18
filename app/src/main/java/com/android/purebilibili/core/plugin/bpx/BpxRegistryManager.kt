@@ -24,12 +24,20 @@ private const val PREFS_BPX_REGISTRIES = "bpx_registries"
 private const val KEY_REGISTRY_URLS = "subscribed_urls"
 private const val KEY_REGISTRY_PIN_PREFIX = "key_pin_"
 const val OFFICIAL_STARTER_REGISTRY_URL =
-    "https://raw.githubusercontent.com/jay3-yy/BiliPai/main/plugins/bpx-cookbook/registry.json"
+    "https://jay3-yy.github.io/BiliPai-Plugins/registry.json"
+
+/**
+ * 官方插件市场 `publicKeyPem.trim()` 的 UTF-8 SHA-256 指纹（ECDSA P-256）。
+ * 官方源跳过首次联网 TOFU，仅信任匹配此指纹且签名验证通过的扩展。
+ */
+internal const val OFFICIAL_STARTER_REGISTRY_KEY_FINGERPRINT =
+    "4dd089a0933c207302c3c5973bac9c1a9739f2b7dd2d2dc72e238cb6c39f1a26"
 
 data class LoadedBpxRegistry(
     val sourceUrl: String,
     val manifest: BpxRegistryManifest?,
     val error: String? = null,
+    val revokedInstalledIds: List<String> = emptyList(),
 ) {
     val isOfficial: Boolean
         get() = sourceUrl.trim() == OFFICIAL_STARTER_REGISTRY_URL
@@ -37,8 +45,8 @@ data class LoadedBpxRegistry(
 
 /**
  * 显式加密验签策略：
- * 当仓库提供公钥与签名时进行 RSA/ECDSA 严格验证；缺少公钥或签名绝不伪造为已验签，
- * 而是明确标记为 `COMMUNITY_UNVERIFIED` 或 `OFFICIAL_REGISTRY`（仅限官方内置仓库 + SHA-256 一致）。
+ * - 官方内置源强制要求公钥与扩展签名同时存在、公钥指纹匹配内置官方指纹，且验签通过，否则一律判为 `SIGNATURE_INVALID`；
+ * - 第三方订阅源同时提供公钥与签名时执行严格验签，缺失任一判为 `SIGNATURE_INVALID`，均未提供则明确标记为 `COMMUNITY_UNVERIFIED`。
  */
 internal object BpxSignatureVerifier {
     fun evaluateTrust(
@@ -50,6 +58,21 @@ internal object BpxSignatureVerifier {
         val isOfficial = registrySourceUrl.trim() == OFFICIAL_STARTER_REGISTRY_URL
         val hasPubKey = !registryPublicKeyPem.isNullOrBlank()
         val hasSig = !entry.signature.isNullOrBlank()
+        if (isOfficial) {
+            if (!hasPubKey || !hasSig) {
+                return BpxTrustStatus.SIGNATURE_INVALID
+            }
+            val keyFingerprint = BpxRegistryKeyPinPolicy.fingerprintOf(registryPublicKeyPem)
+            if (!OFFICIAL_STARTER_REGISTRY_KEY_FINGERPRINT.equals(keyFingerprint, ignoreCase = true)) {
+                return BpxTrustStatus.SIGNATURE_INVALID
+            }
+            val verified = verifyPayloadSignature(
+                publicKeyPem = registryPublicKeyPem.orEmpty(),
+                signatureBase64 = entry.signature.orEmpty(),
+                payload = rawPayloadBytes,
+            )
+            return if (verified) BpxTrustStatus.OFFICIAL_REGISTRY else BpxTrustStatus.SIGNATURE_INVALID
+        }
         if (hasSig != hasPubKey) {
             return BpxTrustStatus.SIGNATURE_INVALID
         }
@@ -59,17 +82,9 @@ internal object BpxSignatureVerifier {
                 signatureBase64 = entry.signature.orEmpty(),
                 payload = rawPayloadBytes,
             )
-            return if (verified) {
-                if (isOfficial) BpxTrustStatus.OFFICIAL_REGISTRY else BpxTrustStatus.SIGNATURE_VERIFIED
-            } else {
-                BpxTrustStatus.SIGNATURE_INVALID
-            }
+            return if (verified) BpxTrustStatus.SIGNATURE_VERIFIED else BpxTrustStatus.SIGNATURE_INVALID
         }
-        return if (isOfficial && entry.sha256.isNotBlank()) {
-            BpxTrustStatus.OFFICIAL_REGISTRY
-        } else {
-            BpxTrustStatus.COMMUNITY_UNVERIFIED
-        }
+        return BpxTrustStatus.COMMUNITY_UNVERIFIED
     }
 
     internal fun verifyPayloadSignature(
@@ -134,6 +149,27 @@ internal object BpxRegistryKeyPinPolicy {
     }
 }
 
+/**
+ * 吊销匹配策略：
+ * 仅对来源严格匹配当前订阅源且当前仍处于启用状态的已安装扩展生效，
+ * 避免第三方订阅源伪造 `revokedIds` 影响官方扩展、其他订阅源或本地导入扩展。
+ */
+internal object BpxRegistryRevocationPolicy {
+    fun findRevokedInstalledRecords(
+        registrySourceUrl: String,
+        revokedIds: Set<String>,
+        installed: List<InstalledBpxRecord>,
+    ): List<InstalledBpxRecord> {
+        if (revokedIds.isEmpty() || installed.isEmpty()) return emptyList()
+        val expectedOrigin = "registry:${registrySourceUrl.trim()}"
+        return installed.filter { record ->
+            record.enabled &&
+                record.sourceOrigin.trim() == expectedOrigin &&
+                record.manifest.id in revokedIds
+        }
+    }
+}
+
 object BpxRegistryManager {
     private val json = Json { ignoreUnknownKeys = true }
     private val httpClient by lazy {
@@ -191,10 +227,13 @@ object BpxRegistryManager {
         prefs.edit().putString(pinPrefKey(sourceUrl), fingerprint).apply()
     }
 
-    fun hasPinnedKey(context: Context, sourceUrl: String): Boolean =
-        !readPinnedFingerprint(context, sourceUrl).isNullOrBlank()
+    fun hasPinnedKey(context: Context, sourceUrl: String): Boolean {
+        if (sourceUrl.trim() == OFFICIAL_STARTER_REGISTRY_URL) return false
+        return !readPinnedFingerprint(context, sourceUrl).isNullOrBlank()
+    }
 
     fun clearPinnedKey(context: Context, sourceUrl: String) {
+        if (sourceUrl.trim() == OFFICIAL_STARTER_REGISTRY_URL) return
         val prefs = context.applicationContext.getSharedPreferences(PREFS_BPX_REGISTRIES, Context.MODE_PRIVATE)
         prefs.edit().remove(pinPrefKey(sourceUrl)).apply()
     }
@@ -222,22 +261,38 @@ object BpxRegistryManager {
                         if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
                         require(!resp.body.source().request(2L * 1024 * 1024 + 1)) { "仓库清单超过 2 MiB" }
                         val manifest = json.decodeFromString(BpxRegistryManifest.serializer(), resp.body.string())
-                        when (val decision = BpxRegistryKeyPinPolicy.evaluate(readPinnedFingerprint(context, url), manifest.publicKeyPem)) {
+                        val isOfficial = url.trim() == OFFICIAL_STARTER_REGISTRY_URL
+                        val pinnedFingerprint = if (isOfficial) {
+                            OFFICIAL_STARTER_REGISTRY_KEY_FINGERPRINT
+                        } else {
+                            readPinnedFingerprint(context, url)
+                        }
+                        when (val decision = BpxRegistryKeyPinPolicy.evaluate(pinnedFingerprint, manifest.publicKeyPem)) {
                             is BpxRegistryPinDecision.Trusted -> {
-                                if (decision.newlyPinned && decision.fingerprint != null) {
+                                if (!isOfficial && decision.newlyPinned && decision.fingerprint != null) {
                                     writePinnedFingerprint(context, url, decision.fingerprint)
                                 }
                             }
                             is BpxRegistryPinDecision.KeyChanged -> {
-                                val reason = if (decision.actualFingerprint.isEmpty()) {
-                                    "订阅源移除了已钉扎的签名公钥，请确认来源安全后移除并重新添加"
-                                } else {
-                                    "订阅源签名公钥已变化，已拦截静默信任；确认安全后请移除并重新添加"
+                                val reason = when {
+                                    isOfficial -> "官方扩展源签名公钥校验未通过，已拦截信任；请确认网络环境或升级应用"
+                                    decision.actualFingerprint.isEmpty() ->
+                                        "订阅源移除了已钉扎的签名公钥，请确认来源安全后移除并重新添加"
+                                    else -> "订阅源签名公钥已变化，已拦截静默信任；确认安全后请移除并重新添加"
                                 }
                                 throw SecurityException(reason)
                             }
                         }
-                        LoadedBpxRegistry(sourceUrl = url, manifest = manifest)
+                        val revokedInstalledIds = enforceRevocations(
+                            context = context,
+                            sourceUrl = url,
+                            revokedIds = manifest.revokedIds.toSet(),
+                        )
+                        LoadedBpxRegistry(
+                            sourceUrl = url,
+                            manifest = manifest,
+                            revokedInstalledIds = revokedInstalledIds,
+                        )
                     }
                 }.getOrElse { err ->
                     if (err is CancellationException) throw err
@@ -308,6 +363,29 @@ object BpxRegistryManager {
                 parsed.copy(signerFingerprint = fingerprint)
             }
         }
+
+    private suspend fun enforceRevocations(
+        context: Context,
+        sourceUrl: String,
+        revokedIds: Set<String>,
+    ): List<String> {
+        if (revokedIds.isEmpty()) return emptyList()
+        BpxInstaller.ensureLoaded(context)
+        val targets = BpxRegistryRevocationPolicy.findRevokedInstalledRecords(
+            registrySourceUrl = sourceUrl,
+            revokedIds = revokedIds,
+            installed = BpxInstaller.extensionsFlow.value,
+        )
+        if (targets.isEmpty()) return emptyList()
+        val reason = "该扩展已被订阅源吊销，已自动停用"
+        val disabledIds = mutableListOf<String>()
+        for (record in targets) {
+            BpxInstaller.disableForRevocation(context, record, reason)
+            BpxRuntimeLogStore.append(record.manifest.id, "registry:revoked", BpxLogLevel.ERROR, reason)
+            disabledIds += record.manifest.id
+        }
+        return disabledIds
+    }
 
     fun hasNewerVersion(remoteVersion: String, installedVersion: String?): Boolean {
         if (installedVersion.isNullOrBlank()) return false

@@ -42,8 +42,9 @@ const checks = {
   'detail.companion': out => assert.equal(out.blocks[0].content, 'Demo'),
   'player.track': out => assert.equal(out.markers[0].startSec, 0),
   'home.lens': out => assert.equal(out[0].bvid, 'BVdemo'),
-  'community.craft': out => assert.ok(out.pinnedCard.summary.includes('1')),
-  'action.menu': out => assert.equal(out.toast, 'Demo'),
+    'community.craft': out => assert.ok(out.pinnedCard.summary.includes('1')),
+    'comment.composer': manifest => assert.ok(manifest.composer.tabs.length >= 2),
+    'action.menu': out => assert.equal(out.toast, 'Demo'),
   'feed.pipe': manifest => assert.ok(manifest.rules.length > 0),
   'theme.skin': manifest => assert.ok(manifest.skin.tokens.light),
 }
@@ -54,7 +55,7 @@ for (const [slot, check] of Object.entries(checks)) {
     try {
       const dir = join(root, 'example')
       execFileSync(process.execPath, [create, 'test.local.example', '--slot=' + slot, dir])
-      const json = slot === 'feed.pipe' || slot === 'theme.skin'
+      const json = slot === 'feed.pipe' || slot === 'theme.skin' || slot === 'comment.composer'
       const source = readFileSync(join(dir, 'example.bpx.' + (json ? 'json' : 'js')), 'utf8')
       const result = validateBpxContent(source)
       assert.equal(result.ok, true, JSON.stringify(result.issues))

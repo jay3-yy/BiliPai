@@ -14,7 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ID_REGEX = /^[a-z0-9]+(\.[a-z0-9_]+){1,4}$/
-const SLOTS = ['feed.pipe', 'detail.companion', 'player.track', 'home.lens', 'community.craft', 'theme.skin', 'action.menu']
+const SLOTS = ['feed.pipe', 'detail.companion', 'player.track', 'home.lens', 'community.craft', 'comment.composer', 'theme.skin', 'action.menu']
 
 const args = process.argv.slice(2)
 const slotArg = args.find((a) => a.startsWith('--slot='))
@@ -41,7 +41,7 @@ if (targetArg && (slot !== 'action.menu' || !actionTargets.includes(target))) {
   console.error('请为 action.menu 选择有效位置', actionTargets.join(', '))
   process.exit(1)
 }
-if (events.length && (['theme.skin', 'feed.pipe'].includes(slot) || events.some(e => !eventNames.includes(e)) ||
+if (events.length && (['theme.skin', 'feed.pipe', 'comment.composer'].includes(slot) || events.some(e => !eventNames.includes(e)) ||
     events.length !== new Set(events).size)) {
   console.error('仅脚本可订阅事件，可选事件为', eventNames.join(', '))
   process.exit(1)
@@ -58,7 +58,7 @@ fs.mkdirSync(outDir, { recursive: true })
 const dtsPath = fileURLToPath(new URL('../types/bpx-env.d.ts', import.meta.url))
 const dts = fs.readFileSync(dtsPath, 'utf8')
 
-const isDeclarative = slot === 'feed.pipe' || slot === 'theme.skin'
+const isDeclarative = slot === 'feed.pipe' || slot === 'theme.skin' || slot === 'comment.composer'
 const mainFileName = isDeclarative ? `${shortName}.bpx.json` : `${shortName}.bpx.js`
 
 const contextGrant = {
@@ -79,7 +79,51 @@ const handlerExample = {
 }[slot]
 
 const mainContent =
-  slot === 'theme.skin'
+  slot === 'comment.composer'
+    ? JSON.stringify(
+        {
+          bpxVersion: 2,
+          id: extId,
+          name: shortName,
+          version: '1.0.0',
+          description: '自定义评论键盘与常用语模板示例',
+          license: 'MIT',
+          author: { name: 'YourName', biliMid: 10000 },
+          mounts: [{ slot: 'comment.composer', id: 'composer_main', title: shortName, priority: 5 }],
+          settings: [
+            { key: 'custom_phrases', type: 'stringList', title: '常用语（每行一条）', default: ['感谢课代表省流，已三连！', '蹲一个出处/BGM {{cursor}}'] }
+          ],
+          composer: {
+            tabs: [
+              {
+                id: 'quick_keys',
+                title: '快捷键盘',
+                layout: 'keyboard',
+                columns: 4,
+                keys: [
+                  { label: '时间点', insert: '{{time}} ', style: 'accent', span: 2 },
+                  { label: '「」', insert: '「{{selection}}{{cursor}}」', variants: ['【{{selection}}{{cursor}}】', '（{{selection}}{{cursor}}）'] },
+                  { label: '退格', action: 'backspace', style: 'muted' },
+                  { label: '@对方', insert: '{{replyTo}} {{cursor}}' },
+                  { label: '日期', insert: '{{date}} ' },
+                  { label: '换行', action: 'newline', style: 'muted' },
+                  { label: '撤销', action: 'undo', style: 'muted' }
+                ]
+              },
+              {
+                id: 'phrases',
+                title: '我的常用语',
+                layout: 'kaomoji',
+                settingsKey: 'custom_phrases',
+                keys: []
+              }
+            ]
+          }
+        },
+        null,
+        2
+      ) + '\n'
+    : slot === 'theme.skin'
     ? JSON.stringify(
         {
           bpxVersion: 2,

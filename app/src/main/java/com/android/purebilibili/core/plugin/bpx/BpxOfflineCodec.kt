@@ -25,6 +25,7 @@ object BpxOfflineCodec {
         "player.track",
         "home.lens",
         "community.craft",
+        "comment.composer",
         "theme.skin",
         "action.menu",
     )
@@ -151,7 +152,9 @@ object BpxOfflineCodec {
                 val target = requireNotNull(BpxActionTarget.resolve(mount.target)) { "未知的快捷动作位置" }
                 require(target == BpxActionTarget.DETAIL || manifest.bpxVersion == 2) { "此动作位置需要 BPX v2" }
             }
-            if (format == "json") require(mount.slot == "feed.pipe" || mount.slot == "theme.skin") {
+            if (format == "json") require(
+                mount.slot == "feed.pipe" || mount.slot == "theme.skin" || mount.slot == "comment.composer"
+            ) {
                 "此插槽需要脚本处理函数"
             }
             require(mount.slot in allowedSlots) { localizedString(R.string.w17_bpx_unknown_mount_fmt, "未知挂载插槽: ${mount.slot}", mount.slot) }
@@ -190,6 +193,7 @@ object BpxOfflineCodec {
                 require(field.options.isNotEmpty()) { "选项设置项 ${field.key} 缺少 options" }
             }
         }
+        BpxComposerPolicy.validate(manifest, format)
         if (format == "js") {
             val codeWithoutLiterals = stripCommentsAndStrings(source)
             require(!Regex("\\b(eval|XMLHttpRequest|localStorage)\\b").containsMatchIn(codeWithoutLiterals)) {

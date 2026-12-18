@@ -659,6 +659,18 @@ fun PluginsContent(
         }
     }
 
+    val localStickerZipPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            com.android.purebilibili.core.plugin.bpx.BpxLocalStickerPackImporter
+                .importZipAsPreview(context, uri)
+                .onSuccess { preview -> bpxPreview = preview }
+                .onFailure { err -> showToast(err.message ?: "表情包压缩包导入失败") }
+        }
+    }
+
     val jsPluginPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
@@ -910,8 +922,13 @@ fun PluginsContent(
                             onClick = if (isLoadingBpxRegistries) null else ({
                                 isLoadingBpxRegistries = true
                                 scope.launch {
-                                    loadedBpxRegistries = BpxRegistryManager.fetchAllSubscribedRegistries(context)
+                                    val fetched = BpxRegistryManager.fetchAllSubscribedRegistries(context)
+                                    loadedBpxRegistries = fetched
                                     isLoadingBpxRegistries = false
+                                    val revokedIds = fetched.flatMap { it.revokedInstalledIds }.distinct()
+                                    if (revokedIds.isNotEmpty()) {
+                                        showToast("已自动停用被订阅源吊销的扩展：${revokedIds.joinToString("、")}")
+                                    }
                                 }
                             }),
                         )
@@ -922,6 +939,30 @@ fun PluginsContent(
                             subtitle = "零执行静态解析与源码审计，基于 QuickJS 轻量沙盒运行",
                             onClick = { bpxFilePicker.launch("*/*") },
                         )
+                        AppPreferenceDivider()
+                        AppPreference(
+                            icon = rememberSettingsVector(R.drawable.ph_file_arrow_up_24, R.drawable.ms_upload_file_fill_24),
+                            title = "导入本地表情包 (.zip)",
+                            subtitle = "解压 PNG / JPEG / GIF / WebP 到私有目录，零联网直接作为评论图片发送",
+                            onClick = { localStickerZipPicker.launch("application/zip") },
+                        )
+                        com.android.purebilibili.core.plugin.bpx.BpxBuiltinCatalog.entries.forEach { builtin ->
+                            val alreadyInstalled = installedBpxExtensions.any { it.manifest.id == builtin.id }
+                            AppPreferenceDivider()
+                            AppPreference(
+                                icon = rememberSettingsVector(R.drawable.ph_compass_24, R.drawable.ms_dashboard_24),
+                                title = "内置示例 · ${builtin.name}",
+                                subtitle = if (alreadyInstalled) "已安装 · 点击可查看或重新装入" else builtin.description,
+                                onClick = {
+                                    scope.launch {
+                                        com.android.purebilibili.core.plugin.bpx.BpxBuiltinCatalog
+                                            .loadPreview(context, builtin)
+                                            .onSuccess { preview -> bpxPreview = preview }
+                                            .onFailure { err -> showToast(err.message ?: "加载内置示例失败") }
+                                    }
+                                },
+                            )
+                        }
                         AppPreferenceDivider()
                         AppPreference(
                             icon = rememberSettingsVector(R.drawable.ph_file_text_24, R.drawable.ms_text_snippet_24),
@@ -2291,9 +2332,14 @@ fun PluginsContent(
                                                     .clearPinnedKey(context, url)
                                                 isLoadingBpxRegistries = true
                                                 scope.launch {
-                                                    loadedBpxRegistries = com.android.purebilibili.core.plugin.bpx.BpxRegistryManager
+                                                    val fetched = com.android.purebilibili.core.plugin.bpx.BpxRegistryManager
                                                         .fetchAllSubscribedRegistries(context)
+                                                    loadedBpxRegistries = fetched
                                                     isLoadingBpxRegistries = false
+                                                    val revokedIds = fetched.flatMap { it.revokedInstalledIds }.distinct()
+                                                    if (revokedIds.isNotEmpty()) {
+                                                        showToast("已自动停用被订阅源吊销的扩展：${revokedIds.joinToString("、")}")
+                                                    }
                                                 }
                                             }
                                         ) {
@@ -2358,9 +2404,14 @@ fun PluginsContent(
                                 showBpxRegistrySourceDialog = false
                                 isLoadingBpxRegistries = true
                                 scope.launch {
-                                    loadedBpxRegistries = com.android.purebilibili.core.plugin.bpx.BpxRegistryManager
+                                    val fetched = com.android.purebilibili.core.plugin.bpx.BpxRegistryManager
                                         .fetchAllSubscribedRegistries(context)
+                                    loadedBpxRegistries = fetched
                                     isLoadingBpxRegistries = false
+                                    val revokedIds = fetched.flatMap { it.revokedInstalledIds }.distinct()
+                                    if (revokedIds.isNotEmpty()) {
+                                        showToast("已自动停用被订阅源吊销的扩展：${revokedIds.joinToString("、")}")
+                                    }
                                 }
                             }
                             .onFailure { err ->

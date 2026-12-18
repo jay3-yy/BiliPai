@@ -44,6 +44,7 @@ data class BpxPermissions(
     val externalPlayback: Boolean = false,
     val clipboardWrite: Boolean = false,
     val openExternalLink: Boolean = false,
+    val draftRead: Boolean = false,
     val events: List<String> = emptyList(),
 )
 
@@ -113,6 +114,63 @@ data class BpxSkinSpec(
 )
 
 @Serializable
+data class BpxComposerKey(
+    val label: String,
+    val insert: String = "",
+    val action: String = "insert",
+    val span: Int = 1,
+    val hint: String? = null,
+    val style: String = "normal",
+    val imageUrl: String? = null,
+    val variants: List<String> = emptyList(),
+    val entry: String? = null,
+)
+
+@Serializable
+data class BpxComposerChoice(
+    val label: String,
+    val insertText: String? = null,
+    val replaceText: String? = null,
+    val imageUrl: String? = null,
+    val hint: String? = null,
+)
+
+@Serializable
+data class BpxComposerTransformResult(
+    val replaceText: String? = null,
+    val insertText: String? = null,
+    val toast: String? = null,
+    val choices: List<BpxComposerChoice> = emptyList(),
+)
+
+data class BpxComposerVideoContext(
+    val bvid: String = "",
+    val aid: Long = 0L,
+    val cid: Long = 0L,
+    val title: String = "",
+    val desc: String = "",
+    val ownerName: String = "",
+    val ownerMid: Long = 0L,
+    val durationSec: Long = 0L,
+    val url: String = "",
+)
+
+@Serializable
+data class BpxComposerTab(
+    val id: String,
+    val title: String,
+    val layout: String = "keyboard",
+    val columns: Int = 4,
+    val keys: List<BpxComposerKey> = emptyList(),
+    val settingsKey: String? = null,
+)
+
+@Serializable
+data class BpxComposerSpec(
+    val tabs: List<BpxComposerTab> = emptyList(),
+)
+
+@Serializable
 data class BpxManifest(
     val bpxVersion: Int = 2,
     val id: String,
@@ -127,6 +185,7 @@ data class BpxManifest(
     val settings: List<BpxSettingField> = emptyList(),
     val rules: List<Rule> = emptyList(),
     val skin: BpxSkinSpec? = null,
+    val composer: BpxComposerSpec? = null,
 )
 
 @Serializable
@@ -179,6 +238,7 @@ data class BpxPreviewPackage(
             "player.track" -> localizedString(R.string.w17_bpx_mount_player, "播放器进度条区间与外挂弹幕/字幕轨")
             "home.lens" -> localizedString(R.string.w17_bpx_mount_top, "首页顶栏算法透镜/频道 Tab")
             "community.craft" -> localizedString(R.string.w17_bpx_mount_cmt, "视频评论区置顶提炼与净化")
+            "comment.composer" -> "评论输入扩展键盘与表情包"
             "theme.skin" -> localizedString(R.string.w17_bpx_mount_skin, "三材质（MD3 / Miuix / 液态玻璃）光学主题")
             "action.menu" -> when (BpxActionTarget.resolve(mount.target)) {
                 BpxActionTarget.CARD -> localizedString(R.string.bpx_video_card, "视频卡片")

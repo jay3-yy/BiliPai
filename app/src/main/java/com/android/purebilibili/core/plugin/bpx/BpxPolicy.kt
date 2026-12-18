@@ -22,7 +22,9 @@ internal fun BpxPreviewPackage.inheritedSettings(old: InstalledBpxRecord?): Map<
 internal fun BpxPermissions.filterContext(input: JsonObject): JsonObject =
     JsonObject(input.filterKeys { key ->
         when (key) {
-            "target", "callback" -> true
+            "target", "callback", "keyLabel" -> true
+            "draft", "selection" -> draftRead
+            "replyTo" -> draftRead || "comments" in videoContext
             "comments", "comment" -> "comments" in videoContext
             "positionMs" -> "playbackPosition" in videoContext
             "subtitles" -> "subtitles" in videoContext

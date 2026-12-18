@@ -31,17 +31,43 @@ internal class BpxHtmlSession(
     private val maxDocs: Int = 16,
     private val maxHtmlBytes: Int = 1024 * 1024,
     private val maxSelectLimit: Int = 200,
+    private val maxFragmentCacheDocs: Int = 4,
+    private val maxCacheableFragmentBytes: Int = 128 * 1024,
 ) : AutoCloseable {
     private val json = Json { encodeDefaults = true }
     private val docs = LinkedHashMap<Int, Document>()
+    private val fragmentDocs = object : LinkedHashMap<String, Document>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Document>?): Boolean =
+            size > maxFragmentCacheDocs
+    }
     private var nextDocId = 1
 
-    @Synchronized
-    fun parse(html: String, baseUri: String = ""): String {
+    private fun requireWithinByteLimit(html: String): Int {
+        require(html.length <= maxHtmlBytes) {
+            "HTML 输入超过 ${maxHtmlBytes / 1024} KiB 限制"
+        }
         val bytes = html.toByteArray(Charsets.UTF_8).size
         require(bytes <= maxHtmlBytes) {
             "HTML 输入超过 ${maxHtmlBytes / 1024} KiB 限制"
         }
+        return bytes
+    }
+
+    private fun parseOrReuseFragment(fragmentHtml: String): Document {
+        val bytes = requireWithinByteLimit(fragmentHtml)
+        if (bytes <= maxCacheableFragmentBytes) {
+            fragmentDocs[fragmentHtml]?.let { return it }
+        }
+        val doc = Jsoup.parseBodyFragment(fragmentHtml)
+        if (bytes <= maxCacheableFragmentBytes && maxFragmentCacheDocs > 0) {
+            fragmentDocs[fragmentHtml] = doc
+        }
+        return doc
+    }
+
+    @Synchronized
+    fun parse(html: String, baseUri: String = ""): String {
+        requireWithinByteLimit(html)
         val doc = if (baseUri.isNotBlank()) Jsoup.parse(html, baseUri) else Jsoup.parse(html)
         if (docs.size >= maxDocs) {
             val oldestKey = docs.keys.firstOrNull()
@@ -81,7 +107,7 @@ internal class BpxHtmlSession(
         val trimmed = selector.trim()
         require(trimmed.isNotEmpty()) { "CSS 选择器不能为空" }
         val bounded = limit.coerceIn(1, maxSelectLimit)
-        val doc = Jsoup.parseBodyFragment(fragmentHtml)
+        val doc = parseOrReuseFragment(fragmentHtml)
         val elements = doc.body().select(trimmed).take(bounded).map { it.toSnapshot() }
         return json.encodeToString(elements)
     }
@@ -90,7 +116,7 @@ internal class BpxHtmlSession(
     fun selectOneFragment(fragmentHtml: String, selector: String): String {
         val trimmed = selector.trim()
         require(trimmed.isNotEmpty()) { "CSS 选择器不能为空" }
-        val doc = Jsoup.parseBodyFragment(fragmentHtml)
+        val doc = parseOrReuseFragment(fragmentHtml)
         val element = doc.body().selectFirst(trimmed)?.toSnapshot() ?: return "null"
         return json.encodeToString(element)
     }
@@ -98,6 +124,7 @@ internal class BpxHtmlSession(
     @Synchronized
     override fun close() {
         docs.clear()
+        fragmentDocs.clear()
     }
 
     private fun Element.toSnapshot(): BpxHtmlElementSnapshot {

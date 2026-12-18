@@ -225,4 +225,21 @@ class BpxQuickJsEngineTest {
             storageDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun htmlSession_rejectsOversizedFragmentAndReusesCachedFragment() {
+        val session = BpxHtmlSession(maxHtmlBytes = 128, maxFragmentCacheDocs = 2, maxCacheableFragmentBytes = 128)
+        session.use {
+            val fragment = "<div class='card'><a class='t'>Hi</a><span class='s'>12</span></div>"
+            assertTrue(it.selectOneFragment(fragment, "a.t").contains("Hi"))
+            assertTrue(it.selectOneFragment(fragment, "span.s").contains("12"))
+            val oversized = "<p>" + "x".repeat(200) + "</p>"
+            assertFailsWith<IllegalArgumentException> {
+                it.selectFragment(oversized, "p")
+            }
+            assertFailsWith<IllegalArgumentException> {
+                it.selectOneFragment(oversized, "p")
+            }
+        }
+    }
 }

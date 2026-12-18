@@ -118,6 +118,7 @@ type BpxSlotName =
   | 'player.track'
   | 'home.lens'
   | 'community.craft'
+  | 'comment.composer'
   | 'feed.pipe'
   | 'theme.skin';
 
@@ -191,6 +192,8 @@ interface BpxPermissions {
   clipboardWrite?: boolean;
   /** Required to return `openUri` (HTTPS only) in `action.menu` or sheet buttons. */
   openExternalLink?: boolean;
+  /** Allows reading the active comment draft only when user explicitly clicks a `script` composer key. */
+  draftRead?: boolean;
   /** Lifecycle events delivered to `handlers.onEvent`. */
   events?: BpxLifecycleEventName[];
 }
@@ -293,6 +296,71 @@ interface BpxManifest {
   rules?: Record<string, unknown>[];
   /** Declarative skin palette used by `.bpx.json` `theme.skin` packages. */
   skin?: BpxSkinSpec;
+  /** Declarative custom keyboard / sticker tabs used by `comment.composer` packages. */
+  composer?: BpxComposerSpec;
+}
+
+type BpxComposerLayout = 'keyboard' | 'kaomoji' | 'stickers';
+type BpxComposerKeyAction = 'insert' | 'backspace' | 'newline' | 'clear_selection' | 'undo' | 'script';
+type BpxComposerKeyStyle = 'normal' | 'accent' | 'muted';
+
+interface BpxComposerKey {
+  label: string;
+  /** Supports `{{time}}`, `{{selection}}`, `{{replyTo}}`, `{{date}}`, and `{{cursor}}` placeholders. */
+  insert?: string;
+  action?: BpxComposerKeyAction;
+  span?: number;
+  hint?: string;
+  style?: BpxComposerKeyStyle;
+  /** HTTPS URL declared in `permissions.networkDomains` (required for `stickers` tabs). */
+  imageUrl?: string;
+  /** Optional long-press variants (up to 12 items; placeholders supported). */
+  variants?: string[];
+  /** Handler function name in `handlers` when `action` is `"script"` (`.bpx.js` v2 only). */
+  entry?: string;
+}
+
+interface BpxComposerContext {
+  keyLabel: string;
+  /** Included only when `permissions.draftRead` is true. */
+  draft?: string;
+  /** Included only when `permissions.draftRead` is true. */
+  selection?: string;
+  positionMs?: number;
+  replyTo?: string;
+}
+
+interface BpxComposerChoice {
+  label: string;
+  insertText?: string;
+  replaceText?: string;
+  /** HTTPS URL declared in `permissions.networkDomains` (attaches as comment image on tap). */
+  imageUrl?: string;
+  hint?: string;
+}
+
+interface BpxComposerTransformResult {
+  /** Shown as a preview banner; user must click Apply before replacing the draft. */
+  replaceText?: string;
+  /** Inserted at cursor when `replaceText` is omitted. */
+  insertText?: string;
+  toast?: string;
+  /** Optional selectable candidates (text inserts, rewrites, or image stickers). */
+  choices?: BpxComposerChoice[];
+}
+
+interface BpxComposerTab {
+  id: string;
+  title: string;
+  layout?: BpxComposerLayout;
+  columns?: number;
+  /** Optional `stringList` setting key whose lines are expanded dynamically into buttons. */
+  settingsKey?: string;
+  keys?: BpxComposerKey[];
+}
+
+interface BpxComposerSpec {
+  tabs: BpxComposerTab[];
 }
 
 // ==================== Slot Context & Output Contracts ====================

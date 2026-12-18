@@ -339,7 +339,7 @@ class BpxV2CorePolicyTest {
             ),
         )
         assertEquals(
-            BpxTrustStatus.OFFICIAL_REGISTRY,
+            BpxTrustStatus.SIGNATURE_INVALID,
             BpxSignatureVerifier.evaluateTrust(
                 OFFICIAL_STARTER_REGISTRY_URL,
                 null,
@@ -347,6 +347,91 @@ class BpxV2CorePolicyTest {
                 payload,
             ),
         )
+        assertEquals(
+            BpxTrustStatus.SIGNATURE_INVALID,
+            BpxSignatureVerifier.evaluateTrust(
+                OFFICIAL_STARTER_REGISTRY_URL,
+                pubPem,
+                signedEntry,
+                payload,
+            ),
+        )
+    }
+
+    @Test
+    fun officialRegistryKeyPin_matchesMarketplaceKeyAndVerifiesRealOfficialEntry() {
+        val officialPubPem = """
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEuXe37xcI2ptZxGbTPeorM730VLPp
+            djB+Qn1N+t+pa1Zs3ekGLK8bKeNLenCk6HKSqeHTchdV/hWZhQQ/uISiaw==
+            -----END PUBLIC KEY-----
+        """.trimIndent()
+        assertEquals(
+            OFFICIAL_STARTER_REGISTRY_KEY_FINGERPRINT,
+            BpxRegistryKeyPinPolicy.fingerprintOf(officialPubPem),
+        )
+        val payloadFile = listOf(
+            File("../plugins/bpx-cookbook/desc-chapters.bpx.js"),
+            File("plugins/bpx-cookbook/desc-chapters.bpx.js"),
+        ).firstOrNull { it.isFile } ?: return
+        val payloadBytes = payloadFile.readText(Charsets.UTF_8).trim().toByteArray(Charsets.UTF_8)
+        val entry = BpxRegistryExtensionEntry(
+            id = "official.player.desc_chapters",
+            name = "简介时间轴自动章节",
+            version = "1.0.0",
+            downloadUrl = "https://jay3-yy.github.io/BiliPai-Plugins/extensions/desc-chapters.bpx.js",
+            sha256 = "64177b3a9d082c3019cd072adc30d826009e706f26760698f691fcdaef2747f6",
+            signature = "MEUCIQCDu9j5iaB0qSQ4fDIAjIDCDz4KDlClPNLgzCPQtNQ3HgIgJFnsXcl3uQaXEfbk2lt7rvmgdjblp2COfk4dfKnOBmA=",
+        )
+        assertEquals(
+            BpxTrustStatus.OFFICIAL_REGISTRY,
+            BpxSignatureVerifier.evaluateTrust(
+                registrySourceUrl = OFFICIAL_STARTER_REGISTRY_URL,
+                registryPublicKeyPem = officialPubPem,
+                entry = entry,
+                rawPayloadBytes = payloadBytes,
+            ),
+        )
+    }
+
+    @Test
+    fun registryRevocationPolicy_onlyDisablesEnabledRecordsFromSameSource() {
+        fun record(id: String, sourceOrigin: String, enabled: Boolean) = InstalledBpxRecord(
+            manifest = BpxManifest(
+                bpxVersion = 2,
+                id = id,
+                name = id,
+                author = BpxAuthor("Tester"),
+                mounts = listOf(BpxMount(slot = "action.menu", target = "video_detail", entry = "onAction")),
+            ),
+            format = "js",
+            sha256 = "deadbeef",
+            sourceFileName = "$id.bpx.js",
+            installedAtMs = 1L,
+            enabled = enabled,
+            sourceOrigin = sourceOrigin,
+        )
+        val officialUrl = OFFICIAL_STARTER_REGISTRY_URL
+        val thirdPartyUrl = "https://community.example/registry.json"
+        val installed = listOf(
+            record("official.a", "registry:$officialUrl", enabled = true),
+            record("official.disabled", "registry:$officialUrl", enabled = false),
+            record("community.local", "local", enabled = true),
+            record("community.other", "registry:$thirdPartyUrl", enabled = true),
+        )
+        val matched = BpxRegistryRevocationPolicy.findRevokedInstalledRecords(
+            registrySourceUrl = thirdPartyUrl,
+            revokedIds = setOf("official.a", "community.local", "community.other"),
+            installed = installed,
+        )
+        assertEquals(listOf("community.other"), matched.map { it.manifest.id })
+
+        val officialMatched = BpxRegistryRevocationPolicy.findRevokedInstalledRecords(
+            registrySourceUrl = officialUrl,
+            revokedIds = setOf("official.a", "official.disabled", "community.other"),
+            installed = installed,
+        )
+        assertEquals(listOf("official.a"), officialMatched.map { it.manifest.id })
     }
 
     @Test
