@@ -139,7 +139,7 @@ val buildReleaseTag = providers.gradleProperty("bili.build.releaseTag")
     .get()
 // Fork 自动更新源与版本号覆盖：CI 发布时注入自身仓库 owner/name 与 fork 版本号。
 val buildRepoOwner = providers.gradleProperty("bili.repo.owner")
-    .orElse("chenfei")
+    .orElse("cfjtt")
     .get()
 val buildRepoName = providers.gradleProperty("bili.repo.name")
     .orElse("BiliPai")

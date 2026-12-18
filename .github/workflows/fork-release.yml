@@ -1,12 +1,12 @@
 name: Fork Release APK
 
-# Fork 自动化发布：push 到 main / 手动触发时构建 dev APK（R8 + 资源裁剪 + baseline profile），
+# Fork 自动化发布：push 到 workbuddy-biliPai / 手动触发时构建 dev APK（R8 + 资源裁剪 + baseline profile），
 # 生成 build-metadata.json 与 checksums.txt，并发布到本仓库自己的 GitHub Release。
 # 应用内自动更新（AppUpdateChecker）读取的正是本仓库 Release，因此发布后即可收到更新。
 
 on:
   push:
-    branches: [main]
+    branches: [workbuddy-biliPai]
     paths:
       - 'app/**'
       - 'build.gradle.kts'
@@ -21,11 +21,12 @@ permissions:
   packages: read
 
 concurrency:
-  group: fork-release-${{ github.ref }}
+  group: fork-release-workbuddy-biliPai
   cancel-in-progress: false
 
 env:
   NATIVE_TARGET: "arm64-v8a"
+  TARGET_BRANCH: "workbuddy-biliPai"
 
 jobs:
   build-and-release:
@@ -34,6 +35,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: workbuddy-biliPai
           fetch-depth: 0
 
       - name: Set up Java 21
@@ -54,13 +56,36 @@ jobs:
       - name: Configure signing
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          BILI_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          BILI_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          BILI_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          CUSTOM_DEV_SIGNING_BUNDLE: ${{ secrets.CUSTOM_DEV_SIGNING_BUNDLE }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$BILI_RELEASE_STORE_PASSWORD" ] && [ -n "$BILI_RELEASE_KEY_ALIAS" ] && [ -n "$BILI_RELEASE_KEY_PASSWORD" ]; then
+          set -euo pipefail
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_ALIAS" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            echo "BILI_RELEASE_STORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            {
+              echo "BILI_RELEASE_STORE_FILE=$RUNNER_TEMP/release.keystore"
+              echo "BILI_RELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD"
+              echo "BILI_RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS"
+              echo "BILI_RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "SIGNED_WITH_RELEASE_KEYSTORE=true" >> "$GITHUB_ENV"
+          elif [ -n "$CUSTOM_DEV_SIGNING_BUNDLE" ]; then
+            BUNDLE="$RUNNER_TEMP/bilipai-custom-dev-signing.zip"
+            SIGNING_DIR="$RUNNER_TEMP/bilipai-custom-dev-signing"
+            mkdir -p "$SIGNING_DIR"
+            printf '%s' "$CUSTOM_DEV_SIGNING_BUNDLE" | base64 --decode > "$BUNDLE"
+            unzip -q "$BUNDLE" -d "$SIGNING_DIR"
+            source "$SIGNING_DIR/signing.env"
+            KEYSTORE="$SIGNING_DIR/bilipai-custom-dev.jks"
+            test -s "$KEYSTORE"
+            {
+              echo "BILI_RELEASE_STORE_FILE=$KEYSTORE"
+              echo "BILI_RELEASE_STORE_PASSWORD=${BILI_DEV_STORE_PASSWORD:-}"
+              echo "BILI_RELEASE_KEY_ALIAS=${BILI_DEV_KEY_ALIAS:-}"
+              echo "BILI_RELEASE_KEY_PASSWORD=${BILI_DEV_KEY_PASSWORD:-}"
+            } >> "$GITHUB_ENV"
             echo "SIGNED_WITH_RELEASE_KEYSTORE=true" >> "$GITHUB_ENV"
           else
             echo "::warning::未配置签名 secrets，本次使用 debug 签名构建；跨构建自动安装更新会因签名不一致失败。"
@@ -71,12 +96,11 @@ jobs:
         env:
           # GitHub Packages（Miuix SNAPSHOT）解析需要 token 鉴权
           GITHUB_TOKEN: ${{ github.token }}
-          BILI_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          BILI_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          BILI_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           REPO_OWNER: ${{ github.repository_owner }}
           REPO_NAME: ${{ github.event.repository.name }}
         run: |
+          set -euo pipefail
+          BUILD_SHA="$(git rev-parse HEAD)"
           BASE_CODE=$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)
           BASE_NAME=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -n 1)
           if [ -z "$BASE_CODE" ] || [ -z "$BASE_NAME" ]; then
@@ -84,16 +108,21 @@ jobs:
             exit 1
           fi
           BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
-          VERSION_CODE=$((BASE_CODE * 1000 + BUILD_NUMBER))
+          VERSION_CODE=$((BASE_CODE * 100000 + BUILD_NUMBER))
+          if [ "$VERSION_CODE" -gt 2100000000 ]; then
+            echo "Computed versionCode exceeds Android supported range: $VERSION_CODE"
+            exit 1
+          fi
           VERSION_NAME="${BASE_NAME}-fork.${BUILD_NUMBER}"
           RELEASE_TAG="v${VERSION_NAME}"
           {
+            echo "BUILD_SHA=${BUILD_SHA}"
             echo "VERSION_CODE=${VERSION_CODE}"
             echo "VERSION_NAME=${VERSION_NAME}"
             echo "RELEASE_TAG=${RELEASE_TAG}"
             echo "REPO_NAME_FALLBACK=${REPO_NAME:-BiliPai}"
           } >> "$GITHUB_ENV"
-          echo "Fork version: ${VERSION_NAME} (${VERSION_CODE})"
+          echo "Fork version: ${VERSION_NAME} (${VERSION_CODE}) from ${BUILD_SHA}"
 
           # 仅在 CI 工作区临时覆盖版本号（不提交）：versionCode 单调递增，versionName 去掉 -dev 后缀，
           # 这样应用内更新（比较 build-metadata.json 的 versionCode）能识别每次发布的新包。
@@ -104,8 +133,8 @@ jobs:
           ./gradlew --max-workers=4 \
             -Pbili.repo.owner="${REPO_OWNER}" \
             -Pbili.repo.name="${REPO_NAME:-BiliPai}" \
-            -Pbili.build.commitSha="${GITHUB_SHA}" \
-            -Pbili.build.gitRef="${GITHUB_REF}" \
+            -Pbili.build.commitSha="${BUILD_SHA}" \
+            -Pbili.build.gitRef="refs/heads/${TARGET_BRANCH}" \
             -Pbili.build.workflowRunId="${GITHUB_RUN_ID}" \
             -Pbili.build.workflowRunUrl="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
             -Pbili.build.releaseTag="${RELEASE_TAG}" \
@@ -114,6 +143,7 @@ jobs:
 
       - name: Collect release assets
         run: |
+          set -euo pipefail
           APK_DIR="${GITHUB_WORKSPACE}/app/build/outputs/bilipai/dev"
           APK_FILE=$(find "$APK_DIR" -maxdepth 1 -name "BiliPai-*.apk" -type f | head -n 1)
           if [ -z "$APK_FILE" ]; then
@@ -141,8 +171,8 @@ jobs:
               "appId": "com.android.purebilibili.dev",
               "versionName": os.environ["VERSION_NAME"],
               "versionCode": int(os.environ["VERSION_CODE"]),
-              "gitCommitSha": os.environ["GITHUB_SHA"],
-              "gitRef": os.environ["GITHUB_REF"],
+              "gitCommitSha": os.environ["BUILD_SHA"],
+              "gitRef": f"refs/heads/{os.environ['TARGET_BRANCH']}",
               "workflowRunId": os.environ["GITHUB_RUN_ID"],
               "workflowRunUrl": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
               "releaseTag": os.environ["RELEASE_TAG"],
@@ -166,13 +196,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           NOTES="$RUNNER_TEMP/release-notes.md"
           {
             echo "## BiliPai Fork ${VERSION_NAME}"
             echo ""
+            echo "- 分支：\`${TARGET_BRANCH}\`（提交 \`${BUILD_SHA}\`）"
             echo "- 自动更新源：本仓库 GitHub Release（应用内「检查更新」直接读取此 Release）"
-            echo "- 内置功能：自定义应用图标（桌面快捷方式）、冷启动「暗夜流光」全屏开屏动画、开屏等待首页渲染完成"
-            echo "- 安装包：\`BiliPai-${VERSION_NAME}-dev.apk\`（包名 com.android.purebilibili.dev，R8 + 资源裁剪 + baseline profile）"
+            echo "- 内置功能：自定义应用图标（桌面快捷方式）、冷启动「音浪跳字 · 幕布上移」全屏开屏动画、开屏等待首页渲染完成"
+            echo "- 安装包：\`BiliPai-${VERSION_NAME}.apk\`（包名 com.android.purebilibili.dev，R8 + 资源裁剪 + baseline profile）"
             echo "- 签名：$( [ "${SIGNED_WITH_RELEASE_KEYSTORE}" = "true" ] && echo "仓库 Release 密钥" || echo "debug 密钥（未配置 secrets）" )"
             echo ""
             echo "### 提交记录"
@@ -181,6 +213,8 @@ jobs:
             echo '```'
           } > "$NOTES"
           gh release create "$RELEASE_TAG" "${GITHUB_WORKSPACE}"/build/release-evidence/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${BUILD_SHA}" \
             --title "BiliPai ${VERSION_NAME} (Fork)" \
             --notes-file "$NOTES" \
             --latest

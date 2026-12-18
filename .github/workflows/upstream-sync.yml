@@ -1,8 +1,12 @@
 name: Sync Upstream
 
 # 每天自动检测原作者仓库（jay3-yy/BiliPai）是否有新提交：
-# 有更新则合并到本 fork 的 main（冲突时自动采用 -X ours 保留 fork 的开屏 / 更新源等改动），
-# 合并后触发 Fork Release APK 重新打包发布，实现“上游更新 → 自动同步 → 自动打包 → 应用内自动更新”。
+# 有更新则合并到 fork 的 workbuddy-biliPai 分支（冲突时自动采用 -X ours 保留 fork 的开屏 / 更新源等改动，
+# 并移除上游自带的 workflow），合并后触发 Fork Release APK 重新打包发布，
+# 实现“上游更新 → 自动同步 → 自动打包 → 应用内自动更新”。
+#
+# 说明：GitHub 的定时任务只在默认分支上运行，因此默认分支 main 上保留一份本文件作为定时入口；
+# 它实际检出、合并、推送、发布的对象始终是 workbuddy-biliPai 分支。
 
 on:
   schedule:
@@ -15,17 +19,22 @@ permissions:
   actions: write
 
 concurrency:
-  group: upstream-sync
+  group: upstream-sync-workbuddy-biliPai
   cancel-in-progress: false
+
+env:
+  TARGET_BRANCH: "workbuddy-biliPai"
+  UPSTREAM_REPO: "jay3-yy/BiliPai"
+  UPSTREAM_BRANCH: "main"
 
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout fork
+      - name: Checkout fork target branch
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: workbuddy-biliPai
           fetch-depth: 0
           token: ${{ github.token }}
 
@@ -37,9 +46,11 @@ jobs:
       - name: Detect and merge upstream updates
         id: sync
         run: |
-          git remote add upstream https://github.com/jay3-yy/BiliPai.git || true
-          git fetch --no-tags upstream main
-          UPSTREAM_SHA=$(git rev-parse upstream/main)
+          set -euo pipefail
+          BEFORE_HEAD="$(git rev-parse HEAD)"
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git" || true
+          git fetch --no-tags upstream "${UPSTREAM_BRANCH}"
+          UPSTREAM_SHA=$(git rev-parse "upstream/${UPSTREAM_BRANCH}")
           if git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
             echo "已包含上游最新提交（${UPSTREAM_SHA}），无需同步"
             echo "updated=false" >> "$GITHUB_OUTPUT"
@@ -56,7 +67,24 @@ jobs:
               exit 1
             fi
           fi
-          git push origin HEAD:main
+
+          # 合并上游后清理上游自带的 workflow，只保留 fork 自己的两个工作流
+          find .github/workflows -maxdepth 1 -type f \
+            ! -name 'fork-release.yml' ! -name 'upstream-sync.yml' -delete
+          if ! git diff --quiet -- .github/workflows; then
+            git add -A .github/workflows
+            git commit -m "chore(ci): 移除上游自带 workflow"
+          fi
+
+          # 若合并结果与同步前完全一致（例如上游只改了被移除的 workflow），不推送也不重新打包
+          if [ "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "${BEFORE_HEAD}^{tree}")" ]; then
+            echo "合并后内容无变化，跳过推送与打包"
+            git reset --hard "$BEFORE_HEAD"
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git push origin "HEAD:${TARGET_BRANCH}"
           echo "updated=true" >> "$GITHUB_OUTPUT"
           echo "upstream_sha=${UPSTREAM_SHA}" >> "$GITHUB_OUTPUT"
 
@@ -64,4 +92,4 @@ jobs:
         if: steps.sync.outputs.updated == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run fork-release.yml --ref main
+        run: gh workflow run fork-release.yml --repo "${GITHUB_REPOSITORY}" --ref "${TARGET_BRANCH}"

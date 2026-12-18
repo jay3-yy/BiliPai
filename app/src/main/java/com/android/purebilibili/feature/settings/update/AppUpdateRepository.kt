@@ -10,7 +10,7 @@ import com.android.purebilibili.BuildConfig
  * - 本地构建取 gradle.properties 中的配置（fork 后改成自己的 GitHub 用户名即可）。
  */
 internal object AppUpdateRepository {
-    private const val DEFAULT_OWNER = "chenfei"
+    private const val DEFAULT_OWNER = "cfjtt"
     private const val DEFAULT_NAME = "BiliPai"
 
     val owner: String = BuildConfig.UPDATE_REPO_OWNER.trim().ifBlank { DEFAULT_OWNER }
