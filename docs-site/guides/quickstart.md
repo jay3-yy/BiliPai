@@ -28,7 +28,7 @@
 BPX v2 外部扩展全部运行在应用内轻量 **QuickJS 沙盒**（24 MiB 内存上限、原生超时中断、物理无 B 站 Cookie、内置 Jsoup `BiliPai.html.parse` 与原生设置页 DSL）。脚本由独立进程执行。使用仓库自带的 CLI 监听文件变动，保存后在插件中心审查并确认安装。
 
 ```bash
-# 1. 使用脚手架初始化带 bpx.d.ts 类型补全的 .bpx v2 工程
+# 1. 使用脚手架初始化带 bpx-env.d.ts 完整类型补全的 .bpx v2 工程
 node plugins/tools/create-bpx.mjs community.myname.awesome_ext --slot=detail.companion
 
 # 2. 本地运行与官方源准入一致的静态合规体检

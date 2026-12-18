@@ -177,9 +177,13 @@ object BpxRegistryManager {
         entry: BpxRegistryExtensionEntry,
         registrySourceUrl: String,
         registryPublicKeyPem: String? = null,
+        revokedIds: Set<String> = emptySet(),
     ): Result<BpxPreviewPackage> =
         withContext(Dispatchers.IO) {
             runCatching {
+                if (entry.id in revokedIds) {
+                    throw SecurityException("该扩展已被订阅源吊销，已拦截安装")
+                }
                 val req = Request.Builder()
                     .url(entry.downloadUrl.trim())
                     .header("User-Agent", "BiliPai-BPX-Registry/2.0")

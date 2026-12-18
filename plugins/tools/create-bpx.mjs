@@ -11,6 +11,7 @@
 import { actionTargets, eventNames } from './bpx-capabilities.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const ID_REGEX = /^[a-z0-9]+(\.[a-z0-9_]+){1,4}$/
 const SLOTS = ['feed.pipe', 'detail.companion', 'player.track', 'home.lens', 'community.craft', 'theme.skin', 'action.menu']
@@ -54,63 +55,8 @@ if (fs.existsSync(outDir)) {
 }
 fs.mkdirSync(outDir, { recursive: true })
 
-const dts = `// BiliPai Extension 2.0 (.bpx v2 QuickJS) 本地类型定义
-type BpxActionTarget = ${actionTargets.map(t => JSON.stringify(t)).join(' | ')};
-interface BpxLifecycleEvent {
-  type: ${eventNames.map(e => JSON.stringify(e)).join(' | ')};
-  version: string;
-  sequence: number;
-}
-interface BpxActionContext {
-  target: BpxActionTarget;
-  bvid?: string;
-  cid?: number;
-  title?: string;
-  url?: string;
-  positionMs?: number;
-  comment?: { rpid: string; memberName: string; content: string };
-}
-declare namespace BiliPai {
-  const http: {
-    get(url: string, headers?: Record<string, string>): Promise<{ status: number; body: string; headers: Record<string, string> }>;
-    post(url: string, body: string, headers?: Record<string, string>): Promise<{ status: number; body: string; headers: Record<string, string> }>;
-    streamSse(
-      url: string,
-      init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string },
-      onEvent: (ev: { data: string }) => void | Promise<void>
-    ): Promise<void>;
-  };
-  interface HtmlElementSnapshot {
-    tagName: string;
-    text: string;
-    html: string;
-    attrs: Record<string, string>;
-    attr(name: string): string | null;
-  }
-  const html: {
-    parse(markup: string, baseUri?: string): {
-      title: string;
-      text: string;
-      select(selector: string, limit?: number): HtmlElementSnapshot[];
-      selectOne(selector: string): HtmlElementSnapshot | null;
-    };
-  };
-  const crypto: {
-    md5(text: string): string;
-    sha256(text: string): string;
-    hmacSha256(key: string, msg: string): string;
-    base64Encode(text: string): string;
-    base64Decode(b64: string): string;
-  };
-  const storage: {
-    get(key: string): Promise<string | null>;
-    set(key: string, value: string): Promise<void>;
-    remove(key: string): Promise<void>;
-  };
-  function log(level: 'debug' | 'info' | 'warn' | 'error', message: string): void;
-  function log(message: string): void;
-}
-`
+const dtsPath = fileURLToPath(new URL('../types/bpx-env.d.ts', import.meta.url))
+const dts = fs.readFileSync(dtsPath, 'utf8')
 
 const isDeclarative = slot === 'feed.pipe' || slot === 'theme.skin'
 const mainFileName = isDeclarative ? `${shortName}.bpx.json` : `${shortName}.bpx.js`
@@ -181,8 +127,9 @@ const mainContent =
           null,
           2
         ) + '\n'
-      : `/// <reference path="./bpx.d.ts" />
+      : `/// <reference path="./bpx-env.d.ts" />
 
+/** @type {BpxPackage} */
 globalThis.BPX = {
   manifest: {
     bpxVersion: 2,
@@ -213,7 +160,7 @@ globalThis.BPX = {
 };
 `
 
-fs.writeFileSync(path.join(outDir, 'bpx.d.ts'), dts, 'utf8')
+fs.writeFileSync(path.join(outDir, 'bpx-env.d.ts'), dts, 'utf8')
 fs.writeFileSync(path.join(outDir, mainFileName), mainContent, 'utf8')
 console.log(`✨ 已创建 BiliPai .bpx 扩展工程: ${outDir}`)
 console.log(`   主文件: ${path.join(outDir, mainFileName)}`)

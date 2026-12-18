@@ -326,5 +326,6 @@ data class BpxRegistryManifest(
     val maintainer: BpxRegistryMaintainer = BpxRegistryMaintainer(),
     val updatedAt: String = "",
     val publicKeyPem: String? = null,
+    val revokedIds: List<String> = emptyList(),
     val extensions: List<BpxRegistryExtensionEntry> = emptyList(),
 )

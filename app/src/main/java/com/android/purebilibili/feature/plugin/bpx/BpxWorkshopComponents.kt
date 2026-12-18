@@ -5,9 +5,13 @@ package com.android.purebilibili.feature.plugin.bpx
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -18,9 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.R
 import com.android.purebilibili.core.plugin.bpx.BpxRegistryExtensionEntry
 import com.android.purebilibili.core.plugin.bpx.BpxRegistryManager
 import com.android.purebilibili.core.plugin.bpx.InstalledBpxRecord
@@ -29,11 +35,14 @@ import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.components.AppAdaptiveSwitch
+import com.android.purebilibili.core.ui.components.AppCompactInputField
+import com.android.purebilibili.core.ui.components.AppIcon
+import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppPreferenceDivider
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
-import com.android.purebilibili.core.ui.components.AppTextField
+import com.android.purebilibili.feature.settings.rememberSettingsVector
 
 private val SLOT_FILTER_OPTIONS = listOf(
     "" to "全部",
@@ -46,9 +55,13 @@ private val SLOT_FILTER_OPTIONS = listOf(
     "theme.skin" to "光学主题",
 )
 
+private val SLOT_LABELS = SLOT_FILTER_OPTIONS.toMap()
+
+private fun formatSlotLabels(slots: List<String>): String =
+    slots.distinct().joinToString(" · ") { slot -> SLOT_LABELS[slot] ?: slot }
+
 /**
- * 扩展安全模式横幅（借鉴 NagramXF SafeMode 横幅）：
- * 当存在连续异常触发熔断自动禁用的扩展时，清晰点名并提供一键直达诊断面板。
+ * 扩展安全模式横幅（当存在连续异常触发熔断自动禁用的扩展时，清晰点名并提供直达诊断入口）。
  */
 @Composable
 fun BpxSafeModeBanner(
@@ -92,7 +105,7 @@ fun BpxSafeModeBanner(
                 )
             }
             AppTextButton(onClick = { onInspectExtension(first) }) {
-                AppText("查看日志", color = MaterialTheme.colorScheme.onErrorContainer)
+                AppText("查看日志", color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -110,7 +123,7 @@ fun BpxInstalledExtensionsCard(
 ) {
     AppSurface(
         modifier = modifier
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(AppShapes.container(ContainerLevel.Card)),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
@@ -134,6 +147,27 @@ fun BpxInstalledExtensionsCard(
 }
 
 @Composable
+private fun BpxCompactBadge(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    AppSurface(
+        shape = RoundedCornerShape(999.dp),
+        color = containerColor,
+    ) {
+        AppText(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
 private fun BpxInstalledExtensionRow(
     record: InstalledBpxRecord,
     onToggleEnabled: (Boolean) -> Unit,
@@ -142,65 +176,57 @@ private fun BpxInstalledExtensionRow(
     onOpenDiagnostics: () -> Unit,
     onUninstall: () -> Unit,
 ) {
+    val slotSummary = remember(record.manifest.mounts) {
+        formatSlotLabels(record.manifest.mounts.map { it.slot })
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                AppText(
+                    text = record.manifest.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AppContentColors.primaryText(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppText(
-                        text = record.manifest.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = AppContentColors.primaryText(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    AppText(
+                    BpxCompactBadge(
                         text = "v${record.manifest.version}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AppContentColors.secondaryText(),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = AppContentColors.secondaryText(),
                     )
-                    AppSurface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    ) {
-                        AppText(
-                            text = if (record.format == "js") "QuickJS" else "JSON",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AppContentColors.secondaryText(),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                        )
-                    }
+                    BpxCompactBadge(
+                        text = if (record.format == "js") "QuickJS" else "JSON",
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
                     if (record.isTripped) {
-                        AppSurface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                        ) {
-                            AppText(
-                                text = "已熔断",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                            )
-                        }
+                        BpxCompactBadge(
+                            text = "已熔断",
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        )
                     }
                 }
                 AppText(
-                    text = "${record.manifest.author.name} · ${record.manifest.mounts.joinToString { it.slot }}",
+                    text = "${record.manifest.author.name} · $slotSummary",
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                     maxLines = 2,
@@ -213,25 +239,75 @@ private fun BpxInstalledExtensionRow(
             )
         }
 
+        AppPreferenceDivider()
+
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (record.manifest.settings.isNotEmpty()) {
-                AppTextButton(onClick = onOpenSettings) {
-                    AppText("配置")
-                }
+                BpxActionPillButton(
+                    label = "配置",
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = onOpenSettings,
+                )
             }
-            AppTextButton(onClick = onInspectSource) {
-                AppText("源码")
-            }
-            AppTextButton(onClick = onOpenDiagnostics) {
-                AppText(if (record.isTripped || !record.lastError.isNullOrBlank()) "诊断 (!)" else "日志")
-            }
-            AppTextButton(onClick = onUninstall) {
-                AppText("卸载", color = AppContentColors.error())
-            }
+            BpxActionPillButton(
+                label = "源码",
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = AppContentColors.primaryText(),
+                onClick = onInspectSource,
+            )
+            val hasDiagnosticIssue = record.isTripped || !record.lastError.isNullOrBlank()
+            BpxActionPillButton(
+                label = if (hasDiagnosticIssue) "诊断 (!)" else "日志",
+                containerColor = if (hasDiagnosticIssue) {
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                contentColor = if (hasDiagnosticIssue) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    AppContentColors.primaryText()
+                },
+                onClick = onOpenDiagnostics,
+            )
+            BpxActionPillButton(
+                label = "卸载",
+                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                contentColor = AppContentColors.error(),
+                onClick = onUninstall,
+            )
         }
+    }
+}
+
+@Composable
+private fun BpxActionPillButton(
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    AppSurface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(999.dp),
+        color = containerColor,
+    ) {
+        AppText(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = if (enabled) contentColor else contentColor.copy(alpha = 0.45f),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
     }
 }
 
@@ -247,26 +323,57 @@ fun BpxRegistryCatalogSection(
     var selectedSlot by remember { mutableStateOf("") }
 
     Column(
-        modifier = modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        AppTextField(
+        AppCompactInputField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             singleLine = true,
+            height = 42.dp,
             placeholder = "搜索扩展名称、作者或描述…",
-            modifier = Modifier.fillMaxWidth(),
+            leadingIcon = {
+                AppIcon(
+                    imageVector = rememberSettingsVector(R.drawable.ph_magnifying_glass_24, R.drawable.ms_search_24),
+                    contentDescription = null,
+                    tint = AppContentColors.secondaryText(),
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            trailingIcon = if (searchQuery.isNotEmpty()) {
+                {
+                    AppIconButton(
+                        onClick = { searchQuery = "" },
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        AppIcon(
+                            imageVector = rememberSettingsVector(R.drawable.ph_x_24, R.drawable.ms_close_24),
+                            contentDescription = "清除搜索",
+                            tint = AppContentColors.secondaryText(),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
         )
 
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SLOT_FILTER_OPTIONS.forEach { (slotId, label) ->
+            items(
+                items = SLOT_FILTER_OPTIONS,
+                key = { it.first },
+            ) { (slotId, label) ->
                 val active = selectedSlot == slotId
                 AppSurface(
                     onClick = { selectedSlot = slotId },
-                    shape = AppShapes.container(ContainerLevel.Chip),
+                    shape = RoundedCornerShape(999.dp),
                     color = if (active) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
@@ -275,14 +382,16 @@ fun BpxRegistryCatalogSection(
                 ) {
                     AppText(
                         text = label,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (active) {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
                             AppContentColors.secondaryText()
                         },
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                 }
             }
@@ -296,6 +405,7 @@ fun BpxRegistryCatalogSection(
                 installedById = installedById,
                 downloadingExtensionId = downloadingExtensionId,
                 onDownloadEntry = { entry -> onDownloadEntry(loaded, entry) },
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
     }
@@ -309,10 +419,13 @@ private fun BpxSingleRegistryCard(
     installedById: Map<String, InstalledBpxRecord>,
     downloadingExtensionId: String?,
     onDownloadEntry: (BpxRegistryExtensionEntry) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val q = searchQuery.trim()
     val filteredEntries = remember(loaded.manifest, q, selectedSlot) {
+        val revoked = loaded.manifest?.revokedIds.orEmpty().toSet()
         loaded.manifest?.extensions.orEmpty().filter { entry ->
+            if (entry.id in revoked) return@filter false
             val slotMatch = selectedSlot.isEmpty() || selectedSlot in entry.slots
             val queryMatch = q.isEmpty() ||
                 entry.name.contains(q, ignoreCase = true) ||
@@ -324,18 +437,18 @@ private fun BpxSingleRegistryCard(
     }
 
     AppSurface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(AppShapes.container(ContainerLevel.Card)),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
     ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(vertical = 10.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
@@ -347,25 +460,19 @@ private fun BpxSingleRegistryCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                AppSurface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (loaded.isOfficial) {
+                BpxCompactBadge(
+                    text = if (loaded.isOfficial) "官方源" else "社区源",
+                    containerColor = if (loaded.isOfficial) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
                         MaterialTheme.colorScheme.secondaryContainer
                     },
-                ) {
-                    AppText(
-                        text = if (loaded.isOfficial) "官方源" else "社区源",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (loaded.isOfficial) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        },
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
+                    contentColor = if (loaded.isOfficial) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+                )
             }
 
             if (loaded.error != null) {
@@ -373,93 +480,117 @@ private fun BpxSingleRegistryCard(
                     text = "加载失败：${loaded.error}",
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.error(),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
             } else if (filteredEntries.isEmpty()) {
                 AppText(
                     text = "当前筛选条件下没有匹配的扩展",
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             } else {
                 filteredEntries.forEachIndexed { idx, entry ->
-                    val installed = installedById[entry.id]
-                    val hasUpdate = BpxRegistryManager.hasNewerVersion(entry.version, installed?.manifest?.version)
-                    val isFetching = downloadingExtensionId == entry.id
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                AppText(
-                                    text = entry.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = AppContentColors.primaryText(),
-                                )
-                                if (hasUpdate && installed != null) {
-                                    AppSurface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                    ) {
-                                        AppText(
-                                            text = "v${installed.manifest.version} → v${entry.version}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                        )
-                                    }
-                                } else {
-                                    AppText(
-                                        text = "v${entry.version}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = AppContentColors.secondaryText(),
-                                    )
-                                }
-                            }
-                            if (entry.description.isNotBlank()) {
-                                AppText(
-                                    text = entry.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = AppContentColors.secondaryText(),
-                                )
-                            }
-                            AppText(
-                                text = entry.slots.joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        AppTextButton(
-                            enabled = !isFetching,
-                            onClick = { onDownloadEntry(entry) },
-                        ) {
-                            AppText(
-                                when {
-                                    isFetching -> "拉取中…"
-                                    hasUpdate -> "更新"
-                                    installed != null -> "重装"
-                                    else -> "获取"
-                                }
-                            )
-                        }
-                    }
+                    BpxRegistryEntryRow(
+                        entry = entry,
+                        installed = installedById[entry.id],
+                        isFetching = downloadingExtensionId == entry.id,
+                        onDownload = { onDownloadEntry(entry) },
+                    )
                     if (idx < filteredEntries.lastIndex) {
                         AppPreferenceDivider()
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BpxRegistryEntryRow(
+    entry: BpxRegistryExtensionEntry,
+    installed: InstalledBpxRecord?,
+    isFetching: Boolean,
+    onDownload: () -> Unit,
+) {
+    val hasUpdate = BpxRegistryManager.hasNewerVersion(entry.version, installed?.manifest?.version)
+    val slotLabels = remember(entry.slots) { formatSlotLabels(entry.slots) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                AppText(
+                    text = entry.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AppContentColors.primaryText(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (hasUpdate && installed != null) {
+                    BpxCompactBadge(
+                        text = "v${installed.manifest.version} → v${entry.version}",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                } else {
+                    AppText(
+                        text = "v${entry.version}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppContentColors.secondaryText(),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+            if (entry.description.isNotBlank()) {
+                AppText(
+                    text = entry.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.secondaryText(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            AppText(
+                text = slotLabels,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        BpxActionPillButton(
+            label = when {
+                isFetching -> "拉取中…"
+                hasUpdate -> "更新"
+                installed != null -> "重装"
+                else -> "获取"
+            },
+            containerColor = if (installed == null || hasUpdate) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            contentColor = if (installed == null || hasUpdate) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                AppContentColors.primaryText()
+            },
+            enabled = !isFetching,
+            onClick = onDownload,
+        )
     }
 }

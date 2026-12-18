@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -97,6 +98,7 @@ import com.android.purebilibili.core.ui.LocalBottomBarContentPadding
 import com.android.purebilibili.core.ui.adaptiveSquircleBackground
 import com.android.purebilibili.core.ui.components.AppAdaptiveSwitch
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
+import com.android.purebilibili.core.ui.components.AppNativeSegmentedControl
 import com.android.purebilibili.core.ui.components.AppSegmentOption
 import com.android.purebilibili.core.ui.components.AppThemeAdaptiveTabRow
 import com.android.purebilibili.core.ui.components.AppIconButton
@@ -132,6 +134,14 @@ import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.core.ui.AppStatusPillBus
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppDialogActionTone
+
+internal enum class PluginCenterTab {
+    BUILTIN,
+    EXTERNAL,
+}
+
+internal fun resolveInitialPluginCenterTab(initialImportUrl: String?): PluginCenterTab =
+    if (!initialImportUrl.isNullOrBlank()) PluginCenterTab.EXTERNAL else PluginCenterTab.BUILTIN
 
 internal fun downloadUiSkinRemotePackage(url: String): ByteArray {
     val request = Request.Builder()
@@ -377,10 +387,12 @@ fun PluginsContent(
     var showPreviewDialog by remember { mutableStateOf(false) }
     var previewPlugin by remember { mutableStateOf<com.android.purebilibili.core.plugin.json.JsonRulePlugin?>(null) }
     var previewSourceUrl by remember { mutableStateOf<String?>(null) }
+    var selectedTab by rememberSaveable { mutableStateOf(resolveInitialPluginCenterTab(initialImportUrl)) }
     var bpxPreview by remember { mutableStateOf<com.android.purebilibili.core.plugin.bpx.BpxPreviewPackage?>(null) }
     var bpxInstalling by remember { mutableStateOf(false) }
     LaunchedEffect(stagedPreview, bpxPreview, bpxInstalling) {
         val next = stagedPreview ?: return@LaunchedEffect
+        selectedTab = PluginCenterTab.EXTERNAL
         if (bpxPreview == null && !bpxInstalling && BpxDevServer.consume(next)) bpxPreview = next
     }
     var initialImportConsumed by remember(initialImportUrl) { mutableStateOf(false) }
@@ -666,6 +678,7 @@ fun PluginsContent(
     LaunchedEffect(initialImportUrl) {
         if (!initialImportConsumed && !initialImportUrl.isNullOrBlank()) {
             initialImportConsumed = true
+            selectedTab = PluginCenterTab.EXTERNAL
             importUrl = initialImportUrl.trim()
             requestPreview(importUrl)
         }
@@ -710,6 +723,19 @@ fun PluginsContent(
         }
     }
 
+    val tabOptions = remember {
+        listOf(
+            AppSegmentOption(
+                value = PluginCenterTab.BUILTIN,
+                label = "内置插件",
+            ),
+            AppSegmentOption(
+                value = PluginCenterTab.EXTERNAL,
+                label = "外部扩展",
+            ),
+        )
+    }
+
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
@@ -718,18 +744,89 @@ fun PluginsContent(
             extraBottom = contentBottomPadding,
         )
     ) {
-            builtInSection(context.getString(R.string.plug_section_common), commonPlugins)
+            item(key = "plugin-center-tab-switcher") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    AppNativeSegmentedControl(
+                        options = tabOptions,
+                        selectedValue = selectedTab,
+                        modifier = Modifier.fillMaxWidth(),
+                        onSelectionChange = { nextTab ->
+                            selectedTab = nextTab
+                        },
+                    )
+                }
+            }
 
-            if (SHOW_BPX_WORKSHOP) {
-                item(key = "bpx-workshop-heading") { PluginCenterSectionTitle(stringResource(R.string.plug_section_bpx_workshop)) }
-                if (trippedBpxExtensions.isNotEmpty()) {
-                    item(key = "bpx-safe-mode-banner") {
-                        BpxSafeModeBanner(
-                            trippedExtensions = trippedBpxExtensions,
-                            onInspectExtension = { target -> bpxDiagnosticsTarget = target },
-                        )
+            if (trippedBpxExtensions.isNotEmpty()) {
+                item(key = "bpx-safe-mode-banner") {
+                    BpxSafeModeBanner(
+                        trippedExtensions = trippedBpxExtensions,
+                        onInspectExtension = { target ->
+                            selectedTab = PluginCenterTab.EXTERNAL
+                            bpxDiagnosticsTarget = target
+                        },
+                    )
+                }
+            }
+
+            if (selectedTab == PluginCenterTab.BUILTIN) {
+                builtInSection(context.getString(R.string.plug_section_common), commonPlugins)
+                builtInSection(context.getString(R.string.plug_section_more_builtin), otherPlugins)
+
+                item(key = "notifications-heading") { PluginCenterSectionTitle(stringResource(R.string.plug_section_notifications)) }
+                item(key = "effect-match-hints") {
+                    AppSurface(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .clip(AppShapes.container(ContainerLevel.Card)),
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 1.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    scope.launch {
+                                        PluginStore.setEffectMatchHintsEnabled(
+                                            context,
+                                            !effectMatchHintsEnabled
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                AppText(
+                                    text = stringResource(R.string.plug_show_effect_toast),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = AppContentColors.primaryText()
+                                )
+                                AppText(
+                                    text = stringResource(R.string.plug_show_effect_toast_sub),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AppContentColors.secondaryText()
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            AppAdaptiveSwitch(
+                                checked = effectMatchHintsEnabled,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        PluginStore.setEffectMatchHintsEnabled(context, enabled)
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
+            } else {
+            if (SHOW_BPX_WORKSHOP) {
+                item(key = "bpx-workshop-heading") { PluginCenterSectionTitle(stringResource(R.string.plug_section_bpx_workshop)) }
                 item(key = "bpx-workshop-actions") {
                     AppPreferenceGroup(modifier = Modifier.padding(horizontal = 16.dp)) {
                         AppPreference(
@@ -796,8 +893,66 @@ fun PluginsContent(
                                 },
                             )
                             devToken?.let { token ->
-                                androidx.compose.foundation.text.selection.SelectionContainer {
-                                    AppText("BPX_DEV_TOKEN=$token", modifier = Modifier.padding(16.dp))
+                                AppSurface(
+                                    shape = AppShapes.container(ContainerLevel.Field),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            AppText(
+                                                text = "本地配对凭证 · 127.0.0.1:${BpxDevServer.DEFAULT_PORT}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AppContentColors.secondaryText(),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            AppSurface(
+                                                onClick = {
+                                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                                        as android.content.ClipboardManager
+                                                    clipboard.setPrimaryClip(
+                                                        android.content.ClipData.newPlainText(
+                                                            "BPX_DEV_TOKEN",
+                                                            "BPX_DEV_TOKEN=$token",
+                                                        )
+                                                    )
+                                                    showToast("已复制配对凭证")
+                                                },
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                            ) {
+                                                AppText(
+                                                    text = "复制",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                )
+                                            }
+                                        }
+                                        androidx.compose.foundation.text.selection.SelectionContainer {
+                                            AppText(
+                                                text = "BPX_DEV_TOKEN=$token",
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                                ),
+                                                color = AppContentColors.primaryText(),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -858,6 +1013,7 @@ fun PluginsContent(
                                     entry = entry,
                                     registrySourceUrl = loaded.sourceUrl,
                                     registryPublicKeyPem = loaded.manifest?.publicKeyPem,
+                                    revokedIds = loaded.manifest?.revokedIds.orEmpty().toSet(),
                                 )
                                 downloadingRegistryExtensionId = null
                                 res.onSuccess { preview ->
@@ -983,8 +1139,6 @@ fun PluginsContent(
                     }
                 }
             }
-
-            builtInSection(context.getString(R.string.plug_section_more_builtin), otherPlugins)
 
             item(key = "extensions-heading") { PluginCenterSectionTitle(stringResource(R.string.plug_section_extensions)) }
             item(key = "media-import") {
@@ -1138,56 +1292,8 @@ fun PluginsContent(
                 }
             }
 
-            item(key = "notifications-heading") { PluginCenterSectionTitle(stringResource(R.string.plug_section_notifications)) }
-            item {
-                AppSurface(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .clip(AppShapes.container(ContainerLevel.Card)),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                scope.launch {
-                                    PluginStore.setEffectMatchHintsEnabled(
-                                        context,
-                                        !effectMatchHintsEnabled
-                                    )
-                                }
-                            }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            AppText(
-                                text = stringResource(R.string.plug_show_effect_toast),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = AppContentColors.primaryText()
-                            )
-                            AppText(
-                                text = stringResource(R.string.plug_show_effect_toast_sub),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AppContentColors.secondaryText()
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        AppAdaptiveSwitch(
-                            checked = effectMatchHintsEnabled,
-                            onCheckedChange = { enabled ->
-                                scope.launch {
-                                    PluginStore.setEffectMatchHintsEnabled(context, enabled)
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-
             if (separateRules.isNotEmpty()) {
-                item {
+                item(key = "json-stats-notification") {
                     Spacer(modifier = Modifier.height(12.dp))
                     JsonPluginStatsNotificationSection(
                         enabled = jsonStatsNotificationEnabled,
@@ -1206,6 +1312,7 @@ fun PluginsContent(
                         }
                     )
                 }
+            }
             }
             item { Spacer(modifier = Modifier.height(32.dp)) }
         }

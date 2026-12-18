@@ -131,4 +131,14 @@ class PluginsScreenPolicyTest {
         assertEquals(listOf(false, false, true, false, false), models.map { it.isVideo })
     }
 
+    @Test
+    fun resolveInitialPluginCenterTab_defaultsToBuiltinAndRoutesImportLinksToExternal() {
+        assertEquals(PluginCenterTab.BUILTIN, resolveInitialPluginCenterTab(null))
+        assertEquals(PluginCenterTab.BUILTIN, resolveInitialPluginCenterTab("   "))
+        assertEquals(
+            PluginCenterTab.EXTERNAL,
+            resolveInitialPluginCenterTab("https://example.com/rules.json"),
+        )
+    }
+
 }

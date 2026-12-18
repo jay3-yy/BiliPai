@@ -1,0 +1,32 @@
+name: Validate BPX Pull Request
+
+on:
+  pull_request:
+    paths:
+      - 'extensions/**'
+      - 'revoked.json'
+      - 'scripts/**'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate all BPX extensions
+        run: node scripts/validate-bpx.mjs extensions
+
+      - name: Dry-run registry build and duplicate ID check
+        run: |
+          node scripts/build-registry.mjs \
+            --dir=./extensions \
+            --out=/tmp/pr-registry.json \
+            --base-url="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/extensions" \
+            --revoked-file=./revoked.json
+          node scripts/build-registry.mjs --verify --dir=./extensions --registry=/tmp/pr-registry.json

@@ -3,7 +3,7 @@ globalThis.BPX = {
     bpxVersion: 2,
     id: "official.tools.link_radar",
     name: "开源项目 & 资料链接雷达",
-    version: "1.0.0",
+    version: "1.0.1",
     description: "纯本地扫描视频简介中的 GitHub 仓库、arXiv 论文、文档链接与 BV 号，归类生成一键直达与复制列表",
     license: "MIT",
     licenseNote: "BiliPai 官方精选扩展，纯离线解析，MIT 开源",
@@ -52,7 +52,7 @@ globalThis.BPX = {
       const mdLines = ["### 提取到 " + items.length + " 条参考资料", ""];
       items.forEach((it, idx) => {
         const tag = it.tag ? (" `" + it.tag + "`") : "";
-        mdLines.push("- **" + (idx + 1) + ". " + it.label + "**" + tag + "\n  " + it.url);
+        mdLines.push("- **" + (idx + 1) + ". " + it.shortLabel + "**" + tag + "\n  [" + it.url + "](" + it.url + ")");
       });
 
       const buttons = items.filter(it => it.url.startsWith("https://")).slice(0, 6).map((it, idx) => ({
@@ -110,13 +110,19 @@ function extractLinks(ctx, settings) {
       : host.includes("huggingface.co") ? "HuggingFace"
       : host.includes("gitee.com") ? "Gitee"
       : host;
-    const pathTail = cleanUrl.replace(/^https?:\/\/[^/]+/, "").slice(0, 32);
+    const pathTail = cleanUrl.replace(/^https?:\/\/[^/]+/, "").replace(/\/+$/, "");
+    const segments = pathTail.split("/").filter(Boolean);
+    const shortLabel = (host.includes("github.com") || host.includes("gitee.com") || host.includes("huggingface.co")) && segments.length >= 2
+      ? (segments[0] + "/" + segments[1]).slice(0, 26)
+      : host.includes("arxiv.org") && segments.length >= 2
+        ? ("arXiv " + segments[segments.length - 1]).slice(0, 22)
+        : (segments.length > 0 ? (host + "/" + segments[0]) : host).slice(0, 24);
     found.push({
       url: cleanUrl,
       tag,
       priority: isPriority ? 1 : 0,
-      label: pathTail && pathTail !== "/" ? (host + pathTail) : host,
-      shortLabel: tag.slice(0, 14)
+      label: pathTail && pathTail !== "/" ? (host + pathTail.slice(0, 32)) : host,
+      shortLabel
     });
   }
 

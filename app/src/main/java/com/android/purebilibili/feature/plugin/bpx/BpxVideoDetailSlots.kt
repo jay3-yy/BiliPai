@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,15 +39,21 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.R
+import com.android.purebilibili.core.plugin.bpx.BpxActionMenuResult
 import com.android.purebilibili.core.plugin.bpx.BpxActionTarget
 import com.android.purebilibili.core.plugin.bpx.BpxCommentCraftResult
 import com.android.purebilibili.core.plugin.bpx.BpxInstaller
@@ -56,6 +63,7 @@ import com.android.purebilibili.core.plugin.bpx.BpxSandboxRuntime
 import com.android.purebilibili.core.plugin.bpx.BpxSheetDocument
 import com.android.purebilibili.core.plugin.bpx.InstalledBpxRecord
 import com.android.purebilibili.core.plugin.bpx.bpxVideoAction
+import com.android.purebilibili.core.plugin.bpx.checkAction
 import com.android.purebilibili.core.plugin.bpx.matches
 import com.android.purebilibili.core.plugin.web.PluginSafety
 import com.android.purebilibili.core.store.TokenManager
@@ -88,31 +96,34 @@ private fun formatSecondsLabel(sec: Double): String {
     return "%02d:%02d".format(m, s)
 }
 
-private val INLINE_MD_REGEX = Regex("""(\*\*([^*]+)\*\*)|(`([^`]+)`)""")
+private val INLINE_MD_REGEX = Regex(
+    """(\[([^\]\n]+)\]\((https?://[^\s)]+)\))|(\*\*([^*\n]+)\*\*)|(`([^`\n]+)`)|(https?://[^\s<>"'()\]，。；！）)】]+)"""
+)
 
 internal fun formatBpxMarkdown(
     raw: String,
     accentColor: androidx.compose.ui.graphics.Color,
     codeBgColor: androidx.compose.ui.graphics.Color,
+    onLinkClick: ((String) -> Unit)? = null,
 ): AnnotatedString = buildAnnotatedString {
     val lines = raw.lines()
     lines.forEachIndexed { idx, line ->
         val trimmed = line.trimStart()
         when {
             trimmed.startsWith("### ") -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 15.sp, color = accentColor)) {
-                append(trimmed.removePrefix("### "))
+                appendInlineMarkdown(trimmed.removePrefix("### "), accentColor, codeBgColor, onLinkClick)
             }
             trimmed.startsWith("## ") -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 16.sp, color = accentColor)) {
-                append(trimmed.removePrefix("## "))
+                appendInlineMarkdown(trimmed.removePrefix("## "), accentColor, codeBgColor, onLinkClick)
             }
             trimmed.startsWith("# ") -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 17.sp, color = accentColor)) {
-                append(trimmed.removePrefix("# "))
+                appendInlineMarkdown(trimmed.removePrefix("# "), accentColor, codeBgColor, onLinkClick)
             }
             trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
                 append("• ")
-                appendInlineMarkdown(trimmed.drop(2), codeBgColor)
+                appendInlineMarkdown(trimmed.drop(2), accentColor, codeBgColor, onLinkClick)
             }
-            else -> appendInlineMarkdown(line, codeBgColor)
+            else -> appendInlineMarkdown(line, accentColor, codeBgColor, onLinkClick)
         }
         if (idx < lines.lastIndex) append('\n')
     }
@@ -120,24 +131,71 @@ internal fun formatBpxMarkdown(
 
 private fun AnnotatedString.Builder.appendInlineMarkdown(
     text: String,
+    linkColor: androidx.compose.ui.graphics.Color,
     codeBgColor: androidx.compose.ui.graphics.Color,
+    onLinkClick: ((String) -> Unit)?,
 ) {
     var cursor = 0
+    val linkStyles = TextLinkStyles(
+        style = SpanStyle(
+            color = linkColor,
+            textDecoration = TextDecoration.Underline,
+            fontWeight = FontWeight.Medium,
+        ),
+    )
     for (match in INLINE_MD_REGEX.findAll(text)) {
         if (match.range.first > cursor) {
             append(text.substring(cursor, match.range.first))
         }
-        val boldText = match.groups[2]?.value
-        val codeText = match.groups[4]?.value
+        val mdLinkLabel = match.groups[2]?.value
+        val mdLinkUrl = match.groups[3]?.value
+        val boldText = match.groups[5]?.value
+        val codeText = match.groups[7]?.value
+        val bareUrlRaw = match.groups[8]?.value
         when {
+            mdLinkLabel != null && mdLinkUrl != null -> {
+                val url = mdLinkUrl.trimEnd('.', ',', ';', '!', '?')
+                appendHighlightedLink(mdLinkLabel, url, linkStyles, onLinkClick)
+            }
             boldText != null -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(boldText) }
-            codeText != null -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBgColor)) { append(" $codeText ") }
+            codeText != null -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, background = codeBgColor)) {
+                append(" $codeText ")
+            }
+            bareUrlRaw != null -> {
+                val url = bareUrlRaw.trimEnd('.', ',', ';', '!', '?')
+                val trailing = bareUrlRaw.substring(url.length)
+                appendHighlightedLink(url, url, linkStyles, onLinkClick)
+                if (trailing.isNotEmpty()) append(trailing)
+            }
             else -> append(match.value)
         }
         cursor = match.range.last + 1
     }
     if (cursor < text.length) {
         append(text.substring(cursor))
+    }
+}
+
+private fun AnnotatedString.Builder.appendHighlightedLink(
+    label: String,
+    url: String,
+    linkStyles: TextLinkStyles,
+    onLinkClick: ((String) -> Unit)?,
+) {
+    if (onLinkClick != null) {
+        withLink(
+            LinkAnnotation.Clickable(
+                tag = url,
+                styles = linkStyles,
+                linkInteractionListener = { onLinkClick(url) },
+            )
+        ) {
+            append(label)
+        }
+    } else {
+        withStyle(linkStyles.style ?: SpanStyle()) {
+            append(label)
+        }
     }
 }
 
@@ -422,13 +480,30 @@ internal fun BpxResultSheet(
                     "markdown" -> if (!block.content.isNullOrBlank()) {
                         val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
                         val accent = MaterialTheme.colorScheme.primary
-                        val formatted = remember(block.content, codeBg, accent) {
-                            formatBpxMarkdown(block.content, accent, codeBg)
+                        val handleInlineLink: (String) -> Unit = { clickedUrl ->
+                            if (BpxInstaller.isCurrent(record) && !PluginSafety.paused.value) {
+                                val canOpen = runCatching {
+                                    record.manifest.permissions.checkAction(BpxActionMenuResult(openUri = clickedUrl))
+                                }.isSuccess
+                                if (canOpen) {
+                                    openBpxLink(context, clickedUrl)
+                                } else if (record.manifest.permissions.clipboardWrite) {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("URL", clickedUrl))
+                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_bpx_copied_fmt, "链接"))
+                                } else {
+                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.bpx_link_failed))
+                                }
+                            }
+                        }
+                        val formatted = remember(block.content, codeBg, accent, record.manifest.id, record.activationId) {
+                            formatBpxMarkdown(block.content, accent, codeBg, handleInlineLink)
                         }
                         AppText(
                             text = formatted,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                             color = AppContentColors.primaryText(),
+                            tapToCopyEnabled = false,
                         )
                     }
                     "kv" -> block.rows.forEach { row ->
@@ -450,21 +525,45 @@ internal fun BpxResultSheet(
                         }
                     }
                     "actions" -> if (block.buttons.isNotEmpty()) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             block.buttons.forEach { btn ->
-                                AppTextButton(
+                                val isCopyAction = !btn.copyText.isNullOrBlank()
+                                AppSurface(
                                     onClick = {
-                                        if (!BpxInstaller.isCurrent(record) || PluginSafety.paused.value) return@AppTextButton
-                                        if (!btn.copyText.isNullOrBlank()) {
+                                        if (!BpxInstaller.isCurrent(record) || PluginSafety.paused.value) return@AppSurface
+                                        if (isCopyAction) {
                                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                             cm.setPrimaryClip(ClipData.newPlainText(btn.label, btn.copyText))
                                             AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_bpx_copied_fmt, btn.label))
                                         } else if (!btn.openUri.isNullOrBlank()) {
                                             openBpxLink(context, btn.openUri)
                                         }
-                                    }
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (isCopyAction) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
                                 ) {
-                                    AppText(btn.label)
+                                    AppText(
+                                        text = btn.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isCopyAction) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            AppContentColors.primaryText()
+                                        },
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    )
                                 }
                             }
                         }
