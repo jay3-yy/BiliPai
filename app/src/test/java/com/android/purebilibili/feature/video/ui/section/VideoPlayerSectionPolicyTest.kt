@@ -579,7 +579,11 @@ class VideoPlayerSectionPolicyTest {
                 playbackState = Player.STATE_BUFFERING
             )
         )
-        assertTrue(
+    }
+
+    @Test
+    fun keepScreenAwake_releasesWhileReadyPlaybackIsSuppressed() {
+        assertFalse(
             shouldKeepVideoPlaybackAwake(
                 playWhenReady = true,
                 isPlaying = false,

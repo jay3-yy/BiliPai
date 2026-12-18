@@ -1436,6 +1436,15 @@ class BackgroundPlaybackPolicyTest {
     }
 
     @Test
+    fun onlyAnEstablishedBackgroundNotificationDelegatesPlaybackChangesToMedia3() {
+        assertTrue(shouldDelegatePlaybackStateNotification(true, true, true, true))
+        assertFalse(shouldDelegatePlaybackStateNotification(false, true, true, true))
+        assertFalse(shouldDelegatePlaybackStateNotification(true, false, true, true))
+        assertFalse(shouldDelegatePlaybackStateNotification(true, true, false, true))
+        assertFalse(shouldDelegatePlaybackStateNotification(true, true, true, false))
+    }
+
+    @Test
     fun pausedBackgroundSessionShouldKeepPlaybackNotificationVisible() {
         assertTrue(
             shouldKeepPlaybackNotificationVisible(

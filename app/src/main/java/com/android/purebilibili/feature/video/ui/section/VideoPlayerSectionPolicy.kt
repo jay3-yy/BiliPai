@@ -170,9 +170,9 @@ internal fun shouldKeepVideoPlaybackAwake(
     isPlaying: Boolean,
     playbackState: Int
 ): Boolean {
-    if (!playWhenReady) return false
-    if (playbackState == Player.STATE_ENDED || playbackState == Player.STATE_IDLE) return false
-    return isPlaying || playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_READY
+    // READY 仍可能因音频焦点等原因被抑制，此时 playWhenReady 只表示恢复意图。
+    return playWhenReady && (playbackState == Player.STATE_BUFFERING ||
+        (playbackState == Player.STATE_READY && isPlaying))
 }
 
 
@@ -994,7 +994,9 @@ internal fun shouldEnterPortraitFullscreenBySwipe(
     isPortraitFullscreen: Boolean,
     isVerticalVideo: Boolean,
     isPortraitOrientation: Boolean,
-): Boolean = !isFullscreen && !isPortraitFullscreen && isVerticalVideo && isPortraitOrientation
+    videoPageStoryEnabled: Boolean = true,
+): Boolean = videoPageStoryEnabled && !isFullscreen && !isPortraitFullscreen &&
+    isVerticalVideo && isPortraitOrientation
 
 /**
  * 拖动跟随提示进度 0..1，方向判定与 [shouldTriggerFullscreenBySwipe] 一致：

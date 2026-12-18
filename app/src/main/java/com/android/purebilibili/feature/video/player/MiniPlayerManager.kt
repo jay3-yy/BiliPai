@@ -521,6 +521,14 @@ internal fun resolveNotificationIsPlaying(
     return playerIsPlaying ?: cachedIsPlaying
 }
 
+// Media3 已监听播放状态。后台已有会话时只由它更新播放键，封面、主题仍单独刷新。
+internal fun shouldDelegatePlaybackStateNotification(
+    inBackground: Boolean,
+    serviceRequested: Boolean,
+    serviceBound: Boolean,
+    hasNotification: Boolean,
+): Boolean = inBackground && serviceRequested && serviceBound && hasNotification
+
 internal fun shouldRefreshNotificationOnPlaybackStateChange(
     isActive: Boolean,
     title: String
@@ -4148,7 +4156,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
                         playerIsPlaying = previousIsPlaying
                     )
                     if (shouldRefreshNotificationOnPlaybackStateChange(isActive = isActive, title = currentTitle)) {
-                        pushNotification(currentTitle, currentOwner, bitmap = null)
+                        pushNotification(currentTitle, currentOwner, bitmap = null, playbackStateOnly = true)
                     }
                 }
             }
@@ -4592,7 +4600,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
             val artworkMissing = cachedArtworkBitmap == null && coverSnapshot.isNotBlank()
 
             // 先同步推送首条标准 MediaStyle 通知，避免首秒封面下载延迟导致退桌面错过媒体胶囊动画落点
-            pushNotification(titleSnapshot, ownerSnapshot, bitmap = null)
+            pushNotification(titleSnapshot, ownerSnapshot, bitmap = null, playbackStateOnly = true)
 
             if (artworkMissing) {
                 scope.launch(Dispatchers.IO) {
@@ -4737,7 +4745,12 @@ class MiniPlayerManager private constructor(private val context: Context) :
         }
     }
 
-    private fun pushNotification(title: String, artist: String, bitmap: Bitmap?) {
+    private fun pushNotification(
+        title: String,
+        artist: String,
+        bitmap: Bitmap?,
+        playbackStateOnly: Boolean = false,
+    ) {
         if (remoteAudio.active) return
         val notificationIsPlaying = resolveNotificationIsPlaying(
             playerIsPlaying = player?.isPlaying,
@@ -4760,6 +4773,13 @@ class MiniPlayerManager private constructor(private val context: Context) :
             clearPlaybackNotificationArtifacts()
             return
         }
+        if (playbackStateOnly && shouldDelegatePlaybackStateNotification(
+                inBackground = BackgroundManager.isInBackground,
+                serviceRequested = playbackServiceRequested,
+                serviceBound = onNotificationRefreshRequested != null,
+                hasNotification = currentNotification != null,
+            )
+        ) return
         val effectiveArtworkBitmap = resolveEffectiveNotificationArtwork(
             incomingArtwork = bitmap,
             cachedArtwork = cachedArtworkBitmap

@@ -5,6 +5,8 @@ import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.data.model.response.PlayUrlData
 import com.android.purebilibili.data.model.response.PlayerInfoData
 import com.android.purebilibili.data.model.response.ViewInfo
+import com.android.purebilibili.data.repository.VideoRepository.InitialPlayback
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -21,6 +23,7 @@ internal data class ConfirmedPlaybackData(
     val playData: PlayUrlData,
     val history: PlayerInfoData?,
     val selection: PlaybackSelectionResult,
+    val qualitySupplement: Deferred<PlayUrlData?>?,
 )
 
 internal class NoPlayableStreamException : Exception(
@@ -30,7 +33,7 @@ internal class NoPlayableStreamException : Exception(
 /** 详情已确认当前分 P；观看进度与该分 P 的取流并行，起播前仍等待进度确认。 */
 internal suspend fun loadConfirmedPlaybackData(
     info: ViewInfo,
-    loadPlayData: suspend () -> PlayUrlData?,
+    loadPlayData: suspend () -> InitialPlayback?,
     loadHistory: suspend (ViewInfo) -> PlayerInfoData?,
     selectPlayback: suspend (PlayUrlData) -> PlaybackSelectionResult?,
     onStage: (PlaybackDataLoadStage) -> Unit = {},
@@ -42,20 +45,22 @@ internal suspend fun loadConfirmedPlaybackData(
             onStage(PlaybackDataLoadStage.HISTORY_REQUEST_FINISHED)
         }
     }
-    val playData = loadPlayData()
-    if (playData == null) {
+    val initial = loadPlayData()
+    if (initial == null) {
         historyDeferred.cancel()
         Result.failure(Exception(NetworkModule.appContext?.getString(R.string.w10b_play_url_unavailable) ?: "无法获取播放地址"))
     } else {
         onStage(PlaybackDataLoadStage.PLAY_URL_READY)
         // 同一分 P 只选一次轨道。预缓冲可以立刻使用，正式播放仍等待观看历史账号的进度。
-        val selection = selectPlayback(playData)
+        val selection = selectPlayback(initial.data)
         if (selection == null) {
             historyDeferred.cancel()
             Result.failure(NoPlayableStreamException())
         } else {
             onPlaybackSelectionReady(info.cid, selection)
-            Result.success(ConfirmedPlaybackData(info, playData, historyDeferred.await(), selection))
+            Result.success(
+                ConfirmedPlaybackData(info, initial.data, historyDeferred.await(), selection, initial.supplement)
+            )
         }
     }
 }

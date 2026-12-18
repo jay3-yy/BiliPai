@@ -133,6 +133,35 @@ class PlaybackQualityDiscoveryTest {
     }
 
     @Test
+    fun `shouldBlockForQualitySupplement skips blocking when target or SDR is already playable`() {
+        val sdrMissingMid = PlayUrlData(
+            quality = 120,
+            supportFormats = listOf(120, 112, 80, 64).map { FormatItem(quality = it) },
+            dash = Dash(video = listOf(track(120), track(80), track(64))),
+        )
+        assertEquals(false, shouldBlockForQualitySupplement(sdrMissingMid, targetQuality = 127))
+        assertEquals(false, shouldBlockForQualitySupplement(sdrMissingMid, targetQuality = 120))
+        assertEquals(false, shouldBlockForQualitySupplement(sdrMissingMid, targetQuality = 80))
+        assertEquals(false, shouldBlockForQualitySupplement(sdrMissingMid, targetQuality = null))
+        assertEquals(true, shouldBlockForQualitySupplement(sdrMissingMid, targetQuality = 112))
+
+        val hdrOnly = PlayUrlData(
+            quality = 129,
+            supportFormats = listOf(129, 120, 80).map { FormatItem(quality = it) },
+            dash = Dash(video = listOf(track(129, "hev1"))),
+        )
+        assertEquals(true, shouldBlockForQualitySupplement(hdrOnly, targetQuality = 127))
+        assertEquals(true, shouldBlockForQualitySupplement(hdrOnly, targetQuality = 80))
+
+        val complete = PlayUrlData(
+            quality = 80,
+            supportFormats = listOf(80, 64).map { FormatItem(quality = it) },
+            dash = Dash(video = listOf(track(80), track(64))),
+        )
+        assertEquals(false, shouldBlockForQualitySupplement(complete, targetQuality = 80))
+    }
+
+    @Test
     fun `discovery caches a legitimate lower tier but manual premium requests require exact track`() {
         assertTrue(shouldCachePlayUrlResult(
             source = PlayUrlSource.DASH,

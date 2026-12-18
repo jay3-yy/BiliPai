@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.video.usecase
 import com.android.purebilibili.data.model.response.PlayUrlData
 import com.android.purebilibili.data.model.response.PlayerInfoData
 import com.android.purebilibili.data.model.response.ViewInfo
+import com.android.purebilibili.data.repository.VideoRepository.InitialPlayback
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -43,7 +44,7 @@ class ConfirmedPlaybackDataTest {
         var preparedAt: Long? = null
         val result = loadConfirmedPlaybackData(
             info = info,
-            loadPlayData = { delay(100); playData },
+            loadPlayData = { delay(100); InitialPlayback(playData) },
             loadHistory = { confirmed ->
                 assertSame(info, confirmed)
                 delay(300)
@@ -82,11 +83,29 @@ class ConfirmedPlaybackDataTest {
     }
 
     @Test
+    fun qualitySupplementSurvivesHistoryWaitWithoutHoldingUpPlayback() = runTest {
+        for (delayMs in listOf(10L, 200L)) {
+            val startedAt = testScheduler.currentTime
+            val enriched = PlayUrlData(quality = 80)
+            val supplement = async { delay(delayMs); enriched }
+            val result = loadConfirmedPlaybackData(
+                info = info,
+                loadPlayData = { InitialPlayback(PlayUrlData(quality = 64), supplement) },
+                loadHistory = { delay(100); null },
+                selectPlayback = { selected(it) },
+            ).getOrThrow()
+            assertEquals(100L, testScheduler.currentTime - startedAt)
+            assertEquals(64, result.selection.actualQuality)
+            assertSame(enriched, result.qualitySupplement?.await())
+        }
+    }
+
+    @Test
     fun unavailableHistoryKeepsPlayableDataAndUnknownProgress() = runTest {
         val playData = PlayUrlData(quality = 64)
         val result = loadConfirmedPlaybackData(
             info = info,
-            loadPlayData = { delay(100); playData },
+            loadPlayData = { delay(100); InitialPlayback(playData) },
             loadHistory = { null },
             selectPlayback = { selected(it) },
         ).getOrThrow()
@@ -126,7 +145,7 @@ class ConfirmedPlaybackDataTest {
         var cancelled = false
         val result = loadConfirmedPlaybackData(
             info = info,
-            loadPlayData = { started.await(); PlayUrlData() },
+            loadPlayData = { started.await(); InitialPlayback(PlayUrlData()) },
             loadHistory = {
                 try {
                     started.complete(Unit)

@@ -42,6 +42,7 @@ import com.android.purebilibili.core.player.resolvePlaybackCompletionPositionMs
 import com.android.purebilibili.feature.video.controller.QualityManager
 import com.android.purebilibili.feature.video.playback.session.PlaybackUserActionTracker
 import com.android.purebilibili.feature.video.ui.overlay.PlaybackUserActionType
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -97,6 +98,7 @@ sealed class VideoLoadResult {
         // null 表示服务端未提供当前分 P 的进度；0 是有效的从头播放记录。
         val serverPositionMs: Long? = null,
         val vipQualityIds: Set<Int> = emptySet(),
+        val qualitySupplement: Deferred<PlayUrlData?>? = null,
     ) : VideoLoadResult()
     
     data class Error(
@@ -535,7 +537,7 @@ class VideoPlaybackUseCase(
 
                 val earlyPlayUrl = if (bootstrapMode == PlaybackBootstrapMode.DETAIL_AND_PLAYURL_PARALLEL) {
                     async {
-                        VideoRepository.getInitialPlayUrlData(
+                        VideoRepository.getInitialPlayback(
                             bvid = bvid,
                             cid = bootstrapCid,
                             targetQuality = defaultQuality,
@@ -558,7 +560,7 @@ class VideoPlaybackUseCase(
                                     earlyPlayUrl.await()
                                 } else {
                                     earlyPlayUrl?.cancel()
-                                    VideoRepository.getInitialPlayUrlData(
+                                    VideoRepository.getInitialPlayback(
                                         bvid = info.bvid,
                                         cid = info.cid,
                                         targetQuality = defaultQuality,
@@ -595,7 +597,7 @@ class VideoPlaybackUseCase(
             }
 
             return detailResult.fold(
-                onSuccess = { (info, playData, history, selection) ->
+                onSuccess = { (info, playData, history, selection, qualitySupplement) ->
                     PlaybackCooldownManager.recordSuccess(bvid)
                     
                     val isLogin = VideoRepository.isPlaybackLoggedIn()
@@ -661,6 +663,7 @@ class VideoPlaybackUseCase(
                         curAudioLang = playData.curLanguage,
                         adaptiveDashSource = selection.adaptiveDashSource,
                         lastPlayCid = history?.lastPlayCid ?: playData.lastPlayCid ?: 0L,
+                        qualitySupplement = qualitySupplement,
                         serverPositionMs = history?.resumePositionMs(info.cid)
                     )
                 },

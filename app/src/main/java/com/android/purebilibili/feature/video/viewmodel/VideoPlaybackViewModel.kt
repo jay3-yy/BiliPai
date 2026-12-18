@@ -58,9 +58,12 @@ import com.android.purebilibili.data.repository.VideoNoteRepository
 import com.android.purebilibili.data.repository.VideoNoteSavePayload
 import com.android.purebilibili.data.repository.ViewGrpcRepository
 import com.android.purebilibili.data.repository.resolveVideoPlaybackAuthState
+import com.android.purebilibili.data.repository.advertisedVideoQualityIds
 import com.android.purebilibili.data.repository.isExactRequestedQualitySelected
+import com.android.purebilibili.data.repository.mergeSupplementedDashVideos
 import com.android.purebilibili.data.repository.resolveHdrAutoUpgradeCandidates
 import com.android.purebilibili.data.repository.shouldScheduleHdrAutoUpgrade
+import com.android.purebilibili.data.repository.vipVideoQualityIds
 import com.android.purebilibili.feature.plugin.CdnTransferRuntime
 import com.android.purebilibili.feature.video.state.PlaybackDiagnosticEvent
 import com.android.purebilibili.plugin.sdk.CdnHealthEvent
@@ -3139,6 +3142,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             var provisionalAudioUrl: String? = null
             var provisionalSource: AdaptiveDashPlaybackSource? = null
             var provisionalConfirmed = false
+            val preparationGeneration = TokenManager.accountIdentity.value.generation
             val preparationAccount = com.android.purebilibili.data.repository.videoPlaybackAccountScope()
             
             try {
@@ -3520,6 +3524,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             videoDurationMs = result.duration
                         )
                         _uiState.value = readyState
+                        result.qualitySupplement?.let { supplement ->
+                            applyQualitySupplement(supplement, requestToken, preparationAccount, preparationGeneration, readyState)
+                        }
                         // 同一预缓冲媒体可能在进度确认前已出帧，启动跳转会先清除旧帧标记。
                         if (!shouldSkipPlayerPrepare && provisionalPlayer != null &&
                             provisionalPlayer === exoPlayer && provisionalPlayer?.currentMediaItem === provisionalMediaItem &&
@@ -3724,6 +3731,53 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
         keepServiceForPlaybackContinuation(activeLoadJob)
     }
+
+    private fun applyQualitySupplement(
+        supplement: kotlinx.coroutines.Deferred<PlayUrlData?>,
+        requestToken: Long,
+        accountScope: String,
+        generation: Long,
+        initial: VideoPlaybackUiState.Success,
+    ) {
+        viewModelScope.launch {
+            val data = try {
+                supplement.await()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Logger.w("PlayerVM", "Quality supplement failed", error)
+                null
+            } ?: return@launch
+            if (currentLoadRequestToken != requestToken ||
+                generation != TokenManager.accountIdentity.value.generation ||
+                accountScope != com.android.purebilibili.data.repository.videoPlaybackAccountScope()
+            ) return@launch
+            val videos = data.dash?.video.orEmpty()
+            val allowPremium = !VideoRepository.isAppApiCoolingDown()
+            _uiState.update { state ->
+                val current = state as? VideoPlaybackUiState.Success ?: return@update state
+                if (current.info.bvid != initial.info.bvid || current.info.cid != initial.info.cid ||
+                    current.currentAudioLang != initial.currentAudioLang
+                ) return@update state
+                val merged = mergeSupplementedDashVideos(current.cachedDashVideos, videos)
+                if (merged == current.cachedDashVideos) return@update state
+                val selection = playbackUseCase.buildQualitySelectionState(
+                    apiQualities = (current.qualityIds + data.advertisedVideoQualityIds()).distinct(),
+                    dashVideoIds = merged.map { it.id },
+                    allowPremiumApiOnlyQualities = allowPremium,
+                )
+                current.copy(
+                    cachedDashVideos = merged,
+                    cachedDash = (current.cachedDash ?: data.dash)?.copy(video = merged),
+                    qualityIds = selection.qualityIds,
+                    qualityLabels = selection.qualityLabels,
+                    switchableQualityIds = selection.switchableQualityIds,
+                    vipQualityIds = current.vipQualityIds + data.vipVideoQualityIds(),
+                )
+            }
+        }
+    }
+
     /**
      * Schedule a non-blocking HDR auto-upgrade after SDR fast-start playback.
      *

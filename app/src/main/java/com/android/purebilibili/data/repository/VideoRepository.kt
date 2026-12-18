@@ -40,6 +40,7 @@ import kotlinx.coroutines.withContext
 import com.android.purebilibili.feature.video.ui.pager.PORTRAIT_PLAYBACK_TARGET_QUALITY
 import com.android.purebilibili.feature.video.ui.pager.shouldUsePortraitParallelPlaybackBootstrap
 import kotlinx.coroutines.flow.first
+import java.util.concurrent.ConcurrentHashMap
 import okhttp3.CacheControl
 import okhttp3.Request
 import java.io.InputStream
@@ -239,6 +240,7 @@ typealias CreatorCardStats = com.android.purebilibili.data.model.response.Creato
 object VideoRepository {
     private data class InitialPlayUrlKey(
         val accountScope: String,
+        val generation: Long,
         val bvid: String,
         val cid: Long,
         val quality: Int,
@@ -253,7 +255,7 @@ object VideoRepository {
         val retainOriginalUrls: Boolean,
         val requestKind: PlayUrlRequestKind,
     )
-    private val initialPlayUrlRequests = OnDemandRequestCache<InitialPlayUrlKey, PlayUrlData?>(
+    private val initialPlayUrlRequests = OnDemandRequestCache<InitialPlayUrlKey, InitialPlayback?>(
         maxEntries = 1,
         maxAgeMs = 0L
     )
@@ -302,6 +304,14 @@ object VideoRepository {
 
     private const val VERTICAL_VIDEO_CACHE_MAX_ENTRIES = 1_024
     private val verticalVideoCache = LruCache<String, Boolean>(VERTICAL_VIDEO_CACHE_MAX_ENTRIES)
+
+    // 起播与补查共用同一个请求结果，补查先完成也可以在进度确认后读取。
+    internal class InitialPlayback(
+        val data: PlayUrlData,
+        val supplement: Deferred<PlayUrlData?>? = null,
+    )
+
+    private val pendingInitialPlayback = ConcurrentHashMap<InitialPlayUrlKey, InitialPlayback>()
 
     // 横竖屏判定的预取调度：列表加载后后台并发预热，让详情页在转场开始前就能拿到结论。
     private val verticalPrefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -509,16 +519,27 @@ object VideoRepository {
         cid: Long,
         targetQuality: Int?,
         audioLang: String? = null
-    ): PlayUrlData? = withContext(Dispatchers.IO) {
+    ): PlayUrlData? = getInitialPlayback(bvid, cid, targetQuality, audioLang)?.data
+
+    internal suspend fun getInitialPlayback(
+        bvid: String,
+        cid: Long,
+        targetQuality: Int?,
+        audioLang: String?,
+    ): InitialPlayback? = withContext(Dispatchers.IO) {
         if (bvid.isBlank() || cid <= 0L) return@withContext null
         TokenManager.awaitRestore()
         val isAutoHighestQuality = targetQuality != null && targetQuality >= 127
         val isVip = isPlaybackVip()
         val startQuality = resolveInitialStartQuality(targetQuality)
         val accountScope = videoPlaybackAccountScope()
-        val key = InitialPlayUrlKey(accountScope, bvid, cid, startQuality, audioLang)
+        val key = InitialPlayUrlKey(
+            accountScope, TokenManager.accountIdentity.value.generation, bvid, cid, startQuality, audioLang,
+        )
         val result = initialPlayUrlRequests.getOrLoad(key) {
             if (!shouldSkipPlayUrlCache(isAutoHighestQuality, isVip, audioLang)) {
+                // 先取补查句柄，再读缓存。若其间补查完成，缓存已包含补齐的轨道。
+                val pending = pendingInitialPlayback[key]
                 val cached = PlayUrlCache.get(
                     bvid = bvid,
                     cid = cid,
@@ -526,7 +547,9 @@ object VideoRepository {
                     audioLang = audioLang,
                     accountScope = accountScope
                 )
-                if (cached != null) return@getOrLoad cached
+                if (cached != null) {
+                    return@getOrLoad pending?.takeIf { it.data === cached } ?: InitialPlayback(cached)
+                }
             }
             val fetched = fetchPlaybackUrl(
                 bvid = bvid,
@@ -535,17 +558,23 @@ object VideoRepository {
                 audioLang = audioLang,
                 requestKind = PlayUrlRequestKind.INITIAL
             ) ?: return@getOrLoad null
-            if (accountScope != videoPlaybackAccountScope()) {
+            if (!key.isCurrent()) {
                 throw CancellationException("Playback account changed")
             }
-            val discoveredData = if (startQuality <= 32) fetched.data else supplementPlaybackQualities(fetched.data) { missingQuality ->
-                if (accountScope != videoPlaybackAccountScope()) {
-                    throw CancellationException("Playback account changed")
+            val needsBlockingSupplement = startQuality > 32 &&
+                shouldBlockForQualitySupplement(fetched.data, targetQuality)
+            val discoveredData = if (needsBlockingSupplement) {
+                supplementPlaybackQualities(fetched.data) { missingQuality ->
+                    if (!key.isCurrent()) {
+                        throw CancellationException("Playback account changed")
+                    }
+                    // 限时补查实际最高画质之下缺失的一档；失败时保留首次可播放结果。
+                    fetchPlayUrlWithWbiInternal(bvid, cid, missingQuality, audioLang)
                 }
-                // 限时补查实际最高画质之下缺失的一档；失败时保留首次可播放结果。
-                fetchPlayUrlWithWbiInternal(bvid, cid, missingQuality, audioLang)
+            } else {
+                fetched.data
             }
-            if (accountScope != videoPlaybackAccountScope()) {
+            if (!key.isCurrent()) {
                 throw CancellationException("Playback account changed")
             }
             if (shouldCachePlayUrlResult(
@@ -566,12 +595,47 @@ object VideoRepository {
                     accountScope = accountScope
                 )
             }
-            discoveredData
+            if (!needsBlockingSupplement && startQuality > 32 &&
+                missingPlaybackQualityBelowHighest(discoveredData) != null
+            ) {
+                startQualitySupplement(key, discoveredData)
+            } else {
+                InitialPlayback(discoveredData)
+            }
         }
-        if (accountScope != videoPlaybackAccountScope()) {
+        if (!key.isCurrent()) {
             throw CancellationException("Playback account changed")
         }
         result
+    }
+
+    private fun InitialPlayUrlKey.isCurrent(): Boolean =
+        generation == TokenManager.accountIdentity.value.generation && accountScope == videoPlaybackAccountScope()
+
+    private fun startQualitySupplement(key: InitialPlayUrlKey, initial: PlayUrlData): InitialPlayback {
+        val supplement = verticalPrefetchScope.async(start = CoroutineStart.LAZY) {
+            val enriched = supplementPlaybackQualities(initial) { quality ->
+                if (!key.isCurrent()) throw CancellationException("Playback account changed")
+                fetchPlayUrlWithWbiInternal(key.bvid, key.cid, quality, key.audioLang)
+            }
+            if (!key.isCurrent() || enriched === initial) return@async null
+            // 仅替换仍由本次请求持有的缓存，刷新、清理和禁止缓存的响应均不会被回填。
+            PlayUrlCache.put(
+                bvid = key.bvid,
+                cid = key.cid,
+                data = enriched,
+                quality = key.quality,
+                audioLang = key.audioLang,
+                accountScope = key.accountScope,
+                expectedData = initial,
+            )
+            enriched
+        }
+        val playback = InitialPlayback(initial, supplement)
+        pendingInitialPlayback[key] = playback
+        supplement.invokeOnCompletion { pendingInitialPlayback.remove(key, playback) }
+        supplement.start()
+        return playback
     }
 
     suspend fun getPortraitPlaybackDetails(

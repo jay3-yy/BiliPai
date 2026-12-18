@@ -157,11 +157,11 @@ class PlaybackService : MediaSessionService() {
     private var isStoppingForStaleSelfIntent = false
     private var latestHandledStartId = 0
 
+    private var notificationReadySession: MediaSession? = null
     private var notificationOwner: MiniPlayerManager? = null
     private val refreshNotification: () -> Unit = {
         if (!isStoppingForStaleSelfIntent) {
-            bindCurrentSession()
-            triggerNotificationUpdate()
+            refreshCurrentSession()
         }
     }
 
@@ -181,13 +181,24 @@ class PlaybackService : MediaSessionService() {
         notificationOwner = owner
         if (owner != null) {
             owner.onNotificationRefreshRequested = refreshNotification
-            setMediaNotificationProvider(PlaybackMediaNotificationProvider(this, owner::decoratePlaybackNotification))
+            setMediaNotificationProvider(
+                PlaybackMediaNotificationProvider(
+                    context = this,
+                    onNotificationCreated = { session ->
+                        if (session === notificationOwner?.mediaSession && isSessionAdded(session)) {
+                            notificationReadySession = session
+                        }
+                    },
+                    decorateAppearance = owner::decoratePlaybackNotification,
+                )
+            )
         }
     }
 
     private fun detachAllSessions() {
         // MiniPlayerManager 的 MediaSession 寿命长于单次服务实例；停止/销毁前必须解绑，
         // 避免已销毁实例遗留的 MediaNotificationManager 控制器继续监听播放态并发送过期自启动 Intent。
+        notificationReadySession = null
         sessions.forEach(::removeSession)
     }
 
@@ -196,7 +207,18 @@ class PlaybackService : MediaSessionService() {
         bindNotificationOwner(MiniPlayerManager.getInstanceOrNull())
         val current = notificationOwner?.mediaSession
         sessions.filter { it !== current }.forEach(::removeSession)
-        if (current != null && !isSessionAdded(current)) addSession(current)
+        if (current == null || !isSessionAdded(current)) {
+            notificationReadySession = null
+            if (current != null) addSession(current)
+        }
+    }
+
+    private fun refreshCurrentSession() {
+        bindCurrentSession()
+        // addSession 异步连接通知控制器。首条由 Media3 在连接完成后发布，
+        // 提前强制刷新会因控制器尚不可用而撤掉前台通知。
+        val ready = notificationReadySession ?: return
+        if (ready === notificationOwner?.mediaSession) triggerNotificationUpdate()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
@@ -224,8 +246,7 @@ class PlaybackService : MediaSessionService() {
             startAsForeground(notification)
             isForegroundStarted = true
             if (attachSessionAndNotify) {
-                bindCurrentSession()
-                triggerNotificationUpdate()
+                refreshCurrentSession()
             }
             // A notification action must promote the service before resuming audio.
             if (action == ACTION_MEDIA_CONTROL) {
