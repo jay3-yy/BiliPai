@@ -972,6 +972,11 @@ fun DynamicScreen(
     }
 
     // 与推荐页共用「列表正在滑」信号，驱动底栏搜索胶囊展开/收起。
+    com.android.purebilibili.core.ui.transition.StaggeredGridReturnScrollAnchorEffect(
+        isActive = isCurrentPage,
+        sessionGeneration = accountIdentity.generation,
+        gridStateProvider = { activeListState },
+    )
     val isListScrollInProgress by remember(activeListState) {
         derivedStateOf { activeListState?.isScrollInProgress == true }
     }

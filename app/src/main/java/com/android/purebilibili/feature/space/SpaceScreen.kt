@@ -494,6 +494,11 @@ fun SpaceScreen(
         (uiState as? SpaceUiState.Success)?.tabShellState?.selectedTab ?: SpaceMainTab.HOME
     )
     val gridState = pageGridStates.getValue(activePrimaryTab)
+    com.android.purebilibili.core.ui.transition.StaggeredGridReturnScrollAnchorEffect(
+        isActive = com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current,
+        sessionGeneration = fanIdentity.generation xor (mid shl 16),
+        gridStateProvider = { gridState },
+    )
     val isSpaceScrolling by remember(gridState) {
         derivedStateOf { gridState.isScrollInProgress }
     }

@@ -846,6 +846,11 @@ fun CommonListScreen(
     val activeCommonListScrollState = scrollAndBackToTopState.activeCommonListScrollState
     val shouldShowBackToTop = scrollAndBackToTopState.shouldShowBackToTop
     suspend fun scrollCommonListToTop() = scrollAndBackToTopState.scrollToTop()
+    CommonListReturnScrollAnchorEffect(
+        isCurrentPage = isCurrentPage,
+        accountGeneration = accountIdentity.generation,
+        activeCommonListScrollState = activeCommonListScrollState,
+    )
 
     // [Fix] 协程作用域 (用于 UI 事件触发的滚动)
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -4265,6 +4270,28 @@ private fun FavoriteSubscribedFolderList(
 private sealed interface CommonListScrollState {
     data class Grid(val state: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState) : CommonListScrollState
     data class List(val state: androidx.compose.foundation.lazy.LazyListState) : CommonListScrollState
+}
+
+@Composable
+private fun CommonListReturnScrollAnchorEffect(
+    isCurrentPage: Boolean,
+    accountGeneration: Long,
+    activeCommonListScrollState: () -> CommonListScrollState,
+) {
+    when (val active = activeCommonListScrollState()) {
+        is CommonListScrollState.Grid ->
+            com.android.purebilibili.core.ui.transition.StaggeredGridReturnScrollAnchorEffect(
+                isActive = isCurrentPage,
+                sessionGeneration = accountGeneration,
+                gridStateProvider = { active.state },
+            )
+        is CommonListScrollState.List ->
+            com.android.purebilibili.core.ui.transition.LazyListReturnScrollAnchorEffect(
+                isActive = isCurrentPage,
+                sessionGeneration = accountGeneration,
+                listStateProvider = { active.state },
+            )
+    }
 }
 
 @Composable

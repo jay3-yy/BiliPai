@@ -717,6 +717,18 @@ fun SearchScreen(
     val resultListState = rememberSaveable(resultStateKey, saver = LazyListState.Saver) {
         LazyListState()
     }
+    val searchPageExposed = com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current &&
+        state.showResults && !state.isSearching
+    com.android.purebilibili.core.ui.transition.StaggeredGridReturnScrollAnchorEffect(
+        isActive = searchPageExposed && (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL),
+        sessionGeneration = state.searchSessionId,
+        gridStateProvider = { resultGridState },
+    )
+    com.android.purebilibili.core.ui.transition.LazyListReturnScrollAnchorEffect(
+        isActive = searchPageExposed && state.searchType != SearchType.VIDEO && state.searchType != SearchType.ALL,
+        sessionGeneration = state.searchSessionId,
+        listStateProvider = { resultListState },
+    )
     val shouldShowBackToTop by remember(
         state.showResults,
         state.isSearching,

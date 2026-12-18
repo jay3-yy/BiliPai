@@ -1158,6 +1158,11 @@ fun WatchLaterScreen(
         key(accountIdentity, filter) { rememberCompatibleStaggeredGridState() }
     }
     val gridState = filterGridStates.getValue(state.filter)
+    com.android.purebilibili.core.ui.transition.StaggeredGridReturnScrollAnchorEffect(
+        isActive = isCurrentPage,
+        sessionGeneration = accountIdentity.generation,
+        gridStateProvider = { gridState },
+    )
     val filterPagerState = key(accountIdentity) {
         rememberContentTabPager(
             pageCount = filters.size,
