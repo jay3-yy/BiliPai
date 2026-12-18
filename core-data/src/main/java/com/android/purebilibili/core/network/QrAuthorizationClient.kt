@@ -2,12 +2,17 @@ package com.android.purebilibili.core.network
 
 import java.io.IOException
 import java.security.KeyStore
+import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 import okhttp3.OkHttpClient
 import com.android.purebilibili.data.core.R
 import com.android.purebilibili.core.util.coreDataLocalizedString
+
+private val defaultStrictHostnameVerifier: HostnameVerifier by lazy {
+    OkHttpClient.Builder().build().hostnameVerifier
+}
 
 /** Authorization must not inherit the general client's Debug trust-all configuration. */
 fun createQrAuthorizationClient(base: OkHttpClient): OkHttpClient {
@@ -17,7 +22,7 @@ fun createQrAuthorizationClient(base: OkHttpClient): OkHttpClient {
     val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustManager), null) }
     return base.newBuilder()
         .sslSocketFactory(context.socketFactory, trustManager)
-        .hostnameVerifier(OkHttpClient().hostnameVerifier)
+        .hostnameVerifier(defaultStrictHostnameVerifier)
         .retryOnConnectionFailure(false)
         .followRedirects(false)
         .followSslRedirects(false)

@@ -13,6 +13,36 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+private val HEX_DIGITS = charArrayOf(
+    '0', '1', '2', '3', '4', '5', '6', '7',
+    '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
+)
+private const val STORAGE_KEY_CACHE_LIMIT = 64
+private val sessionStorageKeyCache = ConcurrentHashMap<String, String>()
+
+internal fun isBilibiliAccountHost(host: String): Boolean {
+    val normalized = host.lowercase()
+    return normalized == "bilibili.com" || normalized.endsWith(".bilibili.com")
+}
+
+internal fun computeSessionStorageKey(sessData: String): String {
+    sessionStorageKeyCache[sessData]?.let { return it }
+    val digest = MessageDigest.getInstance("SHA-256").digest(sessData.toByteArray(Charsets.UTF_8))
+    val chars = CharArray(digest.size * 2)
+    for (index in digest.indices) {
+        val value = digest[index].toInt() and 0xFF
+        chars[index * 2] = HEX_DIGITS[value ushr 4]
+        chars[index * 2 + 1] = HEX_DIGITS[value and 0x0F]
+    }
+    val computed = String(chars)
+    if (sessionStorageKeyCache.size >= STORAGE_KEY_CACHE_LIMIT) {
+        sessionStorageKeyCache.clear()
+    }
+    sessionStorageKeyCache.putIfAbsent(sessData, computed)
+    return computed
+}
 
 /** 请求发送时固定会话；迟到的响应只能更新该会话的 Cookie。 */
 data class AccountCookieSession(
@@ -20,8 +50,9 @@ data class AccountCookieSession(
     val seed: Map<String, String>,
     val explicitCookie: Boolean = false,
 ) {
-    val storageKey: String = MessageDigest.getInstance("SHA-256")
-        .digest(sessData.toByteArray()).joinToString("") { "%02x".format(it) }
+    val storageKey: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        computeSessionStorageKey(sessData)
+    }
 
     companion object {
         fun main(): AccountCookieSession {
@@ -98,6 +129,7 @@ object AccountCookieStore {
     fun remove(context: Context?, session: AccountCookieSession) {
         removedSessions.add(session.storageKey)
         cache.remove(session.storageKey)
+        sessionStorageKeyCache.remove(session.sessData)
         context?.getSharedPreferences(STORE, Context.MODE_PRIVATE)?.edit()
             ?.remove(session.storageKey)?.apply()
     }
@@ -122,8 +154,7 @@ class AccountCookieInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val url = request.url
-        val isBiliHost = url.host == "bilibili.com" || url.host.endsWith(".bilibili.com")
-        if (!isBiliHost) return chain.proceed(request)
+        if (!isBilibiliAccountHost(url.host)) return chain.proceed(request)
         val session = request.tag(AccountCookieSession::class.java) ?: AccountCookieSession.main()
         if (session.explicitCookie || request.header(FORCE_COOKIE_HEADER) != null) {
             return chain.proceed(applyForcedCookieHeader(request))
@@ -152,6 +183,31 @@ class AccountCookieInterceptor : Interceptor {
             responseCookies,
         )
         return response
+    }
+}
+
+/** 仅对 B 站域名固定请求会话，非 B 站域名（图片 CDN / 第三方接口）直接跳过账号锁与会话构造。 */
+internal fun bindBilibiliAccountSession(
+    originalRequest: okhttp3.Request,
+    bindPurpose: (okhttp3.Request) -> okhttp3.Request = ::bindRequestAccountPurpose,
+    resolveMainSession: () -> AccountCookieSession = AccountCookieSession::main,
+): okhttp3.Request {
+    if (!isBilibiliAccountHost(originalRequest.url.host)) return originalRequest
+    val request = bindPurpose(originalRequest)
+    val existingTag = request.tag(AccountCookieSession::class.java)
+    val selectedSession = existingTag ?: resolveMainSession()
+    val hasExplicitCookie = selectedSession.explicitCookie ||
+        request.header("Cookie") != null ||
+        request.header(FORCE_COOKIE_HEADER) != null
+    val session = if (hasExplicitCookie == selectedSession.explicitCookie) {
+        selectedSession
+    } else {
+        selectedSession.copy(explicitCookie = hasExplicitCookie)
+    }
+    return if (existingTag === session) {
+        request
+    } else {
+        request.newBuilder().tag(AccountCookieSession::class.java, session).build()
     }
 }
 

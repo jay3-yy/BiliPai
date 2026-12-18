@@ -262,15 +262,8 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
             isLowRamDevice = activityManager.isLowRamDevice
         )
         val diskCacheBytes = 100L * 1024 * 1024
-        // 图片使用独立调度预算；离屏预加载另行串行让位，避免大量图片同时争用带宽。
-        val imageCallFactory = NetworkModule.okHttpClient.newBuilder()
-            .dispatcher(
-                okhttp3.Dispatcher().apply {
-                    maxRequests = 32
-                    maxRequestsPerHost = 16
-                }
-            )
-            .build()
+        // 图片使用独立连接池与调度预算、禁用 OkHttp 重复磁盘缓存，避免挤占业务 API 长连接和 32MB HTTP 缓存。
+        val imageCallFactory = NetworkModule.imageOkHttpClient
         return ImageLoader.Builder(this)
             .biliImagePlaceholders(context)
             .components {

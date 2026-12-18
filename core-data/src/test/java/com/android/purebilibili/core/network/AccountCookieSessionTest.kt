@@ -149,6 +149,96 @@ class AccountCookieSessionTest {
     }
 
     @Test
+    fun `non-bilibili hosts bypass account session binding and main session lookup`() {
+        val imageRequest = Request.Builder().url("https://i0.hdslb.com/bfs/archive/cover.jpg").build()
+        val githubRequest = Request.Builder().url("https://raw.githubusercontent.com/org/repo/main/a.png").build()
+        val resultImage = bindBilibiliAccountSession(
+            originalRequest = imageRequest,
+            bindPurpose = { error("must not resolve purpose for image CDN") },
+            resolveMainSession = { error("must not lock TokenManager for image CDN") },
+        )
+        val resultGithub = bindBilibiliAccountSession(
+            originalRequest = githubRequest,
+            bindPurpose = { error("must not resolve purpose for GitHub") },
+            resolveMainSession = { error("must not lock TokenManager for GitHub") },
+        )
+        assertEquals(imageRequest, resultImage)
+        assertEquals(githubRequest, resultGithub)
+    }
+
+    @Test
+    fun `bilibili host reuses existing matching session tag without reallocating request`() {
+        val existing = session(42)
+        val request = Request.Builder()
+            .url("https://api.bilibili.com/x/web-interface/view?bvid=BV1xx")
+            .tag(AccountCookieSession::class.java, existing)
+            .build()
+        val bound = bindBilibiliAccountSession(
+            originalRequest = request,
+            bindPurpose = { it },
+            resolveMainSession = { error("must reuse existing tag") },
+        )
+        assertTrue(bound === request)
+        assertEquals(existing.storageKey, existing.copy(explicitCookie = true).storageKey)
+        assertEquals(64, existing.storageKey.length)
+    }
+
+    @Test
+    fun `external media retains plugin headers without binding the application session`() {
+        val client = NetworkModule.externalMediaOkHttpClient
+        assertTrue(client.cookieJar === okhttp3.CookieJar.NO_COOKIES)
+        assertTrue(client.networkInterceptors.isEmpty())
+        assertEquals(null, client.cache)
+        val isolated = client.newBuilder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("https://example.org/", request.header("Referer"))
+            assertEquals(null, request.header("Cookie"))
+            assertEquals(null, request.tag(AccountCookieSession::class.java))
+            response(request, null)
+        }.build()
+        val request = Request.Builder().url("https://www.bilibili.com/media")
+            .header("Referer", "https://example.org/").build()
+        isolated.newCall(request).execute().use { assertTrue(it.isSuccessful) }
+    }
+
+    @Test
+    fun `image client decouples disk cache and connection pool while keeping bilibili referer`() {
+        val imageClient = NetworkModule.buildImageOkHttpClient()
+        assertEquals(null, imageClient.cache)
+        assertFalse(imageClient.connectionPool === NetworkModule.okHttpClient.connectionPool)
+        assertEquals(0, imageClient.networkInterceptors.size)
+
+        val headerInterceptor = imageClient.interceptors.first()
+        fun runHeaderInterceptor(url: String): Request {
+            lateinit var forwarded: Request
+            val request = Request.Builder().url(url).build()
+            val chain = Proxy.newProxyInstance(
+                Interceptor.Chain::class.java.classLoader, arrayOf(Interceptor.Chain::class.java)
+            ) { _, method, args ->
+                when (method.name) {
+                    "request" -> request
+                    "proceed" -> {
+                        forwarded = args!![0] as Request
+                        response(forwarded)
+                    }
+                    else -> error("Unexpected chain method: ${method.name}")
+                }
+            } as Interceptor.Chain
+            headerInterceptor.intercept(chain).close()
+            return forwarded
+        }
+
+        val biliImg = runHeaderInterceptor("https://i0.hdslb.com/bfs/archive/cover.jpg")
+        assertEquals("https://www.bilibili.com", biliImg.header("Referer"))
+        assertTrue(!biliImg.header("User-Agent").isNullOrBlank())
+        assertEquals(null, biliImg.header("Cookie"))
+
+        val thirdPartyImg = runHeaderInterceptor("https://images.example.com/a.webp")
+        assertEquals(null, thirdPartyImg.header("Referer"))
+        assertTrue(!thirdPartyImg.header("User-Agent").isNullOrBlank())
+    }
+
+    @Test
     fun `grpc credential snapshot rejects mismatched expected sender mid`() {
         assertFailsWith<IllegalStateException> {
             com.android.purebilibili.core.network.grpc.BiliGrpcClient.snapshotAccountCredentials(

@@ -8,7 +8,6 @@ import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.store.AccountSessionStore
 import com.android.purebilibili.core.store.StoredAccountSession
 import com.android.purebilibili.data.model.response.*
-import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -3460,6 +3459,9 @@ object NetworkModule {
         runCatching {
             sharedConnectionPool.evictAll()
         }
+        for (ref in extraConnectionPools) {
+            ref.get()?.let { pool -> runCatching { pool.evictAll() } }
+        }
         synchronized(playbackClientLock) {
             cachedPlaybackOkHttpClient = null
         }
@@ -3547,7 +3549,7 @@ object NetworkModule {
         val retrofit = Retrofit.Builder()
             .baseUrl("https://api.bilibili.com/")
             .client(client)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType()))
             .build()
         playbackAccountApi = retrofit.create(BilibiliApi::class.java)
         playbackAccountBangumiApi = retrofit.create(BangumiApi::class.java)
@@ -3643,6 +3645,19 @@ object NetworkModule {
             .build()
     }
 
+    // 插件只继承媒体选路，不继承业务拦截器、账号 Cookie 或 API 磁盘缓存。
+    val externalMediaOkHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .cookieJar(okhttp3.CookieJar.NO_COOKIES)
+            .dns(buildAppDns(allowHardcodedIpFallback = false, isPlaybackMedia = true))
+            .proxySelector(buildPlaybackProxySelector())
+            .protocols(resolveSharedNetworkProtocols())
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+            .also { registerIdleConnectionPool(it.connectionPool) }
+    }
+
     // HTTP 缓存目录必须落在应用私有 cacheDir，且仅由主进程独占；
     // 轻量后台进程（:message / :playback / :web）跳过磁盘缓存，避免多进程并发写同一 OkHttp DiskLruCache 导致 journal 损坏。
     // context 未就绪时不挂磁盘缓存，不能回退到 /tmp（Android 上不可写）。
@@ -3671,6 +3686,81 @@ object NetworkModule {
     private val sharedDispatcher = okhttp3.Dispatcher().apply {
         maxRequests = 64
         maxRequestsPerHost = 16
+    }
+
+    private val imageConnectionPool = okhttp3.ConnectionPool(
+        maxIdleConnections = 12,
+        keepAliveDuration = 3,
+        timeUnit = java.util.concurrent.TimeUnit.MINUTES
+    )
+    private val imageDispatcher = okhttp3.Dispatcher().apply {
+        maxRequests = 32
+        maxRequestsPerHost = 16
+    }
+
+    /**
+     * 专供 Coil 图片加载的轻量化网络客户端：
+     * - 独立连接池与调度器，避免列表封面 CDN 连接挤占业务 API 长连接槽位；
+     * - 禁用 OkHttp 磁盘缓存（由 Coil image_cache 唯一负责），消除双份磁盘写入与 32MB API 缓存污染；
+     * - 仅附加防盗链 Referer/UA 与 GitHub 静态图镜像（非 GitHub 域名零开销短路），不经过账号锁、Cookie 与失败明细录制。
+     */
+    val imageOkHttpClient: OkHttpClient by lazy {
+        buildImageOkHttpClient()
+    }
+
+    fun buildImageOkHttpClient(
+        connectionPool: okhttp3.ConnectionPool = imageConnectionPool,
+        dispatcher: okhttp3.Dispatcher = imageDispatcher,
+    ): OkHttpClient {
+        registerIdleConnectionPool(connectionPool)
+        val builder = OkHttpClient.Builder()
+            .protocols(resolveSharedNetworkProtocols())
+            .fastFallback(true)
+            .proxySelector(buildAppProxySelector())
+            .dns(buildAppDns(allowHardcodedIpFallback = CoreNetworkRuntime.config.allowHardcodedDnsFallback))
+            .connectionPool(connectionPool)
+            .dispatcher(dispatcher)
+            .cache(null)
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .addInterceptor { chain ->
+                val original = chain.request()
+                val explicitUserAgent = original.header("User-Agent")
+                val explicitReferer = original.header("Referer")
+                val needsBiliReferer = usesDefaultBilibiliHeaders(original.url.host) && explicitReferer.isNullOrBlank()
+                if (!explicitUserAgent.isNullOrBlank() && !needsBiliReferer) {
+                    return@addInterceptor chain.proceed(original)
+                }
+                val requestBuilder = original.newBuilder()
+                if (explicitUserAgent.isNullOrBlank()) {
+                    requestBuilder.header(
+                        "User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                    )
+                }
+                if (needsBiliReferer) {
+                    requestBuilder.header("Referer", "https://www.bilibili.com")
+                }
+                chain.proceed(requestBuilder.build())
+            }
+            .addInterceptor(GithubMirrorInterceptor())
+        if (shouldEnableTrustAllCertificates(CoreNetworkRuntime.config.debug)) {
+            val trustAllCerts = arrayOf<TrustManager>(object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+                override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+            })
+            val sslContext = SSLContext.getInstance("SSL")
+            sslContext.init(null, trustAllCerts, SecureRandom())
+            builder.sslSocketFactory(sslContext.socketFactory, trustAllCerts[0] as X509TrustManager)
+                .hostnameVerifier { _, _ -> true }
+        }
+        return builder.build()
     }
 
     @Volatile
@@ -3724,12 +3814,7 @@ object NetworkModule {
             // 普通第三方响应 Cookie 使用独立临时 jar；账号 Cookie 在网络入口绑定。
             .cookieJar(appSessionCookieJar)
             .addInterceptor { chain ->
-                val request = bindRequestAccountPurpose(chain.request())
-                val selectedSession = request.tag(AccountCookieSession::class.java) ?: AccountCookieSession.main()
-                val session = selectedSession.copy(
-                    explicitCookie = selectedSession.explicitCookie || request.header("Cookie") != null || request.header(FORCE_COOKIE_HEADER) != null
-                )
-                chain.proceed(request.newBuilder().tag(AccountCookieSession::class.java, session).build())
+                chain.proceed(bindBilibiliAccountSession(chain.request()))
             }
             .addInterceptor { chain ->
                 val original = chain.request()
@@ -4063,99 +4148,99 @@ object NetworkModule {
     //  [新增] Guest API - 使用 guestOkHttpClient，用于风控降级
     val guestApi: BilibiliApi by lazy {
         Retrofit.Builder().baseUrl("https://api.bilibili.com/").client(guestOkHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(BilibiliApi::class.java)
     }
 
     val api: BilibiliApi by lazy {
         Retrofit.Builder().baseUrl("https://api.bilibili.com/").client(okHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(BilibiliApi::class.java)
     }
     val passportApi: PassportApi by lazy {
         Retrofit.Builder().baseUrl("https://passport.bilibili.com/").client(okHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(PassportApi::class.java)
     }
     /** Strict TLS and fixed destinations even in Debug builds, with no credential redirects. */
     val qrAuthorizationApi: PassportApi by lazy {
         Retrofit.Builder().baseUrl("https://passport.bilibili.com/")
             .client(createQrAuthorizationClient(okHttpClient))
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(PassportApi::class.java)
     }
     val searchApi: SearchApi by lazy {
         Retrofit.Builder().baseUrl("https://api.bilibili.com/").client(okHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(SearchApi::class.java)
     }
 
     val articleApi: ArticleApi by lazy {
         Retrofit.Builder().baseUrl("https://api.bilibili.com/").client(okHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(ArticleApi::class.java)
     }
     
     //  动态 API
     val dynamicApi: DynamicApi by lazy {
         Retrofit.Builder().baseUrl("https://api.bilibili.com/").client(okHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(DynamicApi::class.java)
     }
 
     /** Dynamic visibility checks must not inherit the signed-in user's cookies. */
     val guestDynamicApi: DynamicApi by lazy {
         Retrofit.Builder().baseUrl("https://api.bilibili.com/").client(guestOkHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(DynamicApi::class.java)
     }
     
     //  Buvid API (用于获取设备指纹)
     val buvidApi: BuvidApi by lazy {
         Retrofit.Builder().baseUrl("https://api.bilibili.com/").client(okHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(BuvidApi::class.java)
     }
     
     //  [新增] UP主空间 API
     val spaceApi: SpaceApi by lazy {
         Retrofit.Builder().baseUrl("https://api.bilibili.com/").client(okHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(SpaceApi::class.java)
     }
     
     //  [新增] 番剧/影视 API
     val bangumiApi: BangumiApi by lazy {
         Retrofit.Builder().baseUrl("https://api.bilibili.com/").client(okHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(BangumiApi::class.java)
     }
     
     //  [新增] 故事模式 (竖屏短视频) API - 使用 app.bilibili.com
     val storyApi: StoryApi by lazy {
         Retrofit.Builder().baseUrl("https://app.bilibili.com/").client(okHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(StoryApi::class.java)
     }
     
     //  [新增] 开屏/壁纸 API
     val splashApi: SplashApi by lazy {
         Retrofit.Builder().baseUrl("https://app.bilibili.com/").client(okHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(SplashApi::class.java)
     }
     
     //  [新增] 私信 API - 使用 api.vc.bilibili.com
     val messageApi: MessageApi by lazy {
         Retrofit.Builder().baseUrl("https://api.vc.bilibili.com/").client(okHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(MessageApi::class.java)
     }
     
     //  [新增] 音频 API - 使用 www.bilibili.com
     val audioApi: AudioApi by lazy {
         Retrofit.Builder().baseUrl("https://www.bilibili.com/").client(okHttpClient)
-            .addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build()
+            .addConverterFactory(json.asStreamingConverterFactory("application/json".toMediaType())).build()
             .create(AudioApi::class.java)
     }
 }

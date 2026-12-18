@@ -2631,73 +2631,48 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         ensureAccountCurrent(identity)
         if (identity.mid != mid) return
         val context = getApplication<android.app.Application>()
-        val prefs = context.getSharedPreferences("following_cache", android.content.Context.MODE_PRIVATE)
         val cacheKey = "following_mids_$mid"
-        val cacheTimeKey = "following_time_$mid"
-        
-        //  检查缓存（1小时内有效）
-        val cachedTime = prefs.getLong(cacheTimeKey, 0)
-        val cacheValidDuration = 60 * 60 * 1000L  // 1小时
-        if (System.currentTimeMillis() - cachedTime < cacheValidDuration) {
-            val cachedMids = prefs.getStringSet(cacheKey, null)
-            if (!cachedMids.isNullOrEmpty()) {
-                val mids = cachedMids.mapNotNull { it.toLongOrNull() }.toImmutableSet()
-                ensureAccountCurrent(identity)
-                _uiState.update { it.copy(followingMids = mids) }
-                com.android.purebilibili.core.util.Logger.d("HomeVM", " Loaded ${mids.size} following mids from cache")
-                return
-            }
-        }
-        
-        //  动态获取所有关注列表（无上限）
-        try {
-            val allMids = mutableSetOf<Long>()
-            
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                var page = 1
-                while (true) {  //  无限循环，直到获取完所有关注
+        // 旧版时间戳可能对应缺页数据，仅复用旧名单作失败时的显示回退。
+        val cacheTimeKey = "following_complete_time_$mid"
+        val immutableMids = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val prefs = context.getSharedPreferences("following_cache", android.content.Context.MODE_PRIVATE)
+            val cached = prefs.getStringSet(cacheKey, null)?.mapNotNull { it.toLongOrNull() }?.toSet()
+            val age = System.currentTimeMillis() - prefs.getLong(cacheTimeKey, 0L)
+            if (cached != null && age in 0L until 3_600_000L) return@withContext cached.toImmutableSet()
+
+            val result = com.android.purebilibili.data.repository.fetchFollowingMidsPaged(
+                ensureSessionValid = { ensureAccountCurrent(identity) },
+                fetchPage = { page ->
                     try {
-                        ensureAccountCurrent(identity)
-                        val result = com.android.purebilibili.core.network.NetworkModule.api.getFollowings(mid, page, 50)
-                        ensureAccountCurrent(identity)
-                        if (result.code == 0 && result.data != null) {
-                            val checkedResultData = requireNotNull(result.data)
-                            val list = checkedResultData.list ?: break
-                            if (list.isEmpty()) break
-                            
-                            list.forEach { user -> allMids.add(user.mid) }
-                            
-                            // 如果这一页不满50，说明已经获取完所有关注
-                            if (list.size < 50) {
-                                com.android.purebilibili.core.util.Logger.d("HomeVM", " Reached end at page $page, total: ${allMids.size}")
-                                break
-                            }
-                            page++
-                        } else {
-                            break
+                        val response = com.android.purebilibili.core.network.NetworkModule.api.getFollowings(mid, page, 50)
+                        response.data?.takeIf { response.code == 0 }?.let { data ->
+                            com.android.purebilibili.data.repository.FollowingPageResult(
+                                mids = data.list.orEmpty().map { it.mid },
+                                total = data.total,
+                            )
                         }
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        com.android.purebilibili.core.util.Logger.e("HomeVM", " Error at page $page", e)
-                        break
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Logger.e("HomeVM", "Failed to load following page $page", error)
+                        null
                     }
-                }
+                },
+            )
+            if (result.complete) {
+                val stored = result.mids.map { it.toString() }.toSet()
+                ensureAccountCurrent(identity)
+                prefs.edit()
+                    .putStringSet(cacheKey, stored)
+                    .putLong(cacheTimeKey, System.currentTimeMillis())
+                    .apply()
+                result.mids.toImmutableSet()
+            } else {
+                (cached.orEmpty() + result.mids).takeIf { it.isNotEmpty() }?.toImmutableSet()
             }
-            
-            ensureAccountCurrent(identity)
-            //  保存到本地缓存
-            prefs.edit()
-                .putStringSet(cacheKey, allMids.map { it.toString() }.toSet())
-                .putLong(cacheTimeKey, System.currentTimeMillis())
-                .apply()
-            
-            val immutableMids = allMids.toImmutableSet()
-            _uiState.update { it.copy(followingMids = immutableMids) }
-            com.android.purebilibili.core.util.Logger.d("HomeVM", " Total following mids fetched and cached: ${allMids.size}")
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            com.android.purebilibili.core.util.Logger.e("HomeVM", " Error fetching following list", e)
-        }
+        } ?: return
+        ensureAccountCurrent(identity)
+        _uiState.update { it.copy(followingMids = immutableMids) }
     }
 
     // [Feature] Preview Video URL logic

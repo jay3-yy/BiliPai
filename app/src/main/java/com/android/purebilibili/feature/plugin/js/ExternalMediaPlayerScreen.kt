@@ -52,7 +52,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -87,7 +87,7 @@ fun ExternalMediaPlayerScreen(
     val dataSourceFactory = remember(stream?.headers) {
         DefaultDataSource.Factory(
             context,
-            DefaultHttpDataSource.Factory()
+            OkHttpDataSource.Factory(com.android.purebilibili.core.network.NetworkModule.externalMediaOkHttpClient)
                 .setDefaultRequestProperties(stream?.headers.orEmpty())
         )
     }

@@ -1,18 +1,29 @@
 package com.android.purebilibili.feature.settings
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 import org.json.JSONTokener
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.IOException
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 import com.android.purebilibili.R
+import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.core.network.GithubMirrorInterceptor
+import com.android.purebilibili.core.network.buildAppDns
+import com.android.purebilibili.core.network.policy.resolveGithubMirrorPrefix
+import com.android.purebilibili.core.store.GithubMirrorStore
 import com.android.purebilibili.core.util.localizedString
 
 data class AppUpdateAsset(
@@ -99,18 +110,30 @@ internal data class AppUpdateReleaseCandidate(
 
 object AppUpdateChecker {
     private const val RELEASES_API = "https://api.github.com/repos/jay3-yy/BiliPai/releases"
-    private const val CONNECT_TIMEOUT_MS = 6000
-    private const val READ_TIMEOUT_MS = 8000
+    private const val CONNECT_TIMEOUT_MS = 6000L
+    private const val READ_TIMEOUT_MS = 8000L
+    private const val CALL_TIMEOUT_MS = 15000L
     private val releaseJson = Json { ignoreUnknownKeys = true }
+    // 自定义镜像也只能接收公开请求，不附带业务 Cookie。
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectionPool(NetworkModule.okHttpClient.connectionPool)
+            .dns(buildAppDns())
+            .proxySelector(NetworkModule.buildAppProxySelector())
+            .addInterceptor(GithubMirrorInterceptor())
+            .connectTimeout(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .readTimeout(READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .callTimeout(CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .build()
+    }
 
     suspend fun check(
         currentVersion: String,
         currentVersionCode: Int,
         includePrerelease: Boolean = false
     ): Result<AppUpdateCheckResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val release = fetchRemoteText(RELEASES_API, required = false)
-                ?.let { selectLatestReleaseCandidate(it, includePrerelease = includePrerelease) }
+        try {
+            val release = loadReleaseCandidate(GithubMirrorStore.getSync(), includePrerelease, ::fetchRemoteText)
                 ?: throw IllegalStateException(
                     if (includePrerelease) {
                         localizedString(R.string.w16a_upd_no_pre_apk, "未获取到包含安装包的测试版 Release")
@@ -133,14 +156,14 @@ object AppUpdateChecker {
                 .firstOrNull { it.isBuildMetadata }
                 ?.downloadUrl
                 ?.let { metadataUrl ->
-                    fetchRemoteText(metadataUrl, required = false)
+                    fetchOptionalMetadata(metadataUrl)
                 }
                 ?.let(::parseBuildMetadata)
             val verificationMetadata = assets
                 .firstOrNull { it.isVerificationMetadata }
                 ?.downloadUrl
                 ?.let { metadataUrl ->
-                    fetchRemoteText(metadataUrl, required = false)
+                    fetchOptionalMetadata(metadataUrl)
                 }
                 ?.let(::parseVerificationMetadata)
             val updateAvailable = shouldOfferUpdate(
@@ -155,45 +178,99 @@ object AppUpdateChecker {
                 localizedString(R.string.w16a_upd_up_to_date, "已是最新版本")
             }
 
-            AppUpdateCheckResult(
-                isUpdateAvailable = updateAvailable,
-                currentVersion = normalizeVersion(currentVersion),
-                latestVersion = latestVersion,
-                releaseUrl = releaseUrl,
-                releaseNotes = releaseNotes,
-                publishedAt = publishedAt,
-                assets = assets,
-                message = message,
-                releaseIsImmutable = release.isImmutable,
-                buildMetadata = buildMetadata,
-                verificationMetadata = verificationMetadata
+            Result.success(
+                AppUpdateCheckResult(
+                    isUpdateAvailable = updateAvailable,
+                    currentVersion = normalizeVersion(currentVersion),
+                    latestVersion = latestVersion,
+                    releaseUrl = releaseUrl,
+                    releaseNotes = releaseNotes,
+                    publishedAt = publishedAt,
+                    assets = assets,
+                    message = message,
+                    releaseIsImmutable = release.isImmutable,
+                    buildMetadata = buildMetadata,
+                    verificationMetadata = verificationMetadata
+                )
             )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
         }
     }
 
-    private fun fetchRemoteText(
-        url: String,
-        required: Boolean
-    ): String? {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-            setRequestProperty("User-Agent", "BiliPai-UpdateChecker")
+    // 仅本仓库公开 Release 列表可回退到用户指定的镜像，不开放通用 GitHub API 代理。
+    internal suspend fun loadReleaseCandidate(
+        settings: AppUpdateMirrorPreference,
+        includePrerelease: Boolean,
+        fetch: suspend (String) -> String,
+    ): AppUpdateReleaseCandidate? {
+        val mirror = if (settings.enabled) resolveGithubMirrorPrefix(settings.source, settings.customPrefix) else null
+        val direct = try {
+            selectLatestReleaseCandidate(fetch(RELEASES_API), includePrerelease)
+        } catch (error: IOException) {
+            if (mirror == null) throw error
+            null
         }
-        return try {
-            val responseCode = connection.responseCode
-            if (responseCode !in 200..299) {
-                if (required) {
-                    throw IllegalStateException(localizedString(R.string.w16a_upd_api_err_fmt, "更新接口异常: HTTP $responseCode", responseCode))
-                }
-                return null
+        if (direct != null || mirror == null) return direct
+        currentCoroutineContext().ensureActive()
+        val candidate = selectLatestReleaseCandidate(fetch(mirror + RELEASES_API), includePrerelease)
+            ?: return null
+        return officialReleaseFromMirror(candidate)
+    }
+
+    // 镜像只能提示版本。下载链接固定为该仓库、该标签的官方 APK，不能由镜像自证校验值。
+    private fun officialReleaseFromMirror(candidate: AppUpdateReleaseCandidate): AppUpdateReleaseCandidate? {
+        val tag = candidate.tagName
+        if (!tag.matches(Regex("[vV]?[0-9][A-Za-z0-9._+ -]*"))) return null
+        val releases = "https://github.com/jay3-yy/BiliPai/releases".toHttpUrl()
+        val assets = candidate.assets.mapNotNull { asset ->
+            if (!asset.name.endsWith(".apk", ignoreCase = true) ||
+                asset.name.any { it == '/' || it == '\\' || it.isISOControl() }
+            ) return@mapNotNull null
+            val official = releases.newBuilder().addPathSegment("download").addPathSegment(tag)
+                .addPathSegment(asset.name).build()
+            if (asset.downloadUrl != official.toString()) return@mapNotNull null
+            asset.copy(digest = "")
+        }
+        if (assets.isEmpty()) return null
+        return candidate.copy(
+            releaseUrl = releases.newBuilder().addPathSegment("tag").addPathSegment(tag).build().toString(),
+            assets = assets,
+            isImmutable = false,
+            buildMetadata = null,
+        )
+    }
+
+    private suspend fun fetchOptionalMetadata(url: String): String? = try {
+        fetchRemoteText(url)
+    } catch (error: IOException) {
+        currentCoroutineContext().ensureActive()
+        com.android.purebilibili.core.util.Logger.w("AppUpdate", "Optional metadata unavailable: ${error.javaClass.simpleName}")
+        null
+    }
+
+    private suspend fun fetchRemoteText(url: String): String {
+        currentCoroutineContext().ensureActive()
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .header("User-Agent", "BiliPai-UpdateChecker")
+            .build()
+        return httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException(
+                    localizedString(
+                        R.string.w16a_upd_api_err_fmt,
+                        "更新接口异常: HTTP ${response.code}",
+                        response.code,
+                    )
+                )
             }
-            connection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connection.disconnect()
+            response.body.string()
         }
     }
 

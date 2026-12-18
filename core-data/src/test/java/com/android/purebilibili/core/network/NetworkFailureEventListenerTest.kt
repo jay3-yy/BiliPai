@@ -63,4 +63,32 @@ class NetworkFailureEventListenerTest {
             CoreNetworkRuntime.config = previousConfig
         }
     }
+
+    @Test
+    fun multiStageConnectFailureFormatsRecordedStagesWithoutHappyPathStringBuild() {
+        val previousConfig = CoreNetworkRuntime.config
+        val messages = mutableListOf<String>()
+        CoreNetworkRuntime.config = CoreNetworkConfig(log = { _, _, message, _ -> messages.add(message) })
+        try {
+            val client = OkHttpClient.Builder()
+                .proxy(Proxy.NO_PROXY)
+                .dns(Dns { listOf(java.net.InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))) })
+                .eventListenerFactory { NetworkFailureEventListener() }
+                .build()
+            val request = Request.Builder()
+                .url("http://127.0.0.1:1/probe")
+                .build()
+
+            assertThrows(IOException::class.java) { client.newCall(request).execute() }
+
+            assertEquals(1, messages.size)
+            val message = messages.single()
+            assertTrue(message.contains("host=127.0.0.1"))
+            assertTrue(message.contains("connectStart 127.0.0.1:1 proxy=DIRECT"))
+            assertTrue(message.contains("connectFailed 127.0.0.1"))
+            assertTrue(message.contains("callFailed"))
+        } finally {
+            CoreNetworkRuntime.config = previousConfig
+        }
+    }
 }
