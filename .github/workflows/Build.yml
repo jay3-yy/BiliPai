@@ -264,13 +264,13 @@ jobs:
           ADB="$ANDROID_HOME/platform-tools/adb"
           APK_COUNT=$(ls dist/*.apk | wc -l)
           [ "$APK_COUNT" -eq 1 ] || { echo "Expected exactly one APK in artifact, found $APK_COUNT"; ls -la dist; exit 1; }
-          APK="$GITHUB_WORKSPACE/tv-apk/BiliPai-TV.apk"
-          if [ ! -f "$APK" ]; then
-            APK=$(find "$GITHUB_WORKSPACE/tv-apk" -name "*.apk" -print -quit)
-          fi
+          EV="$GITHUB_WORKSPACE/build/tv-smoke-evidence"
+          mkdir -p "$EV"
+          APK=$(find "$GITHUB_WORKSPACE/dist" -name "*.apk" ! -name "*unsigned*" -print -quit)
+          [ -n "$APK" ] || { echo "APK not found under dist/"; ls -la "$GITHUB_WORKSPACE/dist" 2>/dev/null; exit 1; }
           echo "APK=$APK"
-          timeout 240 "$ADB" install -r "$APK" | tee smoke-install.txt
-          grep -q "Success" smoke-install.txt
+          timeout 240 "$ADB" install -r "$APK" | tee "$EV/smoke-install.txt"
+          grep -q "Success" "$EV/smoke-install.txt"
           timeout 60 "$ADB" shell pm list packages | grep -q "com.android.bilipai.tv"
           # 双门① 桌面单图标（设备侧）：不得存在裸 LAUNCHER 入口
           LAUNCHER_N=$(timeout 60 "$ADB" shell pm resolve-activity -c android.intent.category.LAUNCHER -a android.intent.action.MAIN com.android.bilipai.tv 2>/dev/null | tr -d '\r' || true)
@@ -283,8 +283,8 @@ jobs:
           echo "LEANBACK resolve: ${LB_N:-<empty>}"
           echo "$LB_N" | grep -q "com.android.bilipai.tv/" || { echo "FAIL: LEANBACK_LAUNCHER entry missing"; exit 1; }
           # 启动并验证进程存活 + 无 FATAL
-          timeout 60 "$ADB" shell monkey -p com.android.bilipai.tv -c android.intent.category.LEANBACK_LAUNCHER 1 | tee smoke-monkey.txt
-          grep -No "No activities found" smoke-monkey.txt && { echo "FAIL: monkey found no activities"; exit 1; } || true
+          timeout 60 "$ADB" shell monkey -p com.android.bilipai.tv -c android.intent.category.LEANBACK_LAUNCHER 1 | tee "$EV/smoke-monkey.txt"
+          grep -No "No activities found" "$EV/smoke-monkey.txt" && { echo "FAIL: monkey found no activities"; exit 1; } || true
           PID=""
           for i in $(seq 1 30); do
             PID=$(timeout 20 "$ADB" shell pidof com.android.bilipai.tv 2>/dev/null | tr -d '\r' || true)
@@ -297,8 +297,9 @@ jobs:
           FATALS=$(timeout 30 "$ADB" logcat -d 2>/dev/null | grep -c "FATAL EXCEPTION" || true)
           echo "fatal_count=$FATALS"
           [ "$FATALS" -eq 0 ] || { timeout 30 "$ADB" logcat -d | grep -A 20 "FATAL EXCEPTION" | tail -n 60; exit 1; }
-          timeout 60 "$ADB" exec-out screencap -p > smoke-screenshot.png || true
-          timeout 30 "$ADB" logcat -d > smoke-logcat.txt || true
+          timeout 60 "$ADB" exec-out screencap -p > "$EV/smoke-screenshot.png" || true
+          timeout 30 "$ADB" logcat -d > "$EV/smoke-logcat.txt" || true
+          echo "smoke evidence:"; ls -la "$EV"
 
       - name: Upload smoke evidence
         if: always()
