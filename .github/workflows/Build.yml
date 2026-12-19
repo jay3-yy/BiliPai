@@ -189,6 +189,7 @@ jobs:
       - name: Boot TV emulator and smoke test the APK
         run: |
           set -euo pipefail
+          ADB="$ANDROID_HOME/platform-tools/adb"
           IMG="system-images;android-30;android-tv;x86"
           DEV_ID=$("$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list device 2>/dev/null | awk -F'"' '/id:/{print $2}' | grep -i '^tv' | head -n 1 || true)
           if [ -n "${DEV_ID:-}" ]; then
@@ -202,61 +203,62 @@ jobs:
             -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -camera-back none > emulator.log 2>&1 &
           echo "EMULATOR_PID=$!" >> "$GITHUB_ENV"
-          adb wait-for-device
+          "$ADB" wait-for-device
           echo "Waiting for boot..."
           for i in $(seq 1 100); do
-            BOOT=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            BOOT=$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
             [ "$BOOT" = "1" ] && break
             sleep 3
           done
-          BOOT=$(adb shell getprop sys.boot_completed | tr -d '\r')
+          BOOT=$("$ADB" shell getprop sys.boot_completed | tr -d '\r')
           echo "boot_completed=$BOOT"
           [ "$BOOT" = "1" ] || { cat emulator.log; exit 1; }
-          adb shell getprop ro.build.version.sdk
-          adb shell getprop ro.build.version.release
-          adb shell getprop ro.build.characteristics
+          "$ADB" shell getprop ro.build.version.sdk
+          "$ADB" shell getprop ro.build.version.release
+          "$ADB" shell getprop ro.build.characteristics
 
       - name: Install and launch TV APK (assert single icon + process alive)
         run: |
           set -euo pipefail
+          ADB="$ANDROID_HOME/platform-tools/adb"
           APK_COUNT=$(ls dist/*.apk | wc -l)
           [ "$APK_COUNT" -eq 1 ] || { echo "Expected exactly one APK in artifact, found $APK_COUNT"; ls -la dist; exit 1; }
           APK=$(ls dist/*.apk)
           echo "Installing $APK"
-          adb install -r "$APK"
-          adb shell pm list packages | grep -q "com.android.bilipai.tv"
+          "$ADB" install -r "$APK"
+          "$ADB" shell pm list packages | grep -q "com.android.bilipai.tv"
 
           # 单图标门（设备侧）：LEANBACK_LAUNCHER 可解析；裸 LAUNCHER 必须无解析结果
-          LB=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER com.android.bilipai.tv | tr -d '\r')
+          LB=$("$ADB" shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER com.android.bilipai.tv | tr -d '\r')
           echo "leanback resolve: $LB"
           echo "$LB" | grep -q "com.android.bilipai.tv"
-          PLAIN=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.android.bilipai.tv | tr -d '\r')
+          PLAIN=$("$ADB" shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.android.bilipai.tv | tr -d '\r')
           echo "plain launcher resolve: $PLAIN"
           if echo "$PLAIN" | grep -q "com.android.bilipai.tv"; then
             echo "FAIL: bare LAUNCHER category still resolves to an activity (duplicate icon risk)"
             exit 1
           fi
 
-          adb shell am start -n com.android.bilipai.tv/.TvActivity
+          "$ADB" shell am start -n com.android.bilipai.tv/.TvActivity
           sleep 15
-          PID=$(adb shell pidof -s com.android.bilipai.tv | tr -d '\r' || true)
+          PID=$("$ADB" shell pidof -s com.android.bilipai.tv | tr -d '\r' || true)
           echo "pid=$PID"
           if [ -z "$PID" ]; then
             echo "FAIL: app process not alive after launch"
-            adb logcat -d | tail -n 300
+            "$ADB" logcat -d | tail -n 300
             exit 1
           fi
-          adb shell dumpsys activity activities | grep -q "com.android.bilipai.tv/.TvActivity" \
-            || { echo "FAIL: TvActivity not in activity stack"; adb logcat -d | tail -n 300; exit 1; }
-          if adb logcat -d --pid="$PID" 2>/dev/null | grep -q "FATAL EXCEPTION"; then
+          "$ADB" shell dumpsys activity activities | grep -q "com.android.bilipai.tv/.TvActivity" \
+            || { echo "FAIL: TvActivity not in activity stack"; "$ADB" logcat -d | tail -n 300; exit 1; }
+          if "$ADB" logcat -d --pid="$PID" 2>/dev/null | grep -q "FATAL EXCEPTION"; then
             echo "FAIL: fatal exception in app process"
-            adb logcat -d --pid="$PID" | tail -n 300
+            "$ADB" logcat -d --pid="$PID" | tail -n 300
             exit 1
           fi
           mkdir -p build/tv-smoke-evidence
-          adb exec-out screencap -p > build/tv-smoke-evidence/tv-android11-smoke.png
-          adb logcat -d > build/tv-smoke-evidence/logcat.txt
-          echo "SMOKE TEST PASSED on Android $(adb shell getprop ro.build.version.release) (API $(adb shell getprop ro.build.version.sdk))"
+          "$ADB" exec-out screencap -p > build/tv-smoke-evidence/tv-android11-smoke.png
+          "$ADB" logcat -d > build/tv-smoke-evidence/logcat.txt
+          echo "SMOKE TEST PASSED on Android $("$ADB" shell getprop ro.build.version.release) (API $("$ADB" shell getprop ro.build.version.sdk))"
 
       - name: Upload smoke evidence
         if: always()
