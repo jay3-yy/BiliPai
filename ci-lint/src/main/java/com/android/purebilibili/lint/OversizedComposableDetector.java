@@ -20,7 +20,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import org.jetbrains.kotlin.psi.KtAnnotationEntry;
 import org.jetbrains.kotlin.psi.KtExpression;
 import org.jetbrains.kotlin.psi.KtNamedFunction;
 import org.jetbrains.uast.UElement;
@@ -69,7 +68,10 @@ public final class OversizedComposableDetector extends Detector implements Sourc
                 if (!(source instanceof KtNamedFunction ktFunction)) {
                     return;
                 }
-                if (!isComposable(ktFunction)) {
+                // Resolve by fully-qualified annotation name so IMPORT_ALIAS test modes and
+                // source-level `import ... as Alias` usages still match (short-name matching
+                // misses aliased @Composable).
+                if (node.findAnnotation("androidx.compose.runtime.Composable") == null) {
                     return;
                 }
                 KtExpression body = ktFunction.getBodyExpression();
@@ -116,16 +118,6 @@ public final class OversizedComposableDetector extends Detector implements Sourc
                                 + "functions to stay below ART's 10,000 DEX code-unit AOT cutoff.");
             }
         };
-    }
-
-    private static boolean isComposable(KtNamedFunction fn) {
-        for (KtAnnotationEntry entry : fn.getAnnotationEntries()) {
-            var shortName = entry.getShortName();
-            if (shortName != null && "Composable".equals(shortName.asString())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     static int countEffectiveLines(String bodyText) {
