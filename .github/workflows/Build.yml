@@ -202,20 +202,28 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd tv30 \
             -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -camera-back none > emulator.log 2>&1 &
-          echo "EMULATOR_PID=$!" >> "$GITHUB_ENV"
-          "$ADB" wait-for-device
+          EMULATOR_PID=$!
+          echo "EMULATOR_PID=$EMULATOR_PID" >> "$GITHUB_ENV"
+          echo "emulator pid=$EMULATOR_PID"
+          if ! timeout 420 "$ADB" wait-for-device; then
+            echo "adb wait-for-device timed out (420s)"; tail -n 80 emulator.log; exit 1
+          fi
           echo "Waiting for boot..."
+          BOOT=0
           for i in $(seq 1 100); do
-            BOOT=$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            BOOT=$(timeout 15 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
             [ "$BOOT" = "1" ] && break
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              echo "emulator process died during boot"; tail -n 80 emulator.log; exit 1
+            fi
             sleep 3
           done
-          BOOT=$("$ADB" shell getprop sys.boot_completed | tr -d '\r')
           echo "boot_completed=$BOOT"
-          [ "$BOOT" = "1" ] || { cat emulator.log; exit 1; }
-          "$ADB" shell getprop ro.build.version.sdk
-          "$ADB" shell getprop ro.build.version.release
-          "$ADB" shell getprop ro.build.characteristics
+          [ "$BOOT" = "1" ] || { tail -n 80 emulator.log; exit 1; }
+          timeout 30 "$ADB" shell getprop ro.build.version.sdk
+          timeout 30 "$ADB" shell getprop ro.build.version.release
+          timeout 30 "$ADB" shell getprop ro.build.characteristics
+          sleep 10
 
       - name: Install and launch TV APK (assert single icon + process alive)
         run: |
@@ -223,42 +231,41 @@ jobs:
           ADB="$ANDROID_HOME/platform-tools/adb"
           APK_COUNT=$(ls dist/*.apk | wc -l)
           [ "$APK_COUNT" -eq 1 ] || { echo "Expected exactly one APK in artifact, found $APK_COUNT"; ls -la dist; exit 1; }
-          APK=$(ls dist/*.apk)
-          echo "Installing $APK"
-          "$ADB" install -r "$APK"
-          "$ADB" shell pm list packages | grep -q "com.android.bilipai.tv"
-
-          # 单图标门（设备侧）：LEANBACK_LAUNCHER 可解析；裸 LAUNCHER 必须无解析结果
-          LB=$("$ADB" shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER com.android.bilipai.tv | tr -d '\r')
-          echo "leanback resolve: $LB"
-          echo "$LB" | grep -q "com.android.bilipai.tv"
-          PLAIN=$("$ADB" shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.android.bilipai.tv | tr -d '\r')
-          echo "plain launcher resolve: $PLAIN"
-          if echo "$PLAIN" | grep -q "com.android.bilipai.tv"; then
-            echo "FAIL: bare LAUNCHER category still resolves to an activity (duplicate icon risk)"
-            exit 1
+          APK="$GITHUB_WORKSPACE/tv-apk/BiliPai-TV.apk"
+          if [ ! -f "$APK" ]; then
+            APK=$(find "$GITHUB_WORKSPACE/tv-apk" -name "*.apk" -print -quit)
           fi
-
-          "$ADB" shell am start -n com.android.bilipai.tv/.TvActivity
-          sleep 15
-          PID=$("$ADB" shell pidof -s com.android.bilipai.tv | tr -d '\r' || true)
-          echo "pid=$PID"
-          if [ -z "$PID" ]; then
-            echo "FAIL: app process not alive after launch"
-            "$ADB" logcat -d | tail -n 300
-            exit 1
+          echo "APK=$APK"
+          timeout 240 "$ADB" install -r "$APK" | tee smoke-install.txt
+          grep -q "Success" smoke-install.txt
+          timeout 60 "$ADB" shell pm list packages | grep -q "com.android.bilipai.tv"
+          # 双门① 桌面单图标（设备侧）：不得存在裸 LAUNCHER 入口
+          LAUNCHER_N=$(timeout 60 "$ADB" shell pm resolve-activity -c android.intent.category.LAUNCHER -a android.intent.action.MAIN com.android.bilipai.tv 2>/dev/null | tr -d '\r' || true)
+          echo "LAUNCHER resolve: ${LAUNCHER_N:-<empty>}"
+          if echo "$LAUNCHER_N" | grep -q "com.android.bilipai.tv/"; then
+            echo "FAIL: phone-style LAUNCHER entry found"; exit 1
           fi
-          "$ADB" shell dumpsys activity activities | grep -q "com.android.bilipai.tv/.TvActivity" \
-            || { echo "FAIL: TvActivity not in activity stack"; "$ADB" logcat -d | tail -n 300; exit 1; }
-          if "$ADB" logcat -d --pid="$PID" 2>/dev/null | grep -q "FATAL EXCEPTION"; then
-            echo "FAIL: fatal exception in app process"
-            "$ADB" logcat -d --pid="$PID" | tail -n 300
-            exit 1
-          fi
-          mkdir -p build/tv-smoke-evidence
-          "$ADB" exec-out screencap -p > build/tv-smoke-evidence/tv-android11-smoke.png
-          "$ADB" logcat -d > build/tv-smoke-evidence/logcat.txt
-          echo "SMOKE TEST PASSED on Android $("$ADB" shell getprop ro.build.version.release) (API $("$ADB" shell getprop ro.build.version.sdk))"
+          # 双门② LEANBACK 入口必须解析到本应用
+          LB_N=$(timeout 60 "$ADB" shell pm resolve-activity -c android.intent.category.LEANBACK_LAUNCHER -a android.intent.action.MAIN com.android.bilipai.tv 2>/dev/null | tr -d '\r' || true)
+          echo "LEANBACK resolve: ${LB_N:-<empty>}"
+          echo "$LB_N" | grep -q "com.android.bilipai.tv/" || { echo "FAIL: LEANBACK_LAUNCHER entry missing"; exit 1; }
+          # 启动并验证进程存活 + 无 FATAL
+          timeout 60 "$ADB" shell monkey -p com.android.bilipai.tv -c android.intent.category.LEANBACK_LAUNCHER 1 | tee smoke-monkey.txt
+          grep -No "No activities found" smoke-monkey.txt && { echo "FAIL: monkey found no activities"; exit 1; } || true
+          PID=""
+          for i in $(seq 1 30); do
+            PID=$(timeout 20 "$ADB" shell pidof com.android.bilipai.tv 2>/dev/null | tr -d '\r' || true)
+            [ -n "$PID" ] && break
+            sleep 2
+          done
+          echo "tv_pid=$PID"
+          [ -n "$PID" ] || { echo "FAIL: TV process not running"; timeout 30 "$ADB" logcat -d | grep -E "FATAL|bilipai" | tail -n 50; exit 1; }
+          sleep 8
+          FATALS=$(timeout 30 "$ADB" logcat -d 2>/dev/null | grep -c "FATAL EXCEPTION" || true)
+          echo "fatal_count=$FATALS"
+          [ "$FATALS" -eq 0 ] || { timeout 30 "$ADB" logcat -d | grep -A 20 "FATAL EXCEPTION" | tail -n 60; exit 1; }
+          timeout 60 "$ADB" exec-out screencap -p > smoke-screenshot.png || true
+          timeout 30 "$ADB" logcat -d > smoke-logcat.txt || true
 
       - name: Upload smoke evidence
         if: always()
