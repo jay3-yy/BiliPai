@@ -94,7 +94,8 @@ jobs:
           set -euo pipefail
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -n 1)
           "$APKSIGNER" verify --print-certs --verbose "$APK" | tee build/tv-evidence/apksigner-verify.txt
-          grep -q "Verified using v2 scheme: true" build/tv-evidence/apksigner-verify.txt
+          grep -q "^Verifies" build/tv-evidence/apksigner-verify.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" build/tv-evidence/apksigner-verify.txt
 
       - name: Check TV DEX method size ceiling (ART huge-method threshold)
         run: |
