@@ -202,7 +202,7 @@ jobs:
             [ -d "$SYS_IMG" ] || { echo "system image dir missing: $SYS_IMG"; find "$ANDROID_HOME/system-images" -maxdepth 4 -type d 2>/dev/null; exit 1; }
             mkdir -p "$ANDROID_AVD_HOME/tv30.avd"
             printf 'avd.ini.displayname=tv30\navd.ini.encoding=UTF-8\n' > "$ANDROID_AVD_HOME/tv30.ini"
-            { printf '%s\\n' \
+            { printf '%s\n' \
               'avd.ini.displayname=tv30' \
               'avd.ini.encoding=UTF-8' \
               'image.sysdir.1=system-images/android-30/android-tv/x86/' \
