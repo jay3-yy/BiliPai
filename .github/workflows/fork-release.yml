@@ -1,5 +1,6 @@
 name: Fork Release APK
 # 触发分支：workbuddy-biliPai（push 相关路径或手动触发）
+# 注：fork 仓库若被 GitHub 自动暂停 Actions，需先在 Actions 页面点一次启用，之后 push 即可自动触发。
 
 # Fork 自动化发布：push 到 workbuddy-biliPai / 手动触发时构建 dev APK（R8 + 资源裁剪 + baseline profile），
 # 生成 build-metadata.json 与 checksums.txt，并发布到本仓库自己的 GitHub Release。
