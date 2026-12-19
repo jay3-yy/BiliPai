@@ -55,6 +55,10 @@ jobs:
             if (!check.ok) {
               throw new Error(`Validation failed for ${fileName}: ${JSON.stringify(check.issues)}`);
             }
+            if ((entry.minAppVersionCode ?? 1) < check.minAppVersionCode) {
+              entry.minAppVersionCode = check.minAppVersionCode;
+              changed = true;
+            }
             const nextSig = signNormalizedPayload(raw, privPem);
             if (entry.sha256 !== check.sha256 || entry.signature !== nextSig) {
               entry.sha256 = check.sha256;

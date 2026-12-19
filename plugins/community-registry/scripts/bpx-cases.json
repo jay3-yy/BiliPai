@@ -1,0 +1,12 @@
+[
+  { "name": "legacy detail", "protocol": 1, "slot": "action.menu", "min": 1 },
+  { "name": "v2 default handler", "protocol": 2, "slot": "player.track", "min": 685 },
+  { "name": "higher app requirement", "protocol": 2, "slot": "detail.companion", "requires": 700, "min": 700 },
+  { "name": "current composer", "protocol": 2, "slot": "comment.composer", "min": 686 },
+  { "name": "new menu", "protocol": 2, "slot": "action.menu", "target": "video_card", "min": 685 },
+  { "name": "future protocol", "protocol": 3, "slot": "action.menu" },
+  { "name": "invalid minimum", "protocol": 2, "slot": "action.menu", "requires": 0 },
+  { "name": "v1 cannot add player actions", "protocol": 1, "slot": "action.menu", "target": "player_more" },
+  { "name": "no custom channel", "protocol": 2, "slot": "home.lens", "mode": "channel" },
+  { "name": "unknown slot", "protocol": 2, "slot": "invalid" }
+]

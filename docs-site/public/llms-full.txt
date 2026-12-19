@@ -1,263 +1,713 @@
-# BiliPai Extension 2.0 (`.bpx` v2) — Complete LLM Authoring Context
+# BPX v2 扩展开发契约
 
-You are generating a **BiliPai Extension (`.bpx.js` or `.bpx.json`)** for BiliPai (an Android Bilibili client featuring Material 3, Miuix, and Android 13+ Liquid Glass optics).
-Follow every rule in this specification strictly. Never invent undocumented APIs, browser DOM globals, or manifest keys.
+新扩展使用 BPX v2。宿主负责渲染界面，作者提供规则或脚本。传统内容源 `.bilipai.js` 使用独立的 `BiliPaiPlugin` 和 `requiredApi`（当前支持 1、2）。传统接口使用同步 HTTP、`response.code` 和 `BiliPai.dom.parse`，请勿直接套用 BPX 示例。
 
----
+## 最小示例
 
-## 1. Golden Rules (Zero-Hallucination Checklist)
+保存为 `hello.bpx.js`。在插件中心导入并启用后，从视频详情快捷菜单触发。省略 `entry` 时，宿主调用 `onAction`。
 
-1. **Single-File Delivery**: Output either a single-file **`.bpx.json`** (for pure declarative `feed.pipe` rules or `theme.skin` palettes) OR a single-file **`.bpx.js`** script using `globalThis.BPX = { manifest, handlers }`.
-2. **QuickJS Isolated Sandbox**: Scripts run in an isolated QuickJS process (24 MiB RAM, 1 MiB stack, hard CPU timeout), NOT a browser or Node.js.
-   - ALLOWED globals: standard ES2022 built-ins (`JSON`, `Math`, `Date`, `RegExp`, `Promise`, `Map`, `Set`, `Array`, `Object`) + `console.{debug,log,info,warn,error}` + `BiliPai.{http, html, crypto, storage, log}`.
-   - FORBIDDEN globals: `window`, `document`, `fetch`, `XMLHttpRequest`, `localStorage`, `sessionStorage`, `WebSocket`, `eval`, `Function`, `require`, `process`.
-   - There is **NO `BiliPai.ws`** WebSocket API.
-3. **Host-Owned Native UI**: Never return raw HTML strings for UI rendering. Return structured data blocks (`markdown`, `timestamps`, `kv`, `actions`) or slot-specific JSON. BiliPai renders all UI natively across MD3 / Miuix / Liquid Glass.
-4. **Explicit Permissions Only**:
-   - Every HTTPS hostname accessed via `BiliPai.http.*` MUST be listed verbatim in `manifest.permissions.networkDomains` (no wildcards `*`, no private/local IPs). Requests are always **cookie-free** (no Bilibili login credentials).
-   - Every context field you read from `ctx` MUST be declared in `manifest.permissions.videoContext` (undeclared keys are stripped by the host before calling your handler).
-   - Returning `copyText` requires `permissions.clipboardWrite: true`.
-   - Returning `openUri` (HTTPS only) requires `permissions.openExternalLink: true`.
-   - Using `BiliPai.storage.*` requires `permissions.storage: true`.
-5. **Three Compliance Red Lines**:
-   - Never bypass Bilibili VIP / paid content authentication or hardcode pirated media sites.
-   - Never minify or obfuscate code (max single line length 450 chars; no `_0x...` identifiers).
-   - Avoid catastrophic backtracking regexes (e.g. `(.*)+`, `(x+)+`).
-
----
-
-## 2. Manifest v2 Schema & Native Settings DSL
-
-```ts
-export interface BpxManifest {
-  bpxVersion: 2;
-  /** Reverse-domain ID matching /^[a-z0-9]+(\.[a-z0-9_]+){1,4}$/, 5..64 chars */
-  id: string;
-  name: string;
-  /** SemVer e.g. "1.0.0" */
-  version: string;
-  description: string;
-  license?: string;
-  licenseNote?: string; // Required when slot === 'theme.skin'
-  author: {
-    name: string;
-    /** Optional Bilibili UID — renders a native "Visit Bilibili Space" button */
-    biliMid?: number;
-    github?: string;
-    bio?: string;
-    avatar?: string;
-  };
-  mounts: Array<{
-    slot:
-      | 'feed.pipe'
-      | 'detail.companion'
-      | 'action.menu'
-      | 'player.track'
-      | 'home.lens'
-      | 'community.craft'
-      | 'theme.skin';
-    id?: string; // Unique within extension (default: "main")
-    title?: string;
-    entry?: string; // Handler key in BPX.handlers for script slots
-    /** Used when slot === 'action.menu'. Default: 'video_detail'. Non-detail targets require bpxVersion: 2. */
-    target?: 'video_detail' | 'video_card' | 'related_video' | 'comment' | 'player_more';
-    priority?: number;
-  }>;
-  permissions?: {
-    videoContext?: Array<
-      'metadata' | 'subtitles' | 'comments' | 'candidates' | 'historySummary' | 'playbackPosition'
-    >;
-    networkDomains?: string[];
-    storage?: boolean;
-    clipboardWrite?: boolean;
-    openExternalLink?: boolean;
-    /** Lifecycle events delivered to handlers.onEvent (bpxVersion: 2 scripts only). */
-    events?: Array<
-      'installed' | 'updated' | 'enabled' | 'settingsChanged' | 'restored' | 'accountChanged' | 'resumed'
-    >;
-  };
-  /** Rendered natively by BiliPai into MD3 / Miuix / Liquid Glass settings UI */
-  settings?: Array<
-    | { key: string; type: 'header' | 'divider'; title?: string; description?: string; visibleWhen?: { key: string; equals: string } }
-    | { key: string; type: 'switch'; title: string; description?: string; default?: boolean; visibleWhen?: { key: string; equals: string } }
-    | { key: string; type: 'segment' | 'select'; title: string; description?: string; default?: string; options: Array<{ label: string; value: string; description?: string }>; visibleWhen?: { key: string; equals: string } }
-    | { key: string; type: 'slider'; title: string; description?: string; default?: number; min: number; max: number; step?: number; unit?: string; visibleWhen?: { key: string; equals: string } }
-    | { key: string; type: 'text' | 'secret'; title: string; description?: string; default?: string; placeholder?: string; required?: boolean; multiline?: boolean; visibleWhen?: { key: string; equals: string } }
-    | { key: string; type: 'stringList'; title: string; description?: string; default?: string[]; placeholder?: string; visibleWhen?: { key: string; equals: string } }
-  >;
+```js
+globalThis.BPX = {
+  manifest: {
+    bpxVersion: 2,
+    id: "community.example.hello",
+    name: "查看标题",
+    version: "1.0.0",
+    author: { name: "示例作者" },
+    mounts: [{ slot: "action.menu" }],
+    permissions: { videoContext: ["metadata"] }
+  },
+  handlers: {
+    onAction(ctx) { return { toast: ctx.title || "暂无标题" } }
+  }
 }
 ```
-Note: `type: 'secret'` fields MUST NOT set `default`.
 
----
+脚本用可静态提取的字面量声明 `manifest`。纯声明式 `.bpx.json` 顶层直接写清单字段。单文件上限 192 KiB。ID 匹配 `^[a-z0-9]+(\.[a-z0-9_]+){1,4}$`，最多 64 个字符。填写非空 `name`、`author.name` 和至少一个 `mounts`。同一插槽内的挂载 `id` 唯一，默认 `main`。可以补充 `description`、`license` 和 `licenseNote`。
 
-## 3. Host Bridge API (`BiliPai.*`)
+## 版本兼容与迁移
 
-```ts
+| 字段 | 作用 | 处理方式 |
+| --- | --- | --- |
+| `bpxVersion` | 协议版本 | 支持 1 和 2。v1 进入兼容维护期，工具给出 `DEPRECATED_BPX_VERSION` 提示，仍可安装。未知协议拒绝加载。历史清单缺省时按 2 处理。 |
+| `minAppVersionCode` | 可选的最低应用版本码 | 正整数，上限 2147483647。取作者要求、功能要求与订阅源下限的最大值。v2 源条目下限为 685，评论输入为 686。v1 未指定时 1 表示没有额外要求。 |
+| `version` | 扩展自己的发行版本 | 使用 `1.2.0`、`1.2.0-rc.2` 等版本号。相同核心版本下，正式版高于预发布版，数字标识按数值排序，忽略 `+build`。历史清单缺省按 `1.0.0` 处理。 |
+| `registryVersion` | 订阅源格式 | 目前为 1，独立于 BPX 协议。缺省按 1 处理。 |
+
+升级扩展时保留原 ID，提高 `version`。使用新增能力时，声明所需最低版本码。订阅列表先检查条目，下载后再检查源码清单。本地文件、粘贴、回退和恢复也检查清单。不兼容的更新不能覆盖当前安装。老客户端可能忽略清单新增字段，发布时务必保留源条目的最低版本码。
+
+- v1 迁移到 v2 时，先保留原处理函数与权限，再分别启用新入口。非详情菜单、生命周期事件和评论脚本按键要求 v2。
+- `BiliPai.bpxVersion` 表示宿主支持的最高协议版本，`BiliPai.appVersionCode` 表示应用版本码。早期客户端可能没有这两个属性，可选功能应先检测对应方法是否存在。
+- 兼容版本仅新增可选字段。弃用时先在校验器和类型说明中给出替代方案，保留旧协议读取能力。破坏性变更须升级协议并提供迁移说明。当前没有 v1 停用日期。
+- 旧皮肤的 `PLAYER_CHROME` 映射到 `PLAYER_PROGRESS`。弹幕时间优先写 `timeSec`，旧 `timeMs` 仍可读取。请勿同时提供两种时间单位。
+
+## 八个插槽
+
+脚本处理函数接收按权限裁剪的 `ctx` 和类型化 `settings`。下表前五项可以省略 `mount.entry`，也可指定自定义函数名。所有函数都放在 `handlers` 中。
+
+| 插槽 | 默认入口与时限 | 输入与返回 |
+| --- | --- | --- |
+| `detail.companion` | `onOpenSheet`，25 秒 | 视频元数据、字幕。返回 `{ blocks }`，可用第三个参数 `emit` 推送完整文档。支持 markdown、timestamps、kv、callout、table、actions。交互按钮可用 `callbackAction` 和 `callbackPayload` 回传到 `ctx.callback`。 |
+| `action.menu` | `onAction`，10 秒 | 根据 `target` 提供上下文。返回至少一个有效的 `toast`、`copyText`、`openUri`、`sheet`。 |
+| `player.track` | `loadTracks`，12 秒 | 视频元数据。返回章节 `markers[{startSec,endSec,label}]`、字幕 `subtitles[{fromSec,toSec,content}]` 或弹幕 `danmaku[{timeSec,text}]`。 |
+| `home.lens` | `rerankCandidates`，2.5 秒 | 最多 60 条 `candidates` 和可选 `consumedBvids`。返回 `[{bvid,score,reasonBadge}]`。仅重排已有候选，不创建频道。 |
+| `community.craft` | `enhanceComments`，2.5 秒 | 根据 `comments` 返回 `pinnedCard` 和 `foldRpids`。保留字符串形式的长评论 ID。 |
+| `comment.composer` | `composer.tabs`，脚本按键 10 秒 | JSON 支持键盘、颜文字和表情。JS 的 `action: "script"` 按键先用按键 `entry`，否则用挂载 `entry`，至少指定一处。返回 `insertText`、`replaceText`、`choices` 或 `toast`。只编辑草稿，发送由用户决定。 |
+| `feed.pipe` | 声明式 `rules` | 使用 hide、fold、badge、rewriteTitle。`fold` 与 `hide` 都会从主列表过滤命中项，`badge` 写入推荐理由。最多 256 条规则，条件深度最多 16，正则最多 512 字符。不调用 JS 批处理函数。 |
+| `theme.skin` | 声明式 `skin` | 设置 `surfaces` 与 `tokens.light`、`tokens.dark`、`tokens.liquidGlass`。填写至少 4 字符的 `licenseNote`。若指定 `tintOpacity`，范围为 0.08 至 0.45。 |
+
+## 权限与运行时
+
+- `permissions.videoContext` 允许 `metadata`、`subtitles`、`comments`、`candidates`、`historySummary`、`playbackPosition`。只传当前入口可用的内容。`historySummary` 仅提供已消费的视频 ID 摘要。
+- 菜单 `target` 可选 `video_detail`（默认）、`video_card`、`related_video`、`comment`、`player_more`。评论入口需要 `comments` 才能读 `ctx.comment`，播放器入口需要 `playbackPosition` 才能读 `positionMs`。
+- `draftRead` 仅在用户点击评论脚本按键时提供 `draft` 与 `selection`。复制和打开 HTTPS 外链分别需要 `clipboardWrite`、`openExternalLink`。`externalPlayback` 为预留权限。
+- `BiliPai.http.get/post` 异步返回 `{status,ok,body,headers}`。`streamSse(url, init, onEvent)` 通过回调传递 `{data}`，完成时不返回响应对象。`networkDomains` 最多 64 个精确公网域名。仅允许 HTTPS，禁止通配符、IP、内网和重定向。宿主不提供登录 Cookie。
+- `BiliPai.html.parse(html, baseUri?)` 支持 `select`、`selectOne`。`BiliPai.crypto` 提供 md5、sha256、hmacSha256、base64Encode、base64Decode。`storage: true` 开放异步 `BiliPai.storage.get/set/remove`，按账号与扩展隔离，单值最多 64 KiB，最多 128 个键。
+- 使用 `BiliPai.log` 或 `console` 记录非敏感信息。独立 QuickJS 进程限制为 24 MiB 内存、1 MiB 栈。没有浏览器 DOM、fetch、WebSocket 或 `BiliPai.ws`。
+- `settings` 控件支持 header、divider、switch、segment、select、slider、text、secret、stringList。用 `visibleWhen: {key, equals}` 控制显示。可编辑项的 key 唯一。secret 禁止默认值。密钥不写进源码或日志。
+- `permissions.events` 可订阅 installed、updated、enabled、settingsChanged、restored、accountChanged、resumed。实现 `handlers.onEvent({type, version, sequence})`。回调离线运行，限时 2 秒，不提供设置或身份信息，不保证重放。
+
+## 自检与发布
+
+主仓库使用 `plugins/tools/`，独立仓库使用 `scripts/`。以下命令从主仓库根目录执行。
+
+```bash
+node plugins/tools/create-bpx.mjs community.example.demo --slot=detail.companion
+node plugins/tools/validate-bpx.mjs ./demo --target-app-code=686
+node plugins/tools/run-bpx.mjs ./demo/demo.bpx.js --target-app-code=686
+```
+
+静态检查不执行扩展。社区工具额外检查源码可读性、疑似混淆和正则风险。使用 `node --test plugins/tools/bpx-compatibility.test.mjs` 可单独检查兼容行为。错误阻止通过，警告保留预览和投稿能力。未提供目标版本时，校验器报告最低要求，试跑器按参考应用版本执行。仅试跑可信代码，Node 模拟器无法代替 QuickJS 的隔离、网络和原生渲染。发布工具 `build-registry.mjs` 自动计算每个条目的最低版本，`--min-app-version-code` 只能提高下限。签名覆盖规范化扩展源码，请把硬性要求写入源码清单。
+
+## TypeScript API
+
+/**
+ * BiliPai BPX v2 Extension Runtime Type Definitions
+ *
+ * Usage in a `.bpx.js` file (for VS Code / WebStorm / TypeScript IntelliSense):
+ * ```js
+ * /// <reference path="../types/bpx-env.d.ts" />
+ * /** @type {BpxPackage} *\/
+ * globalThis.BPX = { manifest: { ... }, handlers: { ... } };
+ * ```
+ *
+ * Host contract version: bpxVersion = 2 (QuickJS isolated sandbox).
+ */
+
+// ==================== Global Sandbox Bridge ====================
+
 interface BpxHttpResponse {
+  /** HTTP status code (e.g. 200, 404). */
   status: number;
-  ok: boolean; // true when status is 200..299
+  /** True when status is in 200..299. */
+  ok: boolean;
+  /** Response body decoded as UTF-8 text. */
   body: string;
+  /** Lowercased/normalized response headers. */
   headers: Record<string, string>;
 }
 
+interface BpxSseInit {
+  method?: 'GET' | 'POST';
+  body?: string;
+  headers?: Record<string, string>;
+}
+
+interface BpxSseEvent {
+  /** Raw SSE `data:` frame text. */
+  data: string;
+}
+
 interface BpxHtmlElement {
+  /** Lowercase HTML tag name (e.g. `"a"`, `"div"`). */
   tagName: string;
+  /** Normalized inner text content. */
   text: string;
+  /** Inner HTML fragment. */
   html: string;
+  /** All element attributes as key-value pairs. */
   attrs: Record<string, string>;
+  /** Read a single attribute by name, or `null` if absent. */
   attr(name: string): string | null;
-  select(cssSelector: string, limit?: number): BpxHtmlElement[];
-  selectOne(cssSelector: string): BpxHtmlElement | null;
+  /** Query nested elements with a CSS selector (powered by Jsoup). */
+  select(selector: string, limit?: number): BpxHtmlElement[];
+  /** Query the first matching nested element, or `null`. */
+  selectOne(selector: string): BpxHtmlElement | null;
 }
 
 interface BpxHtmlDocument {
+  /** Parsed `<title>` text. */
   title: string;
+  /** Full document body text. */
   text: string;
-  select(cssSelector: string, limit?: number): BpxHtmlElement[];
-  selectOne(cssSelector: string): BpxHtmlElement | null;
+  /** Query matching elements with a CSS selector (powered by Jsoup). */
+  select(selector: string, limit?: number): BpxHtmlElement[];
+  /** Query the first matching element, or `null`. */
+  selectOne(selector: string): BpxHtmlElement | null;
 }
 
-declare const BiliPai: {
-  http: {
+type BpxLogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'debug' | 'info' | 'warn' | 'error';
+
+interface BiliPaiBridge {
+  /** Older clients can omit both version properties. */
+  readonly bpxVersion?: number;
+  readonly appVersionCode?: number;
+
+  /**
+   * Cookie-free HTTP client restricted to `manifest.permissions.networkDomains`
+   * with SSRF protection (blocks loopback, private IPs, link-local, `.local`).
+   */
+  readonly http: {
     get(url: string, headers?: Record<string, string>): Promise<BpxHttpResponse>;
     post(url: string, body?: string, headers?: Record<string, string>): Promise<BpxHttpResponse>;
     streamSse(
       url: string,
-      init: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string },
-      onEvent: (ev: { data: string }) => void
+      init: BpxSseInit,
+      onEvent: (event: BpxSseEvent) => void
     ): Promise<void>;
   };
-  html: {
+
+  /** Native Jsoup-backed HTML parser (no browser DOM overhead). */
+  readonly html: {
     parse(html: string, baseUri?: string): BpxHtmlDocument;
   };
-  crypto: {
-    md5(text: string): string;
-    sha256(text: string): string;
+
+  /** Native digest & encoding helpers. */
+  readonly crypto: {
+    md5(input: string): string;
+    sha256(input: string): string;
     hmacSha256(key: string, message: string): string;
-    base64Encode(text: string): string;
-    base64Decode(b64: string): string;
+    base64Encode(input: string): string;
+    base64Decode(base64: string): string;
   };
-  storage: {
-    // Requires permissions.storage = true. Limit: 64 KiB/value, 128 keys/extension.
+
+  /**
+   * Extension-scoped, account-isolated key-value storage.
+   * Requires `manifest.permissions.storage = true`.
+   * Limit: 64 KiB per value, max 128 keys per extension.
+   */
+  readonly storage: {
     get(key: string): Promise<string | null>;
     set(key: string, value: string): Promise<void>;
     remove(key: string): Promise<void>;
   };
+
+  /** Append an entry to the extension's diagnostics log ring buffer. */
   log(message: string): void;
-  log(level: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'debug' | 'info' | 'warn' | 'error', message: string): void;
-};
-```
-
----
-
-## 4. Seven Host Slots — Exact Input Context & Output Contracts
-
-### 1) `detail.companion` (`.bpx.js`, default entry: `onOpenSheet`, timeout: 25s)
-- **Input `ctx`**: `{ bvid, aid, cid, title, desc, ownerName, ownerMid, url, durationSec, subtitles?: Array<{ fromSec: number; toSec: number; content: string }> }`
-  (Needs `metadata` for video fields and `subtitles` for `ctx.subtitles`.)
-- **Streaming**: Call `emit({ blocks: [...] })` with a full `BpxSheetDocument` to update the sheet progressively.
-- **Return**:
-```ts
-{
-  blocks: Array<
-    | { type: 'markdown'; content: string } // Supports [label](https://...) & bare https://... clickable links
-    | { type: 'timestamps'; items: Array<{ timeSec: number; label: string; summary?: string }> }
-    | { type: 'kv'; rows: Array<{ label: string; value: string }> }
-    | { type: 'actions'; buttons: Array<{ id?: string; label: string; copyText?: string; openUri?: string }> }
-  >;
+  log(level: BpxLogLevel, message: string): void;
 }
-```
 
-### 2) `action.menu` (`.bpx.js`, default entry: `onAction`, timeout: 10s)
-- **Targets (`mount.target`)**: `'video_detail'` | `'video_card'` | `'related_video'` | `'comment'` | `'player_more'`.
-- **Input `ctx`**:
-  - Video targets: `{ target, bvid, aid, cid, title, ownerName, ownerMid, url, durationSec?, desc?, positionMs? }` (`positionMs` requires `target === 'player_more'` and `playbackPosition`).
-  - Comment target (`target === 'comment'`): `{ target: 'comment', comment: { rpid: string, memberName: string, content: string } }` (requires `comments`).
-- **Return**: `{ toast?: string; copyText?: string; openUri?: string; sheet?: BpxSheetDocument }` (at least one non-empty field; `copyText` needs `clipboardWrite: true`, `openUri` needs `openExternalLink: true`).
+// ==================== Manifest & Permissions ====================
 
-### 3) `player.track` (`.bpx.js`, default entry: `loadTracks`, timeout: 12s, cached 5m)
-- **Input `ctx`**: `{ bvid, aid, cid, title, desc, url, durationSec }` (requires `metadata`).
-- **Return**:
-```ts
-{
-  markers?: Array<{ startSec: number; endSec?: number; label: string; color?: string }>;
+type BpxSlotName =
+  | 'detail.companion'
+  | 'action.menu'
+  | 'player.track'
+  | 'home.lens'
+  | 'community.craft'
+  | 'comment.composer'
+  | 'feed.pipe'
+  | 'theme.skin';
+
+type BpxActionTarget =
+  | 'video_detail'
+  | 'video_card'
+  | 'related_video'
+  | 'comment'
+  | 'player_more';
+
+type BpxVideoContextScope =
+  | 'metadata'
+  | 'subtitles'
+  | 'comments'
+  | 'candidates'
+  | 'historySummary'
+  | 'playbackPosition';
+
+type BpxLifecycleEventName =
+  | 'installed'
+  | 'updated'
+  | 'enabled'
+  | 'settingsChanged'
+  | 'restored'
+  | 'accountChanged'
+  | 'resumed';
+
+interface BpxAuthor {
+  name: string;
+  biliMid?: number;
+  github?: string;
+  bio?: string;
+  avatar?: string;
+}
+
+interface BpxMount {
+  /** Target host slot. */
+  slot: BpxSlotName;
+  /** Unique mount id within this extension (default: `"main"`). */
+  id?: string;
+  /** User-facing title shown in capsule / menu / lens tab. */
+  title?: string;
+  /**
+   * Handler key inside `BPX.handlers`.
+   * Defaults by slot:
+   * - `detail.companion` -> `"onOpenSheet"`
+   * - `action.menu` -> `"onAction"`
+   * - `player.track` -> `"loadTracks"`
+   * - `home.lens` -> `"rerankCandidates"`
+   * - `community.craft` -> `"enhanceComments"`
+   */
+  entry?: string;
+  /** Optional execution mode hint (e.g. `"streaming"`). */
+  mode?: 'streaming' | 'rerank';
+  /** Used when `slot === "action.menu"`. Defaults to `"video_detail"`. */
+  target?: BpxActionTarget;
+  /** Higher priority sorts first in menus and composer tabs. */
+  priority?: number;
+}
+
+interface BpxPermissions {
+  /** Explicit context fields the host is allowed to pass into handlers. */
+  videoContext?: BpxVideoContextScope[];
+  /** Exact HTTPS domain allowlist for `BiliPai.http.*` (e.g. `["api.bgm.tv"]`). */
+  networkDomains?: string[];
+  /** Grants access to `BiliPai.storage.*`. */
+  storage?: boolean;
+  /** Reserved. Does not grant external playback. */
+  externalPlayback?: boolean;
+  /** Required to return `copyText` in `action.menu` or sheet buttons. */
+  clipboardWrite?: boolean;
+  /** Required to return `openUri` (HTTPS only) in `action.menu` or sheet buttons. */
+  openExternalLink?: boolean;
+  /** Allows reading the active comment draft only when user explicitly clicks a `script` composer key. */
+  draftRead?: boolean;
+  /** Lifecycle events delivered to `handlers.onEvent`. */
+  events?: BpxLifecycleEventName[];
+}
+
+// ==================== Native Settings DSL ====================
+
+interface BpxSettingOption {
+  label: string;
+  value: string;
+  description?: string;
+}
+
+interface BpxSettingVisibility {
+  /** Key of another setting field in `manifest.settings`. */
+  key: string;
+  /** Show this field only when `String(settings[key]) === equals`. */
+  equals: string;
+}
+
+interface BpxSettingFieldBase {
+  key: string;
+  title?: string;
+  description?: string;
+  required?: boolean;
+  visibleWhen?: BpxSettingVisibility;
+}
+
+type BpxSettingField =
+  | (BpxSettingFieldBase & { type: 'header' | 'divider' })
+  | (BpxSettingFieldBase & { type: 'switch'; default?: boolean })
+  | (BpxSettingFieldBase & {
+      type: 'segment' | 'select';
+      default?: string;
+      options: BpxSettingOption[];
+    })
+  | (BpxSettingFieldBase & {
+      type: 'slider';
+      default?: number;
+      min?: number;
+      max?: number;
+      step?: number;
+      unit?: string;
+    })
+  | (BpxSettingFieldBase & {
+      type: 'secret';
+      default?: never;
+      placeholder?: string;
+      multiline?: boolean;
+    })
+  | (BpxSettingFieldBase & {
+      type: 'text';
+      default?: string;
+      placeholder?: string;
+      multiline?: boolean;
+    })
+  | (BpxSettingFieldBase & {
+      type: 'stringList';
+      default?: string[];
+      placeholder?: string;
+    });
+
+/** Typed settings map passed as the 2nd argument to every handler. */
+type BpxSettingsValues = Record<string, string | number | boolean | string[]>;
+
+// ==================== Declarative Skin & Rule Specs ====================
+
+interface BpxSkinModePalette {
+  topAtmosphereTint?: string;
+  topForegroundTint?: string;
+  bottomBarTrimTint?: string;
+  bottomBarIconTint?: string;
+  bottomBarSelectedTint?: string;
+  seekbarAccent?: string;
+}
+
+interface BpxLiquidGlassPalette {
+  surfaceTint?: string;
+  /** Reserved. Current renderers ignore this token. */
+  refractionAccent?: string;
+  tintOpacity?: number;
+}
+
+interface BpxSkinSpec {
+  surfaces?: Array<'HOME_TOP_CHROME' | 'HOME_BOTTOM_BAR' | 'PLAYER_PROGRESS' |
+    'HOME_DRAWER' | 'PROFILE' | 'DYNAMIC_PUBLISH' | 'COMMENT_CARD' | 'LOADING_INDICATOR' | 'LIKE_EFFECT' |
+    /** @deprecated Use PLAYER_PROGRESS. */ 'PLAYER_CHROME'>;
+  tokens?: {
+    light?: BpxSkinModePalette;
+    dark?: BpxSkinModePalette;
+    liquidGlass?: BpxLiquidGlassPalette;
+  };
+}
+
+interface BpxFieldTest {
+  field: 'title' | 'durationSec' | 'duration' | 'bvid' | 'tid' | 'tname' | 'zoneName' |
+    'owner.mid' | 'owner.name' | 'stat.view' | 'stat.like' | 'stat.reply' | 'stat.danmaku' | 'stat.coin' | 'stat.favorite';
+  op: 'eq' | 'ne' | 'lt' | 'le' | 'gt' | 'ge' | 'contains' | 'startsWith' | 'endsWith' | 'regex' | 'in';
+  value: string | number | Array<string | number>;
+}
+type BpxCondition = BpxFieldTest | { and: BpxCondition[] } | { or: BpxCondition[] };
+type BpxFeedRule = ({ condition: BpxCondition } | BpxFieldTest) & (
+  | { action: 'hide' }
+  | { action: 'fold'; groupLabel?: string }
+  | { action: 'badge'; text: string; tone?: string }
+  | { action: 'rewriteTitle'; pattern: string; replacement?: string }
+);
+
+interface BpxManifest {
+  /** New extensions use 2. Protocol 1 is supported for migration. */
+  bpxVersion: 1 | 2;
+  /** Minimum Android app versionCode, independent of the extension release. */
+  minAppVersionCode?: number;
+  /** Reverse-DNS unique id (e.g. `"community.author.my_ext"`). */
+  id: string;
+  name: string;
+  /** SemVer string (e.g. `"1.0.0"`). */
+  version: string;
+  description?: string;
+  license?: string;
+  licenseNote?: string;
+  author: BpxAuthor;
+  mounts: BpxMount[];
+  permissions?: BpxPermissions;
+  settings?: BpxSettingField[];
+  /** Declarative rules used by `.bpx.json` `feed.pipe` packages. */
+  rules?: BpxFeedRule[];
+  /** Declarative skin palette used by `.bpx.json` `theme.skin` packages. */
+  skin?: BpxSkinSpec;
+  /** Declarative custom keyboard / sticker tabs used by `comment.composer` packages. */
+  composer?: BpxComposerSpec;
+}
+
+type BpxComposerLayout = 'keyboard' | 'kaomoji' | 'stickers';
+type BpxComposerKeyAction = 'insert' | 'backspace' | 'newline' | 'clear_selection' | 'undo' | 'script';
+type BpxComposerKeyStyle = 'normal' | 'accent' | 'muted';
+
+interface BpxComposerKey {
+  label: string;
+  /** Supports {{bvid}}, {{title}}, {{owner}}, `{{time}}`, `{{selection}}`, `{{replyTo}}`, `{{date}}`, and `{{cursor}}` placeholders. */
+  insert?: string;
+  action?: BpxComposerKeyAction;
+  span?: number;
+  hint?: string;
+  style?: BpxComposerKeyStyle;
+  /** HTTPS URL declared in `permissions.networkDomains` (required for `stickers` tabs). */
+  imageUrl?: string;
+  /** Optional long-press variants (up to 12 items; placeholders supported). */
+  variants?: string[];
+  /** Handler function name in `handlers` when `action` is `"script"` (`.bpx.js` v2 only). */
+  entry?: string;
+}
+
+interface BpxComposerContext extends Omit<BpxVideoContext, 'callback' | 'subtitles'> {
+  keyLabel: string;
+  /** Included only when `permissions.draftRead` is true. */
+  draft?: string;
+  /** Included only when `permissions.draftRead` is true. */
+  selection?: string;
+  positionMs?: number;
+  replyTo?: string;
+}
+
+interface BpxComposerChoice {
+  label: string;
+  insertText?: string;
+  replaceText?: string;
+  /** HTTPS URL declared in `permissions.networkDomains` (attaches as comment image on tap). */
+  imageUrl?: string;
+  hint?: string;
+}
+
+interface BpxComposerTransformResult {
+  /** Shown as a preview banner; user must click Apply before replacing the draft. */
+  replaceText?: string;
+  /** Inserted at cursor when `replaceText` is omitted. */
+  insertText?: string;
+  toast?: string;
+  /** Optional selectable candidates (text inserts, rewrites, or image stickers). */
+  choices?: BpxComposerChoice[];
+}
+
+interface BpxComposerTab {
+  id: string;
+  title: string;
+  layout?: BpxComposerLayout;
+  columns?: number;
+  /** Optional `stringList` setting key whose lines are expanded dynamically into buttons. */
+  settingsKey?: string;
+  keys?: BpxComposerKey[];
+}
+
+interface BpxComposerSpec {
+  tabs: BpxComposerTab[];
+}
+
+// ==================== Slot Context & Output Contracts ====================
+
+interface BpxCallbackContext {
+  action: string;
+  payload?: string | null;
+  turn: number;
+}
+
+interface BpxVideoContext {
+  bvid?: string;
+  aid?: number;
+  cid?: number;
+  title?: string;
+  desc?: string;
+  durationSec?: number;
+  ownerMid?: number;
+  ownerName?: string;
+  url?: string;
   subtitles?: Array<{ fromSec: number; toSec: number; content: string }>;
-  danmaku?: Array<{ timeSec: number; text: string; color?: string; mode?: 'scroll' | 'top' | 'bottom' }>;
+  /** Present when triggered by a sheet button with `callbackAction`. */
+  callback?: BpxCallbackContext;
 }
-```
 
-### 4) `home.lens` (`.bpx.js`, default entry: `rerankCandidates`, timeout: 2.5s, cached 60s)
-- **Input `ctx`**: `{ candidates: Array<{ bvid, title, ownerName, durationSec, playCount, likeCount }>, consumedBvids: string[] }` (requires `candidates`; `consumedBvids` also requires `historySummary`).
-- **Return**: `Array<{ bvid: string; score: number; reasonBadge?: string }>` (ordered list; higher score first).
+interface BpxActionMenuContext extends BpxVideoContext {
+  target: BpxActionTarget;
+  /** Available when `target === "player_more"` and `playbackPosition` scope is granted. */
+  positionMs?: number;
+  /** Available when `target === "comment"` and `comments` scope is granted. */
+  comment?: {
+    /** Stringified reply ID (exceeds JS `Number.MAX_SAFE_INTEGER`). */
+    rpid: string;
+    memberName: string;
+    content: string;
+  };
+}
 
-### 5) `community.craft` (`.bpx.js`, default entry: `enhanceComments`, timeout: 2.5s, cached 2m)
-- **Input `ctx`**: `{ bvid, comments: Array<{ rpid: number; memberName: string; content: string; likeCount: number }> }` (requires `comments`).
-- **Return**: `{ pinnedCard?: { title?: string; summary?: string; timestamps?: Array<{ timeSec: number; label: string; summary?: string }> }; foldRpids?: number[] }`.
+interface BpxLensCandidate {
+  bvid: string;
+  title: string;
+  ownerName?: string;
+  durationSec?: number;
+  playCount?: number;
+  likeCount?: number;
+}
 
-### 6) `feed.pipe` (`.bpx.json`, declarative native fast-path)
-- Top-level manifest + `rules`:
-  - Condition fields: `title`, `durationSec`, `owner.mid`, `owner.name`, `stat.view`, `stat.like`, `stat.danmaku`, `zoneName`, `isPromoted`.
-  - Operators: `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `contains`, `startsWith`, `endsWith`, `regex`, `in`.
-  - Actions: `hide`, `fold` (`groupLabel`), `badge` (`text`, `tone`: `'accent'|'warning'|'neutral'`), `rewriteTitle` (`pattern`, `replacement`).
+interface BpxHomeLensContext {
+  candidates?: BpxLensCandidate[];
+  consumedBvids?: string[];
+}
 
-### 7) `theme.skin` (`.bpx.json`, declarative native fast-path)
-- Top-level manifest (`licenseNote` required) + `skin`:
-  - `surfaces`: `['HOME_TOP_CHROME', 'HOME_BOTTOM_BAR', 'PLAYER_CHROME']`
-  - `tokens.light` / `tokens.dark`: `{ topAtmosphereTint, topForegroundTint, bottomBarTrimTint, bottomBarIconTint, bottomBarSelectedTint, seekbarAccent }`
-  - `tokens.liquidGlass`: `{ surfaceTint, refractionAccent, tintOpacity }` (`tintOpacity` in `0.08..0.45`).
+interface BpxCommentSnapshotItem {
+  rpid: number | string;
+  memberName: string;
+  content: string;
+  likeCount?: number;
+}
 
-### Lifecycle Hook (`handlers.onEvent`, optional, `bpxVersion: 2` scripts only)
-- Receives `{ type, sequence, version }`. Runs offline with no network and no secret settings.
+interface BpxCommunityCraftContext {
+  bvid?: string;
+  comments?: BpxCommentSnapshotItem[];
+}
 
----
+interface BpxLifecycleEvent {
+  type: BpxLifecycleEventName;
+  sequence: number;
+  version: string;
+}
 
-## 5. Canonical Minimal `.bpx.js` Template
+// ---- Sheet Document (`detail.companion` & `action.menu.sheet`) ----
 
-```js
-/// <reference path="./bpx-env.d.ts" />
+interface BpxTimestampAnchor {
+  timeSec: number;
+  label: string;
+  summary?: string;
+}
 
-/** @type {BpxPackage} */
-globalThis.BPX = {
-  manifest: {
-    bpxVersion: 2,
-    id: "community.yourname.quick_summary",
-    name: "简介速览卡",
-    version: "1.0.0",
-    description: "提取视频简介要点与一键复制视频链接",
-    license: "MIT",
-    licenseNote: "MIT 开源脚本",
-    author: { name: "YourName", biliMid: 10000 },
-    mounts: [
-      { slot: "detail.companion", id: "main", title: "简介速览", entry: "onOpenSheet" }
-    ],
-    permissions: {
-      videoContext: ["metadata"],
-      clipboardWrite: true
-    }
-  },
-  handlers: {
-    async onOpenSheet(ctx) {
-      const desc = (ctx.desc || "").trim() || "该视频暂无简介";
-      return {
-        blocks: [
-          { type: "markdown", content: "### " + (ctx.title || "当前视频") + "\n\n" + desc.slice(0, 600) },
-          {
-            type: "kv",
-            rows: [
-              { label: "UP 主", value: ctx.ownerName || "未知" },
-              { label: "BV 号", value: ctx.bvid || "-" }
-            ]
-          },
-          {
-            type: "actions",
-            buttons: [
-              { id: "copy_url", label: "复制视频链接", copyText: ctx.url || ("https://www.bilibili.com/video/" + ctx.bvid) }
-            ]
-          }
-        ]
-      };
-    }
-  }
+interface BpxKvRow {
+  label: string;
+  value: string;
+}
+
+interface BpxActionButton {
+  id?: string;
+  label: string;
+  /** Requires `permissions.clipboardWrite = true`. */
+  copyText?: string;
+  /** HTTPS URL only. Requires `permissions.openExternalLink = true`. */
+  openUri?: string;
+  /** Local playback jump target in seconds (no extra permission required). */
+  seekSec?: number;
+  /** Re-invokes the same mount handler with `ctx.callback` (max 12 turns per sheet session). */
+  callbackAction?: string;
+  /** Optional UTF-8 payload (<= 4 KiB) passed back as `ctx.callback.payload`. */
+  callbackPayload?: string;
+}
+
+type BpxSheetBlock =
+  | { type: 'markdown'; content: string }
+  | { type: 'timestamps'; items: BpxTimestampAnchor[] }
+  | { type: 'kv'; rows: BpxKvRow[] }
+  | { type: 'callout'; title?: string; content: string }
+  | { type: 'table'; title?: string; headers?: string[]; tableRows: string[][] }
+  | { type: 'actions'; buttons: BpxActionButton[] };
+
+interface BpxSheetDocument {
+  blocks: BpxSheetBlock[];
+}
+
+// ---- `action.menu` ----
+
+interface BpxActionMenuResult {
+  toast?: string;
+  /** Requires `permissions.clipboardWrite = true`. */
+  copyText?: string;
+  /** HTTPS URL only. Requires `permissions.openExternalLink = true`. */
+  openUri?: string;
+  sheet?: BpxSheetDocument;
+}
+
+// ---- `player.track` ----
+
+type BpxExternalDanmakuItem = (
+  | { timeSec: number; timeMs?: number }
+  | { /** @deprecated Prefer timeSec. */ timeMs: number; timeSec?: never }
+) & {
+  text: string;
+  /** Optional `#RRGGBB` hex color. */
+  color?: string;
+  mode?: 'scroll' | 'top' | 'bottom';
 };
-```
+
+interface BpxPlayerMarkerItem {
+  startSec: number;
+  endSec?: number;
+  label: string;
+  color?: string;
+}
+
+interface BpxExternalSubtitleCue {
+  fromSec: number;
+  toSec: number;
+  content: string;
+}
+
+interface BpxPlayerTrackResult {
+  danmaku?: BpxExternalDanmakuItem[];
+  markers?: BpxPlayerMarkerItem[];
+  subtitles?: BpxExternalSubtitleCue[];
+}
+
+// ---- `home.lens` ----
+
+interface BpxLensScoreItem {
+  bvid: string;
+  score: number;
+  reasonBadge?: string;
+}
+
+// ---- `community.craft` ----
+
+interface BpxCommentCraftResult {
+  pinnedCard?: {
+    title?: string;
+    summary?: string;
+    timestamps?: BpxTimestampAnchor[];
+  };
+  foldRpids?: Array<number | string>;
+}
+
+// ==================== Handlers & Package Root ====================
+
+type BpxEmitFn = (partialDoc: BpxSheetDocument) => void;
+
+type BpxHandlerFn = (
+  ctx: any,
+  settings: BpxSettingsValues,
+  emit: BpxEmitFn
+) => unknown | Promise<unknown>;
+
+interface BpxHandlers {
+  onOpenSheet?: (
+    ctx: BpxVideoContext,
+    settings: BpxSettingsValues,
+    emit: BpxEmitFn
+  ) => BpxSheetDocument | Promise<BpxSheetDocument>;
+
+  onAction?: (
+    ctx: BpxActionMenuContext,
+    settings: BpxSettingsValues,
+    emit: BpxEmitFn
+  ) => BpxActionMenuResult | Promise<BpxActionMenuResult>;
+
+  loadTracks?: (
+    ctx: BpxVideoContext,
+    settings: BpxSettingsValues,
+    emit: BpxEmitFn
+  ) => BpxPlayerTrackResult | Promise<BpxPlayerTrackResult>;
+
+  rerankCandidates?: (
+    ctx: BpxHomeLensContext,
+    settings: BpxSettingsValues,
+    emit: BpxEmitFn
+  ) => BpxLensScoreItem[] | Promise<BpxLensScoreItem[]>;
+
+  enhanceComments?: (
+    ctx: BpxCommunityCraftContext,
+    settings: BpxSettingsValues,
+    emit: BpxEmitFn
+  ) => BpxCommentCraftResult | Promise<BpxCommentCraftResult>;
+
+  /** For a script key that explicitly declares entry: "onComposerAction". */
+  onComposerAction?: (
+    ctx: BpxComposerContext,
+    settings: BpxSettingsValues
+  ) => BpxComposerTransformResult | Promise<BpxComposerTransformResult>;
+
+  /** Lifecycle callback (no UI, no networking, no secret settings). */
+  onEvent?: (event: BpxLifecycleEvent) => void | Promise<void>;
+
+  /** Custom named handler functions referenced via `mount.entry`. */
+  [customEntry: string]: BpxHandlerFn | undefined;
+}
+
+interface BpxPackage {
+  manifest: BpxManifest;
+  handlers?: BpxHandlers;
+}
+
+// ==================== Global Scope ====================
+
+/** BiliPai QuickJS sandbox bridge (frozen at runtime). */
+declare const BiliPai: BiliPaiBridge;
+
+/** Extension entry point assigned by every `.bpx.js` file. */
+declare var BPX: BpxPackage;

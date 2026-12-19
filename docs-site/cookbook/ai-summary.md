@@ -12,5 +12,5 @@
 
 ## 二次改造灵感（可直接发给 AI）
 
-- 将接口切换为 Gemini、OpenAI 或局域网本地 Ollama；
-- 在底部 `actions` 增加一枚「剪藏到 Obsidian」按钮，生成 `obsidian://new?name=...&content=...` 唤起链。
+- 换用其他公网 HTTPS 接口，并更新域名白名单和请求格式。
+- 声明 `clipboardWrite`，用 `actions` 按钮的 `copyText` 复制 Markdown 摘要。

@@ -1,63 +1,26 @@
-# BPX 插槽和生命周期事件
+# 选择 BPX 插槽
 
-BiliPai 扩展系统的核心设计铁律是 **「插件产出结构化语义，宿主垄断三材质（MD3 / Miuix / 液态玻璃）渲染」**。你永远不需要操心圆角、字阶、暗色模式或模糊折射，只需向以下七个标准插槽返回干净的数据对象。
+先看[协议、版本兼容和最小示例](../reference/spec.md)，再按用户从哪里触发扩展选择入口。[在线校验台](/playground) 提供八类示例。
 
----
+## 推荐流过滤与主题
 
-## 1. `feed.pipe` —— 信息流净水器与角标管线
+- `feed.pipe` 在清单声明 `rules`。例如用 `condition: { field: "durationSec", op: "ge", value: 1200 }` 匹配长视频，配合 `action: "badge", text: "长视频"`。复合条件用 `and` 或 `or`。
+- `theme.skin` 用 `skin.surfaces` 选择位置。首页顶栏用 `HOME_TOP_CHROME`，底栏用 `HOME_BOTTOM_BAR`，进度条用 `PLAYER_PROGRESS`。颜色写入 `skin.tokens`，附上授权说明。
 
-作用于首页推荐、热门、搜索结果与视频页相关推荐流。
+## 视频、评论与推荐
 
-- **何时选纯 JSON 规则（`.bpx.json`）**：只需根据标题、时长、UP 主、播放/点赞数做 `hide`（隐藏）、`fold`（同类折叠为单行可展开胶囊）、`badge`（右上角毛玻璃语义签）或 `rewriteTitle`（正则净化标题）。宿主会将其编译为 **Kotlin 原生谓词树**，20 张卡片耗时 `< 0.2ms`。
-- **何时选脚本批处理（`.bpx.js`）**：需要跨卡片聚合统计（例如「同一屏内相同词根的话题超过 3 条时折叠后两条」）。一次传入整批卡片快照，硬预算 `16ms`。
+- `detail.companion` 提供半屏文档。流式更新时每次传完整的 `{ blocks }`。时间点用 `timestamps` 块中的 `items: [{timeSec, label}]`。
+- `player.track` 提供结构化章节、字幕和弹幕。章节用 `markers`，字幕文本先转换为 `{fromSec, toSec, content}` 数组。
+- `home.lens` 为已有视频打分，在 `reasonBadge` 中写简短推荐理由。需申请 `candidates`。
+- `community.craft` 处理当前评论快照。用 `pinnedCard` 展示摘要，`foldRpids` 只包含需要折叠的评论 ID。
 
----
+## 评论输入 {#composer}
 
-## 2. `detail.companion` —— 视频详情页胶囊与半屏玻璃面板
+从[评论排版示例](/playground?recipe=comment-formatter)开始。常用语和颜文字可直接使用 JSON 的 `composer.tabs`。脚本按键仅在用户点击后执行，`entry` 优先选按键自己的函数，其次选挂载函数。读取草稿需声明 `draftRead`，整段改写要经过用户确认。详见[评论输入指南](https://github.com/jay3-yy/BiliPai-Plugins/blob/main/docs/COMMENT_COMPOSER.md)。
 
-在视频简介/三连操作区下方生成一枚原生的快捷胶囊（如「省流总结」「导出到 Obsidian」）。点击后由宿主拉起 `AppModalBottomSheet`（自动适配液态玻璃同窗底板或 Miuix/MD3 模态圆角）。
+## 快捷菜单 {#menu}
 
-支持的声明式文档块（`blocks`）：
-- `markdown`：支持流式增量 `emit({ blocks })` 刷新，适合大模型逐字输出；
-- `timestamps`：`[{ timeSec: 195, label: '核心架构拆解' }]`，用户点击任意芯片，宿主在主线程安全驱动 `ExoPlayer.seekTo`；
-- `kv`：紧凑双列键值元数据卡；
-- `actions` 支持授权后复制文本或打开外部 HTTPS 链接。
-
----
-
-## 3. `player.track` —— 播放器时间轴与外挂弹幕/字幕轨
-
-在不触碰播放器内核的前提下，为当前视频注入增量轨道：
-- **时间轴标记段（`segments`）**：统一驱动进度条高能色块与自动跳过轻提示（自带 2 秒「撤销跳过」胶囊）；
-- **外挂弹幕轨（`danmaku`）**：按毫秒时间戳返回补充弹幕，与主站弹幕池平滑混流渲染；
-- **外挂双语字幕轨（`subtitles`）**：返回 SRT / VTT / 结构化 `cues`，直接出现在播放器原生字幕菜单中。
-
----
-
-## 4. `home.lens` —— 首页顶栏算法透镜与跨源频道
-
-支持两种 `mode`：
-- `mode: "rerank"`（推荐流透镜）：接收本地候选池与观看反馈摘要，返回重排分数与一句简短推荐理由（如 `高赞播比 · 新人宝藏`）；
-- `mode: "channel"`（跨源聚合频道）：用户勾选「固定到首页」后平级成为首页顶栏 Tab，自带原生分类筛选 Chip、搜索框、画中画、后台听流、投屏与 `BiliPai.ws` 直播弹幕接入。
-
----
-
-## 5. `community.craft` —— 评论区提炼与弹幕词条
-
-接收当前视频首屏热评快照，可提取带时间轴的「指路/课代表长评」生成评论区顶部的速览置顶卡，并将重复刷屏的抽奖/玩梗评论温和折叠。
-
----
-
-## 6. `theme.skin` —— 三材质光学自适应装扮
-
-零代码纯数据装扮层：
-- 同时声明 `tokens.light`、`tokens.dark` 与 `tokens.liquidGlass`；
-- **液态玻璃正交守则**：`liquidGlass.tintOpacity` 严格限制在 `0.08 ~ 0.45`，确保装扮色调优雅融入实时背景折射，绝不把玻璃糊成不透明贴图；
-- 支持定制首页顶底栏氛围、个人页背景、播放器进度条拖动游标、三连粒子配色与状态插画。
-
----
-
-## 7. `action.menu` 快捷操作
+[随手摘录示例](/playground?recipe=menu-notes) 用多个入口分别处理视频、评论与当前播放时间。省略 `entry` 时使用 `onAction`。
 
 在 `mounts` 中声明位置和入口函数。每个位置都需要独立的挂载 ID。省略 `target` 时沿用视频详情入口。用户选择具体动作后，宿主才读取当前对象并调用 `handlers` 中的函数。
 

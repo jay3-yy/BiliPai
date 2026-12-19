@@ -26,7 +26,7 @@ const currentMeta = computed(
       <div class="stage-topbar">
         <div class="stage-brand-dot">
           <span class="dot-live" />
-          <span>.bpx v1 宿主渲染预览</span>
+          <span>BPX v2 宿主渲染预览</span>
         </div>
         <div class="mat-switcher" role="tablist" aria-label="切换三材质预览">
           <button
@@ -49,7 +49,7 @@ const currentMeta = computed(
         <div class="slot-card companion-card">
           <div class="slot-head">
             <span class="slot-badge">detail.companion</span>
-            <span class="slot-meta">QuickJS 沙箱 · 0ms 帧阻塞</span>
+            <span class="slot-meta">QuickJS 独立进程</span>
           </div>
           <div class="slot-title">AI 省流课代表 · 3 点速览</div>
           <ul class="slot-bullets">

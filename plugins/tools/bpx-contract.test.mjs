@@ -41,10 +41,13 @@ test('a copied URL does not grant HTTP access', () => {
 const checks = {
   'detail.companion': out => assert.equal(out.blocks[0].content, 'Demo'),
   'player.track': out => assert.equal(out.markers[0].startSec, 0),
+  'player.control': out => assert.equal(out.action, 'none'),
   'home.lens': out => assert.equal(out[0].bvid, 'BVdemo'),
-    'community.craft': out => assert.ok(out.pinnedCard.summary.includes('1')),
-    'comment.composer': manifest => assert.ok(manifest.composer.tabs.length >= 2),
-    'action.menu': out => assert.equal(out.toast, 'Demo'),
+  'channel.feed': out => assert.equal(out.items[0].bvid, 'BV1xx411c7mD'),
+  'search.source': out => assert.equal(out.items[0].bvid, 'BV1xx411c7mD'),
+  'community.craft': out => assert.ok(out.pinnedCard.summary.includes('1')),
+  'comment.composer': manifest => assert.ok(manifest.composer.tabs.length >= 2),
+  'action.menu': out => assert.equal(out.toast, 'Demo'),
   'feed.pipe': manifest => assert.ok(manifest.rules.length > 0),
   'theme.skin': manifest => assert.ok(manifest.skin.tokens.light),
 }
@@ -176,4 +179,53 @@ test('build-registry signs and verifies both ECDSA P-256 (Android 8+) and Ed2551
     assert.equal(verifyNormalizedPayload(sample, sig, publicKey), true, alg)
     assert.equal(verifyNormalizedPayload(sample + '\n// tampered', sig, publicKey), false, alg)
   }
+})
+
+test('P1 cookbook examples execute and playerControl permission is enforced', async () => {
+  const uiRes = await runBpxSource(readFileSync(join(cookbook, 'declarative-ui-demo.bpx.js'), 'utf8'))
+  assert.equal(uiRes.ok, true)
+  assert.deepEqual([...uiRes.output.blocks.map(b => b.type)], ['form', 'list', 'imageCard'])
+
+  const channelSrc = readFileSync(join(cookbook, 'channel-search-demo.bpx.js'), 'utf8')
+  const channelRes = await runBpxSource(channelSrc, { slot: 'channel.feed' })
+  assert.equal(channelRes.ok, true)
+  assert.ok(channelRes.output.items.length >= 1)
+  const searchRes = await runBpxSource(channelSrc, { slot: 'search.source', context: { query: 'BPX' } })
+  assert.equal(searchRes.ok, true)
+  assert.ok(searchRes.output.items[0].title.includes('BPX'))
+
+  const playerSrc = readFileSync(join(cookbook, 'smart-player-control.bpx.js'), 'utf8')
+  const skipRes = await runBpxSource(playerSrc, {
+    slot: 'player.control',
+    context: { event: 'player.position', positionMs: 10_000, durationSec: 300 },
+    settings: { skip_intro_sec: 45 },
+  })
+  assert.equal(skipRes.ok, true)
+  assert.equal(skipRes.output.action, 'seek')
+  assert.equal(skipRes.output.seekSec, 45)
+
+  const rateRes = await runBpxSource(playerSrc, {
+    slot: 'player.control',
+    context: { event: 'player.started', rate: 1.0, positionMs: 0, durationSec: 300 },
+    settings: { study_rate: 1.5 },
+  })
+  assert.equal(rateRes.ok, true)
+  assert.equal(rateRes.output.action, 'setRate')
+  assert.equal(rateRes.output.playbackRate, 1.5)
+
+  const deniedPlayer = `
+    globalThis.BPX = {
+      manifest: {
+        bpxVersion: 2,
+        id: "test.local.no_ctrl",
+        name: "NoCtrl",
+        version: "1.0.0",
+        author: { name: "T" },
+        mounts: [{ slot: "player.control", entry: "onPlayerEvent" }],
+        permissions: { videoContext: ["playbackPosition"], events: ["player.position"] }
+      },
+      handlers: { onPlayerEvent() { return { action: "pause" }; } }
+    };
+  `
+  await assert.rejects(() => runBpxSource(deniedPlayer), /playerControl/)
 })

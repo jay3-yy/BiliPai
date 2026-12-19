@@ -20,6 +20,7 @@
  *   3. 校验已生成的 registry.json 摘要与 Ed25519 签名:
  *      node build-registry.mjs --verify --dir=./extensions --registry=./registry.json
  */
+import { isVersionCode, registryVersion } from './bpx-capabilities.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -128,6 +129,8 @@ export function buildRegistry({
   revokedIds = [],
   updatedAt = new Date().toISOString().slice(0, 10),
 }) {
+  const floor = typeof minAppVersionCode === 'boolean' ? NaN : Number(minAppVersionCode)
+  if (!isVersionCode(floor)) throw new Error('无效的 --min-app-version-code')
   const normalizedBase = String(baseUrl || '').replace(/\/+$/, '')
   if (!normalizedBase.startsWith('https://')) {
     throw new Error(`--base-url 必须以 https:// 开头，实际为: ${baseUrl}`)
@@ -159,7 +162,7 @@ export function buildRegistry({
       id: manifest.id,
       name: manifest.name,
       version: manifest.version,
-      minAppVersionCode: Number(minAppVersionCode) || 1,
+      minAppVersionCode: Math.max(floor, check.minAppVersionCode),
       slots,
       description: manifest.description || '',
       downloadUrl: `${normalizedBase}/${fileName}`,
@@ -180,7 +183,7 @@ export function buildRegistry({
   }
 
   const manifestObj = {
-    registryVersion: 1,
+    registryVersion,
     name: name || 'BiliPai Community Extensions',
     maintainer: {
       name: maintainerName,
@@ -200,6 +203,7 @@ export function verifyRegistry(extensionsDir, registryJsonPath) {
   const hasPubKey = Boolean(registry.publicKeyPem && registry.publicKeyPem.trim())
   const errors = []
 
+  if ((registry.registryVersion ?? 1) !== registryVersion) errors.push('不支持的 registryVersion')
   for (const entry of registry.extensions || []) {
     const fileName = path.basename(new URL(entry.downloadUrl).pathname)
     const filePath = path.join(extensionsDir, fileName)
@@ -212,6 +216,10 @@ export function verifyRegistry(extensionsDir, registryJsonPath) {
     if (!check.ok) {
       errors.push(`${entry.id}: 静态体检失败 (${check.issues.map((i) => i.code).join(', ')})`)
       continue
+    }
+    if (entry.id !== check.manifest.id || entry.version !== check.manifest.version) errors.push(entry.id + ': 扩展身份或版本不一致')
+    if (!isVersionCode(entry.minAppVersionCode ?? 1) || (entry.minAppVersionCode ?? 1) < check.minAppVersionCode) {
+      errors.push(entry.id + ': 最低应用版本低于扩展要求或格式无效')
     }
     if (check.sha256 !== entry.sha256) {
       errors.push(`${entry.id}: SHA-256 不一致 (清单=${entry.sha256}, 实际=${check.sha256})`)
@@ -298,7 +306,7 @@ if (isMain) {
     maintainerUrl: flags['maintainer-url'] || '',
     maintainerBiliMid: flags['maintainer-bili-mid'] || null,
     privateKeyPem,
-    minAppVersionCode: flags['min-app-version-code'] || 1,
+    minAppVersionCode: flags['min-app-version-code'] ?? 1,
     revokedIds,
   })
 

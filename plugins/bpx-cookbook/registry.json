@@ -27,7 +27,7 @@
       "id": "official.player.desc_chapters",
       "name": "简介时间轴自动章节",
       "version": "1.0.0",
-      "minAppVersionCode": 1,
+      "minAppVersionCode": 685,
       "slots": [
         "player.track"
       ],
@@ -43,7 +43,7 @@
       "id": "official.tools.link_radar",
       "name": "开源项目 & 资料链接雷达",
       "version": "1.0.1",
-      "minAppVersionCode": 1,
+      "minAppVersionCode": 685,
       "slots": [
         "detail.companion",
         "action.menu"
@@ -60,7 +60,7 @@
       "id": "official.lens.scene_time",
       "name": "场景时间透镜",
       "version": "1.0.0",
-      "minAppVersionCode": 1,
+      "minAppVersionCode": 685,
       "slots": [
         "home.lens"
       ],
@@ -76,7 +76,7 @@
       "id": "official.acg.bangumi_wiki",
       "name": "番剧资料百科卡 (Bangumi)",
       "version": "1.0.0",
-      "minAppVersionCode": 1,
+      "minAppVersionCode": 685,
       "slots": [
         "detail.companion"
       ],
@@ -188,7 +188,7 @@
       "id": "community.tools.quick_copy_meta",
       "name": "视频元信息一键复制",
       "version": "1.0.0",
-      "minAppVersionCode": 1,
+      "minAppVersionCode": 685,
       "slots": [
         "action.menu"
       ],

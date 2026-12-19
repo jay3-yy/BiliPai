@@ -90,7 +90,7 @@ jobs:
               id: report.manifest.id,
               name: report.manifest.name,
               version: report.manifest.version,
-              minAppVersionCode: report.manifest.bpxVersion >= 2 ? 685 : 1,
+              minAppVersionCode: report.minAppVersionCode,
               slots: [...new Set((report.manifest.mounts || []).map((m) => m.slot))],
               description: report.manifest.description || '',
               downloadUrl: `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY}/main/${targetRel}`,

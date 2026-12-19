@@ -63,9 +63,13 @@ interface BpxHtmlDocument {
   selectOne(selector: string): BpxHtmlElement | null;
 }
 
-type BpxLogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
+type BpxLogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'debug' | 'info' | 'warn' | 'error';
 
 interface BiliPaiBridge {
+  /** Older clients can omit both version properties. */
+  readonly bpxVersion?: number;
+  readonly appVersionCode?: number;
+
   /**
    * Cookie-free HTTP client restricted to `manifest.permissions.networkDomains`
    * with SSRF protection (blocks loopback, private IPs, link-local, `.local`).
@@ -116,7 +120,10 @@ type BpxSlotName =
   | 'detail.companion'
   | 'action.menu'
   | 'player.track'
+  | 'player.control'
   | 'home.lens'
+  | 'channel.feed'
+  | 'search.source'
   | 'community.craft'
   | 'comment.composer'
   | 'feed.pipe'
@@ -144,7 +151,12 @@ type BpxLifecycleEventName =
   | 'settingsChanged'
   | 'restored'
   | 'accountChanged'
-  | 'resumed';
+  | 'resumed'
+  | 'player.started'
+  | 'player.position'
+  | 'player.paused'
+  | 'player.ended'
+  | 'player.rateChanged';
 
 interface BpxAuthor {
   name: string;
@@ -172,10 +184,10 @@ interface BpxMount {
    */
   entry?: string;
   /** Optional execution mode hint (e.g. `"streaming"`). */
-  mode?: string;
-  /** Required when `slot === "action.menu"`. Defaults to `"video_detail"`. */
+  mode?: 'streaming' | 'rerank';
+  /** Used when `slot === "action.menu"`. Defaults to `"video_detail"`. */
   target?: BpxActionTarget;
-  /** Higher priority sorts first when multiple mounts share a slot. */
+  /** Higher priority sorts first in menus and composer tabs. */
   priority?: number;
 }
 
@@ -186,7 +198,7 @@ interface BpxPermissions {
   networkDomains?: string[];
   /** Grants access to `BiliPai.storage.*`. */
   storage?: boolean;
-  /** Reserved for external playback streams. */
+  /** Reserved. Does not grant external playback. */
   externalPlayback?: boolean;
   /** Required to return `copyText` in `action.menu` or sheet buttons. */
   clipboardWrite?: boolean;
@@ -194,7 +206,9 @@ interface BpxPermissions {
   openExternalLink?: boolean;
   /** Allows reading the active comment draft only when user explicitly clicks a `script` composer key. */
   draftRead?: boolean;
-  /** Lifecycle events delivered to `handlers.onEvent`. */
+  /** Allows returning mutating actions (`seek`, `setRate`, `pause`) from `player.control`. */
+  playerControl?: boolean;
+  /** Lifecycle or player events delivered to `handlers.onEvent` / `handlers.onPlayerEvent`. */
   events?: BpxLifecycleEventName[];
 }
 
@@ -232,13 +246,19 @@ type BpxSettingField =
   | (BpxSettingFieldBase & {
       type: 'slider';
       default?: number;
-      min: number;
-      max: number;
+      min?: number;
+      max?: number;
       step?: number;
       unit?: string;
     })
   | (BpxSettingFieldBase & {
-      type: 'text' | 'secret';
+      type: 'secret';
+      default?: never;
+      placeholder?: string;
+      multiline?: boolean;
+    })
+  | (BpxSettingFieldBase & {
+      type: 'text';
       default?: string;
       placeholder?: string;
       multiline?: boolean;
@@ -265,12 +285,15 @@ interface BpxSkinModePalette {
 
 interface BpxLiquidGlassPalette {
   surfaceTint?: string;
+  /** Reserved. Current renderers ignore this token. */
   refractionAccent?: string;
   tintOpacity?: number;
 }
 
 interface BpxSkinSpec {
-  surfaces?: Array<'HOME_TOP_CHROME' | 'HOME_BOTTOM_BAR' | 'PLAYER_CHROME'>;
+  surfaces?: Array<'HOME_TOP_CHROME' | 'HOME_BOTTOM_BAR' | 'PLAYER_PROGRESS' |
+    'HOME_DRAWER' | 'PROFILE' | 'DYNAMIC_PUBLISH' | 'COMMENT_CARD' | 'LOADING_INDICATOR' | 'LIKE_EFFECT' |
+    /** @deprecated Use PLAYER_PROGRESS. */ 'PLAYER_CHROME'>;
   tokens?: {
     light?: BpxSkinModePalette;
     dark?: BpxSkinModePalette;
@@ -278,8 +301,25 @@ interface BpxSkinSpec {
   };
 }
 
+interface BpxFieldTest {
+  field: 'title' | 'durationSec' | 'duration' | 'bvid' | 'tid' | 'tname' | 'zoneName' |
+    'owner.mid' | 'owner.name' | 'stat.view' | 'stat.like' | 'stat.reply' | 'stat.danmaku' | 'stat.coin' | 'stat.favorite';
+  op: 'eq' | 'ne' | 'lt' | 'le' | 'gt' | 'ge' | 'contains' | 'startsWith' | 'endsWith' | 'regex' | 'in';
+  value: string | number | Array<string | number>;
+}
+type BpxCondition = BpxFieldTest | { and: BpxCondition[] } | { or: BpxCondition[] };
+type BpxFeedRule = ({ condition: BpxCondition } | BpxFieldTest) & (
+  | { action: 'hide' }
+  | { action: 'fold'; groupLabel?: string }
+  | { action: 'badge'; text: string; tone?: string }
+  | { action: 'rewriteTitle'; pattern: string; replacement?: string }
+);
+
 interface BpxManifest {
+  /** New extensions use 2. Protocol 1 is supported for migration. */
   bpxVersion: 1 | 2;
+  /** Minimum Android app versionCode, independent of the extension release. */
+  minAppVersionCode?: number;
   /** Reverse-DNS unique id (e.g. `"community.author.my_ext"`). */
   id: string;
   name: string;
@@ -293,7 +333,7 @@ interface BpxManifest {
   permissions?: BpxPermissions;
   settings?: BpxSettingField[];
   /** Declarative rules used by `.bpx.json` `feed.pipe` packages. */
-  rules?: Record<string, unknown>[];
+  rules?: BpxFeedRule[];
   /** Declarative skin palette used by `.bpx.json` `theme.skin` packages. */
   skin?: BpxSkinSpec;
   /** Declarative custom keyboard / sticker tabs used by `comment.composer` packages. */
@@ -306,7 +346,7 @@ type BpxComposerKeyStyle = 'normal' | 'accent' | 'muted';
 
 interface BpxComposerKey {
   label: string;
-  /** Supports `{{time}}`, `{{selection}}`, `{{replyTo}}`, `{{date}}`, and `{{cursor}}` placeholders. */
+  /** Supports {{bvid}}, {{title}}, {{owner}}, `{{time}}`, `{{selection}}`, `{{replyTo}}`, `{{date}}`, and `{{cursor}}` placeholders. */
   insert?: string;
   action?: BpxComposerKeyAction;
   span?: number;
@@ -320,7 +360,7 @@ interface BpxComposerKey {
   entry?: string;
 }
 
-interface BpxComposerContext {
+interface BpxComposerContext extends Omit<BpxVideoContext, 'callback' | 'subtitles'> {
   keyLabel: string;
   /** Included only when `permissions.draftRead` is true. */
   draft?: string;
@@ -457,6 +497,48 @@ interface BpxActionButton {
   callbackAction?: string;
   /** Optional UTF-8 payload (<= 4 KiB) passed back as `ctx.callback.payload`. */
   callbackPayload?: string;
+  /** Optional in-sheet page navigation action (`"pop"` returns to the previous page). */
+  navigate?: 'replace' | 'push' | 'pop';
+}
+
+interface BpxFormField {
+  key: string;
+  type: 'text' | 'textarea' | 'switch' | 'select';
+  label?: string;
+  placeholder?: string;
+  default?: string;
+  required?: boolean;
+  options?: BpxSettingOption[];
+}
+
+interface BpxListItem {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  meta?: string;
+  seekSec?: number;
+  copyText?: string;
+  openUri?: string;
+  callbackAction?: string;
+  callbackPayload?: string;
+  navigate?: 'replace' | 'push' | 'pop';
+}
+
+interface BpxImageCardItem {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  /** HTTPS URL whose domain must be declared in `permissions.networkDomains`. */
+  imageUrl?: string;
+  badge?: string;
+  meta?: string;
+  seekSec?: number;
+  copyText?: string;
+  openUri?: string;
+  callbackAction?: string;
+  callbackPayload?: string;
+  navigate?: 'replace' | 'push' | 'pop';
 }
 
 type BpxSheetBlock =
@@ -465,10 +547,82 @@ type BpxSheetBlock =
   | { type: 'kv'; rows: BpxKvRow[] }
   | { type: 'callout'; title?: string; content: string }
   | { type: 'table'; title?: string; headers?: string[]; tableRows: string[][] }
+  | { type: 'form'; title?: string; formFields: BpxFormField[]; submitLabel?: string; callbackAction?: string }
+  | { type: 'list'; title?: string; listItems: BpxListItem[] }
+  | { type: 'imageCard'; title?: string; cards: BpxImageCardItem[] }
   | { type: 'actions'; buttons: BpxActionButton[] };
 
 interface BpxSheetDocument {
   blocks: BpxSheetBlock[];
+  /** Optional page title shown in the sheet header. */
+  title?: string;
+  /** Optional logical page id for multi-page navigation. */
+  pageId?: string;
+  /** `"push"` adds the previous page to the back stack; `"pop"` returns to it. */
+  navigation?: 'replace' | 'push' | 'pop';
+}
+
+// ---- `channel.feed` & `search.source` ----
+
+interface BpxFeedItem {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  authorName?: string;
+  /** HTTPS URL whose domain must be declared in `permissions.networkDomains`. */
+  coverUrl?: string;
+  /** HTTPS URL requiring `permissions.openExternalLink = true`. */
+  openUri?: string;
+  /** Bilibili video ID (`BV...`). */
+  bvid?: string;
+  durationSec?: number;
+  badge?: string;
+  publishedAt?: string;
+}
+
+interface BpxChannelFeedContext {
+  channelId?: string;
+  page: number;
+  pageSize: number;
+  cursor?: string;
+  filter?: string;
+}
+
+interface BpxChannelFeedResult {
+  items: BpxFeedItem[];
+  hasMore?: boolean;
+  nextCursor?: string;
+  emptyHint?: string;
+}
+
+interface BpxSearchSourceContext {
+  query: string;
+  page: number;
+  pageSize: number;
+}
+
+interface BpxSearchSourceResult {
+  items: BpxFeedItem[];
+  hasMore?: boolean;
+  total?: number;
+}
+
+// ---- `player.control` ----
+
+interface BpxPlayerControlContext extends BpxVideoContext {
+  event: 'player.started' | 'player.position' | 'player.paused' | 'player.ended' | 'player.rateChanged';
+  positionMs?: number;
+  rate?: number;
+  isPlaying?: boolean;
+}
+
+interface BpxPlayerControlResult {
+  /** `seek`, `setRate`, and `pause` require `permissions.playerControl = true`. */
+  action: 'none' | 'seek' | 'setRate' | 'pause' | 'toast';
+  seekSec?: number;
+  playbackRate?: number;
+  toast?: string;
+  reason?: string;
 }
 
 // ---- `action.menu` ----
@@ -484,16 +638,15 @@ interface BpxActionMenuResult {
 
 // ---- `player.track` ----
 
-interface BpxExternalDanmakuItem {
-  /** Timestamp in seconds (preferred over `timeMs`). */
-  timeSec: number;
-  /** Legacy millisecond timestamp fallback. */
-  timeMs?: number;
+type BpxExternalDanmakuItem = (
+  | { timeSec: number; timeMs?: number }
+  | { /** @deprecated Prefer timeSec. */ timeMs: number; timeSec?: never }
+) & {
   text: string;
   /** Optional `#RRGGBB` hex color. */
   color?: string;
   mode?: 'scroll' | 'top' | 'bottom';
-}
+};
 
 interface BpxPlayerMarkerItem {
   startSec: number;
@@ -562,6 +715,21 @@ interface BpxHandlers {
     emit: BpxEmitFn
   ) => BpxPlayerTrackResult | Promise<BpxPlayerTrackResult>;
 
+  onPlayerEvent?: (
+    ctx: BpxPlayerControlContext,
+    settings: BpxSettingsValues
+  ) => BpxPlayerControlResult | Promise<BpxPlayerControlResult>;
+
+  loadChannelFeed?: (
+    ctx: BpxChannelFeedContext,
+    settings: BpxSettingsValues
+  ) => BpxChannelFeedResult | Promise<BpxChannelFeedResult>;
+
+  search?: (
+    ctx: BpxSearchSourceContext,
+    settings: BpxSettingsValues
+  ) => BpxSearchSourceResult | Promise<BpxSearchSourceResult>;
+
   rerankCandidates?: (
     ctx: BpxHomeLensContext,
     settings: BpxSettingsValues,
@@ -573,6 +741,12 @@ interface BpxHandlers {
     settings: BpxSettingsValues,
     emit: BpxEmitFn
   ) => BpxCommentCraftResult | Promise<BpxCommentCraftResult>;
+
+  /** For a script key that explicitly declares entry: "onComposerAction". */
+  onComposerAction?: (
+    ctx: BpxComposerContext,
+    settings: BpxSettingsValues
+  ) => BpxComposerTransformResult | Promise<BpxComposerTransformResult>;
 
   /** Lifecycle callback (no UI, no networking, no secret settings). */
   onEvent?: (event: BpxLifecycleEvent) => void | Promise<void>;

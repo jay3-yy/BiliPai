@@ -1,67 +1,17 @@
-# 零 Git 门槛投稿与自建订阅源
+# 投稿与自建订阅源
 
-好点子不该被命令行挡在门外。BiliPai 采用 **「官方精选仓表单直投 + 自由自定义订阅源」** 双轨并行机制——无论你会不会用 Git，都能让作品被看见，并在 App 内点亮你的专属创作者名片。
+## 发布到默认社区源
 
----
+1. 在[校验台](/playground)检查代码、权限和最低版本码。v1 的迁移提醒不会阻止投稿。
+2. 在 [BiliPai-Plugins](https://github.com/jay3-yy/BiliPai-Plugins) 的 `extensions/` 目录添加单文件扩展，附上使用场景、所需权限和自检结果。
+3. 按[投稿规范](https://github.com/jay3-yy/BiliPai-Plugins/blob/main/CONTRIBUTING.md) 提交 PR。合并后由该仓库的发布流程生成订阅源。
 
-## 1. 官方精选源「三条明文准入红线」
+## 向主项目提供示例
 
-向官方精选库投稿前，请确认作品符合以下三条铁律（审稿机器人与维护者均按此标准透明核验）：
+也可以通过[主项目投稿表单](https://github.com/jay3-yy/BiliPai/issues/new?template=submit-extension.yml)提交精选示例。主项目示例库与默认社区源分别维护。请使用自己的反向域名 ID，保留原创或再分发许可，移除密钥与私人数据，保持代码明文可读。
 
-1. **内容合规红线**：严禁任何绕过 B 站大会员/付费鉴权、破解版权限制，或内置盗版影视直链的扩展。
-2. **素材版权红线**：包含视觉素材的装扮扩展必须填写 `licenseNote`，仅接收原创绘制、CC 开源协议或拥有明确可再分发授权的作品，严禁直接解包搬运商业付费装扮。
-3. **透明沙盒红线**：所有 `.bpx.js` 脚本必须为**未混淆、未压缩的明文源码**；凡发起网络请求者，`permissions.networkDomains` 必须精确填写具体域名（禁止 `*` 通配符），接受社区公开审计。
+## 自建订阅源
 
----
+参考[独立社区源模板](https://github.com/jay3-yy/BiliPai/tree/main/plugins/community-registry)。用 `build-registry.mjs` 生成清单，使用 `--verify` 检查扩展版本、最低应用版本码以及摘要与签名。通过 HTTPS 发布清单和扩展文件。用户在插件中心的「管理扩展源」中添加 `registry.json` 地址。
 
-## 2. 不会 Git？30 秒填写图形化表单投稿
-
-1. 先在 [**在线校验扫码台**](/playground) 粘贴你的代码，确认体检结果为 **「全绿通过」** 且在手机扫码实测正常。
-2. 打开 GitHub 仓库的 [**🧩 投稿 BiliPai 社区扩展（图形化表单）**](https://github.com/jay3-yy/BiliPai/issues/new?template=submit-extension.yml)。
-3. 按表单填入你的扩展名称、一句话简介、**你的 B 站 UID**（可选，用于在 App 内创作者名片生成一键直达你 B 站空间的按钮），并粘贴 `.bpx` 源码。
-4. 点击提交后，**BiliPai Review Bot** 会在数十秒内自动完成 Schema、域名白名单、禁混淆与正则安全体检，自动生成预览二维码评论并创建 Pull Request；维护者点击 Merge 后即自动签名上架！
-
----
-
-## 3. App 内「创作者名片」正反馈
-
-只要你在 `manifest.author` 中填写了信息：
-
-```json
-"author": {
-  "name": "你的名字",
-  "biliMid": 12345678,
-  "github": "yourname",
-  "bio": "专注 B 站知识区效率工具"
-}
-```
-
-每一位安装该扩展的用户，都会在 **安装核验单（Trust Sheet）** 与 **扩展详情页** 顶部看到由三材质渲染的创作者名片，可一键跳转关注你的 B 站空间或为你点亮感谢。欢迎把工坊生成的安装二维码直接晒到你的 B 站动态、专栏或酷安帖子中！
-
----
-
-## 4. 进阶：自建独立订阅源（`registry.json`）
-
-如果你维护的是个人聚合频道、高频实验脚本或小众定制集合，无需等待官方合入——只需在任意静态托管（GitHub Pages / Gist / Cloudflare Pages）放置一份 `registry.json`，用户添加一次订阅链接即可持续收到版本更新红点：
-
-```json
-{
-  "registryVersion": 1,
-  "name": "某某的 BiliPai 扩展实验室",
-  "maintainer": { "name": "某某", "biliMid": 12345678 },
-  "updatedAt": "2026-11-25T12:00:00Z",
-  "extensions": [
-    {
-      "id": "lab.example.my_ext",
-      "name": "示例扩展",
-      "version": "1.0.2",
-      "minAppVersionCode": 612,
-      "slots": ["detail.companion"],
-      "description": "一句话说明核心能力",
-      "downloadUrl": "https://example.github.io/bpx-repo/my_ext.bpx.js",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "changelog": "优化长视频字幕分段策略"
-    }
-  ]
-}
-```
+[版本兼容说明](../reference/spec.md) 解释了清单字段。更新功能时请保留原 ID、提高扩展版本，并将所需最低应用版本写入扩展源码。

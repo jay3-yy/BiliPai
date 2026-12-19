@@ -8,13 +8,12 @@
  * 示例:
  *   node plugins/tools/create-bpx.mjs community.demo.quick_note --slot=detail.companion
  */
-import { actionTargets, eventNames } from './bpx-capabilities.mjs'
+import { actionTargets, eventNames, slots as SLOTS } from './bpx-capabilities.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ID_REGEX = /^[a-z0-9]+(\.[a-z0-9_]+){1,4}$/
-const SLOTS = ['feed.pipe', 'detail.companion', 'player.track', 'home.lens', 'community.craft', 'comment.composer', 'theme.skin', 'action.menu']
 
 const args = process.argv.slice(2)
 const slotArg = args.find((a) => a.startsWith('--slot='))
@@ -23,7 +22,7 @@ const positional = args.filter((a) => !a.startsWith('--'))
 const extId = positional[0]
 const slot = slotArg ? slotArg.split('=')[1] : 'detail.companion'
 
-if (!extId || !ID_REGEX.test(extId)) {
+if (!extId || extId.length > 64 || !ID_REGEX.test(extId)) {
   console.error('用法: node plugins/tools/create-bpx.mjs <反向域名ID> [--slot=detail.companion] [输出目录]')
   console.error('示例: node plugins/tools/create-bpx.mjs community.myname.note_helper --slot=detail.companion')
   process.exit(1)
@@ -65,10 +64,14 @@ const contextGrant = {
   'action.menu': target === 'comment' ? 'comments' : target === 'player_more' ? 'playbackPosition' : 'metadata',
   'community.craft': 'comments',
   'home.lens': 'candidates',
+  'player.control': 'playbackPosition',
 }[slot] || 'metadata'
 const handlerExample = {
   'home.lens': 'return ctx.candidates.map((item, index) => ({ bvid: item.bvid, score: -index }));',
   'player.track': 'return { markers: [{ startSec: 0, label: "开场" }], subtitles: [], danmaku: [] };',
+  'player.control': 'return { action: "none" };',
+  'channel.feed': 'return { items: [{ id: "1", title: "频道示例条目", bvid: "BV1xx411c7mD" }], hasMore: false };',
+  'search.source': 'return { items: [{ id: "1", title: "搜索结果：" + (ctx.query || ""), bvid: "BV1xx411c7mD" }], hasMore: false, total: 1 };',
   'community.craft': 'return { pinnedCard: { title: "评论速览", summary: "共 " + ctx.comments.length + " 条评论" }, foldRpids: [] };',
   'action.menu': target === 'comment'
     ? 'return { toast: "评论字数 " + Array.from(ctx.comment.content).length };'
@@ -140,7 +143,7 @@ const mainContent =
             tokens: {
               light: { topAtmosphereTint: '#F4F8FD', bottomBarTrimTint: '#EAF2FC', bottomBarSelectedTint: '#3668B0' },
               dark: { topAtmosphereTint: '#161B24', bottomBarTrimTint: '#1B2230', bottomBarSelectedTint: '#7DB0FF' },
-              liquidGlass: { surfaceTint: '#BDD8FF', refractionAccent: '#7DB0FF', tintOpacity: 0.2 }
+              liquidGlass: { surfaceTint: '#BDD8FF', tintOpacity: 0.2 }
             }
           }
         },
@@ -163,8 +166,7 @@ const mainContent =
               {
                 condition: { field: 'durationSec', op: 'ge', value: 1200 },
                 action: 'badge',
-                text: '长视频',
-                tone: 'accent'
+                text: '长视频'
               }
             ]
           },
@@ -192,12 +194,12 @@ globalThis.BPX = {
       { slot: "${slot}", ${slot === 'action.menu' ? 'target: "' + target + '", ' : ''}id: "main", title: "${shortName}", entry: "handleSlot" }
     ],
     permissions: {
-      videoContext: ["${contextGrant}"]${events.length ? ',\n      events: ' + JSON.stringify(events) : ''}
+      videoContext: ["${contextGrant}"]${slot === 'player.control' ? ',\n      playerControl: true' : ''}${events.length ? ',\n      events: ' + JSON.stringify(events) : ''}
     }
   },
   handlers: {
-    ${events.length ? 'async onEvent(event) {\n      // 离线处理本扩展的状态变更。\n      return {};\n    },\n    ' : ''}async handleSlot(ctx, settings) {
-      BiliPai.log("info", "Running ${extId} on " + (ctx?.bvid || "context"));
+    ${events.length ? 'async onEvent(event) {\n      // 离线处理本扩展的状态变更。\n      return;\n    },\n    ' : ''}async handleSlot(ctx, settings) {
+      BiliPai.log("INFO", "Running ${extId} on " + (ctx?.bvid || "context"));
       ${handlerExample}
     }
   }
@@ -208,4 +210,5 @@ fs.writeFileSync(path.join(outDir, 'bpx-env.d.ts'), dts, 'utf8')
 fs.writeFileSync(path.join(outDir, mainFileName), mainContent, 'utf8')
 console.log(`✨ 已创建 BiliPai .bpx 扩展工程: ${outDir}`)
 console.log(`   主文件: ${path.join(outDir, mainFileName)}`)
-console.log(`   本地体检命令: node plugins/tools/validate-bpx.mjs ${outDir}`)
+const validator = fileURLToPath(new URL("./validate-bpx.mjs", import.meta.url))
+console.log(`   本地体检命令: node "${validator}" "${outDir}"`)

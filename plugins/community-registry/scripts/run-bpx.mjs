@@ -6,6 +6,7 @@
  *   node plugins/tools/run-bpx.mjs <扩展文件路径> [选项]
  *
  * 常用选项:
+ *   --target-app-code=686  指定模拟的宿主版本码
  *   --slot=<slot>           指定挂载槽（默认取首个脚本槽位）
  *   --mount=<id>            指定挂载 ID
  *   --context=<file.json>   从 JSON 文件加载自定义上下文
@@ -14,6 +15,7 @@
  *   --allow-network         允许向 permissions.networkDomains 声明的域名发起真实 HTTPS 请求
  *   --json                  以 JSON 格式输出试跑结果
  */
+import { currentBpxVersion, defaultHandlers, referenceAppVersionCode } from './bpx-capabilities.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -36,22 +38,10 @@ function parseArgs(argv) {
   return { flags, positional }
 }
 
-function defaultHandlerForSlot(slot) {
-  switch (slot) {
-    case 'detail.companion': return 'onOpenSheet'
-    case 'action.menu': return 'onAction'
-    case 'player.track': return 'loadTracks'
-    case 'home.lens': return 'rerankCandidates'
-    case 'community.craft': return 'enhanceComments'
-    case 'comment.composer': return 'onComposerAction'
-    default: return null
-  }
-}
-
 export function buildSampleContext(mount) {
   const slot = mount.slot
   if (slot === 'action.menu') {
-    const target = mount.target || 'video_detail'
+    const target = mount.target?.trim() || 'video_detail'
     if (target === 'comment') {
       return {
         target,
@@ -178,6 +168,7 @@ function buildDefaultSettings(manifest, overrides = {}) {
   for (const field of manifest.settings || []) {
     if (field.type === 'header' || field.type === 'divider') continue
     if (field.default !== undefined) out[field.key] = field.default
+    else if (field.type === 'segment' || field.type === 'select') out[field.key] = field.options[0].value
     else if (field.type === 'switch') out[field.key] = false
     else if (field.type === 'stringList') out[field.key] = []
     else if (field.type === 'slider') out[field.key] = field.min ?? 0
@@ -196,7 +187,8 @@ function validateUrlAgainstAllowlist(rawUrl, allowedDomains) {
   if (parsed.protocol !== 'https:') {
     throw new Error(`沙盒网络仅允许 HTTPS: ${rawUrl}`)
   }
-  const host = parsed.hostname.toLowerCase()
+  if (parsed.username || parsed.password) throw new Error('URL 不能带用户凭据')
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, '')
   if (!allowedDomains.has(host)) {
     throw new Error(`域名 ${host} 未在 permissions.networkDomains 中声明`)
   }
@@ -310,6 +302,11 @@ function validateSlotOutput(slot, output, permissions = {}) {
     if (output.replaceText == null && output.insertText == null && !output.toast && !hasChoices) {
       throw new Error('comment.composer 未返回任何有效操作（replaceText / insertText / toast / choices）')
     }
+    for (const choice of Array.isArray(output.choices) ? output.choices : []) {
+      if (typeof choice?.label !== 'string' || !choice.label.trim()) throw new Error('候选结果缺少 label')
+      if (choice.imageUrl) validateUrlAgainstAllowlist(choice.imageUrl, new Set(
+        (permissions.networkDomains || []).map(d => d.toLowerCase().replace(/\.+$/, ''))))
+    }
     if (output.choices !== undefined && !Array.isArray(output.choices)) {
       throw new Error('comment.composer.choices 必须为数组')
     }
@@ -325,13 +322,14 @@ function validateSlotOutput(slot, output, permissions = {}) {
 
 export async function runBpxSource(
   source,
-  { slot = null, mountId = null, context = null, settings = {}, eventName = null, allowNetwork = false, timeoutMs = 8000 } = {}
+  { slot = null, mountId = null, context = null, settings = {}, eventName = null, allowNetwork = false, targetAppVersionCode = referenceAppVersionCode, timeoutMs = 8000 } = {}
 ) {
-  const staticCheck = validateBpxContent(source)
+  const staticCheck = validateBpxContent(source, "<stdin>", targetAppVersionCode)
   if (!staticCheck.ok) {
     return { ok: false, stage: 'validate', issues: staticCheck.issues }
   }
   const manifest = staticCheck.manifest
+  if (eventName && !manifest.permissions?.events?.includes(eventName)) throw new Error('未订阅事件 ' + eventName)
   if (staticCheck.format === 'json') {
     return {
       ok: true,
@@ -349,19 +347,21 @@ export async function runBpxSource(
   }
 
   const permissions = manifest.permissions || {}
-  const allowedDomains = new Set((permissions.networkDomains || []).map((d) => String(d).toLowerCase()))
+  const allowedDomains = new Set(eventName ? [] : (permissions.networkDomains || []).map(d => d.toLowerCase().replace(/\.+$/, '')))
   const storageMap = new Map()
   const logs = []
   const emitted = []
 
   const bridge = Object.freeze({
+    bpxVersion: currentBpxVersion,
+    appVersionCode: targetAppVersionCode,
     http: Object.freeze({
       async get(url, headers = {}) {
         validateUrlAgainstAllowlist(url, allowedDomains)
         if (!allowNetwork) {
           throw new Error(`离线试跑模式已拦截网络请求 ${url}（如需真实联网请加 --allow-network）`)
         }
-        const resp = await fetch(url, { method: 'GET', headers })
+        const resp = await fetch(url, { redirect: 'error', method: 'GET', headers })
         const body = await resp.text()
         const outHeaders = {}
         resp.headers.forEach((v, k) => { outHeaders[k] = v })
@@ -372,7 +372,7 @@ export async function runBpxSource(
         if (!allowNetwork) {
           throw new Error(`离线试跑模式已拦截网络请求 ${url}（如需真实联网请加 --allow-network）`)
         }
-        const resp = await fetch(url, { method: 'POST', headers, body: String(body ?? '') })
+        const resp = await fetch(url, { redirect: 'error', method: 'POST', headers, body: String(body ?? '') })
         const text = await resp.text()
         const outHeaders = {}
         resp.headers.forEach((v, k) => { outHeaders[k] = v })
@@ -383,7 +383,7 @@ export async function runBpxSource(
         if (!allowNetwork) {
           throw new Error(`离线试跑模式已拦截 SSE 请求 ${url}（如需真实联网请加 --allow-network）`)
         }
-        const resp = await fetch(url, {
+        const resp = await fetch(url, { redirect: 'error',
           method: init.method || 'POST',
           headers: init.headers || {},
           body: init.method === 'GET' ? undefined : String(init.body ?? ''),
@@ -468,14 +468,24 @@ export async function runBpxSource(
     }
   }
 
-  const entryName = mount.entry || defaultHandlerForSlot(mount.slot)
+  const key = mount.slot === 'comment.composer'
+    ? manifest.composer.tabs.flatMap(tab => tab.keys ?? []).find(k =>
+      k.action === 'script' && (!context?.keyLabel || k.label === context.keyLabel))
+    : undefined
+  if (mount.slot === 'comment.composer' && !key) throw new Error('没有匹配的 script 按键，请检查 keyLabel')
+  const entryName = key?.entry?.trim() ?? (mount.entry?.trim() || defaultHandlers[mount.slot])
   const fn = pkg.handlers[entryName]
   if (typeof fn !== 'function') {
     throw new Error(`未找到插槽处理函数: handlers.${entryName}`)
   }
 
   const rawCtx = context ?? buildSampleContext(mount)
+  if (mount.slot === 'action.menu' && rawCtx.target !== undefined && rawCtx.target !== (mount.target?.trim() || 'video_detail')) {
+    throw new Error('动作位置与授权不一致')
+  }
   const filteredCtx = filterContextByPermissions(rawCtx, permissions)
+  if (key) filteredCtx.keyLabel = key.label
+  if (mount.slot === 'action.menu') filteredCtx.target = mount.target?.trim() || 'video_detail'
   const resolvedSettings = buildDefaultSettings(manifest, settings)
   const emit = (partialDoc) => {
     if (mount.slot === 'detail.companion') {
@@ -524,6 +534,7 @@ if (isMain) {
 
   try {
     const result = await runBpxSource(source, {
+      targetAppVersionCode: flags['target-app-code'] === undefined ? referenceAppVersionCode : Number(flags['target-app-code']),
       slot: flags.slot || null,
       mountId: flags.mount || null,
       context,
@@ -533,6 +544,7 @@ if (isMain) {
     })
     if (flags.json) {
       console.log(JSON.stringify(result, null, 2))
+      if (!result.ok) process.exitCode = 1
     } else if (!result.ok) {
       console.error('❌ 静态体检未通过:')
       for (const issue of result.issues || []) {

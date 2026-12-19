@@ -28,9 +28,11 @@ body:
       options:
         - feed.pipe（推荐流净化 / 折叠 / 去标题党 / 角标）
         - detail.companion（视频详情页 AI 与伴侣半屏面板）
-        - player.track（播放器时间轴跳过段 / 外挂弹幕与字幕）
-        - home.lens（首页顶栏推荐透镜 / 跨源聚合频道）
-        - community.craft（评论区指路课代表置顶 / 弹幕词条）
+        - player.track（播放器章节标记 / 外挂弹幕与字幕）
+        - home.lens（首页推荐重排与推荐理由）
+        - community.craft（评论区摘要 / 刷屏折叠）
+        - action.menu（快捷菜单）
+        - comment.composer（评论输入键盘 / 表情 / 草稿处理）
         - theme.skin（三材质光学自适应主题装扮）
     validations:
       required: true

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 
 const rawBase = process.env.VITEPRESS_BASE ?? '/BiliPai/'
@@ -6,6 +7,10 @@ const base = normalizedBase.endsWith('/') ? normalizedBase : `${normalizedBase}/
 
 export default defineConfig({
   base,
+  vite: {
+    server: { fs: { allow: ['../', '../../plugins/tools/', '../../plugins/bpx-cookbook/']
+      .map(path => fileURLToPath(new URL(path, import.meta.url))) } }
+  },
   lang: 'zh-CN',
   title: 'BiliPai 扩展工坊 (Beta)',
   description: 'Beta 公开测试 · 一句话用 AI 造扩展 · 浏览器本地体检 · 手机扫码即装的三材质原生扩展生态',
@@ -34,7 +39,7 @@ export default defineConfig({
     nav: [
       { text: '首页与食谱', link: '/' },
       { text: '在线校验扫码台', link: '/playground' },
-      { text: '七大槽位食谱', link: '/cookbook/' },
+      { text: '八个插槽示例', link: '/cookbook/' },
       { text: '场景指南', link: '/guides/quickstart' },
       { text: '零门槛投稿', link: '/community/submit' },
       {
@@ -48,7 +53,7 @@ export default defineConfig({
     sidebar: {
       '/cookbook/': [
         {
-          text: '六大明星食谱（Cookbook）',
+          text: '八个扩展示例（Cookbook）',
           items: [
             { text: '食谱总览与选型', link: '/cookbook/' },
             { text: '1. 去标题党与热点折叠', link: '/cookbook/declickbait' },
@@ -56,7 +61,9 @@ export default defineConfig({
             { text: '3. 弹弹Play 外挂弹幕混流', link: '/cookbook/external-danmaku' },
             { text: '4. 「冷门宝藏」推荐透镜', link: '/cookbook/hidden-gems-lens' },
             { text: '5. 评论区「指路课代表」置顶', link: '/cookbook/comment-rep' },
-            { text: '6. 三材质光学主题装扮', link: '/cookbook/three-material-skin' }
+            { text: '6. 三材质光学主题装扮', link: '/cookbook/three-material-skin' },
+            { text: '7. 随手摘录', link: '/guides/slots#menu' },
+            { text: '8. 评论排版', link: '/guides/slots#composer' }
           ]
         }
       ],
@@ -65,7 +72,7 @@ export default defineConfig({
           text: '从零到真机',
           items: [
             { text: '3 分钟破冰上手（AI / 在线 / CLI）', link: '/guides/quickstart' },
-            { text: '六大原位插槽开发指南', link: '/guides/slots' }
+            { text: '八个插槽开发指南', link: '/guides/slots' }
           ]
         }
       ],
@@ -96,7 +103,7 @@ export default defineConfig({
     },
     footer: {
       message: '插件产出结构化语义 · 宿主垄断 MD3 / Miuix / 液态玻璃质感与帧率安全',
-      copyright: 'BiliPai Open Extension Ecosystem (.bpx v1)'
+      copyright: 'BiliPai Open Extension Ecosystem (BPX v2)'
     }
   }
 })

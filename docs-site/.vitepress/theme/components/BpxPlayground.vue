@@ -52,31 +52,35 @@ onMounted(() => {
   refreshQr()
 })
 
+const qrFailed = ref(false)
+let qrRevision = 0
 async function refreshQr() {
   if (typeof window === 'undefined') return
+  const revision = ++qrRevision
+  qrFailed.value = false
+  withinQrBudget.value = true
+  compressedBytes.value = 0
+  qrSvg.value = ''
+  qrUri.value = ''
   const res = validation.value
-  if (errorCount.value > 0 || !res.manifest) {
-    qrSvg.value = ''
-    qrUri.value = ''
-    return
-  }
+  if (errorCount.value > 0 || !res.manifest) return
   try {
     const encoded = await encodeBpxOfflineUri(codeInput.value, res.format)
+    if (revision !== qrRevision) return
     qrUri.value = encoded.uri
     compressedBytes.value = encoded.compressedBytes
     withinQrBudget.value = encoded.withinQrBudget
     if (encoded.withinQrBudget) {
-      qrSvg.value = await QRCode.toString(encoded.uri, {
+      const svg = await QRCode.toString(encoded.uri, {
         type: 'svg',
         margin: 1,
         errorCorrectionLevel: 'L',
         color: { dark: '#1e1e26', light: '#ffffff' }
       })
-    } else {
-      qrSvg.value = ''
+      if (revision === qrRevision) qrSvg.value = svg
     }
   } catch {
-    qrSvg.value = ''
+    if (revision === qrRevision) qrFailed.value = true
   }
 }
 
@@ -106,6 +110,12 @@ async function copyDeepLink() {
 }
 
 function downloadBpxFile() {
+  const revision = ++qrRevision
+  qrFailed.value = false
+  withinQrBudget.value = true
+  compressedBytes.value = 0
+  qrSvg.value = ''
+  qrUri.value = ''
   const res = validation.value
   const id = res.manifest?.id || 'custom_extension'
   const ext = res.format === 'json' ? 'bpx.json' : 'bpx.js'
@@ -211,7 +221,7 @@ const submitIssueUrl = computed(() => {
             rel="noreferrer"
             class="bpx-action-btn primary"
           >
-            零 Git 填表投稿至官方源 →
+            向主项目提交示例 →
           </a>
         </div>
       </section>
@@ -236,8 +246,8 @@ const submitIssueUrl = computed(() => {
 
           <ul v-if="validation.issues.length > 0" class="bpx-issue-list">
             <li v-for="(it, idx) in validation.issues" :key="idx" :class="it.severity">
-              <div class="issue-msg">[{{ it.code }}] {{ it.message }}</div>
-              <div class="issue-hint">建议：{{ it.fixHint }}</div>
+              <div class="issue-msg">{{ it.severity === 'warning' ? '提示' : '错误' }} [{{ it.code }}] {{ it.message }}</div>
+              <div v-if="it.fixHint" class="issue-hint">建议：{{ it.fixHint }}</div>
             </li>
           </ul>
           <p v-else class="bpx-ok-note">
@@ -246,7 +256,7 @@ const submitIssueUrl = computed(() => {
         </div>
 
         <!-- Simulated Trust Sheet & Creator Card -->
-        <div v-if="validation.manifest" class="bpx-glass-card bpx-trust-sheet">
+        <div v-if="validation.manifest && !errorCount" class="bpx-glass-card bpx-trust-sheet">
           <div class="trust-header">
             <div>
               <div class="trust-title">{{ validation.manifest.name }}</div>
@@ -255,6 +265,7 @@ const submitIssueUrl = computed(() => {
             <span class="bpx-pill">Trust Sheet 预览</span>
           </div>
 
+          <p class="trust-desc">BPX v{{ validation.manifest.bpxVersion }} · 最低应用版本码 {{ validation.minAppVersionCode }}</p>
           <p class="trust-desc">{{ validation.manifest.description }}</p>
 
           <!-- Creator Card -->
@@ -277,7 +288,7 @@ const submitIssueUrl = computed(() => {
           <div class="trust-block">
             <div class="trust-label">安装后原位出现在：</div>
             <div class="trust-tags">
-              <span v-for="m in validation.manifest.mounts" :key="m.id" class="mount-badge">
+              <span v-for="m in validation.manifest.mounts" :key="m.slot + '/' + (m.id ?? 'main')" class="mount-badge">
                 📍 {{ SLOT_META[m.slot as BpxSlotId]?.mountLocation || m.slot }}（{{ m.title }}）
               </span>
             </div>
@@ -292,7 +303,13 @@ const submitIssueUrl = computed(() => {
                   🌐 仅连 {{ d }}
                 </span>
               </template>
-              <span v-else class="perm-badge safe">🔒 纯本地运行（0 外部联网）</span>
+              <span v-else class="perm-badge safe">未申请联网</span>
+              <span v-for="scope in validation.manifest.permissions?.videoContext" :key="scope" class="perm-badge">{{ scope }}</span>
+              <span v-if="validation.manifest.permissions?.draftRead" class="perm-badge">读取当前评论草稿</span>
+              <span v-if="validation.manifest.permissions?.storage" class="perm-badge">扩展存储</span>
+              <span v-if="validation.manifest.permissions?.clipboardWrite" class="perm-badge">写剪贴板</span>
+              <span v-if="validation.manifest.permissions?.openExternalLink" class="perm-badge">打开外链</span>
+              <span v-for="event in validation.manifest.permissions?.events" :key="event" class="perm-badge">{{ event }}</span>
             </div>
           </div>
         </div>
@@ -304,7 +321,7 @@ const submitIssueUrl = computed(() => {
             <div class="bpx-qr-meta">
               <div class="qr-title">📱 手机相机 / BiliPai 扫码秒装</div>
               <p class="qr-desc">
-                已通过 <code>deflate-raw</code> 离线编码进 <code>bilipai://</code> 唤起链（压缩后仅
+                已在本地编码为 <code>bilipai://</code> 唤起链（压缩后仅
                 <strong>{{ compressedBytes }} Bytes</strong> / 上限 2048 B），无需上传任何网盘或服务器。
               </p>
               <button type="button" class="bpx-action-btn ghost small" @click="copyDeepLink">
@@ -312,9 +329,11 @@ const submitIssueUrl = computed(() => {
               </button>
             </div>
           </div>
+          <div v-else-if="qrFailed" class="qr-over-budget">无法生成二维码，请导出文件后在插件中心导入。</div>
+          <div v-else-if="withinQrBudget" role="status">正在生成二维码…</div>
           <div v-else class="qr-over-budget">
             <strong>📦 压缩后体积为 {{ compressedBytes }} Bytes（超过 2KB 离线二维码密度上限）</strong>
-            <p>请点击左侧「导出 .bpx 文件」发送至手机安装，或使用本地 CLI 局域网扫码直传。</p>
+            <p>请导出 .bpx 文件后在插件中心导入。</p>
           </div>
         </div>
       </section>
