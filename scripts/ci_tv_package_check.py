@@ -110,6 +110,11 @@ def main() -> int:
     # 裸 LAUNCHER：LEANBACK_LAUNCHER 字符串不包含 "category.LAUNCHER" 子串，可直接计数
     plain = xmltree.count("android.intent.category.LAUNCHER")
     check(leanback == 1, "LEANBACK_LAUNCHER declared exactly once", str(leanback))
+    if leanback != 1:
+        xlines = xmltree.splitlines()
+        for i, ln in enumerate(xlines):
+            if "LEANBACK_LAUNCHER" in ln:
+                print("  ctx: " + " | ".join(x.strip() for x in xlines[max(0, i - 14):i + 1]))
     check(plain == 0, "no bare LAUNCHER category (would duplicate icon on some TV launchers)", str(plain))
     if launchables and leanback >= 1:
         check(launchables[0].endswith("TvActivity"), "launchable activity is TvActivity", launchables[0])
@@ -119,20 +124,36 @@ def main() -> int:
 
     # 7/8. uses-feature
     check("android.software.leanback" in xmltree, "uses-feature android.software.leanback")
+    # aapt badging 可能缺失该条目或用 uses-feature-not-required: 前缀；xmltree 回退时
+    # 布尔属性以十六进制打印（false = (type 0x12)0x0，true = 0xffffffff）
     ts_lines = [
         ln for ln in badging.splitlines()
-        if "android.hardware.touchscreen" in ln and ln.startswith("uses-feature")
+        if "android.hardware.touchscreen" in ln and "uses-feature" in ln
     ]
-    if ts_lines:
-        check(
-            any("required='false'" in ln for ln in ts_lines),
-            "touchscreen not required",
-            " | ".join(ts_lines),
-        )
-    else:
-        check("A: android:name \"android.hardware.touchscreen\"" in xmltree
-              and re.search(r"touchscreen[\s\S]{0,200}?required=false", xmltree) is not None,
-              "touchscreen not required (xmltree)")
+    for ln in ts_lines:
+        print(f"  (badging) {ln.strip()}")
+    ts_ok = any(
+        ("required='false'" in ln) or ln.startswith("uses-feature-not-required:")
+        for ln in ts_lines
+    )
+    if not ts_ok:
+        xlines = xmltree.splitlines()
+        for i, ln in enumerate(xlines):
+            if 'android:name "android.hardware.touchscreen"' in ln:
+                window = xlines[i:i + 6]
+                if any("required" in w and ("false" in w or re.search(r"\)0x0\b", w)) for w in window):
+                    ts_ok = True
+                    break
+    check(ts_ok, "touchscreen not required",
+          " | ".join(ts_lines) if ts_lines else "xmltree fallback")
+    if not ts_ok:
+        xlines = xmltree.splitlines()
+        for i, ln in enumerate(xlines):
+            if "touchscreen" in ln:
+                print("  ctx: " + " | ".join(x.strip() for x in xlines[max(0, i - 3):i + 4]))
+        for ln in badging.splitlines():
+            if "feature" in ln:
+                print(f"  (badging) {ln.strip()}")
 
     # 输出
     summary_lines = ["## TV APK gate", ""]
