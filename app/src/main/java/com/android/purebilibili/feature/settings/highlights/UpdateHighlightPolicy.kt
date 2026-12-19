@@ -1500,7 +1500,7 @@ internal val updateHighlightCatalog: List<UpdateHighlight>
     release0134Highlights(669) + release0136Highlights(672) + release0137Highlights(675) +
     release0138Highlights(676) + release0139Highlights(677) + release0140Highlights(678) +
     release0141Highlights(679) + release0142Highlights(682) + release0143Highlights(683) +
-    release0145Highlights(686)
+    release0145Highlights(686) + release0146Highlights(687)
 
 private fun supportAuthorHighlight(versionCode: Int): UpdateHighlight = UpdateHighlight(
     id = "support_author_polish_$versionCode",
@@ -1731,6 +1731,75 @@ private fun release0143Highlights(versionCode: Int): List<UpdateHighlight> = lis
         badge = localizedString(R.string.w16a_hl_nav_gest_badge, "导航手势"),
         actionLabel = localizedString(R.string.w16a_hl_home_settings_btn, "首页设置"),
         icon = UpdateHighlightIcon.PREDICTIVE_BACK_GESTURE,
+    ),
+)
+
+private fun release0146Highlights(versionCode: Int): List<UpdateHighlight> = listOf(
+    supportAuthorHighlight(versionCode),
+    UpdateHighlight(
+        id = "bpx_p1_slots_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release687_hl_bpx_p1_t, "BPX v2 声明式界面与播控扩展"),
+        description = localizedString(
+            R.string.release687_hl_bpx_p1_d,
+            "新增 form、list、imageCard 声明式组件及 push/pop 多级页面，开放 channel.feed、search.source 与 player.control 挂载槽及播放事件，支持独立频道、聚合搜索与智能播控插件。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        badge = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.WIDGETS,
+    ),
+    UpdateHighlight(
+        id = "bpx_debug_panel_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release687_hl_bpx_debug_t, "开发者调试面板升级"),
+        description = localizedString(
+            R.string.release687_hl_bpx_debug_d,
+            "插件诊断升级为「执行记录 / 日志」双视图，支持按级别筛选、展开查看耗时与返回 JSON、一键复制与敏感字段脱敏，方便定位脚本问题。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        badge = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.TUNE,
+    ),
+    UpdateHighlight(
+        id = "bpx_registry_cache_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release687_hl_bpx_cache_copy_t, "订阅源缓存与插件文案优化"),
+        description = localizedString(
+            R.string.release687_hl_bpx_cache_copy_d,
+            "订阅源目录持久化缓存，退出或重启后不再需要重复点订阅；统一优化插件中心面向用户与开发者的说明文案，并移除内置小键盘示例插件。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLUGINS_SETTINGS,
+        badge = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        actionLabel = localizedString(R.string.settings_category_plugins_title, "插件中心"),
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    UpdateHighlight(
+        id = "annual_report_banner_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release687_hl_annual_banner_t, "2026 年度报告底部轻量浮条"),
+        description = localizedString(
+            R.string.release687_hl_annual_banner_d,
+            "将原本居中的年度报告邀请弹窗改为底部非阻塞浮条，不遮暗屏幕也不打断列表浏览，可随时一键查看或关闭；同时加固隔离窗口与子页面策略。",
+        ),
+        action = UpdateHighlightAction.OPEN_PERSONAL_RECAP,
+        badge = localizedString(R.string.w16a_hl_memories_badge, "回忆纪念"),
+        actionLabel = localizedString(R.string.w16a_hl_recap_btn, "个人回顾"),
+        icon = UpdateHighlightIcon.HISTORY,
+    ),
+    UpdateHighlight(
+        id = "search_video_polish_$versionCode",
+        introducedVersionCode = versionCode,
+        title = localizedString(R.string.release687_hl_search_video_t, "搜索框与播放页细节修复"),
+        description = localizedString(
+            R.string.release687_hl_search_video_d,
+            "修复搜索框点击时光标手柄抖动并居中对齐清除按钮；优化弹幕密度、简介与相关推荐阅读位置保留，以及评论布局切换衔接。",
+        ),
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        badge = localizedString(R.string.w16a_hl_pb_opt_badge, "播放优化"),
+        actionLabel = localizedString(R.string.release653_hl_player_action, "播放设置"),
+        icon = UpdateHighlightIcon.SEARCH,
     ),
 )
 

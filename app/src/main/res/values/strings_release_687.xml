@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release687_hl_bpx_p1_t">BPX v2 声明式界面与播控扩展</string>
+    <string name="release687_hl_bpx_p1_d">新增 form、list、imageCard 声明式组件及 push/pop 多级页面，开放 channel.feed、search.source 与 player.control 挂载槽及播放事件，支持独立频道、聚合搜索与智能播控插件。</string>
+    <string name="release687_hl_bpx_debug_t">开发者调试面板升级</string>
+    <string name="release687_hl_bpx_debug_d">插件诊断升级为「执行记录 / 日志」双视图，支持按级别筛选、展开查看耗时与返回 JSON、一键复制与敏感字段脱敏，方便定位脚本问题。</string>
+    <string name="release687_hl_bpx_cache_copy_t">订阅源缓存与插件文案优化</string>
+    <string name="release687_hl_bpx_cache_copy_d">订阅源目录持久化缓存，退出或重启后不再需要重复点订阅；统一优化插件中心面向用户与开发者的说明文案，并移除内置小键盘示例插件。</string>
+    <string name="release687_hl_annual_banner_t">2026 年度报告底部轻量浮条</string>
+    <string name="release687_hl_annual_banner_d">将原本居中的年度报告邀请弹窗改为底部非阻塞浮条，不遮暗屏幕也不打断列表浏览，可随时一键查看或关闭；同时加固隔离窗口与子页面策略。</string>
+    <string name="release687_hl_search_video_t">搜索框与播放页细节修复</string>
+    <string name="release687_hl_search_video_d">修复搜索框点击时光标手柄抖动并居中对齐清除按钮；优化弹幕密度、简介与相关推荐阅读位置保留，以及评论布局切换衔接。</string>
+</resources>

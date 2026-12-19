@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithCache
@@ -732,114 +735,114 @@ private fun AnnualReportInvitation(onChoice: (BiliPaiNavKey.Web?) -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     val accentContainer = MaterialTheme.colorScheme.primaryContainer
     val onAccentContainer = MaterialTheme.colorScheme.onPrimaryContainer
-    AppAlertDialog(
-        onDismissRequest = dismiss,
-        title = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(AppShapes.container(ContainerLevel.Floating))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    accentContainer,
-                                    accent.copy(alpha = 0.22f),
-                                ),
-                            ),
-                        ),
-                ) {
-                    AppIcon(
-                        imageVector = com.android.purebilibili.core.ui.rememberAppTvIcon(),
-                        contentDescription = null,
-                        tint = onAccentContainer,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(AppShapes.container(ContainerLevel.Pill))
-                        .background(accentContainer.copy(alpha = 0.75f))
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
-                ) {
-                    AppText(
-                        text = stringResource(R.string.annual_report_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = onAccentContainer,
-                        maxLines = 1,
-                    )
-                }
-                AppText(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = AppContentColors.primaryText(),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-            }
-        },
-        text = {
-            Column(
+    val motionEnabled = com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
+    var visible by remember { mutableStateOf(!motionEnabled) }
+    LaunchedEffect(motionEnabled) {
+        if (motionEnabled) visible = true
+    }
+
+    // 非阻塞底部浮条：不遮暗屏幕、不拦截列表滑动，用户可继续浏览或一键进入/关闭。
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 14.dp)
+            .navigationBarsPadding()
+            .padding(bottom = 84.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = visible,
+            enter = androidx.compose.animation.fadeIn(tween(220)) +
+                androidx.compose.animation.slideInVertically(tween(260)) { it / 2 },
+            exit = androidx.compose.animation.fadeOut(tween(160)),
+        ) {
+            com.android.purebilibili.core.ui.components.AppSurface(
+                shape = AppShapes.container(ContainerLevel.Floating),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 4.dp,
+                shadowElevation = 8.dp,
+                border = androidx.compose.foundation.BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .widthIn(max = 520.dp),
             ) {
-                AppText(
-                    text = stringResource(R.string.annual_report_invitation),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AppContentColors.primaryText(),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(AppShapes.container(ContainerLevel.Card))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    AppText(
-                        text = stringResource(R.string.annual_report_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppContentColors.secondaryText(),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(AppShapes.container(ContainerLevel.Card))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(accentContainer, accent.copy(alpha = 0.22f)),
+                                ),
+                            ),
+                    ) {
+                        AppIcon(
+                            imageVector = com.android.purebilibili.core.ui.rememberAppTvIcon(),
+                            contentDescription = null,
+                            tint = onAccentContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        AppText(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AppContentColors.primaryText(),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                        AppText(
+                            text = stringResource(R.string.annual_report_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppContentColors.secondaryText(),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                    val control = rememberSystemWindowNavigationControl(report, AppShapes.container(ContainerLevel.Pill)) {
+                        onChoice(report)
+                    }
+                    AppButton(
+                        onClick = control.onClick,
+                        modifier = control.modifier,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        AppText(
+                            text = stringResource(R.string.annual_report_view),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    com.android.purebilibili.core.ui.components.AppIconButton(
+                        onClick = dismiss,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        AppIcon(
+                            imageVector = com.android.purebilibili.core.ui.rememberAppClearIcon(),
+                            contentDescription = stringResource(R.string.annual_report_skip),
+                            tint = AppContentColors.secondaryText(),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
-        },
-        confirmButton = {
-            val control = rememberSystemWindowNavigationControl(report, AppShapes.container(ContainerLevel.Card)) {
-                onChoice(report)
-            }
-            AppButton(
-                onClick = control.onClick,
-                modifier = control.modifier,
-            ) {
-                AppText(
-                    text = stringResource(R.string.annual_report_view),
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        },
-        dismissButton = {
-            AppDialogAction(onClick = dismiss) {
-                AppText(
-                    text = stringResource(R.string.annual_report_skip),
-                    color = AppContentColors.secondaryText(),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        },
-    )
+        }
+    }
 }

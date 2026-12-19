@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release687_hl_bpx_p1_t">BPX v2 Declarative UI &amp; Player Control</string>
+    <string name="release687_hl_bpx_p1_d">Added form, list, and imageCard blocks with push/pop multi-page sheets, plus channel.feed, search.source, and player.control slots and player events for custom feeds, search sources, and smart playback.</string>
+    <string name="release687_hl_bpx_debug_t">Upgraded Developer Diagnostics</string>
+    <string name="release687_hl_bpx_debug_d">Plugin diagnostics now offers Traces and Logs tabs with level filtering, expandable execution duration and return JSON, one-tap copy, and sensitive-field redaction.</string>
+    <string name="release687_hl_bpx_cache_copy_t">Registry Cache &amp; Clearer Plugin Copy</string>
+    <string name="release687_hl_bpx_cache_copy_d">Subscribed plugin catalogs are now cached on disk so you do not need to re-subscribe after leaving or restarting. Refined Plugin Center copy for users and developers and removed the built-in keyboard demo.</string>
+    <string name="release687_hl_annual_banner_t">Lightweight 2026 Report Banner</string>
+    <string name="release687_hl_annual_banner_d">Replaced the centered Year in Review dialog with a non-blocking floating bottom banner that never dims the screen or interrupts browsing, alongside hardened isolated-window rules.</string>
+    <string name="release687_hl_search_video_t">Search Bar &amp; Video Detail Fixes</string>
+    <string name="release687_hl_search_video_d">Fixed cursor handle jitter when tapping the search box and centered the clear button. Improved danmaku density, description/related reading position retention, and comment layout transitions.</string>
+</resources>

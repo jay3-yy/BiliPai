@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release687_hl_bpx_p1_t">BPX v2 聲明式介面與播控擴充</string>
+    <string name="release687_hl_bpx_p1_d">新增 form、list、imageCard 聲明式元件及 push/pop 多級頁面，開放 channel.feed、search.source 與 player.control 掛載槽及播放事件，支援獨立頻道、聚合搜尋與智慧播控外掛。</string>
+    <string name="release687_hl_bpx_debug_t">開發者除錯面板升級</string>
+    <string name="release687_hl_bpx_debug_d">外掛診斷升級為「執行記錄 / 日誌」雙檢視，支援依層級篩選、展開查看耗時與回傳 JSON、一鍵複製與敏感欄位遮罩，方便定位指令碼問題。</string>
+    <string name="release687_hl_bpx_cache_copy_t">訂閱源快取與外掛文案最佳化</string>
+    <string name="release687_hl_bpx_cache_copy_d">訂閱源目錄持久化快取，離開或重啟後不再需要重複點訂閱；統一最佳化外掛中心面向使用者與開發者的說明文案，並移除內建小鍵盤範例外掛。</string>
+    <string name="release687_hl_annual_banner_t">2026 年度報告底部輕量浮條</string>
+    <string name="release687_hl_annual_banner_d">將原本置中的年度報告邀請彈窗改為底部非阻斷浮條，不遮暗螢幕也不打斷列表瀏覽，可隨時一鍵查看或關閉；同時加固隔離視窗與子頁面策略。</string>
+    <string name="release687_hl_search_video_t">搜尋框與播放頁細節修復</string>
+    <string name="release687_hl_search_video_d">修復搜尋框點擊時游標手把抖動並置中對齊清除按鈕；最佳化彈幕密度、簡介與相關推薦閱讀位置保留，以及評論版面切換銜接。</string>
+</resources>

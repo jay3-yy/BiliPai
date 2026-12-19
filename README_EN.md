@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · [English](README_EN.md)
 
-<img src="https://img.shields.io/badge/Source-0.14.5%20%28686%29-007AFF?style=flat-square" alt="Source 0.14.5 (686)" />
+<img src="https://img.shields.io/badge/Source-0.14.6%20%28687%29-007AFF?style=flat-square" alt="Source 0.14.6 (687)" />
 <img src="https://img.shields.io/badge/Android-8.0%2B-34C759?style=flat-square" alt="Android 8.0+" />
 <img src="https://img.shields.io/badge/License-GPLv3-FF3B30?style=flat-square" alt="GPLv3" />
 
@@ -72,7 +72,7 @@ Built-in plugins cover sponsor skipping, ad filtering, Anime4K, danmaku, eye car
 
 Enable **去广告增强** (ad filtering) in the plugin center and edit **视频标签屏蔽词** to block keywords in actual video tags across home recommendations, search results and related videos. Refresh the list after changing rules. With no tag keywords, no extra tag requests are made. Tag lookups coalesce requests for the same video, cap concurrency and back off after failures or rate limits; completed lookups backfill active home and related lists, while failed or timed-out lookups keep videos whose tags could not be checked.
 
-Review the source and declared permissions before importing third-party extensions. The official plugin marketplace and developer documentation live in [BiliPai-Plugins](https://github.com/jay3-yy/BiliPai-Plugins) (default signed registry: `https://jay3-yy.github.io/BiliPai-Plugins/registry.json`). In-repo references: [extension development guide](docs/PLUGIN_DEVELOPMENT.md), [official cookbook](plugins/bpx-cookbook/), [standalone community registry template](plugins/community-registry/README.md), and [legacy JS plugin examples](examples/plugins/README.md).
+Review the source and declared permissions before importing third-party extensions. The official plugin marketplace and developer documentation live in [BiliPai-Plugins](https://github.com/jay3-yy/BiliPai-Plugins) (default signed registry: `https://jay3-yy.github.io/BiliPai-Plugins/registry.json`). In-repo references: [extension development guide](docs-site/reference/spec.md), [official cookbook](plugins/bpx-cookbook/), [standalone community registry template](plugins/community-registry/README.md), and [legacy JS plugin generator](plugins/tools/create-plugin.js).
 
 ## Recent updates
 
@@ -134,6 +134,6 @@ This is an unofficial client and is not affiliated with BiliBili. Content belong
 
 <div align="center">
 
-<sub>Source version 0.14.5 (686) · Updated 2026-12-19 · Made by [YangY](https://x.com/YangY_0x00)</sub>
+<sub>Source version 0.14.6 (687) · Updated 2026-12-19 · Made by [YangY](https://x.com/YangY_0x00)</sub>
 
 </div>
