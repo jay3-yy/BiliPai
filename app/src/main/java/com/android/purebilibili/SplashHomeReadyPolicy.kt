@@ -58,3 +58,29 @@ internal fun shouldKeepCustomSplashOverlayVisible(
     if (!holdUntilHomeReady) return false
     return !homeContentReady && !holdReleased
 }
+
+/**
+ * 首页首屏数据落稳的稳定窗口：首刷完成且无刷新中后，再等一小段时间让卡片布局/入场动画收尾，
+ * 避免开屏幕布上移与首页卡片刷新/重排撞在一起产生“卡片抖动”的假象。
+ */
+internal const val SPLASH_HOME_SETTLE_STABLE_MS = 240L
+
+/**
+ * 全屏开屏等待首页首屏数据落稳的最长时间：网络很慢或失败时不能无限停留在开屏，
+ * 超时后照常退场，由首页自己的骨架屏/错误页接管。
+ */
+internal const val SPLASH_HOME_SETTLE_TIMEOUT_MS = 1_600L
+
+internal fun splashHomeSettleStableMs(): Long = SPLASH_HOME_SETTLE_STABLE_MS
+
+internal fun splashHomeSettleTimeoutMs(): Long = SPLASH_HOME_SETTLE_TIMEOUT_MS
+
+/**
+ * 全屏开屏（音浪跳字）何时开始退场：
+ * 首页布局就绪且首屏数据落稳（首刷完成、无刷新中、稳定窗口已过），或兜底放行（超时/退后台）。
+ */
+internal fun shouldExitBrandSplashForHome(
+    homeContentReady: Boolean,
+    homeFeedSettled: Boolean,
+    holdReleased: Boolean,
+): Boolean = (homeContentReady && homeFeedSettled) || holdReleased

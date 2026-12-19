@@ -868,6 +868,14 @@ class MainActivity : AppCompatActivity() {
             requestSplashRecheck()
         }
     }
+    // 首页首屏数据已落稳（首刷完成、无刷新中、稳定窗口已过）：全屏开屏据此选择退场时机，
+    // 避免幕布上移刚好撞上卡片刷新/重排，造成页面在抖动的假象。
+    private var homeFeedSettled by mutableStateOf(false)
+    private val markHomeFeedSettled: () -> Unit = {
+        if (!homeFeedSettled) {
+            homeFeedSettled = true
+        }
+    }
 
     /**
      * 主动触发一次遍历，让系统开屏的 keepOnScreenCondition 在 onPreDraw 中重新求值。
@@ -1424,6 +1432,7 @@ class MainActivity : AppCompatActivity() {
                         LocalVideoMiniPlayerMotion provides miniPlayerMotion,
                         com.android.purebilibili.feature.home.LocalOnHomeFirstCardDrawn provides markHomeFirstCardDrawn,
                         com.android.purebilibili.feature.home.LocalOnHomeContentReady provides markHomeContentReady,
+                        com.android.purebilibili.feature.home.LocalOnHomeFeedSettled provides markHomeFeedSettled,
                         com.android.purebilibili.core.ui.blur.LocalProgressiveBlurRenderer provides
                             com.android.purebilibili.core.ui.blur.rememberWindowProgressiveBlurRenderer(),
                         com.android.purebilibili.feature.settings.LocalSettingsThemeConfiguration provides appThemeSettings,
@@ -2138,15 +2147,22 @@ class MainActivity : AppCompatActivity() {
                                 easing = LinearEasing,
                             ),
                         )
-                        // 汇聚完成后等首页布局就绪（最长 splashHomeReadyTimeoutMs），期间微光停留；
-                        // 首页未就绪也不会无限等待，超时后照常进入退场。
-                        val homeReady = withTimeoutOrNull(splashHomeReadyTimeoutMs()) {
-                            snapshotFlow { homeContentReady || splashHoldReleased }.first { it }
+                        // 入场完成后等首页布局就绪且首屏数据落稳（首刷完成、无刷新中、稳定窗口已过），
+                        // 避免幕布上移刚好撞上卡片刷新/重排产生抖动假象；最长等 splashHomeSettleTimeoutMs，
+                        // 超时或退后台兜底放行后照常进入退场。
+                        val homeSettled = withTimeoutOrNull(splashHomeSettleTimeoutMs()) {
+                            snapshotFlow {
+                                shouldExitBrandSplashForHome(
+                                    homeContentReady = homeContentReady,
+                                    homeFeedSettled = homeFeedSettled,
+                                    holdReleased = splashHoldReleased,
+                                )
+                            }.first { it }
                         }
-                        if (homeReady == null) {
-                            Logger.w(TAG, "Brand splash home-ready wait timed out; exiting brand splash")
+                        if (homeSettled == null) {
+                            Logger.w(TAG, "Brand splash home-settle wait timed out; exiting brand splash")
                         }
-                        // 停留阶段：中心微光轻呼吸一次，让动画被完整看见，再开始退场。
+                        // 停留阶段：音浪继续律动、让字标与首页数据都落稳，再开始幕布上移。
                         brandSplashDwell.animateTo(
                             targetValue = 1f,
                             animationSpec = tween(

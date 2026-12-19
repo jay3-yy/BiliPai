@@ -158,7 +158,8 @@ class SplashExitAnimationPolicyTest {
         // 音浪跳字入场不再等系统开屏退场后才开始（不再存在“等待系统开屏退场失败则跳过全屏开屏”的旧分支）
         assertFalse(activity.contains("Brand splash exit wait timed out; skipping brand splash"))
         assertTrue(activity.contains("brandSplashIntro.animateTo("))
-        assertTrue(activity.contains("snapshotFlow { homeContentReady || splashHoldReleased }"))
+        assertTrue(activity.contains("shouldExitBrandSplashForHome("))
+        assertTrue(activity.contains("homeFeedSettled = homeFeedSettled"))
     }
 
     @Test

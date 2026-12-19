@@ -141,4 +141,47 @@ class SplashHomeReadyPolicyTest {
         assertEquals(6_000L, splashHomeReadyTimeoutMs())
         assertTrue(splashHomeReadyTimeoutMs() in 3_000L..10_000L)
     }
+
+    @Test
+    fun brandSplashWaitsForHomeFeedToSettleBeforeExit() {
+        // 首页布局完成但首屏数据还在刷新：继续停留在开屏，避免退场撞上卡片刷新。
+        assertFalse(
+            shouldExitBrandSplashForHome(
+                homeContentReady = true,
+                homeFeedSettled = false,
+                holdReleased = false,
+            )
+        )
+        assertFalse(
+            shouldExitBrandSplashForHome(
+                homeContentReady = false,
+                homeFeedSettled = true,
+                holdReleased = false,
+            )
+        )
+        // 布局就绪且首屏数据落稳后才退场。
+        assertTrue(
+            shouldExitBrandSplashForHome(
+                homeContentReady = true,
+                homeFeedSettled = true,
+                holdReleased = false,
+            )
+        )
+        // 超时/退后台兜底放行时不再等待。
+        assertTrue(
+            shouldExitBrandSplashForHome(
+                homeContentReady = false,
+                homeFeedSettled = false,
+                holdReleased = true,
+            )
+        )
+    }
+
+    @Test
+    fun homeSettleWindowAndTimeoutAreBounded() {
+        assertEquals(240L, splashHomeSettleStableMs())
+        assertEquals(1_600L, splashHomeSettleTimeoutMs())
+        assertTrue(splashHomeSettleStableMs() in 120L..500L)
+        assertTrue(splashHomeSettleTimeoutMs() in 800L..3_000L)
+    }
 }

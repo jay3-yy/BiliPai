@@ -1,6 +1,7 @@
 // 文件路径: feature/home/HomeScreen.kt
 package com.android.purebilibili.feature.home
 
+import com.android.purebilibili.splashHomeSettleStableMs
 import com.android.purebilibili.feature.plugin.QuickContentFilterTarget
 import com.android.purebilibili.core.ui.components.AppBulletinController
 import com.android.purebilibili.feature.home.components.LiquidGlassTuning
@@ -242,6 +243,8 @@ val LocalHomeFeedScrollInProgress = compositionLocalOf { mutableStateOf(false) }
 internal val LocalOnHomeFirstCardDrawn = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 // 首页页面已完成布局（组合 + 测量放置），用于冷启动开屏等待首页渲染完成后退出。
 internal val LocalOnHomeContentReady = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+// 首页首屏数据已落稳（首刷完成、无刷新中、稳定窗口已过），用于全屏开屏选择不抖动的退场时机。
+internal val LocalOnHomeFeedSettled = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 
 @Composable
 internal fun HomeScreen(
@@ -348,6 +351,23 @@ internal fun HomeScreen(
     val pendingMemoryRecovery by viewModel.pendingMemoryRecovery.collectAsStateWithLifecycle()
     val feedNavigation = rememberHomeFeedNavigationCallbacks(onVideoClick, onSpaceClick, onLiveClick)
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    // 首页首屏数据落稳信号：首刷完成（有内容、非加载中、无错误）且稳定窗口内没有再次刷新/替换。
+    val onHomeFeedSettled = LocalOnHomeFeedSettled.current
+    val homeFeedSettled by remember(viewModel) {
+        viewModel.uiState.mapFlow { state ->
+            val content = state.homeCategoryContent(state.currentCategory)
+            val hasContent = content.videos.isNotEmpty() ||
+                content.liveRooms.isNotEmpty() ||
+                content.followedLiveRooms.isNotEmpty()
+            hasContent && !content.isLoading && content.error == null
+        }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
+    LaunchedEffect(onHomeFeedSettled, homeFeedSettled, isRefreshing) {
+        val notifySettled = onHomeFeedSettled ?: return@LaunchedEffect
+        if (!homeFeedSettled || isRefreshing) return@LaunchedEffect
+        delay(splashHomeSettleStableMs())
+        if (!isRefreshing) notifySettled()
+    }
     val currentCategory by viewModel.currentCategory.collectAsStateWithLifecycle()
     val displayedTabIndexFromState by viewModel.displayedTabIndex.collectAsStateWithLifecycle()
     val displayedTabEntryFromState by viewModel.displayedTabEntry.collectAsStateWithLifecycle()

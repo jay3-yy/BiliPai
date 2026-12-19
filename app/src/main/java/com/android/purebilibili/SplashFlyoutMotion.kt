@@ -13,7 +13,7 @@ import kotlin.math.sin
  *    下方五根粉白音浪条随之淡入并持续律动；
  * 3. 停留 200ms 让字标落稳，幕布底边亮起一条品牌粉圆角把手；
  * 4. 幕布（整层）以缓入缓出曲线上移露出首页，同时首页在幕布下方从 1.04 倍、下移 12dp 轻轻落稳；
- * 5. 全程约 1.52 秒首页完全落稳，之后整层从组合中移除，稳态零开销。
+ * 5. 入场后等待首页首屏数据落稳（最长 1.6 秒兜底）再退场，全程约 1.7 秒起，首页完全落稳后整层从组合中移除，稳态零开销。
  *
  * 性能约束：字母与音浪只改 graphicsLayer 的 alpha / translationY / scaleY，
  * 整层只改 translationY（RenderNode 属性），无渐变重绘、无 RenderEffect 实时模糊、无 3D 或额外图层，
@@ -24,13 +24,13 @@ import kotlin.math.sin
 internal fun splashSystemFadeDurationMs(): Long = 180L
 
 /** 全屏开屏入场（字母波浪跳起 + 音浪律动）时长。 */
-internal fun splashBrandIntroDurationMs(): Long = 720L
+internal fun splashBrandIntroDurationMs(): Long = 800L
 
 /** 入场完成后到开始退场的停留，让字标落稳。 */
-internal fun splashBrandDwellDurationMs(): Long = 200L
+internal fun splashBrandDwellDurationMs(): Long = 320L
 
 /** 全屏开屏退场（幕布上移）时长：缓入缓出。 */
-internal fun splashBrandExitDurationMs(): Long = 520L
+internal fun splashBrandExitDurationMs(): Long = 560L
 
 internal fun splashExitDurationMs(): Long = splashSystemFadeDurationMs()
 

@@ -9,9 +9,9 @@ class SplashExitAnimationSpecTest {
     @Test
     fun usesExpectedTimingAndGeometry() {
         assertEquals(180L, splashSystemFadeDurationMs())
-        assertEquals(720L, splashBrandIntroDurationMs())
-        assertEquals(200L, splashBrandDwellDurationMs())
-        assertEquals(520L, splashBrandExitDurationMs())
+        assertEquals(800L, splashBrandIntroDurationMs())
+        assertEquals(320L, splashBrandDwellDurationMs())
+        assertEquals(560L, splashBrandExitDurationMs())
         assertEquals(180L, splashExitDurationMs())
         assertEquals(600L, splashContentRevealDurationMs())
         assertEquals(splashExitDurationMs() + 500L, splashExitWaitTimeoutMs())
@@ -80,9 +80,10 @@ class SplashExitAnimationSpecTest {
 
     @Test
     fun equalizerFadesInAndKeepsBouncingWithinBounds() {
+        val introMs = splashBrandIntroDurationMs().toFloat()
         assertEquals(0f, splashEqualizerAlpha(0f), 0.001f)
-        assertEquals(0f, splashEqualizerAlpha(120f / 720f), 0.001f)
-        assertEquals(1f, splashEqualizerAlpha(320f / 720f), 0.001f)
+        assertEquals(0f, splashEqualizerAlpha(120f / introMs), 0.001f)
+        assertEquals(1f, splashEqualizerAlpha(320f / introMs), 0.001f)
         assertEquals(1f, splashEqualizerAlpha(1f), 0.001f)
         val alphas = (0..100).map { splashEqualizerAlpha(it / 100f) }
         assertTrue(alphas.all { it in 0f..1.0001f })
@@ -113,9 +114,10 @@ class SplashExitAnimationSpecTest {
 
     @Test
     fun curtainHandleFadesInThenCurtainLiftsAway() {
+        val introMs = splashBrandIntroDurationMs().toFloat()
         assertEquals(0f, splashCurtainHandleAlpha(0f), 0.001f)
-        assertEquals(0f, splashCurtainHandleAlpha(260f / 720f), 0.001f)
-        assertEquals(0.9f, splashCurtainHandleAlpha(460f / 720f), 0.001f)
+        assertEquals(0f, splashCurtainHandleAlpha(260f / introMs), 0.001f)
+        assertEquals(0.9f, splashCurtainHandleAlpha(460f / introMs), 0.001f)
         assertEquals(0.9f, splashCurtainHandleAlpha(1f), 0.001f)
         val handleAlphas = (0..100).map { splashCurtainHandleAlpha(it / 100f) }
         assertTrue(handleAlphas.all { it in 0f..0.9001f })
