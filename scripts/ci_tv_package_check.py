@@ -106,9 +106,10 @@ def main() -> int:
           ",".join(launchables) or "none")
 
     # 5. LEANBACK present, bare LAUNCHER absent (in the whole merged manifest intent-filters)
-    leanback = xmltree.count("android.intent.category.LEANBACK_LAUNCHER")
-    # 裸 LAUNCHER：LEANBACK_LAUNCHER 字符串不包含 "category.LAUNCHER" 子串，可直接计数
-    plain = xmltree.count("android.intent.category.LAUNCHER")
+    # 按行计数：aapt xmltree 属性行同时打印 ="v" (Raw: "v")，整串 count 会翻倍
+    leanback = sum(1 for ln in xmltree.splitlines() if "android.intent.category.LEANBACK_LAUNCHER" in ln)
+    # 裸 LAUNCHER：LEANBACK_LAUNCHER 字符串不包含 "category.LAUNCHER" 子串，可直接判定
+    plain = sum(1 for ln in xmltree.splitlines() if "android.intent.category.LAUNCHER" in ln)
     check(leanback == 1, "LEANBACK_LAUNCHER declared exactly once", str(leanback))
     if leanback != 1:
         xlines = xmltree.splitlines()
@@ -133,7 +134,7 @@ def main() -> int:
     for ln in ts_lines:
         print(f"  (badging) {ln.strip()}")
     ts_ok = any(
-        ("required='false'" in ln) or ln.startswith("uses-feature-not-required:")
+        ("required='false'" in ln) or ln.strip().startswith("uses-feature-not-required:")
         for ln in ts_lines
     )
     if not ts_ok:
