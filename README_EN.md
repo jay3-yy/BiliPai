@@ -4,19 +4,19 @@
 
 # BiliPai
 
-**A native, clean and extensible BiliBili client for Android**
+**A native, clean and extensible BiliBili client for Android TV · targeting Android 11 (API 30)**
 
 [简体中文](README.md) · [English](README_EN.md)
 
 <img src="https://img.shields.io/badge/Source-0.14.5%20%28686%29-007AFF?style=flat-square" alt="Source 0.14.5 (686)" />
-<img src="https://img.shields.io/badge/Android-8.0%2B-34C759?style=flat-square" alt="Android 8.0+" />
+<img src="https://img.shields.io/badge/Android%20TV-8.0%2B%20%C2%B7%20target%20API%2030-34C759?style=flat-square" alt="Android TV 8.0+ · target API 30" />
 <img src="https://img.shields.io/badge/License-GPLv3-FF3B30?style=flat-square" alt="GPLv3" />
 
 [Download](#download) · [Wiki](https://github.com/jay3-yy/BiliPai/wiki) · [Telegram channel](https://t.me/bilipai666) · [Telegram group](https://t.me/bilipai888/1)
 
 </div>
 
-Built with Kotlin and Jetpack Compose, BiliPai supports videos, bangumi, live streams, feeds, messages and offline downloads, adapting to phones, tablets and foldables.
+Built with Kotlin and Jetpack Compose, BiliPai supports videos, bangumi, live streams, feeds, messages and offline downloads. The TV edition presents everything through a remote-control / D-pad driven big-screen UI for Android TV and Google TV devices.
 
 ## Features
 
@@ -55,9 +55,20 @@ Beyond the screenshots: tap-to-act danmaku, swipe-up fullscreen with ambient lig
 
 ## Download
 
-Get APKs and release notes from the [Telegram channel](https://t.me/bilipai666). Join the [Telegram group](https://t.me/bilipai888/1) for feedback.
+**Preferred: GitHub Actions artifacts.** Every push triggers the `Build` workflow, which
+publishes the `BiliPai-TV` artifact (`BiliPai-TV-<version>.apk`, SHA256 and build metadata)
+plus install/launch smoke evidence from an Android 11 (API 30) Android TV emulator:
 
-- Requires Android 8.0+
+- Workflow runs: `Actions → Build`
+- Artifacts: run page → `Artifacts → BiliPai-TV`
+- Exactly one home-screen icon: the TV build declares only `LEANBACK_LAUNCHER`. If a phone
+  build (`com.android.purebilibili`) is already installed on the TV, uninstall it and keep
+  only `com.android.bilipai.tv`.
+
+APKs and release notes are also posted to the [Telegram channel](https://t.me/bilipai666).
+Join the [Telegram group](https://t.me/bilipai888/1) for feedback.
+
+- Requires Android 8.0+ TV devices; built and verified against Android 11 (API 30) TV
 - Sign in with a TV QR code, password, SMS code or imported cookies
 - Allow installation from the source used to open the APK
 
@@ -92,7 +103,7 @@ Use JDK 21 and Android SDK Platforms 37.0 and 37.2.
 ```bash
 git clone https://github.com/jay3-yy/BiliPai.git
 cd BiliPai
-./gradlew :app:assembleDev
+./gradlew :app-tv:assembleRelease
 ```
 
 Miuix dependencies require GitHub Packages access. Set `gpr.user` and `gpr.key` in your local `~/.gradle/gradle.properties`, or use `GITHUB_ACTOR` and `GITHUB_TOKEN`. APKs are exported to `app/build/outputs/bilipai/dev/`. `app/google-services.json` is optional; Firebase is skipped when absent.

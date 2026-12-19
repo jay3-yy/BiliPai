@@ -1,32 +1,23 @@
 name: Build
 
+# TV 版构建流水线：产出面向 Android 11（API 30）TV 系统的可安装 APK。
+# - build-tv：单元测试 + R8 release + CI 签名 + TV 合规机器门（单图标/targetSdk 30/banner）
+#            + DEX 方法天花板检查，上传 BiliPai-TV 制品（APK + SHA256 + 元数据 + 证据）
+# - tv-smoke：在 android-tv API 30（Android 11）模拟器上安装、启动、断言单图标与进程存活
+# - quality-guards：仓库既有质量门（PerfGuard/Correctness/StylePolicy）
 on:
   push:
   workflow_dispatch:
-    inputs:
-      build_type:
-        type: choice
-        description: '选择编译类型'
-        required: true
-        default: 'release'
-        options:
-          - 'release'
-          - 'dev'
 
 permissions:
   contents: write
   actions: read
-  attestations: write
-  id-token: write
   packages: read
 
 # 同一分支/标签的新 push 会取消仍在跑的旧构建，避免并行重复消耗 runner。
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  GITHUB_APK_DISTRIBUTION_ENABLED: "true"
 
 jobs:
   quality-guards:
@@ -36,43 +27,13 @@ jobs:
       contents: read
       packages: read
 
-  check-fcm:
+  build-tv:
+    name: Build TV APK (targetSdk 30 / Android 11)
     runs-on: ubuntu-latest
-    outputs:
-      has_fcm: ${{ steps.check.outputs.has_fcm }}
     steps:
-      - name: Check FCM configuration
-        id: check
-        run: |
-          if [ -n "${{ secrets.FCM }}" ]; then
-            echo "FCM secret is configured"
-            echo "has_fcm=true" >> $GITHUB_OUTPUT
-          else
-            echo "❌ FCM secret is not configured. Workflow will not run."
-            echo "has_fcm=false" >> $GITHUB_OUTPUT
-          fi
-  
-  build:
-    runs-on: ubuntu-latest
-    needs: [quality-guards, check-fcm]
-    if: needs.check-fcm.outputs.has_fcm == 'true'
-    env:
-      NATIVE_TARGET: "arm64-v8a"
-    steps:
-      - name: ⬇️ Checkout Repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
-      
-      - name: Set Build Type
-        id: set_build_type
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "build_type=${{ github.event.inputs.build_type }}" >> $GITHUB_OUTPUT
-          else
-            # push 一律编译正式版：dev 包名的 google-services 客户端不在 FCM 密钥里。
-            echo "build_type=release" >> $GITHUB_OUTPUT
-          fi
-          echo "构建类型已设置"
-  
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -82,38 +43,29 @@ jobs:
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v6
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-  
-      # runner 镜像自带 Android SDK；这里只需接受许可证，AGP 会按需安装缺失组件。
-      # 原 android-actions/setup-android@v3 会安装已被 Google 移除的 `tools` 包，
-      # runner 镜像更新后 sdkmanager 直接退出 1（上游已知问题），故绕开。
+          cache-read-only: false
+
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-  
+
       - name: Grant execute permission to gradlew
         run: chmod +x gradlew
-        
-      - name: Set Up FCM Config
-        run: |
-          cd ./app
-          echo "${{ secrets.FCM }}" | base64 -d > google-services.json
 
-      - name: Configure release signing
-        if: steps.set_build_type.outputs.build_type == 'release'
-        env:
-          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          BILI_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          BILI_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          BILI_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+      # TV 发布签名密钥现场生成，仅存在于本次 run 的环境变量中，不落仓库。
+      - name: Generate TV release keystore
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$BILI_RELEASE_STORE_PASSWORD" ] || [ -z "$BILI_RELEASE_KEY_ALIAS" ] || [ -z "$BILI_RELEASE_KEY_PASSWORD" ]; then
-            echo 'Release signing secrets are missing.' >&2
-            exit 1
-          fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-          echo "BILI_RELEASE_STORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-  
-      - name: Build APK
+          keytool -genkeypair -keystore "$RUNNER_TEMP/bilipai-tv.keystore" -alias bilipai-tv \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass bilipaitv -keypass bilipaitv \
+            -dname "CN=BiliPai TV CI, OU=TV Build, O=BiliPai, C=CN"
+          {
+            echo "BILI_TV_STORE_FILE=$RUNNER_TEMP/bilipai-tv.keystore"
+            echo "BILI_TV_STORE_PASSWORD=bilipaitv"
+            echo "BILI_TV_KEY_ALIAS=bilipai-tv"
+            echo "BILI_TV_KEY_PASSWORD=bilipaitv"
+          } >> "$GITHUB_ENV"
+
+      - name: Build TV (unit tests + assembleRelease)
         env:
           # GitHub Packages（Miuix SNAPSHOT）解析需要 token 鉴权，匿名 401。
           GITHUB_TOKEN: ${{ github.token }}
@@ -121,197 +73,197 @@ jobs:
           BILI_BUILD_GIT_REF: ${{ github.ref }}
           BILI_BUILD_WORKFLOW_RUN_ID: ${{ github.run_id }}
           BILI_BUILD_WORKFLOW_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          BILI_BUILD_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-          BILI_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          BILI_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          BILI_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          COMMON_ARGS=(
-            "--max-workers=4"
-            "-Pbili.build.commitSha=${BILI_BUILD_COMMIT_SHA}"
-            "-Pbili.build.gitRef=${BILI_BUILD_GIT_REF}"
-            "-Pbili.build.workflowRunId=${BILI_BUILD_WORKFLOW_RUN_ID}"
-            "-Pbili.build.workflowRunUrl=${BILI_BUILD_WORKFLOW_RUN_URL}"
-            "-Pbili.build.releaseTag=${BILI_BUILD_RELEASE_TAG}"
-          )
-          if [ "${{ steps.set_build_type.outputs.build_type }}" = "release" ]; then
-            ./gradlew "${COMMON_ARGS[@]}" -Pbili.firebase.uploadMapping=true assembleRelease
-          else
-            ./gradlew "${COMMON_ARGS[@]}" assembleDev
-          fi
+          ./gradlew --max-workers=4 \
+            -Pbili.build.commitSha="${BILI_BUILD_COMMIT_SHA}" \
+            -Pbili.build.gitRef="${BILI_BUILD_GIT_REF}" \
+            -Pbili.build.workflowRunId="${BILI_BUILD_WORKFLOW_RUN_ID}" \
+            -Pbili.build.workflowRunUrl="${BILI_BUILD_WORKFLOW_RUN_URL}" \
+            :app-tv:testDebugUnitTest \
+            :app-tv:assembleRelease
 
-      - name: Check Release DEX method size ceiling
-        if: steps.set_build_type.outputs.build_type == 'release'
+      - name: TV APK 合规机器门（单图标 / targetSdk 30 / banner / leanback）
+        id: gate
         run: |
+          set -euo pipefail
+          APK=$(find app-tv/build/outputs/apk/release -name "*.apk" ! -name "*unsigned*" -print -quit)
+          if [ -z "$APK" ]; then echo "No signed TV APK produced"; exit 1; fi
+          echo "APK=$APK" >> "$GITHUB_ENV"
+          python3 scripts/ci_tv_package_check.py --apk "$APK" --out-dir build/tv-evidence
+
+      - name: Verify APK signature (v2 required on Android 11)
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -n 1)
+          "$APKSIGNER" verify --print-certs --verbose "$APK" | tee build/tv-evidence/apksigner-verify.txt
+          grep -q "Verified using v2 scheme: true" build/tv-evidence/apksigner-verify.txt
+
+      - name: Check TV DEX method size ceiling (ART huge-method threshold)
+        run: |
+          set -euo pipefail
+          DEX_DIR=$(find app-tv/build/intermediates -type d -name minifyReleaseWithR8 -path "*dex*" -print -quit)
+          MAPPING=$(find app-tv/build -name mapping.txt -path "*release*" -print -quit)
+          if [ -z "$DEX_DIR" ]; then echo "R8 dex dir not found under app-tv"; exit 1; fi
           python3 scripts/check_dex_method_size.py \
+            --dex-dir "$DEX_DIR" \
+            ${MAPPING:+--mapping "$MAPPING"} \
             --summary-md "$GITHUB_STEP_SUMMARY"
-  
-      # Keep mapping outside public release assets; upload even if Firebase upload fails.
-      - name: Preserve release mapping
-        if: always() && steps.set_build_type.outputs.build_type == 'release'
+
+      - name: Package TV artifact (single APK + checksums + metadata)
+        run: |
+          set -euo pipefail
+          DIST=build/tv-evidence
+          mkdir -p "$DIST"
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort | tail -n 1)
+          VERSION_NAME=$("$AAPT" dump badging "$APK" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)
+          VERSION_CODE=$("$AAPT" dump badging "$APK" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n 1)
+          OUT="$DIST/BiliPai-TV-${VERSION_NAME}.apk"
+          cp "$APK" "$OUT"
+          MAPPING=$(find app-tv/build -name mapping.txt -path "*release*" -print -quit)
+          [ -n "$MAPPING" ] && cp "$MAPPING" "$DIST/app-tv-mapping.txt" || true
+          pushd "$DIST" >/dev/null
+          sha256sum *.apk > checksums.txt
+          popd >/dev/null
+          python3 - <<'PY'
+          import hashlib, json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          dist = Path("build/tv-evidence")
+          apk = next(dist.glob("*.apk"))
+          payload = {
+              "schemaVersion": 1,
+              "appId": "com.android.bilipai.tv",
+              "artifactKind": "android-tv",
+              "targetSdk": 30,
+              "targetOs": "Android 11 (API 30) TV",
+              "gitCommitSha": os.environ.get("GITHUB_SHA", ""),
+              "gitRef": os.environ.get("GITHUB_REF", ""),
+              "workflowRunId": os.environ.get("GITHUB_RUN_ID", ""),
+              "workflowRunUrl": "https://github.com/%s/actions/runs/%s" % (
+                  os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GITHUB_RUN_ID", "")),
+              "generatedAt": datetime.now(timezone.utc).isoformat(),
+              "artifacts": [{
+                  "name": apk.name,
+                  "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                  "sizeBytes": apk.stat().st_size,
+              }],
+          }
+          (dist / "build-metadata.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(payload, indent=2))
+          PY
+
+      - name: Upload BiliPai-TV artifact
         uses: actions/upload-artifact@v4
         with:
-          name: crashlytics-mapping-${{ github.sha }}
-          path: app/build/outputs/mapping/release/mapping.txt
+          name: BiliPai-TV
+          path: build/tv-evidence
           retention-days: 30
-          if-no-files-found: warn
+          if-no-files-found: error
 
-      - name: Collect release evidence
-        id: collect_release_assets
+  tv-smoke:
+    name: Android 11 TV emulator smoke test
+    needs: build-tv
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Download TV APK
+        uses: actions/download-artifact@v4
+        with:
+          name: BiliPai-TV
+          path: dist
+
+      - name: Enable KVM
         run: |
-          APK_DIR="${{ github.workspace }}/app/build/outputs/bilipai/${{ steps.set_build_type.outputs.build_type }}"
-          APK_FILES=$(find "$APK_DIR" -maxdepth 1 -name "BiliPai-*.apk" -type f)
-          if [ -z "$APK_FILES" ]; then
-            echo "No APK files found"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Install Android 11 (API 30) Android TV system image
+        run: |
+          set -euo pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "system-images;android-30;android-tv;x86"
+
+      - name: Boot TV emulator and smoke test the APK
+        run: |
+          set -euo pipefail
+          IMG="system-images;android-30;android-tv;x86"
+          DEV_ID=$("$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list device 2>/dev/null | awk -F'"' '/id:/{print $2}' | grep -i '^tv' | head -n 1 || true)
+          if [ -n "${DEV_ID:-}" ]; then
+            echo "Using TV device profile: $DEV_ID"
+            echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n tv30 -k "$IMG" -d "$DEV_ID" --force
+          else
+            echo "No TV device profile found, creating with default profile"
+            echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n tv30 -k "$IMG" --force
+          fi
+          "$ANDROID_HOME/emulator/emulator" -avd tv30 \
+            -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -camera-back none > emulator.log 2>&1 &
+          echo "EMULATOR_PID=$!" >> "$GITHUB_ENV"
+          adb wait-for-device
+          echo "Waiting for boot..."
+          for i in $(seq 1 100); do
+            BOOT=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            [ "$BOOT" = "1" ] && break
+            sleep 3
+          done
+          BOOT=$(adb shell getprop sys.boot_completed | tr -d '\r')
+          echo "boot_completed=$BOOT"
+          [ "$BOOT" = "1" ] || { cat emulator.log; exit 1; }
+          adb shell getprop ro.build.version.sdk
+          adb shell getprop ro.build.version.release
+          adb shell getprop ro.build.characteristics
+
+      - name: Install and launch TV APK (assert single icon + process alive)
+        run: |
+          set -euo pipefail
+          APK_COUNT=$(ls dist/*.apk | wc -l)
+          [ "$APK_COUNT" -eq 1 ] || { echo "Expected exactly one APK in artifact, found $APK_COUNT"; ls -la dist; exit 1; }
+          APK=$(ls dist/*.apk)
+          echo "Installing $APK"
+          adb install -r "$APK"
+          adb shell pm list packages | grep -q "com.android.bilipai.tv"
+
+          # 单图标门（设备侧）：LEANBACK_LAUNCHER 可解析；裸 LAUNCHER 必须无解析结果
+          LB=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER com.android.bilipai.tv | tr -d '\r')
+          echo "leanback resolve: $LB"
+          echo "$LB" | grep -q "com.android.bilipai.tv"
+          PLAIN=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.android.bilipai.tv | tr -d '\r')
+          echo "plain launcher resolve: $PLAIN"
+          if echo "$PLAIN" | grep -q "com.android.bilipai.tv"; then
+            echo "FAIL: bare LAUNCHER category still resolves to an activity (duplicate icon risk)"
             exit 1
           fi
 
-          DIST_DIR="${{ github.workspace }}/build/release-evidence"
-          mkdir -p "$DIST_DIR"
-
-          while IFS= read -r apk; do
-            cp "$apk" "$DIST_DIR/"
-          done <<< "$APK_FILES"
-
-          pushd "$DIST_DIR" >/dev/null
-          sha256sum *.apk | tee checksums.txt
-          VERSION_NAME=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' "${{ github.workspace }}/app/build.gradle.kts" | head -n 1)
-          VERSION_CODE=$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' "${{ github.workspace }}/app/build.gradle.kts" | head -n 1)
-          export VERSION_NAME VERSION_CODE
-          python3 - <<'PY'
-          import hashlib
-          import json
-          import os
-          from datetime import datetime, timezone
-          from pathlib import Path
-
-          dist_dir = Path(os.environ["DIST_DIR"])
-          metadata_path = dist_dir / "build-metadata.json"
-          apk_files = sorted(dist_dir.glob("*.apk"))
-          payload = {
-              "schemaVersion": 1,
-              "appId": "com.android.purebilibili",
-              "versionName": os.environ["VERSION_NAME"],
-              "versionCode": int(os.environ["VERSION_CODE"]),
-              "gitCommitSha": os.environ["GITHUB_SHA"],
-              "gitRef": os.environ["GITHUB_REF"],
-              "workflowRunId": os.environ["GITHUB_RUN_ID"],
-              "workflowRunUrl": os.environ["WORKFLOW_RUN_URL"],
-              "releaseTag": os.environ["RELEASE_TAG"],
-              "generatedAt": datetime.now(timezone.utc).isoformat(),
-              "artifacts": []
-          }
-          for apk in apk_files:
-              sha256 = hashlib.sha256(apk.read_bytes()).hexdigest()
-              payload["artifacts"].append({
-                  "name": apk.name,
-                  "sha256": sha256,
-                  "sizeBytes": apk.stat().st_size,
-              })
-
-          metadata_path.write_text(json.dumps(payload, ensure_ascii=True, indent=2) + "\n", encoding="utf-8")
-          PY
-          popd >/dev/null
-
-          echo "artifact_paths<<EOF" >> $GITHUB_OUTPUT
-          find "$DIST_DIR" -maxdepth 1 -type f | sort >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-        env:
-          DIST_DIR: ${{ github.workspace }}/build/release-evidence
-          GITHUB_SHA: ${{ github.sha }}
-          GITHUB_REF: ${{ github.ref }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          WORKFLOW_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-
-      - name: Generate artifact attestation
-        id: attest_release
-        if: env.GITHUB_APK_DISTRIBUTION_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v') && steps.set_build_type.outputs.build_type == 'release'
-        uses: actions/attest-build-provenance@v3
-        with:
-          subject-checksums: ${{ github.workspace }}/build/release-evidence/checksums.txt
-          show-summary: true
-
-      - name: Collect attestation evidence
-        if: env.GITHUB_APK_DISTRIBUTION_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v') && steps.set_build_type.outputs.build_type == 'release'
-        env:
-          DIST_DIR: ${{ github.workspace }}/build/release-evidence
-          ATTESTATION_URL: ${{ steps.attest_release.outputs.attestation-url }}
-          ATTESTATION_ID: ${{ steps.attest_release.outputs.attestation-id }}
-          BUNDLE_PATH: ${{ steps.attest_release.outputs.bundle-path }}
-          BUNDLE_FILE_NAME: build-provenance.intoto.jsonl
-          PREDICATE_TYPE: https://slsa.dev/provenance/v1
-        run: |
-          if [ -n "$BUNDLE_PATH" ] && [ -f "$BUNDLE_PATH" ]; then
-            cp "$BUNDLE_PATH" "$DIST_DIR/$BUNDLE_FILE_NAME"
+          adb shell am start -n com.android.bilipai.tv/.TvActivity
+          sleep 15
+          PID=$(adb shell pidof -s com.android.bilipai.tv | tr -d '\r' || true)
+          echo "pid=$PID"
+          if [ -z "$PID" ]; then
+            echo "FAIL: app process not alive after launch"
+            adb logcat -d | tail -n 300
+            exit 1
           fi
+          adb shell dumpsys activity activities | grep -q "com.android.bilipai.tv/.TvActivity" \
+            || { echo "FAIL: TvActivity not in activity stack"; adb logcat -d | tail -n 300; exit 1; }
+          if adb logcat -d --pid="$PID" 2>/dev/null | grep -q "FATAL EXCEPTION"; then
+            echo "FAIL: fatal exception in app process"
+            adb logcat -d --pid="$PID" | tail -n 300
+            exit 1
+          fi
+          mkdir -p build/tv-smoke-evidence
+          adb exec-out screencap -p > build/tv-smoke-evidence/tv-android11-smoke.png
+          adb logcat -d > build/tv-smoke-evidence/logcat.txt
+          echo "SMOKE TEST PASSED on Android $(adb shell getprop ro.build.version.release) (API $(adb shell getprop ro.build.version.sdk))"
 
-          python3 - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          dist_dir = Path(os.environ["DIST_DIR"])
-          metadata_path = dist_dir / "verification-metadata.json"
-          payload = {
-              "schemaVersion": 1,
-              "attestationId": os.environ.get("ATTESTATION_ID", ""),
-              "attestationUrl": os.environ.get("ATTESTATION_URL", ""),
-              "bundleFileName": os.environ.get("BUNDLE_FILE_NAME", ""),
-              "predicateType": os.environ.get("PREDICATE_TYPE", ""),
-          }
-          metadata_path.write_text(json.dumps(payload, ensure_ascii=True, indent=2) + "\n", encoding="utf-8")
-          PY
-      
-      - name: Upload Build Artifacts
-        if: env.GITHUB_APK_DISTRIBUTION_ENABLED == 'true'
+      - name: Upload smoke evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: BiliPai
-          path: ${{ github.workspace }}/build/release-evidence
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Publish GitHub Release Assets
-        if: env.GITHUB_APK_DISTRIBUTION_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v') && steps.set_build_type.outputs.build_type == 'release'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
-          DIST_DIR: ${{ github.workspace }}/build/release-evidence
-        run: |
-          python3 - <<'PY'
-          import os
-          import re
-          from pathlib import Path
-
-          tag = os.environ["RELEASE_TAG"]
-          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
-          heading = re.compile(r"^##\s+" + re.escape(tag) + r"(?:\s|$).*$", re.MULTILINE)
-          match = heading.search(changelog)
-          if not match:
-              raise SystemExit(f"No changelog entry found for {tag}")
-          next_heading = re.search(r"^##\s+", changelog[match.end():], re.MULTILINE)
-          end = match.end() + next_heading.start() if next_heading else len(changelog)
-          notes = changelog[match.end():end].strip()
-          if not notes:
-              raise SystemExit(f"Changelog entry for {tag} is empty")
-          Path(os.environ["RUNNER_TEMP"], "release-notes.md").write_text(notes + "\n", encoding="utf-8")
-          PY
-          gh release view "$RELEASE_TAG" --json isDraft >/dev/null 2>&1 || \
-            gh release create "$RELEASE_TAG" \
-              --draft \
-              --title "$RELEASE_TAG" \
-              --notes-file "$RUNNER_TEMP/release-notes.md"
-
-          gh release upload "$RELEASE_TAG" "$DIST_DIR"/* --clobber
-          gh release edit "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md" --draft=false
-
-  skipped-due-to-no-fcm:
-    runs-on: ubuntu-latest
-    needs: check-fcm
-    if: needs.check-fcm.outputs.has_fcm == 'false'
-    steps:
-      - name: Workflow Skipped
-        run: |
-          echo "❌ Workflow skipped because FCM secret is not configured."
-          echo "Please configure the FCM secret in the repository settings."
+          name: BiliPai-TV-smoke-evidence
+          path: build/tv-smoke-evidence
+          retention-days: 30
+          if-no-files-found: warn
