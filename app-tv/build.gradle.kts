@@ -59,6 +59,12 @@ android {
         }
     }
     testOptions { unitTests.all { it.useJUnitPlatform() } }
+    lint {
+        // 本 TV 版按任务书以 Android 11（API 30）为目标系统做侧载交付，不上架 Google Play；
+        // ExpiredTargetSdkVersion 是 Play 上架政策检查，与交付形态不符，仅对本模块关闭。
+        // 其余 lint 检查（含 lintVitalRelease）保持启用。
+        disable += "ExpiredTargetSdkVersion"
+    }
 }
 
 dependencies {
