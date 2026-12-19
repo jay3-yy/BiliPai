@@ -517,6 +517,104 @@ class AppUpdateCheckerTest {
     }
 
     @Test
+    fun `rate limited api falls back to public release web feed`() = runTest {
+        val atomUrl = "${AppUpdateRepository.webReleasesUrl}.atom"
+        val assetsUrl = "${AppUpdateRepository.webReleasesUrl}/expanded_assets/v0.14.5-fork.3"
+        val atom = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <id>tag:github.com,2008:Repository/1/v0.14.5-fork.3</id>
+                <updated>2026-12-19T05:52:46Z</updated>
+                <link rel="alternate" type="text/html" href="https://github.com/cfjtt/BiliPai/releases/tag/v0.14.5-fork.3"/>
+                <title>BiliPai 0.14.5-fork.3 (Fork)</title>
+                <content type="html">&lt;h2&gt;BiliPai Fork 0.14.5-fork.3&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;分支：&lt;code&gt;workbuddy-biliPai&lt;/code&gt;&lt;/li&gt;
+&lt;/ul&gt;</content>
+              </entry>
+            </feed>
+        """.trimIndent()
+        val assetsHtml = """
+            <div><ul>
+              <li class="Box-row">
+                <a href="/cfjtt/BiliPai/releases/download/v0.14.5-fork.3/BiliPai-0.14.5-fork.3-dev.apk"><span>BiliPai-0.14.5-fork.3-dev.apk</span></a>
+                <span>sha256:691f65317203b7da51e3fb66b904e5f2203e07710daf36a0284bd4ae782c03c1</span>
+                <span>36.6 MB</span>
+              </li>
+              <li class="Box-row">
+                <a href="/cfjtt/BiliPai/releases/download/v0.14.5-fork.3/build-metadata.json"><span>build-metadata.json</span></a>
+                <span>630 Bytes</span>
+              </li>
+            </ul></div>
+        """.trimIndent()
+        val requests = mutableListOf<String>()
+        val release = AppUpdateChecker.loadReleaseCandidate(AppUpdateMirrorPreference(), false) { url ->
+            requests += url
+            when (url) {
+                officialApi -> throw GitHubRateLimitException("HTTP 403 rate limit")
+                atomUrl -> atom
+                assetsUrl -> assetsHtml
+                else -> throw IOException("unexpected request: ${'$'}url")
+            }
+        }
+        assertEquals(listOf(officialApi, atomUrl, assetsUrl), requests)
+        val result = requireNotNull(release)
+        assertEquals("v0.14.5-fork.3", result.tagName)
+        assertEquals("${AppUpdateRepository.webReleasesUrl}/tag/v0.14.5-fork.3", result.releaseUrl)
+        assertEquals("2026-12-19T05:52:46Z", result.publishedAt)
+        assertEquals("## BiliPai Fork 0.14.5-fork.3", result.releaseNotes.lines().first())
+        assertTrue(result.releaseNotes.contains("- 分支：workbuddy-biliPai"))
+        val apk = result.assets.first()
+        assertEquals("BiliPai-0.14.5-fork.3-dev.apk", apk.name)
+        assertEquals("${AppUpdateRepository.downloadPrefix}v0.14.5-fork.3/BiliPai-0.14.5-fork.3-dev.apk", apk.downloadUrl)
+        assertEquals("691f65317203b7da51e3fb66b904e5f2203e07710daf36a0284bd4ae782c03c1", apk.sha256Digest)
+        assertTrue(apk.isApk)
+        assertTrue(apk.sizeBytes > 36L * 1024 * 1024)
+        assertTrue(result.assets.any { it.isBuildMetadata })
+    }
+
+    @Test
+    fun `web release feed skips tags without apk and prereleases on stable channel`() = runTest {
+        val atomUrl = "${AppUpdateRepository.webReleasesUrl}.atom"
+        val atom = """
+            <feed>
+              <entry>
+                <updated>2026-12-20T00:00:00Z</updated>
+                <link rel="alternate" type="text/html" href="https://github.com/cfjtt/BiliPai/releases/tag/v0.15.0-beta.1"/>
+                <content type="html">beta notes</content>
+              </entry>
+              <entry>
+                <updated>2026-12-19T00:00:00Z</updated>
+                <link rel="alternate" type="text/html" href="https://github.com/cfjtt/BiliPai/releases/tag/v0.14.6"/>
+                <content type="html">no apk here</content>
+              </entry>
+              <entry>
+                <updated>2026-12-18T00:00:00Z</updated>
+                <link rel="alternate" type="text/html" href="https://github.com/cfjtt/BiliPai/releases/tag/v0.14.5"/>
+                <content type="html">stable notes</content>
+              </entry>
+            </feed>
+        """.trimIndent()
+        val requests = mutableListOf<String>()
+        val release = AppUpdateChecker.loadReleaseCandidate(AppUpdateMirrorPreference(), false) { url ->
+            requests += url
+            when (url) {
+                officialApi -> throw GitHubRateLimitException("HTTP 403 rate limit")
+                atomUrl -> atom
+                "${AppUpdateRepository.webReleasesUrl}/expanded_assets/v0.14.6" ->
+                    "<ul><li><a href=\"/cfjtt/BiliPai/releases/download/v0.14.6/build-metadata.json\">build-metadata.json</a></li></ul>"
+                "${AppUpdateRepository.webReleasesUrl}/expanded_assets/v0.14.5" ->
+                    "<ul><li><a href=\"/cfjtt/BiliPai/releases/download/v0.14.5/BiliPai-0.14.5.apk\">BiliPai-0.14.5.apk</a></li></ul>"
+                else -> throw IOException("unexpected request: ${'$'}url")
+            }
+        }
+        assertEquals("v0.14.5", requireNotNull(release).tagName)
+        assertEquals("stable notes", release.releaseNotes)
+        assertFalse(requests.any { it.contains("v0.15.0-beta.1") })
+    }
+
+    @Test
     fun `metadata fallback compares version names only within the same epoch`() {
         assertTrue(
             AppUpdateChecker.shouldOfferUpdate(

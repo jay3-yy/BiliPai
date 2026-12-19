@@ -1079,6 +1079,7 @@
     <string name="w16a_upd_found_fmt">发现新版本 v%1$s</string>
     <string name="w16a_upd_up_to_date">已是最新版本</string>
     <string name="w16a_upd_api_err_fmt">更新接口异常: HTTP %1$d</string>
+    <string name="w16a_upd_rate_limited">GitHub 更新接口暂时被限流，请稍后重试</string>
     <string name="w16a_upd_wait_dl">等待下载</string>
     <string name="w16a_upd_download">下载更新</string>
     <string name="w16a_upd_sw_gh">已切换到 GitHub 下载</string>

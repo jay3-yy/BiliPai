@@ -1079,6 +1079,7 @@
     <string name="w16a_upd_found_fmt">發現新版本 v%1$s</string>
     <string name="w16a_upd_up_to_date">已是最新版本</string>
     <string name="w16a_upd_api_err_fmt">更新介面異常：HTTP %1$d</string>
+    <string name="w16a_upd_rate_limited">GitHub 更新介面暫時被限流，請稍後重試</string>
     <string name="w16a_upd_wait_dl">等待下載</string>
     <string name="w16a_upd_download">下載更新</string>
     <string name="w16a_upd_sw_gh">已切換至 GitHub 下載</string>

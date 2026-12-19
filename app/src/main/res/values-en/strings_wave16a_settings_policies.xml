@@ -1079,6 +1079,7 @@
     <string name="w16a_upd_found_fmt">New version v%1$s available</string>
     <string name="w16a_upd_up_to_date">You\'re on the latest version</string>
     <string name="w16a_upd_api_err_fmt">Update API error: HTTP %1$d</string>
+    <string name="w16a_upd_rate_limited">GitHub update API is temporarily rate limited, please try again later</string>
     <string name="w16a_upd_wait_dl">Waiting to download</string>
     <string name="w16a_upd_download">Download Update</string>
     <string name="w16a_upd_sw_gh">Switched to GitHub download</string>
