@@ -190,15 +190,48 @@ jobs:
         run: |
           set -euo pipefail
           ADB="$ANDROID_HOME/platform-tools/adb"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           IMG="system-images;android-30;android-tv;x86"
+          SYS_IMG="$ANDROID_HOME/system-images/android-30/android-tv/x86"
           DEV_ID=$("$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list device 2>/dev/null | awk -F'"' '/id:/{print $2}' | grep -i '^tv' | head -n 1 || true)
-          if [ -n "${DEV_ID:-}" ]; then
-            echo "Using TV device profile: $DEV_ID"
-            echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n tv30 -k "$IMG" -d "$DEV_ID" --force
-          else
-            echo "No TV device profile found, creating with default profile"
-            echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n tv30 -k "$IMG" --force
+          echo "Using TV device profile: ${DEV_ID:-<none>}"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n tv30 -k "$IMG" ${DEV_ID:+-d "$DEV_ID"} --force || echo "avdmanager create returned non-zero"
+          if [ ! -f "$ANDROID_AVD_HOME/tv30.ini" ]; then
+            echo "avdmanager did not create tv30.ini — falling back to manual AVD creation"
+            [ -d "$SYS_IMG" ] || { echo "system image dir missing: $SYS_IMG"; find "$ANDROID_HOME/system-images" -maxdepth 4 -type d 2>/dev/null; exit 1; }
+            mkdir -p "$ANDROID_AVD_HOME/tv30.avd"
+            printf 'avd.ini.displayname=tv30\navd.ini.encoding=UTF-8\n' > "$ANDROID_AVD_HOME/tv30.ini"
+            { printf '%s\\n' \
+              'avd.ini.displayname=tv30' \
+              'avd.ini.encoding=UTF-8' \
+              'image.sysdir.1=system-images/android-30/android-tv/x86/' \
+              'tagId=android-tv' \
+              'tag.display=Android TV' \
+              'abi.type=x86' \
+              'hw.cpu.arch=x86' \
+              'hw.cpu.model=core2' \
+              'hw.ramSize=2048' \
+              'vm.heapSize=256' \
+              'hw.lcd.density=213' \
+              'hw.lcd.width=960' \
+              'hw.lcd.height=540' \
+              'hw.gpu.enabled=yes' \
+              'hw.gpu.mode=swiftshader_indirect' \
+              'hw.keyboard=yes' \
+              'hw.camera.back=none' \
+              'hw.camera.front=none' \
+              'hw.audioInput=no' \
+              'disk.dataPartition.size=2G' \
+              'runtime.network.type=wifi' \
+              'showDeviceFrame=no' \
+              'skin.name=1280x720' \
+              'skin.path=_no_skin' ; } > "$ANDROID_AVD_HOME/tv30.avd/config.ini"
           fi
+          echo "--- AVD diagnostics ---"
+          ls -la "$ANDROID_AVD_HOME" || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd || true
+          test -f "$ANDROID_AVD_HOME/tv30.ini" || { echo "FAIL: tv30.ini still missing"; exit 1; }
           "$ANDROID_HOME/emulator/emulator" -avd tv30 \
             -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -camera-back none > emulator.log 2>&1 &
