@@ -112,9 +112,6 @@ fun SearchTopBar(
         HomeTopChromeRenderMode.PLAIN
     }
     val backElasticState = com.android.purebilibili.core.ui.components.rememberAppElasticPressState()
-    val inputElasticState = com.android.purebilibili.core.ui.components.rememberAppElasticPressState(
-        feedbackStrength = com.android.purebilibili.core.ui.components.APP_SEARCH_ELASTIC_FEEDBACK_STRENGTH,
-    )
     @Composable
     fun Modifier.searchTopChromeGlass(
         shape: androidx.compose.ui.graphics.Shape,
@@ -259,16 +256,13 @@ fun SearchTopBar(
                     fieldShape = inputShape,
                     focusRequester = focusRequester,
                     interactionSource = searchInteractionSource,
+                    inputHeightDp = inputHeightDp,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .height(inputHeightDp.dp)
-                        .searchTopChromeGlass(inputShape, inputHeightDp, inputElasticState)
-                        .appElasticPress(
-                            state = inputElasticState,
-                            transformInBackdrop = glassActive,
-                            highlightShape = inputShape,
-                        )
+                        // 编辑区保持固定坐标，点按定位光标不触发整框回弹和按压叠光。
+                        .searchTopChromeGlass(inputShape, inputHeightDp)
                         .onFocusChanged { onFocusChanged(it.isFocused) }
                         // 联想框以输入框为锚点定位到其下方，与视频卡片更多弹窗共用宿主。
                         .onGloballyPositioned { coordinates ->
@@ -348,6 +342,11 @@ private fun SearchTopBarIconButton(
     }
 }
 
+internal fun resolveSearchInputClearEndPaddingDp(
+    inputHeightDp: Int,
+    clearButtonSizeDp: Float,
+): Float = ((inputHeightDp - clearButtonSizeDp) / 2f).coerceAtLeast(2f)
+
 @Composable
 private fun SearchTopBarInputField(
     state: androidx.compose.foundation.text.input.TextFieldState,
@@ -358,6 +357,7 @@ private fun SearchTopBarInputField(
     fieldShape: androidx.compose.ui.graphics.Shape,
     focusRequester: androidx.compose.ui.focus.FocusRequester,
     interactionSource: MutableInteractionSource,
+    inputHeightDp: Int,
     modifier: Modifier = Modifier
 ) {
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -408,15 +408,30 @@ private fun SearchTopBarInputField(
             onKeyboardAction = { onSearch() },
             interactionSource = interactionSource,
             decorator = { innerTextField ->
-                // 原生 Miuix 使用控件默认按钮尺寸，玻璃和 MD3 保留各自的编辑区几何。
+                val hasText = state.text.isNotEmpty()
+                val clearButtonSize = if (nativeMiuix) {
+                    top.yukonga.miuix.kmp.basic.IconButtonDefaults.MinHeight
+                } else {
+                    32.dp
+                }
+                val endPadding = if (hasText) {
+                    resolveSearchInputClearEndPaddingDp(
+                        inputHeightDp = inputHeightDp,
+                        clearButtonSizeDp = clearButtonSize.value,
+                    ).dp
+                } else {
+                    12.dp
+                }
+                // 原生 Miuix 使用控件默认按钮尺寸，玻璃和 MD3 保留各自的编辑区几何；
+                // 有文字时按胶囊端圆心计算右侧留白，让清除按钮与右端圆弧同心对齐。
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 12.dp)
+                        .padding(start = 12.dp, end = endPadding)
                 ) {
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (state.text.isEmpty()) {
+                        if (!hasText) {
                             AppText(
                                 text = placeholder,
                                 maxLines = 1,
@@ -432,15 +447,12 @@ private fun SearchTopBarInputField(
                             innerTextField()
                         }
                     }
-                    if (state.text.isNotEmpty()) {
+                    if (hasText) {
                         // The field owns the only surface; never decorate its clear icon as a top-bar dock.
                         CompositionLocalProvider(LocalAppTopBarIconDecorationEnabled provides false) {
                             AppIconButton(
                                 onClick = onClear,
-                                modifier = Modifier.size(
-                                    if (nativeMiuix) top.yukonga.miuix.kmp.basic.IconButtonDefaults.MinHeight
-                                    else 32.dp
-                                ),
+                                modifier = Modifier.size(clearButtonSize),
                                 colors = AppIconButtonDefaults.colors(
                                     containerColor = Color.Transparent,
                                     disabledContainerColor = Color.Transparent,
